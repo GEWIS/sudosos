@@ -20,11 +20,9 @@
 
 import dinero from 'dinero.js';
 import express, { Express } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
 import TransferRequest from '../../src/controller/request/transfer-request';
 import TransferService from '../../src/service/transfer-service';
-import Swagger from '../../src/start/swagger';
 import RoleManager from '../../src/rbac/role-manager';
 import Database from '../../src/database/database';
 import TokenHandler from '../../src/authentication/token-handler';
@@ -36,7 +34,6 @@ import { drainBackgroundTasks } from '../../src/helpers/background-tasks';
 
 export interface DefaultContext {
   app: Express,
-  specification: SwaggerSpecification,
   roleManager: RoleManager,
   connection: DataSource,
   tokenHandler: TokenHandler,
@@ -44,7 +41,6 @@ export interface DefaultContext {
 
 export async function defaultContext(): Promise<DefaultContext> {
   const app = express();
-  const specification = await Swagger.initialize(app);
   const roleManager = new RoleManager();
   const connection = await Database.initialize();
   const tokenHandler = new TokenHandler({
@@ -52,7 +48,6 @@ export async function defaultContext(): Promise<DefaultContext> {
   });
   return {
     app,
-    specification,
     roleManager,
     connection,
     tokenHandler,

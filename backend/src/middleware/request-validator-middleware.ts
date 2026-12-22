@@ -25,72 +25,39 @@
  */
 
 import { NextFunction, RequestHandler, Response } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { RequestWithToken } from './token-middleware';
 import { BodyValidator } from '../controller/policy';
 import { sendValidationError } from '../controller/response/validation-response';
-import { ConfigurationError } from '../errors';
+import { validationErrors } from '../openapi/validation';
 
 /**
  * This class is responsible for:
- * - validating request models as middleware.
+ * - validating request bodies as middleware.
  */
 export default class RequestValidatorMiddleware {
-  /**
-   * A reference to the Swagger specification that needs to be validated against.
-   */
-  private readonly specification: SwaggerSpecification;
-
-  /**
-   * The name of the Swagger model that needs to be validated against.
-   */
   private readonly validator: BodyValidator;
 
   /**
-   * Creates a new request model validator middleware instance.
-   * @param specification - the swagger specification.
-   * @param validator - the validator properties.
+   * Creates a new request body validator middleware instance.
+   * @param validator - the schema and options to validate request bodies with.
    */
-  public constructor(specification: SwaggerSpecification, validator: BodyValidator) {
-    this.specification = specification;
+  public constructor(validator: BodyValidator) {
     this.validator = validator;
-
-    // Edge case if there are no models.
-    if (!specification.components?.schemas) throw new ConfigurationError(`Model '${validator.modelName}' not defined.`);
-
-    if (!specification.components.schemas[validator.modelName]) {
-      throw new ConfigurationError(`Model '${validator.modelName}' not defined.`);
-    }
   }
 
   /**
-   * Middleware handler for validating request models.
-   * Synchronous on purpose: Express 4 does not catch rejected promises, so any
-   * unexpected error is passed to `next` instead.
+   * Middleware handler for validating request bodies.
    * @param req - the express request to handle.
    * @param res - the express response object.
    * @param next - the express next function to continue processing of the request.
    */
   public handle(req: RequestWithToken, res: Response, next: NextFunction): void {
-    let result: ReturnType<SwaggerSpecification['validateModel']>;
-    try {
-      result = this.specification.validateModel(
-        this.validator.modelName,
-        req.body,
-        this.validator.allowBlankTarget,
-        !this.validator.allowExtraProperties,
-      );
-    } catch (error) {
-      next(error);
+    const errors = validationErrors(this.validator.schema, req.body, this.validator);
+    if (errors.length > 0) {
+      sendValidationError(res, errors);
       return;
     }
-
-    if (result.valid) {
-      next();
-      return;
-    }
-
-    sendValidationError(res, result.GetErrorMessages());
+    next();
   }
 
   /**

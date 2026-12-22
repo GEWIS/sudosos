@@ -24,44 +24,27 @@
  * @module terms-of-service
  */
 
+import { z } from 'zod';
 import { TermsOfServiceStatus } from '../../entity/user/user';
 
-/**
- * @typedef {object} TermsOfServiceResponse
- * @property {string} versionNumber.required - The terms of service version number.
- * @property {string} date.required - The date this version took effect.
- * @property {string} content.required - The terms of service content.
- */
-export interface TermsOfServiceResponse {
-  versionNumber: string;
-  date: string;
-  content: string;
-}
+export const TermsOfServiceResponse = z.object({
+  versionNumber: z.string().meta({ description: 'The terms of service version number.' }),
+  date: z.string().meta({ description: 'The date this version took effect.' }),
+  content: z.string().meta({ description: 'The terms of service content.' }),
+}).meta({ id: 'TermsOfServiceResponse' });
+export type TermsOfServiceResponse = z.infer<typeof TermsOfServiceResponse>;
 
-/**
- * @typedef {object} UserTosAcceptanceResponse
- * @property {string} versionNumber.required - The accepted terms of service version number.
- * @property {string} acceptedAt.required - The date at which this version was accepted.
- */
-export interface UserTosAcceptanceResponse {
-  versionNumber: string;
-  acceptedAt: string;
-}
+export const UserTosAcceptanceResponse = z.object({
+  versionNumber: z.string().meta({ description: 'The accepted terms of service version number.' }),
+  acceptedAt: z.string().meta({ description: 'The date at which this version was accepted.' }),
+}).meta({ id: 'UserTosAcceptanceResponse' });
+export type UserTosAcceptanceResponse = z.infer<typeof UserTosAcceptanceResponse>;
 
-/**
- * enum:ACCEPTED,NOT_ACCEPTED,NOT_REQUIRED - The terms of service status of a user
- * @typedef {string} TermsOfServiceStatus
- */
+export const TermsOfServiceStatusSchema = z.enum(TermsOfServiceStatus).meta({ id: 'TermsOfServiceStatus', description: 'The terms of service status of a user' });
 
-/**
- * @typedef {object} UserTosResponse
- * @property {TermsOfServiceStatus} status.required - The TOS status of the user,
- * computed against the current TOS version.
- * @property {string} currentVersion.required - The current terms of service version number.
- * @property {Array<UserTosAcceptanceResponse>} acceptances.required - All TOS versions the user has accepted.
- */
-export interface UserTosResponse {
-  status: TermsOfServiceStatus;
-  currentVersion: string;
-  acceptances: UserTosAcceptanceResponse[];
-}
+export const UserTosResponse = z.object({
+  status: TermsOfServiceStatusSchema.meta({ description: 'The TOS status of the user, computed against the current TOS version.' }),
+  currentVersion: z.string().meta({ description: 'The current terms of service version number.' }),
+  acceptances: z.array(UserTosAcceptanceResponse).meta({ description: 'All TOS versions the user has accepted.' }),
+}).meta({ id: 'UserTosResponse' });
+export type UserTosResponse = z.infer<typeof UserTosResponse>;

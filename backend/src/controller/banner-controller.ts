@@ -25,6 +25,7 @@
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import { UploadedFile } from 'express-fileupload';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import BannerRequest from './request/banner-request';
@@ -40,6 +41,10 @@ import { asOrderingDirection } from '../helpers/ordering';
 import { isFail } from '../helpers/specification-validation';
 import { BannerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { validateImageUpload } from '../helpers/image-validation';
+import { FileRequest } from './request/file-request';
+import { BannerResponse, PaginatedBannerResponse } from './response/banner-response';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for managing all routes related to the `banner` entity.
@@ -57,7 +62,7 @@ export default class BannerController extends BaseController {
     super(options);
     this.configureLogger(this.logger);
     this.fileService = new FileService(BANNER_IMAGE_LOCATION);
-    globalAsyncValidatorRegistry.register('BannerRequest', bannerRequestSpec);
+    globalAsyncValidatorRegistry.register(BannerRequest, bannerRequestSpec);
   }
 
   /**
@@ -71,7 +76,7 @@ export default class BannerController extends BaseController {
           handler: this.returnAllBanners.bind(this),
         },
         POST: {
-          body: { modelName: 'BannerRequest' },
+          body: { schema: BannerRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Banner', ['*']),
           handler: this.createBanner.bind(this),
         },
@@ -82,7 +87,7 @@ export default class BannerController extends BaseController {
           handler: this.returnSingleBanner.bind(this),
         },
         PATCH: {
-          body: { modelName: 'BannerRequest' },
+          body: { schema: BannerRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Banner', ['*']),
           handler: this.updateBanner.bind(this),
         },
@@ -106,22 +111,26 @@ export default class BannerController extends BaseController {
     };
   }
 
-  /**
-   * GET /banners
-   * @summary Returns all existing banners
-   * @operationId getAllBanners
-   * @tags banners - Operations of the banner controller
-   * @security JWT
-   * @param {integer} take.query - How many banners the endpoint should return
-   * @param {integer} skip.query - How many banners should be skipped (for pagination)
-   * @param {boolean} active.query - Filter by active status
-   * @param {boolean} expired.query - Filter by expired status (endDate <= now)
-   * @param {string} orderDirection.query - enum:ASC,DESC - Sort direction by start date, defaults to DESC
-   * @return {PaginatedBannerResponse} 200 - All existing banners
-   * @return {BannerErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllBanners(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/banners',
+    operationId: 'getAllBanners',
+    summary: 'Returns all existing banners',
+    tag: 'banners',
+    query: {
+      take: z.int().optional().meta({ description: 'How many banners the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many banners should be skipped (for pagination)' }),
+      active: z.boolean().optional().meta({ description: 'Filter by active status' }),
+      expired: z.boolean().optional().meta({ description: 'Filter by expired status (endDate <= now)' }),
+      orderDirection: z.enum(['ASC', 'DESC']).optional().meta({ description: 'Sort direction by start date, defaults to DESC' }),
+    },
+    responses: {
+      200: [PaginatedBannerResponse, 'All existing banners'],
+      400: [BannerErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllBanners(req: RequestWithToken, res: Response<PaginatedBannerResponse>): Promise<void> {
     this.logger.trace('banner.list');
 
     let take;
@@ -156,18 +165,20 @@ export default class BannerController extends BaseController {
     }
   }
 
-  /**
-   * POST /banners
-   * @summary Saves a banner to the database
-   * @operationId create
-   * @tags banners - Operations of the banner controller
-   * @param {BannerRequest} request.body.required - The banner which should be created
-   * @security JWT
-   * @return {BannerResponse} 201 - The created banner entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createBanner(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/banners',
+    operationId: 'create',
+    summary: 'Saves a banner to the database',
+    tag: 'banners',
+    body: { schema: BannerRequest, description: 'The banner which should be created' },
+    responses: {
+      201: [BannerResponse, 'The created banner entity'],
+      400: [ValidationResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createBanner(req: RequestWithToken, res: Response<BannerResponse>): Promise<void> {
     const body = req.body as BannerRequest;
     this.logger.trace('banner.create', { request: body });
 
@@ -181,20 +192,24 @@ export default class BannerController extends BaseController {
     }
   }
 
-  /**
-   * POST /banners/{id}/image
-   * @summary Uploads a banner image to the given banner
-   * @operationId updateImage
-   * @tags banners - Operations of the banner controller
-   * @param {integer} id.path.required - The id of the banner
-   * @param {FileRequest} request.body.required - banner image - multipart/form-data
-   * @security JWT
-   * @return 204 - Success
-   * @return {BannerErrorResponse} 400 - Validation error
-   * @return {BannerErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async uploadBannerImage(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/banners/{id}/image',
+    operationId: 'updateImage',
+    summary: 'Uploads a banner image to the given banner',
+    tag: 'banners',
+    params: {
+      id: z.int().meta({ description: 'The id of the banner' }),
+    },
+    body: { schema: FileRequest, description: 'banner image', contentType: 'multipart/form-data' },
+    responses: {
+      204: 'Success',
+      400: [BannerErrorResponse, 'Validation error'],
+      404: [BannerErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async uploadBannerImage(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     const { files } = req;
     this.logger.trace('banner.update_image', { id });
@@ -245,18 +260,22 @@ export default class BannerController extends BaseController {
     }
   }
 
-  /**
-   * GET /banners/{id}
-   * @summary Returns the requested banner
-   * @operationId getBanner
-   * @tags banners - Operations of the banner controller
-   * @param {integer} id.path.required - The id of the banner which should be returned
-   * @security JWT
-   * @return {BannerResponse} 200 - The requested banner entity
-   * @return {BannerErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSingleBanner(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/banners/{id}',
+    operationId: 'getBanner',
+    summary: 'Returns the requested banner',
+    tag: 'banners',
+    params: {
+      id: z.int().meta({ description: 'The id of the banner which should be returned' }),
+    },
+    responses: {
+      200: [BannerResponse, 'The requested banner entity'],
+      404: [BannerErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSingleBanner(req: RequestWithToken, res: Response<BannerResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('banner.get', { id });
 
@@ -275,20 +294,24 @@ export default class BannerController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /banners/{id}
-   * @summary Updates the requested banner
-   * @operationId update
-   * @tags banners - Operations of the banner controller
-   * @param {integer} id.path.required - The id of the banner which should be updated
-   * @param {BannerRequest} request.body.required - The updated banner
-   * @security JWT
-   * @return {BannerResponse} 200 - The requested banner entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {BannerErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateBanner(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/banners/{id}',
+    operationId: 'update',
+    summary: 'Updates the requested banner',
+    tag: 'banners',
+    params: {
+      id: z.int().meta({ description: 'The id of the banner which should be updated' }),
+    },
+    body: { schema: BannerRequest, description: 'The updated banner' },
+    responses: {
+      200: [BannerResponse, 'The requested banner entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [BannerErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateBanner(req: RequestWithToken, res: Response<BannerResponse>): Promise<void> {
     const body = req.body as BannerRequest;
     const { id } = req.params;
     this.logger.trace('banner.update', { id });
@@ -307,18 +330,22 @@ export default class BannerController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /banners/{id}
-   * @summary Deletes the requested banner
-   * @operationId delete
-   * @tags banners - Operations of the banner controller
-   * @param {integer} id.path.required - The id of the banner which should be deleted
-   * @security JWT
-   * @return 204 - Update success
-   * @return {BannerErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async removeBanner(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/banners/{id}',
+    operationId: 'delete',
+    summary: 'Deletes the requested banner',
+    tag: 'banners',
+    params: {
+      id: z.int().meta({ description: 'The id of the banner which should be deleted' }),
+    },
+    responses: {
+      204: 'Update success',
+      404: [BannerErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async removeBanner(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('banner.delete', { id });
 
@@ -337,19 +364,23 @@ export default class BannerController extends BaseController {
     }
   }
 
-  /**
-   * GET /banners/active
-   * @summary Returns all active banners
-   * @operationId getActive
-   * @tags banners - Operations of the banner controller
-   * @security JWT
-   * @param {integer} take.query - How many banners the endpoint should return
-   * @param {integer} skip.query - How many banners should be skipped (for pagination)
-   * @return {PaginatedBannerResponse} 200 - All active banners
-   * @return {BannerErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnActiveBanners(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/banners/active',
+    operationId: 'getActive',
+    summary: 'Returns all active banners',
+    tag: 'banners',
+    query: {
+      take: z.int().optional().meta({ description: 'How many banners the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many banners should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedBannerResponse, 'All active banners'],
+      400: [BannerErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnActiveBanners(req: RequestWithToken, res: Response<PaginatedBannerResponse>): Promise<void> {
     const { body } = req;
     this.logger.trace('banner.list_active', { filters: body });
 

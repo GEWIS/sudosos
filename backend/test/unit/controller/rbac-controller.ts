@@ -18,14 +18,13 @@
  *  @license
  */
 
+import { z } from 'zod';
 import chai from 'chai';
 
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import RbacController from '../../../src/controller/rbac-controller';
 import RoleResponse from '../../../src/controller/response/rbac/role-response';
 import RoleManager from '../../../src/rbac/role-manager';
-import Swagger from '../../../src/start/swagger';
 import { DataSource, In } from 'typeorm';
 import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -41,6 +40,9 @@ import Permission from '../../../src/entity/rbac/permission';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import { RoleWithPermissionsResponse } from '../../../src/controller/response/rbac/role-response';
+import { PaginatedUserResponse } from '../../../src/controller/response/user-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -48,7 +50,6 @@ describe('RbacController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: RbacController,
     localUser: User,
     adminUser: User,
@@ -63,7 +64,6 @@ describe('RbacController', async (): Promise<void> => {
     // start app
     const connection = await database.initialize();
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     const [localUser, adminUser] = await User.save([{
       firstName: 'User',
@@ -89,7 +89,7 @@ describe('RbacController', async (): Promise<void> => {
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const userToken = await signTokenFor(localUser, tokenHandler);
 
-    const controller = new RbacController({ specification, roleManager });
+    const controller = new RbacController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/rbac', controller.getRouter());
@@ -98,7 +98,6 @@ describe('RbacController', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       roles,
       localUser,
@@ -119,12 +118,7 @@ describe('RbacController', async (): Promise<void> => {
         .get('/rbac/roles')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'Array.<RoleResponse.model>',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(z.array(RoleResponse), res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all roles', async () => {
       const res = await request(ctx.app)
@@ -134,12 +128,7 @@ describe('RbacController', async (): Promise<void> => {
 
       expect(roles.every(
         (r: RoleResponse) => {
-          const validation = ctx.specification.validateModel(
-            'RoleResponse',
-            r,
-            false,
-            true,
-          );
+          const validation = validateSchema(RoleResponse, r);
           return validation.valid;
         },
       )).to.be.true;
@@ -152,7 +141,7 @@ describe('RbacController', async (): Promise<void> => {
         expect(role.name).to.equal(actualRole.name);
         expect(role.systemDefault).to.equal(actualRole.systemDefault);
         expect(role.userTypes).to.deep.equal(actualRole.roleUserTypes.map((r) => r.userType));
-        expect(role.permissions).to.be.undefined;
+        expect(role).to.not.have.property('permissions');
       }
     });
     it('should return an HTTP 403 if no permissions', async () => {
@@ -171,12 +160,7 @@ describe('RbacController', async (): Promise<void> => {
           .get('/rbac/roles')
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'Array.<RoleResponse.model>',
-          res.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(z.array(RoleResponse), res.body).valid).to.be.true;
 
         const roles = res.body as RoleResponse[];
         expect(roles.find((r) => r.id === managedRole.id).ldapGroup).to.equal('LDAP managed role');
@@ -197,15 +181,10 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'RoleWithPermissionsResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(RoleWithPermissionsResponse, res.body);
       expect(validation.valid).to.be.true;
 
-      const role = res.body as RoleResponse;
+      const role = res.body as RoleWithPermissionsResponse;
       expect(role.name).to.equal(actualRole.name);
       expect(role.systemDefault).to.equal(actualRole.systemDefault);
       expect(role.userTypes).to.deep.equal(actualRole.roleUserTypes.map((r) => r.userType));
@@ -253,12 +232,7 @@ describe('RbacController', async (): Promise<void> => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'RoleWithPermissionsResponse',
-          res.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(RoleWithPermissionsResponse, res.body).valid).to.be.true;
         expect((res.body as RoleResponse).ldapGroup).to.equal('LDAP managed role');
       } finally {
         await Role.remove(managedRole);
@@ -288,12 +262,7 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.be.equal(200);
-      expect(ctx.specification.validateModel(
-        'Array.<UserResponse.model>',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedUserResponse, res.body).valid).to.be.true;
     });
 
     it('should adhere to pagination', async () => {
@@ -402,15 +371,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(params);
 
       expect(res.status).to.equal(201);
-      const validation = ctx.specification.validateModel(
-        'RoleWithPermissionsResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(RoleWithPermissionsResponse, res.body);
       expect(validation.valid).to.be.true;
 
-      const role = res.body as RoleResponse;
+      const role = res.body as RoleWithPermissionsResponse;
       expect(role.name).to.equal(params.name);
       expect(role.systemDefault).to.be.false;
       expect(role.userTypes).to.deep.equal([]);
@@ -487,15 +451,10 @@ describe('RbacController', async (): Promise<void> => {
         .send(params);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'RoleWithPermissionsResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(RoleWithPermissionsResponse, res.body);
       expect(validation.valid).to.be.true;
 
-      const role = res.body as RoleResponse;
+      const role = res.body as RoleWithPermissionsResponse;
       expect(role.name).to.equal(params.name);
       expect(role.systemDefault).to.be.false;
     });
@@ -685,12 +644,7 @@ describe('RbacController', async (): Promise<void> => {
         .send(newPermissions);
 
       expect(res.status).to.equal(201);
-      const validation = ctx.specification.validateModel(
-        'Array.<PermissionResponse>',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(z.array(PermissionResponse), res.body);
       expect(validation.valid).to.be.true;
 
       const permissionResponses = res.body as PermissionResponse[];
@@ -1099,13 +1053,13 @@ describe('RbacController', async (): Promise<void> => {
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('DUPLICATE_PERMISSIONS');
     });
-    it('should refuse null permission entries with 400 INVALID_PERMISSION', async () => {
+    it('should refuse null permission entries with 400 VALIDATION_ERROR', async () => {
       const res = await request(ctx.app)
         .post(`/rbac/roles/${role.id}/permissions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send([null]);
       expect(res.status).to.equal(400);
-      expect(res.body.code).to.equal('INVALID_PERMISSION');
+      expect(res.body.code).to.equal('VALIDATION_ERROR');
     });
   });
 

@@ -42,10 +42,10 @@ import PointOfSaleService from '../../../service/point-of-sale-service';
 
 /**
  * Tests if the given param is the ID of an existing container
- * @param p - The ID. Can be null, because the Swagger validation lets null array items through.
+ * @param p - The ID.
  */
-async function validContainerId(p: number | null) {
-  const container = p === null ? undefined : await new ContainerService().getContainerById(p);
+async function validContainerId(p: number) {
+  const container = await new ContainerService().getContainerById(p);
   if (!container) return toFail(INVALID_CONTAINER_ID(p));
   return toPass(p);
 }

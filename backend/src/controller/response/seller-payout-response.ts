@@ -24,33 +24,23 @@
  * @module seller-payouts
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
 
-/**
- * @typedef {allOf|BaseResponse} SellerPayoutResponse
- * @property {BaseUserResponse} requestedBy.required - The corresponding user
- * @property {DineroObject} amount.required - The value of the payout
- * @property {string} startDate.required - The lower bound of the time range used for this seller payout (inclusive)
- * @property {string} endDate.required - The upper bound of the time range used for this seller payout (exclusive)
- * @property {string} reference.required - Reference of the payout
- */
-export interface SellerPayoutResponse extends BaseResponse {
-  requestedBy: BaseUserResponse;
-  amount: DineroObject;
-  startDate: string;
-  endDate: string;
-  reference: string;
-}
+export const SellerPayoutResponse = BaseResponse.extend({
+  requestedBy: BaseUserResponse.meta({ description: 'The corresponding user' }),
+  amount: DineroObject.meta({ description: 'The value of the payout' }),
+  startDate: z.string().meta({ description: 'The lower bound of the time range used for this seller payout (inclusive)' }),
+  endDate: z.string().meta({ description: 'The upper bound of the time range used for this seller payout (exclusive)' }),
+  reference: z.string().meta({ description: 'Reference of the payout' }),
+}).meta({ id: 'SellerPayoutResponse' });
+export type SellerPayoutResponse = z.infer<typeof SellerPayoutResponse>;
 
-/**
- * @typedef {object} PaginatedSellerPayoutResponse
- * @property {PaginationResult} _pagination.required
- * @property {Array<SellerPayoutResponse>} records.required
- */
-export interface PaginatedSellerPayoutResponse {
+export const PaginatedSellerPayoutResponse = z.object({
   _pagination: PaginationResult,
-  records: SellerPayoutResponse[],
-}
+  records: z.array(SellerPayoutResponse),
+}).meta({ id: 'PaginatedSellerPayoutResponse' });
+export type PaginatedSellerPayoutResponse = z.infer<typeof PaginatedSellerPayoutResponse>;

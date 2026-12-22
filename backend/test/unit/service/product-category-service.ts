@@ -19,11 +19,8 @@
  */
 
 import { DataSource } from 'typeorm';
-import express from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import dinero from 'dinero.js';
 import ProductCategory from '../../../src/entity/product/product-category';
 import ProductCategoryService, { ProductCategoryDeleteError } from '../../../src/service/product-category-service';
@@ -38,6 +35,8 @@ import ProductCategoryRequest from '../../../src/controller/request/product-cate
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { ProductCategorySeeder } from '../../seed';
+import { ProductCategoryResponse } from '../../../src/controller/response/product-category-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 /**
  * Test if the set of productCategories is equal to the full set of productCategories.
@@ -64,7 +63,6 @@ function productCategoryEqualset(
 describe('ProductCategoryService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
-    specification: SwaggerSpecification,
     categories: ProductCategory[],
     actor: User,
   };
@@ -78,14 +76,9 @@ describe('ProductCategoryService', async (): Promise<void> => {
       firstName: 'Audit', lastName: 'Actor', type: UserType.LOCAL_USER, active: true, tosRequired: false,
     } as User);
 
-    // start app
-    const app = express();
-    const specification = await Swagger.initialize(app);
-
     // initialize context
     ctx = {
       connection,
-      specification,
       categories,
       actor,
     };
@@ -103,12 +96,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
 
       const responses = categories.map(ProductCategoryService.asProductCategoryResponse);
       expect(responses.every(
-        (c) => ctx.specification.validateModel(
-          'ProductCategoryResponse',
-          c,
-          false,
-          true,
-        ).valid,
+        (c) => validateSchema(ProductCategoryResponse, c).valid,
       )).to.be.true;
 
       expect(count).to.equal(ctx.categories.length);
@@ -418,7 +406,7 @@ describe('ProductCategoryService', async (): Promise<void> => {
 
       const response = ProductCategoryService.asProductCategoryResponse(stored);
       expect(response.deletedAt).to.equal(stored.deletedAt.toISOString());
-      expect(ctx.specification.validateModel('ProductCategoryResponse', response, false, true).valid).to.be.true;
+      expect(validateSchema(ProductCategoryResponse, response).valid).to.be.true;
     });
     it('should exclude deleted productCategories from getProductCategories', async () => {
       const category = await createCategory();

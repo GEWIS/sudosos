@@ -23,18 +23,21 @@ import chai from 'chai';
 import dinero from 'dinero.js';
 import express, { Application, json } from 'express';
 import { DataSource } from 'typeorm';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import sinon from 'sinon';
 import TokenHandler from '../../../src/authentication/token-handler';
 import TransferRequest from '../../../src/controller/request/transfer-request';
-import { TransferResponse } from '../../../src/controller/response/transfer-response';
+import {
+  TransferResponse,
+  PaginatedTransferResponse,
+  TransferAggregateResponse,
+  TransferSummaryResponse,
+} from '../../../src/controller/response/transfer-response';
 import TransferController from '../../../src/controller/transfer-controller';
 import Database from '../../../src/database/database';
 import Transfer from '../../../src/entity/transactions/transfer';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
-import Swagger from '../../../src/start/swagger';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { TransferSeeder, UserSeeder } from '../../seed';
@@ -54,6 +57,7 @@ import TransferPdfService from '../../../src/service/pdf/transfer-pdf-service';
 import { PdfError } from '../../../src/errors';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -69,8 +73,6 @@ describe('TransferController', async (): Promise<void> => {
   let localAccountDeposit: Transfer;
   let adminAccountWithdraw: Transfer;
   let localAccountWithdraw: Transfer;
-
-  let specification: SwaggerSpecification;
   let adminToken: String;
   let token: String;
   let organMemberToken: String;
@@ -143,7 +145,6 @@ describe('TransferController', async (): Promise<void> => {
 
     // start app
     app = express();
-    specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -156,7 +157,7 @@ describe('TransferController', async (): Promise<void> => {
     token = await signTokenFor(localUser, tokenHandler);
     organMemberToken = await signTokenFor(sellerUser, tokenHandler, '1', [adminUser]);
 
-    const controller = new TransferController({ specification, roleManager });
+    const controller = new TransferController({ roleManager });
     app.use(json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/transfers', controller.getRouter());
@@ -178,12 +179,7 @@ describe('TransferController', async (): Promise<void> => {
         .get('/transfers')
         .set('Authorization', `Bearer ${adminToken}`);
       expect(res.status).to.equal(200);
-      expect(specification.validateModel(
-        'PaginatedTransferResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedTransferResponse, res.body).valid).to.be.true;
     });
     it('should adhere to pagination', async () => {
       const take = 5;
@@ -389,12 +385,7 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${localAccountWithdraw.id}`)
         .set('Authorization', `Bearer ${adminToken}`);
       expect(res.status).to.equal(200);
-      const validation = specification.validateModel(
-        'TransferResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(TransferResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should return an HTTP 200 and the withdraw transfer with given id if admin', async () => {
@@ -481,12 +472,7 @@ describe('TransferController', async (): Promise<void> => {
         .send(validRequest);
 
       expect(res.status).to.equal(201);
-      const validation = specification.validateModel(
-        'TransferResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(TransferResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(await Transfer.count()).to.equal(transferCount + 1);
       const databaseEntry = await Transfer.findOne({
@@ -1104,12 +1090,7 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(specification.validateModel(
-        'TransferAggregateResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(TransferAggregateResponse, res.body).valid).to.be.true;
     });
 
     it('should return correct total and count for all transfers', async () => {
@@ -1274,12 +1255,7 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(specification.validateModel(
-        'TransferSummaryResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(TransferSummaryResponse, res.body).valid).to.be.true;
     });
 
     it('should return HTTP 403 if user does not have Transfer:get:all permission', async () => {

@@ -24,49 +24,30 @@
  * @module transactions
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 import RevisionRequest from './revision-request';
 
-/**
- * @typedef {object} TransactionRequest
- * @property {integer} from.required - from user id
- * @property {integer} createdBy.required - createdBy user id
- * @property {Array<SubTransactionRequest>} subTransactions.required - subtransactions
- * @property {RevisionRequest} pointOfSale.required - point of sale
- * @property {DineroObject} totalPriceInclVat.required - total price of the transaction
- */
-export interface TransactionRequest {
-  from: number,
-  createdBy: number,
-  subTransactions: SubTransactionRequest[],
-  pointOfSale: RevisionRequest,
-  totalPriceInclVat: DineroObject,
-}
+export const SubTransactionRowRequest = z.object({
+  product: RevisionRequest.meta({ description: 'product' }),
+  amount: z.int().meta({ description: 'amount of this product in subtransaction' }),
+  totalPriceInclVat: DineroObject.meta({ description: 'total price of the subtransaction row' }),
+}).meta({ id: 'SubTransactionRowRequest' });
+export type SubTransactionRowRequest = z.infer<typeof SubTransactionRowRequest>;
 
-/**
- * @typedef {object} SubTransactionRequest
- * @property {integer} to.required - to user id
- * @property {RevisionRequest} container.required - container
- * @property {Array<SubTransactionRowRequest>} subTransactionRows.required - subtransaction rows
- * @property {DineroObject} totalPriceInclVat.required - total price
- *           of the subtransaction
- */
-export interface SubTransactionRequest {
-  to: number,
-  container: RevisionRequest,
-  subTransactionRows: SubTransactionRowRequest[],
-  totalPriceInclVat: DineroObject,
-}
+export const SubTransactionRequest = z.object({
+  to: z.int().meta({ description: 'to user id' }),
+  container: RevisionRequest.meta({ description: 'container' }),
+  subTransactionRows: z.array(SubTransactionRowRequest).meta({ description: 'subtransaction rows' }),
+  totalPriceInclVat: DineroObject.meta({ description: 'total price of the subtransaction' }),
+}).meta({ id: 'SubTransactionRequest' });
+export type SubTransactionRequest = z.infer<typeof SubTransactionRequest>;
 
-/**
- * @typedef {object} SubTransactionRowRequest
- * @property {RevisionRequest} product.required - product
- * @property {integer} amount.required - amount of this product in subtransaction
- * @property {DineroObject} totalPriceInclVat.required - total price
- *           of the subtransaction row
- */
-export interface SubTransactionRowRequest {
-  product: RevisionRequest,
-  amount: number,
-  totalPriceInclVat: DineroObject,
-}
+export const TransactionRequest = z.object({
+  from: z.int().meta({ description: 'from user id' }),
+  createdBy: z.int().meta({ description: 'createdBy user id' }),
+  subTransactions: z.array(SubTransactionRequest).meta({ description: 'subtransactions' }),
+  pointOfSale: RevisionRequest.meta({ description: 'point of sale' }),
+  totalPriceInclVat: DineroObject.meta({ description: 'total price of the transaction' }),
+}).meta({ id: 'TransactionRequest' });
+export type TransactionRequest = z.infer<typeof TransactionRequest>;

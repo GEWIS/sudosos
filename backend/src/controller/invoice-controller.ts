@@ -26,6 +26,7 @@
 
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -52,13 +53,23 @@ import { attachmentDisposition } from '../files/response';
 import { UpdateInvoiceUserRequest } from './request/user-request';
 import { ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
-import { sendValidationError } from './response/validation-response';
+import { sendValidationError, ValidationResponse } from './response/validation-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
 import {
   InternalServerErrorResponse,
   InvoiceErrorResponse,
   sendError,
 } from './response/error-response';
+import {
+  BaseInvoiceResponse,
+  InvoiceResponse,
+  InvoiceResponseTypes,
+  PaginatedInvoiceDriftResponse,
+  PaginatedInvoiceResponse,
+} from './response/invoice-response';
+import { PaginatedTransactionResponse } from './response/transaction-response';
+import { InvoiceUserResponse } from './response/user-response';
+import { FileContents, Operation } from '../openapi/operation';
 
 /**
  * The Invoice controller.
@@ -73,7 +84,7 @@ export default class InvoiceController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    globalAsyncValidatorRegistry.register('CreateInvoiceRequest', createInvoiceRequestSpec, async (req) => {
+    globalAsyncValidatorRegistry.register(CreateInvoiceRequest, createInvoiceRequestSpec, async (req) => {
       const body = req.body as CreateInvoiceRequest;
       const defaults = typeof body.forId === 'number'
         ? await new InvoiceService().getDefaultInvoiceParams(body.forId)
@@ -84,13 +95,13 @@ export default class InvoiceController extends BaseController {
         byId: body.byId ?? req.token.user.id,
       };
     });
-    globalAsyncValidatorRegistry.register('UpdateInvoiceRequest', updateInvoiceRequestSpec, (req) => ({
+    globalAsyncValidatorRegistry.register(UpdateInvoiceRequest, updateInvoiceRequestSpec, (req) => ({
       ...req.body,
       invoiceId: parseInt(req.params.id, 10),
       state: asInvoiceState((req.body as UpdateInvoiceRequest).state),
       byId: (req.body as UpdateInvoiceRequest).byId ?? req.token.user.id,
     }));
-    globalAsyncValidatorRegistry.register('UpdateInvoiceUserRequest', updateInvoiceUserRequestSpec);
+    globalAsyncValidatorRegistry.register(UpdateInvoiceUserRequest, updateInvoiceUserRequestSpec);
   }
 
   /**
@@ -104,7 +115,7 @@ export default class InvoiceController extends BaseController {
           handler: this.getAllInvoices.bind(this),
         },
         POST: {
-          body: { modelName: 'CreateInvoiceRequest' },
+          body: { schema: CreateInvoiceRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Invoice', ['*']),
           handler: this.createInvoice.bind(this),
         },
@@ -115,7 +126,7 @@ export default class InvoiceController extends BaseController {
           handler: this.getSingleInvoiceUser.bind(this),
         },
         PUT : {
-          body: { modelName: 'UpdateInvoiceUserRequest' },
+          body: { schema: UpdateInvoiceUserRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Invoice', ['*']),
           handler: this.updateInvoiceUser.bind(this),
         },
@@ -130,7 +141,7 @@ export default class InvoiceController extends BaseController {
           handler: this.getSingleInvoice.bind(this),
         },
         PATCH: {
-          body: { modelName: 'UpdateInvoiceRequest' },
+          body: { schema: UpdateInvoiceRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Invoice', ['*']),
           handler: this.updateInvoice.bind(this),
         },
@@ -157,7 +168,7 @@ export default class InvoiceController extends BaseController {
       },
       '/preview': {
         POST: {
-          body: { modelName: 'CreateInvoiceRequest' },
+          body: { schema: CreateInvoiceRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Invoice', ['*']),
           handler: this.previewInvoice.bind(this),
         },
@@ -177,27 +188,31 @@ export default class InvoiceController extends BaseController {
     };
   }
 
-  /**
-   * GET /invoices
-   * @summary Returns all invoices in the system.
-   * @operationId getAllInvoices
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} toId.query - Filter on Id of the debtor
-   * @param {number} invoiceId.query - Filter on invoice ID
-   * @param {Array<string|number>} status.query - enum:CREATED,SENT,PAID,DELETED - Filter based on Invoice State (OR relation)
-   * @param {boolean} returnEntries.query - Boolean if invoice entries should be returned
-   * @param {string} fromDate.query - Only return invoices with an invoice date from this date (inclusive)
-   * @param {string} tillDate.query - Only return invoices with an invoice date before this date (exclusive)
-   * @param {string} description.query - Filter invoices by description (partial match)
-   * @param {string} search.query - Filter invoices by reference or description (partial match)
-   * @param {integer} take.query - How many entries the endpoint should return
-   * @param {integer} skip.query - How many entries should be skipped (for pagination)
-   * @return {PaginatedInvoiceResponse} 200 - All existing invoices
-   * @return {InvoiceErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getAllInvoices(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/invoices',
+    operationId: 'getAllInvoices',
+    summary: 'Returns all invoices in the system.',
+    tag: 'invoices',
+    query: {
+      toId: z.int().optional().meta({ description: 'Filter on Id of the debtor' }),
+      invoiceId: z.number().optional().meta({ description: 'Filter on invoice ID' }),
+      status: z.array(z.enum(['CREATED', 'SENT', 'PAID', 'DELETED'])).optional().meta({ description: 'Filter based on Invoice State (OR relation)' }),
+      returnEntries: z.boolean().optional().meta({ description: 'Boolean if invoice entries should be returned' }),
+      fromDate: z.string().optional().meta({ description: 'Only return invoices with an invoice date from this date (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'Only return invoices with an invoice date before this date (exclusive)' }),
+      description: z.string().optional().meta({ description: 'Filter invoices by description (partial match)' }),
+      search: z.string().optional().meta({ description: 'Filter invoices by reference or description (partial match)' }),
+      take: z.int().optional().meta({ description: 'How many entries the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many entries should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedInvoiceResponse, 'All existing invoices'],
+      400: [InvoiceErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getAllInvoices(req: RequestWithToken, res: Response<PaginatedInvoiceResponse>): Promise<void> {
     this.logger.trace('invoice.list', { query: req.query });
 
     let take;
@@ -230,20 +245,25 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * GET /invoices/{id}
-   * @summary Returns a single invoice in the system.
-   * @operationId getSingleInvoice
-   * @param {integer} id.path.required - The id of the requested invoice
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {boolean} returnEntries.query -
-   * Boolean if invoice entries should be returned, defaults to true.
-   * @return {InvoiceResponse} 200 - All existing invoices
-   * @return {InvoiceErrorResponse} 404 - Invoice not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getSingleInvoice(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/invoices/{id}',
+    operationId: 'getSingleInvoice',
+    summary: 'Returns a single invoice in the system.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the requested invoice' }),
+    },
+    query: {
+      returnEntries: z.boolean().optional().meta({ description: 'Boolean if invoice entries should be returned, defaults to true.' }),
+    },
+    responses: {
+      200: [InvoiceResponseTypes, 'All existing invoices'],
+      404: [InvoiceErrorResponse, 'Invoice not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getSingleInvoice(req: RequestWithToken, res: Response<InvoiceResponseTypes>): Promise<void> {
     const { id } = req.params;
     const invoiceId = parseInt(id, 10);
     this.logger.trace('invoice.get', { id });
@@ -272,21 +292,22 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * POST /invoices
-   * @summary Adds an invoice to the system.
-   * @operationId createInvoice
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {CreateInvoiceRequest} request.body.required -
-   * The invoice which should be created
-   * @return {InvoiceResponse} 201 - The created invoice entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {InvoiceErrorResponse} 404 - Transaction not found (`TRANSACTION_NOT_FOUND`)
-   * @return {InvoiceErrorResponse} 409 - Transaction already invoiced (`INVOICE_CONFLICT`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createInvoice(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/invoices',
+    operationId: 'createInvoice',
+    summary: 'Adds an invoice to the system.',
+    tag: 'invoices',
+    body: { schema: CreateInvoiceRequest, description: 'The invoice which should be created' },
+    responses: {
+      201: [InvoiceResponse, 'The created invoice entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [InvoiceErrorResponse, 'Transaction not found (`TRANSACTION_NOT_FOUND`)'],
+      409: [InvoiceErrorResponse, 'Transaction already invoiced (`INVOICE_CONFLICT`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createInvoice(req: RequestWithToken, res: Response<InvoiceResponse>): Promise<void> {
     const body = req.body as CreateInvoiceRequest;
     this.logger.trace('invoice.create', { forId: body.forId, byId: body.byId });
 
@@ -321,21 +342,24 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * POST /invoices/preview
-   * @summary Compiles a draft invoice PDF without persisting anything.
-   * @operationId previewInvoice
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {CreateInvoiceRequest} request.body.required - The invoice to preview
-   * @param {string} fileType.query - enum:PDF,HTML - The output format (default PDF)
-   * @returns {string} 200 - The compiled draft invoice - application/pdf
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {InvoiceErrorResponse} 400 - Invalid file type
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {InvoiceErrorResponse} 502 - PDF Generator service failed
-   */
-  public async previewInvoice(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/invoices/preview',
+    operationId: 'previewInvoice',
+    summary: 'Compiles a draft invoice PDF without persisting anything.',
+    tag: 'invoices',
+    query: {
+      fileType: z.enum(['PDF', 'HTML']).optional().meta({ description: 'The output format (default PDF)' }),
+    },
+    body: { schema: CreateInvoiceRequest, description: 'The invoice to preview' },
+    responses: {
+      200: [FileContents, 'The compiled draft invoice', 'application/pdf'],
+      400: [InvoiceErrorResponse, 'Invalid file type'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [InvoiceErrorResponse, 'PDF Generator service failed'],
+    },
+  })
+  public async previewInvoice(req: RequestWithToken, res: Response<Buffer>): Promise<void> {
     const body = req.body as CreateInvoiceRequest;
     this.logger.trace('invoice.preview', { forId: body.forId });
 
@@ -369,21 +393,24 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /invoices/{id}
-   * @summary Updates an invoice in the system.
-   * @operationId updateInvoice
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the invoice which should be updated
-   * @param {UpdateInvoiceRequest} request.body.required -
-   * The invoice update to process
-   * @return {BaseInvoiceResponse} 200 - The updated invoice entity
-   * @return {ValidationResponse} 400 - Validation error, including backward state changes
-   * @return {InvoiceErrorResponse} 404 - Invoice not found (`INVOICE_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateInvoice(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/invoices/{id}',
+    operationId: 'updateInvoice',
+    summary: 'Updates an invoice in the system.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the invoice which should be updated' }),
+    },
+    body: { schema: UpdateInvoiceRequest, description: 'The invoice update to process' },
+    responses: {
+      200: [BaseInvoiceResponse, 'The updated invoice entity'],
+      400: [ValidationResponse, 'Validation error, including backward state changes'],
+      404: [InvoiceErrorResponse, 'Invoice not found (`INVOICE_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateInvoice(req: RequestWithToken, res: Response<BaseInvoiceResponse>): Promise<void> {
     const body = req.body as UpdateInvoiceRequest;
     const { id } = req.params;
     const invoiceId = parseInt(id, 10);
@@ -419,19 +446,23 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /invoices/{id}
-   * @summary Deletes an invoice.
-   * @operationId deleteInvoice
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the invoice which should be deleted
-   * @return {InvoiceErrorResponse} 404 - Invoice not found
-   * @return {InvoiceErrorResponse} 409 - The invoice is paid, already deleted, or its recipient is deleted (`INVOICE_CONFLICT`)
-   * @return 204 - Deletion success
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteInvoice(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/invoices/{id}',
+    operationId: 'deleteInvoice',
+    summary: 'Deletes an invoice.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the invoice which should be deleted' }),
+    },
+    responses: {
+      204: 'Deletion success',
+      404: [InvoiceErrorResponse, 'Invoice not found'],
+      409: [InvoiceErrorResponse, 'The invoice is paid, already deleted, or its recipient is deleted (`INVOICE_CONFLICT`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteInvoice(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     const invoiceId = parseInt(id, 10);
     this.logger.trace('invoice.delete', { id });
@@ -453,20 +484,26 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * GET /invoices/{id}/pdf
-   * @summary Get an invoice pdf.
-   * @operationId getInvoicePdf
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the invoice to return
-   * @param {boolean} force.query - Force creation of pdf
-   * @return {InvoiceErrorResponse} 404 - Invoice not found
-   * @return {PdfUrlResponse} 200 - The pdf location information.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {InvoiceErrorResponse} 502 - PDF Generator service failed
-   */
-  public async getInvoicePDF(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/invoices/{id}/pdf',
+    operationId: 'getInvoicePdf',
+    summary: 'Get an invoice pdf.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the invoice to return' }),
+    },
+    query: {
+      force: z.boolean().optional().meta({ description: 'Force creation of pdf' }),
+    },
+    responses: {
+      200: [PdfUrlResponse, 'The pdf location information.'],
+      404: [InvoiceErrorResponse, 'Invoice not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [InvoiceErrorResponse, 'PDF Generator service failed'],
+    },
+  })
+  public async getInvoicePDF(req: RequestWithToken, res: Response<PdfUrlResponse>): Promise<void> {
     const { id } = req.params;
     const invoiceId = parseInt(id, 10);
     this.logger.trace('invoice.get_pdf', { id });
@@ -491,20 +528,26 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * GET /invoices/{id}/pdf/download
-   * @summary Download an invoice pdf.
-   * @operationId downloadInvoicePdf
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the invoice to download
-   * @param {boolean} force.query - Force creation of pdf
-   * @returns {string} 200 - The requested invoice PDF - application/pdf
-   * @return {InvoiceErrorResponse} 404 - Invoice not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {InvoiceErrorResponse} 502 - PDF Generator service failed
-   */
-  public async downloadInvoicePDF(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/invoices/{id}/pdf/download',
+    operationId: 'downloadInvoicePdf',
+    summary: 'Download an invoice pdf.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the invoice to download' }),
+    },
+    query: {
+      force: z.boolean().optional().meta({ description: 'Force creation of pdf' }),
+    },
+    responses: {
+      200: [FileContents, 'The requested invoice PDF', 'application/pdf'],
+      404: [InvoiceErrorResponse, 'Invoice not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [InvoiceErrorResponse, 'PDF Generator service failed'],
+    },
+  })
+  public async downloadInvoicePDF(req: RequestWithToken, res: Response<Buffer>): Promise<void> {
     const { id } = req.params;
     const invoiceId = parseInt(id, 10);
     this.logger.trace('invoice.download_pdf', { id });
@@ -531,19 +574,23 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /invoices/users/{id}
-   * @summary Delete invoice user defaults.
-   * @operationId deleteInvoiceUser
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the invoice user to delete.
-   * @return {InvoiceErrorResponse} 404 - User or Invoice User not found
-   * @return {InvoiceErrorResponse} 400 - User is not of type INVOICE or ORGAN
-   * @return 204 - Success
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteInvoiceUser(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/invoices/users/{id}',
+    operationId: 'deleteInvoiceUser',
+    summary: 'Delete invoice user defaults.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the invoice user to delete.' }),
+    },
+    responses: {
+      204: 'Success',
+      400: [InvoiceErrorResponse, 'User is not of type INVOICE or ORGAN'],
+      404: [InvoiceErrorResponse, 'User or Invoice User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteInvoiceUser(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     const userId = parseInt(id, 10);
     this.logger.trace('invoice_user.delete', { id });
@@ -561,19 +608,23 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * GET /invoices/users/{id}
-   * @summary Get invoice user defaults.
-   * @operationId getSingleInvoiceUser
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the invoice user to return.
-   * @return {InvoiceErrorResponse} 404 - Invoice User or User not found
-   * @return {InvoiceErrorResponse} 400 - User is not of type INVOICE or ORGAN
-   * @return {InvoiceUserResponse} 200 - The requested Invoice User
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getSingleInvoiceUser(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/invoices/users/{id}',
+    operationId: 'getSingleInvoiceUser',
+    summary: 'Get invoice user defaults.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the invoice user to return.' }),
+    },
+    responses: {
+      200: [InvoiceUserResponse, 'The requested Invoice User'],
+      400: [InvoiceErrorResponse, 'User is not of type INVOICE or ORGAN'],
+      404: [InvoiceErrorResponse, 'Invoice User or User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getSingleInvoiceUser(req: RequestWithToken, res: Response<InvoiceUserResponse>): Promise<void> {
     const { id } = req.params;
     const userId = parseInt(id, 10);
     this.logger.trace('invoice_user.get', { id });
@@ -593,20 +644,24 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * PUT /invoices/users/{id}
-   * @summary Update or create invoice user defaults.
-   * @operationId putInvoiceUser
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the user to update
-   * @param {UpdateInvoiceUserRequest} request.body.required - The invoice user which should be updated
-   * @return {InvoiceErrorResponse} 404 - User not found
-   * @return {InvoiceErrorResponse} 400 - User is not of type INVOICE or ORGAN
-   * @return {InvoiceUserResponse} 200 - The updated / created Invoice User
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateInvoiceUser(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/invoices/users/{id}',
+    operationId: 'putInvoiceUser',
+    summary: 'Update or create invoice user defaults.',
+    tag: 'invoices',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to update' }),
+    },
+    body: { schema: UpdateInvoiceUserRequest, description: 'The invoice user which should be updated' },
+    responses: {
+      200: [InvoiceUserResponse, 'The updated / created Invoice User'],
+      400: [InvoiceErrorResponse, 'User is not of type INVOICE or ORGAN'],
+      404: [InvoiceErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateInvoiceUser(req: RequestWithToken, res: Response<InvoiceUserResponse>): Promise<void> {
     const { id } = req.params;
     const body = req.body as UpdateInvoiceUserRequest;
     const userId = parseInt(id, 10);
@@ -622,22 +677,26 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-  /**
-   * GET /invoices/eligible-transactions
-   * @summary Get eligible transactions for invoice creation.
-   * @operationId getEligibleTransactions
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} forId.query.required - Filter on Id of the debtor
-   * @param {string} fromDate.query.required - Start date for selected transactions (inclusive)
-   * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
-   * @return {PaginatedTransactionResponse} 200 - The eligible transactions
-   * @return {InvoiceErrorResponse} 400 - Validation error (`INVALID_FILTER`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getEligibleTransactions(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/invoices/eligible-transactions',
+    operationId: 'getEligibleTransactions',
+    summary: 'Get eligible transactions for invoice creation.',
+    tag: 'invoices',
+    query: {
+      forId: z.int().meta({ description: 'Filter on Id of the debtor' }),
+      fromDate: z.string().meta({ description: 'Start date for selected transactions (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transactions (exclusive)' }),
+      take: z.int().optional().meta({ description: 'How many transactions the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transactions should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedTransactionResponse, 'The eligible transactions'],
+      400: [InvoiceErrorResponse, 'Validation error (`INVALID_FILTER`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getEligibleTransactions(req: RequestWithToken, res: Response<PaginatedTransactionResponse>): Promise<void> {
     this.logger.trace('invoice.list_eligible_transactions', { query: req.query });
 
     let fromDate: Date;
@@ -676,20 +735,23 @@ export default class InvoiceController extends BaseController {
     }
   }
 
-
-  /**
-   * GET /invoices/drift
-   * @summary Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
-   * @operationId getInvoiceDrift
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} take.query - How many entries the endpoint should return
-   * @param {integer} skip.query - How many entries should be skipped (for pagination)
-   * @return {PaginatedInvoiceDriftResponse} 200 - Paginated invoices with transfer amount drift
-   * @return {InvoiceErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getDriftedInvoices(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/invoices/drift',
+    operationId: 'getInvoiceDrift',
+    summary: 'Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.',
+    tag: 'invoices',
+    query: {
+      take: z.int().optional().meta({ description: 'How many entries the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many entries should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedInvoiceDriftResponse, 'Paginated invoices with transfer amount drift'],
+      400: [InvoiceErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getDriftedInvoices(req: RequestWithToken, res: Response<PaginatedInvoiceDriftResponse>): Promise<void> {
     this.logger.trace('invoice.list_drifted');
 
     let take;

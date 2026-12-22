@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 
 import StripeController from '../../../src/controller/stripe-controller';
@@ -28,7 +27,6 @@ import User, { UserType } from '../../../src/entity/user/user';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { StripeRequest } from '../../../src/controller/request/stripe-request';
@@ -40,6 +38,7 @@ import Stripe from 'stripe';
 import { STRIPE_API_VERSION } from '../../../src/service/stripe-service';
 import { DepositSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -52,7 +51,6 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: StripeController,
     stripe: Stripe,
     serviceName: string,
@@ -98,7 +96,6 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -110,7 +107,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const userToken = await signTokenFor(localUser, tokenHandler);
 
-    const controller = new StripeController({ specification, roleManager });
+    const controller = new StripeController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/stripe', controller.getRouter());
@@ -136,7 +133,6 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     ctx = {
       connection,
       app,
-      specification,
       controller,
       stripe,
       serviceName,
@@ -167,15 +163,10 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
       const paymentIntent = res.body as StripePaymentIntentResponse;
 
       expect(res.status).to.equal(201);
-      expect(ctx.specification.validateModel(
-        'StripePaymentIntentResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(StripePaymentIntentResponse, res.body).valid).to.be.true;
       expect(await StripeDeposit.count()).to.equal(stripeDepositCount + 1);
 
-      ctx.specification.validateModel('StripePaymentIntentResponse', paymentIntent);
+      validateSchema(StripePaymentIntentResponse, paymentIntent, { allowExtraProperties: true });
       const stripeDeposit = await StripeDeposit.findOne({ where: { id: paymentIntent.id }, relations: {
         to: true,
       } });

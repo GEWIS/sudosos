@@ -21,11 +21,10 @@
 import express, { Application, Request } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
 import BaseController from '../../../src/controller/base-controller';
 import Policy from '../../../src/controller/policy';
-import { getSpecification } from '../entity/transformer/test-model';
+import { TestModel } from '../entity/transformer/test-model';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -44,7 +43,7 @@ class TestController extends BaseController {
     return {
       '/model-policy': {
         POST: {
-          body: { modelName: 'TestModel' },
+          body: { schema: TestModel },
           policy: async () => {
             this.policyCalls += 1;
             return true;
@@ -84,7 +83,7 @@ class TestController extends BaseController {
       },
       '/model': {
         POST: {
-          body: { modelName: 'TestModel' },
+          body: { schema: TestModel },
           policy: async () => true,
           handler: (req, res) => res.json('test-model'),
         },
@@ -107,7 +106,6 @@ describe('BaseController', (): void => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: TestController,
     userToken: string,
     userTokenRestricted: string,
@@ -121,14 +119,11 @@ describe('BaseController', (): void => {
     ctx = {
       connection,
       app: express(),
-      specification: undefined,
       controller: undefined,
       userToken: '',
       userTokenRestricted: '',
     };
-    ctx.specification = await getSpecification(ctx.app);
     ctx.controller = new TestController({
-      specification: ctx.specification,
       roleManager: new RoleManager(),
     });
 

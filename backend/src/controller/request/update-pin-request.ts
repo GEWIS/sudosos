@@ -24,10 +24,11 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} UpdatePinRequest
- * @property {string} pin.required - The PIN code to set
- */
-export default interface UpdatePinRequest {
-  pin: string,
-}
+import { z } from 'zod';
+
+const UpdatePinRequest = z.object({
+  pin: z.string().meta({ description: 'The PIN code to set' }),
+}).meta({ id: 'UpdatePinRequest' });
+type UpdatePinRequest = z.infer<typeof UpdatePinRequest>;
+
+export default UpdatePinRequest;

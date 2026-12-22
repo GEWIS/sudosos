@@ -41,6 +41,9 @@ import {
   InternalServerErrorResponse,
   sendError,
 } from './response/error-response';
+import AuthenticationResponse from './response/authentication-response';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Handles authenticated-only member authentication endpoints for PIN authentication.
@@ -74,7 +77,7 @@ export default class MemberAuthenticationSecureController extends BaseController
     return {
       '/member/pin': {
         POST: {
-          body: { modelName: 'MemberAuthenticationPinRequest' },
+          body: { schema: MemberAuthenticationPinRequest },
           policy: async () => Promise.resolve(true),
           handler: this.memberPINLogin.bind(this),
         },
@@ -82,20 +85,22 @@ export default class MemberAuthenticationSecureController extends BaseController
     };
   }
 
-  /**
-   * POST /authentication/member/pin
-   * @summary Member PIN authentication that requires POS user authentication
-   * @operationId memberPINAuthentication
-   * @tags authenticate - Operations of the authentication controller
-   * @security JWT
-   * @param {MemberAuthenticationPinRequest} request.body.required - The PIN login request with posId
-   * @return {AuthenticationResponse} 200 - The created json web token
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {AuthErrorResponse} 401 - Authentication error (`USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
-   * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  private async memberPINLogin(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/member/pin',
+    operationId: 'memberPINAuthentication',
+    summary: 'Member PIN authentication that requires POS user authentication',
+    tag: 'authenticate',
+    body: { schema: MemberAuthenticationPinRequest, description: 'The PIN login request with posId' },
+    responses: {
+      200: [AuthenticationResponse, 'The created json web token'],
+      400: [ValidationResponse, 'Validation error'],
+      401: [AuthErrorResponse, 'Authentication error (`USER_NOT_FOUND`, `INVALID_CREDENTIALS`)'],
+      403: [AuthErrorResponse, 'Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  private async memberPINLogin(req: RequestWithToken, res: Response<AuthenticationResponse>): Promise<void> {
     const body = req.body as MemberAuthenticationPinRequest;
     this.logger.trace('authentication.member_pin_login');
 

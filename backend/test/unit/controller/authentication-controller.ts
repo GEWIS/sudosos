@@ -21,7 +21,6 @@
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
 import log4js from 'log4js';
 import sinon from 'sinon';
@@ -30,7 +29,6 @@ import User, { UserType } from '../../../src/entity/user/user';
 import MemberUser from '../../../src/entity/user/member-user';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import AuthenticationController from '../../../src/controller/authentication-controller';
 import AuthenticationMockRequest from '../../../src/controller/request/authentication-mock-request';
 import RoleManager from '../../../src/rbac/role-manager';
@@ -55,6 +53,7 @@ import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import ResetToken from '../../../src/entity/authenticator/reset-token';
 import Notifier from '../../../src/notifications';
 import Config from '../../../src/config';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -64,7 +63,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     app: Application,
     tokenHandler: TokenHandler,
     roleManager: RoleManager,
-    specification: SwaggerSpecification,
     controller: AuthenticationController,
     user: User,
     user2: User,
@@ -87,7 +85,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     ctx = {
       connection: connection,
       app: express(),
-      specification: undefined,
       controller: undefined,
       tokenHandler: new TokenHandler({
         algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
@@ -142,10 +139,7 @@ describe('AuthenticationController', async (): Promise<void> => {
     const logger = log4js.getLogger('Console');
     logger.level = process.env.LOG_LEVEL;
     console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
-
-    ctx.specification = await Swagger.initialize(ctx.app);
     ctx.controller = new AuthenticationController({
-      specification: ctx.specification,
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler);
 
@@ -171,12 +165,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         .post('/authentication/mock')
         .send(ctx.request);
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(AuthenticationResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should be able to create token', async () => {
@@ -184,12 +173,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         .post('/authentication/mock')
         .send(ctx.request);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const auth = res.body as AuthenticationResponse;
       const promise = ctx.tokenHandler.verifyToken(auth.token);

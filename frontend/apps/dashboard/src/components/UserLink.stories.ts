@@ -17,6 +17,7 @@ const balanceReadRole: RoleWithPermissionsResponse = {
   name: 'Mock balance-read role',
   systemDefault: false,
   userTypes: [],
+  ldapGroup: null,
   permissions: [
     {
       entity: 'Balance',

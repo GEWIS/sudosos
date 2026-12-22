@@ -18,10 +18,10 @@
  *  @license
  */
 
+import { z } from 'zod';
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource, IsNull, Not } from 'typeorm';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
@@ -35,11 +35,10 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import Swagger from '../../../src/start/swagger';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import ProductCategory from '../../../src/entity/product/product-category';
 import Container from '../../../src/entity/container/container';
-import { PointOfSaleResponse } from '../../../src/controller/response/point-of-sale-response';
+import { PointOfSaleResponse, PaginatedPointOfSaleResponse } from '../../../src/controller/response/point-of-sale-response';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
@@ -48,9 +47,9 @@ import seedDatabase from '../../seed';
 import RbacSeeder from '../../seed/rbac-seeder';
 import { verifyUserResponse } from '../validators';
 import RoleManager from '../../../src/rbac/role-manager';
-import { TransactionResponse } from '../../../src/controller/response/transaction-response';
+import { TransactionResponse, PaginatedBaseTransactionResponse } from '../../../src/controller/response/transaction-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
-import { TransferResponse } from '../../../src/controller/response/transfer-response';
+import { TransferResponse, PaginatedTransferResponse } from '../../../src/controller/response/transfer-response';
 import Transfer, { TransferCategory } from '../../../src/entity/transactions/transfer';
 import TransferService from '../../../src/service/transfer-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
@@ -128,6 +127,15 @@ import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoic
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import { REDACTED_TEXT, REDACTED_USER } from '../../../src/service/user-data-export-service';
+import { PaginatedContainerResponse } from '../../../src/controller/response/container-response';
+import { OpenDepositsErrorResponse } from '../../../src/controller/response/error-response';
+import { OrganSettingsResponse } from '../../../src/controller/response/organ-settings-response';
+import { PaginatedProductResponse } from '../../../src/controller/response/product-response';
+import UpdateKeyResponse from '../../../src/controller/response/update-key-response';
+import WrappedResponse from '../../../src/controller/response/wrapped-response';
+import { validateSchema } from '../../helpers/schema-helpers';
+import { generateSpecification } from '../../../src/start/swagger';
+import { RoleWithPermissionsResponse } from '../../../src/controller/response/rbac/role-response';
 
 const { expect, request } = chai;
 
@@ -137,7 +145,6 @@ describe('UserController', (): void => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: UserController,
     userToken: string,
     adminToken: string,
@@ -183,7 +190,6 @@ describe('UserController', (): void => {
       tokenHandler: undefined,
       connection,
       app,
-      specification: undefined,
       controller: undefined,
       userToken: undefined,
       adminToken: undefined,
@@ -246,15 +252,11 @@ describe('UserController', (): void => {
       tosRequired: false,
     }));
     ctx.posToken = await signTokenFor(posUser, tokenHandler);
-
-    ctx.specification = await Swagger.initialize(ctx.app);
     ctx.controller = new UserController({
-      specification: ctx.specification,
       roleManager,
     }, tokenHandler);
 
     const transactionController = new TransactionController({
-      specification: ctx.specification,
       roleManager,
     });
 
@@ -302,12 +304,7 @@ describe('UserController', (): void => {
         .get('/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedUserResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedUserResponse, res.body).valid).to.be.true;
     });
     it('should return all users if admin', async () => {
       const res = await request(ctx.app)
@@ -320,10 +317,9 @@ describe('UserController', (): void => {
       const users = (res.body as PaginatedUserResponse).records;
       // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
-      const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
       users.forEach((user: UserResponse) => {
-        verifyUserResponse(spec, user);
+        verifyUserResponse(user);
       });
 
       expect(pagination.take).to.equal(defaultPagination());
@@ -389,10 +385,9 @@ describe('UserController', (): void => {
       const users = res.body.records as UserResponse[];
       // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
-      const spec = await Swagger.importSpecification();
 
       users.forEach((user: UserResponse) => {
-        verifyUserResponse(spec, user);
+        verifyUserResponse(user);
       });
 
       const ids = users.map((u) => u.id);
@@ -478,8 +473,7 @@ describe('UserController', (): void => {
       expect(deletedUsers.every((u) => u.deleted === true)).to.be.true;
     });
     it('should document deleted, organ, assignedRoleIds, and valid UserType values in Swagger', async () => {
-      const spec = await Swagger.importSpecification();
-      const params = (spec as any).paths['/users'].get.parameters as Array<{
+      const params = (generateSpecification() as any).paths['/users'].get.parameters as Array<{
         name: string;
         schema?: { enum?: string[] };
       }>;
@@ -502,7 +496,7 @@ describe('UserController', (): void => {
         .get(`/users/nfc/${nfc.nfcCode}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel('UserResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(UserResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 404 if the nfc code does not exist', async () => {
       const res = await request(ctx.app)
@@ -538,10 +532,7 @@ describe('UserController', (): void => {
           .get(`/users/nfc/${nfc.nfcCode}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'UserResponse',
-          res.body,
-        ).valid).to.be.true;
+        expect(validateSchema(UserResponse, res.body, { allowExtraProperties: true }).valid).to.be.true;
         expect(res.body.id).to.equal(user.id);
         expect(res.body.memberId).to.equal(memberId);
         expect(res.body.acceptedToS).to.equal(await new TermsOfServiceService().getUserTosStatus(user));
@@ -576,12 +567,7 @@ describe('UserController', (): void => {
         .get(`/users/user-type/${UserType[UserType.MEMBER]}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedUserResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedUserResponse, res.body).valid).to.be.true;
     });
     it('should return all users of type MEMBER if admin', async () => {
       const res = await request(ctx.app)
@@ -594,10 +580,9 @@ describe('UserController', (): void => {
       const users = res.body.records as UserResponse[];
       // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
-      const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
       users.forEach((user: UserResponse) => {
-        verifyUserResponse(spec, user);
+        verifyUserResponse(user);
       });
 
       expect(pagination.take).to.equal(defaultPagination());
@@ -615,10 +600,9 @@ describe('UserController', (): void => {
       const users = res.body.records as UserResponse[];
       // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
-      const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
       users.forEach((user: UserResponse) => {
-        verifyUserResponse(spec, user);
+        verifyUserResponse(user);
       });
 
       expect(pagination.take).to.equal(defaultPagination());
@@ -665,12 +649,7 @@ describe('UserController', (): void => {
         .get('/users/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'UserResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(UserResponse, res.body).valid).to.be.true;
     });
     it('should return correct user (myself)', async () => {
       const res = await request(ctx.app)
@@ -679,8 +658,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should give an HTTP 403 when requesting different user', async () => {
       const res = await request(ctx.app)
@@ -701,20 +679,14 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should return correct user when user connected via organ', async () => {
       const res = await request(ctx.app)
         .get(`/users/${ctx.organ.id}`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'UserResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(UserResponse, res.body).valid).to.be.true;
     });
     it('should give an HTTP 404 when admin requests different user that does not exist', async () => {
       const res = await request(ctx.app)
@@ -727,12 +699,7 @@ describe('UserController', (): void => {
         .get(`/users/${ctx.deletedUser.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'UserResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(UserResponse, res.body).valid).to.be.true;
       const body = res.body as UserResponse;
       expect(body.id).to.equal(ctx.deletedUser.id);
       expect(body.deleted).to.be.true;
@@ -805,12 +772,7 @@ describe('UserController', (): void => {
         .get(`/users/${user.id}/members`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'PaginatedUserResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(PaginatedUserResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.records.length).to.be.greaterThan(0);
     });
@@ -885,8 +847,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(201);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
 
     it('should create user without lastName', async () => {
@@ -900,8 +861,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(201);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
 
     it('should create user with empty lastName', async () => {
@@ -914,8 +874,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(201);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
 
     it('should give HTTP 400 when too long lastName', async () => {
@@ -1063,9 +1022,8 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
       expect(user.firstName).to.deep.equal(firstName);
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should give HTTP 400 if firstName is emtpy', async () => {
       const res = await request(ctx.app)
@@ -1091,9 +1049,8 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
       expect(user.lastName).to.deep.equal(lastName);
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should correctly change lastName to empty string if requester is admin', async () => {
       const lastName = '';
@@ -1105,9 +1062,8 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
       expect(user.lastName).to.deep.equal(lastName);
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should give HTTP 400 if lastName is too long', async () => {
       const res = await request(ctx.app)
@@ -1126,9 +1082,8 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
       expect(user.nickname).to.deep.equal(nickname);
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should give HTTP 400 if nickName is too long', async () => {
       const res = await request(ctx.app)
@@ -1136,6 +1091,20 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ nickname: 'ThisIsAStringThatIsMuchTooLongToFitInASixtyFourCharacterStringBox' });
       expect(res.status).to.equal(400);
+    });
+    it('should correctly remove nickname if set to null', async () => {
+      const user = ctx.users.find((u) => u.nickname != null);
+      const { nickname } = user;
+
+      const res = await request(ctx.app)
+        .patch(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ nickname: null });
+      expect(res.status).to.equal(200);
+      expect((res.body as UserResponse).nickname).to.be.null;
+
+      // Cleanup
+      await User.update(user.id, { nickname });
     });
     it('should correctly remove nickname if set to empty string', async () => {
       const user = ctx.users.find((u) => u.nickname != null);
@@ -1160,9 +1129,8 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
       expect(user.active).to.deep.equal(active);
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should correctly set user active if requester is admin', async () => {
       const active = true;
@@ -1174,9 +1142,8 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
       expect(user.active).to.deep.equal(active);
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should give HTTP 400 if active is undefined', async () => {
       const res = await request(ctx.app)
@@ -1235,9 +1202,8 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       const user = res.body as UserResponse;
-      const spec = await Swagger.importSpecification();
       expect(user.extensiveDataProcessing).to.deep.equal(!processing);
-      verifyUserResponse(spec, user);
+      verifyUserResponse(user);
     });
     it('should expose productSelfService on GET and PATCH /users/:id for organ accounts', async () => {
       const initial = ctx.organ.productSelfService;
@@ -1248,15 +1214,14 @@ describe('UserController', (): void => {
           .send({ productSelfService: !initial });
         expect(patchRes.status).to.equal(200);
         expect(patchRes.body.productSelfService).to.equal(!initial);
-        const spec = await Swagger.importSpecification();
-        verifyUserResponse(spec, patchRes.body as UserResponse);
+        verifyUserResponse(patchRes.body as UserResponse);
 
         const getRes = await request(ctx.app)
           .get(`/users/${ctx.organ.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(getRes.status).to.equal(200);
         expect(getRes.body.productSelfService).to.equal(!initial);
-        verifyUserResponse(spec, getRes.body as UserResponse);
+        verifyUserResponse(getRes.body as UserResponse);
       } finally {
         ctx.organ.productSelfService = initial;
         await ctx.organ.save();
@@ -1401,7 +1366,7 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(409);
         expect(res.body.code).to.equal('DEPOSIT_PENDING');
         expect(res.body.message).to.include(String(deposit.id));
-        expect(ctx.specification.validateModel('OpenDepositsErrorResponse', res.body, false, true).valid).to.be.true;
+        expect(validateSchema(OpenDepositsErrorResponse, res.body).valid).to.be.true;
       } finally {
         factoryStub.restore();
       }
@@ -1445,12 +1410,7 @@ describe('UserController', (): void => {
         .get('/users/1/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedProductResponse, res.body).valid).to.be.true;
     });
     it('should give correct owned products for user', async () => {
       const res = await request(ctx.app)
@@ -1536,12 +1496,7 @@ describe('UserController', (): void => {
         .get('/users/1/containers')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedContainerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedContainerResponse, res.body).valid).to.be.true;
     });
     it('should give an HTTP 200 when requesting containers as admin', async () => {
       const res = await request(ctx.app)
@@ -1645,12 +1600,7 @@ describe('UserController', (): void => {
         .get('/users/1/points-of-sale')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'PaginatedPointOfSaleResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(PaginatedPointOfSaleResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.records.length).to.be.greaterThan(0);
     });
@@ -1693,12 +1643,7 @@ describe('UserController', (): void => {
         .get(`/users/${user.id}/transactions`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBaseTransactionResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBaseTransactionResponse, res.body).valid).to.be.true;
     });
     it('should give correct transactions from/to user', async () => {
       const user = ctx.users[0];
@@ -1770,12 +1715,7 @@ describe('UserController', (): void => {
         .get(`/users/${user.id}/transfers`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'PaginatedTransferResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(PaginatedTransferResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should give correct transfers from/to/created by user', async () => {
@@ -1834,12 +1774,7 @@ describe('UserController', (): void => {
         .get(`/users/${user.id}/financial-mutations`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedFinancialMutationResponse',
-        res.body,
-        false,
-        false,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedFinancialMutationResponse, res.body, { allowExtraProperties: true }).valid).to.be.true;
     });
     it('should return an HTTP 200 with only mutations after a certain date', async () => {
       const user = ctx.transactions[0].subTransactions[0].to;
@@ -1963,7 +1898,7 @@ describe('UserController', (): void => {
         const res = await get(user.id, 'kind=transaction&kind=manualCreation&kind=manualDeletion&take=1000');
         expect(res.status).to.equal(200);
         expect(res.body._pagination.count).to.equal(transactions + transfers);
-        expect(ctx.specification.validateModel('PaginatedFinancialMutationResponse', res.body, false, false).valid)
+        expect(validateSchema(PaginatedFinancialMutationResponse, res.body, { allowExtraProperties: true }).valid)
           .to.be.true;
       });
 
@@ -2006,7 +1941,7 @@ describe('UserController', (): void => {
         expect(ids(next.body)).to.deep.equal(ids(all.body).slice(2, 4));
         expect(next.body._pagination.count).to.equal(all.body._pagination.count);
         expect(all.body._pagination.nextCursor).to.be.null;
-        expect(ctx.specification.validateModel('PaginatedFinancialMutationResponse', next.body, false, false).valid)
+        expect(validateSchema(PaginatedFinancialMutationResponse, next.body, { allowExtraProperties: true }).valid)
           .to.be.true;
       });
 
@@ -2863,12 +2798,7 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send();
         expect(res.status).to.equal(201);
-        expect(ctx.specification.validateModel(
-          'UpdateKeyResponse',
-          res.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(UpdateKeyResponse, res.body).valid).to.be.true;
       });
     });
     it('should return an 403 if unauthorized', async () => {
@@ -3019,12 +2949,7 @@ describe('UserController', (): void => {
 
         expect((res.body as RoleResponse[]).map((r) => r.name)).to.deep.equalInAnyOrder(['User', 'Buyer', 'AuthorizedBuyer']);
         expect(res.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'Array.<RoleResponse.model>',
-          res.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(z.array(RoleWithPermissionsResponse), res.body).valid).to.be.true;
       });
     });
     it('should return an HTTP 200 and the users roles', async () => {
@@ -3075,12 +3000,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
 
       res.body.forEach((b: StripeDepositResponse) => {
-        const validation = ctx.specification.validateModel(
-          'StripeDepositResponse',
-          b,
-          false,
-          false,
-        );
+        const validation = validateSchema(StripeDepositResponse, b, { allowExtraProperties: true });
         expect(validation.valid).to.be.true;
       });
     });
@@ -3310,12 +3230,7 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .query(parameters);
         expect(res.status).to.equal(200);
-        const validation = ctx.specification.validateModel(
-          'ReportResponse',
-          res.body,
-          false,
-          false,
-        );
+        const validation = validateSchema(ReportResponse, res.body, { allowExtraProperties: true });
         expect(validation.valid).to.be.true;
       });
     });
@@ -3479,12 +3394,7 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .query(parameters);
         expect(res.status).to.equal(200);
-        const validation = ctx.specification.validateModel(
-          'ReportResponse',
-          res.body,
-          false,
-          false,
-        );
+        const validation = validateSchema(ReportResponse, res.body, { allowExtraProperties: true });
         expect(validation.valid).to.be.true;
       });
     });
@@ -4046,7 +3956,7 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel('WrappedResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(WrappedResponse, res.body).valid).to.be.true;
       expect(res.body.year).to.equal(2023);
       expect(res.body.transactions.transactionHeatmap).to.deep.equal([1, 2, 3]);
       expect(res.body.organs).to.have.length(1);
@@ -4125,7 +4035,7 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel('WrappedResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(WrappedResponse, res.body).valid).to.be.true;
       expect(res.body.userId).to.equal(ctx.users[0].id);
       expect(res.body.year).to.equal(2023);
     });
@@ -4181,7 +4091,7 @@ describe('UserController', (): void => {
       await NotificationLog.delete({ id: notification.id });
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel('UserDataExportResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(UserDataExportResponse, res.body).valid).to.be.true;
       const body = res.body as UserDataExportResponse;
       expect(body.user.id).to.equal(user.id);
       expect(body.roles).to.include('User');
@@ -4861,7 +4771,7 @@ describe('UserController', (): void => {
 
       expect(res.status).to.equal(200);
       expect(res.body).to.deep.equal({ theme: null, themeTier: 'committee' });
-      expect(ctx.specification.validateModel('OrganSettingsResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(OrganSettingsResponse, res.body).valid).to.be.true;
     });
 
     it('should return HTTP 403 for a member of the organ', async () => {
@@ -5454,12 +5364,11 @@ describe('UserController', (): void => {
     });
 
     it('should return correct user shapes', async () => {
-      const spec = await Swagger.importSpecification();
       const res = await request(ctx.app)
         .get('/users/recently-charged')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      (res.body.records as UserResponse[]).forEach((u) => verifyUserResponse(spec, u));
+      (res.body.records as UserResponse[]).forEach((u) => verifyUserResponse(u));
     });
 
     it('should respect the take query parameter', async () => {

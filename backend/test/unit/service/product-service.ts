@@ -20,11 +20,9 @@
 
 import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import ProductService, { ProductFilterParameters } from '../../../src/service/product-service';
 import { parseGetProductFilters } from '../../../src/controller/request/filters/product-filters';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
@@ -129,7 +127,6 @@ describe('ProductService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     users: User[],
     products: Product[],
     deletedProducts: Product[],
@@ -165,14 +162,12 @@ describe('ProductService', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     // initialize context
     ctx = {
       connection,
       app,
-      specification,
       users,
       products: products.filter((p) => p.deletedAt == null),
       deletedProducts: products.filter((p) => p.deletedAt != null),

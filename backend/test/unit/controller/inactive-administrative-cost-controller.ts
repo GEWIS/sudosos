@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import InactiveAdministrativeCostController from '../../../src/controller/inactive-administrative-cost-controller';
 import User, { UserType } from '../../../src/entity/user/user';
 import {
@@ -38,11 +37,12 @@ import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { finishTestDB } from '../../helpers/test-helpers';
 import chai from 'chai';
 
-import Swagger from '../../../src/start/swagger';
 import {
   InactiveAdministrativeCostResponse,
   InactiveAdministrativeCostReportResponse,
   UserToInactiveAdministrativeCostResponse,
+  PaginatedInactiveAdministrativeCostResponse,
+  PaginatedUserToInactiveAdministrativeCostResponse,
 } from '../../../src/controller/response/inactive-administrative-cost-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { INVALID_USER_ID } from '../../../src/controller/request/validators/validation-errors';
@@ -56,6 +56,7 @@ import { PdfError } from '../../../src/errors';
 import Redis from 'ioredis';
 import InactiveAdministrativeCostReportPdfService from '../../../src/service/pdf/inactive-administrative-cost-report-pdf-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -63,7 +64,6 @@ describe('InactiveAdministrativeCostController', async () => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: InactiveAdministrativeCostController,
     adminUser: User,
     localUser: User,
@@ -114,7 +114,6 @@ describe('InactiveAdministrativeCostController', async () => {
     transfers.concat(inactiveAdministrativeCostsTransfers);
 
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -127,7 +126,7 @@ describe('InactiveAdministrativeCostController', async () => {
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, tokenHandler);
 
-    const controller = new InactiveAdministrativeCostController({ specification, roleManager });
+    const controller = new InactiveAdministrativeCostController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/inactive-administrative-costs', controller.getRouter());
@@ -159,7 +158,6 @@ describe('InactiveAdministrativeCostController', async () => {
       connection,
       app,
       validInactiveAdministrativeCostRequest,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -203,12 +201,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedInactiveAdministrativeCostResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedInactiveAdministrativeCostResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all existing inactive administrative costs if admin', async () => {
       const res = await request(ctx.app)
@@ -351,12 +344,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'InactiveAdministrativeCostResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(InactiveAdministrativeCostResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the requested inactive administrative cost if exists and admin', async () => {
       const inactiveAdministrativeCost = (await InactiveAdministrativeCost.find())[0];
@@ -449,12 +437,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .send('true');
 
       expect(res.status).to.be.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedUserToInactiveAdministrativeCostResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedUserToInactiveAdministrativeCostResponse, res.body).valid).to.be.true;
     });
     it('should paginate eligible users and return the full count', async () => {
       const fullRes = await request(ctx.app)
@@ -608,12 +591,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .query({ fromDate, tillDate });
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'InactiveAdministrativeCostReportResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(InactiveAdministrativeCostReportResponse, res.body).valid).to.be.true;
     });
 
     it('should return report', async () => {

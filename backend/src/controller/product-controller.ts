@@ -27,6 +27,7 @@
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import { UploadedFile } from 'express-fileupload';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -50,6 +51,10 @@ import { isFail } from '../helpers/specification-validation';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import { NotFoundError } from '../errors';
+import { FileRequest } from './request/file-request';
+import { PaginatedProductResponse, ProductResponse } from './response/product-response';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for managing all routes related to the `product` entity.
@@ -68,7 +73,7 @@ export default class ProductController extends BaseController {
     this.configureLogger(this.logger);
     this.fileService = new FileService(PRODUCT_IMAGE_LOCATION);
     globalAsyncValidatorRegistry.register(
-      'CreateProductRequest',
+      CreateProductRequest,
       createProductRequestSpecFactory,
       (req) => ({
         ...(req.body as CreateProductRequest),
@@ -76,7 +81,7 @@ export default class ProductController extends BaseController {
       }),
     );
     globalAsyncValidatorRegistry.register(
-      'UpdateProductRequest',
+      UpdateProductRequest,
       updateProductRequestSpecFactory,
       (req) => ({
         ...(req.body as UpdateProductRequest),
@@ -96,7 +101,7 @@ export default class ProductController extends BaseController {
           handler: this.getAllProducts.bind(this),
         },
         POST: {
-          body: { modelName: 'CreateProductRequest' },
+          body: { schema: CreateProductRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await ProductController.postRelation(req), 'Product', ['*']),
           handler: this.createProduct.bind(this),
         },
@@ -107,7 +112,7 @@ export default class ProductController extends BaseController {
           handler: this.getSingleProduct.bind(this),
         },
         PATCH: {
-          body: { modelName: 'UpdateProductRequest' },
+          body: { schema: UpdateProductRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ProductController.mutateRelation(req), 'Product', ['*']),
           handler: this.updateProduct.bind(this),
         },
@@ -129,32 +134,36 @@ export default class ProductController extends BaseController {
     };
   }
 
-  /**
-   * GET /products
-   * @summary Returns all existing products
-   * @operationId getAllProducts
-   * @tags products - Operations of the product controller
-   * @security JWT
-   * @param {integer} take.query - How many products the endpoint should return
-   * @param {integer} skip.query - How many products should be skipped (for pagination)
-   * @param {integer} productId.query - Filter by product ID
-   * @param {integer} productRevision.query - Filter by product revision (requires productId)
-   * @param {integer} ownerId.query - Filter by product owner ID
-   * @param {integer} categoryId.query - Filter by product category ID
-   * @param {string} categoryName.query - Filter by product category name
-   * @param {integer} vatGroupId.query - Filter by VAT group ID
-   * @param {string} productName.query - Filter by partial match on product name
-   * @param {integer} priceInclVat.query - Filter by exact price including VAT in minor units
-   * @param {number} alcoholPercentage.query - Filter by alcohol percentage
-   * @param {boolean} alcoholic.query - Filter by whether the product contains alcohol (alcoholPercentage > 0)
-   * @param {boolean} featured.query - Filter by featured status
-   * @param {boolean} preferred.query - Filter by preferred status
-   * @param {boolean} priceList.query - Filter by narrowcasting price list visibility
-   * @return {PaginatedProductResponse} 200 - All existing products
-   * @return {ProductErrorResponse} 400 - Invalid filter or pagination parameter
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getAllProducts(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/products',
+    operationId: 'getAllProducts',
+    summary: 'Returns all existing products',
+    tag: 'products',
+    query: {
+      take: z.int().optional().meta({ description: 'How many products the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many products should be skipped (for pagination)' }),
+      productId: z.int().optional().meta({ description: 'Filter by product ID' }),
+      productRevision: z.int().optional().meta({ description: 'Filter by product revision (requires productId)' }),
+      ownerId: z.int().optional().meta({ description: 'Filter by product owner ID' }),
+      categoryId: z.int().optional().meta({ description: 'Filter by product category ID' }),
+      categoryName: z.string().optional().meta({ description: 'Filter by product category name' }),
+      vatGroupId: z.int().optional().meta({ description: 'Filter by VAT group ID' }),
+      productName: z.string().optional().meta({ description: 'Filter by partial match on product name' }),
+      priceInclVat: z.int().optional().meta({ description: 'Filter by exact price including VAT in minor units' }),
+      alcoholPercentage: z.number().optional().meta({ description: 'Filter by alcohol percentage' }),
+      alcoholic: z.boolean().optional().meta({ description: 'Filter by whether the product contains alcohol (alcoholPercentage > 0)' }),
+      featured: z.boolean().optional().meta({ description: 'Filter by featured status' }),
+      preferred: z.boolean().optional().meta({ description: 'Filter by preferred status' }),
+      priceList: z.boolean().optional().meta({ description: 'Filter by narrowcasting price list visibility' }),
+    },
+    responses: {
+      200: [PaginatedProductResponse, 'All existing products'],
+      400: [ProductErrorResponse, 'Invalid filter or pagination parameter'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getAllProducts(req: RequestWithToken, res: Response<PaginatedProductResponse>): Promise<void> {
     let filters;
     let take;
     let skip;
@@ -181,19 +190,21 @@ export default class ProductController extends BaseController {
     }
   }
 
-  /**
-   * POST /products
-   * @summary Create a new product.
-   * @operationId createProduct
-   * @tags products - Operations of the product controller
-   * @param {CreateProductRequest} request.body.required - The product which should be created
-   * @security JWT
-   * @return {ProductResponse} 201 - The created product entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {ProductErrorResponse} 404 - Product owner not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createProduct(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/products',
+    operationId: 'createProduct',
+    summary: 'Create a new product.',
+    tag: 'products',
+    body: { schema: CreateProductRequest, description: 'The product which should be created' },
+    responses: {
+      201: [ProductResponse, 'The created product entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [ProductErrorResponse, 'Product owner not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createProduct(req: RequestWithToken, res: Response<ProductResponse>): Promise<void> {
     const body = req.body as CreateProductRequest;
     this.logger.trace('product.create', { request: body });
 
@@ -218,20 +229,24 @@ export default class ProductController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /products/{id}
-   * @summary Update an existing product.
-   * @operationId updateProduct
-   * @tags products - Operations of the product controller
-   * @param {integer} id.path.required - The id of the product which should be updated
-   * @param {UpdateProductRequest} request.body.required - The product which should be updated
-   * @security JWT
-   * @return {ProductResponse} 200 - The created product entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {ProductErrorResponse} 404 - Product not found error
-   * @return {InternalServerErrorResponse} 500 - Could not update product or internal server error
-   */
-  public async updateProduct(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/products/{id}',
+    operationId: 'updateProduct',
+    summary: 'Update an existing product.',
+    tag: 'products',
+    params: {
+      id: z.int().meta({ description: 'The id of the product which should be updated' }),
+    },
+    body: { schema: UpdateProductRequest, description: 'The product which should be updated' },
+    responses: {
+      200: [ProductResponse, 'The created product entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [ProductErrorResponse, 'Product not found error'],
+      500: [InternalServerErrorResponse, 'Could not update product or internal server error'],
+    },
+  })
+  public async updateProduct(req: RequestWithToken, res: Response<ProductResponse>): Promise<void> {
     const body = req.body as UpdateProductRequest;
     const { id } = req.params;
     const productId = Number.parseInt(id, 10);
@@ -258,18 +273,22 @@ export default class ProductController extends BaseController {
     }
   }
 
-  /**
-   * GET /products/{id}
-   * @summary Returns the requested product
-   * @operationId getSingleProduct
-   * @tags products - Operations of the product controller
-   * @param {integer} id.path.required - The id of the product which should be returned
-   * @security JWT
-   * @return {ProductResponse} 200 - The requested product entity
-   * @return {ProductErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getSingleProduct(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/products/{id}',
+    operationId: 'getSingleProduct',
+    summary: 'Returns the requested product',
+    tag: 'products',
+    params: {
+      id: z.int().meta({ description: 'The id of the product which should be returned' }),
+    },
+    responses: {
+      200: [ProductResponse, 'The requested product entity'],
+      404: [ProductErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getSingleProduct(req: RequestWithToken, res: Response<ProductResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('product.get', { id });
 
@@ -289,21 +308,24 @@ export default class ProductController extends BaseController {
     }
   }
 
-  /**
-   * POST /products/{id}/image
-   * @summary Upload a new image for a product
-   * @operationId updateProductImage
-   * @tags products - Operations of the product controller
-   * @consumes multipart/form-data
-   * @param {integer} id.path.required - The id of the product which should be returned
-   * @param {FileRequest} request.body.required - product image - multipart/form-data
-   * @security JWT
-   * @return 204 - Success
-   * @return {ProductErrorResponse} 400 - Validation error
-   * @return {ProductErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateProductImage(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/products/{id}/image',
+    operationId: 'updateProductImage',
+    summary: 'Upload a new image for a product',
+    tag: 'products',
+    params: {
+      id: z.int().meta({ description: 'The id of the product which should be returned' }),
+    },
+    body: { schema: FileRequest, description: 'product image', contentType: 'multipart/form-data' },
+    responses: {
+      204: 'Success',
+      400: [ProductErrorResponse, 'Validation error'],
+      404: [ProductErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateProductImage(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     const { files } = req;
     this.logger.trace('product.update_image', { id });
@@ -354,18 +376,22 @@ export default class ProductController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /products/{id}/image
-   * @summary Delete the image of a product
-   * @operationId deleteProductImage
-   * @tags products - Operations of the product controller
-   * @param {integer} id.path.required - The id of the product whose image should be deleted
-   * @security JWT
-   * @return 204 - Image deleted
-   * @return {ProductErrorResponse} 404 - Product not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteProductImage(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/products/{id}/image',
+    operationId: 'deleteProductImage',
+    summary: 'Delete the image of a product',
+    tag: 'products',
+    params: {
+      id: z.int().meta({ description: 'The id of the product whose image should be deleted' }),
+    },
+    responses: {
+      204: 'Image deleted',
+      404: [ProductErrorResponse, 'Product not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteProductImage(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     const productId = parseInt(id, 10);
     this.logger.trace('product.delete_image', { id });
@@ -383,18 +409,22 @@ export default class ProductController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /products/{id}
-   * @summary (Soft) delete the given product. Cannot be undone.
-   * @operationId deleteProduct
-   * @tags products - Operations of the product controller
-   * @param {integer} id.path.required - The id of the product which should be deleted
-   * @security JWT
-   * @return 204 - Success
-   * @return {ProductErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteProduct(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/products/{id}',
+    operationId: 'deleteProduct',
+    summary: '(Soft) delete the given product. Cannot be undone.',
+    tag: 'products',
+    params: {
+      id: z.int().meta({ description: 'The id of the product which should be deleted' }),
+    },
+    responses: {
+      204: 'Success',
+      404: [ProductErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteProduct(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('product.delete', { id });
 

@@ -24,22 +24,16 @@
  * @module internal/server-status
  */
 
-/**
- * @typedef {object} ServerStatusResponse
- * @property {boolean} maintenanceMode.required - Whether the server is in maintenance mode
- */
-export interface ServerStatusResponse {
-  maintenanceMode: boolean;
-}
+import { z } from 'zod';
 
-/**
- * @typedef {object} ReadinessResponse
- * @property {boolean} ready.required - Whether the server can handle requests
- * @property {string} database.required - enum:up,down - Whether the database answers queries
- * @property {string} redis.required - enum:up,down,disabled - Whether Redis answers commands. `disabled` when the server runs without Redis (outside production).
- */
-export interface ReadinessResponse {
-  ready: boolean;
-  database: 'up' | 'down';
-  redis: 'up' | 'down' | 'disabled';
-}
+export const ServerStatusResponse = z.object({
+  maintenanceMode: z.boolean().meta({ description: 'Whether the server is in maintenance mode' }),
+}).meta({ id: 'ServerStatusResponse' });
+export type ServerStatusResponse = z.infer<typeof ServerStatusResponse>;
+
+export const ReadinessResponse = z.object({
+  ready: z.boolean().meta({ description: 'Whether the server can handle requests' }),
+  database: z.enum(['up', 'down']).meta({ description: 'Whether the database answers queries' }),
+  redis: z.enum(['up', 'down', 'disabled']).meta({ description: 'Whether Redis answers commands. `disabled` when the server runs without Redis (outside production).' }),
+}).meta({ id: 'ReadinessResponse' });
+export type ReadinessResponse = z.infer<typeof ReadinessResponse>;

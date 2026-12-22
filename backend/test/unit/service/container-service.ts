@@ -18,23 +18,22 @@
  *  @license
  */
 
+import { z } from 'zod';
 import {
   DataSource, EntityManager, In, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import ContainerService from '../../../src/service/container-service';
 import { parseGetContainerFilters } from '../../../src/controller/request/filters/container-filters';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import Container from '../../../src/entity/container/container';
 import Product from '../../../src/entity/product/product';
 import ProductRevision from '../../../src/entity/product/product-revision';
-import { ContainerResponse } from '../../../src/controller/response/container-response';
+import { ContainerResponse, ContainerWithProductsResponse } from '../../../src/controller/response/container-response';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import {
@@ -54,6 +53,7 @@ import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
 import { InvalidInputError } from '../../../src/errors';
 import { isFail, validateSpecification } from '../../../src/helpers/specification-validation';
 import { updatePointOfSaleRequestSpecFactory } from '../../../src/controller/request/validators/point-of-sale-request-spec';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 /**
  * Test if all the container responses are part of the container set array.
@@ -91,7 +91,6 @@ describe('ContainerService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     users: User[],
     containers: Container[],
     deletedContainers: Container[],
@@ -111,14 +110,12 @@ describe('ContainerService', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     // initialize context
     ctx = {
       connection,
       app,
-      specification,
       users,
       containers: containers.filter((c) => c.deletedAt == null),
       deletedContainers: containers.filter((c) => c.deletedAt != null),
@@ -143,7 +140,7 @@ describe('ContainerService', async (): Promise<void> => {
       expect(records).to.be.length(withRevisions.length);
       expect(containerSuperset(records, ctx.containers)).to.be.true;
       records.forEach((c) => {
-        const validator = ctx.specification.validateModel('ContainerResponse', c, false, true);
+        const validator = validateSchema(ContainerResponse, c);
         expect(validator.valid).to.be.true;
       });
 
@@ -293,7 +290,7 @@ describe('ContainerService', async (): Promise<void> => {
         { returnProducts: true }, {},
       );
       const records = revisions.map((r) => ContainerService.asContainerResponse(r));
-      expect(ctx.specification.validateModel('Array.<ContainerWithProductsResponse.model>', records, false, true).valid).to.be.true;
+      expect(validateSchema(z.array(ContainerWithProductsResponse), records).valid).to.be.true;
       const withRevisions = await Container.find({ where: { currentRevision: Not(IsNull()) } });
       expect(records.map((containerResponse) => containerResponse.id))
         .to.deep.equalInAnyOrder(withRevisions.map((c) => c.id));

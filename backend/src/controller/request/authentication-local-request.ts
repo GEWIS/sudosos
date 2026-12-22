@@ -24,12 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} AuthenticationLocalRequest
- * @property {string} accountMail.required - The users mail to authenticate
- * @property {string} password.required - The password
- */
-export default interface AuthenticationLocalRequest {
-  accountMail: string,
-  password: string,
-}
+import { z } from 'zod';
+
+const AuthenticationLocalRequest = z.object({
+  accountMail: z.string().meta({ description: 'The users mail to authenticate' }),
+  password: z.string().meta({ description: 'The password' }),
+}).meta({ id: 'AuthenticationLocalRequest' });
+type AuthenticationLocalRequest = z.infer<typeof AuthenticationLocalRequest>;
+
+export default AuthenticationLocalRequest;

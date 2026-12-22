@@ -4,10 +4,7 @@
         "module": "nodenext",
         "strict": false,
         "types": [
-            "node",
-            "express-swagger-generator",
-            "express-swaggerize-ui",
-            "swagger-model-validator"
+            "node"
         ],
         "useDefineForClassFields": false,
         "noImplicitAny": true,
@@ -21,8 +18,7 @@
         "esModuleInterop": true,
         "skipLibCheck": true,
         "typeRoots": [
-            "./node_modules/@types",
-            "./src/declaration"
+            "./node_modules/@types"
         ]
     },
     "include": [

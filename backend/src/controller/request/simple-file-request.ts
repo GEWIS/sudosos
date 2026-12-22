@@ -24,10 +24,11 @@
  * @module internal/files
  */
 
-/**
- * @typedef {object} SimpleFileRequest
- * @property {string} name - Name of the file
- */
-export default interface SimpleFileRequest {
-  name: string;
-}
+import { z } from 'zod';
+
+const SimpleFileRequest = z.object({
+  name: z.string().meta({ description: 'Name of the file' }),
+}).meta({ id: 'SimpleFileRequest' });
+type SimpleFileRequest = z.infer<typeof SimpleFileRequest>;
+
+export default SimpleFileRequest;

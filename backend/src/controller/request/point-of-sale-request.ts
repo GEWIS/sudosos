@@ -24,6 +24,8 @@
  * @module catalogue/point-of-sale
  */
 
+import { z } from 'zod';
+
 /**
  * Base parameters shared between point-of-sale create and update requests.
  */
@@ -48,29 +50,19 @@ export interface UpdatePointOfSaleParams extends BasePointOfSaleParams {
   id: number,
 }
 
-/**
- * API Request for creating a `point of sale` entity.
- * @typedef {object} CreatePointOfSaleRequest
- * @property {string} name.required - Name of the POS, trimmed, at most 64 characters
- * @property {boolean} useAuthentication.required - Whether this POS requires users to
- * authenticate themselves before making a transaction
- * @property {Array<integer>} containers.required - IDs of the containers to add to the POS
- * @property {integer} ownerId.required - ID of the organ that will own the POS.
- * @property {Array<integer>} cashierRoleIds - Users that have at least one of the given roles
- * can create transactions in this POS (but not open/close/edit it)
- */
-export interface CreatePointOfSaleRequest extends BasePointOfSaleParams {
-  ownerId: number,
-}
+export const CreatePointOfSaleRequest = z.object({
+  name: z.string().meta({ description: 'Name of the POS, trimmed, at most 64 characters' }),
+  useAuthentication: z.boolean().meta({ description: 'Whether this POS requires users to authenticate themselves before making a transaction' }),
+  containers: z.array(z.int()).meta({ description: 'IDs of the containers to add to the POS' }),
+  ownerId: z.int().meta({ description: 'ID of the organ that will own the POS.' }),
+  cashierRoleIds: z.array(z.int()).optional().meta({ description: 'Users that have at least one of the given roles can create transactions in this POS (but not open/close/edit it)' }),
+}).meta({ id: 'CreatePointOfSaleRequest', description: 'API Request for creating a `point of sale` entity.' });
+export type CreatePointOfSaleRequest = z.infer<typeof CreatePointOfSaleRequest>;
 
-/**
- * API Request for updating a `point of sale` entity.
- * @typedef {object} UpdatePointOfSaleRequest
- * @property {string} name.required - Name of the POS, trimmed, at most 64 characters
- * @property {boolean} useAuthentication.required - Whether this POS requires users to
- * authenticate themselves before making a transaction
- * @property {Array<integer>} containers.required - IDs of the containers the POS should have
- * @property {Array<integer>} cashierRoleIds - Users that have at least one of the given roles
- * can create transactions in this POS (but not open/close/edit it)
- */
-export type UpdatePointOfSaleRequest = BasePointOfSaleParams;
+export const UpdatePointOfSaleRequest = z.object({
+  name: z.string().meta({ description: 'Name of the POS, trimmed, at most 64 characters' }),
+  useAuthentication: z.boolean().meta({ description: 'Whether this POS requires users to authenticate themselves before making a transaction' }),
+  containers: z.array(z.int()).meta({ description: 'IDs of the containers the POS should have' }),
+  cashierRoleIds: z.array(z.int()).optional().meta({ description: 'Users that have at least one of the given roles can create transactions in this POS (but not open/close/edit it)' }),
+}).meta({ id: 'UpdatePointOfSaleRequest', description: 'API Request for updating a `point of sale` entity.' });
+export type UpdatePointOfSaleRequest = z.infer<typeof UpdatePointOfSaleRequest>;

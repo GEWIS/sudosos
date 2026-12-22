@@ -24,6 +24,7 @@
  * @module invoicing
  */
 
+import { z } from 'zod';
 import { InvoiceState } from '../../entity/invoices/invoice-status';
 import { DineroObject } from '../response/dinero-object';
 
@@ -45,24 +46,20 @@ export interface UpdateInvoiceParams extends BaseUpdateInvoice {
   state?: InvoiceState,
 }
 
-/**
- * @typedef {object}  UpdateInvoiceRequest
- * @property {integer} byId - The user who updates the Invoice, defaults to the ID of the requester.
- * @property {string} addressee - Name of the addressed.
- * @property {string} description - The description of the invoice.
- * @property {string} state - enum:CREATED,SENT,PAID - The state to set of the invoice.
- * @property {string} street - Street to use on the invoice.
- * @property {string} postalCode - Postal code to use on the invoice.
- * @property {string} city - City to use on the invoice.
- * @property {string} country - Country to use on the invoice.
- * @property {string} reference - Reference to use on the invoice.
- * @property {string} attention - Attention to use on the invoice.
- * @property {string} date - Date to use on the invoice.
- */
-export interface UpdateInvoiceRequest extends BaseUpdateInvoice {
-  byId?: number,
-  state?: Exclude<keyof typeof InvoiceState, 'DELETED'>,
-}
+export const UpdateInvoiceRequest = z.object({
+  byId: z.int().optional().meta({ description: 'The user who updates the Invoice, defaults to the ID of the requester.' }),
+  addressee: z.string().optional().meta({ description: 'Name of the addressed.' }),
+  description: z.string().optional().meta({ description: 'The description of the invoice.' }),
+  state: z.enum(['CREATED', 'SENT', 'PAID']).optional().meta({ description: 'The state to set of the invoice.' }),
+  street: z.string().optional().meta({ description: 'Street to use on the invoice.' }),
+  postalCode: z.string().optional().meta({ description: 'Postal code to use on the invoice.' }),
+  city: z.string().optional().meta({ description: 'City to use on the invoice.' }),
+  country: z.string().optional().meta({ description: 'Country to use on the invoice.' }),
+  reference: z.string().optional().meta({ description: 'Reference to use on the invoice.' }),
+  attention: z.string().optional().meta({ description: 'Attention to use on the invoice.' }),
+  date: z.string().optional().meta({ description: 'Date to use on the invoice.' }),
+}).meta({ id: 'UpdateInvoiceRequest' });
+export type UpdateInvoiceRequest = z.infer<typeof UpdateInvoiceRequest>;
 
 export interface BaseInvoice {
   forId: number,
@@ -83,32 +80,19 @@ export interface CreateInvoiceParams extends BaseInvoice {
   attention?: string,
 }
 
-/**
- * @typedef {object} CreateInvoiceRequest
- * @property {integer} forId.required - The recipient of the Invoice.
- * @property {integer} byId - The creator of the Invoice, defaults to the ID of the requester.
- * @property {string} addressee - Name of the addressed, defaults to the fullname of the person being invoiced.
- * @property {string} description.required - The description of the invoice.
- * @property {string} reference.required - The reference of the invoice.
- * @property {Array<integer>} transactionIDs.required - IDs of the transactions to add to the Invoice.
- * @property {string} street - Street to use on the invoice, overwrites the users default.
- * @property {string} postalCode - Postal code to use on the invoice, overwrites the users default.
- * @property {string} city - City to use on the invoice, overwrites the users default.
- * @property {string} country - Country to use on the invoice, overwrites the users default.
- * @property {string} date - Date to use on the invoice, overwrites the creation date.
- * @property {string} attention - Attention to use on the invoice.
- * @property {DineroObject} amount.required - The amount to use on the invoice; must equal the sum of the selected transactions.
- */
-export interface CreateInvoiceRequest extends BaseInvoice {
-  byId?: number,
-  street?: string;
-  postalCode?:string;
-  city?: string;
-  country?: string;
-  addressee?: string,
-  date?: string,
-  attention?: string,
-  reference: string,
-  description: string,
-  amount: DineroObject,
-}
+export const CreateInvoiceRequest = z.object({
+  forId: z.int().meta({ description: 'The recipient of the Invoice.' }),
+  byId: z.int().optional().meta({ description: 'The creator of the Invoice, defaults to the ID of the requester.' }),
+  addressee: z.string().optional().meta({ description: 'Name of the addressed, defaults to the fullname of the person being invoiced.' }),
+  description: z.string().meta({ description: 'The description of the invoice.' }),
+  reference: z.string().meta({ description: 'The reference of the invoice.' }),
+  transactionIDs: z.array(z.int()).meta({ description: 'IDs of the transactions to add to the Invoice.' }),
+  street: z.string().optional().meta({ description: 'Street to use on the invoice, overwrites the users default.' }),
+  postalCode: z.string().optional().meta({ description: 'Postal code to use on the invoice, overwrites the users default.' }),
+  city: z.string().optional().meta({ description: 'City to use on the invoice, overwrites the users default.' }),
+  country: z.string().optional().meta({ description: 'Country to use on the invoice, overwrites the users default.' }),
+  date: z.string().optional().meta({ description: 'Date to use on the invoice, overwrites the creation date.' }),
+  attention: z.string().optional().meta({ description: 'Attention to use on the invoice.' }),
+  amount: DineroObject.meta({ description: 'The amount to use on the invoice; must equal the sum of the selected transactions.' }),
+}).meta({ id: 'CreateInvoiceRequest' });
+export type CreateInvoiceRequest = z.infer<typeof CreateInvoiceRequest>;

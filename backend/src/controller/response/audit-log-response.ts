@@ -24,36 +24,24 @@
  * @module audit-logs
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { AuditAction, AuditEntityType } from '../../entity/audit/audit-log-entry';
 import { BaseUserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
 
-/**
- * @typedef {allOf|BaseResponse} AuditLogEntryResponse
- * @property {BaseUserResponse} actor - The user that performed the mutation, absent
- * once that user has been removed
- * @property {string} actorName.required - The name the actor had at the time
- * @property {string} action.required - enum:invoice.create,invoice.update,invoice.delete,invoice_user.update,invoice_user.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,product_category.create,product_category.update,product_category.delete,container.create,container.update,container.delete,vat_group.create,vat_group.update,point_of_sale.create,point_of_sale.update,point_of_sale.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - The recorded mutation
- * @property {string} entityType.required - enum:Invoice,InvoiceUser,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,ProductCategory,Container,VatGroup,PointOfSale,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,Role - The kind of object that was mutated
- * @property {string} entityId - The id of the object that was mutated
- * @property {object} changes - The fields that changed, keyed by field name
- */
-export interface AuditLogEntryResponse extends BaseResponse {
-  actor?: BaseUserResponse,
-  actorName: string,
-  action: AuditAction,
-  entityType: AuditEntityType,
-  entityId?: string,
-  changes?: Record<string, unknown>,
-}
+export const AuditLogEntryResponse = BaseResponse.extend({
+  actor: BaseUserResponse.optional().meta({ description: 'The user that performed the mutation, absent once that user has been removed' }),
+  actorName: z.string().meta({ description: 'The name the actor had at the time' }),
+  action: z.enum(AuditAction).meta({ description: 'The recorded mutation' }),
+  entityType: z.enum(AuditEntityType).meta({ description: 'The kind of object that was mutated' }),
+  entityId: z.string().optional().meta({ description: 'The id of the object that was mutated' }),
+  changes: z.record(z.string(), z.unknown()).optional().meta({ description: 'The fields that changed, keyed by field name' }),
+}).meta({ id: 'AuditLogEntryResponse' });
+export type AuditLogEntryResponse = z.infer<typeof AuditLogEntryResponse>;
 
-/**
- * @typedef {object} PaginatedAuditLogEntryResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<AuditLogEntryResponse>} records.required - Returned audit log entries
- */
-export interface PaginatedAuditLogEntryResponse {
-  _pagination: PaginationResult,
-  records: AuditLogEntryResponse[],
-}
+export const PaginatedAuditLogEntryResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(AuditLogEntryResponse).meta({ description: 'Returned audit log entries' }),
+}).meta({ id: 'PaginatedAuditLogEntryResponse' });
+export type PaginatedAuditLogEntryResponse = z.infer<typeof PaginatedAuditLogEntryResponse>;

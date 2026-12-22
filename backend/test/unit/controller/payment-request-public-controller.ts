@@ -20,14 +20,12 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 
 const { expect, request } = chai;
 import PaymentRequestPublicController from '../../../src/controller/payment-request-public-controller';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -35,12 +33,12 @@ import { PaymentRequestSeeder } from '../../seed';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import { PublicPaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 describe('PaymentRequestPublicController', (): void => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: PaymentRequestPublicController,
     adminUser: User,
     localUser: User,
@@ -69,10 +67,9 @@ describe('PaymentRequestPublicController', (): void => {
     const paymentRequests = await new PaymentRequestSeeder().seed([localUser], adminUser, 8);
 
     const app = express();
-    const specification = await Swagger.initialize(app);
     const roleManager = await new RoleManager().initialize();
 
-    const controller = new PaymentRequestPublicController({ specification, roleManager });
+    const controller = new PaymentRequestPublicController({ roleManager });
     app.use(express.json());
     // Public controller bypasses token middleware — mounted before setupAuthentication in src/index.ts
     app.use('/public/payment-requests', controller.getRouter());
@@ -80,7 +77,6 @@ describe('PaymentRequestPublicController', (): void => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -97,12 +93,7 @@ describe('PaymentRequestPublicController', (): void => {
       const pending = ctx.paymentRequests[0]; // PENDING per seeder i%4 mapping
       const res = await request(ctx.app).get(`/public/payment-requests/${pending.id}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PublicPaymentRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PublicPaymentRequestResponse, res.body).valid).to.be.true;
 
       const body = res.body as PublicPaymentRequestResponse;
       expect(body.uuid).to.equal(pending.id);

@@ -20,13 +20,11 @@
 
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 
 import Stripe from 'stripe';
 import sinon from 'sinon';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import StripeWebhookController from '../../../src/controller/stripe-webhook-controller';
 import { STRIPE_API_VERSION } from '../../../src/service/stripe-service';
@@ -42,6 +40,8 @@ import { DepositSeeder, UserSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
+import { StripePublicKeyResponse } from '../../../src/controller/response/stripe-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -49,7 +49,6 @@ describe('StripeWebhookController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: StripeWebhookController,
     stripeDeposits: StripeDeposit[],
     stripe: Stripe;
@@ -78,13 +77,12 @@ describe('StripeWebhookController', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     const roleManager = await new RoleManager().initialize();
 
     const users = await new UserSeeder().seed();
     const { stripeDeposits } = await new DepositSeeder().seed(users);
 
-    const controller = new StripeWebhookController({ specification, roleManager });
+    const controller = new StripeWebhookController({ roleManager });
     app.use(express.json({
       verify: extractRawBody,
     }));
@@ -110,7 +108,6 @@ describe('StripeWebhookController', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       stripeDeposits,
       stripe,
@@ -140,7 +137,7 @@ describe('StripeWebhookController', async (): Promise<void> => {
         .get('/stripe/public');
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification.validateModel('StripePublicKeyResponse', res.body, false, true);
+      const validation = validateSchema(StripePublicKeyResponse, res.body);
       expect(validation.valid).to.equal(true);
       expect(res.body).to.deep.equal({
         publicKey: Config.get().stripe.publicKey,

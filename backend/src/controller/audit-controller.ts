@@ -26,13 +26,17 @@
 
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import AuditService from '../service/audit-service';
 import { parseAuditLogFilterParameters } from './request/filters/audit-filters';
 import { AuditErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
+import { PaginatedAuditLogEntryResponse } from './response/audit-log-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * The audit log controller.
@@ -63,25 +67,29 @@ export default class AuditController extends BaseController {
     };
   }
 
-  /**
-   * GET /audit-logs
-   * @summary Returns the recorded financial mutations, newest first.
-   * @operationId getAllAuditLogEntries
-   * @tags auditLogs - Operations of the audit log controller
-   * @security JWT
-   * @param {integer} actorId.query - Filter on the user that performed the mutation
-   * @param {string} action.query - enum:invoice.create,invoice.update,invoice.delete,invoice_user.update,invoice_user.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,product_category.create,product_category.update,product_category.delete,container.create,container.update,container.delete,vat_group.create,vat_group.update,point_of_sale.create,point_of_sale.update,point_of_sale.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - Filter on the recorded mutation
-   * @param {string} entityType.query - enum:Invoice,InvoiceUser,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,ProductCategory,Container,VatGroup,PointOfSale,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,Role - Filter on the kind of object that was mutated
-   * @param {string} entityId.query - Filter on the id of the object that was mutated
-   * @param {string} fromDate.query - Filter on mutations recorded on or after this ISO date (inclusive)
-   * @param {string} tillDate.query - Filter on mutations recorded strictly before this ISO date (exclusive)
-   * @param {integer} take.query - Number of entries to return
-   * @param {integer} skip.query - Number of entries to skip
-   * @return {PaginatedAuditLogEntryResponse} 200 - The recorded mutations
-   * @return {AuditErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllAuditLogEntries(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/audit-logs',
+    operationId: 'getAllAuditLogEntries',
+    summary: 'Returns the recorded financial mutations, newest first.',
+    tag: 'auditLogs',
+    query: {
+      actorId: z.int().optional().meta({ description: 'Filter on the user that performed the mutation' }),
+      action: z.enum(AuditAction).optional().meta({ description: 'Filter on the recorded mutation' }),
+      entityType: z.enum(AuditEntityType).optional().meta({ description: 'Filter on the kind of object that was mutated' }),
+      entityId: z.string().optional().meta({ description: 'Filter on the id of the object that was mutated' }),
+      fromDate: z.string().optional().meta({ description: 'Filter on mutations recorded on or after this ISO date (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'Filter on mutations recorded strictly before this ISO date (exclusive)' }),
+      take: z.int().optional().meta({ description: 'Number of entries to return' }),
+      skip: z.int().optional().meta({ description: 'Number of entries to skip' }),
+    },
+    responses: {
+      200: [PaginatedAuditLogEntryResponse, 'The recorded mutations'],
+      400: [AuditErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllAuditLogEntries(req: RequestWithToken, res: Response<PaginatedAuditLogEntryResponse>): Promise<void> {
     this.logger.trace('audit_log.list', { query: req.query });
 
     let take;

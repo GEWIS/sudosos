@@ -24,6 +24,8 @@
  * @module catalogue/containers
  */
 
+import { z } from 'zod';
+
 /**
  * Base parameters shared between container create and update requests.
  */
@@ -56,25 +58,17 @@ export type ContainerParams = UpdateContainerParams | CreateContainerParams;
 // But dont want to include them in the type as required but still need
 // strict type checker later down the line.
 
-/**
- * API Request for creating a `container` entity.
- * @typedef {object} CreateContainerRequest
- * @property {string} name.required - Name of the container, trimmed, at most 64 characters
- * @property {Array<integer>} products.required -
- *    IDs or requests of the products to add to the container
- * @property {boolean} public.required - Whether the container is public or not
- * @property {integer} ownerId.required - Id of the organ that will own the container
- */
-export interface CreateContainerRequest extends BaseContainerParams {
-  ownerId: number,
-}
+export const CreateContainerRequest = z.object({
+  name: z.string().meta({ description: 'Name of the container, trimmed, at most 64 characters' }),
+  products: z.array(z.int()).meta({ description: 'IDs or requests of the products to add to the container' }),
+  public: z.boolean().meta({ description: 'Whether the container is public or not' }),
+  ownerId: z.int().meta({ description: 'Id of the organ that will own the container' }),
+}).meta({ id: 'CreateContainerRequest', description: 'API Request for creating a `container` entity.' });
+export type CreateContainerRequest = z.infer<typeof CreateContainerRequest>;
 
-/**
- * API Request for updating a `container` entity.
- * @typedef {object} UpdateContainerRequest
- * @property {string} name.required - Name of the container, trimmed, at most 64 characters
- * @property {Array<integer>} products.required -
- *    IDs or requests of the products to add to the container
- * @property {boolean} public.required - Whether the container is public or not
- */
-export type UpdateContainerRequest = BaseContainerParams;
+export const UpdateContainerRequest = z.object({
+  name: z.string().meta({ description: 'Name of the container, trimmed, at most 64 characters' }),
+  products: z.array(z.int()).meta({ description: 'IDs or requests of the products to add to the container' }),
+  public: z.boolean().meta({ description: 'Whether the container is public or not' }),
+}).meta({ id: 'UpdateContainerRequest', description: 'API Request for updating a `container` entity.' });
+export type UpdateContainerRequest = z.infer<typeof UpdateContainerRequest>;

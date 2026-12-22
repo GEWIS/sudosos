@@ -21,13 +21,11 @@
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
 import log4js from 'log4js';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import AuthenticationResponse from '../../../src/controller/response/authentication-response';
 import MemberAuthenticationSecureController from '../../../src/controller/member-authentication-secure-controller';
@@ -42,6 +40,7 @@ import { PointOfSaleSeeder } from '../../seed';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -51,7 +50,6 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     app: Application,
     tokenHandler: TokenHandler,
     roleManager: RoleManager,
-    specification: SwaggerSpecification,
     controller: MemberAuthenticationSecureController,
     memberUser: User,
     posUser: User,
@@ -102,9 +100,8 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
 
     // Initialize app
     const app = express();
-    const specification = await Swagger.initialize(app);
     const controller = new MemberAuthenticationSecureController(
-      { specification, roleManager },
+      { roleManager },
       tokenHandler,
     );
 
@@ -122,7 +119,6 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
       app,
       tokenHandler,
       roleManager,
-      specification,
       controller,
       memberUser,
       posUser,
@@ -156,12 +152,7 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
         .send(requestBody);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const auth = res.body as AuthenticationResponse;
       expect(auth.user.id).to.equal(ctx.memberUser.id);

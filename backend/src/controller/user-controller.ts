@@ -80,7 +80,7 @@ import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import Transaction from '../entity/transactions/transaction';
 import UpdateKeyResponse from './response/update-key-response';
-import { FinancialMutationResponse } from './response/financial-mutation-response';
+import { FinancialMutationResponse, PaginatedFinancialMutationResponse } from './response/financial-mutation-response';
 import {
   AcceptTosErrorResponse,
   InternalServerErrorResponse,
@@ -99,6 +99,7 @@ import { getRequestBody } from '../helpers/request-body';
 import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
+import { z } from 'zod';
 import WrappedService from '../service/wrapped-service';
 import UserDataExportService from '../service/user-data-export-service';
 import UserSettingsStore from '../user-settings/user-settings-store';
@@ -107,6 +108,22 @@ import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import { PatchOrganSettingsRequest } from './request/organ-settings-request';
 import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../entity/organ-setting';
 import TermsOfServiceService from '../service/terms-of-service-service';
+import { PaginatedContainerResponse } from './response/container-response';
+import { OrganSettingsResponse } from './response/organ-settings-response';
+import { PaginatedBasePaymentRequestResponse } from './response/payment-request-response';
+import { PaginatedPointOfSaleResponse } from './response/point-of-sale-response';
+import { PaginatedProductResponse } from './response/product-response';
+import { RoleWithPermissionsResponse } from './response/rbac/role-response';
+import { ReportResponse } from './response/report-response';
+import { StripeDepositResponse } from './response/stripe-response';
+import { UserTosResponse } from './response/terms-of-service-response';
+import { PaginatedBaseTransactionResponse } from './response/transaction-response';
+import { PaginatedTransferResponse } from './response/transfer-response';
+import { UserDataExportResponse } from './response/user-data-export-response';
+import { AuthenticatorStatusResponse, PaginatedUserResponse, UserResponse, UserSettingsResponse } from './response/user-response';
+import { ValidationResponse } from './response/validation-response';
+import WrappedResponse from './response/wrapped-response';
+import { FileContents, Operation } from '../openapi/operation';
 
 export default class UserController extends BaseController {
   private logger: Logger = log4js.getLogger('UserController');
@@ -128,10 +145,10 @@ export default class UserController extends BaseController {
     super(options);
     this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
-    globalAsyncValidatorRegistry.register('CreateUserRequest', createUserRequestSpecFactory);
-    globalAsyncValidatorRegistry.register('UpdatePinRequest', updatePinRequestSpecFactory);
-    globalAsyncValidatorRegistry.register('UpdateNfcRequest', updateNfcRequestSpecFactory);
-    globalAsyncValidatorRegistry.register('UpdateLocalRequest', updateLocalRequestSpecFactory);
+    globalAsyncValidatorRegistry.register(CreateUserRequest, createUserRequestSpecFactory);
+    globalAsyncValidatorRegistry.register(UpdatePinRequest, updatePinRequestSpecFactory);
+    globalAsyncValidatorRegistry.register(UpdateNfcRequest, updateNfcRequestSpecFactory);
+    globalAsyncValidatorRegistry.register(UpdateLocalRequest, updateLocalRequestSpecFactory);
   }
 
   /**
@@ -147,7 +164,7 @@ export default class UserController extends BaseController {
           handler: this.getAllUsers.bind(this),
         },
         POST: {
-          body: { modelName: 'CreateUserRequest' },
+          body: { schema: CreateUserRequest },
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'create', 'all', 'User', ['*'],
           ),
@@ -168,7 +185,7 @@ export default class UserController extends BaseController {
             req.token.roles, 'acceptToS', 'own', 'User', ['*'],
           ),
           handler: this.acceptToS.bind(this),
-          body: { modelName: 'AcceptTosRequest' },
+          body: { schema: AcceptTosRequest },
           restrictions: { acceptedTOS: false },
         },
       },
@@ -201,7 +218,7 @@ export default class UserController extends BaseController {
       },
       '/:id(\\d+)/authenticators/pin': {
         PUT: {
-          body: { modelName: 'UpdatePinRequest' },
+          body: { schema: UpdatePinRequest },
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update', UserController.getRelation(req), 'Authenticator', ['pin'],
           ),
@@ -210,7 +227,7 @@ export default class UserController extends BaseController {
       },
       '/:id(\\d+)/authenticators/nfc': {
         PUT: {
-          body: { modelName: 'UpdateNfcRequest' },
+          body: { schema: UpdateNfcRequest },
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update', UserController.getRelation(req), 'Authenticator', ['nfcCode'],
           ),
@@ -244,7 +261,7 @@ export default class UserController extends BaseController {
       },
       '/:id(\\d+)/authenticators/local': {
         PUT: {
-          body: { modelName: 'UpdateLocalRequest' },
+          body: { schema: UpdateLocalRequest },
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update', UserController.getRelation(req), 'Authenticator', ['password'],
           ),
@@ -265,7 +282,7 @@ export default class UserController extends BaseController {
           handler: this.deleteUser.bind(this),
         },
         PATCH: {
-          body: { modelName: 'UpdateUserRequest' },
+          body: { schema: UpdateUserRequest },
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update', UserController.getRelation(req), 'User', UserController.getAttributes(req),
           ),
@@ -317,7 +334,7 @@ export default class UserController extends BaseController {
             req.token.roles, 'create', UserController.getRelation(req), 'Roles', ['*'],
           ),
           handler: this.addUserRole.bind(this),
-          body: { modelName: 'AddRoleRequest' },
+          body: { schema: AddRoleRequest },
         },
       },
       '/:id(\\d+)/roles/:roleId(\\d+)': {
@@ -430,7 +447,7 @@ export default class UserController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'Fine', ['*']),
           handler: this.waiveUserFines.bind(this),
-          body: { modelName: 'WaiveFinesRequest', allowBlankTarget: true },
+          body: { schema: WaiveFinesRequest, allowBlank: true },
         },
       },
       '/:id(\\d+)/wrapped': {
@@ -451,7 +468,7 @@ export default class UserController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['settings']),
           handler: this.patchUserSettings.bind(this),
-          body: { modelName: 'PatchUserSettingsRequest' },
+          body: { schema: PatchUserSettingsRequest },
         },
       },
       '/:id(\\d+)/organ-settings': {
@@ -462,14 +479,14 @@ export default class UserController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'OrganSetting', ['*']),
           handler: this.patchOrganSettings.bind(this),
-          body: { modelName: 'PatchOrganSettingsRequest' },
+          body: { schema: PatchOrganSettingsRequest },
         },
       },
       '/:id(\\d+)/user-type': {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['type']),
           handler: this.patchUserType.bind(this),
-          body: { modelName: 'PatchUserTypeRequest' },
+          body: { schema: PatchUserTypeRequest },
         },
       },
     };
@@ -500,27 +517,31 @@ export default class UserController extends BaseController {
     return this.roleManager.can(req.token.roles, 'get', relation, 'User', ['email']);
   }
 
-  /**
-   * GET /users
-   * @summary Get a list of all users
-   * @operationId getAllUsers
-   * @tags users - Operations of the user controller
-   * @security JWT
-   * @param {integer} take.query - How many users the endpoint should return
-   * @param {integer} skip.query - How many users should be skipped (for pagination)
-   * @param {string} search.query - Filter based on first name, last name, nickname, email & GEWIS member ID
-   * @param {boolean} active.query - Filter based if the user is active
-   * @param {boolean} ofAge.query - Filter based if the user is 18+
-   * @param {boolean} deleted.query - Filter based on whether the user is soft-deleted (defaults to false)
-   * @param {integer} id.query - Filter based on user ID
-   * @param {integer} organ.query - Filter based on organ membership ID
-   * @param {Array<integer>} assignedRoleIds.query - Filter based on assigned role IDs
-   * @param {string} type.query - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - Filter based on user type.
-   * @return {PaginatedUserResponse} 200 - A list of all users
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users',
+    operationId: 'getAllUsers',
+    summary: 'Get a list of all users',
+    tag: 'users',
+    query: {
+      take: z.int().optional().meta({ description: 'How many users the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many users should be skipped (for pagination)' }),
+      search: z.string().optional().meta({ description: 'Filter based on first name, last name, nickname, email & GEWIS member ID' }),
+      active: z.boolean().optional().meta({ description: 'Filter based if the user is active' }),
+      ofAge: z.boolean().optional().meta({ description: 'Filter based if the user is 18+' }),
+      deleted: z.boolean().optional().meta({ description: 'Filter based on whether the user is soft-deleted (defaults to false)' }),
+      id: z.int().optional().meta({ description: 'Filter based on user ID' }),
+      organ: z.int().optional().meta({ description: 'Filter based on organ membership ID' }),
+      assignedRoleIds: z.array(z.int()).optional().meta({ description: 'Filter based on assigned role IDs' }),
+      type: z.enum(['MEMBER', 'ORGAN', 'LOCAL_USER', 'LOCAL_ADMIN', 'INVOICE', 'POINT_OF_SALE', 'INTEGRATION']).optional().meta({ description: 'Filter based on user type.' }),
+    },
+    responses: {
+      200: [PaginatedUserResponse, 'A list of all users'],
+      400: [UserErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getAllUsers(req: RequestWithToken, res: Response<PaginatedUserResponse>): Promise<void> {
     this.logger.trace('user.list');
 
     let take;
@@ -550,21 +571,27 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/user-type/{userType}
-   * @summary Get all users of user type
-   * @operationId getAllUsersOfUserType
-   * @tags users - Operations of the user controller
-   * @param {string} userType.path.required - The userType of the requested users
-   * @security JWT
-   * @param {integer} take.query - How many users the endpoint should return
-   * @param {integer} skip.query - How many users should be skipped (for pagination)
-   * @return {PaginatedUserResponse} 200 - A list of all users
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - Nonexistent usertype
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getAllUsersOfUserType(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/user-type/{userType}',
+    operationId: 'getAllUsersOfUserType',
+    summary: 'Get all users of user type',
+    tag: 'users',
+    params: {
+      userType: z.string().meta({ description: 'The userType of the requested users' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many users the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many users should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedUserResponse, 'A list of all users'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'Nonexistent usertype'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getAllUsersOfUserType(req: RequestWithToken, res: Response<PaginatedUserResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.list_by_type', { userType: parameters.userType });
     const userType = req.params.userType.toUpperCase();
@@ -585,18 +612,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/authenticators
-   * @summary Get which authentication methods are configured for a user
-   * @operationId getUserAuthenticatorStatus
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return {AuthenticatorStatusResponse} 200 - Configured authenticator flags
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUserAuthenticatorStatus(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/authenticators',
+    operationId: 'getUserAuthenticatorStatus',
+    summary: 'Get which authentication methods are configured for a user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      200: [AuthenticatorStatusResponse, 'Configured authenticator flags'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUserAuthenticatorStatus(req: RequestWithToken, res: Response<AuthenticatorStatusResponse>): Promise<void> {
     const id = parseInt(req.params.id, 10);
     this.logger.trace('user.get_authenticator_status', { id });
 
@@ -616,21 +647,24 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * PUT /users/{id}/authenticators/pin
-   * @summary Put an users pin code
-   * @operationId updateUserPin
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {UpdatePinRequest} request.body.required -
-   *    The PIN code to update to
-   * @security JWT
-   * @return 204 - Update success
-   * @return {ValidationResponse} 400 - Validation Error
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateUserPin(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/users/{id}/authenticators/pin',
+    operationId: 'updateUserPin',
+    summary: 'Put an users pin code',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: UpdatePinRequest, description: 'The PIN code to update to' },
+    responses: {
+      204: 'Update success',
+      400: [ValidationResponse, 'Validation Error'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateUserPin(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { params } = req;
     const updatePinRequest = req.body as UpdatePinRequest;
     this.logger.trace('user.update_pin', { id: params.id });
@@ -658,21 +692,24 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * PUT /users/{id}/authenticators/nfc
-   * @summary Put a users NFC code
-   * @operationId updateUserNfc
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {UpdateNfcRequest} request.body.required -
-   *    The NFC code to update to
-   * @security JWT
-   * @return 204 - Update success
-   * @return {ValidationResponse} 400 - Validation Error
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateUserNfc(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/users/{id}/authenticators/nfc',
+    operationId: 'updateUserNfc',
+    summary: 'Put a users NFC code',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: UpdateNfcRequest, description: 'The NFC code to update to' },
+    responses: {
+      204: 'Update success',
+      400: [ValidationResponse, 'Validation Error'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateUserNfc(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { params } = req;
     const updateNfcRequest = req.body as UpdateNfcRequest;
     this.logger.trace('user.update_nfc', { id: params.id });
@@ -695,19 +732,23 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /users/{id}/authenticators/nfc
-   * @summary Delete a nfc code
-   * @operationId deleteUserNfc
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return 204 - Delete nfc success
-   * @return {UserErrorResponse} 403 - Nonexistent user nfc
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteUserNfc(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/users/{id}/authenticators/nfc',
+    operationId: 'deleteUserNfc',
+    summary: 'Delete a nfc code',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      204: 'Delete nfc success',
+      403: [UserErrorResponse, 'Nonexistent user nfc'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteUserNfc(req: RequestWithToken, res: Response<never>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.delete_nfc', { id: parameters.id });
 
@@ -734,18 +775,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * POST /users/{id}/authenticators/key
-   * @summary POST an users update to new key code
-   * @operationId updateUserKey
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return {UpdateKeyResponse} 201 - The new key
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateUserKey(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/users/{id}/authenticators/key',
+    operationId: 'updateUserKey',
+    summary: 'POST an users update to new key code',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      201: [UpdateKeyResponse, 'The new key'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateUserKey(req: RequestWithToken, res: Response<UpdateKeyResponse>): Promise<void> {
     const { params } = req;
     this.logger.trace('user.update_key', { id: params.id });
 
@@ -770,18 +815,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * Delete /users/{id}/authenticators/key
-   * @summary Delete a users key code
-   * @operationId deleteUserKey
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return 204 - Deletion successful
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteUserKey(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/users/{id}/authenticators/key',
+    operationId: 'deleteUserKey',
+    summary: 'Delete a users key code',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      204: 'Deletion successful',
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteUserKey(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { params } = req;
     this.logger.trace('user.delete_key', { id: params.id });
 
@@ -805,22 +854,25 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * PUT /users/{id}/authenticators/local
-   * @summary Put a user's local password
-   * @operationId updateUserLocalPassword
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {UpdateLocalRequest} request.body.required -
-   *    The password update
-   * @security JWT
-   * @return 204 - Update success
-   * @return {UserErrorResponse} 400 - Validation Error
-   * @return {UpdateLocalErrorResponse} 403 - Own password change without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateUserLocalPassword(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/users/{id}/authenticators/local',
+    operationId: 'updateUserLocalPassword',
+    summary: 'Put a user\'s local password',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: UpdateLocalRequest, description: 'The password update' },
+    responses: {
+      204: 'Update success',
+      400: [UserErrorResponse, 'Validation Error'],
+      403: [UpdateLocalErrorResponse, 'Own password change without the current password (`CURRENT_PASSWORD_REQUIRED`) or with a wrong one (`INVALID_CURRENT_PASSWORD`)'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateUserLocalPassword(req: RequestWithToken, res: Response<never>): Promise<void> {
     const parameters = req.params;
     const updateLocalRequest = req.body as UpdateLocalRequest;
     this.logger.trace('user.update_local_password', { id: parameters.id });
@@ -878,21 +930,27 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/members
-   * @summary Get an organs members
-   * @operationId getOrganMembers
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {integer} take.query - How many members the endpoint should return
-   * @param {integer} skip.query - How many members should be skipped (for pagination)
-   * @security JWT
-   * @return {PaginatedUserResponse} 200 - All members of the organ
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {UserErrorResponse} 400 - User is not an organ or invalid filter
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getOrganMembers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/members',
+    operationId: 'getOrganMembers',
+    summary: 'Get an organs members',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many members the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many members should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedUserResponse, 'All members of the organ'],
+      400: [UserErrorResponse, 'User is not an organ or invalid filter'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getOrganMembers(req: RequestWithToken, res: Response<PaginatedUserResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_organ_members', { id: parameters.id });
 
@@ -935,18 +993,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}
-   * @summary Get an individual user
-   * @operationId getIndividualUser
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - userID
-   * @security JWT
-   * @return {UserResponse} 200 - Individual user
-   * @return {UserErrorResponse} 404 - Nonexistent user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getIndividualUser(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}',
+    operationId: 'getIndividualUser',
+    summary: 'Get an individual user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'userID' }),
+    },
+    responses: {
+      200: [UserResponse, 'Individual user'],
+      404: [UserErrorResponse, 'Nonexistent user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getIndividualUser(req: RequestWithToken, res: Response<UserResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get', { id: parameters.id });
 
@@ -970,20 +1032,21 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * POST /users
-   * @summary Create a new user
-   * @operationId createUser
-   * @tags users - Operations of the user controller
-   * @param {CreateUserRequest} request.body.required -
-   * The user which should be created
-   * @security JWT
-   * @return {UserResponse} 201 - New user
-   * @return {ValidationResponse} 400 - Bad request
-   * @return {UserErrorResponse} 409 - Email already in use by another local account
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createUser(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/users',
+    operationId: 'createUser',
+    summary: 'Create a new user',
+    tag: 'users',
+    body: { schema: CreateUserRequest, description: 'The user which should be created' },
+    responses: {
+      201: [UserResponse, 'New user'],
+      400: [ValidationResponse, 'Bad request'],
+      409: [UserErrorResponse, 'Email already in use by another local account'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createUser(req: RequestWithToken, res: Response<UserResponse>): Promise<void> {
     const body = req.body as CreateUserRequest;
     this.logger.trace('user.create', { type: body.type });
 
@@ -1004,21 +1067,25 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /users/{id}
-   * @summary Update a user
-   * @operationId updateUser
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {UpdateUserRequest} request.body.required - The user which should be updated
-   * @security JWT
-   * @return {UserResponse} 200 - New user
-   * @return {UserErrorResponse} 400 - Bad request
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {UserErrorResponse} 409 - Email already in use by another local account
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/users/{id}',
+    operationId: 'updateUser',
+    summary: 'Update a user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: UpdateUserRequest, description: 'The user which should be updated' },
+    responses: {
+      200: [UserResponse, 'New user'],
+      400: [UserErrorResponse, 'Bad request'],
+      404: [UserErrorResponse, 'User not found'],
+      409: [UserErrorResponse, 'Email already in use by another local account'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateUser(req: RequestWithToken, res: Response<UserResponse>): Promise<void> {
     const body = req.body as UpdateUserRequest;
     const parameters = req.params;
     this.logger.trace('user.update', { id: parameters.id });
@@ -1049,7 +1116,7 @@ export default class UserController extends BaseController {
         return;
       }
     }
-    if (body.nickname !== undefined && body.nickname.length > 64) {
+    if (body.nickname?.length > 64) {
       sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The nickname field is too long.');
       return;
     }
@@ -1119,20 +1186,24 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /users/{id}
-   * @summary Delete a single user
-   * @operationId deleteUser
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return 204 - User successfully deleted
-   * @return {UserErrorResponse} 400 - Cannot delete yourself (`CANNOT_DELETE_SELF`)
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {OpenDepositsErrorResponse|UserErrorResponse} 409 - Open Stripe deposit (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/users/{id}',
+    operationId: 'deleteUser',
+    summary: 'Delete a single user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      204: 'User successfully deleted',
+      400: [UserErrorResponse, 'Cannot delete yourself (`CANNOT_DELETE_SELF`)'],
+      404: [UserErrorResponse, 'User not found'],
+      409: [z.xor([OpenDepositsErrorResponse, UserErrorResponse]), 'Open Stripe deposit (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteUser(req: RequestWithToken, res: Response<never>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.delete', { id: parameters.id });
 
@@ -1162,18 +1233,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/nfc/{nfcCode}
-   * @summary Get a user using the nfc code
-   * @operationId findUserNfc
-   * @tags users - Operations of the user controller
-   * @security JWT
-   * @param {string} nfcCode.path.required - The nfc code of the user
-   * @return {UserResponse} 200 - The requested user
-   * @return {UserErrorResponse} 404 - The user with the given nfc code does not exist
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async findUserNfc(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/nfc/{nfcCode}',
+    operationId: 'findUserNfc',
+    summary: 'Get a user using the nfc code',
+    tag: 'users',
+    params: {
+      nfcCode: z.string().meta({ description: 'The nfc code of the user' }),
+    },
+    responses: {
+      200: [UserResponse, 'The requested user'],
+      404: [UserErrorResponse, 'The user with the given nfc code does not exist'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async findUserNfc(req: RequestWithToken, res: Response<UserResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.find_by_nfc');
 
@@ -1198,19 +1273,21 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * POST /users/accept-tos
-   * @summary Accept the current Terms of Service version
-   * @operationId acceptTos
-   * @tags users - Operations of the user controller
-   * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
-   * @security JWT
-   * @return 204 - ToS accepted
-   * @return {AcceptTosErrorResponse} 409 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
-   * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async acceptToS(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/users/accept-tos',
+    operationId: 'acceptTos',
+    summary: 'Accept the current Terms of Service version',
+    tag: 'users',
+    body: { schema: AcceptTosRequest, description: '"Tosrequest body"' },
+    responses: {
+      204: 'ToS accepted',
+      404: [UserErrorResponse, 'User not found (`USER_NOT_FOUND`)'],
+      409: [AcceptTosErrorResponse, 'Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async acceptToS(req: RequestWithToken, res: Response<never>): Promise<void> {
     this.logger.trace('user.accept_tos');
 
     const { id } = req.token.user;
@@ -1248,19 +1325,23 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/export
-   * @summary Export all personal data of a user (GDPR access request)
-   * @operationId getUserDataExport
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return {UserDataExportResponse} 200 - All personal data of the user
-   * @return {UserErrorResponse} 400 - Data export is only available for members and local users
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUserDataExport(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/export',
+    operationId: 'getUserDataExport',
+    summary: 'Export all personal data of a user (GDPR access request)',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      200: [UserDataExportResponse, 'All personal data of the user'],
+      400: [UserErrorResponse, 'Data export is only available for members and local users'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUserDataExport(req: RequestWithToken, res: Response<UserDataExportResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_data_export', { id: parameters.id, by: req.token.user.id });
 
@@ -1286,18 +1367,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/tos
-   * @summary Get a user's terms of service status and acceptance history
-   * @operationId getUserTos
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return {UserTosResponse} 200 - The user's TOS status and acceptance history
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUserTos(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/tos',
+    operationId: 'getUserTos',
+    summary: 'Get a user\'s terms of service status and acceptance history',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      200: [UserTosResponse, 'The user\'s TOS status and acceptance history'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUserTos(req: RequestWithToken, res: Response<UserTosResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_tos', { id: parameters.id });
 
@@ -1317,33 +1402,39 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/products
-   * @summary Get an user's products
-   * @operationId getUsersProducts
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {integer} take.query - How many products the endpoint should return
-   * @param {integer} skip.query - How many products should be skipped (for pagination)
-   * @param {integer} productId.query - Filter by product ID
-   * @param {integer} productRevision.query - Filter by product revision (requires productId)
-   * @param {integer} categoryId.query - Filter by product category ID
-   * @param {string} categoryName.query - Filter by product category name
-   * @param {integer} vatGroupId.query - Filter by VAT group ID
-   * @param {string} productName.query - Filter by partial match on product name
-   * @param {integer} priceInclVat.query - Filter by exact price including VAT in minor units
-   * @param {number} alcoholPercentage.query - Filter by alcohol percentage
-   * @param {boolean} alcoholic.query - Filter by whether the product contains alcohol (alcoholPercentage > 0)
-   * @param {boolean} featured.query - Filter by featured status
-   * @param {boolean} preferred.query - Filter by preferred status
-   * @param {boolean} priceList.query - Filter by narrowcasting price list visibility
-   * @security JWT
-   * @return {PaginatedProductResponse} 200 - List of products.
-   * @return {UserErrorResponse} 400 - Invalid filter or pagination parameter
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersProducts(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/products',
+    operationId: 'getUsersProducts',
+    summary: 'Get an user\'s products',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many products the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many products should be skipped (for pagination)' }),
+      productId: z.int().optional().meta({ description: 'Filter by product ID' }),
+      productRevision: z.int().optional().meta({ description: 'Filter by product revision (requires productId)' }),
+      categoryId: z.int().optional().meta({ description: 'Filter by product category ID' }),
+      categoryName: z.string().optional().meta({ description: 'Filter by product category name' }),
+      vatGroupId: z.int().optional().meta({ description: 'Filter by VAT group ID' }),
+      productName: z.string().optional().meta({ description: 'Filter by partial match on product name' }),
+      priceInclVat: z.int().optional().meta({ description: 'Filter by exact price including VAT in minor units' }),
+      alcoholPercentage: z.number().optional().meta({ description: 'Filter by alcohol percentage' }),
+      alcoholic: z.boolean().optional().meta({ description: 'Filter by whether the product contains alcohol (alcoholPercentage > 0)' }),
+      featured: z.boolean().optional().meta({ description: 'Filter by featured status' }),
+      preferred: z.boolean().optional().meta({ description: 'Filter by preferred status' }),
+      priceList: z.boolean().optional().meta({ description: 'Filter by narrowcasting price list visibility' }),
+    },
+    responses: {
+      200: [PaginatedProductResponse, 'List of products.'],
+      400: [UserErrorResponse, 'Invalid filter or pagination parameter'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersProducts(req: RequestWithToken, res: Response<PaginatedProductResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_products', { id: parameters.id });
 
@@ -1378,23 +1469,29 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/containers
-   * @summary Returns the user's containers
-   * @operationId getUsersContainers
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @param {integer} take.query - How many containers the endpoint should return
-   * @param {integer} skip.query - How many containers should be skipped (for pagination)
-   * @param {string} containerName.query - Filter by partial match on container name
-   * @param {boolean} public.query - Filter by public visibility
-   * @return {PaginatedContainerResponse} 200 - All users updated containers
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersContainers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/containers',
+    operationId: 'getUsersContainers',
+    summary: 'Returns the user\'s containers',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many containers the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many containers should be skipped (for pagination)' }),
+      containerName: z.string().optional().meta({ description: 'Filter by partial match on container name' }),
+      public: z.boolean().optional().meta({ description: 'Filter by public visibility' }),
+    },
+    responses: {
+      200: [PaginatedContainerResponse, 'All users updated containers'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersContainers(req: RequestWithToken, res: Response<PaginatedContainerResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_containers', { id });
 
@@ -1431,21 +1528,27 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/points-of-sale
-   * @summary Returns the user's Points of Sale
-   * @operationId getUsersPointsOfSale
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {integer} take.query - How many points of sale the endpoint should return
-   * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
-   * @security JWT
-   * @return {PaginatedPointOfSaleResponse} 200 - All users updated point of sales
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersPointsOfSale(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/points-of-sale',
+    operationId: 'getUsersPointsOfSale',
+    summary: 'Returns the user\'s Points of Sale',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many points of sale the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many points of sale should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedPointOfSaleResponse, 'All users updated point of sales'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersPointsOfSale(req: RequestWithToken, res: Response<PaginatedPointOfSaleResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_points_of_sale', { id });
 
@@ -1481,32 +1584,35 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/transactions
-   * @summary Get transactions from a user.
-   * @operationId getUsersTransactions
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user that should be involved
-   * in all returned transactions
-   * @param {integer} fromId.query - From-user for selected transactions
-   * @param {integer} createdById.query - User that created selected transaction
-   * @param {integer} toId.query - To-user for selected transactions
-   * transactions. Requires ContainerId
-   * @param {integer} productId.query - Product ID for selected transactions
-   * @param {integer} productRevision.query - Product Revision for selected
-   * transactions. Requires ProductID
-   * @param {string} fromDate.query - Start date for selected transactions (inclusive)
-   * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
-   * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
-   * @security JWT
-   * @return {PaginatedBaseTransactionResponse} 200 - List of transactions.
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersTransactions(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/transactions',
+    operationId: 'getUsersTransactions',
+    summary: 'Get transactions from a user.',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user that should be involved in all returned transactions' }),
+    },
+    query: {
+      fromId: z.int().optional().meta({ description: 'From-user for selected transactions' }),
+      createdById: z.int().optional().meta({ description: 'User that created selected transaction' }),
+      toId: z.int().optional().meta({ description: 'To-user for selected transactions transactions. Requires ContainerId' }),
+      productId: z.int().optional().meta({ description: 'Product ID for selected transactions' }),
+      productRevision: z.int().optional().meta({ description: 'Product Revision for selected transactions. Requires ProductID' }),
+      fromDate: z.string().optional().meta({ description: 'Start date for selected transactions (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transactions (exclusive)' }),
+      take: z.int().optional().meta({ description: 'How many transactions the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transactions should be skipped (for pagination)' }),
+      transactionId: z.xor([z.int(), z.array(z.int())]).optional().meta({ description: 'Transaction ID(s) for selected transactions' }),
+    },
+    responses: {
+      200: [PaginatedBaseTransactionResponse, 'List of transactions.'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersTransactions(req: RequestWithToken, res: Response<PaginatedBaseTransactionResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_transactions', { id });
 
@@ -1547,21 +1653,27 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/transactions/sales/report
-   * @summary Get sales report for the given user
-   * @operationId getUsersSalesReport
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user to get the sales report for
-   * @security JWT
-   * @param {string} fromDate.query.required - Start date for selected sales (inclusive)
-   * @param {string} tillDate.query.required - End date for selected sales (exclusive)
-   * @return {ReportResponse} 200 - The sales report of the user
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersSalesReport(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/transactions/sales/report',
+    operationId: 'getUsersSalesReport',
+    summary: 'Get sales report for the given user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to get the sales report for' }),
+    },
+    query: {
+      fromDate: z.string().meta({ description: 'Start date for selected sales (inclusive)' }),
+      tillDate: z.string().meta({ description: 'End date for selected sales (exclusive)' }),
+    },
+    responses: {
+      200: [ReportResponse, 'The sales report of the user'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'User not found error.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersSalesReport(req: RequestWithToken, res: Response<ReportResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_sales_report', { id });
 
@@ -1588,24 +1700,30 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/transactions/sales/report/pdf
-   * @summary Get sales report for the given user
-   * @operationId getUsersSalesReportPdf
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user to get the sales report for
-   * @security JWT
-   * @param {string} fromDate.query.required - Start date for selected sales (inclusive)
-   * @param {string} tillDate.query.required - End date for selected sales (exclusive)
-   * @param {string} description.query - Description of the report
-   * @param {string} fileType.query - enum:PDF,HTML - The file type of the report (default PDF)
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @returns {string} 200 - The requested report - application/pdf
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {UserErrorResponse} 502 - PDF generation failed
-   */
-  public async getUsersSalesReportPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/transactions/sales/report/pdf',
+    operationId: 'getUsersSalesReportPdf',
+    summary: 'Get sales report for the given user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to get the sales report for' }),
+    },
+    query: {
+      fromDate: z.string().meta({ description: 'Start date for selected sales (inclusive)' }),
+      tillDate: z.string().meta({ description: 'End date for selected sales (exclusive)' }),
+      description: z.string().optional().meta({ description: 'Description of the report' }),
+      fileType: z.enum(['PDF', 'HTML']).optional().meta({ description: 'The file type of the report (default PDF)' }),
+    },
+    responses: {
+      200: [FileContents, 'The requested report', 'application/pdf'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'User not found error.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [UserErrorResponse, 'PDF generation failed'],
+    },
+  })
+  public async getUsersSalesReportPdf(req: RequestWithToken, res: Response<Buffer>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_sales_report_pdf', { id });
 
@@ -1639,23 +1757,29 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/transactions/purchases/report/pdf
-   * @summary Get purchase report pdf for the given user
-   * @operationId getUsersPurchaseReportPdf
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user to get the purchase report for
-   * @security JWT
-   * @param {string} fromDate.query.required - Start date for selected purchases (inclusive)
-   * @param {string} tillDate.query.required - End date for selected purchases (exclusive)
-   * @param {string} fileType.query - enum:PDF,HTML - The file type of the report (default PDF)
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @returns {string} 200 - The requested report - application/pdf
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {UserErrorResponse} 502 - PDF generation failed
-   */
-  public async getUsersPurchaseReportPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/transactions/purchases/report/pdf',
+    operationId: 'getUsersPurchaseReportPdf',
+    summary: 'Get purchase report pdf for the given user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to get the purchase report for' }),
+    },
+    query: {
+      fromDate: z.string().meta({ description: 'Start date for selected purchases (inclusive)' }),
+      tillDate: z.string().meta({ description: 'End date for selected purchases (exclusive)' }),
+      fileType: z.enum(['PDF', 'HTML']).optional().meta({ description: 'The file type of the report (default PDF)' }),
+    },
+    responses: {
+      200: [FileContents, 'The requested report', 'application/pdf'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'User not found error.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [UserErrorResponse, 'PDF generation failed'],
+    },
+  })
+  public async getUsersPurchaseReportPdf(req: RequestWithToken, res: Response<Buffer>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_purchase_report_pdf', { id });
 
@@ -1687,21 +1811,27 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/transactions/purchases/report
-   * @summary Get purchases report for the given user
-   * @operationId getUsersPurchasesReport
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user to get the purchases report for
-   * @security JWT
-   * @param {string} fromDate.query.required - Start date for selected purchases (inclusive)
-   * @param {string} tillDate.query.required - End date for selected purchases (exclusive)
-   * @return {ReportResponse} 200 - The purchases report of the user
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersPurchasesReport(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/transactions/purchases/report',
+    operationId: 'getUsersPurchasesReport',
+    summary: 'Get purchases report for the given user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to get the purchases report for' }),
+    },
+    query: {
+      fromDate: z.string().meta({ description: 'Start date for selected purchases (inclusive)' }),
+      tillDate: z.string().meta({ description: 'End date for selected purchases (exclusive)' }),
+    },
+    responses: {
+      200: [ReportResponse, 'The purchases report of the user'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'User not found error.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersPurchasesReport(req: RequestWithToken, res: Response<ReportResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_purchase_report', { id });
 
@@ -1728,25 +1858,30 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/transfers
-   * @summary Get transfers to or from an user.
-   * @operationId getUsersTransfers
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user that should be involved
-   * in all returned transfers
-   * @param {integer} take.query - How many transfers the endpoint should return
-   * @param {integer} skip.query - How many transfers should be skipped (for pagination)
-   * @param {integer} fromId.query - From-user for selected transfers
-   * @param {integer} toId.query - To-user for selected transfers
-   * @param {integer} id.query - ID of selected transfers
-   * @security JWT
-   * @return {PaginatedTransferResponse} 200 - List of transfers.
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersTransfers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/transfers',
+    operationId: 'getUsersTransfers',
+    summary: 'Get transfers to or from an user.',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user that should be involved in all returned transfers' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many transfers the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transfers should be skipped (for pagination)' }),
+      fromId: z.int().optional().meta({ description: 'From-user for selected transfers' }),
+      toId: z.int().optional().meta({ description: 'To-user for selected transfers' }),
+      id: z.int().optional().meta({ description: 'ID of selected transfers' }),
+    },
+    responses: {
+      200: [PaginatedTransferResponse, 'List of transfers.'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersTransfers(req: RequestWithToken, res: Response<PaginatedTransferResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_transfers', { id });
 
@@ -1792,26 +1927,31 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/payment-requests
-   * @summary Get the PaymentRequests where the given user is the beneficiary.
-   *   Regular users can hit this for their own id; admins can hit it for any user.
-   * @operationId getUsersPaymentRequests
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the beneficiary user.
-   * @param {integer} createdById.query - Filter by creator user id.
-   * @param {string} status.query - enum:PENDING,PAID,EXPIRED,CANCELLED - Comma-separated list of derived statuses.
-   * @param {string} fromDate.query - Filter requests created on or after this ISO date (inclusive).
-   * @param {string} tillDate.query - Filter requests created strictly before this ISO date (exclusive).
-   * @param {integer} take.query - How many rows the endpoint should return
-   * @param {integer} skip.query - How many rows to skip (for pagination)
-   * @security JWT
-   * @return {PaginatedBasePaymentRequestResponse} 200 - Payment requests for the user
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - Unknown user id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersPaymentRequests(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/payment-requests',
+    operationId: 'getUsersPaymentRequests',
+    summary: 'Get the PaymentRequests where the given user is the beneficiary. Regular users can hit this for their own id; admins can hit it for any user.',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the beneficiary user.' }),
+    },
+    query: {
+      createdById: z.int().optional().meta({ description: 'Filter by creator user id.' }),
+      status: z.enum(['PENDING', 'PAID', 'EXPIRED', 'CANCELLED']).optional().meta({ description: 'Comma-separated list of derived statuses.' }),
+      fromDate: z.string().optional().meta({ description: 'Filter requests created on or after this ISO date (inclusive).' }),
+      tillDate: z.string().optional().meta({ description: 'Filter requests created strictly before this ISO date (exclusive).' }),
+      take: z.int().optional().meta({ description: 'How many rows the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many rows to skip (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedBasePaymentRequestResponse, 'Payment requests for the user'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'Unknown user id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersPaymentRequests(req: RequestWithToken, res: Response<PaginatedBasePaymentRequestResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('user.get_payment_requests', { id });
 
@@ -1844,18 +1984,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/roles
-   * @summary Get all roles assigned to the user.
-   * @operationId getUserRoles
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user to get the roles from
-   * @security JWT
-   * @return {Array<RoleWithPermissionsResponse>} 200 - The roles of the user
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUserRoles(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/roles',
+    operationId: 'getUserRoles',
+    summary: 'Get all roles assigned to the user.',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to get the roles from' }),
+    },
+    responses: {
+      200: [z.array(RoleWithPermissionsResponse), 'The roles of the user'],
+      404: [UserErrorResponse, 'User not found error.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUserRoles(req: RequestWithToken, res: Response<RoleWithPermissionsResponse[]>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_roles', { id: parameters.id });
 
@@ -1870,7 +2014,7 @@ export default class UserController extends BaseController {
       }
 
       const rolesWithPermissions = await this.roleManager.getRoles(user, true);
-      const response = rolesWithPermissions.map((r) => RBACService.asRoleResponse(r));
+      const response = rolesWithPermissions.map((r) => RBACService.asRoleWithPermissionsResponse(r));
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.get_roles.failed', error);
@@ -1878,25 +2022,31 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/financial-mutations
-   * @summary Get all financial mutations of a user (from or to).
-   * @operationId getUsersFinancialMutations
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user to get the mutations from
-   * @param {string} fromDate.query - Start date for selected transactions (inclusive)
-   * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination). Prefer `cursor`; cannot be combined with it.
-   * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
-   * @param {string} cursor.query - The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
-   * @security JWT
-   * @return {PaginatedFinancialMutationResponse} 200 - The financial mutations of the user
-   * @return {UserErrorResponse} 400 - Validation error, such as an unknown kind or cursor.
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersFinancialMutations(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/financial-mutations',
+    operationId: 'getUsersFinancialMutations',
+    summary: 'Get all financial mutations of a user (from or to).',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to get the mutations from' }),
+    },
+    query: {
+      fromDate: z.string().optional().meta({ description: 'Start date for selected transactions (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transactions (exclusive)' }),
+      take: z.int().optional().meta({ description: 'How many transactions the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transactions should be skipped (for pagination). Prefer `cursor`; cannot be combined with it.' }),
+      kind: z.array(z.enum(['transaction', 'transfer', 'deposit', 'payoutRequest', 'sellerPayout', 'invoice', 'creditInvoice', 'fine', 'waivedFines', 'writeOff', 'inactiveAdministrativeCost', 'terminalPayment', 'paymentRequest', 'manualCreation', 'manualDeletion'])).optional().meta({ description: 'Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.' }),
+      cursor: z.string().optional().meta({ description: 'The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.' }),
+    },
+    responses: {
+      200: [PaginatedFinancialMutationResponse, 'The financial mutations of the user'],
+      400: [UserErrorResponse, 'Validation error, such as an unknown kind or cursor.'],
+      404: [UserErrorResponse, 'User not found error.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersFinancialMutations(req: RequestWithToken, res: Response<PaginatedFinancialMutationResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_financial_mutations', { id: parameters.id });
 
@@ -1943,18 +2093,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/deposits
-   * @summary Get all deposits of a user that are still being processed by Stripe
-   * @operationId getUsersProcessingDeposits
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user to get the deposits from
-   * @security JWT
-   * @return {Array<StripeDepositResponse>} 200 - The processing deposits of a user
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getUsersProcessingDeposits(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/deposits',
+    operationId: 'getUsersProcessingDeposits',
+    summary: 'Get all deposits of a user that are still being processed by Stripe',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user to get the deposits from' }),
+    },
+    responses: {
+      200: [z.array(StripeDepositResponse), 'The processing deposits of a user'],
+      404: [UserErrorResponse, 'User not found error.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getUsersProcessingDeposits(req: RequestWithToken, res: Response<StripeDepositResponse[]>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('user.get_processing_deposits', { id: parameters.id });
 
@@ -1975,22 +2129,25 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * POST /users/{id}/fines/waive
-   * @summary Waive all given user's fines
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {WaiveFinesRequest} request.body
-   * Optional body, see https://github.com/GEWIS/sudosos-backend/pull/344
-   * @operationId waiveUserFines
-   * @security JWT
-   * @return 204 - Success
-   * @return {UserErrorResponse} 400 - Invalid waive amount (`INVALID_WAIVE_AMOUNT`)
-   * @return {UserErrorResponse} 404 - User not found error.
-   * @return {UserErrorResponse} 409 - User has no fines (`NO_FINES`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async waiveUserFines(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/users/{id}/fines/waive',
+    operationId: 'waiveUserFines',
+    summary: 'Waive all given user\'s fines',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: WaiveFinesRequest, description: 'Optional body, see https://github.com/GEWIS/sudosos-backend/pull/344', required: false },
+    responses: {
+      204: 'Success',
+      400: [UserErrorResponse, 'Invalid waive amount (`INVALID_WAIVE_AMOUNT`)'],
+      404: [UserErrorResponse, 'User not found error.'],
+      409: [UserErrorResponse, 'User has no fines (`NO_FINES`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async waiveUserFines(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id: rawId } = req.params;
     const body = req.body as WaiveFinesRequest;
     this.logger.trace('user.waive_fines', { id: rawId, request: body });
@@ -2028,20 +2185,24 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /users/{id}/roles/{roleId}
-   * @summary Deletes a role from a user
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {integer} roleId.path.required - The id of the role
-   * @operationId deleteUserRole
-   * @security JWT
-   * @return 204 - Success
-   * @return {UserErrorResponse} 404 - User or role not found
-   * @return {UserErrorResponse} 409 - Removing the role would leave nobody able to manage roles
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteUserRole(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/users/{id}/roles/{roleId}',
+    operationId: 'deleteUserRole',
+    summary: 'Deletes a role from a user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+      roleId: z.int().meta({ description: 'The id of the role' }),
+    },
+    responses: {
+      204: 'Success',
+      404: [UserErrorResponse, 'User or role not found'],
+      409: [UserErrorResponse, 'Removing the role would leave nobody able to manage roles'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteUserRole(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id: rawUserId, roleId: rawRoleId } = req.params;
 
     const userId = parseInt(rawUserId, 10);
@@ -2060,21 +2221,25 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * POST /users/{id}/roles
-   * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {AddRoleRequest} request.body.required
-   * @operationId addUserRole
-   * @security JWT
-   * @return 204 - Success
-   * @return {UserErrorResponse} 400 - Validation error, or the role is a system default role
-   * @return {UserErrorResponse} 403 - The role grants permissions the requester does not have
-   * @return {UserErrorResponse} 404 - User or role not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async addUserRole(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/users/{id}/roles',
+    operationId: 'addUserRole',
+    summary: 'Adds a custom role to a user. Only someone who has every permission of the role may assign it.',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: AddRoleRequest },
+    responses: {
+      204: 'Success',
+      400: [UserErrorResponse, 'Validation error, or the role is a system default role'],
+      403: [UserErrorResponse, 'The role grants permissions the requester does not have'],
+      404: [UserErrorResponse, 'User or role not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async addUserRole(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id: rawUserId } = req.params;
     const userId = parseInt(rawUserId, 10);
     const { roleId } = req.body as AddRoleRequest;
@@ -2092,20 +2257,26 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/wrapped
-   * @summary Get wrapped for a user
-   * @operationId getWrapped
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {integer} year.query - The year to get the wrapped of, defaults to the most recent one
-   * @security JWT
-   * @return {WrappedResponse} 200 - The requested user's wrapped
-   * @return {UserErrorResponse} 400 - Validation error
-   * @return {UserErrorResponse} 404 - Wrapped for user not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async getUserWrapped(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/wrapped',
+    operationId: 'getWrapped',
+    summary: 'Get wrapped for a user',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    query: {
+      year: z.int().optional().meta({ description: 'The year to get the wrapped of, defaults to the most recent one' }),
+    },
+    responses: {
+      200: [WrappedResponse, 'The requested user\'s wrapped'],
+      400: [UserErrorResponse, 'Validation error'],
+      404: [UserErrorResponse, 'Wrapped for user not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async getUserWrapped(req: RequestWithToken, res: Response<WrappedResponse>): Promise<void> {
     const { id: rawUserId } = req.params;
 
     let year: number | undefined;
@@ -2131,18 +2302,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * POST /users/{id}/wrapped
-   * @summary Get the current wrapped of a user, computing it when it does not exist yet
-   * @operationId updateWrapped
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return {WrappedResponse} 200 - The requested user's wrapped
-   * @return {UserErrorResponse} 404 - The user cannot have a wrapped
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async computedWrapped(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/users/{id}/wrapped',
+    operationId: 'updateWrapped',
+    summary: 'Get the current wrapped of a user, computing it when it does not exist yet',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      200: [WrappedResponse, 'The requested user\'s wrapped'],
+      404: [UserErrorResponse, 'The user cannot have a wrapped'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async computedWrapped(req: RequestWithToken, res: Response<WrappedResponse>): Promise<void> {
     const { id: rawUserId } = req.params;
 
     try {
@@ -2160,18 +2335,22 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/{id}/settings
-   * @summary Get all user settings
-   * @operationId getUserSettings
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @security JWT
-   * @return {UserSettingsResponse} 200 - The user's settings
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async getUserSettings(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/settings',
+    operationId: 'getUserSettings',
+    summary: 'Get all user settings',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    responses: {
+      200: [UserSettingsResponse, 'The user\'s settings'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async getUserSettings(req: RequestWithToken, res: Response<UserSettingsResponse>): Promise<void> {
     const { id: rawUserId } = req.params;
 
     try {
@@ -2192,27 +2371,27 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /users/{id}/settings
-   * @summary Update user settings
-   * @operationId patchUserSettings
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {PatchUserSettingsRequest} request.body.required - The settings to update
-   * @security JWT
-   * @return {UserSettingsResponse} 200 - The updated user settings
-   * @return {UserErrorResponse} 400 - Invalid theme choice
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async patchUserSettings(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/users/{id}/settings',
+    operationId: 'patchUserSettings',
+    summary: 'Update user settings',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: PatchUserSettingsRequest, description: 'The settings to update' },
+    responses: {
+      200: [UserSettingsResponse, 'The updated user settings'],
+      400: [UserErrorResponse, 'Invalid theme choice'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async patchUserSettings(req: RequestWithToken, res: Response<UserSettingsResponse>): Promise<void> {
     const { id: rawUserId } = req.params;
     const body = req.body as PatchUserSettingsRequest;
 
-    if (body.themeChoice === null) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_THEME_CHOICE', 'The themeChoice field cannot be null.');
-      return;
-    }
     if (body.themeChoice) {
       const { mode, organId } = body.themeChoice;
       if (mode === 'organ' && (!Number.isInteger(organId) || organId <= 0)) {
@@ -2261,19 +2440,23 @@ export default class UserController extends BaseController {
     return organ;
   }
 
-  /**
-   * GET /users/{id}/organ-settings
-   * @summary Get all settings of an organ, like its theme
-   * @operationId getOrganSettings
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the organ
-   * @security JWT
-   * @return {OrganSettingsResponse} 200 - The organ's settings
-   * @return {UserErrorResponse} 400 - User is not an organ
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async getOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/{id}/organ-settings',
+    operationId: 'getOrganSettings',
+    summary: 'Get all settings of an organ, like its theme',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the organ' }),
+    },
+    responses: {
+      200: [OrganSettingsResponse, 'The organ\'s settings'],
+      400: [UserErrorResponse, 'User is not an organ'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async getOrganSettings(req: RequestWithToken, res: Response<OrganSettingsResponse>): Promise<void> {
     try {
       const organ = await this.findOrganOrRespond(req.params.id, res);
       if (!organ) return;
@@ -2286,20 +2469,24 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /users/{id}/organ-settings
-   * @summary Update settings of an organ, like its theme
-   * @operationId patchOrganSettings
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the organ
-   * @param {PatchOrganSettingsRequest} request.body.required - The settings to update
-   * @security JWT
-   * @return {OrganSettingsResponse} 200 - The updated organ settings
-   * @return {UserErrorResponse} 400 - User is not an organ, or the theme key is invalid
-   * @return {UserErrorResponse} 404 - User not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async patchOrganSettings(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/users/{id}/organ-settings',
+    operationId: 'patchOrganSettings',
+    summary: 'Update settings of an organ, like its theme',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the organ' }),
+    },
+    body: { schema: PatchOrganSettingsRequest, description: 'The settings to update' },
+    responses: {
+      200: [OrganSettingsResponse, 'The updated organ settings'],
+      400: [UserErrorResponse, 'User is not an organ, or the theme key is invalid'],
+      404: [UserErrorResponse, 'User not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async patchOrganSettings(req: RequestWithToken, res: Response<OrganSettingsResponse>): Promise<void> {
     const body = req.body as PatchOrganSettingsRequest;
 
     try {
@@ -2327,21 +2514,25 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /users/{id}/user-type
-   * @summary Update user type
-   * @operationId patchUserType
-   * @tags users - Operations of the user controller
-   * @param {integer} id.path.required - The id of the user
-   * @param {PatchUserTypeRequest} request.body.required - The user type to update to
-   * @security JWT
-   * @return {UserResponse} 200 - The updated user
-   * @return {UserErrorResponse} 400 - Invalid user type change (`INVALID_USER_TYPE_CHANGE`)
-   * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
-   * @return {UserErrorResponse} 409 - User already has this type (`USER_ALREADY_HAS_TYPE`), missing email (`MISSING_EMAIL`), missing member ID (`MISSING_MEMBER_ID`), or the email is already in use (`EMAIL_ALREADY_IN_USE`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async patchUserType(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/users/{id}/user-type',
+    operationId: 'patchUserType',
+    summary: 'Update user type',
+    tag: 'users',
+    params: {
+      id: z.int().meta({ description: 'The id of the user' }),
+    },
+    body: { schema: PatchUserTypeRequest, description: 'The user type to update to' },
+    responses: {
+      200: [UserResponse, 'The updated user'],
+      400: [UserErrorResponse, 'Invalid user type change (`INVALID_USER_TYPE_CHANGE`)'],
+      404: [UserErrorResponse, 'User not found (`USER_NOT_FOUND`)'],
+      409: [UserErrorResponse, 'User already has this type (`USER_ALREADY_HAS_TYPE`), missing email (`MISSING_EMAIL`), missing member ID (`MISSING_MEMBER_ID`), or the email is already in use (`EMAIL_ALREADY_IN_USE`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async patchUserType(req: RequestWithToken, res: Response<UserResponse>): Promise<void> {
     const { id: rawUserId } = req.params;
     const body = req.body as PatchUserTypeRequest;
 
@@ -2401,21 +2592,23 @@ export default class UserController extends BaseController {
     }
   }
 
-  /**
-   * GET /users/recently-charged
-   * @summary Get users recently charged by the caller via an authenticated point of sale.
-   * Returns distinct buyers ordered by most recent transaction first, intended for
-   * quick suggestions in the authenticated POS flow.
-   * @operationId getRecentlyChargedUsers
-   * @tags users - Operations of the user controller
-   * @param {integer} take.query - How many users the endpoint should return
-   * @param {integer} skip.query - How many users should be skipped (for pagination)
-   * @security JWT
-   * @return {PaginatedUserResponse} 200 - List of recently charged users.
-   * @return {UserErrorResponse} 400 - Validation error (`INVALID_FILTER`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getRecentlyChargedUsers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/users/recently-charged',
+    operationId: 'getRecentlyChargedUsers',
+    summary: 'Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.',
+    tag: 'users',
+    query: {
+      take: z.int().optional().meta({ description: 'How many users the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many users should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedUserResponse, 'List of recently charged users.'],
+      400: [UserErrorResponse, 'Validation error (`INVALID_FILTER`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getRecentlyChargedUsers(req: RequestWithToken, res: Response<PaginatedUserResponse>): Promise<void> {
     this.logger.trace('user.list_recently_charged');
 
     let pagination;

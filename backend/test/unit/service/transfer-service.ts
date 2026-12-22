@@ -21,7 +21,6 @@
 import dinero from 'dinero.js';
 import { expect } from 'chai';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource, IsNull } from 'typeorm';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import TransferRequest from '../../../src/controller/request/transfer-request';
@@ -31,7 +30,6 @@ import User, { UserType } from '../../../src/entity/user/user';
 import BalanceService from '../../../src/service/balance-service';
 import TransferService, { TRANSFER_DESCRIPTION_MAX_LENGTH } from '../../../src/service/transfer-service';
 import Invoice from '../../../src/entity/invoices/invoice';
-import Swagger from '../../../src/start/swagger';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -61,7 +59,6 @@ describe('TransferService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     users: User[],
     transfers: Transfer[],
     sellerPayouts: SellerPayout[],
@@ -98,14 +95,12 @@ describe('TransferService', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     // initialize context
     ctx = {
       connection,
       app,
-      specification,
       users: users2,
       sellerPayouts,
       vatGroups,

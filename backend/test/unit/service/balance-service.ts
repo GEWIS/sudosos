@@ -20,11 +20,9 @@
 
 import { expect } from 'chai';
 import { DataSource, DeepPartial } from 'typeorm';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import BalanceService, { BalanceOrderColumn } from '../../../src/service/balance-service';
 import User, { UserType } from '../../../src/entity/user/user';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
@@ -53,7 +51,6 @@ describe('BalanceService', (): void => {
     subTransactions: SubTransaction[],
     transfers: Transfer[],
     fines: Fine[],
-    spec: SwaggerSpecification,
   };
 
   beforeAll(async function test(): Promise<void> {
@@ -76,7 +73,6 @@ describe('BalanceService', (): void => {
       subTransactions,
       transfers: transfers.concat(fineTransfers),
       fines,
-      spec: await Swagger.importSpecification(),
     };
   });
 

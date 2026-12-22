@@ -24,25 +24,18 @@
  * @module internal/files
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { UserResponse } from './user-response';
 
-/**
- * @typedef {allOf|BaseResponse} SimpleFileResponse
- * @property {string} downloadName.required - The filename of the file
- * @property {string} location.required - The location of the file in storage
- * @property {UserResponse} createdBy.required - The user who created this file
- */
-export interface SimpleFileResponse extends BaseResponse {
-  downloadName: string;
-  location: string;
-  createdBy: UserResponse;
-}
+export const SimpleFileResponse = BaseResponse.extend({
+  downloadName: z.string().meta({ description: 'The filename of the file' }),
+  location: z.string().meta({ description: 'The location of the file in storage' }),
+  createdBy: UserResponse.meta({ description: 'The user who created this file' }),
+}).meta({ id: 'SimpleFileResponse' });
+export type SimpleFileResponse = z.infer<typeof SimpleFileResponse>;
 
-/**
- * @typedef {object} PdfUrlResponse
- * @property {string} pdf - The pdf url
- */
-export interface PdfUrlResponse {
-  pdf: string;
-}
+export const PdfUrlResponse = z.object({
+  pdf: z.string().meta({ description: 'The pdf url' }),
+}).meta({ id: 'PdfUrlResponse' });
+export type PdfUrlResponse = z.infer<typeof PdfUrlResponse>;

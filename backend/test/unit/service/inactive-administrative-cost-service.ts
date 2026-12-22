@@ -20,7 +20,6 @@
 
 import { DataSource, In } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import User, { UserType } from '../../../src/entity/user/user';
 import Transfer from '../../../src/entity/transactions/transfer';
 import Transaction from '../../../src/entity/transactions/transaction';
@@ -34,7 +33,6 @@ import {
   TransferSeeder,
   UserSeeder,
 } from '../../seed';
-import Swagger from '../../../src/start/swagger';
 import { finishTestDB } from '../../helpers/test-helpers';
 import InactiveAdministrativeCost from '../../../src/entity/transactions/inactive-administrative-cost';
 import InactiveAdministrativeCostSeeder from '../../seed/ledger/inactive-administrative-cost-seeder';
@@ -131,7 +129,6 @@ describe('InactiveAdministrativeCostService', () => {
     connection: DataSource;
     app: Application;
     validAdminCostRequest: CreateInactiveAdministrativeCostRequest;
-    specification: SwaggerSpecification;
     transactions: Transaction[];
     subTransactions: SubTransaction[];
     users: User[];
@@ -188,7 +185,6 @@ describe('InactiveAdministrativeCostService', () => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     redis = new Redis({
@@ -206,7 +202,6 @@ describe('InactiveAdministrativeCostService', () => {
       validAdminCostRequest,
       transactions,
       subTransactions,
-      specification,
       containers: containerRevisions,
       products: productRevisions,
       users: updatedUser,

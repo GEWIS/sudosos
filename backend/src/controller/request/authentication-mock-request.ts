@@ -24,12 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} AuthenticationMockRequest
- * @property {number} userId.required
- * @property {string} nonce.required
- */
-export default interface AuthenticationMockRequest {
-  userId: number,
-  nonce: string,
-}
+import { z } from 'zod';
+
+const AuthenticationMockRequest = z.object({
+  userId: z.number(),
+  nonce: z.string(),
+}).meta({ id: 'AuthenticationMockRequest' });
+type AuthenticationMockRequest = z.infer<typeof AuthenticationMockRequest>;
+
+export default AuthenticationMockRequest;

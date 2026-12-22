@@ -19,14 +19,18 @@
  */
 
 /**
- * This is the module page of the express-swagger-generator.
+ * Helper for nullable fields in Zod schemas.
  *
- * @module internal/swagger
+ * @module internal/openapi
  */
 
-declare module 'express-swagger-generator' {
-  import express from 'express';
+import type { z } from 'zod';
 
-  export default function generateSpecAndMount(app: express.Application):
-  (options: object) => object;
+/**
+ * Makes a schema nullable. Use this instead of `.nullable()` for a field that is always present:
+ * without `strictNullChecks`, Zod infers `.nullable()` fields as optional, so leaving one out of
+ * a response would compile.
+ */
+export function nullable<T extends z.ZodType>(schema: T): z.ZodType<z.output<T> | null> {
+  return schema.nullable();
 }

@@ -24,11 +24,12 @@
  * @module internal/middleware
  */
 
+import type { z } from 'zod';
 import { RequestWithToken } from './token-middleware';
 import { Joinable, Specification } from '../helpers/specification-validation';
 
 /**
- * Registry that maps Swagger model names to their async validation specifications.
+ * Registry that maps request schemas to their async validation specifications.
  * Controllers register their specs at startup; the AsyncValidatorMiddleware
  * looks them up at request time.
  */
@@ -52,25 +53,25 @@ export interface RegistryEntry {
 }
 
 export default class AsyncValidatorRegistry {
-  private readonly registry = new Map<string, RegistryEntry>();
+  private readonly registry = new Map<z.ZodType, RegistryEntry>();
 
   /**
-   * Register an async validation spec factory for a given Swagger model name.
-   * @param modelName - The Swagger model name (must match the `modelName` in BodyValidator).
+   * Register an async validation spec factory for a given request schema.
+   * @param schema - The request schema (the same one as in the BodyValidator).
    * @param factory - A function returning a fresh specification per request.
    * @param buildTarget - Optional function that builds the validation target from the
    *   request. When omitted the middleware validates `req.body` directly.
    */
-  public register<T>(modelName: string, factory: SpecificationFactory<T>, buildTarget?: BuildTarget<T>): void {
-    this.registry.set(modelName, { factory, buildTarget });
+  public register<T>(schema: z.ZodType, factory: SpecificationFactory<T>, buildTarget?: BuildTarget<T>): void {
+    this.registry.set(schema, { factory, buildTarget });
   }
 
   /**
-   * Retrieve the registry entry for the given model name, or undefined if none.
-   * @param modelName - The Swagger model name to look up.
+   * Retrieve the registry entry for the given schema, or undefined if none.
+   * @param schema - The request schema to look up.
    */
-  public get(modelName: string): RegistryEntry | undefined {
-    return this.registry.get(modelName);
+  public get(schema: z.ZodType): RegistryEntry | undefined {
+    return this.registry.get(schema);
   }
 }
 

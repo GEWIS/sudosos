@@ -25,6 +25,7 @@
 import BaseController, { BaseControllerOptions } from './base-controller';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -42,6 +43,14 @@ import {
   InternalServerErrorResponse,
   sendError,
 } from './response/error-response';
+import {
+  FineHandoutEventResponse,
+  FineReportResponse,
+  PaginatedFineHandoutEventResponse,
+  PaginatedUserToFineResponse,
+} from './response/debtor-response';
+import { ValidationResponse } from './response/validation-response';
+import { FileContents, Operation } from '../openapi/operation';
 
 /**
  * Controller for the `/fines` endpoints in the {@link debtors | debtors} module. Covers
@@ -55,8 +64,8 @@ export default class DebtorController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    globalAsyncValidatorRegistry.register('HandoutFinesRequest', handoutFinesRequestSpec);
-    globalAsyncValidatorRegistry.register('NotifyDebtRequest', notifyDebtRequestSpec);
+    globalAsyncValidatorRegistry.register(HandoutFinesRequest, handoutFinesRequestSpec);
+    globalAsyncValidatorRegistry.register(NotifyDebtRequest, notifyDebtRequestSpec);
   }
 
   public getPolicy(): Policy {
@@ -81,7 +90,7 @@ export default class DebtorController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Fine', ['*']),
           handler: this.handoutFines.bind(this),
-          body: { modelName: 'HandoutFinesRequest' },
+          body: { schema: HandoutFinesRequest },
         },
       },
       '/handouts/:id(\\d+)': {
@@ -98,14 +107,14 @@ export default class DebtorController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'notify', 'all', 'Fine', ['*']),
           handler: this.notifyAboutFutureFines.bind(this),
-          body: { modelName: 'HandoutFinesRequest' },
+          body: { schema: HandoutFinesRequest },
         },
       },
       '/notify/debt': {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'notify', 'all', 'Fine', ['*']),
           handler: this.notifyAboutDebt.bind(this),
-          body: { modelName: 'NotifyDebtRequest' },
+          body: { schema: NotifyDebtRequest },
         },
       },
       '/report': {
@@ -123,19 +132,23 @@ export default class DebtorController extends BaseController {
     };
   }
 
-  /**
-   * GET /fines/handouts
-   * @summary Get all fine handout events
-   * @tags debtors - Operations of the debtor controller
-   * @operationId returnAllFineHandoutEvents
-   * @security JWT
-   * @param {integer} take.query - How many entries the endpoint should return
-   * @param {integer} skip.query - How many entries should be skipped (for pagination)
-   * @return {PaginatedFineHandoutEventResponse} 200 - All existing fine handout events
-   * @return {DebtorErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllFineHandoutEvents(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/fines/handouts',
+    operationId: 'returnAllFineHandoutEvents',
+    summary: 'Get all fine handout events',
+    tag: 'debtors',
+    query: {
+      take: z.int().optional().meta({ description: 'How many entries the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many entries should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedFineHandoutEventResponse, 'All existing fine handout events'],
+      400: [DebtorErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllFineHandoutEvents(req: RequestWithToken, res: Response<PaginatedFineHandoutEventResponse>): Promise<void> {
     this.logger.trace('fine.list_handout_events');
 
     let take;
@@ -159,18 +172,22 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * GET /fines/handouts/{id}
-   * @summary Get a fine handout event
-   * @tags debtors - Operations of the debtor controller
-   * @operationId returnSingleFineHandoutEvent
-   * @security JWT
-   * @param {integer} id.path.required - The id of the fine handout event which should be returned
-   * @return {FineHandoutEventResponse} 200 - Requested fine handout event with corresponding fines
-   * @return {DebtorErrorResponse} 404 - Fine handout event not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSingleFineHandoutEvent(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/fines/handouts/{id}',
+    operationId: 'returnSingleFineHandoutEvent',
+    summary: 'Get a fine handout event',
+    tag: 'debtors',
+    params: {
+      id: z.int().meta({ description: 'The id of the fine handout event which should be returned' }),
+    },
+    responses: {
+      200: [FineHandoutEventResponse, 'Requested fine handout event with corresponding fines'],
+      404: [DebtorErrorResponse, 'Fine handout event not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSingleFineHandoutEvent(req: RequestWithToken, res: Response<FineHandoutEventResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('fine.get_handout_event', { id });
 
@@ -187,18 +204,22 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /fines/{id}
-   * @summary Delete a fine
-   * @tags debtors - Operations of the debtor controller
-   * @operationId deleteFine
-   * @security JWT
-   * @param {integer} id.path.required - The id of the fine which should be deleted
-   * @return 204 - Success
-   * @return {DebtorErrorResponse} 404 - Fine not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteFine(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/fines/{id}',
+    operationId: 'deleteFine',
+    summary: 'Delete a fine',
+    tag: 'debtors',
+    params: {
+      id: z.int().meta({ description: 'The id of the fine which should be deleted' }),
+    },
+    responses: {
+      204: 'Success',
+      404: [DebtorErrorResponse, 'Fine not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteFine(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('fine.delete', { id });
 
@@ -217,23 +238,25 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * GET /fines/eligible
-   * @summary Return all users that had at most -5 euros balance both now and on the reference date.
-   *    For all these users, also return their fine based on the reference date.
-   * @tags debtors - Operations of the debtor controller
-   * @operationId calculateFines
-   * @security JWT
-   * @param {Array<string>} userTypes.query - List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
-   * @param {Array<string>} referenceDates.query.required - Dates to base the fines on. Every returned user has at
-   *    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
-   * @param {integer} take.query - How many fines the endpoint should return
-   * @param {integer} skip.query - How many fines should be skipped (for pagination)
-   * @return {PaginatedUserToFineResponse} 200 - List of eligible fines
-   * @return {DebtorErrorResponse} 400 - Validation error (`INVALID_FILTER`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async calculateFines(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/fines/eligible',
+    operationId: 'calculateFines',
+    summary: 'Return all users that had at most -5 euros balance both now and on the reference date. For all these users, also return their fine based on the reference date.',
+    tag: 'debtors',
+    query: {
+      userTypes: z.array(z.string()).optional().meta({ description: 'List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).' }),
+      referenceDates: z.array(z.string()).meta({ description: 'Dates to base the fines on. Every returned user has at least five euros debt on every reference date. The height of the fine is based on the first date in the array.' }),
+      take: z.int().optional().meta({ description: 'How many fines the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many fines should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedUserToFineResponse, 'List of eligible fines'],
+      400: [DebtorErrorResponse, 'Validation error (`INVALID_FILTER`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async calculateFines(req: RequestWithToken, res: Response<PaginatedUserToFineResponse>): Promise<void> {
     this.logger.trace('fine.calculate');
 
     let params;
@@ -266,18 +289,20 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * POST /fines/handouts
-   * @summary Handout fines to all given users. Fines will be handed out "now" to prevent rewriting history.
-   * @tags debtors - Operations of the debtor controller
-   * @operationId handoutFines
-   * @security JWT
-   * @param {HandoutFinesRequest} request.body.required
-   * @return {FineHandoutEventResponse} 201 - Created fine handout event with corresponding fines
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async handoutFines(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/fines/handouts',
+    operationId: 'handoutFines',
+    summary: 'Handout fines to all given users. Fines will be handed out "now" to prevent rewriting history.',
+    tag: 'debtors',
+    body: { schema: HandoutFinesRequest },
+    responses: {
+      201: [FineHandoutEventResponse, 'Created fine handout event with corresponding fines'],
+      400: [ValidationResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async handoutFines(req: RequestWithToken, res: Response<FineHandoutEventResponse>): Promise<void> {
     const body = req.body as HandoutFinesRequest;
     this.logger.trace('fine.handout', { request: body });
 
@@ -292,18 +317,22 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /fines/handouts/{id}
-   * @summary Delete a fine handout event
-   * @tags debtors - Operations of the debtor controller
-   * @operationId deleteFineHandout
-   * @security JWT
-   * @param {integer} id.path.required - The id of the fine handout event which should be deleted
-   * @return 204 - Success
-   * @return {DebtorErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteFineHandout(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/fines/handouts/{id}',
+    operationId: 'deleteFineHandout',
+    summary: 'Delete a fine handout event',
+    tag: 'debtors',
+    params: {
+      id: z.int().meta({ description: 'The id of the fine handout event which should be deleted' }),
+    },
+    responses: {
+      204: 'Success',
+      404: [DebtorErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteFineHandout(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('fine.delete_handout', { id });
 
@@ -322,18 +351,20 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * POST /fines/notify
-   * @summary Send an email to all given users about their possible future fine.
-   * @tags debtors - Operations of the debtor controller
-   * @operationId notifyAboutFutureFines
-   * @security JWT
-   * @param {HandoutFinesRequest} request.body.required
-   * @return 204 - Success
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async notifyAboutFutureFines(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/fines/notify',
+    operationId: 'notifyAboutFutureFines',
+    summary: 'Send an email to all given users about their possible future fine.',
+    tag: 'debtors',
+    body: { schema: HandoutFinesRequest },
+    responses: {
+      204: 'Success',
+      400: [ValidationResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async notifyAboutFutureFines(req: RequestWithToken, res: Response<never>): Promise<void> {
     const body = req.body as HandoutFinesRequest;
     this.logger.trace('fine.notify_future', { request: body });
 
@@ -348,18 +379,20 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * POST /fines/notify/debt
-   * @summary Send an email to all given users that their balance is negative, without mentioning fines.
-   * @tags debtors - Operations of the debtor controller
-   * @operationId notifyAboutDebt
-   * @security JWT
-   * @param {NotifyDebtRequest} request.body.required
-   * @return 204 - Success
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async notifyAboutDebt(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/fines/notify/debt',
+    operationId: 'notifyAboutDebt',
+    summary: 'Send an email to all given users that their balance is negative, without mentioning fines.',
+    tag: 'debtors',
+    body: { schema: NotifyDebtRequest },
+    responses: {
+      204: 'Success',
+      400: [ValidationResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async notifyAboutDebt(req: RequestWithToken, res: Response<never>): Promise<void> {
     const body = req.body as NotifyDebtRequest;
     this.logger.trace('fine.notify_debt', { request: body });
 
@@ -372,19 +405,23 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * GET /fines/report
-   * @summary Get a report of all fines
-   * @tags debtors - Operations of the debtor controller
-   * @operationId getFineReport
-   * @security JWT
-   * @param {string} fromDate.query - The start date of the report, inclusive
-   * @param {string} tillDate.query - The end date of the report, exclusive
-   * @return {FineReportResponse} 200 - The requested report
-   * @return {DebtorErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getFineReport(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/fines/report',
+    operationId: 'getFineReport',
+    summary: 'Get a report of all fines',
+    tag: 'debtors',
+    query: {
+      fromDate: z.string().optional().meta({ description: 'The start date of the report, inclusive' }),
+      tillDate: z.string().optional().meta({ description: 'The end date of the report, exclusive' }),
+    },
+    responses: {
+      200: [FineReportResponse, 'The requested report'],
+      400: [DebtorErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getFineReport(req: RequestWithToken, res: Response<FineReportResponse>): Promise<void> {
     this.logger.trace('fine.get_report');
 
     let fromDate, tillDate;
@@ -406,21 +443,25 @@ export default class DebtorController extends BaseController {
     }
   }
 
-  /**
-   * GET /fines/report/pdf
-   * @summary Get a report of all fines in pdf format
-   * @tags debtors - Operations of the debtor controller
-   * @operationId getFineReportPdf
-   * @security JWT
-   * @param {string} fromDate.query.required - The start date of the report, inclusive
-   * @param {string} tillDate.query.required - The end date of the report, exclusive
-   * @param {string} fileType.query - enum:PDF,HTML - The file type of the report (default PDF)
-   * @returns {string} 200 - The requested report - application/pdf
-   * @return {DebtorErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {DebtorErrorResponse} 502 - PDF Generator service failed
-   */
-  public async getFineReportPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/fines/report/pdf',
+    operationId: 'getFineReportPdf',
+    summary: 'Get a report of all fines in pdf format',
+    tag: 'debtors',
+    query: {
+      fromDate: z.string().meta({ description: 'The start date of the report, inclusive' }),
+      tillDate: z.string().meta({ description: 'The end date of the report, exclusive' }),
+      fileType: z.enum(['PDF', 'HTML']).optional().meta({ description: 'The file type of the report (default PDF)' }),
+    },
+    responses: {
+      200: [FileContents, 'The requested report', 'application/pdf'],
+      400: [DebtorErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [DebtorErrorResponse, 'PDF Generator service failed'],
+    },
+  })
+  public async getFineReportPdf(req: RequestWithToken, res: Response<Buffer>): Promise<void> {
     this.logger.trace('fine.get_report_pdf');
 
     let fromDate, tillDate;

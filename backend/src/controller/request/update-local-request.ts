@@ -24,12 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} UpdateLocalRequest
- * @property {string} password.required - The password to set
- * @property {string} currentPassword - The current password, required when changing your own existing password
- */
-export default interface UpdateLocalRequest {
-  password: string,
-  currentPassword?: string,
-}
+import { z } from 'zod';
+
+const UpdateLocalRequest = z.object({
+  password: z.string().meta({ description: 'The password to set' }),
+  currentPassword: z.string().optional().meta({ description: 'The current password, required when changing your own existing password' }),
+}).meta({ id: 'UpdateLocalRequest' });
+type UpdateLocalRequest = z.infer<typeof UpdateLocalRequest>;
+
+export default UpdateLocalRequest;

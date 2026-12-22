@@ -22,10 +22,8 @@ import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import TransactionController from '../../src/controller/transaction-controller';
 import Database from '../../src/database/database';
-import Swagger from '../../src/start/swagger';
 import TokenHandler from '../../src/authentication/token-handler';
 import User, { UserType } from '../../src/entity/user/user';
 import TokenMiddleware from '../../src/middleware/token-middleware';
@@ -55,7 +53,6 @@ describe('POS Token Flow Integration Tests', (): void => {
   let ctx: {
     app: Application,
     connection: DataSource,
-    specification: SwaggerSpecification,
     tokenHandler: TokenHandler,
     roleManager: RoleManager,
     users: User[],
@@ -77,7 +74,6 @@ describe('POS Token Flow Integration Tests', (): void => {
     ctx = {
       app: express(),
       connection: await Database.initialize(),
-      specification: {} as SwaggerSpecification,
       tokenHandler: {} as TokenHandler,
       roleManager: {} as RoleManager,
       users: [],
@@ -207,17 +203,13 @@ describe('POS Token Flow Integration Tests', (): void => {
     };
 
     // Setup app
-    ctx.specification = await Swagger.initialize(ctx.app);
     const transactionController = new TransactionController({
-      specification: ctx.specification,
       roleManager: ctx.roleManager,
     });
     const authController = new AuthenticationController({
-      specification: ctx.specification,
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler);
     const authSecureController = new AuthenticationSecureController({
-      specification: ctx.specification,
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler);
 

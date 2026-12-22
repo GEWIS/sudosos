@@ -23,12 +23,10 @@ import chai, { expect } from 'chai';
 import sinon, { SinonStub } from 'sinon';
 import { DataSource, IsNull } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import Swagger from '../../../src/start/swagger';
 import InvoicePdfService from '../../../src/service/pdf/invoice-pdf-service';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import Invoice from '../../../src/entity/invoices/invoice';
@@ -53,7 +51,6 @@ describe('InvoicePdfService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource;
     app: Application;
-    specification: SwaggerSpecification;
     users: User[];
     invoices: Invoice[];
     pdfParams: any;
@@ -73,7 +70,6 @@ describe('InvoicePdfService', async (): Promise<void> => {
     const { invoices } = await new InvoiceSeeder().seed(users, transactions);
 
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     const pdfParams = {
@@ -88,7 +84,6 @@ describe('InvoicePdfService', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       users,
       invoices,
       pdfParams,

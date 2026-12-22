@@ -26,7 +26,6 @@
 
 import express, { Router, RequestHandler } from 'express';
 import { Logger } from 'log4js';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import Policy, { MethodPolicy } from './policy';
 import PolicyMiddleware from '../middleware/policy-middleware';
 import RequestValidatorMiddleware from '../middleware/request-validator-middleware';
@@ -42,7 +41,6 @@ import { applyConfiguredLogLevel } from '../helpers/logging';
  * such that changes are easily reflected in all other controllers.
  */
 export interface BaseControllerOptions {
-  specification: SwaggerSpecification,
   roleManager: RoleManager,
 }
 
@@ -58,24 +56,17 @@ export default abstract class BaseController {
   private router: Router;
 
   /**
-   * A reference to the swagger specification passed in the base controller options.
-   */
-  public specification: SwaggerSpecification;
-
-  /**
    * A reference to the role manager passed in the base controller options.
    */
   protected roleManager: RoleManager;
 
   /**
    * Defines a new route on the router. Private helper function to reduce code duplication.
-   * @param spec
    * @param route The route string.
    * @param methodPolicy The policy which should be added to the router.
    * @param callback The addition function of the appropiate method of the router.
    */
   private static defineRoute(
-    spec: SwaggerSpecification,
     route: string,
     methodPolicy: MethodPolicy,
     callback: (route: string, ...handler: RequestHandler[]) => void,
@@ -86,7 +77,7 @@ export default abstract class BaseController {
     handlers.push(new RestrictionMiddleware(() => methodPolicy.restrictions || {}).getMiddleware());
     // Policies may read the body, so they run after the structural body validation.
     if (methodPolicy.body) {
-      const validator = new RequestValidatorMiddleware(spec, methodPolicy.body);
+      const validator = new RequestValidatorMiddleware(methodPolicy.body);
       handlers.push(validator.getMiddleware());
     }
     handlers.push(new PolicyMiddleware(methodPolicy.policy).getMiddleware());
@@ -106,10 +97,7 @@ export default abstract class BaseController {
    */
   public constructor(options: BaseControllerOptions) {
     this.router = express.Router({ strict: true });
-    this.specification = options.specification;
     this.roleManager = options.roleManager;
-
-    const spec = options.specification;
 
     // Generate routes based on the policy
     const policy = this.getPolicy();
@@ -117,19 +105,19 @@ export default abstract class BaseController {
       const routePolicy = policy[route];
       const bind = (f: Function) => f.bind(this.router);
       if (routePolicy.GET) {
-        BaseController.defineRoute(spec, route, routePolicy.GET, bind(this.router.get));
+        BaseController.defineRoute(route, routePolicy.GET, bind(this.router.get));
       }
       if (routePolicy.POST) {
-        BaseController.defineRoute(spec, route, routePolicy.POST, bind(this.router.post));
+        BaseController.defineRoute(route, routePolicy.POST, bind(this.router.post));
       }
       if (routePolicy.PATCH) {
-        BaseController.defineRoute(spec, route, routePolicy.PATCH, bind(this.router.patch));
+        BaseController.defineRoute(route, routePolicy.PATCH, bind(this.router.patch));
       }
       if (routePolicy.DELETE) {
-        BaseController.defineRoute(spec, route, routePolicy.DELETE, bind(this.router.delete));
+        BaseController.defineRoute(route, routePolicy.DELETE, bind(this.router.delete));
       }
       if (routePolicy.PUT) {
-        BaseController.defineRoute(spec, route, routePolicy.PUT, bind(this.router.put));
+        BaseController.defineRoute(route, routePolicy.PUT, bind(this.router.put));
       }
     });
 

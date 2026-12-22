@@ -22,35 +22,22 @@
  * @module banners
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
 
-/**
- * API Response for the `banner` entity.
- * @typedef {allOf|BaseResponse} BannerResponse
- * @property {string} name.required - Name/label of the banner
- * @property {string} image - Location of the image - json:{"nullable":true}
- * @property {number} duration.required - How long the banner should be shown (in seconds)
- * @property {boolean} active.required - Whether the banner is active. Overrides start and end date
- * @property {string} startDate.required - The starting date from which the banner should be shown
- * @property {string} endDate.required - The end date from which the banner should no longer be shown
- */
-export interface BannerResponse extends BaseResponse {
-  name: string,
-  image?: string | null,
-  duration: number,
-  active: boolean,
-  startDate: string,
-  endDate: string,
-}
+export const BannerResponse = BaseResponse.extend({
+  name: z.string().meta({ description: 'Name/label of the banner' }),
+  image: z.string().nullable().optional().meta({ description: 'Location of the image' }),
+  duration: z.number().meta({ description: 'How long the banner should be shown (in seconds)' }),
+  active: z.boolean().meta({ description: 'Whether the banner is active. Overrides start and end date' }),
+  startDate: z.string().meta({ description: 'The starting date from which the banner should be shown' }),
+  endDate: z.string().meta({ description: 'The end date from which the banner should no longer be shown' }),
+}).meta({ id: 'BannerResponse', description: 'API Response for the `banner` entity.' });
+export type BannerResponse = z.infer<typeof BannerResponse>;
 
-/**
- * Paginated API Response for the `banner` entity.
- * @typedef {object} PaginatedBannerResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<BannerResponse>} records.required - Returned banners
- */
-export interface PaginatedBannerResponse {
-  _pagination: PaginationResult,
-  records: BannerResponse[],
-}
+export const PaginatedBannerResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(BannerResponse).meta({ description: 'Returned banners' }),
+}).meta({ id: 'PaginatedBannerResponse', description: 'Paginated API Response for the `banner` entity.' });
+export type PaginatedBannerResponse = z.infer<typeof PaginatedBannerResponse>;

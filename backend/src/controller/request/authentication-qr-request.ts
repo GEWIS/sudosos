@@ -24,11 +24,11 @@
  * @module authentication
  */
 
+import { z } from 'zod';
 
-/**
- * @typedef {object} AuthenticationQRConfirmRequest
- * @property {string} sessionId.required
- */
-export default interface AuthenticationQRConfirmRequest {
-  sessionId: string;
-}
+const AuthenticationQRConfirmRequest = z.object({
+  sessionId: z.string(),
+}).meta({ id: 'AuthenticationQRConfirmRequest' });
+type AuthenticationQRConfirmRequest = z.infer<typeof AuthenticationQRConfirmRequest>;
+
+export default AuthenticationQRConfirmRequest;

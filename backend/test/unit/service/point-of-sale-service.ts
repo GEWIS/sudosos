@@ -20,7 +20,6 @@
 
 import { DataSource, In, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import sinon from 'sinon';
@@ -32,7 +31,6 @@ import ProductRevision from '../../../src/entity/product/product-revision';
 import Product from '../../../src/entity/product/product';
 import { NotFoundError } from '../../../src/errors';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import {
   PointOfSaleResponse,
   PointOfSaleWithContainersResponse,
@@ -50,6 +48,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import RbacSeeder, { SeededRole } from '../../seed/rbac-seeder';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, UserSeeder } from '../../seed';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -90,7 +89,6 @@ describe('PointOfSaleService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     users: User[],
     products: Product[],
     pointsOfSale: PointOfSale[],
@@ -134,7 +132,6 @@ describe('PointOfSaleService', async (): Promise<void> => {
     }]);
 
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     const validPOSParams: CreatePointOfSaleParams = {
@@ -148,7 +145,6 @@ describe('PointOfSaleService', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       users,
       products,
       pointsOfSale: pointsOfSale.filter((p) => p.deletedAt == null),
@@ -176,7 +172,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       expect(records).to.be.length(withRevisions.length);
       expect(pointOfSaleSuperset(records, ctx.pointsOfSale)).to.be.true;
       expect(records.every(
-        (c: PointOfSaleResponse) => ctx.specification.validateModel('PointOfSaleResponse', c, false, true).valid,
+        (c: PointOfSaleResponse) => validateSchema(PointOfSaleResponse, c).valid,
       )).to.be.true;
 
       expect(count).to.equal(withRevisions.length);

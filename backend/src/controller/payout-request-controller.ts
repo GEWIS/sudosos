@@ -24,6 +24,7 @@
 
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -38,6 +39,8 @@ import { asBoolean } from '../helpers/validators';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } from './response/error-response';
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
+import { PaginatedBasePayoutRequestResponse, PayoutRequestResponse } from './response/payout-request-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for the `/payout-requests` endpoints in the
@@ -63,7 +66,7 @@ export default class PayoutRequestController extends BaseController {
           handler: this.returnAllPayoutRequests.bind(this),
         },
         POST: {
-          body: { modelName: 'PayoutRequestRequest' },
+          body: { schema: PayoutRequestRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', PayoutRequestController.postRelation(req), 'PayoutRequest', ['*']),
           handler: this.createPayoutRequest.bind(this),
         },
@@ -120,24 +123,28 @@ export default class PayoutRequestController extends BaseController {
     return (payoutRequest != null && payoutRequest.requestedBy.id === req.token.user.id) ? 'own' : 'all';
   }
 
-  /**
-   * GET /payout-requests
-   * @summary Returns all payout requests given the filter parameters
-   * @operationId getAllPayoutRequests
-   * @tags payoutRequests - Operations of the payout request controller
-   * @security JWT
-   * @param {integer | Array<integer>} requestedById.query - ID of user(s) who requested a payout
-   * @param {integer | Array<integer>} approvedById.query - ID of user(s) who approved a payout
-   * @param {string} fromDate.query - Start date for selected transactions (inclusive)
-   * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {Array<string>} status.query - Status of the payout requests (OR relation)
-   * @param {integer} take.query - How many payout requests the endpoint should return
-   * @param {integer} skip.query - How many payout requests should be skipped (for pagination)
-   * @return {PaginatedBasePayoutRequestResponse} 200 - All existing payout requests
-   * @return {PayoutRequestErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllPayoutRequests(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/payout-requests',
+    operationId: 'getAllPayoutRequests',
+    summary: 'Returns all payout requests given the filter parameters',
+    tag: 'payoutRequests',
+    query: {
+      requestedById: z.xor([z.int(), z.array(z.int())]).optional().meta({ description: 'ID of user(s) who requested a payout' }),
+      approvedById: z.xor([z.int(), z.array(z.int())]).optional().meta({ description: 'ID of user(s) who approved a payout' }),
+      fromDate: z.string().optional().meta({ description: 'Start date for selected transactions (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transactions (exclusive)' }),
+      status: z.array(z.string()).optional().meta({ description: 'Status of the payout requests (OR relation)' }),
+      take: z.int().optional().meta({ description: 'How many payout requests the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many payout requests should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedBasePayoutRequestResponse, 'All existing payout requests'],
+      400: [PayoutRequestErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllPayoutRequests(req: RequestWithToken, res: Response<PaginatedBasePayoutRequestResponse>): Promise<void> {
     this.logger.trace('payout_request.list');
 
     let filters;
@@ -160,18 +167,22 @@ export default class PayoutRequestController extends BaseController {
     }
   }
 
-  /**
-   * GET /payout-requests/{id}
-   * @summary Get a single payout request
-   * @operationId getSinglePayoutRequest
-   * @tags payoutRequests - Operations of the payout request controller
-   * @param {integer} id.path.required - The ID of the payout request object that should be returned
-   * @security JWT
-   * @return {PayoutRequestResponse} 200 - Single payout request with given id
-   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSinglePayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/payout-requests/{id}',
+    operationId: 'getSinglePayoutRequest',
+    summary: 'Get a single payout request',
+    tag: 'payoutRequests',
+    params: {
+      id: z.int().meta({ description: 'The ID of the payout request object that should be returned' }),
+    },
+    responses: {
+      200: [PayoutRequestResponse, 'Single payout request with given id'],
+      404: [PayoutRequestErrorResponse, 'Nonexistent payout request id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSinglePayoutRequest(req: RequestWithToken, res: Response<PayoutRequestResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('payout_request.get', { id: parameters.id });
 
@@ -193,20 +204,21 @@ export default class PayoutRequestController extends BaseController {
     res.status(200).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
   }
 
-  /**
-   * POST /payout-requests
-   * @summary Create a new payout request
-   * @operationId createPayoutRequest
-   * @tags payoutRequests - Operations of the payout request controller
-   * @param {PayoutRequestRequest} request.body.required - New payout request
-   * @security JWT
-   * @return {PayoutRequestResponse} 201 - The created payout request.
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`)
-   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payout-requests',
+    operationId: 'createPayoutRequest',
+    summary: 'Create a new payout request',
+    tag: 'payoutRequests',
+    body: { schema: PayoutRequestRequest, description: 'New payout request' },
+    responses: {
+      201: [PayoutRequestResponse, 'The created payout request.'],
+      400: [PayoutRequestErrorResponse, 'Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`)'],
+      409: [PayoutRequestErrorResponse, 'Insufficient balance (`INSUFFICIENT_BALANCE`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createPayoutRequest(req: RequestWithToken, res: Response<PayoutRequestResponse>): Promise<void> {
     const body = req.body as PayoutRequestRequest;
     this.logger.trace('payout_request.create', { forId: body.forId });
 
@@ -232,52 +244,64 @@ export default class PayoutRequestController extends BaseController {
     }
   }
 
-  /**
-   * POST /payout-requests/{id}/approve
-   * @summary Approve a payout request
-   * @operationId approvePayoutRequest
-   * @tags payoutRequests - Operations of the payout request controller
-   * @param {integer} id.path.required - The ID of the payout request object that should be approved
-   * @security JWT
-   * @return {PayoutRequestResponse} 200 - The updated payout request
-   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
-   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance or invalid state transition (`INSUFFICIENT_BALANCE`, `INVALID_STATE_TRANSITION`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async approvePayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payout-requests/{id}/approve',
+    operationId: 'approvePayoutRequest',
+    summary: 'Approve a payout request',
+    tag: 'payoutRequests',
+    params: {
+      id: z.int().meta({ description: 'The ID of the payout request object that should be approved' }),
+    },
+    responses: {
+      200: [PayoutRequestResponse, 'The updated payout request'],
+      404: [PayoutRequestErrorResponse, 'Nonexistent payout request id'],
+      409: [PayoutRequestErrorResponse, 'Insufficient balance or invalid state transition (`INSUFFICIENT_BALANCE`, `INVALID_STATE_TRANSITION`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async approvePayoutRequest(req: RequestWithToken, res: Response<PayoutRequestResponse>): Promise<void> {
     await this.transitionPayoutRequest(req, res, PayoutRequestState.APPROVED, 'approve');
   }
 
-  /**
-   * POST /payout-requests/{id}/deny
-   * @summary Deny a payout request
-   * @operationId denyPayoutRequest
-   * @tags payoutRequests - Operations of the payout request controller
-   * @param {integer} id.path.required - The ID of the payout request object that should be denied
-   * @security JWT
-   * @return {PayoutRequestResponse} 200 - The updated payout request
-   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
-   * @return {PayoutRequestErrorResponse} 409 - Invalid state transition (`INVALID_STATE_TRANSITION`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async denyPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payout-requests/{id}/deny',
+    operationId: 'denyPayoutRequest',
+    summary: 'Deny a payout request',
+    tag: 'payoutRequests',
+    params: {
+      id: z.int().meta({ description: 'The ID of the payout request object that should be denied' }),
+    },
+    responses: {
+      200: [PayoutRequestResponse, 'The updated payout request'],
+      404: [PayoutRequestErrorResponse, 'Nonexistent payout request id'],
+      409: [PayoutRequestErrorResponse, 'Invalid state transition (`INVALID_STATE_TRANSITION`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async denyPayoutRequest(req: RequestWithToken, res: Response<PayoutRequestResponse>): Promise<void> {
     await this.transitionPayoutRequest(req, res, PayoutRequestState.DENIED, 'deny');
   }
 
-  /**
-   * POST /payout-requests/{id}/cancel
-   * @summary Cancel a payout request
-   * @operationId cancelPayoutRequest
-   * @tags payoutRequests - Operations of the payout request controller
-   * @param {integer} id.path.required - The ID of the payout request object that should be cancelled
-   * @security JWT
-   * @return {PayoutRequestResponse} 200 - The updated payout request
-   * @return {PayoutRequestErrorResponse} 403 - Forbidden state change
-   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
-   * @return {PayoutRequestErrorResponse} 409 - Invalid state transition (`INVALID_STATE_TRANSITION`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async cancelPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payout-requests/{id}/cancel',
+    operationId: 'cancelPayoutRequest',
+    summary: 'Cancel a payout request',
+    tag: 'payoutRequests',
+    params: {
+      id: z.int().meta({ description: 'The ID of the payout request object that should be cancelled' }),
+    },
+    responses: {
+      200: [PayoutRequestResponse, 'The updated payout request'],
+      403: [PayoutRequestErrorResponse, 'Forbidden state change'],
+      404: [PayoutRequestErrorResponse, 'Nonexistent payout request id'],
+      409: [PayoutRequestErrorResponse, 'Invalid state transition (`INVALID_STATE_TRANSITION`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async cancelPayoutRequest(req: RequestWithToken, res: Response<PayoutRequestResponse>): Promise<void> {
     await this.transitionPayoutRequest(req, res, PayoutRequestState.CANCELLED, 'cancel');
   }
 
@@ -328,20 +352,26 @@ export default class PayoutRequestController extends BaseController {
     }
   }
 
-  /**
-   * GET /payout-requests/{id}/pdf
-   * @summary Get a payout request pdf
-   * @operationId getPayoutRequestPdf
-   * @tags payoutRequests - Operations of the payout request controller
-   * @security JWT
-   * @param {integer} id.path.required - The ID of the payout request object that should be returned
-   * @param {boolean} force.query - Whether to force regeneration of the pdf
-   * @return {PdfUrlResponse} 200 - The pdf location information.
-   * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {PayoutRequestErrorResponse} 502 - PDF generation failed
-   */
-  public async getPayoutRequestPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/payout-requests/{id}/pdf',
+    operationId: 'getPayoutRequestPdf',
+    summary: 'Get a payout request pdf',
+    tag: 'payoutRequests',
+    params: {
+      id: z.int().meta({ description: 'The ID of the payout request object that should be returned' }),
+    },
+    query: {
+      force: z.boolean().optional().meta({ description: 'Whether to force regeneration of the pdf' }),
+    },
+    responses: {
+      200: [PdfUrlResponse, 'The pdf location information.'],
+      404: [PayoutRequestErrorResponse, 'Nonexistent payout request id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [PayoutRequestErrorResponse, 'PDF generation failed'],
+    },
+  })
+  public async getPayoutRequestPdf(req: RequestWithToken, res: Response<PdfUrlResponse>): Promise<void> {
     const { id } = req.params;
     const payoutRequestId = parseInt(id, 10);
     this.logger.trace('payout_request.get_pdf', { id });
@@ -356,7 +386,7 @@ export default class PayoutRequestController extends BaseController {
 
       const pdf = await new PayoutRequestPdfService().getOrCreate(payoutRequest, force);
 
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
+      res.status(200).json({ pdf: pdf.downloadName });
     } catch (error) {
       this.logger.error('payout_request.get_pdf.failed', error);
       if (error instanceof PdfError) {

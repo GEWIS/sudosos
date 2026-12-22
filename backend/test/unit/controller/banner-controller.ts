@@ -21,7 +21,6 @@
 import chai from 'chai';
 
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
 import sinon from 'sinon';
 import fs from 'fs';
@@ -30,13 +29,12 @@ import fileUpload from 'express-fileupload';
 import TokenHandler from '../../../src/authentication/token-handler';
 import BannerController from '../../../src/controller/banner-controller';
 import BannerRequest from '../../../src/controller/request/banner-request';
-import { BannerResponse } from '../../../src/controller/response/banner-response';
+import { BannerResponse, PaginatedBannerResponse } from '../../../src/controller/response/banner-response';
 import Database from '../../../src/database/database';
 import Banner from '../../../src/entity/banner';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
-import Swagger from '../../../src/start/swagger';
 import BannerImage from '../../../src/entity/file/banner-image';
 import BaseFile from '../../../src/entity/file/base-file';
 import ProductImage from '../../../src/entity/file/product-image';
@@ -49,6 +47,7 @@ import BannerSeeder from '../../seed/banner-seeder';
 import { bannerEq } from '../../helpers/banner-helpers';
 import sharp from 'sharp';
 import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/image-validation';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -56,7 +55,6 @@ describe('BannerController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: BannerController,
     adminUser: User,
     localUser: User,
@@ -125,14 +123,13 @@ describe('BannerController', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, tokenHandler);
 
-    const controller = new BannerController({ specification, roleManager });
+    const controller = new BannerController({ roleManager });
     app.use(express.json());
     app.use(fileUpload({
       limits: {
@@ -146,7 +143,6 @@ describe('BannerController', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -175,12 +171,7 @@ describe('BannerController', async (): Promise<void> => {
         .get('/banners')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      const validator = ctx.specification.validateModel(
-        'PaginatedBannerResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validator = validateSchema(PaginatedBannerResponse, res.body);
       expect(validator.valid).to.be.true;
     });
     it('should return an HTTP 200 and all banners in the database if admin', async () => {
@@ -425,12 +416,7 @@ describe('BannerController', async (): Promise<void> => {
         .get('/banners/active')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBannerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBannerResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all active banners in the database if admin', async () => {
       // get active banners
@@ -625,12 +611,7 @@ describe('BannerController', async (): Promise<void> => {
         .get('/banners/2')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'BannerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(BannerResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the banner with given id if admin', async () => {
       const res = await request(ctx.app)
@@ -689,12 +670,7 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(patchBannerReq);
 
-      expect(ctx.specification.validateModel(
-        'BannerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(BannerResponse, res.body).valid).to.be.true;
 
       // check if posted banner is indeed in the database
       const databaseBanner = await Banner.findOne({ where: { id: 1 } });

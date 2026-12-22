@@ -24,25 +24,22 @@
  * @module rbac
  */
 
+import { z } from 'zod';
 import BaseResponse from '../base-response';
 import PermissionResponse from './permission-response';
+import { nullable } from '../../../openapi/nullable';
 
-/**
- * @typedef {allOf|BaseResponse} RoleResponse
- * @property {string} name.required - The name of the role.
- * @property {boolean} systemDefault.required - Whether the role is a system default role
- * @property {Array<string>} userTypes - The user types this role is default for
- * @property {string} ldapGroup - The AD group whose membership the LDAP sync applies to this role, if any - json:{"nullable":true}
- */
+const RoleResponse = BaseResponse.extend({
+  name: z.string().meta({ description: 'The name of the role.' }),
+  systemDefault: z.boolean().meta({ description: 'Whether the role is a system default role' }),
+  userTypes: z.array(z.string()).optional().meta({ description: 'The user types this role is default for' }),
+  ldapGroup: nullable(z.string()).meta({ description: 'The AD group whose membership the LDAP sync applies to this role, if any' }),
+}).meta({ id: 'RoleResponse' });
+type RoleResponse = z.infer<typeof RoleResponse>;
 
-/**
- * @typedef {allOf|RoleResponse} RoleWithPermissionsResponse
- * @property {Array<PermissionResponse>} permissions.required - The permissions with regards to the entity.
- */
-export default interface RoleResponse extends BaseResponse {
-  name: string;
-  systemDefault: boolean;
-  userTypes?: string[];
-  ldapGroup: string | null;
-  permissions?: PermissionResponse[];
-}
+export default RoleResponse;
+
+export const RoleWithPermissionsResponse = RoleResponse.extend({
+  permissions: z.array(PermissionResponse).meta({ description: 'The permissions with regards to the entity.' }),
+}).meta({ id: 'RoleWithPermissionsResponse' });
+export type RoleWithPermissionsResponse = z.infer<typeof RoleWithPermissionsResponse>;

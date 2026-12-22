@@ -32,10 +32,11 @@ import {
   PointOfSaleAssociateUsersResponse,
   PointOfSaleResponse,
   PointOfSaleWithContainersResponse,
+  PaginatedPointOfSaleResponse,
 } from '../../../src/controller/response/point-of-sale-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
-import { ContainerResponse, ContainerWithProductsResponse } from '../../../src/controller/response/container-response';
-import { ProductResponse } from '../../../src/controller/response/product-response';
+import { ContainerResponse, ContainerWithProductsResponse, PaginatedContainerResponse } from '../../../src/controller/response/container-response';
+import { ProductResponse, PaginatedProductResponse } from '../../../src/controller/response/product-response';
 import {
   CreatePointOfSaleParams,
   CreatePointOfSaleRequest,
@@ -58,11 +59,9 @@ import ContainerRevision from '../../../src/entity/container/container-revision'
 import ProductRevision from '../../../src/entity/product/product-revision';
 import Product from '../../../src/entity/product/product';
 import express, { Express } from 'express';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
@@ -76,6 +75,8 @@ import AuditService from '../../../src/service/audit-service';
 import AuthenticationService from '../../../src/service/authentication-service';
 import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
 import Permission from '../../../src/entity/rbac/permission';
+import { PaginatedBaseTransactionResponse } from '../../../src/controller/response/transaction-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -103,7 +104,6 @@ describe('PointOfSaleController', async () => {
   let ctx: {
     connection: DataSource,
     app: Express,
-    specification: SwaggerSpecification,
     roleManager: RoleManager,
     tokenHandler: TokenHandler,
     controller: PointOfSaleController,
@@ -129,7 +129,6 @@ describe('PointOfSaleController', async () => {
   beforeAll(async () => {
     const connection = await Database.initialize();
     const app = express();
-    const specification = await Swagger.initialize(app);
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -175,8 +174,8 @@ describe('PointOfSaleController', async () => {
     const userToken = await signTokenFor(localUser, tokenHandler);
     const organMemberToken = await signTokenFor(localUser, tokenHandler, 'nonce organ', [organUser]);
 
-    const controller = new PointOfSaleController({ specification: specification, roleManager });
-    const containerController = new ContainerController({ specification: specification, roleManager });
+    const controller = new PointOfSaleController({ roleManager });
+    const containerController = new ContainerController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/points-of-sale', controller.getRouter());
@@ -187,7 +186,6 @@ describe('PointOfSaleController', async () => {
       app,
       roleManager,
       controller,
-      specification,
       tokenHandler,
       containers: containers.filter((c) => c.deletedAt == null),
       deletedContainers: containers.filter((c) => c.deletedAt != null),
@@ -231,12 +229,7 @@ describe('PointOfSaleController', async () => {
         .get('/points-of-sale')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedPointOfSaleResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedPointOfSaleResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all existing points of sale if admin', async () => {
       const res = await request(ctx.app)
@@ -375,12 +368,7 @@ describe('PointOfSaleController', async () => {
         .get('/points-of-sale/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PointOfSaleWithContainersResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PointOfSaleWithContainersResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the point of sale with given id if admin', async () => {
       const res = await request(ctx.app)
@@ -553,12 +541,7 @@ describe('PointOfSaleController', async () => {
         .get(`/points-of-sale/${pos.id}/${pos.currentRevision}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PointOfSaleWithContainersResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PointOfSaleWithContainersResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the specific revision of the point of sale if admin', async () => {
       const pos = ctx.pointsOfSale[0];
@@ -682,12 +665,7 @@ describe('PointOfSaleController', async () => {
         .get(`/points-of-sale/${pointOfSale.id}/associates`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'PointOfSaleAssociateUsersResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(PointOfSaleAssociateUsersResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should return an HTTP 200 and all associate users if admin', async () => {
@@ -844,24 +822,14 @@ describe('PointOfSaleController', async () => {
         .get('/points-of-sale/1/transactions')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBaseTransactionResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBaseTransactionResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the transactions if admin', async () => {
       const res = await request(ctx.app)
         .get('/points-of-sale/1/transactions')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect(ctx.specification.validateModel(
-        'PaginatedBaseTransactionResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBaseTransactionResponse, res.body).valid).to.be.true;
       expect(res.status).to.equal(200);
     });
     it('should return an HTTP 200 and the transactions if connected via organ', async () => {
@@ -872,12 +840,7 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'PaginatedBaseTransactionResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(PaginatedBaseTransactionResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
@@ -931,12 +894,7 @@ describe('PointOfSaleController', async () => {
         .get('/points-of-sale/1/containers')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedContainerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedContainerResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the containers in the given point of sale if admin', async () => {
       const res = await request(ctx.app)
@@ -1074,19 +1032,9 @@ describe('PointOfSaleController', async () => {
         .get(`/points-of-sale/${id}/products`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedProductResponse, res.body).valid).to.be.true;
       res.body.records.forEach((p: ProductResponse) => {
-        const validation = ctx.specification.validateModel(
-          'ProductResponse',
-          p,
-          false,
-          true,
-        );
+        const validation = validateSchema(ProductResponse, p);
         expect(validation.valid).to.be.true;
       });
     });
@@ -1243,7 +1191,7 @@ describe('PointOfSaleController', async () => {
       await expectError({ ...ctx.validPOSRequest, containers }, '');
     });
     it('should reject null as a container ID', async () => {
-      await expectError({ ...ctx.validPOSRequest, containers: [null] }, `Containers: ${INVALID_CONTAINER_ID(null).value}`);
+      await expectError({ ...ctx.validPOSRequest, containers: [null] }, 'containers.0: ');
     });
     if (includeOwnerTest) {
       it('should verify Owner', async () => {
@@ -1303,12 +1251,7 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(201);
       expect(res.body).to.not.be.empty;
 
-      const validation = ctx.specification.validateModel(
-        'PointOfSaleWithContainersResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(PointOfSaleWithContainersResponse, res.body);
       expect(validation.valid).to.be.true;
 
       expect(await PointOfSale.count()).to.equal(count + 1);

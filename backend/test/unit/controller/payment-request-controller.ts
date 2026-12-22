@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 
 const { expect, request } = chai;
@@ -29,7 +28,6 @@ import UserController from '../../../src/controller/user-controller';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -39,14 +37,14 @@ import PaymentRequest from '../../../src/entity/payment-request/payment-request'
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import { CreatePaymentRequestRequest } from '../../../src/controller/request/payment-request-request';
-import { BasePaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
+import { BasePaymentRequestResponse, PaginatedBasePaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 describe('PaymentRequestController', (): void => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: PaymentRequestController,
     adminUser: User,
     localUser: User,
@@ -86,7 +84,6 @@ describe('PaymentRequestController', (): void => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -99,8 +96,8 @@ describe('PaymentRequestController', (): void => {
     const userToken = await signTokenFor(localUser, tokenHandler);
     const otherUserToken = await signTokenFor(otherUser, tokenHandler, 'nonce other');
 
-    const controller = new PaymentRequestController({ specification, roleManager });
-    const userController = new UserController({ specification, roleManager }, tokenHandler);
+    const controller = new PaymentRequestController({ roleManager });
+    const userController = new UserController({ roleManager }, tokenHandler);
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payment-requests', controller.getRouter());
@@ -109,7 +106,6 @@ describe('PaymentRequestController', (): void => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -131,12 +127,7 @@ describe('PaymentRequestController', (): void => {
         .get('/payment-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBasePaymentRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBasePaymentRequestResponse, res.body).valid).to.be.true;
       const records = res.body.records as BasePaymentRequestResponse[];
       expect(records.length).to.equal(ctx.paymentRequests.length);
     });
@@ -196,12 +187,7 @@ describe('PaymentRequestController', (): void => {
         .get(`/users/${ctx.localUser.id}/payment-requests`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBasePaymentRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBasePaymentRequestResponse, res.body).valid).to.be.true;
       const records = res.body.records as BasePaymentRequestResponse[];
       records.forEach((r) => {
         expect(r.for.id).to.equal(ctx.localUser.id);
@@ -255,12 +241,7 @@ describe('PaymentRequestController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
       expect(res.body.uuid).to.equal(own.id);
-      expect(ctx.specification.validateModel(
-        'BasePaymentRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(BasePaymentRequestResponse, res.body).valid).to.be.true;
     });
 
     it('should return 403 when another user tries to fetch someone else\'s request', async () => {
@@ -324,12 +305,7 @@ describe('PaymentRequestController', (): void => {
       expect(res.body.for.id).to.equal(ctx.localUser.id);
       expect(res.body.amount.amount).to.equal(1250);
       expect(res.body.status).to.equal(PaymentRequestStatus.PENDING);
-      expect(ctx.specification.validateModel(
-        'BasePaymentRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(BasePaymentRequestResponse, res.body).valid).to.be.true;
     });
 
     it('should record the payment request id on the audit entry', async () => {
@@ -495,12 +471,7 @@ describe('PaymentRequestController', (): void => {
       expect(res.body.fulfilledBy.id).to.equal(ctx.adminUser.id);
       expect(res.body.for.id).to.equal(ctx.localUser.id);
       expect(res.body.createdBy?.id).to.equal(ctx.adminUser.id);
-      expect(ctx.specification.validateModel(
-        'BasePaymentRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(BasePaymentRequestResponse, res.body).valid).to.be.true;
     });
 
     it('should record the reason in the audit log', async () => {

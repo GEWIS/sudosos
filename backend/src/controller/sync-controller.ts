@@ -26,15 +26,24 @@
 
 import log4js from 'log4js';
 import { Response } from 'express';
+import { z } from 'zod';
 import { RequestWithToken } from '../middleware/token-middleware';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import User from '../entity/user/user';
 import UserSyncServiceFactory, { UserSyncServiceType } from '../service/sync/user/user-sync-service-factory';
 import UserSyncManager from '../service/sync/user/user-sync-manager';
-import { InternalServerErrorResponse, SyncErrorResponse, SyncUnavailableErrorResponse, sendError } from './response/error-response';
+import {
+  InternalServerErrorResponse,
+  SyncErrorResponse,
+  SyncUnavailableErrorResponse,
+  sendError,
+  SyncForbiddenErrorResponse,
+  TokenErrorResponse,
+} from './response/error-response';
 import { UserSyncResponse, UserSyncResultUser } from './response/sync-response';
 import { SyncResults } from '../service/sync/sync-manager';
+import { Operation } from '../openapi/operation';
 
 /**
  * Sync controller for handling user synchronization operations.
@@ -71,23 +80,26 @@ export default class SyncController extends BaseController {
     };
   }
 
-  /**
-   * GET /sync/users
-   * @summary Get dry-run sync results for users
-   * @description Performs a dry-run synchronization of users using the specified services.
-   * This endpoint always performs a dry-run and does not apply any actual database changes.
-   * @operationId getUserSyncResults
-   * @tags sync - Operations of the sync controller
-   * @security JWT
-   * @param {Array<string>} service.query - enum:LDAP,GEWISDB - Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.
-   * @return {UserSyncResponse} 200 - Dry-run sync results
-   * @return {SyncErrorResponse} 400 - Bad request (invalid service parameters)
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
-   * @return {SyncForbiddenErrorResponse} 403 - Access denied (`TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {SyncUnavailableErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)
-   */
-  public async getUserSyncResults(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/sync/users',
+    operationId: 'getUserSyncResults',
+    summary: 'Get dry-run sync results for users',
+    description: 'Performs a dry-run synchronization of users using the specified services. This endpoint always performs a dry-run and does not apply any actual database changes.',
+    tag: 'sync',
+    query: {
+      service: z.array(z.enum(['LDAP', 'GEWISDB'])).optional().meta({ description: 'Array of sync services to use. Values are matched case-insensitively. If not provided, all available services will be used.' }),
+    },
+    responses: {
+      200: [UserSyncResponse, 'Dry-run sync results'],
+      400: [SyncErrorResponse, 'Bad request (invalid service parameters)'],
+      401: [TokenErrorResponse, 'Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)'],
+      403: [SyncForbiddenErrorResponse, 'Access denied (`TOS_NOT_ACCEPTED`, `LESSER_TOKEN_FORBIDDEN`, `INSUFFICIENT_PERMISSIONS`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      503: [SyncUnavailableErrorResponse, 'Maintenance mode (`MAINTENANCE_MODE`) or sync source unavailable (`SYNC_SOURCE_UNAVAILABLE`)'],
+    },
+  })
+  public async getUserSyncResults(req: RequestWithToken, res: Response<UserSyncResponse>): Promise<void> {
     this.logger.trace('sync.dry_run');
 
     try {

@@ -21,7 +21,6 @@
 import { expect } from 'chai';
 import { DataSource } from 'typeorm';
 import dinero from 'dinero.js';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import Database from '../../../src/database/database';
 import WrappedService, { UpdateWrappedParameters } from '../../../src/service/wrapped-service';
 import UserService from '../../../src/service/user-service';
@@ -48,9 +47,10 @@ import ProductCategory from '../../../src/entity/product/product-category';
 import ProductService from '../../../src/service/product-service';
 import ContainerService from '../../../src/service/container-service';
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
-import Swagger from '../../../src/start/swagger';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
+import WrappedResponse from '../../../src/controller/response/wrapped-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const YEAR = 2023;
 
@@ -63,7 +63,6 @@ interface Shop {
 describe('WrappedService', (): void => {
   let ctx: {
     connection: DataSource,
-    specification: SwaggerSpecification,
     service: WrappedService,
     alice: User,
     bob: User,
@@ -170,7 +169,6 @@ describe('WrappedService', (): void => {
 
     ctx = {
       connection,
-      specification: await Swagger.importSpecification(),
       service: new WrappedService(connection.manager),
       alice,
       bob,
@@ -637,7 +635,7 @@ describe('WrappedService', (): void => {
       const response = WrappedService.asWrappedResponse(await wrappedOf(ctx.alice));
 
       const body = JSON.parse(JSON.stringify(response));
-      expect(ctx.specification.validateModel('WrappedResponse', body, false, true).valid).to.be.true;
+      expect(validateSchema(WrappedResponse, body).valid).to.be.true;
       expect(response.transactions.transactionMaxDate).to.equal(new Date(YEAR, 4, 1).toISOString());
       expect(response.totalSpent.amount).to.equal(100);
       expect(response.topProducts[0].totalInclVat.amount).to.equal(100);
@@ -650,7 +648,7 @@ describe('WrappedService', (): void => {
 
       const response = WrappedService.asWrappedResponse(await wrappedOf(ctx.carol));
 
-      expect(ctx.specification.validateModel('WrappedResponse', response, false, true).valid).to.be.true;
+      expect(validateSchema(WrappedResponse, response).valid).to.be.true;
       expect(response.transactions.transactionMaxDate).to.be.undefined;
     });
   });

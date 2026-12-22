@@ -24,28 +24,18 @@
  * @module seller-payouts
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * @typedef {object} CreateSellerPayoutRequest
- * @property {integer} requestedById.required - The user to create the Seller Payout for
- * @property {string} reference.required - Reference of the seller payout
- * @property {string} startDate.required - The lower bound of the range of transactions
- * to be paid out
- * @property {string} endDate.required - the upper bound of the range of transactions
- * to be paid out.
- */
-export interface CreateSellerPayoutRequest {
-  requestedById: number;
-  reference: string;
-  startDate: string;
-  endDate: string;
-}
+export const CreateSellerPayoutRequest = z.object({
+  requestedById: z.int().meta({ description: 'The user to create the Seller Payout for' }),
+  reference: z.string().meta({ description: 'Reference of the seller payout' }),
+  startDate: z.string().meta({ description: 'The lower bound of the range of transactions to be paid out' }),
+  endDate: z.string().meta({ description: 'the upper bound of the range of transactions to be paid out.' }),
+}).meta({ id: 'CreateSellerPayoutRequest' });
+export type CreateSellerPayoutRequest = z.infer<typeof CreateSellerPayoutRequest>;
 
-/**
- * @typedef {object} UpdateSellerPayoutRequest
- * @property {DineroObject} amount.required - The new total value of the Seller Payout
- */
-export interface UpdateSellerPayoutRequest {
-  amount: DineroObject
-}
+export const UpdateSellerPayoutRequest = z.object({
+  amount: DineroObject.meta({ description: 'The new total value of the Seller Payout' }),
+}).meta({ id: 'UpdateSellerPayoutRequest' });
+export type UpdateSellerPayoutRequest = z.infer<typeof UpdateSellerPayoutRequest>;

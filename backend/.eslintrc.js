@@ -61,6 +61,8 @@ module.exports = {
         'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
         'linebreak-style': process.env.NODE_ENV === 'production' ? ['error', 'windows'] : ['off', 'windows'],
         '@typescript-eslint/no-empty-function': ['error', { allow: ['constructors'] }],
+        // A Zod schema and its inferred type share a name. The compiler reports real redeclarations.
+        '@typescript-eslint/no-redeclare': 'off',
         '@typescript-eslint/no-unused-expressions': 'off',
         'chai-friendly/no-unused-expressions': 'error',
         '@typescript-eslint/no-floating-promises': 'error',

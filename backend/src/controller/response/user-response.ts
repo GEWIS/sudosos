@@ -24,124 +24,75 @@
  * @module users
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
-import { BasePointOfSaleInfoResponse } from './point-of-sale-response';
-import { SupportedLanguage, ThemeChoice } from '../../entity/user-setting';
-import { TermsOfServiceStatus } from '../../entity/user/user';
+import { BasePointOfSaleInfoResponse } from './base-point-of-sale-info-response';
+import { SUPPORTED_LANGUAGES, THEME_CHOICE_MODES } from '../../entity/user-setting';
+import { UserType } from '../../entity/user/user';
+import { TermsOfServiceStatusSchema } from './terms-of-service-response';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - The type of a user
- * @typedef {string} UserType
- */
+export const UserTypeSchema = z.enum(UserType).meta({ id: 'UserType', description: 'The type of a user' });
 
-/**
- * @typedef {allOf|BaseResponse} BaseUserResponse
- * @property {string} firstName.required - The name of the user.
- * @property {string} lastName.required - The last name of the user
- * @property {string} nickname - The nickname of the user
- */
-export interface BaseUserResponse extends BaseResponse {
-  firstName: string,
-  lastName: string,
-  nickname?: string,
-}
+export const BaseUserResponse = BaseResponse.extend({
+  firstName: z.string().meta({ description: 'The name of the user.' }),
+  lastName: z.string().meta({ description: 'The last name of the user' }),
+  nickname: z.string().nullable().optional().meta({ description: 'The nickname of the user' }),
+}).meta({ id: 'BaseUserResponse' });
+export type BaseUserResponse = z.infer<typeof BaseUserResponse>;
 
-/**
- * @typedef {allOf|BaseUserResponse} UserResponse
- * @property {boolean} active.required - Whether the user activated
- * @property {boolean} deleted.required - Whether the user is deleted
- * @property {string} type.required - The type of user
- * @property {string} email - If local user, the e-mail of the user
- * @property {boolean} tosRequired - Whether this user is required to accept the TOS
- * @property {TermsOfServiceStatus} acceptedToS - The user's TOS status, computed against the current version
- * @property {boolean} extensiveDataProcessing - Whether data about this
- * user can be used (non-anonymously) for more data science!
- * @property {boolean} ofAge - Whether someone is old enough to drink beer
- * @property {boolean} canGoIntoDebt.required - Whether this user can get a negative balance
- * @property {integer} memberId - The external id of the user (e.g., GEWIS member ID)
- * @property {BasePointOfSaleInfoResponse} pos - The related Point of Sale, in case user is a POS type
- * @property {string} expiryDate - ISO date at which the account expires (null for accounts without expiry) - json:{"nullable":true}
- * @property {boolean} productSelfService - Whether organ members can manage this organ's products and containers
- */
-export interface UserResponse extends BaseUserResponse {
-  active: boolean;
-  deleted: boolean;
-  type: string;
-  email?: string;
-  tosRequired?: boolean,
-  acceptedToS?: TermsOfServiceStatus;
-  extensiveDataProcessing?: boolean;
-  ofAge?: boolean;
-  canGoIntoDebt: boolean;
-  memberId?: number;
-  pos?: BasePointOfSaleInfoResponse;
-  expiryDate?: string | null;
-  productSelfService?: boolean;
-}
+export const UserResponse = BaseUserResponse.extend({
+  active: z.boolean().meta({ description: 'Whether the user activated' }),
+  deleted: z.boolean().meta({ description: 'Whether the user is deleted' }),
+  type: z.string().meta({ description: 'The type of user' }),
+  email: z.string().optional().meta({ description: 'If local user, the e-mail of the user' }),
+  tosRequired: z.boolean().optional().meta({ description: 'Whether this user is required to accept the TOS' }),
+  acceptedToS: TermsOfServiceStatusSchema.optional().meta({ description: 'The user\'s TOS status, computed against the current version' }),
+  extensiveDataProcessing: z.boolean().optional().meta({ description: 'Whether data about this user can be used (non-anonymously) for more data science!' }),
+  ofAge: z.boolean().optional().meta({ description: 'Whether someone is old enough to drink beer' }),
+  canGoIntoDebt: z.boolean().meta({ description: 'Whether this user can get a negative balance' }),
+  memberId: z.int().optional().meta({ description: 'The external id of the user (e.g., GEWIS member ID)' }),
+  pos: BasePointOfSaleInfoResponse.optional().meta({ description: 'The related Point of Sale, in case user is a POS type' }),
+  expiryDate: z.string().nullable().optional().meta({ description: 'ISO date at which the account expires (null for accounts without expiry)' }),
+  productSelfService: z.boolean().optional().meta({ description: 'Whether organ members can manage this organ\'s products and containers' }),
+}).meta({ id: 'UserResponse' });
+export type UserResponse = z.infer<typeof UserResponse>;
 
+export const InvoiceUserResponse = z.object({
+  user: BaseUserResponse.meta({ description: 'User linked to the defaults.' }),
+  street: z.string().meta({ description: 'Default street to use for invoices.' }),
+  postalCode: z.string().meta({ description: 'Default postal code to use for invoices.' }),
+  city: z.string().meta({ description: 'Default city to use for invoices.' }),
+  country: z.string().meta({ description: 'Default country to use for invoices.' }),
+  automatic: z.boolean().meta({ description: 'Whether invoices should be automatically generated' }),
+}).meta({ id: 'InvoiceUserResponse' });
+export type InvoiceUserResponse = z.infer<typeof InvoiceUserResponse>;
 
-/**
- * @typedef {object} InvoiceUserResponse
- * @property {BaseUserResponse} user.required - User linked to the defaults.
- * @property {string} street.required - Default street to use for invoices.
- * @property {string} postalCode.required - Default postal code to use for invoices.
- * @property {string} city.required - Default city to use for invoices.
- * @property {string} country.required - Default country to use for invoices.
- * @property {boolean} automatic.required - Whether invoices should be automatically generated
- */
-export interface InvoiceUserResponse {
-  user: BaseUserResponse,
-  street: string;
-  postalCode:string;
-  city: string;
-  country: string;
-  automatic: boolean,
-}
+export const PaginatedUserResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(UserResponse).meta({ description: 'Returned users' }),
+}).meta({ id: 'PaginatedUserResponse' });
+export type PaginatedUserResponse = z.infer<typeof PaginatedUserResponse>;
 
-/**
- * @typedef {object} PaginatedUserResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<UserResponse>} records.required - Returned users
- */
-export interface PaginatedUserResponse {
-  _pagination: PaginationResult,
-  records: UserResponse[],
-}
+export const ThemeChoiceSchema = z.object({
+  mode: z.enum(THEME_CHOICE_MODES).meta({ description: 'auto picks the theme of the user\'s organs, default is the plain SudoSOS theme, organ is the theme of the organ in organId' }),
+  organId: z.int().optional().meta({ description: 'The organ whose theme the user picked. Required when mode is organ.' }),
+}).meta({ id: 'ThemeChoice' });
 
-/**
- * @typedef {object} UserSettingsResponse
- * @property {boolean} betaEnabled.required - Whether beta features are enabled
- * @property {object} dashboardTheme.required - Dashboard theme configuration with organId and organName, or null - json:{"nullable":true}
- * @property {string} language - enum:nl-NL,en-US - ISO language code (e.g., "nl-NL", "en-US") or undefined
- * @property {ThemeChoice} themeChoice.required - The theme the user picked in the wallet
- */
-export interface UserSettingsResponse {
-  betaEnabled: boolean;
-  dashboardTheme: { organId: number; organName: string } | null;
-  language: SupportedLanguage | undefined;
-  themeChoice: ThemeChoice;
-}
+export const UserSettingsResponse = z.object({
+  betaEnabled: z.boolean().meta({ description: 'Whether beta features are enabled' }),
+  dashboardTheme: nullable(z.object({ organId: z.int(), organName: z.string() })).meta({ description: 'Dashboard theme configuration with organId and organName, or null' }),
+  language: z.enum(SUPPORTED_LANGUAGES).optional().meta({ description: 'ISO language code (e.g., "nl-NL", "en-US") or undefined' }),
+  themeChoice: ThemeChoiceSchema.meta({ description: 'The theme the user picked in the wallet' }),
+}).meta({ id: 'UserSettingsResponse' });
+export type UserSettingsResponse = z.infer<typeof UserSettingsResponse>;
 
-/**
- * @typedef {object} ThemeChoice
- * @property {string} mode.required - enum:auto,default,organ - auto picks the theme of the user's organs,
- * default is the plain SudoSOS theme, organ is the theme of the organ in organId
- * @property {integer} organId - The organ whose theme the user picked. Required when mode is organ.
- */
-
-/**
- * @typedef {object} AuthenticatorStatusResponse
- * @property {boolean} pin.required - Whether the user has a PIN configured
- * @property {boolean} nfc.required - Whether the user has an NFC card linked
- * @property {boolean} local.required - Whether the user has a local password configured
- * @property {boolean} key.required - Whether the user has an API key configured
- * @property {boolean} ldap.required - Whether the user is bound to an LDAP account
- */
-export interface AuthenticatorStatusResponse {
-  pin: boolean;
-  nfc: boolean;
-  local: boolean;
-  key: boolean;
-  ldap: boolean;
-}
+export const AuthenticatorStatusResponse = z.object({
+  pin: z.boolean().meta({ description: 'Whether the user has a PIN configured' }),
+  nfc: z.boolean().meta({ description: 'Whether the user has an NFC card linked' }),
+  local: z.boolean().meta({ description: 'Whether the user has a local password configured' }),
+  key: z.boolean().meta({ description: 'Whether the user has an API key configured' }),
+  ldap: z.boolean().meta({ description: 'Whether the user is bound to an LDAP account' }),
+}).meta({ id: 'AuthenticatorStatusResponse' });
+export type AuthenticatorStatusResponse = z.infer<typeof AuthenticatorStatusResponse>;

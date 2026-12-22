@@ -26,6 +26,7 @@ import UserService from '../service/user-service';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -42,6 +43,9 @@ import {
   WriteOffErrorResponse,
   sendError,
 } from './response/error-response';
+import { ValidationResponse } from './response/validation-response';
+import { PaginatedWriteOffResponse, WriteOffResponse } from './response/write-off-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for the `/write-offs` endpoints in the {@link write-offs | write-offs}
@@ -67,7 +71,7 @@ export default class WriteOffController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'WriteOff', ['*']),
           handler: this.createWriteOff.bind(this),
-          body: { modelName: 'WriteOffRequest' },
+          body: { schema: WriteOffRequest },
         },
       },
       '/:id(\\d+)': {
@@ -85,24 +89,27 @@ export default class WriteOffController extends BaseController {
     };
   }
 
-
-  /**
-   * GET /write-offs
-   * @summary Returns all write-offs in the system.
-   * @operationId getAllWriteOffs
-   * @tags writeOffs - Operations of the write-off controller
-   * @security JWT
-   * @param {integer} toId.query - Filter on Id of the debtor
-   * @param {integer} amount.query - Filter on the amount of the write-off
-   * @param {integer} take.query - Number of write-offs to return
-   * @param {integer} skip.query - Number of write-offs to skip
-   * @param {string} fromDate.query - Start date for selected write-offs (inclusive)
-   * @param {string} tillDate.query - End date for selected write-offs (exclusive)
-   * @return {PaginatedWriteOffResponse} 200 - All existing write-offs
-   * @return {WriteOffErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllWriteOffs(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/write-offs',
+    operationId: 'getAllWriteOffs',
+    summary: 'Returns all write-offs in the system.',
+    tag: 'writeOffs',
+    query: {
+      toId: z.int().optional().meta({ description: 'Filter on Id of the debtor' }),
+      amount: z.int().optional().meta({ description: 'Filter on the amount of the write-off' }),
+      take: z.int().optional().meta({ description: 'Number of write-offs to return' }),
+      skip: z.int().optional().meta({ description: 'Number of write-offs to skip' }),
+      fromDate: z.string().optional().meta({ description: 'Start date for selected write-offs (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected write-offs (exclusive)' }),
+    },
+    responses: {
+      200: [PaginatedWriteOffResponse, 'All existing write-offs'],
+      400: [WriteOffErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllWriteOffs(req: RequestWithToken, res: Response<PaginatedWriteOffResponse>): Promise<void> {
     this.logger.trace('write_off.list');
 
     let take;
@@ -128,18 +135,22 @@ export default class WriteOffController extends BaseController {
     }
   }
 
-  /**
-   * GET /write-offs/{id}
-   * @summary Get a single write-off
-   * @operationId getSingleWriteOff
-   * @tags writeOffs - Operations of the write-off controller
-   * @param {integer} id.path.required - The ID of the write-off object that should be returned
-   * @security JWT
-   * @return {WriteOffResponse} 200 - Single write off with given id
-   * @return {WriteOffErrorResponse} 404 - Nonexistent write off id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getSingleWriteOff(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/write-offs/{id}',
+    operationId: 'getSingleWriteOff',
+    summary: 'Get a single write-off',
+    tag: 'writeOffs',
+    params: {
+      id: z.int().meta({ description: 'The ID of the write-off object that should be returned' }),
+    },
+    responses: {
+      200: [WriteOffResponse, 'Single write off with given id'],
+      404: [WriteOffErrorResponse, 'Nonexistent write off id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getSingleWriteOff(req: RequestWithToken, res: Response<WriteOffResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('write_off.get', { id });
 
@@ -158,20 +169,22 @@ export default class WriteOffController extends BaseController {
     }
   }
 
-  /**
-   * POST /write-offs
-   * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user's account.
-   * @operationId createWriteOff
-   * @tags writeOffs - Operations of the write-off controller
-   * @param {WriteOffRequest} request.body.required - New write off
-   * @security JWT
-   * @return {WriteOffResponse} 201 - The created write off.
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {WriteOffErrorResponse} 404 - User not found
-   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`) or open Stripe deposit (`DEPOSIT_PENDING`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   */
-  public async createWriteOff(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/write-offs',
+    operationId: 'createWriteOff',
+    summary: 'Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.',
+    tag: 'writeOffs',
+    body: { schema: WriteOffRequest, description: 'New write off' },
+    responses: {
+      201: [WriteOffResponse, 'The created write off.'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [WriteOffErrorResponse, 'User not found'],
+      409: [z.xor([WriteOffErrorResponse, OpenDepositsErrorResponse]), 'Non-negative balance (`USER_HAS_BALANCE`) or open Stripe deposit (`DEPOSIT_PENDING`)'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+    },
+  })
+  public async createWriteOff(req: RequestWithToken, res: Response<WriteOffResponse>): Promise<void> {
     const body = req.body as WriteOffRequest;
     this.logger.trace('write_off.create', { request: body });
 
@@ -198,20 +211,26 @@ export default class WriteOffController extends BaseController {
     }
   }
 
-  /**
-   * GET /write-offs/{id}/pdf
-   * @summary Get a write-off pdf
-   * @operationId getWriteOffPdf
-   * @tags writeOffs - Operations of the write-off controller
-   * @security JWT
-   * @param {integer} id.path.required - The ID of the write-off object that should be returned
-   * @param {boolean} force.query - Whether to force regeneration of the pdf
-   * @return {PdfUrlResponse} 200 - The pdf location information.
-   * @return {WriteOffErrorResponse} 404 - Nonexistent write off id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {WriteOffErrorResponse} 502 - PDF generation failed
-   */
-  public async getWriteOffPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/write-offs/{id}/pdf',
+    operationId: 'getWriteOffPdf',
+    summary: 'Get a write-off pdf',
+    tag: 'writeOffs',
+    params: {
+      id: z.int().meta({ description: 'The ID of the write-off object that should be returned' }),
+    },
+    query: {
+      force: z.boolean().optional().meta({ description: 'Whether to force regeneration of the pdf' }),
+    },
+    responses: {
+      200: [PdfUrlResponse, 'The pdf location information.'],
+      404: [WriteOffErrorResponse, 'Nonexistent write off id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [WriteOffErrorResponse, 'PDF generation failed'],
+    },
+  })
+  public async getWriteOffPdf(req: RequestWithToken, res: Response<PdfUrlResponse>): Promise<void> {
     const { id } = req.params;
     const writeOffId = parseInt(id, 10);
     this.logger.trace('write_off.get_pdf', { id });
@@ -226,7 +245,7 @@ export default class WriteOffController extends BaseController {
 
       const pdf = await new WriteOffPdfService().getOrCreate(writeOff, force);
 
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
+      res.status(200).json({ pdf: pdf.downloadName });
     } catch (error) {
       this.logger.error('write_off.get_pdf.failed', error);
       if (error instanceof PdfError) {

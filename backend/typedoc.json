@@ -6,7 +6,6 @@
   "includeVersion": true,
   "excludeExternals": true,
   "plugin": [
-    "./docs/plugins/typedoc-plugin-strip-swagger-params.mjs",
     "typedoc-plugin-merge-modules",
     "typedoc-vitepress-theme",
     "typedoc-plugin-markdown",

@@ -58,7 +58,7 @@ describe('ServerSettingsController', () => {
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
     c.app.use(express.json());
     c.app.use(tokenMiddleware);
-    const controller = new ServerSettingsController({ specification: c.specification, roleManager: c.roleManager });
+    const controller = new ServerSettingsController({ roleManager: c.roleManager });
     c.app.use('/server-settings', controller.getRouter());
 
     ServerSettingsStore.deleteInstance();

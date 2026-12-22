@@ -24,18 +24,15 @@
  * @module payout-requests
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * @typedef {object} PayoutRequestRequest
- * @property {DineroObject} amount.required - The requested amount to be paid out
- * @property {string} bankAccountNumber.required - The bank account number to transfer the money to
- * @property {string} bankAccountName.required - The name of the owner of the bank account
- * @property {integer} forId.required - The ID of the user who requested the payout
- */
-export default interface PayoutRequestRequest {
-  amount: DineroObject;
-  bankAccountNumber: string;
-  bankAccountName: string;
-  forId: number;
-}
+const PayoutRequestRequest = z.object({
+  amount: DineroObject.meta({ description: 'The requested amount to be paid out' }),
+  bankAccountNumber: z.string().meta({ description: 'The bank account number to transfer the money to' }),
+  bankAccountName: z.string().meta({ description: 'The name of the owner of the bank account' }),
+  forId: z.int().meta({ description: 'The ID of the user who requested the payout' }),
+}).meta({ id: 'PayoutRequestRequest' });
+type PayoutRequestRequest = z.infer<typeof PayoutRequestRequest>;
+
+export default PayoutRequestRequest;

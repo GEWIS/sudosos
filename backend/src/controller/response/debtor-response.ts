@@ -24,102 +24,64 @@
  * @module debtors
  */
 
+import { z } from 'zod';
 import { DineroObject } from './dinero-object';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { BaseUserResponse } from './user-response';
 import BalanceResponse from './balance-response';
 
-/**
- * @typedef {object} UserToFineResponse
- * @property {integer} id.required - User ID
- * @property {DineroObject} fineAmount.required - Amount to fine
- * @property {Array<BalanceResponse>} balances.required - Balances at the given reference dates
- */
-export interface UserToFineResponse {
-  id: number;
-  fineAmount: DineroObject;
-  balances: BalanceResponse[]
-}
+export const UserToFineResponse = z.object({
+  id: z.int().meta({ description: 'User ID' }),
+  fineAmount: DineroObject.meta({ description: 'Amount to fine' }),
+  balances: z.array(BalanceResponse).meta({ description: 'Balances at the given reference dates' }),
+}).meta({ id: 'UserToFineResponse' });
+export type UserToFineResponse = z.infer<typeof UserToFineResponse>;
 
-/**
- * @typedef {object} FineReportResponse
- * @property {string} fromDate.required - From date of the report
- * @property {string} toDate.required - To date of the report
- * @property {number} count.required - Number of fines
- * @property {DineroObject} handedOut.required - Amount of fines handed out
- * @property {number} waivedCount.required - Number of fines waived
- * @property {DineroObject} waived.required - Amount of fines waived
- */
-export interface FineReportResponse {
-  fromDate: string;
-  toDate: string;
-  count: number;
-  handedOut: DineroObject;
-  waivedCount: number;
-  waived: DineroObject;
-}
+export const FineReportResponse = z.object({
+  fromDate: z.string().meta({ description: 'From date of the report' }),
+  toDate: z.string().meta({ description: 'To date of the report' }),
+  count: z.number().meta({ description: 'Number of fines' }),
+  handedOut: DineroObject.meta({ description: 'Amount of fines handed out' }),
+  waivedCount: z.number().meta({ description: 'Number of fines waived' }),
+  waived: DineroObject.meta({ description: 'Amount of fines waived' }),
+}).meta({ id: 'FineReportResponse' });
+export type FineReportResponse = z.infer<typeof FineReportResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} FineResponse
- * @property {DineroObject} amount.required - Fine amount
- * @property {BaseUserResponse} user.required - User that got the fine
- * @property {integer} fineHandoutEventId - ID of the fine handout round that created this fine
- * @property {string} referenceDate - Reference date of the fine handout round
- * @property {DineroObject} referenceBalance - The user's balance on the reference date, which determined the fine. Absent for older fines whose balance is unknown.
- */
-export interface FineResponse extends BaseResponse {
-  amount: DineroObject;
-  user: BaseUserResponse;
-  fineHandoutEventId?: number;
-  referenceDate?: string;
-  referenceBalance?: DineroObject;
-}
+export const FineResponse = BaseResponse.extend({
+  amount: DineroObject.meta({ description: 'Fine amount' }),
+  user: BaseUserResponse.meta({ description: 'User that got the fine' }),
+  fineHandoutEventId: z.int().optional().meta({ description: 'ID of the fine handout round that created this fine' }),
+  referenceDate: z.string().optional().meta({ description: 'Reference date of the fine handout round' }),
+  referenceBalance: DineroObject.optional().meta({ description: 'The user\'s balance on the reference date, which determined the fine. Absent for older fines whose balance is unknown.' }),
+}).meta({ id: 'FineResponse' });
+export type FineResponse = z.infer<typeof FineResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} BaseFineHandoutEventResponse
- * @property {string} referenceDate.required - Reference date of fines
- * @property {BaseUserResponse} createdBy.required - User that handed out the fines
- * @property {number} count.required - The amount of fines that were handed out
- */
-export interface BaseFineHandoutEventResponse extends BaseResponse {
-  referenceDate: string;
-  createdBy: BaseUserResponse;
-  count: number;
-}
+export const BaseFineHandoutEventResponse = BaseResponse.extend({
+  referenceDate: z.string().meta({ description: 'Reference date of fines' }),
+  createdBy: BaseUserResponse.optional().meta({ description: 'User that handed out the fines' }),
+  count: z.number().meta({ description: 'The amount of fines that were handed out' }),
+}).meta({ id: 'BaseFineHandoutEventResponse' });
+export type BaseFineHandoutEventResponse = z.infer<typeof BaseFineHandoutEventResponse>;
 
-/**
- * @typedef {allOf|BaseFineHandoutEventResponse} FineHandoutEventResponse
- * @property {Array<FineResponse>} fines.required - Fines that have been handed out
- */
-export interface FineHandoutEventResponse extends BaseFineHandoutEventResponse {
-  fines: FineResponse[];
-}
+export const FineHandoutEventResponse = BaseFineHandoutEventResponse.extend({
+  fines: z.array(FineResponse).meta({ description: 'Fines that have been handed out' }),
+}).meta({ id: 'FineHandoutEventResponse' });
+export type FineHandoutEventResponse = z.infer<typeof FineHandoutEventResponse>;
 
-/**
- * @typedef {object} PaginatedFineHandoutEventResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<BaseFineHandoutEventResponse>} records.required - Returned fine handout events
- */
-export interface PaginatedFineHandoutEventResponse {
-  _pagination: PaginationResult,
-  records: BaseFineHandoutEventResponse[],
-}
+export const PaginatedFineHandoutEventResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(BaseFineHandoutEventResponse).meta({ description: 'Returned fine handout events' }),
+}).meta({ id: 'PaginatedFineHandoutEventResponse' });
+export type PaginatedFineHandoutEventResponse = z.infer<typeof PaginatedFineHandoutEventResponse>;
 
-/**
- * @typedef {object} PaginatedUserToFineResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<UserToFineResponse>} records.required - Returned eligible fines
- */
-export interface PaginatedUserToFineResponse {
-  _pagination: PaginationResult,
-  records: UserToFineResponse[],
-}
+export const PaginatedUserToFineResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(UserToFineResponse).meta({ description: 'Returned eligible fines' }),
+}).meta({ id: 'PaginatedUserToFineResponse' });
+export type PaginatedUserToFineResponse = z.infer<typeof PaginatedUserToFineResponse>;
 
-/**
- * @typedef {object} UserFineGroupResponse
- * @property {Array<FineResponse>} fines.required - Fines that have been handed out
- */
-export interface UserFineGroupResponse {
-  fines: FineResponse[];
-}
+export const UserFineGroupResponse = z.object({
+  fines: z.array(FineResponse).meta({ description: 'Fines that have been handed out' }),
+}).meta({ id: 'UserFineGroupResponse' });
+export type UserFineGroupResponse = z.infer<typeof UserFineGroupResponse>;

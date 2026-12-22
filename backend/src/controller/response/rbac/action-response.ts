@@ -24,16 +24,13 @@
  * @module rbac
  */
 
+import { z } from 'zod';
 import RelationResponse from './relation-response';
 
-/**
- * @typedef {object} ActionResponse -
- * The action contains the name of the action and a list of permissions per action.
- * Typically the action name is one of the CRUD values 'create', 'read', 'update', and 'delete'.
- * @property {string} action.required - The name of the action performed on the entity.
- * @property {Array<RelationResponse>} relations.required - The ownership relations with permissions.
- */
-export default interface ActionResponse {
-  action: string;
-  relations: RelationResponse[];
-}
+const ActionResponse = z.object({
+  action: z.string().meta({ description: 'The name of the action performed on the entity.' }),
+  relations: z.array(RelationResponse).meta({ description: 'The ownership relations with permissions.' }),
+}).meta({ id: 'ActionResponse' });
+type ActionResponse = z.infer<typeof ActionResponse>;
+
+export default ActionResponse;

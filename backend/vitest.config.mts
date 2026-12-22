@@ -63,12 +63,8 @@ export default defineConfig({
       include: ['src/**/*.ts'],
       exclude: [
         'src/**/*.d.ts',
-        'src/declaration/**',
         'src/migrations/**',
         // Pure interface/type files; no runtime code, but v8 lists them as 0%.
-        'src/controller/request/*.ts',
-        'src/controller/response/**',
-        'src/gewis/controller/request/**',
         'src/controller/policy.ts',
         'src/gewis/gewisweb-token.ts',
         'src/rbac/role-definitions.ts',

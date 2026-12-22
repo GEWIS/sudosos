@@ -24,60 +24,37 @@
  * @module catalogue/containers
  */
 
+import { z } from 'zod';
 import { ProductResponse } from './product-response';
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
 
-/**
- * Base API Response for the `container` entity.
- * @typedef {allOf|BaseResponse} BaseContainerResponse
- * @property {string} name.required - The name of the container.
- * @property {boolean} public.required - Public status of the container.
- * @property {integer} revision.required - The container revision.
- */
-export interface BaseContainerResponse extends BaseResponse {
-  name: string,
-  public: boolean,
-  revision: number,
-}
+export const BaseContainerResponse = BaseResponse.extend({
+  name: z.string().meta({ description: 'The name of the container.' }),
+  public: z.boolean().meta({ description: 'Public status of the container.' }),
+  revision: z.int().meta({ description: 'The container revision.' }),
+}).meta({ id: 'BaseContainerResponse', description: 'Base API Response for the `container` entity.' });
+export type BaseContainerResponse = z.infer<typeof BaseContainerResponse>;
 
-/**
- * API Response for the `container` entity.
- * @typedef {allOf|BaseContainerResponse} ContainerResponse
- * @property {BaseUserResponse} owner.required - The owner of the container.
- */
-export interface ContainerResponse extends BaseContainerResponse {
-  owner: BaseUserResponse,
-}
+export const ContainerResponse = BaseContainerResponse.extend({
+  owner: BaseUserResponse.meta({ description: 'The owner of the container.' }),
+}).meta({ id: 'ContainerResponse', description: 'API Response for the `container` entity.' });
+export type ContainerResponse = z.infer<typeof ContainerResponse>;
 
-/**
- * Paginated API Response for the `container` entity.
- * @typedef {object} PaginatedContainerResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<ContainerResponse>} records.required - Returned containers
- */
-export interface PaginatedContainerResponse {
-  _pagination: PaginationResult,
-  records: ContainerResponse[],
-}
+export const PaginatedContainerResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(ContainerResponse).meta({ description: 'Returned containers' }),
+}).meta({ id: 'PaginatedContainerResponse', description: 'Paginated API Response for the `container` entity.' });
+export type PaginatedContainerResponse = z.infer<typeof PaginatedContainerResponse>;
 
-/**
- * Paginated API Response for the `container` entity, with each container's products inlined.
- * @typedef {object} PaginatedContainerWithProductResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<ContainerWithProductsResponse>} records.required - Returned containers
- */
-export interface PaginatedContainerWithProductResponse {
-  _pagination: PaginationResult,
-  records: ContainerWithProductsResponse[],
-}
+export const ContainerWithProductsResponse = ContainerResponse.extend({
+  products: z.array(ProductResponse).meta({ description: 'The products in the container.' }),
+}).meta({ id: 'ContainerWithProductsResponse', description: 'API Response for the `container` entity, including its products.' });
+export type ContainerWithProductsResponse = z.infer<typeof ContainerWithProductsResponse>;
 
-/**
- * API Response for the `container` entity, including its products.
- * @typedef {allOf|ContainerResponse} ContainerWithProductsResponse
- * @property {Array<ProductResponse>} products.required - The products in the container.
- */
-export interface ContainerWithProductsResponse extends ContainerResponse {
-  products: ProductResponse[],
-}
+export const PaginatedContainerWithProductResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(ContainerWithProductsResponse).meta({ description: 'Returned containers' }),
+}).meta({ id: 'PaginatedContainerWithProductResponse', description: 'Paginated API Response for the `container` entity, with each container\'s products inlined.' });
+export type PaginatedContainerWithProductResponse = z.infer<typeof PaginatedContainerWithProductResponse>;

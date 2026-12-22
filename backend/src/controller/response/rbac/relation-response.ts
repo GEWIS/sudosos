@@ -24,17 +24,12 @@
  * @module rbac
  */
 
-import { AllowedAttribute } from '../../../rbac/role-definitions';
+import { z } from 'zod';
 
-/**
- * @typedef {object} RelationResponse -
- * The relation response contains the name of the ownership relation towards the entity,
- * and the list of attributes for which the role gives access.
- * Typical ownership relations are 'own', 'created', and 'all'.
- * @property {string} relation.required - The the ownership relation towards the entity.
- * @property {Array<string>} attributes.required - The attributes of the entity for which there is access.
- */
-export default interface RelationResponse {
-  relation: string;
-  attributes: AllowedAttribute[];
-}
+const RelationResponse = z.object({
+  relation: z.string().meta({ description: 'The the ownership relation towards the entity.' }),
+  attributes: z.array(z.string()).meta({ description: 'The attributes of the entity for which there is access.' }),
+}).meta({ id: 'RelationResponse' });
+type RelationResponse = z.infer<typeof RelationResponse>;
+
+export default RelationResponse;

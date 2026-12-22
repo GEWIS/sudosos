@@ -24,8 +24,10 @@
  * @module users
  */
 
+import { z } from 'zod';
 import { UserType } from '../../entity/user/user';
-import { SupportedLanguage, ThemeChoice } from '../../entity/user-setting';
+import { SUPPORTED_LANGUAGES } from '../../entity/user-setting';
+import { ThemeChoiceSchema } from '../response/user-response';
 
 export default interface BaseUserRequest {
   firstName: string;
@@ -36,89 +38,58 @@ export default interface BaseUserRequest {
   email: string;
 }
 
-/**
- * @typedef {object} CreateUserRequest
- * @property {string} firstName.required
- * @property {string} lastName
- * @property {string} nickname
- * @property {boolean} canGoIntoDebt.required
- * @property {boolean} ofAge.required
- * @property {string} email.required
- * @property {string} type.required
- */
-export interface CreateUserRequest extends BaseUserRequest {
-  type: UserType;
-}
+export const CreateUserRequest = z.object({
+  firstName: z.string(),
+  lastName: z.string().optional(),
+  nickname: z.string().nullable().optional(),
+  canGoIntoDebt: z.boolean(),
+  ofAge: z.boolean(),
+  email: z.string(),
+  // The validation specification rejects unknown types with its own message.
+  type: z.string() as z.ZodType<UserType>,
+}).meta({ id: 'CreateUserRequest' });
+export type CreateUserRequest = z.infer<typeof CreateUserRequest>;
 
-/**
- * @typedef {object} UpdateUserRequest
- * @property {string} firstName
- * @property {string} lastName
- * @property {string} nickname
- * @property {boolean} canGoIntoDebt
- * @property {boolean} ofAge
- * @property {string} email
- * @property {boolean} deleted
- * @property {boolean} active
- * @property {boolean} extensiveDataProcessing
- * @property {boolean} inactiveNotificationSend
- * @property {string} expiryDate - ISO date at which the account expires; pass null to clear - json:{"nullable":true}
- * @property {boolean} productSelfService - Whether organ members can manage this organ's
- *    products and containers without BAC/GEWIS PM. Only meaningful for organ users.
- */
-export interface UpdateUserRequest extends Partial<BaseUserRequest> {
-  active?: boolean;
-  deleted?: boolean;
-  extensiveDataProcessing?: boolean
-  inactiveNotificationSend?: boolean
-  expiryDate?: string | null;
-  productSelfService?: boolean;
-}
+export const UpdateUserRequest = z.object({
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  nickname: z.string().nullable().optional(),
+  canGoIntoDebt: z.boolean().optional(),
+  ofAge: z.boolean().optional(),
+  email: z.string().optional(),
+  deleted: z.boolean().optional(),
+  active: z.boolean().optional(),
+  extensiveDataProcessing: z.boolean().optional(),
+  inactiveNotificationSend: z.boolean().optional(),
+  expiryDate: z.string().nullable().optional().meta({ description: 'ISO date at which the account expires; pass null to clear' }),
+  productSelfService: z.boolean().optional().meta({ description: 'Whether organ members can manage this organ\'s products and containers without BAC/GEWIS PM. Only meaningful for organ users.' }),
+}).meta({ id: 'UpdateUserRequest' });
+export type UpdateUserRequest = z.infer<typeof UpdateUserRequest>;
 
+export const UpdateInvoiceUserRequest = z.object({
+  street: z.string().meta({ description: 'Default street to use for invoices.' }),
+  postalCode: z.string().meta({ description: 'Default postal code to use for invoices.' }),
+  city: z.string().meta({ description: 'Default city to use for invoices.' }),
+  country: z.string().meta({ description: 'Default country to use for invoices.' }),
+  automatic: z.boolean().meta({ description: 'Whether invoices should be automatically generated' }),
+}).meta({ id: 'UpdateInvoiceUserRequest' });
+export type UpdateInvoiceUserRequest = z.infer<typeof UpdateInvoiceUserRequest>;
 
-/**
- * @typedef {object} UpdateInvoiceUserRequest
- * @property {string} street.required - Default street to use for invoices.
- * @property {string} postalCode.required - Default postal code to use for invoices.
- * @property {string} city.required - Default city to use for invoices.
- * @property {string} country.required - Default country to use for invoices.
- * @property {boolean} automatic.required - Whether invoices should be automatically generated
- */
-export interface UpdateInvoiceUserRequest {
-  street: string;
-  postalCode: string;
-  city: string;
-  country: string;
-  automatic: boolean,
-}
+export const AddRoleRequest = z.object({
+  roleId: z.int().meta({ description: 'Role to add to the user.' }),
+}).meta({ id: 'AddRoleRequest' });
+export type AddRoleRequest = z.infer<typeof AddRoleRequest>;
 
+export const PatchUserSettingsRequest = z.object({
+  betaEnabled: z.boolean().optional().meta({ description: 'Whether beta features are enabled' }),
+  dashboardTheme: z.object({ organId: z.int(), organName: z.string() }).nullable().optional().meta({ description: 'Dashboard theme configuration with organId and organName, or null' }),
+  language: z.enum(SUPPORTED_LANGUAGES).optional().meta({ description: 'ISO language code or undefined' }),
+  themeChoice: ThemeChoiceSchema.optional().meta({ description: 'The theme the user picked in the wallet' }),
+}).meta({ id: 'PatchUserSettingsRequest' });
+export type PatchUserSettingsRequest = z.infer<typeof PatchUserSettingsRequest>;
 
-/**
- * @typedef {object} AddRoleRequest
- * @property {integer} roleId.required - Role to add to the user.
- */
-export interface AddRoleRequest {
-  roleId: number;
-}
-
-/**
- * @typedef {object} PatchUserSettingsRequest
- * @property {boolean} betaEnabled - Whether beta features are enabled
- * @property {object} dashboardTheme - Dashboard theme configuration with organId and organName, or null - json:{"nullable":true}
- * @property {string} language - enum:nl-NL,en-US - ISO language code or undefined
- * @property {ThemeChoice} themeChoice - The theme the user picked in the wallet
- */
-export interface PatchUserSettingsRequest {
-  betaEnabled?: boolean;
-  dashboardTheme?: { organId: number; organName: string } | null;
-  language?: SupportedLanguage | undefined;
-  themeChoice?: ThemeChoice;
-}
-
-/**
- * @typedef {object} PatchUserTypeRequest
- * @property {string} userType.required - New user type
- */
-export interface PatchUserTypeRequest {
-  userType: UserType;
-}
+export const PatchUserTypeRequest = z.object({
+  // The controller answers types that a user cannot change to with their own error code.
+  userType: z.string().meta({ description: 'New user type' }) as z.ZodType<UserType>,
+}).meta({ id: 'PatchUserTypeRequest' });
+export type PatchUserTypeRequest = z.infer<typeof PatchUserTypeRequest>;

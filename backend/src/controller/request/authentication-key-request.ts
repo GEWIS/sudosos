@@ -24,14 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} AuthenticationKeyRequest
- * @property {number} userId.required
- * @property {string} key.required - The password
- *
- */
-export default interface AuthenticationKeyRequest {
-  userId: number,
-  key: string,
-}
+import { z } from 'zod';
 
+const AuthenticationKeyRequest = z.object({
+  userId: z.number(),
+  key: z.string().meta({ description: 'The password' }),
+}).meta({ id: 'AuthenticationKeyRequest' });
+type AuthenticationKeyRequest = z.infer<typeof AuthenticationKeyRequest>;
+
+export default AuthenticationKeyRequest;

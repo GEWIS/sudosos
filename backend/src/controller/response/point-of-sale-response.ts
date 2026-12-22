@@ -24,110 +24,56 @@
  * @module catalogue/point-of-sale
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { ContainerWithProductsResponse } from './container-response';
 import { BaseUserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
 import RoleResponse from './rbac/role-response';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * Minimal API Response for the `point of sale` entity, carrying only the id and revision.
- * @typedef {allOf|BaseResponse} BasePointOfSaleInfoResponse
- * @property {number} revision.required - Revision of the POS
- */
-export interface BasePointOfSaleInfoResponse extends BaseResponse {
-  revision: number,
-}
+export const BasePointOfSaleResponse = BaseResponse.extend({
+  name: z.string().meta({ description: 'The name of the point-of-sale.' }),
+  revision: z.number().meta({ description: 'Revision of the POS' }),
+  useAuthentication: z.boolean().meta({ description: 'Whether this POS requires users to authenticate themselves before making a transaction' }),
+}).meta({ id: 'BasePointOfSaleResponse', description: 'Base API Response for the `point of sale` entity.' });
+export type BasePointOfSaleResponse = z.infer<typeof BasePointOfSaleResponse>;
 
-/**
- * Base API Response for the `point of sale` entity.
- * @typedef {allOf|BaseResponse} BasePointOfSaleResponse
- * @property {string} name.required - The name of the point-of-sale.
- * @property {number} revision.required - Revision of the POS
- * @property {boolean} useAuthentication.required - Whether this POS requires users to
- * authenticate themselves before making a transaction
- */
-export interface BasePointOfSaleResponse extends BaseResponse {
-  name: string,
-  revision: number,
-  useAuthentication: boolean,
-}
-/**
- * API Response for the `point of sale` entity.
- * @typedef {allOf|BasePointOfSaleResponse} PointOfSaleResponse
- * @property {BaseUserResponse} owner.required - The owner of the point-of-sale.
- * @property {BaseUserResponse} user.required - The dedicated user account this POS authenticates as.
- * @property {number} revision.required - Revision of the POS
- * @property {boolean} useAuthentication.required - Whether this POS requires users to
- * authenticate themselves before making a transaction
- * @property {Array<RoleResponse>} cashierRoles.required - The roles that are
- * cashiers of this POS
- * @property {string} theme.required - Key of the theme this POS shows, like grolsch-green. A POS without
- * authentication shows the theme of its owner organ. Null means the default theme. - json:{"nullable":true}
- * @property {integer} containerCount.required - The number of containers in this POS
- */
-export interface PointOfSaleResponse extends BasePointOfSaleResponse {
-  owner: BaseUserResponse,
-  user: BaseUserResponse,
-  revision: number,
-  useAuthentication: boolean;
-  cashierRoles: RoleResponse[]
-  theme: string | null;
-  containerCount: number;
-}
+export const PointOfSaleResponse = BasePointOfSaleResponse.extend({
+  owner: BaseUserResponse.meta({ description: 'The owner of the point-of-sale.' }),
+  user: BaseUserResponse.meta({ description: 'The dedicated user account this POS authenticates as.' }),
+  revision: z.number().meta({ description: 'Revision of the POS' }),
+  useAuthentication: z.boolean().meta({ description: 'Whether this POS requires users to authenticate themselves before making a transaction' }),
+  cashierRoles: z.array(RoleResponse).meta({ description: 'The roles that are cashiers of this POS' }),
+  theme: nullable(z.string()).meta({ description: 'Key of the theme this POS shows, like grolsch-green. A POS without authentication shows the theme of its owner organ. Null means the default theme.' }),
+  containerCount: z.int().meta({ description: 'The number of containers in this POS' }),
+}).meta({ id: 'PointOfSaleResponse', description: 'API Response for the `point of sale` entity.' });
+export type PointOfSaleResponse = z.infer<typeof PointOfSaleResponse>;
 
-/**
- * Paginated API Response for the `point of sale` entity.
- * @typedef {object} PaginatedPointOfSaleResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<PointOfSaleResponse>} records.required - Returned points of sale
- */
-export interface PaginatedPointOfSaleResponse {
-  _pagination: PaginationResult,
-  records: (PointOfSaleResponse | PointOfSaleWithContainersResponse)[],
-}
+export const PaginatedPointOfSaleResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(PointOfSaleResponse).meta({ description: 'Returned points of sale' }),
+}).meta({ id: 'PaginatedPointOfSaleResponse', description: 'Paginated API Response for the `point of sale` entity.' });
+export type PaginatedPointOfSaleResponse = z.infer<typeof PaginatedPointOfSaleResponse>;
 
-/**
- * API Response for the `point of sale` entity, including its containers and their products.
- * @typedef {allOf|PointOfSaleResponse} PointOfSaleWithContainersResponse
- * @property {Array<ContainerWithProductsResponse>} containers.required - The containers
- * in the point-of-sale.
- */
-export interface PointOfSaleWithContainersResponse extends PointOfSaleResponse {
-  containers: ContainerWithProductsResponse[],
-}
+export const PointOfSaleWithContainersResponse = PointOfSaleResponse.extend({
+  containers: z.array(ContainerWithProductsResponse).meta({ description: 'The containers in the point-of-sale.' }),
+}).meta({ id: 'PointOfSaleWithContainersResponse', description: 'API Response for the `point of sale` entity, including its containers and their products.' });
+export type PointOfSaleWithContainersResponse = z.infer<typeof PointOfSaleWithContainersResponse>;
 
-/**
- * A user associated with a `point of sale`. Everyone who may read the POS sees these users,
- * so it only identifies them.
- * @typedef {allOf|BaseUserResponse} PointOfSaleAssociateResponse
- * @property {string} email - The email of the user. Only included if the caller may read the email of all users
- */
-export interface PointOfSaleAssociateResponse extends BaseUserResponse {
-  email?: string;
-}
+export const PointOfSaleAssociateResponse = BaseUserResponse.extend({
+  email: z.string().optional().meta({ description: 'The email of the user. Only included if the caller may read the email of all users' }),
+}).meta({ id: 'PointOfSaleAssociateResponse', description: 'A user associated with a `point of sale`. Everyone who may read the POS sees these users, so it only identifies them.' });
+export type PointOfSaleAssociateResponse = z.infer<typeof PointOfSaleAssociateResponse>;
 
-/**
- * A `PointOfSaleAssociateResponse` augmented with a stable position index, used to keep the
- * POS owner members rendering in a consistent order across requests.
- * @typedef {allOf|PointOfSaleAssociateResponse} UserWithIndex
- * @property {number} index.required - Stable position index for sorting
- */
-export interface UserWithIndex extends PointOfSaleAssociateResponse {
-  index: number;
-}
+export const UserWithIndex = PointOfSaleAssociateResponse.extend({
+  index: z.number().meta({ description: 'Stable position index for sorting' }),
+}).meta({ id: 'UserWithIndex', description: 'A `PointOfSaleAssociateResponse` augmented with a stable position index, used to keep the POS owner members rendering in a consistent order across requests.' });
+export type UserWithIndex = z.infer<typeof UserWithIndex>;
 
-/**
- * API Response describing who is associated with a `point of sale`: its owner, the owner's
- * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
- * @typedef {object} PointOfSaleAssociateUsersResponse
- * @property {PointOfSaleAssociateResponse} owner.required - Owner of the POS
- * @property {Array<UserWithIndex>} ownerMembers.required - Members that belong to the owner with stable indices
- * @property {Array<PointOfSaleAssociateResponse>} cashiers.required - Users that belong to at least one
- * cashier role of this point of sale
- */
-export interface PointOfSaleAssociateUsersResponse {
-  owner: PointOfSaleAssociateResponse,
-  ownerMembers: UserWithIndex[],
-  cashiers: PointOfSaleAssociateResponse[],
-}
+export const PointOfSaleAssociateUsersResponse = z.object({
+  owner: PointOfSaleAssociateResponse.meta({ description: 'Owner of the POS' }),
+  ownerMembers: z.array(UserWithIndex).meta({ description: 'Members that belong to the owner with stable indices' }),
+  cashiers: z.array(PointOfSaleAssociateResponse).meta({ description: 'Users that belong to at least one cashier role of this point of sale' }),
+}).meta({ id: 'PointOfSaleAssociateUsersResponse', description: 'API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles).' });
+export type PointOfSaleAssociateUsersResponse = z.infer<typeof PointOfSaleAssociateUsersResponse>;

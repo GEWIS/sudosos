@@ -21,7 +21,6 @@
 import { DataSource, EntityManager } from 'typeorm';
 import { expect, assert } from 'chai';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { UploadedFile } from 'express-fileupload';
 import sinon from 'sinon';
 import fs from 'fs';
@@ -29,7 +28,6 @@ import os from 'os';
 import path from 'path';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import Swagger from '../../../src/start/swagger';
 import BaseFile from '../../../src/entity/file/base-file';
 import User from '../../../src/entity/user/user';
 import SimpleFileRequest from '../../../src/controller/request/simple-file-request';
@@ -48,7 +46,6 @@ describe('FileService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     users: User[],
     files: BaseFile[],
     products: Product[],
@@ -120,13 +117,11 @@ describe('FileService', async (): Promise<void> => {
     await BaseFile.save(files);
     const fileService: FileService = new FileService('./data/simple', 'disk');
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     ctx = {
       connection,
       app,
-      specification,
       users,
       files,
       products,

@@ -36,18 +36,20 @@
 
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import PaymentRequestService from '../service/payment-request-service';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
-import { PaymentRequestStartResponse } from './response/payment-request-response';
+import { PaymentRequestStartResponse, PublicPaymentRequestResponse } from './response/payment-request-response';
 import {
   InternalServerErrorResponse,
   PaymentRequestErrorResponse,
   sendError,
 } from './response/error-response';
 import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../errors';
+import { Operation } from '../openapi/operation';
 
 export default class PaymentRequestPublicController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestPublicController');
@@ -80,18 +82,23 @@ export default class PaymentRequestPublicController extends BaseController {
     };
   }
 
-  /**
-   * GET /public/payment-requests/{id}
-   * @summary Fetch a PaymentRequest via the public share link. Returns a
-   *   trimmed response that omits internal audit fields.
-   * @operationId getPublicPaymentRequest
-   * @tags paymentRequestsPublic - Unauthenticated share-link surface
-   * @param {string} id.path.required - UUID v4 of the payment request.
-   * @return {PublicPaymentRequestResponse} 200 - Single payment request (trimmed shape)
-   * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSinglePaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/public/payment-requests/{id}',
+    operationId: 'getPublicPaymentRequest',
+    summary: 'Fetch a PaymentRequest via the public share link. Returns a trimmed response that omits internal audit fields.',
+    tag: 'paymentRequestsPublic',
+    public: true,
+    params: {
+      id: z.string().meta({ description: 'UUID v4 of the payment request.' }),
+    },
+    responses: {
+      200: [PublicPaymentRequestResponse, 'Single payment request (trimmed shape)'],
+      404: [PaymentRequestErrorResponse, 'Unknown id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSinglePaymentRequest(req: RequestWithToken, res: Response<PublicPaymentRequestResponse>): Promise<void> {
     this.logger.trace('payment_request.public_get', { id: req.params.id });
 
     try {
@@ -108,20 +115,25 @@ export default class PaymentRequestPublicController extends BaseController {
     }
   }
 
-  /**
-   * POST /public/payment-requests/{id}/start
-   * @summary Start a Stripe payment session for the given PaymentRequest
-   *   without authentication — the share link IS the credential.
-   * @operationId startPaymentRequestPublic
-   * @tags paymentRequestsPublic - Unauthenticated share-link surface
-   * @param {string} id.path.required - UUID v4 of the payment request.
-   * @return {PaymentRequestStartResponse} 200 - Stripe client secret
-   * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
-   * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async startPaymentPublic(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/public/payment-requests/{id}/start',
+    operationId: 'startPaymentRequestPublic',
+    summary: 'Start a Stripe payment session for the given PaymentRequest without authentication — the share link IS the credential.',
+    tag: 'paymentRequestsPublic',
+    public: true,
+    params: {
+      id: z.string().meta({ description: 'UUID v4 of the payment request.' }),
+    },
+    responses: {
+      200: [PaymentRequestStartResponse, 'Stripe client secret'],
+      400: [PaymentRequestErrorResponse, 'Invalid beneficiary'],
+      404: [PaymentRequestErrorResponse, 'Unknown id'],
+      409: [PaymentRequestErrorResponse, 'Request is not in PENDING state'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async startPaymentPublic(req: RequestWithToken, res: Response<PaymentRequestStartResponse>): Promise<void> {
     this.logger.trace('payment_request.public_start_payment', { id: req.params.id });
 
     try {

@@ -80,6 +80,7 @@ const fullContainerPermissionsRole: RoleWithPermissionsResponse = {
   name: 'Mock full-access role',
   systemDefault: false,
   userTypes: [],
+  ldapGroup: null,
   permissions: [
     {
       entity: 'Container',

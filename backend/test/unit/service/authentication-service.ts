@@ -20,14 +20,12 @@
 
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { Client } from 'ldapts';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import seedDatabase from '../../seed/all';
-import Swagger from '../../../src/start/swagger';
 import AuthenticationService from '../../../src/service/authentication-service';
 import { DeletedUserError } from '../../../src/errors';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
@@ -48,13 +46,14 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import Config from '../../../src/config';
 import { toMySQLString } from '../../../src/helpers/timestamps';
 import bcrypt from 'bcrypt';
+import AuthenticationResponse from '../../../src/controller/response/authentication-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 describe('AuthenticationService', (): void => {
   let ctx: {
     connection: DataSource,
     app: Application,
     users: User[],
-    spec: SwaggerSpecification,
     validADUser: any,
     roleManager: RoleManager,
     tokenHandler: TokenHandler,
@@ -113,7 +112,6 @@ describe('AuthenticationService', (): void => {
       app,
       users,
       validADUser,
-      spec: await Swagger.importSpecification(),
       roleManager,
       tokenHandler,
     };
@@ -961,7 +959,7 @@ describe('AuthenticationService', (): void => {
         expect(response.organBranding).to.deep.equal([
           { organId: themed.id, theme: 'ivv-navy', themeTier: 'fraternity' },
         ]);
-        expect(ctx.spec.validateModel('AuthenticationResponse', response, false, true).valid).to.be.true;
+        expect(validateSchema(AuthenticationResponse, response).valid).to.be.true;
 
         await OrganMembership.delete({ userId: member.id });
         await OrganSetting.clear();

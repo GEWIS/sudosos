@@ -25,6 +25,7 @@
  */
 
 import { Request } from 'express';
+import { z } from 'zod';
 import Config from '../config';
 import { InvalidInputError } from '../errors';
 
@@ -41,17 +42,12 @@ export interface PaginationParameters {
   skip?: number;
 }
 
-/**
- * @typedef {object} PaginationResult
- * @property {integer} take.required Number of records queried
- * @property {integer} skip.required Number of skipped records
- * @property {integer} count.required Total number of resulting records
- */
-export interface PaginationResult {
-  take?: number;
-  skip?: number;
-  count: number;
-}
+export const PaginationResult = z.object({
+  take: z.int().meta({ description: 'Number of records queried' }),
+  skip: z.int().meta({ description: 'Number of skipped records' }),
+  count: z.int().meta({ description: 'Total number of resulting records' }),
+}).meta({ id: 'PaginationResult' });
+export type PaginationResult = z.infer<typeof PaginationResult>;
 
 /**
  * Check whether the possible take and skip query parameters are valid

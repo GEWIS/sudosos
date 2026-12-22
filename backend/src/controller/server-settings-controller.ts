@@ -27,36 +27,36 @@
 import BaseController, { BaseControllerOptions } from './base-controller';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import ServerSettingsStore from '../server-settings/server-settings-store';
 import WebSocketService from '../service/websocket-service';
-import { InternalServerErrorResponse, sendError } from './response/error-response';
+import {
+  InternalServerErrorResponse,
+  sendError,
+  PolicyErrorResponse,
+  RestrictionErrorResponse,
+  TokenErrorResponse,
+} from './response/error-response';
 import { asBoolean } from '../helpers/validators';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
-/**
- * @typedef {object} UpdateMaintenanceModeRequest
- * @property {boolean} enabled.required - Whether maintenance mode should be enabled or disabled
- */
-interface UpdateMaintenanceModeRequest {
-  enabled: boolean;
-}
+const UpdateMaintenanceModeRequest = z.object({
+  enabled: z.boolean().meta({ description: 'Whether maintenance mode should be enabled or disabled' }),
+}).meta({ id: 'UpdateMaintenanceModeRequest' });
+type UpdateMaintenanceModeRequest = z.infer<typeof UpdateMaintenanceModeRequest>;
 
-/**
- * @typedef {object} UpdateWrappedEnabledRequest
- * @property {boolean} enabled.required - Whether wrapped is intended to be enabled
- */
-interface UpdateWrappedEnabledRequest {
-  enabled: boolean;
-}
+const UpdateWrappedEnabledRequest = z.object({
+  enabled: z.boolean().meta({ description: 'Whether wrapped is intended to be enabled' }),
+}).meta({ id: 'UpdateWrappedEnabledRequest' });
+type UpdateWrappedEnabledRequest = z.infer<typeof UpdateWrappedEnabledRequest>;
 
-/**
- * @typedef {object} WrappedEnabledResponse
- * @property {boolean} enabled.required - Whether wrapped is intended to be enabled
- */
-interface WrappedEnabledResponse {
-  enabled: boolean;
-}
+const WrappedEnabledResponse = z.object({
+  enabled: z.boolean().meta({ description: 'Whether wrapped is intended to be enabled' }),
+}).meta({ id: 'WrappedEnabledResponse' });
+type WrappedEnabledResponse = z.infer<typeof WrappedEnabledResponse>;
 
 export default class ServerSettingsController extends BaseController {
   private logger: Logger = log4js.getLogger('ServerSettingsController');
@@ -72,7 +72,7 @@ export default class ServerSettingsController extends BaseController {
         PUT: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Maintenance', ['*']),
           handler: this.setMaintenanceMode.bind(this),
-          body: { modelName: 'UpdateMaintenanceModeRequest' },
+          body: { schema: UpdateMaintenanceModeRequest },
           restrictions: { availableDuringMaintenance: true, acceptedTOS: false },
         },
       },
@@ -84,26 +84,28 @@ export default class ServerSettingsController extends BaseController {
         PUT: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'ServerSettings', ['wrappedEnabled']),
           handler: this.setWrappedEnabled.bind(this),
-          body: { modelName: 'UpdateWrappedEnabledRequest' },
+          body: { schema: UpdateWrappedEnabledRequest },
         },
       },
     };
   }
 
-  /**
-   * PUT /server-settings/maintenance-mode
-   * @summary Enable/disable maintenance mode
-   * @operationId setMaintenanceMode
-   * @tags serverSettings - Operations of the server settings controller
-   * @security JWT
-   * @param {UpdateMaintenanceModeRequest} request.body.required
-   * @return 204 - Success.
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
-   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   */
-  public async setMaintenanceMode(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/server-settings/maintenance-mode',
+    operationId: 'setMaintenanceMode',
+    summary: 'Enable/disable maintenance mode',
+    tag: 'serverSettings',
+    body: { schema: UpdateMaintenanceModeRequest },
+    responses: {
+      204: 'Success.',
+      400: [ValidationResponse, 'Validation error.'],
+      401: [TokenErrorResponse, 'Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).'],
+      403: [PolicyErrorResponse, 'Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+    },
+  })
+  public async setMaintenanceMode(req: RequestWithToken, res: Response<never>): Promise<void> {
     this.logger.trace('server_settings.update_maintenance_mode');
 
     try {
@@ -127,16 +129,18 @@ export default class ServerSettingsController extends BaseController {
     }
   }
 
-  /**
-   * GET /server-settings/wrapped-enabled
-   * @summary Get the wrapped-enabled server setting
-   * @operationId getWrappedEnabled
-   * @tags serverSettings - Operations of the server settings controller
-   * @security JWT
-   * @return {WrappedEnabledResponse} 200 - Success.
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   */
-  public async getWrappedEnabled(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/server-settings/wrapped-enabled',
+    operationId: 'getWrappedEnabled',
+    summary: 'Get the wrapped-enabled server setting',
+    tag: 'serverSettings',
+    responses: {
+      200: [WrappedEnabledResponse, 'Success.'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+    },
+  })
+  public async getWrappedEnabled(req: RequestWithToken, res: Response<WrappedEnabledResponse>): Promise<void> {
     this.logger.trace('server_settings.get_wrapped_enabled');
 
     try {
@@ -152,21 +156,23 @@ export default class ServerSettingsController extends BaseController {
     }
   }
 
-  /**
-   * PUT /server-settings/wrapped-enabled
-   * @summary Set the wrapped-enabled server setting
-   * @operationId setWrappedEnabled
-   * @tags serverSettings - Operations of the server settings controller
-   * @security JWT
-   * @param {UpdateWrappedEnabledRequest} request.body.required
-   * @return 204 - Success.
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
-   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`).
-   */
-  public async setWrappedEnabled(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/server-settings/wrapped-enabled',
+    operationId: 'setWrappedEnabled',
+    summary: 'Set the wrapped-enabled server setting',
+    tag: 'serverSettings',
+    body: { schema: UpdateWrappedEnabledRequest },
+    responses: {
+      204: 'Success.',
+      400: [ValidationResponse, 'Validation error.'],
+      401: [TokenErrorResponse, 'Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).'],
+      403: [PolicyErrorResponse, 'Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+      503: [RestrictionErrorResponse, 'Maintenance mode (`MAINTENANCE_MODE`).'],
+    },
+  })
+  public async setWrappedEnabled(req: RequestWithToken, res: Response<never>): Promise<void> {
     this.logger.trace('server_settings.update_wrapped_enabled');
 
     try {

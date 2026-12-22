@@ -111,8 +111,8 @@ export default class ContainerService extends WithManager {
     };
   }
 
-  public static asContainerResponse(revision: ContainerRevision): ContainerResponse | ContainerWithProductsResponse {
-    const response: ContainerResponse = {
+  private static asBaseResponse(revision: ContainerRevision): ContainerResponse {
+    return {
       id: revision.containerId,
       revision: revision.revision,
       name: revision.name,
@@ -125,13 +125,25 @@ export default class ContainerService extends WithManager {
         lastName: revision.container.owner.lastName,
       },
     };
-    if (revision.products) {
-      return {
-        ...response,
-        products: revision.products.map((p) => ProductService.asProductResponse(p)),
-      };
-    }
-    return response;
+  }
+
+  /**
+   * Maps a container revision. The products are included when they are loaded.
+   */
+  public static asContainerResponse(revision: ContainerRevision): ContainerResponse | ContainerWithProductsResponse {
+    return revision.products
+      ? ContainerService.asContainerWithProductsResponse(revision)
+      : ContainerService.asBaseResponse(revision);
+  }
+
+  /**
+   * Maps a container revision of which the products are loaded.
+   */
+  public static asContainerWithProductsResponse(revision: ContainerRevision): ContainerWithProductsResponse {
+    return {
+      ...ContainerService.asBaseResponse(revision),
+      products: revision.products.map((p) => ProductService.asProductResponse(p)),
+    };
   }
 
   public static revisionSubQuery(revision?: number): string {

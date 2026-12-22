@@ -22,10 +22,8 @@ import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import TokenHandler from '../../../src/authentication/token-handler';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -46,6 +44,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { FineSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -53,7 +52,6 @@ describe('BalanceController', (): void => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: BalanceController,
     userToken: string,
     adminToken: string,
@@ -85,10 +83,7 @@ describe('BalanceController', (): void => {
     const adminToken = await signTokenFor(users[6], tokenHandler, '33');
 
     const { fines, fineTransfers, userFineGroups, users: usersWithFines } = await new FineSeeder().seed(users, transactions, transfers, true);
-
-    const specification = await Swagger.initialize(app);
     const controller = new BalanceController({
-      specification,
       roleManager,
     });
 
@@ -99,7 +94,6 @@ describe('BalanceController', (): void => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       userToken,
       adminToken,
@@ -119,8 +113,7 @@ describe('BalanceController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification
-        .validateModel('BalanceResponse', res.body, false, true);
+      const validation = validateSchema(BalanceResponse, res.body);
       expect(validation.valid).to.be.true;
     });
 
@@ -137,8 +130,7 @@ describe('BalanceController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification
-        .validateModel('BalanceResponse', res.body, false, true);
+      const validation = validateSchema(BalanceResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.id).to.equal(2);
     });
@@ -160,8 +152,7 @@ describe('BalanceController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(200);
 
-        const validation = ctx.specification
-          .validateModel('BalanceResponse', res.body, false, true);
+        const validation = validateSchema(BalanceResponse, res.body);
         expect(validation.valid).to.be.true;
         expect(res.body.id).to.equal(targetUser.id);
 
@@ -185,7 +176,7 @@ describe('BalanceController', (): void => {
 
       const body = res.body as PaginatedBalanceResponse;
       body.records.forEach((balanceResponse) => {
-        const validator = ctx.specification.validateModel('BalanceResponse', balanceResponse, false, true);
+        const validator = validateSchema(BalanceResponse, balanceResponse);
         expect(validator.valid).to.be.true;
         const user = ctx.users.find((u) => u.id === balanceResponse.id);
         expect(user).to.not.be.undefined;

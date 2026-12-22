@@ -24,26 +24,18 @@
  * @module stripe/payment-request
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * @typedef {object} CreatePaymentRequestRequest
- * @property {integer} forId.required - The ID of the user whose balance will be credited on payment.
- * @property {DineroObject} amount.required - Fixed, immutable amount to be paid.
- * @property {string} expiresAt.required - ISO-8601 timestamp after which the request stops accepting payments.
- * @property {string} description - Optional human-readable description (e.g. invoice reference).
- */
-export interface CreatePaymentRequestRequest {
-  forId: number;
-  amount: DineroObject;
-  expiresAt: string;
-  description?: string;
-}
+export const CreatePaymentRequestRequest = z.object({
+  forId: z.int().meta({ description: 'The ID of the user whose balance will be credited on payment.' }),
+  amount: DineroObject.meta({ description: 'Fixed, immutable amount to be paid.' }),
+  expiresAt: z.string().meta({ description: 'ISO-8601 timestamp after which the request stops accepting payments.' }),
+  description: z.string().nullable().optional().meta({ description: 'Optional human-readable description (e.g. invoice reference).' }),
+}).meta({ id: 'CreatePaymentRequestRequest' });
+export type CreatePaymentRequestRequest = z.infer<typeof CreatePaymentRequestRequest>;
 
-/**
- * @typedef {object} MarkFulfilledExternallyRequest
- * @property {string} reason.required - Why this request is being marked paid out-of-band (audit trail).
- */
-export interface MarkFulfilledExternallyRequest {
-  reason: string;
-}
+export const MarkFulfilledExternallyRequest = z.object({
+  reason: z.string().meta({ description: 'Why this request is being marked paid out-of-band (audit trail).' }),
+}).meta({ id: 'MarkFulfilledExternallyRequest' });
+export type MarkFulfilledExternallyRequest = z.infer<typeof MarkFulfilledExternallyRequest>;

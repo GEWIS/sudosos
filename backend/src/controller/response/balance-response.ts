@@ -24,77 +24,46 @@
  * @module balance
  */
 
+import { z } from 'zod';
 import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
 import { BaseUserResponse } from './user-response';
 import { UserType } from '../../entity/user/user';
 
-/**
- * @typedef {allOf|BaseUserResponse} BalanceResponse
- * @property {string} type.required - The user's type
- * @property {string} date.required - Date at which this user had this balance
- * @property {DineroObject} amount.required - The amount of balance this user has
- * @property {DineroObject} fine - The amount of fines this user has at the current point in time,
- * aka "now" (if any). Should be ignored if date is not now. - json:{"nullable":true}
- * @property {DineroObject} fineWaived - The amount of fines that have been waived. Should be
- * subtracted from the "fine" property to calculate the actual amount of fines the user has. Only
- * represents the current point in time, aka "now" (if any). Should be ignored if date is not now. - json:{"nullable":true}
- * @property {string} fineSince - Timestamp of the first fine - json:{"nullable":true}
- * @property {integer} nrFines.required - The number of fines this user has received. 0 if no unpaid fines.
- * @property {number} lastTransactionId - The ID of the last transaction that was
- * present when the balance was cached. -1 if the user has not made any transactions
- * @property {string} lastTransactionDate - The timestamp of this user's last transaction. NULL if this
- * user has not made any transactions - json:{"nullable":true}
- * @property {number} lastTransferId - The ID of the last transfer that was
- * present when the balance was cached. -1 if the user has not made any transfers
- * @property {integer} memberId - The external member ID of the user (e.g., GEWIS member ID), if any - json:{"nullable":true}
- */
-export default interface BalanceResponse extends BaseUserResponse {
-  type: UserType;
-  date: string;
-  amount: DineroObject;
-  fine?: DineroObject | null;
-  fineWaived?: DineroObject | null;
-  fineSince?: string | null;
-  nrFines: number;
-  lastTransactionId: number;
-  lastTransactionDate?: string | null;
-  lastTransferId: number;
-  memberId?: number | null;
-}
+const BalanceResponse = BaseUserResponse.extend({
+  type: z.enum(UserType).meta({ description: 'The user\'s type' }),
+  date: z.string().meta({ description: 'Date at which this user had this balance' }),
+  amount: DineroObject.meta({ description: 'The amount of balance this user has' }),
+  fine: DineroObject.nullable().optional().meta({ description: 'The amount of fines this user has at the current point in time, aka "now" (if any). Should be ignored if date is not now.' }),
+  fineWaived: DineroObject.nullable().optional().meta({ description: 'The amount of fines that have been waived. Should be subtracted from the "fine" property to calculate the actual amount of fines the user has. Only represents the current point in time, aka "now" (if any). Should be ignored if date is not now.' }),
+  fineSince: z.string().nullable().optional().meta({ description: 'Timestamp of the first fine' }),
+  nrFines: z.int().meta({ description: 'The number of fines this user has received. 0 if no unpaid fines.' }),
+  lastTransactionId: z.number().meta({ description: 'The ID of the last transaction that was present when the balance was cached. -1 if the user has not made any transactions' }),
+  lastTransactionDate: z.string().nullable().optional().meta({ description: 'The timestamp of this user\'s last transaction. NULL if this user has not made any transactions' }),
+  lastTransferId: z.number().meta({ description: 'The ID of the last transfer that was present when the balance was cached. -1 if the user has not made any transfers' }),
+  memberId: z.int().nullable().optional().meta({ description: 'The external member ID of the user (e.g., GEWIS member ID), if any' }),
+}).meta({ id: 'BalanceResponse' });
+type BalanceResponse = z.infer<typeof BalanceResponse>;
 
-/**
- * @typedef {object} UserTypeTotalBalanceResponse
- * @property {string} userType.required - The user type
- * @property {DineroObject} totalPositive.required - The total amount of positive balance for this user type
- * @property {DineroObject} totalNegative.required - The total amount of negative balance for this uer type
- */
-export interface UserTypeTotalBalanceResponse {
-  userType: UserType,
-  totalPositive: DineroObject,
-  totalNegative: DineroObject,
-}
+export default BalanceResponse;
 
-/**
- * @typedef {object} TotalBalanceResponse
- * @property {string} date.required - Date at which this total balance was calculated
- * @property {DineroObject} totalPositive.required - The total amount of positive balance in SudoSOS
- * @property {DineroObject} totalNegative.required - The total amount of negative balance in SudoSOS
- * @property {Array<UserTypeTotalBalanceResponse>} userTypeBalances.required - The total balances for the different user types
- */
-export interface TotalBalanceResponse {
-  date: string;
-  totalPositive: DineroObject;
-  totalNegative: DineroObject;
-  userTypeBalances: UserTypeTotalBalanceResponse[];
-}
+export const UserTypeTotalBalanceResponse = z.object({
+  userType: z.enum(UserType).meta({ description: 'The user type' }),
+  totalPositive: DineroObject.meta({ description: 'The total amount of positive balance for this user type' }),
+  totalNegative: DineroObject.meta({ description: 'The total amount of negative balance for this uer type' }),
+}).meta({ id: 'UserTypeTotalBalanceResponse' });
+export type UserTypeTotalBalanceResponse = z.infer<typeof UserTypeTotalBalanceResponse>;
 
-/**
- * @typedef {object} PaginatedBalanceResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<BalanceResponse>} records.required - Returned balance responses
- */
-export interface PaginatedBalanceResponse {
-  _pagination: PaginationResult,
-  records: BalanceResponse[];
-}
+export const TotalBalanceResponse = z.object({
+  date: z.string().meta({ description: 'Date at which this total balance was calculated' }),
+  totalPositive: DineroObject.meta({ description: 'The total amount of positive balance in SudoSOS' }),
+  totalNegative: DineroObject.meta({ description: 'The total amount of negative balance in SudoSOS' }),
+  userTypeBalances: z.array(UserTypeTotalBalanceResponse).meta({ description: 'The total balances for the different user types' }),
+}).meta({ id: 'TotalBalanceResponse' });
+export type TotalBalanceResponse = z.infer<typeof TotalBalanceResponse>;
+
+export const PaginatedBalanceResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(BalanceResponse).meta({ description: 'Returned balance responses' }),
+}).meta({ id: 'PaginatedBalanceResponse' });
+export type PaginatedBalanceResponse = z.infer<typeof PaginatedBalanceResponse>;

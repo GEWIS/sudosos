@@ -24,12 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} AuthenticationLDAPRequest
- * @property {string} accountName.required - The AD account name to authenticate
- * @property {string} password.required - The password
- */
-export default interface AuthenticationLDAPRequest {
-  accountName: string,
-  password: string,
-}
+import { z } from 'zod';
+
+const AuthenticationLDAPRequest = z.object({
+  accountName: z.string().meta({ description: 'The AD account name to authenticate' }),
+  password: z.string().meta({ description: 'The password' }),
+}).meta({ id: 'AuthenticationLDAPRequest' });
+type AuthenticationLDAPRequest = z.infer<typeof AuthenticationLDAPRequest>;
+
+export default AuthenticationLDAPRequest;

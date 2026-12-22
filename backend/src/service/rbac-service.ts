@@ -24,7 +24,7 @@
  * @module rbac
  */
 
-import RoleResponse from '../controller/response/rbac/role-response';
+import RoleResponse, { RoleWithPermissionsResponse } from '../controller/response/rbac/role-response';
 import PermissionResponse from '../controller/response/rbac/permission-response';
 import ActionResponse from '../controller/response/rbac/action-response';
 import RelationResponse from '../controller/response/rbac/relation-response';
@@ -158,10 +158,8 @@ export default class RBACService extends WithManager {
   }
 
   /**
-   * Converts a Role object to an RoleResponse, which can be
-   * returned in the API response. If any permissions are
-   * present, those are parsed as well.
-   * @param role - The role definitions to parse
+   * Converts a Role object to a RoleResponse, which can be returned in the API response.
+   * @param role - The role definition to parse
    */
   public static asRoleResponse(role: Role): RoleResponse {
     return {
@@ -173,8 +171,17 @@ export default class RBACService extends WithManager {
       systemDefault: role.systemDefault,
       userTypes: role.userTypes ?? [],
       ldapGroup: role.ldapGroup ?? null,
-      // Map every entity permission to response
-      permissions: role.permissions ? this.asPermissionResponse(role.permissions) : undefined,
+    };
+  }
+
+  /**
+   * Converts a Role object of which the permissions are loaded.
+   * @param role - The role definition to parse
+   */
+  public static asRoleWithPermissionsResponse(role: Role): RoleWithPermissionsResponse {
+    return {
+      ...RBACService.asRoleResponse(role),
+      permissions: this.asPermissionResponse(role.permissions),
     };
   }
 

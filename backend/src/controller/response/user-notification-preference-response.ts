@@ -24,32 +24,22 @@
  * @module notifications
  */
 
+import { z } from 'zod';
 import { BaseUserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
 import BaseResponse from './base-response';
 
-/**
- * @typedef {allOf|BaseResponse} BaseUserNotificationPreferenceResponse
- * @property {BaseUserResponse} user - The user this preference belongs to
- * @property {string} type - The notification type
- * @property {string} channel - The notification channel
- * @property {boolean} enabled - Whether the preference is enabled
- * @property {boolean} isMandatory - Whether the type is mandatory
- */
-export interface BaseUserNotificationPreferenceResponse extends BaseResponse {
-  user: BaseUserResponse;
-  type: string;
-  channel: string;
-  enabled: boolean;
-  isMandatory: boolean;
-}
+export const BaseUserNotificationPreferenceResponse = BaseResponse.extend({
+  user: BaseUserResponse.meta({ description: 'The user this preference belongs to' }),
+  type: z.string().meta({ description: 'The notification type' }),
+  channel: z.string().meta({ description: 'The notification channel' }),
+  enabled: z.boolean().meta({ description: 'Whether the preference is enabled' }),
+  isMandatory: z.boolean().meta({ description: 'Whether the type is mandatory' }),
+}).meta({ id: 'BaseUserNotificationPreferenceResponse' });
+export type BaseUserNotificationPreferenceResponse = z.infer<typeof BaseUserNotificationPreferenceResponse>;
 
-/**
- * @typedef {object} PaginatedUserNotificationPreferenceResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<BaseUserNotificationPreferenceResponse>} records.required - Returned UserNotificationPreference
- */
-export interface PaginatedUserNotificationPreferenceResponse {
-  _pagination: PaginationResult;
-  records: BaseUserNotificationPreferenceResponse[];
-}
+export const PaginatedUserNotificationPreferenceResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(BaseUserNotificationPreferenceResponse).meta({ description: 'Returned UserNotificationPreference' }),
+}).meta({ id: 'PaginatedUserNotificationPreferenceResponse' });
+export type PaginatedUserNotificationPreferenceResponse = z.infer<typeof PaginatedUserNotificationPreferenceResponse>;

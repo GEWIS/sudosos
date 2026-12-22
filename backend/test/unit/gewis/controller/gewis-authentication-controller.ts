@@ -21,7 +21,6 @@
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
 import * as jwt from 'jsonwebtoken';
 import log4js from 'log4js';
@@ -30,7 +29,6 @@ import { Client } from 'ldapts';
 import User, { UserType } from '../../../../src/entity/user/user';
 import TokenHandler from '../../../../src/authentication/token-handler';
 import Database from '../../../../src/database/database';
-import Swagger from '../../../../src/start/swagger';
 import RoleManager from '../../../../src/rbac/role-manager';
 import AuthenticationResponse from '../../../../src/controller/response/authentication-response';
 import GewisAuthenticationController from '../../../../src/gewis/controller/gewis-authentication-controller';
@@ -45,6 +43,7 @@ import { truncateAllTables } from '../../../helpers/database-helpers';
 import { finishTestDB } from '../../../helpers/test-helpers';
 import { RbacSeeder } from '../../../seed';
 import Config from '../../../../src/config';
+import { validateSchema } from '../../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -54,7 +53,6 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     app: Application,
     tokenHandler: TokenHandler,
     roleManager: RoleManager,
-    specification: SwaggerSpecification,
     controller: GewisAuthenticationController,
     user: User,
     user2: User,
@@ -71,7 +69,6 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     ctx = {
       connection: connection,
       app: express(),
-      specification: undefined,
       controller: undefined,
       tokenHandler: new TokenHandler({
         algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
@@ -116,10 +113,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     const logger = log4js.getLogger('Console');
     logger.level = process.env.LOG_LEVEL;
     console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
-
-    ctx.specification = await Swagger.initialize(ctx.app);
     ctx.controller = new GewisAuthenticationController({
-      specification: ctx.specification,
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler, ctx.secret);
 
@@ -160,12 +154,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
         .post('/authentication/gewisweb')
         .send(req);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const auth = res.body as AuthenticationResponse;
       const promise = ctx.tokenHandler.verifyToken(auth.token);

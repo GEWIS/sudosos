@@ -35,6 +35,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { UserType } from '../../../src/entity/user/user';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -59,7 +60,7 @@ describe('AuthenticationQRController', () => {
 
     c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
-    const controller = new AuthenticationQRController({ specification: c.specification, roleManager: c.roleManager }, c.tokenHandler);
+    const controller = new AuthenticationQRController({ roleManager: c.roleManager }, c.tokenHandler);
     c.app.use('/authentication/qr', controller.getRouter());
 
     const users = await new UserSeeder().seed();
@@ -96,12 +97,7 @@ describe('AuthenticationQRController', () => {
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
       expect(res.status).to.equal(201);
-      const validator = ctx.specification.validateModel(
-        'QRCodeResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validator = validateSchema(QRCodeResponse, res.body);
       expect(validator.valid).to.be.true;
     });
 
@@ -181,8 +177,7 @@ describe('AuthenticationQRController', () => {
         .set(auth(ctx.userToken));
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification
-        .validateModel('QRStatusResponse', res.body, false, true);
+      const validation = validateSchema(QRStatusResponse, res.body);
       expect(validation.valid).to.be.true;
     });
 
