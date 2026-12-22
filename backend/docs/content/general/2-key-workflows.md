@@ -172,7 +172,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `startPayment` rejects non-`PENDING` requests
 - cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing
 - once a Stripe payment settles the request, its other open checkouts are cancelled at Stripe
-- a Stripe payment that succeeds after the request was paid or cancelled is not credited. It is logged as `payment_request.settle.already_closed` with the Stripe id, and needs a manual refund in Stripe
+- a Stripe payment that succeeds after the request was paid or cancelled is not credited. It is logged as `payment_request.settle.already_closed` and recorded in the audit log as `payment_request.settle_refused`, both with the Stripe id, and needs a manual refund in Stripe
 - expired-but-settled requests are credited and become `PAID` (the money arrived, the clock is secondary)
 
 **Invoices vs. payment requests**
