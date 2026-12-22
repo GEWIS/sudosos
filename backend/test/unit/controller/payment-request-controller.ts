@@ -494,6 +494,14 @@ describe('PaymentRequestController', (): void => {
       // The admin performing the escape hatch is recorded for audit.
       expect(res.body.fulfilledBy).to.not.be.null;
       expect(res.body.fulfilledBy.id).to.equal(ctx.adminUser.id);
+      expect(res.body.for.id).to.equal(ctx.localUser.id);
+      expect(res.body.createdBy?.id).to.equal(ctx.adminUser.id);
+      expect(ctx.specification.validateModel(
+        'BasePaymentRequestResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
     });
 
     it('should record the reason in the audit log', async () => {
