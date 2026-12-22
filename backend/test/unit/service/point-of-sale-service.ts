@@ -21,7 +21,6 @@
 import { DataSource, In, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import sinon from 'sinon';
@@ -136,7 +135,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(json());
+    app.use(express.json());
 
     const validPOSParams: CreatePointOfSaleParams = {
       containers: containers.filter((c) => c.deletedAt == null).map((c) => c.id),

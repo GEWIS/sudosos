@@ -24,7 +24,6 @@ import sinon, { SinonStub } from 'sinon';
 import { DataSource, IsNull } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 
 import Database from '../../../src/database/database';
@@ -75,7 +74,7 @@ describe('InvoicePdfService', async (): Promise<void> => {
 
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(json());
+    app.use(express.json());
 
     const pdfParams = {
       hash: 'default hash',

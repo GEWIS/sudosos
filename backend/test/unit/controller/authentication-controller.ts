@@ -23,7 +23,6 @@ import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
-import { json } from 'body-parser';
 import log4js from 'log4js';
 import sinon from 'sinon';
 import { Client } from 'ldapts';
@@ -150,7 +149,7 @@ describe('AuthenticationController', async (): Promise<void> => {
       roleManager: ctx.roleManager,
     }, ctx.tokenHandler);
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use('/authentication', ctx.controller.getRouter());
   });
   afterAll(async () => {

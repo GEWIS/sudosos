@@ -23,7 +23,6 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import log4js, { Logger } from 'log4js';
 import sinon from 'sinon';
 import TransactionController from '../../../src/controller/transaction-controller';
@@ -169,7 +168,7 @@ describe('TransactionController', (): void => {
       roleManager,
     });
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use(new TokenMiddleware({
       tokenHandler: ctx.tokenHandler,
       refreshFactor: 0.5,

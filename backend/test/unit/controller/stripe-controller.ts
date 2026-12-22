@@ -21,7 +21,6 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import StripeController from '../../../src/controller/stripe-controller';
@@ -112,7 +111,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new StripeController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/stripe', controller.getRouter());
 

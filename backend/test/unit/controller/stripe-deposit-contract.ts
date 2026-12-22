@@ -21,7 +21,6 @@
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 import sinon from 'sinon';
 import Stripe from 'stripe';
@@ -77,7 +76,7 @@ describe('Stripe deposit contract', () => {
       paymentIntents: { create: createIntent, retrieve: retrieveIntent, cancel: cancelIntent },
     } as unknown as Stripe);
     const controller = new StripeController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/stripe', controller.getRouter());
   });

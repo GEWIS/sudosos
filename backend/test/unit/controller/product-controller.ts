@@ -25,7 +25,6 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import fileUpload from 'express-fileupload';
 import * as fs from 'fs';
 import path from 'path';
@@ -226,7 +225,7 @@ describe('ProductController', async (): Promise<void> => {
     const roleManager = await new RoleManager().initialize();
 
     const controller = new ProductController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(fileUpload({
       limits: {
         fileSize: MAX_UPLOAD_FILE_SIZE,

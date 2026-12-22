@@ -26,7 +26,6 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import User from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
-import { json } from 'body-parser';
 import FileService from '../../../src/service/file-service';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -61,7 +60,7 @@ describe('PayoutRequestPdfService', async () => {
     // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(json());
+    app.use(express.json());
 
     const pdfParams = {
       hash: 'default hash',

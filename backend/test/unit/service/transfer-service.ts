@@ -19,7 +19,6 @@
  */
 
 import dinero from 'dinero.js';
-import bodyParser from 'body-parser';
 import { expect } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -100,7 +99,7 @@ describe('TransferService', async (): Promise<void> => {
     // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     // initialize context
     ctx = {

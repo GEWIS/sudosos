@@ -22,7 +22,6 @@ import express, { Application, Request } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import { DataSource } from 'typeorm';
 import BaseController from '../../../src/controller/base-controller';
 import Policy from '../../../src/controller/policy';
@@ -151,7 +150,7 @@ describe('BaseController', (): void => {
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     ctx.app.use(ctx.controller.getRouter());
 

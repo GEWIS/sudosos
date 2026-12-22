@@ -18,7 +18,6 @@
  *  @license
  */
 
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import express, { Application } from 'express';
@@ -91,7 +90,7 @@ describe('RbacController', async (): Promise<void> => {
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new RbacController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/rbac', controller.getRouter());
 

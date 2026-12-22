@@ -23,7 +23,6 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
@@ -93,7 +92,7 @@ describe('BalanceController', (): void => {
       roleManager,
     });
 
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/balances', controller.getRouter());
 

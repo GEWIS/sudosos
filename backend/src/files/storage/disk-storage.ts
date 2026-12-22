@@ -24,7 +24,7 @@
  * @module internal/files/storage
  */
 
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import path from 'path';
 import * as fs from 'fs';
 import FileStorage from './file-storage';
@@ -39,11 +39,11 @@ export default class DiskStorage implements FileStorage {
   }
 
   /**
-   * Returns an uuidv4 string.
+   * Returns a random UUID (v4) string.
    * This separate function is created to make testing easier.
    */
   private static getRandomName() {
-    return uuidv4();
+    return randomUUID();
   }
 
   public validateFileLocation(location: string): void {

@@ -35,7 +35,6 @@ import Database from '../../src/database/database';
 import TokenHandler from '../../src/authentication/token-handler';
 import RoleManager from '../../src/rbac/role-manager';
 import Swagger from '../../src/start/swagger';
-import { json } from 'body-parser';
 import TokenMiddleware from '../../src/middleware/token-middleware';
 import chai from 'chai';
 
@@ -132,7 +131,7 @@ describe('Propagation between products, containers, POSs', () => {
     const productController = new ProductController({ specification, roleManager });
     const containerController = new ContainerController({ specification, roleManager });
     const posController = new PointOfSaleController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/products', productController.getRouter());
     app.use('/containers', containerController.getRouter());

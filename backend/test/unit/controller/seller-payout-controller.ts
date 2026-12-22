@@ -27,7 +27,7 @@ import SellerPayout from '../../../src/entity/transactions/payout/seller-payout'
 import chai from 'chai';
 
 import TokenMiddleware from '../../../src/middleware/token-middleware';
-import { json } from 'body-parser';
+import express from 'express';
 import SellerPayoutController from '../../../src/controller/seller-payout-controller';
 import {
   PaginatedSellerPayoutResponse,
@@ -84,7 +84,7 @@ describe('SellerPayoutController', () => {
     const userToken = await signTokenFor(user, c.tokenHandler);
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new SellerPayoutController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/seller-payouts', controller.getRouter());

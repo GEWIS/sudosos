@@ -24,7 +24,6 @@ import { Client } from 'ldapts';
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import AuthenticationService from '../../../src/service/authentication-service';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
@@ -141,7 +140,7 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
       roleManager,
     }, tokenHandler);
 
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/users', controller.getRouter());
 

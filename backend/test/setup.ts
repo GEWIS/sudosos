@@ -78,7 +78,7 @@ if (!('usesLoopbackHost' in chaiHttpRequest)) {
   chai.request = Object.assign(request, chaiHttpRequest, { agent, usesLoopbackHost: true });
 }
 
-config();
+config({ quiet: true });
 process.env.NODE_ENV = 'test';
 if (!process.env.LOG_LEVEL) {
   process.env.LOG_LEVEL = 'OFF';

@@ -21,7 +21,6 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import chai from 'chai';
 
 import VatGroupController from '../../../src/controller/vat-group-controller';
@@ -98,7 +97,7 @@ describe('VatGroupController', () => {
     const token = await signTokenFor(user, tokenHandler, 'nonce admin');
 
     const controller = new VatGroupController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/vat-groups', controller.getRouter());
 

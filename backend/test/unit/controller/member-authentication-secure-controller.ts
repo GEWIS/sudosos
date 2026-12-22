@@ -23,7 +23,6 @@ import chai from 'chai';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
-import { json } from 'body-parser';
 import log4js from 'log4js';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -114,7 +113,7 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     logger.level = process.env.LOG_LEVEL;
     console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/authentication', controller.getRouter());
 

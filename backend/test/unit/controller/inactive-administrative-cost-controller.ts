@@ -34,7 +34,6 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import InactiveAdministrativeCostSeeder from '../../seed/ledger/inactive-administrative-cost-seeder';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenHandler from '../../../src/authentication/token-handler';
-import { json } from 'body-parser';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { finishTestDB } from '../../helpers/test-helpers';
 import chai from 'chai';
@@ -129,7 +128,7 @@ describe('InactiveAdministrativeCostController', async () => {
     const token = await signTokenFor(localUser, tokenHandler);
 
     const controller = new InactiveAdministrativeCostController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/inactive-administrative-costs', controller.getRouter());
 

@@ -31,7 +31,6 @@ import Fine from '../../../src/entity/fine/fine';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
-import { json } from 'body-parser';
 import fileUpload from 'express-fileupload';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import chai from 'chai';
@@ -128,7 +127,7 @@ describe('DebtorController', () => {
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new DebtorController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(fileUpload());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/fines', controller.getRouter());
