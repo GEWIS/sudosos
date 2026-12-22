@@ -13,6 +13,7 @@ import { SudososApiProvider } from '../session';
 import { sessionFromAuthResponse } from '../session-state';
 import { setTokenInStorage } from '../token';
 import {
+  addPermissionsOptions,
   createRoleOptions,
   deleteRoleOptions,
   cashierPointsOfSaleKey,
@@ -105,6 +106,7 @@ describe('rbac domain mutations', () => {
       createRoleOptions(client),
       renameRoleOptions(client),
       deleteRoleOptions(client, session),
+      addPermissionsOptions(client, session),
       removePermissionOptions(client, session),
     ]) {
       expect(options.retry).toBe(false);
@@ -146,6 +148,30 @@ describe('rbac domain mutations', () => {
     expect(client.getQueryState(keys.allUsers)?.isInvalidated).toBe(false);
   });
 
+  it('adding a permission invalidates only that role detail', async () => {
+    installStorage();
+    const { client, keys } = seeded();
+    const options = addPermissionsOptions(client, { updateSessionClaims: vi.fn() });
+    const variables = {
+      roleId: 3,
+      permissions: [{ entity: 'User', action: 'get', relation: 'all', attributes: ['*'] }],
+    };
+    await options.onSuccess(undefined, variables, options.onMutate(variables));
+    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.otherDetail)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.people)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.cashierPointsOfSale)?.isInvalidated).toBe(false);
+  });
+
+  it('adding permissions sends them as a list to the role', async () => {
+    const spy = vi.spyOn(sdk, 'addPermissions').mockResolvedValue({ data: [] } as never);
+    const options = addPermissionsOptions(createSudososQueryClient(), { updateSessionClaims: vi.fn() });
+    const permission = { entity: 'User', action: 'get', relation: 'all', attributes: ['id', 'email'] };
+    await options.mutationFn({ roleId: 3, permissions: [permission] });
+    expect(spy).toHaveBeenCalledWith({ path: { id: 3 }, body: [permission], throwOnError: true });
+  });
+
   it('removing a permission invalidates only that role detail', async () => {
     installStorage();
     const { client, keys } = seeded();
@@ -174,6 +200,19 @@ describe('rbac domain mutations', () => {
       run: async (roleId: number) => {
         const options = deleteRoleOptions(createSudososQueryClient(), session);
         const variables = { roleId };
+        const context = options.onMutate(variables);
+        setTokenInStorage(tokenWithRoleIds([]));
+        await options.onSuccess(undefined, variables, context);
+      },
+    },
+    {
+      name: 'add permissions',
+      run: async (roleId: number) => {
+        const options = addPermissionsOptions(createSudososQueryClient(), session);
+        const variables = {
+          roleId,
+          permissions: [{ entity: 'User', action: 'get', relation: 'all', attributes: ['*'] }],
+        };
         const context = options.onMutate(variables);
         setTokenInStorage(tokenWithRoleIds([]));
         await options.onSuccess(undefined, variables, context);

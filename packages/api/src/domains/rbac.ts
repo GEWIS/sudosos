@@ -16,6 +16,7 @@ import {
   getSingleRoleQueryKey,
 } from '../generated/@tanstack/react-query.gen';
 import {
+  addPermissions,
   createRole,
   deletePermission,
   deleteRole,
@@ -49,6 +50,16 @@ export interface RenameRoleVariables {
 
 export interface DeleteRoleVariables {
   roleId: number;
+}
+
+export interface AddPermissionsVariables {
+  roleId: number;
+  permissions: readonly {
+    entity: string;
+    action: string;
+    relation: string;
+    attributes: readonly string[];
+  }[];
 }
 
 export interface RemovePermissionVariables {
@@ -242,6 +253,32 @@ export const deleteRoleOptions = (client: QueryClient, session: ClaimsSession) =
   },
 });
 
+export const addPermissionsOptions = (client: QueryClient, session: ClaimsSession) => ({
+  mutationFn: async ({ roleId, permissions }: AddPermissionsVariables): Promise<void> => {
+    await addPermissions({
+      path: { id: roleId },
+      body: permissions.map(({ entity, action, relation, attributes }) => ({
+        entity,
+        action,
+        relation,
+        attributes: [...attributes],
+      })),
+      throwOnError: true,
+    });
+  },
+  retry: false,
+  networkMode: 'always' as const,
+  onMutate: ({ roleId }: AddPermissionsVariables): HeldRoleContext => holdsRoleNow(roleId),
+  onSuccess: async (
+    _result: void,
+    { roleId }: AddPermissionsVariables,
+    context: HeldRoleContext | undefined,
+  ) => {
+    await client.invalidateQueries({ queryKey: roleDetailKey(roleId) });
+    await refreshWhenHeld(session, context);
+  },
+});
+
 export const removePermissionOptions = (client: QueryClient, session: ClaimsSession) => ({
   mutationFn: async ({ roleId, entity, action, relation }: RemovePermissionVariables): Promise<void> => {
     await deletePermission({ path: { id: roleId, entity, action, relation }, throwOnError: true });
@@ -269,6 +306,10 @@ export function useRenameRole() {
 
 export function useDeleteRole() {
   return useMutation(deleteRoleOptions(useQueryClient(), useSession()));
+}
+
+export function useAddPermissions() {
+  return useMutation(addPermissionsOptions(useQueryClient(), useSession()));
 }
 
 export function useRemovePermission() {
