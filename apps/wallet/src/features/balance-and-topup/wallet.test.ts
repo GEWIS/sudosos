@@ -20,8 +20,8 @@ it('keeps positive decimal units exact without embedding configured bounds', () 
   expect(cents('0.01')).toBe(1);
   expect(cents('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);
   expect(cents('158.34')).toBe(15834);
-  expect(depositError(new ApiError(422, '', { code: 'AMOUNT_TOO_LOW' }))).toBe('low');
-  expect(depositError(new ApiError(422, '', { code: 'AMOUNT_TOO_HIGH' }))).toBe('high');
+  expect(depositError(new ApiError(400, '', { code: 'AMOUNT_TOO_LOW' }))).toBe('low');
+  expect(depositError(new ApiError(400, '', { code: 'AMOUNT_TOO_HIGH' }))).toBe('high');
   expect(depositError(new ApiError(500, ''))).toBe('unknown');
   expect(supported({ amount: 1000, currency: 'EUR', precision: 3 })).toBe(false);
 });

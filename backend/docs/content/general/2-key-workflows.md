@@ -7,7 +7,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 ## Purchase (create a transaction)
 
 **Trigger + actor**
-- Member buys items (self-service) or a cashier enters the purchase (cashier mode).
+- Member buys items (self-service) or an authorised cashier enters the purchase (staffed borrel mode).
 
 **API surface**
 - `POST /transactions` (create)
@@ -24,7 +24,20 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - container/POS configuration matches (what is available where)
 - debt rules (`canGoIntoDebt` for the buyer)
 - the buyer is not an organ and is never one of the sellers (`TransactionService.verifyTransaction`)
-- POS token restrictions for “lesser” POS tokens
+- POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
+- POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
+
+**POS checkout policy**
+
+`PointOfSaleRevision.useAuthentication` selects the balance checkout mode:
+
+| `useAuthentication` | Mode | Intended checkout | Backend enforcement |
+|---|---|---|---|
+| `true` | Self-service | The buyer authenticates at the POS (PIN, NFC, EAN or QR) and charges their own balance. An `AuthorizedBuyer` can charge another account with a token bound to that POS. | A self-purchase (`from = createdBy = caller`) passes. A non-self purchase requires a POS-bound token (`posId` equals the POS id) with `createdBy` equal to the caller, or the POS's dedicated `POINT_OF_SALE` account. Otherwise `TransactionService.verifyPosAuthorization` rejects it with `403 POS_REQUIRES_AUTHENTICATION`. |
+| `false` | Staffed (borrel mode) | An authorised cashier selects the buyer and rings up the purchase without the buyer authenticating. | A self-purchase (`from = createdBy = caller`) passes. For a non-self purchase, `createdBy`, and the caller when different, must pass `TransactionService.isAuthorizedForPos`: the POS owner, the POS's dedicated `POINT_OF_SALE` account, a member of the owning organ, or a holder of one of the POS's `cashierRoles` (when those include the default `Seller` role, any member of a non-deleted organ). Otherwise `403 NOT_POS_CASHIER`. |
+
+- **Guest card-reader exception.** A visitor without a SudoSOS account can pay by card at a staffed till through the **Terminal Payment** flow. The sale is booked on the POS's dedicated `POINT_OF_SALE` account (`from` and `createdBy` are both that account). When the payment succeeds, the terminal payment creates a transfer from outside SudoSOS to that account for the same amount, so the transaction debit and transfer credit cancel out and the POS balance is unchanged.
+- **Current enforcement.** `POST /transactions` and `POST /transactions/validate` apply the matrix above (`POST /transactions/validate` only accepts full tokens; lesser `posId` tokens receive `403 LESSER_TOKEN_FORBIDDEN`), and `LOCAL_ADMIN` callers bypass `verifyPosAuthorization`. RBAC still applies first: by default `Buyer` may create `own` transactions and `AuthorizedBuyer` may create `all` transactions. `POST /terminal-payments` requires `create:own:TerminalPayment` (the `Point of Sale` role or an admin), rejects lesser `posId` tokens, and enforces the staffed guest card-reader exception: the POS must have `useAuthentication: false` (`403 POS_REQUIRES_AUTHENTICATION`), `from` must be that POS's own `POINT_OF_SALE` account (`400 UNSUPPORTED_USER_TYPE` or `400 INVALID_TERMINAL_PAYMENT`), and both `createdBy` and the authenticated caller must be authorised cashiers for that POS or `LOCAL_ADMIN` (`403 NOT_POS_CASHIER`).
 
 **Who receives the money**
 - Revenue is split by `SubTransaction`: the **container owner is the seller** for that part of the purchase.
@@ -49,12 +62,13 @@ flowchart TD
 - Finance/admin groups eligible purchase rows into an invoice. Conceptually this is a **top-up** paid via bank transfer.
 
 **API surface**
-- `GET /invoices/eligible-transactions` (discover what can be invoiced)
+- `GET /invoices/eligible-transactions` (discover what can be invoiced; the list is paged, so a client must fetch all pages before totalling an invoice)
 - `POST /invoices` (create)
 - `GET /invoices/:id` and `GET /invoices` (read)
-- `GET /invoices/:id/pdf` (PDF)
-- `PATCH /invoices/:id` (state changes, updates)
-- `DELETE /invoices/:id` (delete/cancel invoice)
+- `POST /invoices/preview` (stateless draft PDF or HTML)
+- `GET /invoices/:id/pdf` (render/store a PDF) and `GET /invoices/:id/pdf/download` (authenticated PDF download)
+- `PATCH /invoices/:id` (addressing updates and forward state changes `CREATED` -> `SENT` -> `PAID`; it cannot delete)
+- `DELETE /invoices/:id` (delete/cancel invoice; needs `delete:all:Invoice`)
 
 **Entities touched**
 - `Invoice` (and invoice entries)
@@ -64,6 +78,8 @@ flowchart TD
 **Critical checks**
 - which rows are eligible (and for which user)
 - linking/unlinking rows is consistent (no row belongs to multiple invoices)
+- states only move forward; a `PAID` or `DELETED` invoice cannot be updated
+- a `PAID` invoice, or one whose recipient is soft-deleted, cannot be deleted (`DELETE` answers 409)
 
 **VAT note**
 - VAT does not live on the invoice transfer. VAT is recorded via the underlying transactions and is reflected in seller-side settlement (seller payouts).
@@ -74,7 +90,7 @@ flowchart TD
 - Member tops up their balance via Stripe.
 
 **API surface**
-- `POST /stripe/deposit` requires `amount` in safe integer minor units, with the server currency and precision. A 422 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
+- `POST /stripe/deposit` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
 - `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
 - Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`. A failure only ends one attempt: Stripe can still complete or cancel the same payment intent, for example when the member tries another card, and that outcome replaces `FAILED`. A success after a failure is credited.
 - `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
@@ -93,10 +109,10 @@ flowchart TD
 
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
-- Customer wants to perform an (anonymous) transaction and pay for it directly.
+- A customer wants to perform an (anonymous) transaction and pay for it directly by card at a staffed till (the guest card-reader exception in the purchase checkout policy).
 
 **API surface**
-- `POST /terminal-payments` (create transaction to be paid, either anonymous (fromUser is POS) or by existing user)
+- `POST /terminal-payments` (create transaction to be paid, booked on the POS's own `POINT_OF_SALE` account as payer)
 - `POST /terminal-payments/{id}/process` (assign terminal payment to Stripe Terminal Reader and start physical transaction)
 - `GET /terminal-payments/terminals` (get all Stripe Terminal Readers)
 
@@ -107,6 +123,9 @@ flowchart TD
 
 **Critical checks**
 - Amount is fixed at creation. When transaction needs to be edited, a new TerminalPayment must be created.
+- Terminal payments are only allowed at a staffed point of sale (`useAuthentication: false`). The payer (`from`) must be the point of sale's own dedicated `POINT_OF_SALE` account, and the transaction creator and authenticated caller must be authorised for that point of sale.
+- A guest payment booked on the POS's own `POINT_OF_SALE` account is balance-neutral: the transaction debits that account and its transfer credits the same amount.
+- Once the card is charged, the sale is always booked: deleting the point of sale, a container or a product, or deactivating a user, after the payment started does not block the settlement.
 - Terminal can only process one TerminalPayment at a time.
 - A failed reader action (`terminal.reader.action_failed`) takes a TerminalPayment off its reader. A decline (`card_declined`, `expired_card` or `processing_error`) makes it `declined`: it keeps its temporary transaction and its payment intent, so the cashier sends it to a reader again or cancels it. A late `payment_intent.succeeded` still pays it. A lost connection or an unknown failure code leaves it `processing` for the cashier to cancel. A customer cancel on the reader makes it `cancelled` and also cancels the intent at Stripe. `payment_intent.payment_failed` alone does not change it: a soft decline (PIN required) fails the intent while the reader continues.
 
@@ -180,6 +199,7 @@ flowchart TD
 - The admin picks a **measurement date** (usually now) and the **previous measurement date** (defaults to when the last `FineHandoutEvent` was created).
 - `A`: users at or below -5 EUR on the measurement date (`GET /fines/eligible` with one reference date).
 - `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with the previous measurement date first, then the measurement date). These users are fined.
+- `GET /fines/eligible` is paged. Fetch all pages of both lists before handing out fines, otherwise the later users are skipped.
 - `W = A \ F`: users in debt now, but not at the previous measurement. These users only get a warning.
 - The dashboard first calls `POST /fines/handout` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.
 - The handout is called even when `F` is empty. The empty `FineHandoutEvent` is still created, so the next round's previous measurement date defaults to this round and not an older one.

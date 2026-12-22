@@ -95,13 +95,13 @@ describe('WrappedService', (): void => {
       name: `Fridge of ${organ.firstName}`,
       public: true,
       products: products.map((p) => p.productId),
-    });
+    }, organ);
     const pointOfSale = await new PointOfSaleService().createPointOfSale({
       ownerId: organ.id,
       name: `Bar of ${organ.firstName}`,
       containers: [container.containerId],
       useAuthentication,
-    });
+    }, organ);
     return { organ, container, pointOfSale };
   };
 
@@ -161,7 +161,7 @@ describe('WrappedService', (): void => {
       vat: vat.id,
       category: category.id,
       alcoholPercentage,
-    });
+    }, organ);
     const beer = await createProduct('Beer', 100, drinks, 5);
     const snack = await createProduct('Snack', 250, food);
     const sodas: ProductRevision[] = [];

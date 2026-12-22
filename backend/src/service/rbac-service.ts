@@ -235,6 +235,15 @@ export default class RBACService extends WithManager {
   }
 
   /**
+   * Returns the roles with the given IDs.
+   * @param ids - The role IDs to look up.
+   */
+  public async getRolesByIds(ids: number[]): Promise<Role[]> {
+    if (ids.length === 0) return [];
+    return this.manager.find(Role, { where: { id: In(ids) } });
+  }
+
+  /**
    * Gets all users which are assigned to a certain role.
    * Pages over the users themselves (not the role assignments), so deleted and
    * point of sale users are filtered out before paging and are not counted.

@@ -107,7 +107,7 @@ export default async function generateBalance(amount: number, toId: number) {
     fromId: 0,
     toId,
   };
-  await (new TransferService()).postTransfer(transferRequest);
+  await (new TransferService()).createTransfer(transferRequest);
 }
 
 export function storeLDAPEnv(): { [key: string]: any; } {

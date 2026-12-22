@@ -22,29 +22,23 @@
  * @module payout-requests
  */
 
-import { runWithLockedUsers } from '../helpers/lock-users';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import PayoutRequestService, { parseGetPayoutRequestsFilters } from '../service/payout-request-service';
+import PayoutRequestService from '../service/payout-request-service';
+import { parseGetPayoutRequestsFilters } from './request/filters/payout-request-filters';
 import { PayoutRequestStatusRequest } from './request/payout-request-status-request';
-import PayoutRequest from '../entity/transactions/payout/payout-request';
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from './request/payout-request-request';
-import User from '../entity/user/user';
-import UserService from '../service/user-service';
-import BalanceService from '../service/balance-service';
 import { PdfUrlResponse } from './response/simple-file-response';
-import { PdfError } from '../errors';
+import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
 import { asBoolean } from '../helpers/validators';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } from './response/error-response';
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * Controller for the `/payoutrequests` endpoints in the
@@ -112,9 +106,7 @@ export default class PayoutRequestController extends BaseController {
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const id = parseInt(req.params.id, 10);
-    const payoutRequest = await PayoutRequest.findOne({ where: { id }, relations: {
-      requestedBy: true,
-    } });
+    const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
     return (payoutRequest != null && payoutRequest.requestedBy.id === req.token.user.id) ? 'own' : 'all';
   }
 
@@ -200,7 +192,8 @@ export default class PayoutRequestController extends BaseController {
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The created payout request.
    * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`, `INSUFFICIENT_BALANCE`)
+   * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`)
+   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
@@ -213,31 +206,17 @@ export default class PayoutRequestController extends BaseController {
     }
 
     try {
-      const user = await User.findOne(UserService.getOptions({ id: body.forId }));
-      if (!user) {
+      const payoutRequest = await new PayoutRequestService().createPayoutRequest(body, req.token.user);
+      res.status(200).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
+    } catch (e) {
+      if (e instanceof NotFoundError) {
         sendError<PayoutRequestErrorResponse>(res, 400, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
-
-      const payoutRequest = await runWithLockedUsers([user.id], async (manager) => {
-        const balance = await new BalanceService(manager).getBalance(user.id);
-        if (balance.amount.amount < body.amount.amount) return undefined;
-        const created = await new PayoutRequestService(manager).createPayoutRequest(body, user);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PAYOUT_REQUEST_CREATE,
-          entityType: AuditEntityType.PAYOUT_REQUEST,
-          entityId: created.id,
-          changes: { forId: body.forId, amount: body.amount },
-        });
-        return created;
-      });
-      if (!payoutRequest) {
-        sendError<PayoutRequestErrorResponse>(res, 400, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+      if (e instanceof InsufficientBalanceError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
-
-      res.status(200).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
-    } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.create.failed', e);
     }
@@ -253,9 +232,9 @@ export default class PayoutRequestController extends BaseController {
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The updated payout request
    * @return {ValidationResponse} 400 - Validation error
-   * @return {PayoutRequestErrorResponse} 400 - Validation error
    * @return {PayoutRequestErrorResponse} 403 - Forbidden state change
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance or invalid state transition (`INSUFFICIENT_BALANCE`, `INVALID_STATE_TRANSITION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updatePayoutRequestStatus(req: RequestWithToken, res: Response): Promise<void> {
@@ -291,42 +270,22 @@ export default class PayoutRequestController extends BaseController {
       return;
     }
 
-    // The latest status, ordered like PayoutRequestService.stateSubQuery, since createdAt alone can tie.
-    const previousState = [...payoutRequest.payoutRequestStatus]
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id)[0]?.state;
-
     try {
-      // Lock the requester so concurrent approvals cannot both spend the same balance,
-      // and check the transition again in case another change committed meanwhile.
-      const outcome = await runWithLockedUsers([payoutRequest.requestedBy.id], async (manager) => {
-        if (body.state === PayoutRequestState.APPROVED) {
-          const balance = await new BalanceService(manager).getBalance(payoutRequest.requestedBy.id);
-          if (balance.amount.amount < payoutRequest.amount.getAmount()) {
-            return { error: 'INSUFFICIENT_BALANCE' as const, message: 'Insufficient balance.' };
-          }
-        }
-        try {
-          await new PayoutRequestService(manager).canUpdateStatus(id, body.state);
-        } catch (e) {
-          return { error: 'INVALID_STATE_TRANSITION' as const, message: e instanceof Error ? e.message : String(e) };
-        }
-        const updated = await new PayoutRequestService(manager).updateStatus(id, body.state, req.token.user);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
-          entityType: AuditEntityType.PAYOUT_REQUEST,
-          entityId: id,
-          changes: AuditService.diff({ state: previousState }, { state: body.state }),
-        });
-        return { updated };
-      });
-      if ('error' in outcome) {
-        sendError<PayoutRequestErrorResponse>(res, 400, outcome.error, outcome.message);
-        return;
-      }
-      const updatedPayoutRequest = outcome.updated;
-
+      const updatedPayoutRequest = await new PayoutRequestService().updateStatus(id, body.state, req.token.user);
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
     } catch (e) {
+      if (e instanceof InsufficientBalanceError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        return;
+      }
+      if (e instanceof InvalidStateTransitionError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
+        return;
+      }
+      if (e instanceof NotFoundError) {
+        sendError<PayoutRequestErrorResponse>(res, 404, 'PAYOUT_REQUEST_NOT_FOUND', 'Unknown payout request ID.');
+        return;
+      }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.update_status.failed', e);
     }
@@ -353,11 +312,7 @@ export default class PayoutRequestController extends BaseController {
 
     try {
       const force = !!asBoolean(req.query.force);
-      const payoutRequest = await PayoutRequest.findOne({ where: { id: payoutRequestId }, relations: {
-        requestedBy: true,
-        approvedBy: true,
-        payoutRequestStatus: true,
-      } });
+      const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(payoutRequestId);
       if (!payoutRequest) {
         sendError<PayoutRequestErrorResponse>(res, 404, 'PAYOUT_REQUEST_NOT_FOUND', 'Unknown payout request ID.');
         return;

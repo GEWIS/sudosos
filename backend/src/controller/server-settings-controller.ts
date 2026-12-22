@@ -99,7 +99,7 @@ export default class ServerSettingsController extends BaseController {
    * @param {UpdateMaintenanceModeRequest} request.body.required
    * @return 204 - Success.
    * @return {ValidationResponse} 400 - Validation error.
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`).
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
    * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
@@ -161,7 +161,7 @@ export default class ServerSettingsController extends BaseController {
    * @param {UpdateWrappedEnabledRequest} request.body.required
    * @return 204 - Success.
    * @return {ValidationResponse} 400 - Validation error.
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`).
+   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`).
    * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`).

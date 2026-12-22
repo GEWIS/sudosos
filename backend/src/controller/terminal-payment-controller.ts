@@ -34,7 +34,6 @@ import TerminalPaymentService from '../service/terminal-payment-service';
 import StripeService from '../service/stripe-service';
 import { asNumber } from '../helpers/validators';
 import { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
-import { UserType } from '../entity/user/user';
 import WebSocketService from '../service/websocket-service';
 import { runInBackground } from '../helpers/background-tasks';
 import {
@@ -114,6 +113,7 @@ export default class TerminalPaymentController extends BaseController {
    * payment that should be created.
    * @return {TerminalPaymentResponse} 200 - Terminal Payment
    * @return {TerminalPaymentErrorResponse} 400 - Validation failure (`INVALID_TERMINAL_PAYMENT`, `UNSUPPORTED_USER_TYPE`)
+   * @return {TerminalPaymentErrorResponse} 403 - POS authorization error (`POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -121,30 +121,49 @@ export default class TerminalPaymentController extends BaseController {
     const request = req.body as CreateTerminalPaymentRequest;
 
     try {
-      const { valid, context } = await new TerminalPaymentService().verifyTerminalPaymentRequest(
+      const { valid, context, reason } = await new TerminalPaymentService().verifyTerminalPaymentRequest(
         request, req.token.user, req.token.posId,
       );
 
       if (!valid) {
-        sendError<TerminalPaymentErrorResponse>(
-          res, 400, 'INVALID_TERMINAL_PAYMENT', 'Could not validate terminalPayment.',
-        );
-        return;
-      }
-
-      const allowedUserTypes = [UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.MEMBER, UserType.POINT_OF_SALE];
-      const fromUser = context.users.get(request.transaction.from);
-      if (!allowedUserTypes.includes(fromUser?.type)) {
-        sendError<TerminalPaymentErrorResponse>(
-          res, 400, 'UNSUPPORTED_USER_TYPE',
-          `Could not create terminalPayment for user "${fromUser.toString()}", because their account type is "${fromUser.type}"`,
-        );
-        return;
+        switch (reason) {
+          case 'UNSUPPORTED_USER_TYPE': {
+            const fromUser = context?.users.get(request.transaction.from);
+            sendError<TerminalPaymentErrorResponse>(
+              res, 400, 'UNSUPPORTED_USER_TYPE',
+              `Could not create terminalPayment for user "${fromUser?.toString()}", because their account type is "${fromUser?.type}"`,
+            );
+            return;
+          }
+          case 'INVALID_GUEST_PAYER':
+            sendError<TerminalPaymentErrorResponse>(
+              res, 400, 'INVALID_TERMINAL_PAYMENT',
+              'Terminal payments must be booked on the point of sale\'s own POINT_OF_SALE account.',
+            );
+            return;
+          case 'POS_REQUIRES_AUTHENTICATION':
+            sendError<TerminalPaymentErrorResponse>(
+              res, 403, 'POS_REQUIRES_AUTHENTICATION',
+              'This point of sale requires authentication at the point of sale.',
+            );
+            return;
+          case 'NOT_POS_CASHIER':
+            sendError<TerminalPaymentErrorResponse>(
+              res, 403, 'NOT_POS_CASHIER',
+              'Not authorized to create transactions for other users on this point of sale.',
+            );
+            return;
+          default:
+            sendError<TerminalPaymentErrorResponse>(
+              res, 400, 'INVALID_TERMINAL_PAYMENT', 'Could not validate terminalPayment.',
+            );
+            return;
+        }
       }
 
       // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
       const terminalPayment = await new TerminalPaymentService().createTerminalPayment(request, context);
-      const result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment, context);
+      const result = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
 
       res.status(200).json(result);
     } catch (error) {
@@ -181,7 +200,7 @@ export default class TerminalPaymentController extends BaseController {
         return;
       }
 
-      const result = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const result = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       res.status(200).json(result);
     } catch (error) {
       this.logger.error('terminal_payment.get.failed', error);
@@ -201,7 +220,7 @@ export default class TerminalPaymentController extends BaseController {
    * @return 204 - Success
    * @return {ValidationResponse} 400 - Validation failure
    * @return {TerminalPaymentErrorResponse} 404 - Terminal Payment or terminal not found (`TERMINAL_PAYMENT_NOT_FOUND`, `TERMINAL_NOT_FOUND`)
-   * @return {TerminalPaymentErrorResponse} 422 - Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
+   * @return {TerminalPaymentErrorResponse} 409 - Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async startTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -224,14 +243,14 @@ export default class TerminalPaymentController extends BaseController {
 
       if (terminalPayment.getState() === TerminalPaymentState.PAID) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_PAYMENT_ALREADY_PAID', 'TerminalPayment already paid.',
+          res, 409, 'TERMINAL_PAYMENT_ALREADY_PAID', 'TerminalPayment already paid.',
         );
         return;
       }
 
       if (terminalPayment.getState() === TerminalPaymentState.CANCELLED) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_PAYMENT_CANCELLED', 'TerminalPayment is cancelled.',
+          res, 409, 'TERMINAL_PAYMENT_CANCELLED', 'TerminalPayment is cancelled.',
         );
         return;
       }
@@ -251,7 +270,7 @@ export default class TerminalPaymentController extends BaseController {
 
       if (!terminal.available) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_UNAVAILABLE', 'Terminal unavailable (is it in use?)',
+          res, 409, 'TERMINAL_UNAVAILABLE', 'Terminal unavailable (is it in use?)',
         );
         return;
       }
@@ -275,7 +294,7 @@ export default class TerminalPaymentController extends BaseController {
   * @param {integer} id.path.required - The ID of the terminal payment
   * @return {TerminalPaymentResponse} 200 - Terminal Payment
   * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-  * @return {TerminalPaymentErrorResponse} 422 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+  * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
@@ -297,7 +316,7 @@ export default class TerminalPaymentController extends BaseController {
 
       if (!terminalPayment.isOpen()) {
         sendError<TerminalPaymentErrorResponse>(
-          res, 422, 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
+          res, 409, 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
           `Terminal Payment cannot be cancelled, because it has state "${terminalPayment.getState()}"`,
         );
         return;
@@ -306,7 +325,7 @@ export default class TerminalPaymentController extends BaseController {
       // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
       terminalPayment = await service.cancelTerminalPayment(id);
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       runInBackground(this.emitStateChange(id));
       res.status(200).json(response);
     } catch (error) {
@@ -371,7 +390,7 @@ export default class TerminalPaymentController extends BaseController {
     try {
       const terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
       if (!terminalPayment) return;
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       await WebSocketService.emitTerminalPaymentUpdated(response);
     } catch (error) {
       this.logger.error('terminal_payment.emit_update.failed', { id }, error);

@@ -35,7 +35,10 @@ import TerminalPaymentSeeder from '../../seed/ledger/terminal-payment-seeder';
 import { DepositSeeder } from '../../seed';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import TransactionService from '../../../src/service/transaction-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import Product from '../../../src/entity/product/product';
+import Container from '../../../src/entity/container/container';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import { CreateTerminalPaymentRequest } from '../../../src/controller/request/terminal-payment-request';
 import Transaction from '../../../src/entity/transactions/transaction';
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
@@ -98,14 +101,23 @@ describe('TerminalPaymentService', () => {
     const { terminalPayments, catalogue } = await new TerminalPaymentSeeder().seed([adminUser]);
     const { products, containers, pointOfSale } = catalogue!;
 
+    // Terminal payments are only allowed at staffed points of sale, booked on
+    // the point of sale's own dedicated POINT_OF_SALE account.
+    const staffedRevision = await new PointOfSaleService().updatePointOfSale({
+      id: pointOfSale.bar.id,
+      name: pointOfSale.barRevision.name,
+      containers: [containers.alcoholic.id, containers.nonAlcoholic.id],
+      useAuthentication: false,
+    }, adminUser);
+
     const product = products.grimbergenRevision;
     const productPrice = product.priceInclVat.toObject();
     const validTransactionRequest: TransactionRequest = {
-      from: adminUser.id,
-      createdBy: adminUser.id,
+      from: pointOfSale.barPosUser.id,
+      createdBy: pointOfSale.barPosUser.id,
       pointOfSale: {
         id: pointOfSale.bar.id,
-        revision: pointOfSale.barRevision.revision,
+        revision: staffedRevision.revision,
       },
       subTransactions: [
         {
@@ -185,7 +197,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.version).to.equal(tp!.version);
@@ -214,7 +226,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.state).to.equal(TerminalPaymentState.PAID);
@@ -240,7 +252,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.state).to.equal(TerminalPaymentState.DECLINED);
@@ -264,7 +276,7 @@ describe('TerminalPaymentService', () => {
       const tp = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(tp).to.not.be.null;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(tp!);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(tp!);
 
       expect(response.id).to.equal(tp!.id);
       expect(response.state).to.equal(TerminalPaymentState.CANCELLED);
@@ -277,7 +289,7 @@ describe('TerminalPaymentService', () => {
     it('should use transaction validator', async () => {
       const transactionValidateStub = sinon
         .stub(TransactionService.prototype, 'verifyTransaction')
-        .resolves({ valid: true });
+        .callThrough();
       stubs.push(transactionValidateStub);
 
       const service = new TerminalPaymentService();
@@ -312,6 +324,40 @@ describe('TerminalPaymentService', () => {
         transaction: invalidTransactionReq,
       });
       expect(res.valid).to.be.false;
+    });
+
+    it('should reject creating a terminal payment for a soft-deleted container or product', async () => {
+      const [{ container, subTransactionRows: [{ product }] }] = ctx.validTransactionRequest.subTransactions;
+      const rollback = new Error('rollback');
+
+      await expect(ctx.connection.manager.transaction(async (manager) => {
+        await manager.softDelete(Container, container.id);
+        const res = await new TerminalPaymentService(manager).verifyTerminalPaymentRequest({
+          transaction: ctx.validTransactionRequest,
+        });
+        expect(res.valid).to.be.false;
+        throw rollback;
+      })).to.eventually.be.rejectedWith(rollback);
+
+      await expect(ctx.connection.manager.transaction(async (manager) => {
+        await manager.softDelete(Product, product.id);
+        const res = await new TerminalPaymentService(manager).verifyTerminalPaymentRequest({
+          transaction: ctx.validTransactionRequest,
+        });
+        expect(res.valid).to.be.false;
+        throw rollback;
+      })).to.eventually.be.rejectedWith(rollback);
+    });
+
+    it('should reject a mismatched POS token id', async () => {
+      const service = new TerminalPaymentService();
+      const res = await service.verifyTerminalPaymentRequest(
+        { transaction: ctx.validTransactionRequest },
+        undefined,
+        ctx.validTransactionRequest.pointOfSale.id + 999,
+      );
+      expect(res.valid).to.be.false;
+      expect(res.reason).to.equal('NOT_POS_CASHIER');
     });
   });
 
@@ -829,6 +875,46 @@ describe('TerminalPaymentService', () => {
       } finally {
         await User.update(buyerId, { active: true });
       }
+    });
+    it.each(['point of sale', 'container', 'product', 'all'])('should settle a captured payment even if its %s was deleted meanwhile', async (deleted) => {
+      const processing = (await TerminalPayment.find()).find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING && t.temporaryTransaction,
+      );
+      expect(processing, 'no processing terminal payment left to settle').to.not.be.undefined;
+      const tp = await new TerminalPaymentService().getTerminalPayment(processing.id);
+      tp.stripePaymentIntent.terminalPayment = tp;
+      const { from, pointOfSale, subTransactions } = tp.temporaryTransaction;
+      const [{ container, subTransactionRows: [{ product }] }] = subTransactions;
+
+      // Roll everything back so later tests can still use this processing payment.
+      const rollback = new Error('rollback');
+      await expect(ctx.connection.manager.transaction(async (manager) => {
+        if (deleted === 'point of sale' || deleted === 'all') {
+          await manager.softDelete(PointOfSale, pointOfSale.pointOfSaleId);
+          await manager.update(User, from.id, { active: false, deleted: true, canGoIntoDebt: false });
+        }
+        if (deleted === 'container' || deleted === 'all') {
+          await manager.softDelete(Container, container.containerId);
+        }
+        if (deleted === 'product' || deleted === 'all') {
+          await manager.softDelete(Product, product.productId);
+        }
+
+        const service = new TerminalPaymentService(manager);
+        const { transfer } = await service.handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+        expect(transfer.to.id).to.equal(from.id);
+
+        // Reload, as the webhook does to report the payment to the point of sale.
+        const settled = await service.getTerminalPaymentByPaymentIntentId(tp.stripePaymentIntent.id);
+        const response = TerminalPaymentService.asTerminalPaymentResponse(settled);
+        expect(response.state).to.equal(TerminalPaymentState.PAID);
+        expect(response.transfer.amountInclVat).to.deep.equal(tp.stripePaymentIntent.amount.toObject());
+        expect(response.transaction.from.id).to.equal(from.id);
+        expect(response.transaction.pointOfSale.id).to.equal(pointOfSale.pointOfSaleId);
+        const sold = response.transaction.subTransactions.find((s) => s.container.id === container.containerId);
+        expect(sold.subTransactionRows.map((r) => r.product.id)).to.include(product.productId);
+        throw rollback;
+      })).to.eventually.be.rejectedWith(rollback);
     });
     it('should raise error if no transaction context is returned', async () => {
       const tp = ctx.terminalPayments.find(

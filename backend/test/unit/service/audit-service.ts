@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
-import sinon from 'sinon';
 import { defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { UserFactory } from '../../helpers/user-factory';
@@ -180,35 +179,6 @@ describe('AuditService', () => {
       )).to.deep.equal({
         date: { before: '2026-01-01T00:00:00.000Z', after: '2026-01-02T00:00:00.000Z' },
       });
-    });
-  });
-
-  describe('logCommitted', () => {
-    afterEach(() => {
-      sinon.restore();
-    });
-
-    it('should record the mutation', async () => {
-      const entry = await new AuditService().logCommitted(ctx.actor, {
-        action: AuditAction.PRODUCT_DELETE,
-        entityType: AuditEntityType.PRODUCT,
-        entityId: 3,
-      });
-
-      expect(entry).to.not.be.undefined;
-      expect(await AuditLogEntry.count()).to.equal(1);
-    });
-
-    it('should swallow a failed insert instead of throwing', async () => {
-      sinon.stub(AuditService.prototype, 'log').rejects(new Error('insert failed'));
-
-      const entry = await new AuditService().logCommitted(ctx.actor, {
-        action: AuditAction.PRODUCT_DELETE,
-        entityType: AuditEntityType.PRODUCT,
-        entityId: 3,
-      });
-
-      expect(entry).to.be.undefined;
     });
   });
 

@@ -194,7 +194,7 @@ export function register(program: Command): void {
         if (waivedCents !== undefined) {
           await debtorService.waiveFines(user.id, {
             amount: dinero({ amount: waivedCents }).toObject(),
-          });
+          }, admin);
         }
 
         await balanceService.clearBalanceCache([user.id]);
@@ -304,7 +304,7 @@ export function register(program: Command): void {
           vat: vatGroup.id,
           category: category.id,
           alcoholPercentage: 0,
-        });
+        }, sellerOrgan);
         if (!productRevision) {
           throw new Error(`Failed to create product "${opts.productName}".`);
         }
@@ -314,7 +314,7 @@ export function register(program: Command): void {
           name: `${sellerOrgan.firstName} Shelf`,
           public: true,
           products: [productRevision.productId],
-        });
+        }, sellerOrgan);
         if (!containerRevision) {
           throw new Error(`Failed to create container for "${sellerOrgan.firstName}".`);
         }
@@ -324,7 +324,7 @@ export function register(program: Command): void {
           name: `${posOrgan.firstName} Shared Till`,
           containers: [containerRevision.containerId],
           useAuthentication: false,
-        });
+        }, posOrgan);
         if (!posRevision) {
           throw new Error(`Failed to create point of sale for "${posOrgan.firstName}".`);
         }

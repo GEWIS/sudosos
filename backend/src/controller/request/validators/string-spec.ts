@@ -47,13 +47,13 @@ export const maxLength = (length: number) => (p: string) => {
 };
 
 /**
- * Maximum length of a product or container name, matching the `length: 64` columns on
- * `ProductRevision.name` and `ContainerRevision.name`.
+ * Maximum length of a product, container or point of sale name, matching the `length: 64` columns
+ * on `ProductRevision.name`, `ContainerRevision.name` and `PointOfSaleRevision.name`.
  */
 export const CATALOG_NAME_MAX_LENGTH = 64;
 
 /**
- * Specification for a product or container name. The name is checked as it will be
+ * Specification for a product, container or point of sale name. The name is checked as it will be
  * stored: controllers trim it before saving, so a whitespace-only name is rejected
  * and surrounding whitespace does not count towards the length limit.
  */

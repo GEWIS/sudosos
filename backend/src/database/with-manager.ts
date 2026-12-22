@@ -28,6 +28,7 @@ import { EntityManager } from 'typeorm';
 import { Logger } from 'log4js';
 import { AppDataSource } from './app-data-source';
 import { applyConfiguredLogLevel } from '../helpers/logging';
+import { withSqliteTransactionLock } from '../helpers/database';
 
 /**
  * Run `work` in a database transaction.
@@ -44,6 +45,21 @@ export function runInTransaction<T>(
 ): Promise<T> {
   if (manager?.queryRunner?.isTransactionActive) return work(manager);
   return (manager ?? AppDataSource.manager).transaction(work);
+}
+
+/**
+ * Like {@link runInTransaction}, but a new transaction is serialised with
+ * {@link withSqliteTransactionLock}. Use it for work that relies on row locks,
+ * which SQLite does not have.
+ * @param manager - The manager of the caller's transaction, if any.
+ * @param work - The work to run with the transactional manager.
+ */
+export function runInSerialTransaction<T>(
+  manager: EntityManager | undefined,
+  work: (manager: EntityManager) => Promise<T>,
+): Promise<T> {
+  if (manager?.queryRunner?.isTransactionActive) return work(manager);
+  return withSqliteTransactionLock(() => (manager ?? AppDataSource.manager).transaction(work));
 }
 
 export default abstract class WithManager {

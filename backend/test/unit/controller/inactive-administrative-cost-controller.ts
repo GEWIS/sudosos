@@ -43,6 +43,7 @@ import Swagger from '../../../src/start/swagger';
 import {
   InactiveAdministrativeCostResponse,
   InactiveAdministrativeCostReportResponse,
+  UserToInactiveAdministrativeCostResponse,
 } from '../../../src/controller/response/inactive-administrative-cost-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { INVALID_USER_ID } from '../../../src/controller/request/validators/validation-errors';
@@ -450,11 +451,36 @@ describe('InactiveAdministrativeCostController', async () => {
 
       expect(res.status).to.be.equal(200);
       expect(ctx.specification.validateModel(
-        'Array.<UserToInactiveAdministrativeCostResponse>',
+        'PaginatedUserToInactiveAdministrativeCostResponse',
         res.body,
         false,
         true,
       ).valid).to.be.true;
+    });
+    it('should paginate eligible users and return the full count', async () => {
+      const fullRes = await request(ctx.app)
+        .get('/inactive-administrative-costs/eligible-users')
+        .query({ notification: false, take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(fullRes.status).to.equal(200);
+      const all = fullRes.body.records as UserToInactiveAdministrativeCostResponse[];
+      expect(all.length).to.be.greaterThan(1);
+
+      const res = await request(ctx.app)
+        .get('/inactive-administrative-costs/eligible-users')
+        .query({ notification: false, take: 1, skip: 1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.deep.equal(all.slice(1, 2));
+      expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: all.length });
+    });
+    it('should return 400 for invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/inactive-administrative-costs/eligible-users')
+        .query({ take: 'invalid' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)

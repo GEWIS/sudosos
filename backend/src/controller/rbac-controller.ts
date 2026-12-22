@@ -33,7 +33,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { CreatePermissionParams, UpdateRoleRequest } from './request/rbac-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { InternalServerErrorResponse, RbacErrorResponse, rbacErrorStatus, sendError } from './response/error-response';
-import { asUserResponse } from '../service/user-service';
+import UserService from '../service/user-service';
 import { PERMISSION_VOCABULARY } from '../rbac/permission-vocabulary';
 import PermissionVocabularyResponse from './response/rbac/permission-vocabulary-response';
 import { isRbacWriteError } from '../errors';
@@ -248,7 +248,7 @@ export default class RbacController extends BaseController {
 
       const pagination = parseRequestPagination(req);
       const [users, count] = await new RBACService().getRoleUsers(roleId, pagination);
-      const records = users.map((u) => asUserResponse(u, true));
+      const records = users.map((u) => UserService.asUserResponse(u, true));
       if (!await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email'])) {
         records.forEach((u) => { u.email = undefined; });
       }
@@ -267,7 +267,8 @@ export default class RbacController extends BaseController {
    * @param {UpdateRoleRequest} request.body.required - The role which should be created
    * @security JWT
    * @return {RoleResponse} 200 - The created role
-   * @return {RbacErrorResponse} 400 - Validation error, or the name is invalid, taken or reserved
+   * @return {RbacErrorResponse} 400 - Validation error, or the name is invalid (`INVALID_ROLE_NAME`)
+   * @return {RbacErrorResponse} 409 - The name is taken or reserved (`DUPLICATE_ROLE_NAME`, `RESERVED_ROLE_NAME`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createRole(req: RequestWithToken, res: Response): Promise<void> {
@@ -292,8 +293,9 @@ export default class RbacController extends BaseController {
    * @param {UpdateRoleRequest} request.body.required - The role which should be updated
    * @security JWT
    * @return {RoleResponse} 200 - The updated role
-   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or the name is invalid, taken or reserved
+   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or the name is invalid (`SYSTEM_DEFAULT_ROLE`, `INVALID_ROLE_NAME`)
    * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {RbacErrorResponse} 409 - The name is taken or reserved (`DUPLICATE_ROLE_NAME`, `RESERVED_ROLE_NAME`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateRole(req: RequestWithToken, res: Response): Promise<void> {
@@ -346,9 +348,10 @@ export default class RbacController extends BaseController {
    * @param {integer} id.path.required - The ID of the role which should get the new permissions
    * @param {Array.<CreatePermissionParams>} request.body.required - The permissions that need to be added
    * @return {Array.<PermissionResponse>} 200 - The created permissions
-   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid, duplicate, or unknown (`UNKNOWN_PERMISSION`) permission
-   * @return {RbacErrorResponse} 403 - One or more permissions exceed what the requester holds
-   * @return {RbacErrorResponse} 404 - Role not found error
+   * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid or unknown (`SYSTEM_DEFAULT_ROLE`, `INVALID_PERMISSION`, `UNKNOWN_PERMISSION`) permission
+   * @return {RbacErrorResponse} 403 - One or more permissions exceed what the requester holds (`ROLE_ESCALATION`)
+   * @return {RbacErrorResponse} 404 - Role not found error (`ROLE_NOT_FOUND`)
+   * @return {RbacErrorResponse} 409 - One or more permissions already exist or are duplicates (`DUPLICATE_PERMISSIONS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async addPermissions(req: RequestWithToken, res: Response): Promise<void> {

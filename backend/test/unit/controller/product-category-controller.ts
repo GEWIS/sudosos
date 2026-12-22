@@ -35,6 +35,7 @@ import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import ProductCategory from '../../../src/entity/product/product-category';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import Product from '../../../src/entity/product/product';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import VatGroup from '../../../src/entity/vat-group';
@@ -375,6 +376,25 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       // Cleanup
       await ProductCategory.remove(databaseEntry);
+    });
+    it('should record the calling user as actor in the audit log', async () => {
+      const res = await request(ctx.app)
+        .post('/productcategories')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: 'Audit logged category' });
+      expect(res.status).to.equal(201);
+      const category = res.body as ProductCategoryResponse;
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PRODUCT_CATEGORY_CREATE, entityId: String(category.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PRODUCT_CATEGORY);
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+
+      // Cleanup
+      await ProductCategory.delete(category.id);
+      await AuditLogEntry.delete({ id: entry.id });
     });
     it('should return an HTTP 201 if product category has a parent', async () => {
       const productCategoryCount = await ProductCategory.count();

@@ -23,6 +23,7 @@ import { DataSource, QueryRunner } from 'typeorm';
 import Database from '../../src/database/database';
 import { AppDataSource } from '../../src/database/app-data-source';
 import { DeletedInvoiceEntry1798500000000 } from '../../src/migrations/1798500000000-deleted-invoice-entry';
+import { DeletedInvoiceEntryTransactionId1798600000000 } from '../../src/migrations/1798600000000-deleted-invoice-entry-transaction-id';
 import DeletedInvoiceEntry from '../../src/entity/invoices/deleted-invoice-entry';
 import InvoiceService from '../../src/service/invoice-service';
 import { truncateAllTables } from '../helpers/database-helpers';
@@ -46,7 +47,15 @@ describe('Deleted invoice entry migration', () => {
   });
 
   afterAll(async () => {
-    if (!await runner.hasTable('deleted_invoice_entry')) await migration.up(runner);
+    if (!await runner.hasTable('deleted_invoice_entry')) {
+      await migration.up(runner);
+      await runner.release();
+      runner = db.createQueryRunner();
+      await runner.connect();
+    }
+    if (!await runner.hasColumn('deleted_invoice_entry', 'transactionId')) {
+      await new DeletedInvoiceEntryTransactionId1798600000000().up(runner);
+    }
     await runner.release();
     await finishTestDB(db);
   });
@@ -55,7 +64,7 @@ describe('Deleted invoice entry migration', () => {
     await inUserContext(await (await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
       const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 2);
       await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
-        .deleteInvoice(invoice.id, creditor.id));
+        .deleteInvoice(invoice.id, creditor));
       const rows = invoice.subTransactionRows;
 
       await migration.down(runner);
@@ -65,7 +74,12 @@ describe('Deleted invoice entry migration', () => {
       );
       expect(links).to.deep.equalInAnyOrder(rows.map((row) => ({ invoiceId: invoice.id, subTransactionRowId: row.id })));
 
+      // A fresh runner loads the old table from the database instead of its pre-migration cache.
+      await runner.release();
+      runner = db.createQueryRunner();
+      await runner.connect();
       await migration.up(runner);
+      await new DeletedInvoiceEntryTransactionId1798600000000().up(runner);
       expect(await runner.hasTable('inv_sub_tra_row_del_inv_sub_tra_row')).to.be.false;
       const entries = await DeletedInvoiceEntry.find({
         where: { invoice: { id: invoice.id } },

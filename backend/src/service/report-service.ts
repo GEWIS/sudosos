@@ -72,56 +72,56 @@ export interface ReportParameters {
 }
 
 export default abstract class ReportService extends WithManager {
-  private static reportEntryToResponse(entry: ReportEntry): ReportEntryResponse {
+  private static asReportEntryResponse(entry: ReportEntry): ReportEntryResponse {
     return {
       totalInclVat: entry.totalInclVat.toObject(),
       totalExclVat: entry.totalExclVat.toObject(),
     };
   }
 
-  private static productEntryToResponse(entry: ReportProductEntry): ReportProductEntryResponse {
+  private static asReportProductEntryResponse(entry: ReportProductEntry): ReportProductEntryResponse {
     return {
       ...entry,
-      ...ReportService.reportEntryToResponse(entry),
-      product: ProductService.revisionToBaseResponse(entry.product),
+      ...ReportService.asReportEntryResponse(entry),
+      product: ProductService.asBaseProductResponse(entry.product),
     };
   }
 
-  private static vatEntryToResponse(entry: ReportVatEntry): ReportVatEntryResponse {
+  private static asReportVatEntryResponse(entry: ReportVatEntry): ReportVatEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
-      vat: VatGroupService.toResponse(entry.vat),
+      ...ReportService.asReportEntryResponse(entry),
+      vat: VatGroupService.asVatGroupResponse(entry.vat),
     };
   }
 
-  private static categoryEntryToResponse(entry: ReportCategoryEntry): ReportCategoryEntryResponse {
+  private static asReportCategoryEntryResponse(entry: ReportCategoryEntry): ReportCategoryEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
+      ...ReportService.asReportEntryResponse(entry),
       category: ProductCategoryService.asProductCategoryResponse(entry.category),
     };
   }
 
-  private static posEntryToResponse(entry: ReportPosEntry): ReportPosEntryResponse {
+  private static asReportPosEntryResponse(entry: ReportPosEntry): ReportPosEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
-      pos: PointOfSaleService.revisionToBaseResponse(entry.pos),
+      ...ReportService.asReportEntryResponse(entry),
+      pos: PointOfSaleService.asBasePointOfSaleResponse(entry.pos),
     };
   }
 
-  private static containerEntryToResponse(entry: ReportContainerEntry): ReportContainerEntryResponse {
+  private static asReportContainerEntryResponse(entry: ReportContainerEntry): ReportContainerEntryResponse {
     return {
-      ...ReportService.reportEntryToResponse(entry),
-      container: ContainerService.revisionToBaseResponse(entry.container),
+      ...ReportService.asReportEntryResponse(entry),
+      container: ContainerService.asBaseContainerResponse(entry.container),
     };
   }
 
-  public static reportToResponse(report: Report): ReportResponse {
+  public static asReportResponse(report: Report): ReportResponse {
     const data: ReportDataResponse = {};
-    if (report.data.categories) data.categories = report.data.categories.map((c) => ReportService.categoryEntryToResponse(c));
-    if (report.data.pos) data.pos = report.data.pos.map((p) => ReportService.posEntryToResponse(p));
-    if (report.data.containers) data.containers = report.data.containers.map((c) => ReportService.containerEntryToResponse(c));
-    if (report.data.products) data.products = report.data.products.map((p) => ReportService.productEntryToResponse(p));
-    if (report.data.vat) data.vat = report.data.vat.map((v) => ReportService.vatEntryToResponse(v));
+    if (report.data.categories) data.categories = report.data.categories.map((c) => ReportService.asReportCategoryEntryResponse(c));
+    if (report.data.pos) data.pos = report.data.pos.map((p) => ReportService.asReportPosEntryResponse(p));
+    if (report.data.containers) data.containers = report.data.containers.map((c) => ReportService.asReportContainerEntryResponse(c));
+    if (report.data.products) data.products = report.data.products.map((p) => ReportService.asReportProductEntryResponse(p));
+    if (report.data.vat) data.vat = report.data.vat.map((v) => ReportService.asReportVatEntryResponse(v));
 
     return {
       forId: report.forId,

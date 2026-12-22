@@ -19,11 +19,16 @@
  */
 
 import { expect } from 'chai';
-import { AppDataSource } from '../../src/database/app-data-source';
+import User from '../../src/entity/user/user';
 import InvoiceService from '../../src/service/invoice-service';
 import BalanceService from '../../src/service/balance-service';
 import { CreateInvoiceParams } from '../../src/controller/request/invoice-request';
 import { createTransactions } from './transaction-factory';
+import { AppDataSource } from '../../src/database/app-data-source';
+import Transaction from '../../src/entity/transactions/transaction';
+import StripePaymentIntent from '../../src/entity/stripe/stripe-payment-intent';
+import TerminalPayment from '../../src/entity/transactions/terminal/terminal-payment';
+import DineroTransformer from '../../src/entity/transformer/dinero-transformer';
 
 export async function createInvoiceWithTransfers(
   debtorId: number,
@@ -53,11 +58,33 @@ export async function createInvoiceWithTransfers(
 
   const creditorBalance = await new BalanceService().getBalance(creditorId);
 
-  const invoice = await AppDataSource.manager.transaction(async (manager) => {
-    return new InvoiceService(manager).createInvoice(createInvoiceRequest);
-  });
+  const creditor = await User.findOneOrFail({ where: { id: creditorId } });
+  const invoice = await new InvoiceService().createInvoice(createInvoiceRequest, creditor);
   expect((await new BalanceService().getBalance(debtorId)).amount.amount).is.equal(0);
   expect((await new BalanceService().getBalance(creditorId)).amount.amount)
     .is.equal(creditorBalance.amount.amount);
   return invoice;
+}
+
+/**
+ * Attach a paid card-terminal payment to a transaction.
+ */
+export async function markTransactionPaidByTerminal(
+  transactionId: number,
+  createdBy: User,
+): Promise<TerminalPayment> {
+  const transaction = await AppDataSource.manager.findOneByOrFail(Transaction, { id: transactionId });
+  const stripePaymentIntent = await AppDataSource.manager.save(StripePaymentIntent, Object.assign(
+    new StripePaymentIntent(),
+    {
+      stripeId: `FakeTerminalPaymentIntent_invoice_${transactionId}`,
+      amount: DineroTransformer.Instance.from(100),
+      paymentIntentStatuses: [],
+    },
+  ));
+  return AppDataSource.manager.save(TerminalPayment, Object.assign(new TerminalPayment(), {
+    stripePaymentIntent,
+    finalTransaction: transaction,
+    createdBy,
+  }));
 }

@@ -107,7 +107,7 @@ Promise<PointOfSaleWithContainersResponse> {
       returnProducts: true,
     },
   );
-  return PointOfSaleService.revisionToResponse(revisions[0]) as PointOfSaleWithContainersResponse;
+  return PointOfSaleService.asPointOfSaleResponse(revisions[0]) as PointOfSaleWithContainersResponse;
 }
 
 export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithContainersResponse> {
@@ -123,7 +123,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     && r.containers[0].container.owner.id === ownerId
     && r.containers[0].products.length > 0);
   if (owned) {
-    return PointOfSaleService.revisionToResponse(owned) as PointOfSaleWithContainersResponse;
+    return PointOfSaleService.asPointOfSaleResponse(owned) as PointOfSaleWithContainersResponse;
   }
 
   const vatGroup = await VatGroup.findOne({ where: { deleted: false } });
@@ -139,7 +139,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     vat: vatGroup.id,
     category: category.id,
     alcoholPercentage: 0,
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   if (!product) throw new Error(`Cannot create a product for user ${ownerId}`);
 
   const container = await new ContainerService().createContainer({
@@ -147,13 +147,13 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     name: `Container of ${ownerId}`,
     public: true,
     products: [product.productId],
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   const pos = await new PointOfSaleService().createPointOfSale({
     ownerId,
     name: `POS of ${ownerId}`,
     containers: [container.containerId],
     useAuthentication: false,
-  });
+  }, await User.findOneByOrFail({ id: ownerId }));
   if (!pos) throw new Error(`Cannot create a point of sale for user ${ownerId}`);
 
   // Reload so the response includes the containers and their products.
@@ -162,7 +162,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
     returnContainers: true,
     returnProducts: true,
   });
-  return PointOfSaleService.revisionToResponse(created[0]) as PointOfSaleWithContainersResponse;
+  return PointOfSaleService.asPointOfSaleResponse(created[0]) as PointOfSaleWithContainersResponse;
 }
 
 /**

@@ -106,11 +106,11 @@ test.describe('wallet/session', () => {
 
     await driver.open('/login');
     await driver.fillLocalLogin(arranged.credentials.email, 'wrong-password');
-    expect((await driver.submitLocalLogin()).status()).toBe(403);
+    expect((await driver.submitLocalLogin()).status()).toBe(401);
     await expect(driver.errorAlert()).toHaveText('Invalid email or password.');
 
     await driver.fillLocalLogin('nobody@sudosos.test', 'wrong-password');
-    expect((await driver.submitLocalLogin()).status()).toBe(403);
+    expect((await driver.submitLocalLogin()).status()).toBe(401);
     await expect(driver.errorAlert()).toHaveText('Invalid email or password.');
     await new AppShellDriver(page).saveProofScreenshot('session-s2-invalid-credentials.png');
 
@@ -259,7 +259,7 @@ test.describe('wallet/session', () => {
     await scenario.arrangeUser({ email: 's6-expired@sudosos.test' });
     const expired = await scenario.arrangeResetToken({ email: 's6-expired@sudosos.test', expired: true });
     await openLink(expired.accountMail, expired.token);
-    await setPassword(403);
+    await setPassword(401);
     await expect(driver.errorAlert()).toHaveText('This link has expired.');
     await expect(driver.button('Request a new link')).toBeVisible();
 
@@ -283,7 +283,7 @@ test.describe('wallet/session', () => {
     await driver.link('Back to sign-in').click();
 
     await openLink(second.accountMail, second.token);
-    await setPassword(403);
+    await setPassword(401);
     await expect(driver.errorAlert()).toHaveText('This link is invalid or already used.');
 
     await driver.open('/login');
@@ -296,7 +296,7 @@ test.describe('wallet/session', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accountMail: arranged.user.email, password: arranged.credentials.password }),
     });
-    expect(oldPassword.status).toBe(403);
+    expect(oldPassword.status).toBe(401);
   });
 
   test('S7: maintenance mode disables wallet login, blocks non-override sessions, and lets override admins through', async ({
@@ -516,7 +516,7 @@ test.describe('wallet/session', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, nonce: 'a-different-nonce' }),
     });
-    expect(replay.status).toBe(403);
+    expect(replay.status).toBe(401);
 
     await driver.signOut();
     await expect(driver.heading('Sign in to SudoSOS')).toBeVisible();

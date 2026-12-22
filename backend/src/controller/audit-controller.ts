@@ -29,7 +29,8 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import AuditService, { parseAuditLogFilterParameters } from '../service/audit-service';
+import AuditService from '../service/audit-service';
+import { parseAuditLogFilterParameters } from './request/filters/audit-filters';
 import { AuditErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 
@@ -69,8 +70,8 @@ export default class AuditController extends BaseController {
    * @tags audit-logs - Operations of the audit log controller
    * @security JWT
    * @param {integer} actorId.query - Filter on the user that performed the mutation
-   * @param {string} action.query - enum:invoice.create,invoice.update,invoice.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,container.create,container.update,container.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - Filter on the recorded mutation
-   * @param {string} entityType.query - enum:Invoice,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,Container,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,Role - Filter on the kind of object that was mutated
+   * @param {string} action.query - enum:invoice.create,invoice.update,invoice.delete,invoice_user.update,invoice_user.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,product_category.create,product_category.update,product_category.delete,container.create,container.update,container.delete,vat_group.create,vat_group.update,point_of_sale.create,point_of_sale.update,point_of_sale.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - Filter on the recorded mutation
+   * @param {string} entityType.query - enum:Invoice,InvoiceUser,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,ProductCategory,Container,VatGroup,PointOfSale,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,Role - Filter on the kind of object that was mutated
    * @param {string} entityId.query - Filter on the id of the object that was mutated
    * @param {string} fromDate.query - Filter on mutations recorded on or after this ISO date (inclusive)
    * @param {string} tillDate.query - Filter on mutations recorded strictly before this ISO date (exclusive)

@@ -26,7 +26,8 @@
 
 import log4js, { Logger } from 'log4js';
 import Transfer from '../entity/transactions/transfer';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
+import { withSqliteTransactionLock } from '../helpers/database';
 import { EntityManager } from 'typeorm';
 import Stripe from 'stripe';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
@@ -266,6 +267,30 @@ export default class StripeWebhookService extends WithManager {
       return typeof intent === 'string' ? intent : intent?.id;
     }
     return undefined;
+  }
+
+  /**
+   * Handle a webhook event for the payment intent with the given Stripe ID in
+   * its own transaction, locking the intent so overlapping deliveries settle
+   * it one at a time.
+   * @param event Event received from Stripe.
+   * @param stripeId Stripe ID of the payment intent the event is about.
+   * @returns The settled payment intent, or null when it is not known here.
+   */
+  public async handleWebhookEventByStripeId(
+    event: Stripe.Event, stripeId: string,
+  ): Promise<StripePaymentIntent | null> {
+    // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
+    return withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
+      const stripeService = new StripeService(manager);
+      // Overlapping deliveries for one intent must not both settle it.
+      await stripeService.lockPaymentIntent({ stripeId });
+      const intent = await stripeService.getPaymentIntent(stripeId);
+      if (!intent) return null;
+
+      await new StripeWebhookService(manager).handleWebhookEvent(event, intent);
+      return intent;
+    }));
   }
 
   /**

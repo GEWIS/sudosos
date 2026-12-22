@@ -50,14 +50,10 @@ export const useInvoiceStore = defineStore('invoice', {
       return this.fetchInvoice(id);
     },
     async deleteInvoice(id: number): Promise<void> {
-      await ApiService.invoices
-        .updateInvoice({ id, updateInvoiceRequest: { state: InvoiceStatusResponseStateEnum.Deleted } })
-        .then((res: { data: BaseInvoiceResponse }) => {
-          const invoice: BaseInvoiceResponse = res.data;
-          if (!this.invoices[invoice.id]) return undefined;
-          this.invoices[invoice.id] = { ...this.invoices[invoice.id], ...invoice };
-          return this.invoices[invoice.id];
-        });
+      await ApiService.invoices.deleteInvoice({ id });
+      if (this.invoices[id]) {
+        await this.fetchInvoice(id);
+      }
     },
     async fetchInvoicePdf(id: number, force = false): Promise<string | undefined> {
       return await ApiService.invoices.getInvoicePdf({ id, force }).then((res) => {
@@ -67,6 +63,11 @@ export const useInvoiceStore = defineStore('invoice', {
         this.invoices[id].pdf = pdf;
         return pdf;
       });
+    },
+    async downloadInvoicePdf(id: number, force = false): Promise<Blob> {
+      return await ApiService.invoices
+        .downloadInvoicePdf({ id, force }, { responseType: 'arraybuffer' })
+        .then((res) => new Blob([res.data], { type: 'application/pdf' }));
     },
     async fetchInvoice(id: number): Promise<InvoiceResponse> {
       return await ApiService.invoices.getSingleInvoice({ id }).then((res: { data: InvoiceResponse }) => {

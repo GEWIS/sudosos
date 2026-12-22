@@ -26,8 +26,8 @@ import chai from 'chai';
 
 import VatGroupController from '../../../src/controller/vat-group-controller';
 import User, { UserType } from '../../../src/entity/user/user';
-import Transaction from '../../../src/entity/transactions/transaction';
-import VatGroup, { VatDeclarationPeriod } from '../../../src/entity/vat-group';
+import VatGroup from '../../../src/entity/vat-group';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { UpdateVatGroupRequest, VatGroupRequest } from '../../../src/controller/request/vat-group-request';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -35,14 +35,10 @@ import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
-import { VatDeclarationResponse } from '../../../src/controller/response/vat-group-response';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import {
-  ContainerSeeder,
-  PointOfSaleSeeder,
   ProductSeeder,
-  TransactionSeeder,
   UserSeeder,
   VatGroupSeeder,
 } from '../../seed';
@@ -58,8 +54,6 @@ describe('VatGroupController', () => {
     controller: VatGroupController,
     user: User,
     token: string,
-    users: User[],
-    transactions: Transaction[]
     vatGroups: VatGroup[],
     validVatGroupReq: VatGroupRequest,
     validUpdateVatGroupReq: UpdateVatGroupRequest,
@@ -79,10 +73,7 @@ describe('VatGroupController', () => {
 
     const users = await new UserSeeder().seed();
     const vatGroups = await new VatGroupSeeder().seed();
-    const { productRevisions } = await new ProductSeeder().seed(users, undefined, vatGroups, 100);
-    const { containerRevisions } = await new ContainerSeeder().seed(users, productRevisions);
-    const { pointOfSaleRevisions } = await new PointOfSaleSeeder().seed(users, containerRevisions);
-    const { transactions } = await new TransactionSeeder().seed(users, pointOfSaleRevisions, new Date('2020-02-12'), new Date('2022-11-30'), 3);
+    await new ProductSeeder().seed(users, undefined, vatGroups, 100);
 
     const validUpdateVatGroupReq: UpdateVatGroupRequest = {
       name: 'CustomVATGroup',
@@ -118,9 +109,7 @@ describe('VatGroupController', () => {
       controller,
       user,
       token,
-      users,
       vatGroups,
-      transactions,
       validVatGroupReq,
       validUpdateVatGroupReq,
     };
@@ -260,6 +249,23 @@ describe('VatGroupController', () => {
 
       const validation = ctx.specification.validateModel('VatGroup', res.body, false, true);
       expect(validation.valid).to.be.true;
+    });
+    it('should record the calling user as the actor of the audit entry', async () => {
+      const res = await request(ctx.app)
+        .post('/vatgroups')
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send(ctx.validVatGroupReq);
+
+      expect(res.status).to.equal(201);
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.VAT_GROUP_CREATE,
+          entityType: AuditEntityType.VAT_GROUP,
+          entityId: String(res.body.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.user.id);
     });
     it('should return an HTTP 400 if VAT group has negative percentage', async () => {
       const invalidVatGroupReq = {
@@ -435,7 +441,7 @@ describe('VatGroupController', () => {
 
       expect(res.status).to.equal(400);
     });
-    it('should return HTTP 400 if soft deleting when VAT group has products', async () => {
+    it('should return HTTP 409 if soft deleting when VAT group has products', async () => {
       const id = 1;
 
       const res = await request(ctx.app)
@@ -446,7 +452,7 @@ describe('VatGroupController', () => {
           deleted: true,
         } as UpdateVatGroupRequest);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'VAT_GROUP_IN_USE',
         message: 'Cannot set "deleted" to true, because the VAT group is still used by one or more products.',
@@ -465,99 +471,6 @@ describe('VatGroupController', () => {
         code: 'VAT_GROUP_NOT_FOUND',
         message: 'VAT group not found.',
       });
-    });
-  });
-
-  describe('GET /vatgroups/declaration', () => {
-    it('should return response and HTTP 200', async () => {
-      const year = 2021;
-      const period = VatDeclarationPeriod.MONTHLY;
-
-      const res = await request(ctx.app)
-        .get('/vatgroups/declaration')
-        .set('Authorization', `Bearer ${ctx.token}`)
-        .query({ year, period });
-
-      expect(res.status).to.equal(200);
-
-      const response = res.body as VatDeclarationResponse;
-      const validation = ctx.specification.validateModel('VatDeclarationResponse', response, false, true);
-
-      expect(validation.valid).to.be.true;
-      expect(response.period).to.equal(period);
-      expect(response.calendarYear).to.equal(year);
-    });
-    it('should return HTTP 400 if year is missing', async () => {
-      const period = VatDeclarationPeriod.MONTHLY;
-
-      const res = await request(ctx.app)
-        .get('/vatgroups/declaration')
-        .set('Authorization', `Bearer ${ctx.token}`)
-        .query({ period });
-
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'MISSING_PARAMETER',
-        message: 'Missing year or period.',
-      });
-    });
-    it('should return HTTP 400 if period is missing', async () => {
-      const year = 2021;
-
-      const res = await request(ctx.app)
-        .get('/vatgroups/declaration')
-        .set('Authorization', `Bearer ${ctx.token}`)
-        .query({ year });
-
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'MISSING_PARAMETER',
-        message: 'Missing year or period.',
-      });
-    });
-    it('should return HTTP 400 is year has an invalid value', async () => {
-      const year = 'Yeeeaaahhooo';
-      const period = VatDeclarationPeriod.MONTHLY;
-
-      const res = await request(ctx.app)
-        .get('/vatgroups/declaration')
-        .set('Authorization', `Bearer ${ctx.token}`)
-        .query({ year, period });
-
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'INVALID_FILTER',
-        message: 'Input \'Yeeeaaahhooo\' is not a number.',
-      });
-    });
-    it('should return HTTP 400 is period has an invalid value', async () => {
-      const year = 2021;
-      const period = 'Yeeeaaahhooo';
-
-      const res = await request(ctx.app)
-        .get('/vatgroups/declaration')
-        .set('Authorization', `Bearer ${ctx.token}`)
-        .query({ year, period });
-
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'INVALID_FILTER',
-        message: 'Input \'Yeeeaaahhooo\' is not a valid VatDeclarationPeriod.',
-      });
-    });
-    it('should return HTTP 403 for a regular user without Transaction.get.all', async () => {
-      const regularUser = ctx.users.find((u) => u.type === UserType.MEMBER);
-      const tokenHandler = new TokenHandler({
-        algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
-      });
-      const userToken = await signTokenFor(regularUser, tokenHandler);
-
-      const res = await request(ctx.app)
-        .get('/vatgroups/declaration')
-        .set('Authorization', `Bearer ${userToken}`)
-        .query({ year: 2021, period: VatDeclarationPeriod.MONTHLY });
-
-      expect(res.status).to.equal(403);
     });
   });
 });

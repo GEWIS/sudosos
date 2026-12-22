@@ -147,7 +147,7 @@ export default class ProductCategoryController extends BaseController {
     this.logger.trace('product_category.create', { request: body });
     try {
       if (await new ProductCategoryService().verifyProductCategory(body)) {
-        const category = await new ProductCategoryService().postProductCategory(body);
+        const category = await new ProductCategoryService().postProductCategory(body, req.token.user);
         res.status(201).json(ProductCategoryService.asProductCategoryResponse(category));
       } else {
         sendError<ProductCategoryErrorResponse>(res, 400, 'INVALID_PRODUCT_CATEGORY', 'Invalid productcategory.');
@@ -218,7 +218,7 @@ export default class ProductCategoryController extends BaseController {
       }
 
       if (await new ProductCategoryService().verifyProductCategory(body, parsedId)) {
-        const category = await new ProductCategoryService().patchProductCategory(parsedId, body);
+        const category = await new ProductCategoryService().patchProductCategory(parsedId, body, req.token.user);
         if (category) {
           res.json(ProductCategoryService.asProductCategoryResponse(category));
         } else {
@@ -252,7 +252,7 @@ export default class ProductCategoryController extends BaseController {
     this.logger.trace('product_category.delete', { id });
 
     try {
-      await new ProductCategoryService().deleteProductCategory(Number.parseInt(id, 10));
+      await new ProductCategoryService().deleteProductCategory(Number.parseInt(id, 10), req.token.user);
       res.status(204).send();
     } catch (error) {
       if (error instanceof ProductCategoryDeleteError) {

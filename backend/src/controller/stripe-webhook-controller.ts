@@ -28,16 +28,13 @@ import log4js, { Logger } from 'log4js';
 import { Request, Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
-import StripeService from '../service/stripe-service';
 import { RequestWithRawBody } from '../helpers/raw-body';
 import { StripePublicKeyResponse } from './response/stripe-response';
-import { AppDataSource } from '../database/app-data-source';
 import Stripe from 'stripe';
 import Config from '../config';
 import StripeWebhookService from '../service/stripe-webhook-service';
 import TerminalPaymentService from '../service/terminal-payment-service';
 import WebSocketService from '../service/websocket-service';
-import { withSqliteTransactionLock } from '../helpers/database';
 import {
   InternalServerErrorResponse,
   sendError,
@@ -141,17 +138,7 @@ export default class StripeWebhookController extends BaseController {
     }
 
     try {
-      // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
-      const paymentIntent = await withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
-        const stripeService = new StripeService(manager);
-        // Overlapping deliveries for one intent must not both settle it.
-        await stripeService.lockPaymentIntent({ stripeId: id });
-        const intent = await stripeService.getPaymentIntent(id);
-        if (!intent) return null;
-
-        await new StripeWebhookService(manager).handleWebhookEvent(webhookEvent, intent);
-        return intent;
-      }));
+      const paymentIntent = await new StripeWebhookService().handleWebhookEventByStripeId(webhookEvent, id);
       if (!paymentIntent) {
         if (isReaderEvent) {
           this.logger.trace('stripe_webhook.event_ignored', {
@@ -194,7 +181,7 @@ export default class StripeWebhookController extends BaseController {
       const terminalPayment = await service.getTerminalPaymentByPaymentIntentId(paymentIntentId);
       if (!terminalPayment) return;
 
-      const response = await TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
+      const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       await WebSocketService.emitTerminalPaymentUpdated(response);
     } catch (error) {
       this.logger.error('stripe_webhook.emit_terminal_payment_update.failed', { paymentIntentId }, error);

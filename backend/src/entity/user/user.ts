@@ -51,6 +51,8 @@
  * - `UserService.closeUser` clears `active` and `canGoIntoDebt`, and soft-deletes the user if the
  *   balance is zero and no Stripe deposit to them can still be paid. Unpaid deposits are
  *   cancelled first. `DELETE /users/{id}`, the GEWISDB sync and write-offs use it.
+ * - `PointOfSaleService.deletePointOfSale` soft-deletes the `POINT_OF_SALE` account together with
+ *   its point of sale.
  * - The LDAP sync deactivates organs and other AD-only accounts, such as integration accounts,
  *   once they are removed from AD, and soft-deletes them once their balance is zero and no Stripe
  *   deposit to them can still be paid.

@@ -103,7 +103,7 @@ export default class AuthenticationQRController extends BaseController {
       }
 
       const qr = await service.create(pointOfSale);
-      res.json(qr.response());
+      res.json(QRService.asQRCodeResponse(qr));
     } catch (error) {
       this.logger.error('authentication.qr_generate.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

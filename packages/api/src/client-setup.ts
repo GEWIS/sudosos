@@ -43,17 +43,17 @@ export function configureApiClient(options: ConfigureApiClientOptions = {}): voi
     ) {
       applyRotatedTokenHeader(response.headers, activeTokenKey);
     }
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       const storedToken = getTokenFromStorage(activeTokenKey);
       const rejected = rejectedToken({
         status: response.status,
-        body: response.status === 403 ? await response.clone().text() : '',
+        body: await response.clone().text(),
         sentToken,
         storedToken,
       });
       if (rejected) {
         emitInvalidToken(rejected);
-      } else if (response.status === 401 && storedToken === null) {
+      } else if (storedToken === null) {
         emitInvalidToken(null);
       }
     }

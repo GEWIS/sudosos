@@ -37,6 +37,7 @@ import { PaymentRequestSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/errors';
+import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('PaymentRequestService', async (): Promise<void> => {
   let ctx: {
@@ -459,6 +460,17 @@ describe('PaymentRequestService', async (): Promise<void> => {
   });
 
   describe('credit transfer link', () => {
+    // The webhook builds a Stripe client but never calls Stripe, so these tests need no STRIPE_PRIVATE_KEY.
+    let stripe: StripeClientStubs;
+
+    beforeEach(() => {
+      stripe = stubStripeClient();
+    });
+
+    afterEach(() => {
+      stripe.factory.restore();
+    });
+
     afterAll(async () => {
       // Clear both sets of dependants before the listing fixtures replace the requests.
       await Transfer.createQueryBuilder().delete().where('paymentRequestId IS NOT NULL').execute();

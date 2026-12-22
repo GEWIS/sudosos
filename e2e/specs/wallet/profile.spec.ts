@@ -207,7 +207,7 @@ test('S5: A local account holder changes their password and signs in with it', a
   await p.signOut();
   await p.open('/login');
   const refused = await p.loginLocally(email, user.password);
-  expect(refused.status()).toBe(403);
+  expect(refused.status()).toBe(401);
   const accepted = await p.loginLocally(email, newPassword);
   expect(accepted.status()).toBe(200);
   await expect(page.getByTestId('balance')).toBeVisible();

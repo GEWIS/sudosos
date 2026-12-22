@@ -18,12 +18,13 @@
  *  @license
  */
 
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import { json } from 'body-parser';
 import chai from 'chai';
+import sinon from 'sinon';
 
 import PointOfSaleController from '../../../src/controller/point-of-sale-controller';
-import User, { UserType } from '../../../src/entity/user/user';
+import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import OrganSetting from '../../../src/entity/organ-setting';
 import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
@@ -45,6 +46,7 @@ import {
   CONTAINER_NOT_PUBLIC,
   INVALID_CONTAINER_ID,
   INVALID_CUSTOM_ROLE_ID,
+  INVALID_ORGAN_ID,
   INVALID_ROLE_ID,
 } from '../../../src/controller/request/validators/validation-errors';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
@@ -53,6 +55,9 @@ import { UpdateContainerRequest } from '../../../src/controller/request/containe
 import ContainerController from '../../../src/controller/container-controller';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
 import Container from '../../../src/entity/container/container';
+import ContainerRevision from '../../../src/entity/container/container-revision';
+import ProductRevision from '../../../src/entity/product/product-revision';
+import Product from '../../../src/entity/product/product';
 import express, { Express } from 'express';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
@@ -65,6 +70,13 @@ import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import MemberUser from '../../../src/entity/user/member-user';
+import UserService from '../../../src/service/user-service';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
+import AuthenticationService from '../../../src/service/authentication-service';
+import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
+import Permission from '../../../src/entity/rbac/permission';
 
 const { expect, request } = chai;
 
@@ -156,7 +168,7 @@ describe('PointOfSaleController', async () => {
       containers: containers.filter((c) => c.deletedAt == null && c.public).slice(0, 3).map((c) => c.id),
       name: 'Valid POS',
       useAuthentication: true,
-      ownerId: 2,
+      ownerId: organUser.id,
       cashierRoleIds: [bacFeutenRole.id],
     };
 
@@ -280,6 +292,83 @@ describe('PointOfSaleController', async () => {
       expect(pagination.count).to.equal(activePointOfSaleCount);
       expect(containers.length).to.be.at.most(take);
     });
+
+    describe('filters and sorting', () => {
+      const created: number[] = [];
+      const list = async (query: Record<string, unknown>) => {
+        const res = await request(ctx.app)
+          .get('/pointsofsale')
+          .query(query)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        return res.body as { records: PointOfSaleResponse[], _pagination: PaginationResult };
+      };
+      const idsOf = async (query: Record<string, unknown>) => (await list(query)).records.map((p) => p.id);
+      const create = async (name: string, owner: User, useAuthentication: boolean, containers: number[]) => {
+        const revision = await new PointOfSaleService().createPointOfSale({
+          name, ownerId: owner.id, useAuthentication, containers,
+        }, ctx.adminUser);
+        created.push(revision.pointOfSaleId);
+        return revision.pointOfSaleId;
+      };
+      let kiosk: number;
+      let bar: number;
+      let secondBar: number;
+
+      beforeAll(async () => {
+        const containers = ctx.validPOSRequest.containers;
+        kiosk = await create('qzlist Kiosk', ctx.organUser, true, []);
+        bar = await create('qzlist 100% Bar', ctx.organUser, false, containers.slice(0, 2));
+        secondBar = await create('qzlist 100% Bar', ctx.adminUser, false, containers.slice(0, 1));
+      });
+
+      afterAll(async () => {
+        for (const id of created) await new PointOfSaleService().deletePointOfSale(id, ctx.adminUser);
+      });
+
+      it('should filter on a partial name, without wildcards', async () => {
+        expect(await idsOf({ name: ' qzlist ' })).to.deep.equal([bar, secondBar, kiosk]);
+        expect(await idsOf({ name: 'list 100%' })).to.deep.equal([bar, secondBar]);
+        expect(await idsOf({ name: 'qzlist%Bar' })).to.be.empty;
+      });
+      it('should filter on owner', async () => {
+        expect(await idsOf({ name: 'qzlist', ownerId: ctx.organUser.id })).to.deep.equal([bar, kiosk]);
+        expect(await idsOf({ ownerId: 0 })).to.be.empty;
+      });
+      it('should filter on authentication, also when false', async () => {
+        expect(await idsOf({ name: 'qzlist', useAuthentication: true })).to.deep.equal([kiosk]);
+        expect(await idsOf({ name: 'qzlist', useAuthentication: false })).to.deep.equal([bar, secondBar]);
+      });
+      it('should paginate the filtered points of sale', async () => {
+        const page = await list({ name: 'qzlist', take: 1, skip: 1 });
+        expect(page.records.map((p) => p.id)).to.deep.equal([secondBar]);
+        expect(page._pagination.count).to.equal(3);
+      });
+      it('should return the number of containers', async () => {
+        const { records } = await list({ name: 'qzlist' });
+        expect(records.map((p) => p.containerCount)).to.deep.equal([2, 1, 0]);
+      });
+      it('should keep the order and only match the current name after an update', async () => {
+        await new PointOfSaleService().updatePointOfSale({
+          id: bar, name: 'qzlist 100% Bar', useAuthentication: false, containers: [],
+        }, ctx.adminUser);
+        expect(await idsOf({ name: 'qzlist' })).to.deep.equal([bar, secondBar, kiosk]);
+
+        await new PointOfSaleService().updatePointOfSale({
+          id: kiosk, name: 'qzlist Annex', useAuthentication: true, containers: [],
+        }, ctx.adminUser);
+        expect(await idsOf({ name: 'qzlist Kiosk' })).to.be.empty;
+      });
+      it('should return an HTTP 400 for invalid filters', async () => {
+        for (const query of ['ownerId=abc', 'ownerId=1&ownerId=2', 'name=a&name=b']) {
+          const res = await request(ctx.app)
+            .get(`/pointsofsale?${query}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(res.status, query).to.equal(400);
+          expect(res.body.code, query).to.equal('INVALID_FILTER');
+        }
+      });
+    });
   });
   describe('GET /pointsofsale/:id', () => {
     it('should return correct model', async () => {
@@ -301,6 +390,18 @@ describe('PointOfSaleController', async () => {
 
       expect((res.body as PointOfSaleResponse).id).to.equal(1);
       expect(res.status).to.equal(200);
+    });
+    it('should include the dedicated point of sale user', async () => {
+      const pos = await PointOfSale.findOne({
+        where: { owner: { id: ctx.organUser.id } },
+        relations: { user: true },
+      });
+      expect(pos).to.not.be.undefined;
+      const res = await request(ctx.app)
+        .get(`/pointsofsale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as PointOfSaleResponse).user.id).to.equal(pos.user.id);
     });
     it('should return an HTTP 200 and the point of sale if connected via organ', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
@@ -405,19 +506,37 @@ describe('PointOfSaleController', async () => {
         message: 'You have insufficient permissions for the requested action.',
       });
     });
+    it('should return an HTTP 404 if the point of sale has no current revision', async () => {
+      const { id, currentRevision } = ctx.pointsOfSale[0];
+      await PointOfSale.update({ id }, { currentRevision: null });
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal({
+          code: 'POS_NOT_FOUND',
+          message: 'Point of sale not found.',
+        });
+      } finally {
+        await PointOfSale.update({ id }, { currentRevision });
+      }
+    });
     it('should return an HTTP 200 if the point of sale has no containers', async () => {
       const create = await request(ctx.app)
         .post('/pointsofsale')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validPOSRequest);
-      expect(create.status).to.equal(200);
+      expect(create.status).to.equal(201);
       const { id } = create.body as PointOfSaleResponse;
 
       const update = await request(ctx.app)
         .patch(`/pointsofsale/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({
-          id, containers: [], name: ctx.validPOSRequest.name, useAuthentication: true,
+          containers: [], name: ctx.validPOSRequest.name, useAuthentication: true,
         } as UpdatePointOfSaleRequest);
       expect(update.status).to.equal(200);
 
@@ -471,7 +590,6 @@ describe('PointOfSaleController', async () => {
       const pos = ctx.pointsOfSale[0];
       if (pos.currentRevision < 2) {
         const updateRequest: UpdatePointOfSaleRequest = {
-          id: pos.id,
           name: 'Updated Name',
           containers: ctx.validPOSRequest.containers,
           useAuthentication: true,
@@ -551,8 +669,8 @@ describe('PointOfSaleController', async () => {
       const revision = await new PointOfSaleService().createPointOfSale({
         ...ctx.validPOSRequest,
         ownerId: ctx.organUser.id,
-      });
-      pointOfSale = PointOfSaleService.revisionToResponse(revision) as PointOfSaleWithContainersResponse;
+      }, ctx.adminUser);
+      pointOfSale = PointOfSaleService.asPointOfSaleResponse(revision) as PointOfSaleWithContainersResponse;
     });
 
     afterAll(async () => {
@@ -566,7 +684,7 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       const validation = ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PointOfSaleAssociateUsersResponse',
         res.body,
         false,
         true,
@@ -597,6 +715,75 @@ describe('PointOfSaleController', async () => {
 
       expect(pos.cashiers).to.be.lengthOf(2);
       expect(pos.cashiers.map((r) => r.id)).to.deep.equalInAnyOrder([ctx.feut1.id, ctx.feut2.id]);
+    });
+    describe('with a deleted member and shuffled indices', () => {
+      let original: OrganMembership[];
+      let deletedId: number;
+      let memberUserId: number;
+
+      beforeAll(async () => {
+        original = await OrganMembership.find({
+          where: { organId: ctx.organUser.id }, order: { userId: 'ASC' },
+        });
+        expect(original.length).to.be.at.least(3);
+
+        // The highest user id gets the lowest index, so id order and index order differ.
+        await Promise.all(original.map((m, i) => OrganMembership.update(
+          { userId: m.userId, organId: m.organId }, { index: original.length - 1 - i },
+        )));
+        deletedId = original[1].userId;
+        await User.update(deletedId, { deleted: true });
+        memberUserId = original[0].userId;
+        await MemberUser.save({ userId: memberUserId, memberId: 987654 } as MemberUser);
+      });
+
+      afterAll(async () => {
+        await MemberUser.delete({ userId: memberUserId });
+        await User.update(deletedId, { deleted: false });
+        await Promise.all(original.map((m) => OrganMembership.update(
+          { userId: m.userId, organId: m.organId }, { index: m.index },
+        )));
+      });
+
+      it('should leave out deleted members, sort by index and serialize every user the same way', async () => {
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${pointOfSale.id}/associates`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+
+        const serialize = async (id: number) => JSON.parse(JSON.stringify(
+          UserService.asUserResponse(await new UserService().getSingleUser(id), true),
+        ));
+        const members = original
+          .map((m, i) => ({ userId: m.userId, index: original.length - 1 - i }))
+          .filter((m) => m.userId !== deletedId)
+          .reverse();
+        const expectedMembers = await Promise.all(
+          members.map(async (m) => ({ ...await serialize(m.userId), index: m.index })),
+        );
+
+        expect(res.body.ownerMembers).to.deep.equal(expectedMembers);
+        expect(res.body.ownerMembers.at(-1).memberId).to.equal(987654);
+        expect(res.body.owner).to.deep.equal(await serialize(ctx.organUser.id));
+        expect(res.body.cashiers).to.deep.equalInAnyOrder(
+          await Promise.all([ctx.feut1.id, ctx.feut2.id].map(serialize)),
+        );
+      });
+      it('should hide the email of every associate from the point of sale itself', async () => {
+        const posUser = await new UserService().getSingleUser(pointOfSale.user.id, { allowPos: true });
+        const posToken = await signTokenFor(posUser, ctx.tokenHandler, 'nonce pos');
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${pointOfSale.id}/associates`)
+          .set('Authorization', `Bearer ${posToken}`);
+        expect(res.status).to.equal(200);
+
+        const { owner, ownerMembers, cashiers } = res.body as PointOfSaleAssociateUsersResponse;
+        expect(ownerMembers).to.not.be.empty;
+        expect(cashiers).to.not.be.empty;
+        [owner, ...ownerMembers, ...cashiers].forEach((u) => {
+          expect(u).to.not.have.property('email');
+        });
+      });
     });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
@@ -635,7 +822,7 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PaginatedBaseTransactionResponse',
         res.body,
         false,
         true,
@@ -647,7 +834,7 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PaginatedBaseTransactionResponse',
         res.body,
         false,
         true,
@@ -663,7 +850,7 @@ describe('PointOfSaleController', async () => {
 
       expect(res.status).to.equal(200);
       const validation = ctx.specification.validateModel(
-        'PaginatedTransactionResponse',
+        'PaginatedBaseTransactionResponse',
         res.body,
         false,
         true,
@@ -674,7 +861,7 @@ describe('PointOfSaleController', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
       const res = await request(ctx.app)
         .get(`/pointsofsale/${pos.id}/transactions`)
-        .set('Authorization', `Bearer ${ctx.organUser}`);
+        .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 404 if the point of sale with given id does not exist', async () => {
@@ -763,6 +950,28 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(200);
       expect(containers.length).to.be.at.least(1);
     });
+    it('should only return containers of the current point of sale revision', async () => {
+      const pos = (await PointOfSale.find()).find((p) => p.currentRevision > 1);
+      expect(pos).to.not.be.undefined;
+      const currentRevision = await PointOfSaleRevision.findOne({
+        where: { pointOfSaleId: pos.id, revision: pos.currentRevision },
+        relations: { containers: true },
+      });
+      expect(currentRevision).to.not.be.null;
+      const deletedContainerIds = new Set(ctx.deletedContainers.map((c) => c.id));
+
+      const res = await request(ctx.app)
+        .get(`/pointsofsale/${pos.id}/containers`)
+        .query({ take: 1000 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      const containers = res.body.records as ContainerResponse[];
+      expect(res.status).to.equal(200);
+      expect(containers.map((c) => `${c.id}-${c.revision}`))
+        .to.deep.equalInAnyOrder(currentRevision.containers
+          .filter((c) => !deletedContainerIds.has(c.containerId))
+          .map((c) => `${c.containerId}-${c.revision}`));
+    });
     it('should return an HTTP 200 and an empty list if point of sale does not exist', async () => {
       const res = await request(ctx.app)
         .get(`/pointsofsale/${(await PointOfSale.count({ withDeleted: true })) + 1}/containers`)
@@ -773,8 +982,64 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(200);
       expect(containers.length).to.equal(0);
     });
+    it('should return an HTTP 200 and an empty list if point of sale is soft deleted', async () => {
+      const res = await request(ctx.app)
+        .get(`/pointsofsale/${ctx.deletedPointsOfSale[0].id}/containers`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      const containers = res.body.records as ContainerResponse[];
+
+      expect(res.status).to.equal(200);
+      expect(containers.length).to.equal(0);
+    });
   });
   describe('GET /pointsofsale/:id/products', async () => {
+    async function createProductsPointOfSale(productLists: ProductRevision[][]) {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'Products POS user',
+        type: UserType.POINT_OF_SALE,
+        active: true,
+        tosRequired: false,
+      }));
+      const pointOfSale = await PointOfSale.save(Object.assign(new PointOfSale(), {
+        owner: ctx.adminUser,
+        user,
+      }));
+      const containers: Container[] = [];
+      const containerRevisions: ContainerRevision[] = [];
+      for (const products of productLists) {
+        const container = await Container.save(Object.assign(new Container(), {
+          owner: ctx.adminUser,
+          public: true,
+        }));
+        containers.push(container);
+        containerRevisions.push(await ContainerRevision.save(Object.assign(new ContainerRevision(), {
+          container,
+          revision: 1,
+          name: `Products container ${containers.length}`,
+          products,
+        })));
+      }
+      await PointOfSale.update(pointOfSale.id, { currentRevision: 1 });
+      await PointOfSaleRevision.save(Object.assign(new PointOfSaleRevision(), {
+        pointOfSale,
+        revision: 1,
+        name: 'Products POS',
+        useAuthentication: false,
+        containers: containerRevisions,
+      }));
+      return {
+        pointOfSale,
+        cleanup: async () => {
+          await PointOfSaleRevision.delete({ pointOfSaleId: pointOfSale.id });
+          await PointOfSale.delete({ id: pointOfSale.id });
+          await User.delete(user.id);
+          await ContainerRevision.delete({ containerId: In(containers.map((c) => c.id)) });
+          await Container.delete({ id: In(containers.map((c) => c.id)) });
+        },
+      };
+    }
+
     it('should return correct model', async () => {
       const pos = await PointOfSale.findOne({ relations: {
         owner: true,
@@ -786,7 +1051,13 @@ describe('PointOfSaleController', async () => {
         .get(`/pointsofsale/${id}/products`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      res.body.forEach((p: ProductResponse) => {
+      expect(ctx.specification.validateModel(
+        'PaginatedProductResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      res.body.records.forEach((p: ProductResponse) => {
         const validation = ctx.specification.validateModel(
           'ProductResponse',
           p,
@@ -804,12 +1075,42 @@ describe('PointOfSaleController', async () => {
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      const products = res.body as ProductResponse[];
+      const products = res.body.records as ProductResponse[];
 
       expect(res.status).to.equal(200);
       expect(products.length).to.be.at.least(1);
     });
-    it('should return an HTTP 200 and the products in the given point of sale if owner', async () => {
+    it('should adhere to pagination and return the full count', async () => {
+      const all = await request(ctx.app)
+        .get('/pointsofsale/1/products')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(all.status).to.equal(200);
+      const records = all.body.records as ProductResponse[];
+      expect(records.length).to.be.greaterThan(1);
+
+      const take = 1;
+      const skip = 1;
+      const res = await request(ctx.app)
+        .get('/pointsofsale/1/products')
+        .query({ take, skip })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.deep.equal(records.slice(skip, skip + take));
+      // eslint-disable-next-line no-underscore-dangle
+      const pagination = res.body._pagination as PaginationResult;
+      expect(pagination).to.deep.equal({ take, skip, count: records.length });
+    });
+    it('should return an HTTP 400 INVALID_FILTER on invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/pointsofsale/1/products')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+    });
+    it('should return the products in the given point of sale if owner', async () => {
       const pos = ctx.pointOfSaleRevisions.find((p) => p.pointOfSale.owner.id === ctx.organUser.id
         && p.revision === p.pointOfSale.currentRevision && p.containers.length > 0 && p.containers.some((c) => c.products.length > 0));
       expect(pos).to.not.be.null;
@@ -819,10 +1120,63 @@ describe('PointOfSaleController', async () => {
         .get(`/pointsofsale/${id}/products`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
 
-      const products = res.body as ProductResponse[];
+      const products = res.body.records as ProductResponse[];
 
       expect(res.status).to.equal(200);
       expect(products.length).to.be.at.least(1);
+    });
+    it('should return a product in two containers of a point of sale once', async () => {
+      const productRevision = await ProductRevision.findOne({
+        where: { product: { owner: { id: ctx.adminUser.id }, deletedAt: IsNull() } },
+        relations: { product: true },
+      });
+      expect(productRevision).to.not.be.null;
+
+      const fixture = await createProductsPointOfSale([[productRevision], [productRevision]]);
+      try {
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${fixture.pointOfSale.id}/products`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body.records.length).to.equal(1);
+        expect(res.body.records[0].id).to.equal(productRevision.productId);
+        expect(res.body.records[0].revision).to.equal(productRevision.revision);
+        // eslint-disable-next-line no-underscore-dangle
+        expect(res.body._pagination.count).to.equal(1);
+      } finally {
+        await fixture.cleanup();
+      }
+    });
+    it('should leave out a soft-deleted product', async () => {
+      const activeRevision = await ProductRevision.findOne({
+        where: { product: { owner: { id: ctx.adminUser.id }, deletedAt: IsNull() } },
+        relations: { product: true },
+      });
+      expect(activeRevision).to.not.be.null;
+      const deletedProduct = await Product.findOne({
+        where: { deletedAt: Not(IsNull()) },
+        withDeleted: true,
+      });
+      expect(deletedProduct).to.not.be.null;
+      const deletedRevision = await ProductRevision.findOne({
+        where: { productId: deletedProduct.id, revision: deletedProduct.currentRevision },
+      });
+      expect(deletedRevision).to.not.be.null;
+
+      const fixture = await createProductsPointOfSale([[activeRevision, deletedRevision]]);
+      try {
+        const res = await request(ctx.app)
+          .get(`/pointsofsale/${fixture.pointOfSale.id}/products`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body.records.map((p: ProductResponse) => p.id)).to.deep.equal([activeRevision.productId]);
+        // eslint-disable-next-line no-underscore-dangle
+        expect(res.body._pagination.count).to.equal(1);
+      } finally {
+        await fixture.cleanup();
+      }
     });
     it('should return an HTTP 200 and an empty list if point of sale does not exist', async () => {
       const res = await request(ctx.app)
@@ -830,7 +1184,9 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect((res.body as ProductResponse[]).length).to.equal(0);
+      expect(res.body.records).to.deep.equal([]);
+      // eslint-disable-next-line no-underscore-dangle
+      expect(res.body._pagination.count).to.equal(0);
     });
   });
 
@@ -853,10 +1209,27 @@ describe('PointOfSaleController', async () => {
       const req: CreatePointOfSaleRequest = { ...ctx.validPOSRequest, name: '' };
       await expectError(req, 'Name: must be a non-zero length string.');
     });
+    it('should reject a name of only whitespace', async () => {
+      await expectError({ ...ctx.validPOSRequest, name: '   ' }, 'Name: must be a non-zero length string.');
+    });
+    it('should reject a name longer than 64 characters', async () => {
+      await expectError({ ...ctx.validPOSRequest, name: 'a'.repeat(65) }, 'Name: is too long.');
+    });
+    it('should reject a container object instead of an ID', async () => {
+      const containers = [{ name: 'New container', products: [], public: true }] as unknown as number[];
+      await expectError({ ...ctx.validPOSRequest, containers }, '');
+    });
+    it('should reject null as a container ID', async () => {
+      await expectError({ ...ctx.validPOSRequest, containers: [null] }, `Containers: ${INVALID_CONTAINER_ID(null).value}`);
+    });
     if (includeOwnerTest) {
       it('should verify Owner', async () => {
         const req: CreatePointOfSaleRequest = { ...ctx.validPOSRequest, ownerId: -1 };
-        await expectError(req, 'ownerId: must exist.');
+        await expectError(req, `ownerId: ${INVALID_ORGAN_ID().value}`);
+      });
+      it('should verify Owner is an organ', async () => {
+        const req: CreatePointOfSaleRequest = { ...ctx.validPOSRequest, ownerId: ctx.feut1.id };
+        await expectError(req, `ownerId: ${INVALID_ORGAN_ID().value}`);
       });
     }
     it('should verify containers exist', async () => {
@@ -897,14 +1270,14 @@ describe('PointOfSaleController', async () => {
     describe('verifyPointOfSaleRequest Specification', async (): Promise<void> => {
       testValidationOnRoute('post', '/pointsofsale');
     });
-    it('should store the given POS and return an HTTP 200 if admin', async () => {
+    it('should store the given POS and return an HTTP 201 if admin', async () => {
       const count = await PointOfSale.count();
       const res = await request(ctx.app)
         .post('/pointsofsale')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validPOSRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body).to.not.be.empty;
 
       const validation = ctx.specification.validateModel(
@@ -920,10 +1293,37 @@ describe('PointOfSaleController', async () => {
       pointOfSaleEq(ctx.validPOSRequest, body);
       const databaseProduct = await PointOfSale.findOne({
         where: { id: body.id, currentRevision: body.revision },
+        relations: { user: true },
       });
       expect(databaseProduct).to.exist;
+      expect(body.user.id).to.equal(databaseProduct.user.id);
+    });
+    it('should trim the name', async () => {
+      const name = 'a'.repeat(64);
+      const res = await request(ctx.app)
+        .post('/pointsofsale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validPOSRequest, name: `  ${name}  ` });
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
+      expect((res.body as PointOfSaleResponse).name).to.equal(name);
+    });
+    it('should return an HTTP 404 if the owner disappears after validation', async () => {
+      const stub = sinon.stub(PointOfSaleService.prototype, 'createPointOfSale').resolves(undefined);
+      try {
+        const res = await request(ctx.app)
+          .post('/pointsofsale')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validPOSRequest);
+
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal({
+          code: 'OWNER_NOT_FOUND',
+          message: 'Point of sale owner not found.',
+        });
+      } finally {
+        stub.restore();
+      }
     });
     it('should return an HTTP 403 if organ member (Seller has no POS create permission)', async () => {
       const count = await PointOfSale.count();
@@ -989,7 +1389,7 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validPOSRequest, ownerId: ctx.organUser.id, containers: [container.id] });
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const body = res.body as PointOfSaleWithContainersResponse;
       expect(body.containers.map((c) => c.id)).to.deep.equal([container.id]);
 
@@ -1002,7 +1402,7 @@ describe('PointOfSaleController', async () => {
         .post('/pointsofsale')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validPOSRequest, ownerId: ctx.organUser.id });
-      expect(create.status).to.equal(200);
+      expect(create.status).to.equal(201);
       const pos = create.body as PointOfSaleWithContainersResponse;
 
       try {
@@ -1014,7 +1414,6 @@ describe('PointOfSaleController', async () => {
             containers: [...pos.containers.map((c) => c.id), container.id],
             name: pos.name,
             useAuthentication: pos.useAuthentication,
-            id: pos.id,
           });
 
         expect(res.status).to.equal(400);
@@ -1030,14 +1429,14 @@ describe('PointOfSaleController', async () => {
       const container = privateContainerOf(ctx.organUser.id, true);
       const created = await new PointOfSaleService().createPointOfSale({
         containers: [container.id], name: 'POS with foreign private container', useAuthentication: true, ownerId: ctx.organUser.id,
-      });
+      }, ctx.adminUser);
 
       try {
         const res = await request(ctx.app)
           .patch(`/pointsofsale/${created.pointOfSaleId}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({
-            containers: [container.id], name: 'POS renamed', useAuthentication: true, id: created.pointOfSaleId,
+            containers: [container.id], name: 'POS renamed', useAuthentication: true,
           });
 
         expect(res.status).to.equal(400);
@@ -1052,7 +1451,7 @@ describe('PointOfSaleController', async () => {
   });
   describe('PATCH /pointsofsale/{id}', () => {
     describe('verifyPointOfSaleRequest Specification', async (): Promise<void> => {
-      testValidationOnRoute('patch', '/pointsofsale/1', false, { id: 1 }, ['ownerId']);
+      testValidationOnRoute('patch', '/pointsofsale/1', false, {}, ['ownerId']);
     });
     it('should patch the use authentication', async () => {
       const { id } = ctx.pointsOfSale[0];
@@ -1064,7 +1463,6 @@ describe('PointOfSaleController', async () => {
         containers: pos.containers.map((c) => c.id),
         name: pos.name,
         useAuthentication: !pos.useAuthentication,
-        id: 1,
       };
       res = await request(ctx.app)
         .patch(`/pointsofsale/${id}`)
@@ -1083,7 +1481,6 @@ describe('PointOfSaleController', async () => {
         containers: [ctx.validPOSRequest.containers[0]],
         name: pos.name,
         useAuthentication: pos.useAuthentication,
-        id: 1,
       };
       res = await request(ctx.app)
         .patch(`/pointsofsale/${id}`)
@@ -1092,7 +1489,7 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.eq(200);
       updatePointOfSaleEq(req, res.body as PointOfSaleWithContainersResponse);
     });
-    it('should patch the name', async () => {
+    it('should patch the name and trim it', async () => {
       const { id } = ctx.pointsOfSale[0];
       let res = await request(ctx.app)
         .get(`/pointsofsale/${id}`)
@@ -1102,14 +1499,222 @@ describe('PointOfSaleController', async () => {
         containers: pos.containers.map((c) => c.id),
         name: 'New name',
         useAuthentication: pos.useAuthentication,
-        id: 1,
       };
       res = await request(ctx.app)
         .patch(`/pointsofsale/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send(req);
+        .send({ ...req, name: '  New name ' });
       expect(res.status).to.eq(200);
       updatePointOfSaleEq(req, res.body as PointOfSaleWithContainersResponse);
+    });
+    it('should return 400 when id is passed in the PATCH body', async () => {
+      const { id } = ctx.pointsOfSale[0];
+      const getRes = await request(ctx.app)
+        .get(`/pointsofsale/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const pos = getRes.body as PointOfSaleWithContainersResponse;
+
+      const res = await request(ctx.app)
+        .patch(`/pointsofsale/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          id,
+          containers: pos.containers.map((c) => c.id),
+          name: pos.name,
+          useAuthentication: pos.useAuthentication,
+        });
+      expect(res.status).to.eq(400);
+    });
+  });
+  describe('relations', () => {
+    let pos: PointOfSale;
+    let managerRole: Role;
+    let managerToken: string;
+
+    const fakeRequest = (userId: number, organs: User[] = []): RequestWithToken => ({
+      params: { id: String(pos.id) }, token: { user: { id: userId }, organs },
+    } as unknown as RequestWithToken);
+
+    beforeAll(async () => {
+      const { pointOfSaleId } = await new PointOfSaleService().createPointOfSale({
+        ...ctx.validPOSRequest, ownerId: ctx.organUser.id,
+      }, ctx.adminUser);
+      pos = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
+
+      managerRole = await Role.save({ name: 'POS manager', systemDefault: false } as Role);
+      await Permission.save(['get', 'update', 'delete'].map((action) => ({
+        roleId: managerRole.id, action, relation: 'organ', entity: 'PointOfSale', attributes: ['*'],
+      } as Permission)));
+      managerToken = await ctx.tokenHandler.signToken({
+        user: ctx.localUser,
+        roles: [managerRole.name],
+        organs: [ctx.organUser],
+        acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+      }, 'nonce manager');
+    });
+
+    afterAll(async () => {
+      await Permission.delete({ roleId: managerRole.id });
+      await Role.delete(managerRole.id);
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+      await PointOfSale.delete(pos.id);
+    });
+
+    it('should resolve own for the owner, organ for a member and all for anyone else', async () => {
+      const { localUser, organUser } = ctx;
+      for (const relation of [PointOfSaleController.getRelation, PointOfSaleController.mutateRelation]) {
+        expect(await relation(fakeRequest(organUser.id))).to.equal('own');
+        expect(await relation(fakeRequest(localUser.id, [organUser]))).to.equal('organ');
+        expect(await relation(fakeRequest(localUser.id))).to.equal('all');
+      }
+    });
+    it('should let the user of a point of sale read it as own, but not change it', async () => {
+      expect(await PointOfSaleController.getRelation(fakeRequest(pos.user.id))).to.equal('own');
+      expect(await PointOfSaleController.mutateRelation(fakeRequest(pos.user.id))).to.equal('all');
+    });
+    it('should return 404 instead of 403 with organ rights if the point of sale is missing or deleted', async () => {
+      const missingId = (await PointOfSale.count({ withDeleted: true })) + 1000;
+      const { name, containers, useAuthentication } = ctx.validPOSRequest;
+      for (const id of [missingId, ctx.deletedPointsOfSale[0].id]) {
+        const responses = [
+          await request(ctx.app).get(`/pointsofsale/${id}`).set('Authorization', `Bearer ${managerToken}`),
+          await request(ctx.app).patch(`/pointsofsale/${id}`).set('Authorization', `Bearer ${managerToken}`)
+            .send({ name, containers, useAuthentication }),
+          await request(ctx.app).delete(`/pointsofsale/${id}`).set('Authorization', `Bearer ${managerToken}`),
+          // The default Seller role reads transactions with organ rights only.
+          await request(ctx.app).get(`/pointsofsale/${id}/transactions`).set('Authorization', `Bearer ${ctx.organMemberToken}`),
+        ];
+        responses.forEach((res) => {
+          expect(res.status).to.equal(404);
+          expect(res.body.code).to.equal('POS_NOT_FOUND');
+        });
+      }
+    });
+    it('should still return 403 with organ rights for a point of sale of another owner', async () => {
+      const other = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.organUser.id);
+      const { name, containers, useAuthentication } = ctx.validPOSRequest;
+      const patch = await request(ctx.app).patch(`/pointsofsale/${other.id}`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ name, containers, useAuthentication });
+      const remove = await request(ctx.app).delete(`/pointsofsale/${other.id}`)
+        .set('Authorization', `Bearer ${managerToken}`);
+      expect([patch.status, remove.status]).to.deep.equal([403, 403]);
+    });
+  });
+  describe('audit log', () => {
+    let pos: PointOfSaleWithContainersResponse;
+
+    const latestEntry = (action: AuditAction, id: number) => AuditLogEntry.findOne({
+      where: { action, entityType: AuditEntityType.POINT_OF_SALE, entityId: String(id) },
+      order: { id: 'DESC' },
+    });
+
+    beforeEach(async () => {
+      const res = await request(ctx.app)
+        .post('/pointsofsale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validPOSRequest);
+      expect(res.status).to.equal(201);
+      pos = res.body as PointOfSaleWithContainersResponse;
+    });
+
+    afterEach(async () => {
+      await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+      await PointOfSale.delete({ id: pos.id });
+    });
+
+    it('should record the creation', async () => {
+      const entry = await latestEntry(AuditAction.POINT_OF_SALE_CREATE, pos.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        name: ctx.validPOSRequest.name,
+        useAuthentication: ctx.validPOSRequest.useAuthentication,
+        ownerId: ctx.validPOSRequest.ownerId,
+        containers: [...ctx.validPOSRequest.containers].sort((a, b) => a - b),
+        cashierRoles: [ctx.bacFeutenRole.id],
+      });
+      // Creating also makes the first revision, which is not an update.
+      expect(await latestEntry(AuditAction.POINT_OF_SALE_UPDATE, pos.id)).to.be.null;
+    });
+    it('should record only the changed fields of an update', async () => {
+      const [removed, ...kept] = [...ctx.validPOSRequest.containers].sort((a, b) => a - b);
+      const res = await request(ctx.app)
+        .patch(`/pointsofsale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          name: 'Audited POS',
+          useAuthentication: pos.useAuthentication,
+          containers: kept,
+          cashierRoleIds: [ctx.bestuurRole.id],
+        });
+      expect(res.status).to.equal(200);
+
+      const entry = await latestEntry(AuditAction.POINT_OF_SALE_UPDATE, pos.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        revision: { before: 1, after: 2 },
+        name: { before: ctx.validPOSRequest.name, after: 'Audited POS' },
+        containers: { before: [removed, ...kept], after: kept },
+        cashierRoles: { before: [ctx.bacFeutenRole.id], after: [ctx.bestuurRole.id] },
+      });
+    });
+    it('should record the deletion', async () => {
+      const res = await request(ctx.app)
+        .delete(`/pointsofsale/${pos.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+
+      const entry = await latestEntry(AuditAction.POINT_OF_SALE_DELETE, pos.id);
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({ revision: 1 });
+    });
+    it('should not record a revision propagated from a container', async () => {
+      const container = pos.containers[0];
+      const res = await request(ctx.app)
+        .patch(`/containers/${container.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ name: container.name, public: true, products: container.products.map((p) => p.id) });
+      expect(res.status).to.equal(200);
+
+      expect((await PointOfSale.findOne({ where: { id: pos.id } })).currentRevision).to.equal(2);
+      expect(await latestEntry(AuditAction.POINT_OF_SALE_UPDATE, pos.id)).to.be.null;
+    });
+    it('should change nothing if the audit entry cannot be written', async () => {
+      const count = await PointOfSale.count();
+      const posUsers = await User.count({ where: { type: UserType.POINT_OF_SALE } });
+      const posUserBefore = await new UserService().getSingleUser(pos.user.id, { allowPos: true });
+      await new AuthenticationService().setUserAuthenticationHash(posUserBefore, 'rollback key', KeyAuthenticator);
+
+      const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+      try {
+        const created = await request(ctx.app)
+          .post('/pointsofsale')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(ctx.validPOSRequest);
+        const updated = await request(ctx.app)
+          .patch(`/pointsofsale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ name: 'Rolled back', useAuthentication: true, containers: [] });
+        const deleted = await request(ctx.app)
+          .delete(`/pointsofsale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect([created.status, updated.status, deleted.status]).to.deep.equal([500, 500, 500]);
+
+        const posUser = await new UserService().getSingleUser(pos.user.id, { allowPos: true });
+        expect(posUser.active).to.be.true;
+        expect(await KeyAuthenticator.exists({ where: { userId: pos.user.id } })).to.be.true;
+        // Also shows the point of sale is not deleted: a soft-deleted one is not counted.
+        expect(await PointOfSale.count()).to.equal(count);
+        expect(await User.count({ where: { type: UserType.POINT_OF_SALE } })).to.equal(posUsers);
+        expect((await PointOfSale.findOne({ where: { id: pos.id } })).currentRevision).to.equal(1);
+        expect(await PointOfSaleRevision.count({ where: { pointOfSaleId: pos.id } })).to.equal(1);
+      } finally {
+        stub.restore();
+        await KeyAuthenticator.delete({ userId: pos.user.id });
+      }
     });
   });
   describe('Propagating updates', () => {
@@ -1137,7 +1742,6 @@ describe('PointOfSaleController', async () => {
 
       const pointOfSaleUpdate: UpdatePointOfSaleRequest = {
         containers: containerIds,
-        id: oldPos.id,
         name: oldPos.name,
         useAuthentication: oldPos.useAuthentication,
       };
@@ -1170,6 +1774,44 @@ describe('PointOfSaleController', async () => {
     });
   });
   describe('DELETE /pointsofsale/:id', () => {
+    it('should revoke the tokens and API key of the deleted point of sale only', async () => {
+      const create = async () => {
+        const { pointOfSaleId } = await new PointOfSaleService().createPointOfSale(ctx.validPOSRequest, ctx.adminUser);
+        const { user } = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
+        await new AuthenticationService().setUserAuthenticationHash(user, 'api key', KeyAuthenticator);
+        return { id: pointOfSaleId, user, token: await signTokenFor(user, ctx.tokenHandler, 'nonce till') };
+      };
+      const [deleted, kept] = [await create(), await create()];
+      // Both tills read the kept point of sale, so only the token decides the outcome.
+      const readWith = (token: string) => request(ctx.app)
+        .get(`/pointsofsale/${kept.id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      try {
+        expect((await readWith(deleted.token)).status).to.equal(200);
+
+        const res = await request(ctx.app)
+          .delete(`/pointsofsale/${deleted.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(204);
+
+        const revoked = await readWith(deleted.token);
+        expect(revoked.status).to.equal(401);
+        expect(revoked.body.code).to.equal('INVALID_TOKEN');
+        expect((await readWith(kept.token)).status).to.equal(200);
+
+        const closed = await new UserService().getSingleUser(deleted.user.id, { allowPos: true, allowDeleted: true });
+        expect(closed.deleted).to.be.true;
+        expect(closed.active).to.be.false;
+        expect(await KeyAuthenticator.exists({ where: { userId: deleted.user.id } })).to.be.false;
+        expect(await KeyAuthenticator.exists({ where: { userId: kept.user.id } })).to.be.true;
+      } finally {
+        await PointOfSaleRevision.delete({ pointOfSaleId: In([deleted.id, kept.id]) });
+        await PointOfSale.delete([deleted.id, kept.id]);
+        await KeyAuthenticator.delete([deleted.user.id, kept.user.id]);
+        await User.delete([deleted.user.id, kept.user.id]);
+      }
+    });
     it('should return 403 if organ member (Seller has no POS delete permission)', async () => {
       const pointOfSale = ctx.pointsOfSale.find((p) => p.owner.id === ctx.organUser.id && p.deletedAt == null);
       const res = await request(ctx.app)
@@ -1189,12 +1831,17 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
 
-      const dbPointOfSale = await PointOfSale.findOne({ where: { id: pointOfSale.id }, withDeleted: true });
+      const dbPointOfSale = await PointOfSale.findOne({
+        where: { id: pointOfSale.id },
+        withDeleted: true,
+        relations: { user: true },
+      });
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
 
       // Cleanup
       await dbPointOfSale.recover();
+      await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });
     it('should return 403 if not owner', async () => {
       const pointOfSale = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.organUser.id && p.deletedAt == null);

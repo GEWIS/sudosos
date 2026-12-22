@@ -36,11 +36,7 @@ import { globalAsyncValidatorRegistry } from '../middleware/async-validator-regi
 import { ReturnFileType } from '../helpers/pdf';
 import { sendPdfOrHtml } from '../helpers/express-pdf';
 import { InvalidInputError, PdfError } from '../errors';
-import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import FineReportPdfService from '../service/pdf/fine-report-pdf-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/app-data-source';
 import {
   DebtorErrorResponse,
   InternalServerErrorResponse,
@@ -212,17 +208,7 @@ export default class DebtorController extends BaseController {
 
     try {
       const parsedId = Number.parseInt(id, 10);
-      const fine = await AppDataSource.manager.transaction(async (manager) => {
-        const deleted = await new DebtorService(manager).deleteFine(parsedId);
-        if (!deleted) return undefined;
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.FINE_DELETE,
-          entityType: AuditEntityType.FINE,
-          entityId: parsedId,
-          changes: { userId: deleted.userFineGroup.userId, amount: deleted.amount.toObject() },
-        });
-        return deleted;
-      });
+      const fine = await new DebtorService().deleteFine(parsedId, req.token.user);
       if (!fine) {
         sendError<DebtorErrorResponse>(res, 404, 'FINE_NOT_FOUND', 'Fine not found.');
         return;
@@ -245,14 +231,17 @@ export default class DebtorController extends BaseController {
    * @param {Array<string>} userTypes.query - List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
    * @param {Array<string>} referenceDates.query.required - Dates to base the fines on. Every returned user has at
    *    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
-   * @return {Array<UserToFineResponse>} 200 - List of eligible fines
-   * @return {DebtorErrorResponse} 400 - Validation error
+   * @param {integer} take.query - How many fines the endpoint should return
+   * @param {integer} skip.query - How many fines should be skipped (for pagination)
+   * @return {PaginatedUserToFineResponse} 200 - List of eligible fines
+   * @return {DebtorErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async calculateFines(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.calculate');
 
     let params;
+    let pagination;
     try {
       if (req.query.referenceDates === undefined) throw new InvalidInputError('referenceDates is required');
       const referenceDates = asArrayOfDates(req.query.referenceDates);
@@ -262,13 +251,19 @@ export default class DebtorController extends BaseController {
         referenceDates,
       };
       if (params.userTypes === undefined && req.query.userTypes !== undefined) throw new InvalidInputError('userTypes is not a valid array of UserTypes');
+      pagination = parseRequestPagination(req);
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      res.json(await new DebtorService().calculateFinesOnDate(params));
+      const fines = await new DebtorService().calculateFinesOnDate(params);
+      res.json(toResponse(
+        fines.slice(pagination.skip, pagination.skip + pagination.take),
+        fines.length,
+        pagination,
+      ));
     } catch (error) {
       this.logger.error('fine.calculate.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -292,29 +287,11 @@ export default class DebtorController extends BaseController {
 
     const referenceDate = new Date(body.referenceDate);
 
-    let event;
     try {
-      event = await new DebtorService().handOutFines({ referenceDate, userIds: body.userIds }, req.token.user);
-    } catch (error) {
-      this.logger.error('fine.handout.failed', error);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      return;
-    }
-
-    try {
-      // handOutFines has already committed and emailed the fined users (it opens its own
-      // transaction), so a failed audit write is logged instead of answering 500, which
-      // would invite a retry that hands out a second round of fines.
-      await new AuditService().logCommitted(req.token.user, {
-        action: AuditAction.FINE_HANDOUT,
-        entityType: AuditEntityType.FINE_HANDOUT_EVENT,
-        entityId: event.id,
-        changes: { userIds: body.userIds, referenceDate: body.referenceDate },
-      });
-
+      const event = await new DebtorService().handOutFines({ referenceDate, userIds: body.userIds }, req.token.user);
       res.json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
-      this.logger.error('fine.handout.response_failed', error);
+      this.logger.error('fine.handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
@@ -336,27 +313,11 @@ export default class DebtorController extends BaseController {
 
     try {
       const parsedId = Number.parseInt(id, 10);
-      const event = await FineHandoutEvent.findOne({ where: { id: parsedId }, relations: {
-        fines: true,
-      } });
-      if (event == null) {
+      const deleted = await new DebtorService().deleteFineHandout(parsedId, req.token.user);
+      if (deleted == null) {
         sendError<DebtorErrorResponse>(res, 404, 'FINE_HANDOUT_EVENT_NOT_FOUND', 'Fine handout event not found.');
         return;
       }
-
-      await AppDataSource.manager.transaction(async (manager) => {
-        const deleted = await new DebtorService(manager).deleteFineHandout(event);
-        // The handout and its fines are gone after this, so keep who was fined for how much.
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.FINE_HANDOUT_DELETE,
-          entityType: AuditEntityType.FINE_HANDOUT_EVENT,
-          entityId: parsedId,
-          changes: {
-            referenceDate: event.referenceDate.toISOString(),
-            fines: deleted.map((f) => ({ fineId: f.id, userId: f.userFineGroup.userId, amount: f.amount.toObject() })),
-          },
-        });
-      });
 
       res.status(204).send();
     } catch (error) {
@@ -442,7 +403,7 @@ export default class DebtorController extends BaseController {
 
     try {
       const report = await new DebtorService().getFineReport(fromDate, toDate);
-      res.json(report.toResponse());
+      res.json(DebtorService.asFineReportResponse(report));
     } catch (error) {
       this.logger.error('fine.get_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

@@ -51,6 +51,7 @@ import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import TransferPdfService from '../../../src/service/pdf/transfer-pdf-service';
+import { PdfError } from '../../../src/errors';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
@@ -655,7 +656,7 @@ describe('TransferController', async (): Promise<void> => {
       });
     });
 
-    it('should return HTTP 400 when trying to delete a transfer with relations', async () => {
+    it('should return HTTP 409 when trying to delete a transfer with relations', async () => {
       const transfer = await Transfer.save({
         fromId: ctx.users[0].id,
         amountInclVat: DineroTransformer.Instance.from(100),
@@ -675,7 +676,7 @@ describe('TransferController', async (): Promise<void> => {
         .delete(`/transfers/${transfer.id}`)
         .set('Authorization', `Bearer ${adminToken}`);
 
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(409);
       expect(res.body).to.deep.equal({
         code: 'TRANSFER_REFERENCED',
         message: 'Cannot delete transfer because it is referenced by another entity.',
@@ -793,8 +794,8 @@ describe('TransferController', async (): Promise<void> => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
-        code: 'PDF_GENERATION_FAILED',
-        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        code: 'DECORATED_TRANSFER',
+        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
       });
       
       // Restore the compile stub
@@ -830,8 +831,8 @@ describe('TransferController', async (): Promise<void> => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
-        code: 'PDF_GENERATION_FAILED',
-        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        code: 'DECORATED_TRANSFER',
+        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
       });
       
       if (compileStub) compileStub.restore();
@@ -872,8 +873,8 @@ describe('TransferController', async (): Promise<void> => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
-        code: 'PDF_GENERATION_FAILED',
-        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        code: 'DECORATED_TRANSFER',
+        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
       });
       
       if (compileStub) compileStub.restore();
@@ -909,8 +910,8 @@ describe('TransferController', async (): Promise<void> => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
-        code: 'PDF_GENERATION_FAILED',
-        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        code: 'DECORATED_TRANSFER',
+        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
       });
       
       if (compileStub) compileStub.restore();
@@ -957,8 +958,8 @@ describe('TransferController', async (): Promise<void> => {
 
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
-        code: 'PDF_GENERATION_FAILED',
-        message: 'Transfer is not a base transfer and cannot be used to generate a PDF directly.',
+        code: 'DECORATED_TRANSFER',
+        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
       });
       
       if (compileStub) compileStub.restore();
@@ -981,6 +982,29 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${token}`);
 
       expect(res.status).to.equal(403);
+    });
+
+    it('should return HTTP 502 if PDF generation fails with PdfError', async () => {
+      createPdfStub.restore();
+      createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').rejects(new PdfError('HTML PDF generation failed'));
+
+      const transfer = await Transfer.save({
+        fromId: ctx.users[0].id,
+        toId: ctx.users[1].id,
+        amountInclVat: DineroTransformer.Instance.from(100),
+        description: 'Test transfer',
+        version: 1,
+      });
+
+      const res = await request(app)
+        .get(`/transfers/${transfer.id}/pdf`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(res.status).to.equal(502);
+      expect(res.body).to.deep.equal({
+        code: 'PDF_SERVICE_FAILED',
+        message: 'PDF Generator service failed.',
+      });
     });
 
     it('should return HTTP 500 if PDF generation fails', async () => {

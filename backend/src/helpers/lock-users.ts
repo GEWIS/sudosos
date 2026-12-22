@@ -25,10 +25,9 @@
  */
 
 import { EntityManager, EntityTarget, ObjectLiteral } from 'typeorm';
-import { AppDataSource } from '../database/app-data-source';
 import User from '../entity/user/user';
 import Config from '../config';
-import { withSqliteTransactionLock } from './database';
+import { runInSerialTransaction } from '../database/with-manager';
 
 /**
  * Take a write lock on the given rows for the rest of the open transaction.
@@ -38,8 +37,8 @@ import { withSqliteTransactionLock } from './database';
  * transaction: on MariaDB the REPEATABLE READ snapshot starts at the first plain
  * read, so reads made after the lock see what earlier lock holders committed.
  *
- * SQLite has no row locks; wrap the transaction in {@link withSqliteTransactionLock}
- * (as {@link runWithLockedUsers} does) to serialise it there instead.
+ * SQLite has no row locks; start the transaction with {@link runInSerialTransaction}
+ * (as {@link runInTransactionWithLockedUsers} does) to serialise it there instead.
  * @param manager - The manager of the open transaction.
  * @param entity - The entity whose rows to lock.
  * @param ids - The rows to lock. Duplicates and undefined ids are ignored.
@@ -66,12 +65,31 @@ export async function lockUsers(manager: EntityManager, userIds: (number | undef
 }
 
 /**
+ * Like {@link runWithLockedUsers}, but joins the caller's transaction when
+ * `manager` belongs to one: the users are then locked inside it.
+ * @param manager - The manager of the caller's transaction, if any.
+ * @param userIds - The users whose rows to lock.
+ * @param work - The work to run with the transaction's manager.
+ */
+export async function runInTransactionWithLockedUsers<T>(
+  manager: EntityManager | undefined,
+  userIds: (number | undefined)[],
+  work: (manager: EntityManager) => Promise<T>,
+): Promise<T> {
+  return runInSerialTransaction(manager, async (m) => {
+    await lockUsers(m, userIds);
+    return work(m);
+  });
+}
+
+/**
  * Run work in a new database transaction that first locks the given users' rows.
  * Use it for check-then-write money paths, such as checking a balance before
  * charging it, so concurrent requests for the same user run one after another.
  *
  * Never call it from inside another transaction: on SQLite it waits for every
- * earlier transaction started through {@link withSqliteTransactionLock}.
+ * earlier transaction started through {@link runInSerialTransaction}. Services
+ * use {@link runInTransactionWithLockedUsers}, which joins the caller's transaction.
  * @param userIds - The users whose rows to lock.
  * @param work - The work to run with the transaction's manager.
  */
@@ -79,8 +97,5 @@ export async function runWithLockedUsers<T>(
   userIds: (number | undefined)[],
   work: (manager: EntityManager) => Promise<T>,
 ): Promise<T> {
-  return withSqliteTransactionLock(() => AppDataSource.manager.transaction(async (manager) => {
-    await lockUsers(manager, userIds);
-    return work(manager);
-  }));
+  return runInTransactionWithLockedUsers(undefined, userIds, work);
 }

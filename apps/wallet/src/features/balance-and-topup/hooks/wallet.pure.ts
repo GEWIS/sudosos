@@ -61,7 +61,7 @@ export function limitError(balance: number, amount: number, limits: TopupLimits)
 export function depositError(error: unknown) {
   if (error instanceof ApiError) {
     if (
-      error.status === 422 &&
+      error.status === 400 &&
       typeof error.details === 'object' &&
       error.details &&
       'code' in error.details

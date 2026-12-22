@@ -113,7 +113,7 @@ export function register(program: Command): void {
           name: opts.name,
           containers: [],
           useAuthentication: true,
-        });
+        }, owner);
         if (!revision) throw new Error('Failed to create the point of sale.');
 
         const qrService = new QRService(manager);

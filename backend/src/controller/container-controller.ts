@@ -29,9 +29,8 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import ContainerService, { parseGetContainerFilters } from '../service/container-service';
-import ContainerRevision from '../entity/container/container-revision';
-import Container from '../entity/container/container';
+import ContainerService from '../service/container-service';
+import { parseGetContainerFilters } from './request/filters/container-filters';
 import { asNumber } from '../helpers/validators';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { baseContainerRequestSpec, createContainerRequestSpec } from './request/validators/container-request-spec';
@@ -45,26 +44,9 @@ import {
 import userTokenInOrgan from '../helpers/token-helper';
 import { getRequestBody } from '../helpers/request-body';
 import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
-import User from '../entity/user/user';
 import UserService from '../service/user-service';
-import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { AppDataSource } from '../database/app-data-source';
-import { InvariantViolationError } from '../errors';
-
-/**
- * The fields of a container revision recorded in the audit log when a container is updated.
- * @param revision - the revision, with its container and products loaded.
- */
-function auditedContainerFields(revision: ContainerRevision | null): Record<string, unknown> {
-  if (!revision) return {};
-  return {
-    revision: revision.revision,
-    name: revision.name,
-    public: revision.container?.public,
-    products: (revision.products ?? []).map((p) => p.productId).sort((a, b) => a - b),
-  };
-}
+import ProductService from '../service/product-service';
+import { NotFoundError } from '../errors';
 
 /**
  * Controller for managing all routes related to the `container` entity.
@@ -165,7 +147,7 @@ export default class ContainerController extends BaseController {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
       );
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.list.failed', error);
@@ -199,7 +181,7 @@ export default class ContainerController extends BaseController {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-      res.json(ContainerService.revisionToResponse(revisions[0]));
+      res.json(ContainerService.asContainerResponse(revisions[0]));
     } catch (error) {
       this.logger.error('container.get.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -212,8 +194,11 @@ export default class ContainerController extends BaseController {
    * @operationId getProductsContainer
    * @tags containers - Operations of container controller
    * @param {integer} id.path.required - The id of the container which should be returned
+   * @param {integer} take.query - How many products the endpoint should return
+   * @param {integer} skip.query - How many products should be skipped (for pagination)
    * @security JWT
-   * @return {Array.<ProductResponse>} 200 - All products in the container
+   * @return {PaginatedProductResponse} 200 - All products in the container
+   * @return {ContainerErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {ContainerErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -223,18 +208,26 @@ export default class ContainerController extends BaseController {
 
     this.logger.trace('container.get_products', { id: containerId });
 
+    let take;
+    let skip;
     try {
-      // Check if we should return a 404.
-      const exist = await ContainerRevision.findOne({ where: { container: { id: containerId } } });
-      if (!exist) {
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
+    } catch (e) {
+      sendError<ContainerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
+    try {
+      const result = await new ContainerService().getContainerProducts(containerId, { take, skip });
+      if (!result) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-
-      const revision = await new ContainerService().getSingleContainer({ containerId, returnProducts: true });
-      const response = revision ? ContainerService.revisionToResponse(revision) : undefined;
-      const products = response && 'products' in response ? response.products : [];
-      res.json(products);
+      const [revisions, count] = result;
+      const records = revisions.map((r) => ProductService.asProductResponse(r));
+      res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.get_products.failed', { id: containerId }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -266,27 +259,12 @@ export default class ContainerController extends BaseController {
         ownerId: body.ownerId,
       };
 
-      const revision = await AppDataSource.manager.transaction(async (manager) => {
-        const created = await new ContainerService(manager).createContainer(request);
-        if (!created) return undefined;
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.CONTAINER_CREATE,
-          entityType: AuditEntityType.CONTAINER,
-          entityId: created.containerId,
-          changes: {
-            name: request.name,
-            public: request.public,
-            ownerId: request.ownerId,
-            products: auditedContainerFields(created).products,
-          },
-        });
-        return created;
-      });
+      const revision = await new ContainerService().createContainer(request, req.token.user);
       if (!revision) {
         sendError<ContainerErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Container owner not found.');
         return;
       }
-      res.status(201).json(ContainerService.revisionToResponse(revision));
+      res.status(201).json(ContainerService.asContainerResponse(revision));
     } catch (error) {
       this.logger.error('container.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -331,7 +309,7 @@ export default class ContainerController extends BaseController {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
       );
-      const records = revisions.map((r) => ContainerService.revisionToResponse(r));
+      const records = revisions.map((r) => ContainerService.asContainerResponse(r));
       res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
       this.logger.error('container.list_public.failed', error);
@@ -367,30 +345,13 @@ export default class ContainerController extends BaseController {
         id: containerId,
       };
 
-      const revision = await AppDataSource.manager.transaction(async (manager) => {
-        const container = await manager.findOne(Container, { where: { id: containerId } });
-        if (!container) return undefined;
-
-        const previous = await manager.findOne(ContainerRevision, {
-          where: { containerId, revision: container.currentRevision },
-          relations: { container: true, products: true },
-        });
-        const updated = await new ContainerService(manager).updateContainer(request);
-        if (!updated) throw new InvariantViolationError('Could not update container.');
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.CONTAINER_UPDATE,
-          entityType: AuditEntityType.CONTAINER,
-          entityId: containerId,
-          changes: AuditService.diff(auditedContainerFields(previous), auditedContainerFields(updated)),
-        });
-        return updated;
-      });
-      if (!revision) {
+      const revision = await new ContainerService().updateContainer(request, req.token.user);
+      res.json(ContainerService.asContainerResponse(revision));
+    } catch (error) {
+      if (error instanceof NotFoundError) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-      res.json(ContainerService.revisionToResponse(revision));
-    } catch (error) {
       this.logger.error('container.update.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -414,27 +375,13 @@ export default class ContainerController extends BaseController {
     try {
       const containerId = parseInt(id, 10);
 
-      const deleted = await AppDataSource.manager.transaction(async (manager) => {
-        const container = await manager.findOne(Container, { where: { id: containerId } });
-        if (container == null) return false;
-
-        await new ContainerService(manager).deleteContainer(containerId);
-        await new AuditService(manager).log(req.token.user, {
-          action: AuditAction.CONTAINER_DELETE,
-          entityType: AuditEntityType.CONTAINER,
-          entityId: containerId,
-          // A container is soft deleted, so its last revision still says what it was.
-          changes: { revision: container.currentRevision },
-        });
-        return true;
-      });
-      if (!deleted) {
+      await new ContainerService().deleteContainer(containerId, req.token.user);
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof NotFoundError) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-      res.status(204).send();
-      return;
-    } catch (error) {
       this.logger.error('container.delete.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -452,7 +399,7 @@ export default class ContainerController extends BaseController {
     const request = getRequestBody<CreateContainerRequest>(req);
     if (request.ownerId === req.token.user.id) return 'own';
     if (request.ownerId && userTokenInOrgan(req, request.ownerId)) {
-      const owner = await User.findOne(UserService.getOptions({ id: request.ownerId }));
+      const owner = await new UserService().getSingleUser(request.ownerId);
       if (owner?.productSelfService) return 'organ';
     }
     return 'all';
@@ -469,9 +416,7 @@ export default class ContainerController extends BaseController {
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const containerId = asNumber(req.params.id);
-    const container: Container = await Container.findOne({ where: { id: containerId }, relations: {
-      owner: true,
-    } });
+    const container = containerId === undefined ? null : await new ContainerService().getContainerWithOwner(containerId);
 
     if (!container) return 'all';
     if (userTokenInOrgan(req, container.owner.id)) return 'organ';
@@ -496,9 +441,7 @@ export default class ContainerController extends BaseController {
    */
   static async mutateRelation(req: RequestWithToken): Promise<string> {
     const containerId = asNumber(req.params.id);
-    const container: Container = await Container.findOne({ where: { id: containerId }, relations: {
-      owner: true,
-    } });
+    const container = containerId === undefined ? null : await new ContainerService().getContainerWithOwner(containerId);
 
     // Nothing to protect: let anyone with organ-level rights through, so they get a 404 instead of a 403.
     if (!container) return 'organ';

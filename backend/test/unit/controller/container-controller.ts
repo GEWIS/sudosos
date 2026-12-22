@@ -19,7 +19,7 @@
  */
 
 import {
-  DataSource, IsNull, Not,
+  DataSource, In, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
@@ -49,6 +49,7 @@ import ContainerRevision from '../../../src/entity/container/container-revision'
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import Product from '../../../src/entity/product/product';
+import ProductRevision from '../../../src/entity/product/product-revision';
 import { ContainerSeeder, ProductSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
@@ -468,29 +469,119 @@ describe('ContainerController', async (): Promise<void> => {
         .get('/containers/1/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-
-      res.body.forEach((p: ProductResponse) => {
-        expect(ctx.specification.validateModel(
-          'ProductResponse',
-          p,
-          false,
-          true,
-        ).valid).to.be.true;
-      });
+      expect(ctx.specification.validateModel(
+        'PaginatedProductResponse',
+        res.body,
+        false,
+        true,
+      ).valid).to.be.true;
     });
     it('should return an HTTP 200 and all the products in the container if admin', async () => {
       const res = await request(ctx.app)
         .get('/containers/1/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect((res.body as ProductResponse[])).to.not.be.empty;
       expect(res.status).to.equal(200);
+      const body = res.body.records as ProductResponse[];
+      expect(body).to.not.be.empty;
 
-      const body = res.body as ProductResponse[];
-
-      // Never include deleted containers
+      // Never include deleted products
       const deletedProductIds = ctx.deletedProducts.map((p) => p.id);
       body.forEach((product) => expect(deletedProductIds).to.not.include(product.id));
+
+      // eslint-disable-next-line no-underscore-dangle
+      const pagination = res.body._pagination as PaginationResult;
+      expect(pagination.count).to.equal(body.length);
+    });
+    it('should adhere to pagination and return the full count', async () => {
+      const all = await request(ctx.app)
+        .get('/containers/1/products')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(all.status).to.equal(200);
+      const records = all.body.records as ProductResponse[];
+      expect(records.length).to.be.greaterThan(1);
+
+      const take = 1;
+      const skip = 1;
+      const res = await request(ctx.app)
+        .get('/containers/1/products')
+        .query({ take, skip })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      expect(res.body.records).to.deep.equal(records.slice(skip, skip + take));
+      // eslint-disable-next-line no-underscore-dangle
+      const pagination = res.body._pagination as PaginationResult;
+      expect(pagination).to.deep.equal({ take, skip, count: records.length });
+    });
+    it('should return an HTTP 400 INVALID_FILTER on invalid pagination', async () => {
+      const res = await request(ctx.app)
+        .get('/containers/1/products')
+        .query({ take: -1 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+    });
+    it('should leave out a soft-deleted product', async () => {
+      const template = await ProductRevision.findOne({
+        where: { product: { owner: { id: ctx.adminUser.id }, deletedAt: IsNull() } },
+        relations: { product: true, category: true, vat: true },
+      });
+      expect(template).to.not.be.null;
+
+      const activeProduct = await Product.save(Object.assign(new Product(), { owner: ctx.adminUser }));
+      const deletedProduct = await Product.save(Object.assign(new Product(), { owner: ctx.adminUser }));
+      await Product.getRepository().softDelete(deletedProduct.id);
+      const activeRevision = await ProductRevision.save(Object.assign(new ProductRevision(), {
+        product: activeProduct,
+        revision: 1,
+        name: 'Active product',
+        category: template.category,
+        vat: template.vat,
+        priceInclVat: template.priceInclVat,
+        alcoholPercentage: 0,
+        featured: false,
+        preferred: false,
+        priceList: false,
+      }));
+      const deletedRevision = await ProductRevision.save(Object.assign(new ProductRevision(), {
+        product: deletedProduct,
+        revision: 1,
+        name: 'Deleted product',
+        category: template.category,
+        vat: template.vat,
+        priceInclVat: template.priceInclVat,
+        alcoholPercentage: 0,
+        featured: false,
+        preferred: false,
+        priceList: false,
+      }));
+      const container = await Container.save(Object.assign(new Container(), {
+        owner: ctx.adminUser, public: true,
+      }));
+      await ContainerRevision.save(Object.assign(new ContainerRevision(), {
+        container,
+        revision: 1,
+        name: 'Product filter container',
+        products: [activeRevision, deletedRevision],
+      }));
+      await Container.update(container.id, { currentRevision: 1 });
+
+      try {
+        const res = await request(ctx.app)
+          .get(`/containers/${container.id}/products`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        expect(res.body.records.map((p: ProductResponse) => p.id)).to.deep.equal([activeProduct.id]);
+        // eslint-disable-next-line no-underscore-dangle
+        expect(res.body._pagination.count).to.equal(1);
+      } finally {
+        await ContainerRevision.delete({ containerId: container.id });
+        await Container.delete({ id: container.id });
+        await ProductRevision.delete({ productId: In([activeProduct.id, deletedProduct.id]) });
+        await Product.delete({ id: In([activeProduct.id, deletedProduct.id]) });
+      }
     });
     it('should return an HTTP 403 if container not public or own and if not admin', async () => {
       const { id } = await Container.findOne({ relations: {
@@ -498,7 +589,7 @@ describe('ContainerController', async (): Promise<void> => {
       }, where: { owner: { id: ctx.adminUser.id }, public: true } });
       const res = await request(ctx.app)
         .get(`/containers/${id}/products`)
-        .set('Authorization', `Bearer ${ctx.localUser}`);
+        .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(403);
     });

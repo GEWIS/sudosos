@@ -149,6 +149,14 @@ export default class BannerService extends WithManager {
   }
 
   /**
+   * Returns a single banner with its image.
+   * @param id - The banner to return.
+   */
+  public async getSingleBanner(id: number): Promise<Banner | undefined> {
+    return this.manager.findOne(Banner, { where: { id }, relations: { image: true } });
+  }
+
+  /**
    * Saves a banner to the database.
    * @param bannerReq
    * @returns {Banner.model} - saved banner

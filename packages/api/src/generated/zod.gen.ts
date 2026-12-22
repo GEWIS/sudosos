@@ -167,8 +167,7 @@ export const zUpdateInvoiceRequest = z.object({
     state: z.enum([
         'CREATED',
         'SENT',
-        'PAID',
-        'DELETED'
+        'PAID'
     ]).optional(),
     street: z.string().optional(),
     postalCode: z.string().optional(),
@@ -176,8 +175,7 @@ export const zUpdateInvoiceRequest = z.object({
     country: z.string().optional(),
     reference: z.string().optional(),
     attention: z.string().optional(),
-    date: z.string().optional(),
-    amount: zDineroObjectRequest.optional()
+    date: z.string().optional()
 });
 
 export const zCreateInvoiceRequest = z.object({
@@ -252,7 +250,6 @@ export const zUpdatePointOfSaleRequest = z.object({
     name: z.string(),
     useAuthentication: z.boolean(),
     containers: z.array(z.int()),
-    id: z.int(),
     cashierRoleIds: z.array(z.int()).optional()
 });
 
@@ -669,7 +666,7 @@ export const zTransactionErrorResponse = z.object({
         'TRANSACTION_NOT_FOUND',
         'TRANSACTION_UPDATE_FAILED',
         'TERMINAL_PAID_TRANSACTION',
-        'PDF_GENERATION_FAILED',
+        'PDF_SERVICE_FAILED',
         'POS_REQUIRES_AUTHENTICATION',
         'NOT_POS_CASHIER'
     ]),
@@ -680,6 +677,8 @@ export const zTerminalPaymentErrorResponse = z.object({
     code: z.enum([
         'INVALID_TERMINAL_PAYMENT',
         'UNSUPPORTED_USER_TYPE',
+        'POS_REQUIRES_AUTHENTICATION',
+        'NOT_POS_CASHIER',
         'TERMINAL_PAYMENT_NOT_FOUND',
         'TERMINAL_PAYMENT_ALREADY_PAID',
         'TERMINAL_PAYMENT_CANCELLED',
@@ -729,10 +728,11 @@ export const zInvoiceErrorResponse = z.object({
     code: z.enum([
         'INVALID_FILTER',
         'INVOICE_NOT_FOUND',
+        'TRANSACTION_NOT_FOUND',
+        'INVOICE_CONFLICT',
         'USER_NOT_FOUND',
         'INVOICE_USER_NOT_FOUND',
         'INVALID_USER_TYPE',
-        'NOT_IMPLEMENTED',
         'PDF_SERVICE_FAILED'
     ]),
     message: z.string()
@@ -792,7 +792,8 @@ export const zTransferErrorResponse = z.object({
         'INVALID_CREATED_AT',
         'TRANSFER_NOT_FOUND',
         'TRANSFER_REFERENCED',
-        'PDF_GENERATION_FAILED'
+        'PDF_SERVICE_FAILED',
+        'DECORATED_TRANSFER'
     ]),
     message: z.string()
 });
@@ -803,8 +804,7 @@ export const zVatGroupErrorResponse = z.object({
         'VAT_GROUP_NOT_FOUND',
         'INVALID_VAT_GROUP',
         'CANNOT_CREATE_DELETED',
-        'VAT_GROUP_IN_USE',
-        'MISSING_PARAMETER'
+        'VAT_GROUP_IN_USE'
     ]),
     message: z.string()
 });
@@ -843,7 +843,8 @@ export const zPointOfSaleErrorResponse = z.object({
     code: z.enum([
         'INVALID_FILTER',
         'POS_NOT_FOUND',
-        'POS_REVISION_NOT_FOUND'
+        'POS_REVISION_NOT_FOUND',
+        'OWNER_NOT_FOUND'
     ]),
     message: z.string()
 });
@@ -964,7 +965,6 @@ export const zSyncErrorResponse = z.object({
 
 export const zSyncForbiddenErrorResponse = z.object({
     code: z.enum([
-        'INVALID_TOKEN',
         'TOS_NOT_ACCEPTED',
         'LESSER_TOKEN_FORBIDDEN',
         'INSUFFICIENT_PERMISSIONS'
@@ -1009,7 +1009,8 @@ export const zInvoiceEntryResponse = z.object({
     amount: z.int(),
     priceInclVat: zDineroObject,
     vatPercentage: z.number(),
-    custom: z.boolean()
+    custom: z.boolean(),
+    transactionId: z.int().nullable()
 });
 
 export const zMessageResponse = z.object({
@@ -1076,14 +1077,6 @@ export const zBasePointOfSaleResponse = zBaseResponse.and(z.object({
     revision: z.number(),
     useAuthentication: z.boolean()
 }));
-
-/**
- * A `BaseUserResponse` augmented with a stable position index, used to keep ordered user lists
- * (e.g. POS owner members) rendering in a consistent order across requests.
- */
-export const zUserWithIndex = z.object({
-    index: z.number()
-});
 
 /**
  * API Response for the `product category` entity. Includes a nested `parent` so the full
@@ -1271,6 +1264,8 @@ export const zExportedAuditLogEntryResponse = z.object({
         'invoice.create',
         'invoice.update',
         'invoice.delete',
+        'invoice_user.update',
+        'invoice_user.delete',
         'seller_payout.create',
         'seller_payout.update',
         'seller_payout.delete',
@@ -1284,9 +1279,17 @@ export const zExportedAuditLogEntryResponse = z.object({
         'product.create',
         'product.update',
         'product.delete',
+        'product_category.create',
+        'product_category.update',
+        'product_category.delete',
         'container.create',
         'container.update',
         'container.delete',
+        'vat_group.create',
+        'vat_group.update',
+        'point_of_sale.create',
+        'point_of_sale.update',
+        'point_of_sale.delete',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -1306,13 +1309,17 @@ export const zExportedAuditLogEntryResponse = z.object({
     ]),
     entityType: z.enum([
         'Invoice',
+        'InvoiceUser',
         'SellerPayout',
         'PayoutRequest',
         'WriteOff',
         'Transaction',
         'Transfer',
         'Product',
+        'ProductCategory',
         'Container',
+        'VatGroup',
+        'PointOfSale',
         'Fine',
         'FineHandoutEvent',
         'UserFineGroup',
@@ -1371,6 +1378,8 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'invoice.create',
         'invoice.update',
         'invoice.delete',
+        'invoice_user.update',
+        'invoice_user.delete',
         'seller_payout.create',
         'seller_payout.update',
         'seller_payout.delete',
@@ -1384,9 +1393,17 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'product.create',
         'product.update',
         'product.delete',
+        'product_category.create',
+        'product_category.update',
+        'product_category.delete',
         'container.create',
         'container.update',
         'container.delete',
+        'vat_group.create',
+        'vat_group.update',
+        'point_of_sale.create',
+        'point_of_sale.update',
+        'point_of_sale.delete',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -1406,13 +1423,17 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
     ]),
     entityType: z.enum([
         'Invoice',
+        'InvoiceUser',
         'SellerPayout',
         'PayoutRequest',
         'WriteOff',
         'Transaction',
         'Transfer',
         'Product',
+        'ProductCategory',
         'Container',
+        'VatGroup',
+        'PointOfSale',
         'Fine',
         'FineHandoutEvent',
         'UserFineGroup',
@@ -1492,6 +1513,11 @@ export const zPaginatedFineHandoutEventResponse = z.object({
     records: z.array(zBaseFineHandoutEventResponse)
 });
 
+export const zPaginatedUserToFineResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zUserToFineResponse)
+});
+
 export const zUserFineGroupResponse = z.object({
     fines: z.array(zFineResponse)
 });
@@ -1503,7 +1529,13 @@ export const zBaseInactiveAdministrativeCostResponse = zBaseResponse.and(z.objec
 
 export const zUserToInactiveAdministrativeCostResponse = zBaseUserResponse;
 
+export const zPaginatedUserToInactiveAdministrativeCostResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zUserToInactiveAdministrativeCostResponse)
+});
+
 export const zInvoiceStatusResponse = z.object({
+    createdAt: z.string(),
     changedBy: zBaseUserResponse,
     state: z.enum([
         'CREATED',
@@ -1569,16 +1601,6 @@ export const zPayoutRequestResponse = zBasePayoutRequestResponse.and(z.object({
 export const zPaginatedBasePayoutRequestResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zBasePayoutRequestResponse)
-});
-
-/**
- * API Response describing who is associated with a `point of sale`: its owner, the owner's
- * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
- */
-export const zPointOfSaleAssociateUsersResponse = z.object({
-    owner: zBaseUserResponse,
-    ownerMembers: z.array(zUserWithIndex),
-    cashiers: z.array(zBaseUserResponse)
 });
 
 export const zSellerPayoutResponse = zBaseResponse.and(z.object({
@@ -1660,6 +1682,25 @@ export const zUserResponse = zBaseUserResponse.and(z.object({
     expiryDate: z.string().nullish(),
     productSelfService: z.boolean().optional()
 }));
+
+/**
+ * A `UserResponse` augmented with a stable position index, used to keep ordered user lists
+ * (e.g. POS owner members) rendering in a consistent order across requests.
+ */
+export const zUserWithIndex = zUserResponse.and(z.object({
+    index: z.number()
+}));
+
+/**
+ * API Response describing who is associated with a `point of sale`: its owner, the owner's
+ * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
+ * The `email` of each user is only included if the caller may read the email of all users.
+ */
+export const zPointOfSaleAssociateUsersResponse = z.object({
+    owner: zUserResponse,
+    ownerMembers: z.array(zUserWithIndex),
+    cashiers: z.array(zUserResponse)
+});
 
 export const zSimpleFileResponse = zBaseResponse.and(z.object({
     downloadName: z.string(),
@@ -1807,6 +1848,11 @@ export const zTransactionResponse = zBaseResponse.and(z.object({
     paidByTerminal: z.boolean()
 }));
 
+export const zPaginatedTransactionResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zTransactionResponse)
+});
+
 /**
  * API Response for the `vat group` entity.
  */
@@ -1843,26 +1889,6 @@ export const zReportResponse = z.object({
 export const zPaginatedVatGroupResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zVatGroupResponse)
-});
-
-/**
- * One row of a VAT declaration — the VAT collected for a single group, broken down by period.
- */
-export const zVatDeclarationRow = z.object({
-    id: z.number(),
-    name: z.string(),
-    percentage: z.number(),
-    values: z.array(zDineroObject)
-});
-
-/**
- * API Response for a complete VAT declaration — one result table for a given year and period,
- * containing one {@link VatDeclarationRow} per VAT group.
- */
-export const zVatDeclarationResponse = z.object({
-    calendarYear: z.number(),
-    period: z.string(),
-    rows: z.array(zVatDeclarationRow)
 });
 
 export const zWrappedTransactions = z.object({
@@ -1973,11 +1999,13 @@ export const zRoleResponse = z.object({
  * API Response for the `point of sale` entity.
  */
 export const zPointOfSaleResponse = zBasePointOfSaleResponse.and(z.object({
-    owner: zBaseUserResponse.optional(),
+    owner: zBaseUserResponse,
+    user: zBaseUserResponse,
     revision: z.number(),
     useAuthentication: z.boolean(),
     cashierRoles: z.array(zRoleResponse),
-    theme: z.string().nullable()
+    theme: z.string().nullable(),
+    containerCount: z.int()
 }));
 
 /**
@@ -2042,6 +2070,7 @@ export const zBaseInvoiceResponse = zBaseResponse.and(z.lazy(() => z.object({
     attention: z.string(),
     description: z.string(),
     currentState: zInvoiceStatusResponse,
+    history: z.array(zInvoiceStatusResponse),
     street: z.string(),
     postalCode: z.string(),
     city: z.string(),
@@ -2071,6 +2100,11 @@ export const zInvoiceDriftResponse = z.object({
     actualAmount: zDineroObjectResponse,
     expectedAmount: zDineroObjectResponse,
     deltaAmount: zDineroObjectResponse
+});
+
+export const zPaginatedInvoiceDriftResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zInvoiceDriftResponse)
 });
 
 export const zTerminalPaymentResponse = zBaseResponse.and(z.lazy(() => z.object({
@@ -2148,6 +2182,8 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'invoice.create',
         'invoice.update',
         'invoice.delete',
+        'invoice_user.update',
+        'invoice_user.delete',
         'seller_payout.create',
         'seller_payout.update',
         'seller_payout.delete',
@@ -2161,9 +2197,17 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'product.create',
         'product.update',
         'product.delete',
+        'product_category.create',
+        'product_category.update',
+        'product_category.delete',
         'container.create',
         'container.update',
         'container.delete',
+        'vat_group.create',
+        'vat_group.update',
+        'point_of_sale.create',
+        'point_of_sale.update',
+        'point_of_sale.delete',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -2183,13 +2227,17 @@ export const zGetAllAuditLogEntriesQuery = z.object({
     ]).optional(),
     entityType: z.enum([
         'Invoice',
+        'InvoiceUser',
         'SellerPayout',
         'PayoutRequest',
         'WriteOff',
         'Transaction',
         'Transfer',
         'Product',
+        'ProductCategory',
         'Container',
+        'VatGroup',
+        'PointOfSale',
         'Fine',
         'FineHandoutEvent',
         'UserFineGroup',
@@ -2533,10 +2581,15 @@ export const zGetProductsContainerPath = z.object({
     id: z.int()
 });
 
+export const zGetProductsContainerQuery = z.object({
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
 /**
  * All products in the container
  */
-export const zGetProductsContainerResponse = z.array(zProductResponse);
+export const zGetProductsContainerResponse = zPaginatedProductResponse;
 
 export const zGetPublicContainersQuery = z.object({
     take: z.int().optional(),
@@ -2580,13 +2633,15 @@ export const zDeleteFineResponse = z.void();
 
 export const zCalculateFinesQuery = z.object({
     userTypes: z.array(z.string()).optional(),
-    referenceDates: z.array(z.string())
+    referenceDates: z.array(z.string()),
+    take: z.int().optional(),
+    skip: z.int().optional()
 });
 
 /**
  * List of eligible fines
  */
-export const zCalculateFinesResponse = z.array(zUserToFineResponse);
+export const zCalculateFinesResponse = zPaginatedUserToFineResponse;
 
 export const zHandoutFinesBody = zHandoutFinesRequest;
 
@@ -2649,13 +2704,15 @@ export const zDeleteInactiveAdministrativeCostPath = z.object({
 export const zDeleteInactiveAdministrativeCostResponse = z.void();
 
 export const zGetInactiveAdministrativeCostsEligibleUsersQuery = z.object({
-    notification: z.boolean().optional()
+    notification: z.boolean().optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
 });
 
 /**
  * List of eligible users
  */
-export const zGetInactiveAdministrativeCostsEligibleUsersResponse = z.array(zUserToInactiveAdministrativeCostResponse);
+export const zGetInactiveAdministrativeCostsEligibleUsersResponse = zPaginatedUserToInactiveAdministrativeCostResponse;
 
 /**
  * The users that should be notified
@@ -2696,6 +2753,20 @@ export const zDeleteInvoicePath = z.object({
  */
 export const zDeleteInvoiceResponse = z.void();
 
+/**
+ * The invoice to preview
+ */
+export const zPreviewInvoiceBody = zCreateInvoiceRequest;
+
+export const zPreviewInvoiceQuery = z.object({
+    fileType: z.enum(['PDF', 'HTML']).optional()
+});
+
+/**
+ * The compiled draft invoice
+ */
+export const zPreviewInvoiceResponse = z.string();
+
 export const zGetInvoicePdfPath = z.object({
     id: z.int()
 });
@@ -2708,6 +2779,19 @@ export const zGetInvoicePdfQuery = z.object({
  * The pdf location information.
  */
 export const zGetInvoicePdfResponse = zPdfUrlResponse;
+
+export const zDownloadInvoicePdfPath = z.object({
+    id: z.int()
+});
+
+export const zDownloadInvoicePdfQuery = z.object({
+    force: z.boolean().optional()
+});
+
+/**
+ * The requested invoice PDF
+ */
+export const zDownloadInvoicePdfResponse = z.string();
 
 export const zDeleteInvoiceUserPath = z.object({
     id: z.int()
@@ -2744,13 +2828,15 @@ export const zPutInvoiceUserResponse = zInvoiceUserResponse;
 export const zGetEligibleTransactionsQuery = z.object({
     forId: z.int(),
     fromDate: z.string(),
-    tillDate: z.string().optional()
+    tillDate: z.string().optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
 });
 
 /**
  * The eligible transactions
  */
-export const zGetEligibleTransactionsResponse = z.array(zTransactionResponse);
+export const zGetEligibleTransactionsResponse = zPaginatedTransactionResponse;
 
 /**
  * The PIN login request with posId
@@ -2920,7 +3006,10 @@ export const zGetPayoutRequestPdfResponse = zPdfUrlResponse;
 
 export const zGetAllPointsOfSaleQuery = z.object({
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    name: z.string().optional(),
+    ownerId: z.int().optional(),
+    useAuthentication: z.boolean().optional()
 });
 
 /**
@@ -2998,10 +3087,15 @@ export const zGetAllPointOfSaleProductsPath = z.object({
     id: z.int()
 });
 
+export const zGetAllPointOfSaleProductsQuery = z.object({
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
 /**
  * All products of the requested Point of Sale
  */
-export const zGetAllPointOfSaleProductsResponse = z.array(zProductResponse);
+export const zGetAllPointOfSaleProductsResponse = zPaginatedProductResponse;
 
 export const zGetTransactionsPath = z.object({
     id: z.int()
@@ -3022,7 +3116,7 @@ export const zGetPointOfSaleAssociatesPath = z.object({
 });
 
 /**
- * The requested Point of Sale transactions
+ * The owner, owner members and cashiers of the Point of Sale
  */
 export const zGetPointOfSaleAssociatesResponse = zPointOfSaleAssociateUsersResponse;
 
@@ -3493,6 +3587,7 @@ export const zGetAllTransactionsQuery = z.object({
     pointOfSaleId: z.int().optional(),
     productId: z.int().optional(),
     productRevision: z.int().optional(),
+    invoiceId: z.int().optional(),
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     take: z.int().optional(),
@@ -4113,13 +4208,14 @@ export const zPatchUserTypePath = z.object({
 export const zPatchUserTypeResponse = zUserResponse;
 
 export const zGetRecentlyChargedUsersQuery = z.object({
-    take: z.int().optional()
+    take: z.int().optional(),
+    skip: z.int().optional()
 });
 
 /**
  * List of recently charged users.
  */
-export const zGetRecentlyChargedUsersResponse = z.array(zUserResponse);
+export const zGetRecentlyChargedUsersResponse = zPaginatedUserResponse;
 
 export const zGetAllUserNotificationPreferencesQuery = z.object({
     userNotificationPreferenceId: z.int().optional(),
@@ -4207,16 +4303,6 @@ export const zUpdateVatGroupPath = z.object({
  * The created VAT group entity
  */
 export const zUpdateVatGroupResponse = zVatGroupResponse;
-
-export const zGetVatDeclarationAmountsQuery = z.object({
-    year: z.number(),
-    period: z.string()
-});
-
-/**
- * The VAT collected per VAT group in each period
- */
-export const zGetVatDeclarationAmountsResponse = zVatDeclarationResponse;
 
 export const zGetWriteOffPdfPath = z.object({
     id: z.int()
@@ -4310,6 +4396,7 @@ export const zGetAllInvoicesQuery = z.object({
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     description: z.string().optional(),
+    search: z.string().optional(),
     take: z.int().optional(),
     skip: z.int().optional()
 });
@@ -4356,10 +4443,15 @@ export const zUpdateInvoicePath = z.object({
  */
 export const zUpdateInvoiceResponse = zBaseInvoiceResponse;
 
+export const zGetInvoiceDriftQuery = z.object({
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
 /**
- * All invoices with transfer amount drift
+ * Paginated invoices with transfer amount drift
  */
-export const zGetInvoiceDriftResponse = z.array(zInvoiceDriftResponse);
+export const zGetInvoiceDriftResponse = zPaginatedInvoiceDriftResponse;
 
 /**
  * The terminal

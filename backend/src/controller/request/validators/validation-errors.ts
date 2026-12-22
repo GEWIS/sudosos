@@ -30,7 +30,7 @@ export const INVALID_PRODUCT_ID = (id: number) => new ValidationError(`ID (${id}
 
 export const INVALID_PRODUCT_PRICE = () => new ValidationError('Price must be non-negative');
 
-export const INVALID_CONTAINER_ID = (id: number) => new ValidationError(`ID (${id}) is not a valid container id.`);
+export const INVALID_CONTAINER_ID = (id: number | null) => new ValidationError(`ID (${id}) is not a valid container id.`);
 
 export const CONTAINER_NOT_PUBLIC = (id: number) => new ValidationError(`Container (${id}) is not public and not owned by the owner of the point of sale.`);
 
@@ -64,11 +64,21 @@ export const INVALID_TRANSACTION_IDS = () => new ValidationError('Not all transa
 
 export const NO_TRANSACTION_IDS = () => new ValidationError('No transaction IDs provided.');
 
-export const INVALID_INVOICE_ID = () => new ValidationError('Invoice with this ID does not exist.');
+export const INVALID_INVOICE_AMOUNT = () => new ValidationError('The amount must equal the sum of the selected transactions.');
+
+export const INVALID_INVOICE_USER_TYPE = () => new ValidationError('User type cannot be invoiced.');
+
+export const TRANSACTION_PAID_BY_TERMINAL = (ids: number[]) => new ValidationError(`Transactions ${ids.join(', ')} were paid by card terminal.`);
+
+export const REQUIRED_VALUE = () => new ValidationError('is required.');
 
 export const INVOICE_IS_DELETED = () => new ValidationError('Invoice is deleted.');
 
 export const INVOICE_IS_PAID = () => new ValidationError('Invoice is paid.');
+
+export const INVOICE_RECIPIENT_DELETED = () => new ValidationError('Invoice recipient is deleted.');
+
+export const INVALID_INVOICE_STATE_TRANSITION = () => new ValidationError('Invoice state can only move forward.');
 
 export const SAME_INVOICE_STATE = () => new ValidationError('Update state is same as current state.');
 
@@ -83,7 +93,5 @@ export const EMPTY_ARRAY = () => new ValidationError('is empty.');
 export const INVALID_ROLE_ID = (id: number) => new ValidationError(`Role with ID ${id} does not exist.`);
 
 export const INVALID_CUSTOM_ROLE_ID = (id: number) => new ValidationError(`Role with ID ${id} is a system default role.`);
-
-export const TOS_NOT_ACCEPTED = () => new ValidationError('must have accepted the Terms of Service.');
 
 export const INVALID_IMAGE_FILE = (message: string) => new ValidationError(`Image file is not valid: ${message}`);

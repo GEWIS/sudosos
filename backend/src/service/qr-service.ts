@@ -29,8 +29,19 @@ import User from '../entity/user/user';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import { getConfiguredLogger } from '../helpers/logging';
+import { QRCodeResponse } from '../controller/response/authentication-qr-response';
+import Config from '../config';
 
 export default class QRService extends WithManager {
+  public static asQRCodeResponse(qr: QRAuthenticator): QRCodeResponse {
+    const config = Config.get();
+    return {
+      sessionId: qr.sessionId,
+      qrCodeUrl: `${config.app.frontendUrl}/auth/qr/confirm?sessionId=${qr.sessionId}`,
+      expiresAt: qr.expiresAt.toISOString(),
+    };
+  }
+
   /**
    * Fetches a QR authenticator by session ID, with the point of sale that requested it
    * and that point of sale's user.
@@ -125,5 +136,24 @@ export default class QRService extends WithManager {
   async cancel(qr: QRAuthenticator): Promise<void> {
     qr.cancelled = true;
     await this.manager.save(QRAuthenticator, qr);
+  }
+
+  /**
+   * Cancels all pending sessions of a point of sale. Confirmed and expired sessions keep
+   * their status. `confirm` also claims a session with a conditional update on `cancelled`,
+   * so a confirmation that already loaded its session can no longer succeed.
+   * @param {number} pointOfSaleId - The point of sale whose pending sessions are cancelled.
+   * @returns {Promise<void>}
+   */
+  async cancelPendingSessions(pointOfSaleId: number): Promise<void> {
+    const now = new Date();
+    await this.manager.createQueryBuilder()
+      .update(QRAuthenticator)
+      .set({ cancelled: true })
+      .where('pointOfSaleId = :pointOfSaleId', { pointOfSaleId })
+      .andWhere('confirmedAt IS NULL')
+      .andWhere('cancelled = :cancelled', { cancelled: false })
+      .andWhere('expiresAt > :now', { now })
+      .execute();
   }
 }

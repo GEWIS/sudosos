@@ -20,8 +20,6 @@
 
 
 import WithManager from '../database/with-manager';
-import { asBoolean, asNumber } from '../helpers/validators';
-import { RequestWithToken } from '../middleware/token-middleware';
 import { FindManyOptions, FindOptionsRelations, In, Not } from 'typeorm';
 import UserNotificationPreference, { NotificationChannels } from '../entity/notifications/user-notification-preference';
 import QueryFilter from '../helpers/query-filter';
@@ -31,7 +29,6 @@ import { PaginationParameters } from '../helpers/pagination';
 import {
   BaseUserNotificationPreferenceResponse,
 } from '../controller/response/user-notification-preference-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
 import {
   UserNotificationPreferenceUpdateParams,
   UserNotificationPreferenceRequestParams,
@@ -76,37 +73,22 @@ export interface UserNotificationPreferenceFilterParams {
   isMandatory?: boolean;
 }
 
-export function parseUserNotificationPreferenceFilters(req: RequestWithToken): UserNotificationPreferenceFilterParams {
-  return {
-    userNotificationPreferenceId: asNumber(req.query.userNotificationPreferenceId),
-    userId: asNumber(req.query.userId),
-    type: req.query.type as string,
-    channel: req.query.channel as string,
-    enabled: asBoolean(req.query.enabled),
-    isMandatory: asBoolean(req.query.isMandatory),
-  };
-}
-
 export default class UserNotificationPreferenceService extends WithManager {
   /**
    * Parses an UserNotificationPreference Object to a BaseUserNotificationPreferenceResponse
    * @param userNotificationPreference - The UserNotificationPreference to parse
    */
-  public static asResponse(userNotificationPreference: UserNotificationPreference): BaseUserNotificationPreferenceResponse {
+  public static asUserNotificationPreferenceResponse(userNotificationPreference: UserNotificationPreference): BaseUserNotificationPreferenceResponse {
     return {
       id: userNotificationPreference.id,
       createdAt: userNotificationPreference.createdAt.toISOString(),
       updatedAt: userNotificationPreference.updatedAt.toISOString(),
-      user: parseUserToBaseResponse(userNotificationPreference.user, false),
+      user: UserService.asBaseUserResponse(userNotificationPreference.user, false),
       type: userNotificationPreference.type,
       channel: userNotificationPreference.channel,
       enabled: userNotificationPreference.enabled,
       isMandatory: userNotificationPreference.isMandatory,
     };
-  }
-
-  public static toArrayResponse(userNotificationPreferences: UserNotificationPreference[]): BaseUserNotificationPreferenceResponse[] {
-    return userNotificationPreferences.map(userPreference => UserNotificationPreferenceService.asResponse(userPreference));
   }
 
   private static isNotificationType(value: any): value is NotificationTypes {
@@ -146,6 +128,17 @@ export default class UserNotificationPreferenceService extends WithManager {
 
     const options = UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId: newUserNotificationPreference.id });
     return this.manager.findOne(UserNotificationPreference, options);
+  }
+
+  /**
+   * Returns a single user notification preference with its user.
+   * @param id - The preference to return.
+   */
+  public async getSingleUserNotificationPreference(id: number): Promise<UserNotificationPreference | undefined> {
+    return this.manager.findOne(
+      UserNotificationPreference,
+      UserNotificationPreferenceService.getOptions({ userNotificationPreferenceId: id }),
+    );
   }
 
   /**

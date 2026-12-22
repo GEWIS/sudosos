@@ -146,7 +146,7 @@ export type StripeWebhookErrorResponse = ErrorResponse<'INVALID_WEBHOOK_SIGNATUR
 
 /**
  * @typedef {object} TransactionErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_GENERATION_FAILED,POS_REQUIRES_AUTHENTICATION,NOT_POS_CASHIER - Reason the transaction request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_POS_TOKEN,INVALID_TRANSACTION,INSUFFICIENT_BALANCE,TRANSACTION_NOT_FOUND,TRANSACTION_UPDATE_FAILED,TERMINAL_PAID_TRANSACTION,PDF_SERVICE_FAILED,POS_REQUIRES_AUTHENTICATION,NOT_POS_CASHIER - Reason the transaction request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type TransactionErrorResponse = ErrorResponse<
@@ -157,19 +157,21 @@ export type TransactionErrorResponse = ErrorResponse<
 | 'TRANSACTION_NOT_FOUND'
 | 'TRANSACTION_UPDATE_FAILED'
 | 'TERMINAL_PAID_TRANSACTION'
-| 'PDF_GENERATION_FAILED'
+| 'PDF_SERVICE_FAILED'
 | 'POS_REQUIRES_AUTHENTICATION'
 | 'NOT_POS_CASHIER'
 >;
 
 /**
  * @typedef {object} TerminalPaymentErrorResponse
- * @property {string} code.required - enum:INVALID_TERMINAL_PAYMENT,UNSUPPORTED_USER_TYPE,TERMINAL_PAYMENT_NOT_FOUND,TERMINAL_PAYMENT_ALREADY_PAID,TERMINAL_PAYMENT_CANCELLED,TERMINAL_NOT_FOUND,TERMINAL_UNAVAILABLE,TERMINAL_PAYMENT_NOT_CANCELLABLE - Reason the terminal payment request was rejected
+ * @property {string} code.required - enum:INVALID_TERMINAL_PAYMENT,UNSUPPORTED_USER_TYPE,POS_REQUIRES_AUTHENTICATION,NOT_POS_CASHIER,TERMINAL_PAYMENT_NOT_FOUND,TERMINAL_PAYMENT_ALREADY_PAID,TERMINAL_PAYMENT_CANCELLED,TERMINAL_NOT_FOUND,TERMINAL_UNAVAILABLE,TERMINAL_PAYMENT_NOT_CANCELLABLE - Reason the terminal payment request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type TerminalPaymentErrorResponse = ErrorResponse<
 | 'INVALID_TERMINAL_PAYMENT'
 | 'UNSUPPORTED_USER_TYPE'
+| 'POS_REQUIRES_AUTHENTICATION'
+| 'NOT_POS_CASHIER'
 | 'TERMINAL_PAYMENT_NOT_FOUND'
 | 'TERMINAL_PAYMENT_ALREADY_PAID'
 | 'TERMINAL_PAYMENT_CANCELLED'
@@ -223,16 +225,17 @@ export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} InvoiceErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the invoice request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,TRANSACTION_NOT_FOUND,INVOICE_CONFLICT,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,PDF_SERVICE_FAILED - Reason the invoice request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InvoiceErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'INVOICE_NOT_FOUND'
+| 'TRANSACTION_NOT_FOUND'
+| 'INVOICE_CONFLICT'
 | 'USER_NOT_FOUND'
 | 'INVOICE_USER_NOT_FOUND'
 | 'INVALID_USER_TYPE'
-| 'NOT_IMPLEMENTED'
 | 'PDF_SERVICE_FAILED'
 >;
 
@@ -284,7 +287,7 @@ export type SellerPayoutErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} TransferErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,MISSING_PARTY,SAME_PARTY,INVALID_AMOUNT,USER_NOT_FOUND,USER_TYPE_NOT_ALLOWED,DESCRIPTION_REQUIRED,DESCRIPTION_TOO_LONG,VAT_GROUP_NOT_FOUND,INVALID_CREATED_AT,TRANSFER_NOT_FOUND,TRANSFER_REFERENCED,PDF_GENERATION_FAILED - Reason the transfer operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,MISSING_PARTY,SAME_PARTY,INVALID_AMOUNT,USER_NOT_FOUND,USER_TYPE_NOT_ALLOWED,DESCRIPTION_REQUIRED,DESCRIPTION_TOO_LONG,VAT_GROUP_NOT_FOUND,INVALID_CREATED_AT,TRANSFER_NOT_FOUND,TRANSFER_REFERENCED,PDF_SERVICE_FAILED,DECORATED_TRANSFER - Reason the transfer operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type TransferErrorResponse = ErrorResponse<
@@ -300,12 +303,13 @@ export type TransferErrorResponse = ErrorResponse<
 | 'INVALID_CREATED_AT'
 | 'TRANSFER_NOT_FOUND'
 | 'TRANSFER_REFERENCED'
-| 'PDF_GENERATION_FAILED'
+| 'PDF_SERVICE_FAILED'
+| 'DECORATED_TRANSFER'
 >;
 
 /**
  * @typedef {object} VatGroupErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE,MISSING_PARAMETER - Reason the VAT group operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE - Reason the VAT group operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type VatGroupErrorResponse = ErrorResponse<
@@ -314,7 +318,6 @@ export type VatGroupErrorResponse = ErrorResponse<
 | 'INVALID_VAT_GROUP'
 | 'CANNOT_CREATE_DELETED'
 | 'VAT_GROUP_IN_USE'
-| 'MISSING_PARAMETER'
 >;
 
 /**
@@ -355,13 +358,14 @@ export type ContainerErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PointOfSaleErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,POS_NOT_FOUND,POS_REVISION_NOT_FOUND - Reason the point of sale operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,POS_NOT_FOUND,POS_REVISION_NOT_FOUND,OWNER_NOT_FOUND - Reason the point of sale operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PointOfSaleErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'POS_NOT_FOUND'
 | 'POS_REVISION_NOT_FOUND'
+| 'OWNER_NOT_FOUND'
 >;
 
 /**
@@ -477,11 +481,10 @@ export type SyncErrorResponse = ErrorResponse<'INVALID_SERVICE' | 'NO_SYNC_SERVI
 
 /**
  * @typedef {object} SyncForbiddenErrorResponse
- * @property {string} code.required - enum:INVALID_TOKEN,TOS_NOT_ACCEPTED,LESSER_TOKEN_FORBIDDEN,INSUFFICIENT_PERMISSIONS - Reason access to the sync operation was rejected
+ * @property {string} code.required - enum:TOS_NOT_ACCEPTED,LESSER_TOKEN_FORBIDDEN,INSUFFICIENT_PERMISSIONS - Reason access to the sync operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type SyncForbiddenErrorResponse = ErrorResponse<
-| 'INVALID_TOKEN'
 | 'TOS_NOT_ACCEPTED'
 | 'LESSER_TOKEN_FORBIDDEN'
 | 'INSUFFICIENT_PERMISSIONS'
@@ -536,10 +539,10 @@ const RBAC_ERROR_STATUS: Record<RbacErrorCode | RbacAssignmentErrorCode, 400 | 4
   PERMISSION_NOT_FOUND: 404,
   USER_NOT_FOUND: 404,
   SYSTEM_DEFAULT_ROLE: 400,
-  DUPLICATE_PERMISSIONS: 400,
+  DUPLICATE_PERMISSIONS: 409,
   INVALID_ROLE_NAME: 400,
-  DUPLICATE_ROLE_NAME: 400,
-  RESERVED_ROLE_NAME: 400,
+  DUPLICATE_ROLE_NAME: 409,
+  RESERVED_ROLE_NAME: 409,
   INVALID_PERMISSION: 400,
   UNKNOWN_PERMISSION: 400,
   ROLE_ESCALATION: 403,

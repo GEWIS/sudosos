@@ -22,9 +22,9 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import UserNotificationPreferenceService, {
-  parseUserNotificationPreferenceFilters,
   UserNotificationPreferenceFilterParams,
 } from '../service/user-notification-preference-service';
+import { parseUserNotificationPreferenceFilters } from './request/filters/user-notification-preference-filters';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
@@ -128,7 +128,8 @@ export default class UserNotificationController extends BaseController {
       const [preferences, count] = await new UserNotificationPreferenceService().getPaginatedUserNotificationPreferences(
         filters, { take, skip },
       );
-      res.json(toResponse(UserNotificationPreferenceService.toArrayResponse(preferences), count, { take, skip }));
+      const records = preferences.map((p) => UserNotificationPreferenceService.asUserNotificationPreferenceResponse(p));
+      res.json(toResponse(records, count, { take, skip }));
     } catch (e) {
       this.logger.error('user_notification_preference.list.failed', e);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -162,7 +163,7 @@ export default class UserNotificationController extends BaseController {
         return;
       }
 
-      const response = UserNotificationPreferenceService.asResponse(userNotificationPreference);
+      const response = UserNotificationPreferenceService.asUserNotificationPreferenceResponse(userNotificationPreference);
 
       res.json(response);
     } catch (e) {
@@ -211,7 +212,7 @@ export default class UserNotificationController extends BaseController {
         return;
       }
 
-      const response = UserNotificationPreferenceService.asResponse(userNotificationPreference);
+      const response = UserNotificationPreferenceService.asUserNotificationPreferenceResponse(userNotificationPreference);
 
       res.json(response);
     } catch (e) {
@@ -259,12 +260,8 @@ export default class UserNotificationController extends BaseController {
     req: RequestWithToken,
   ): Promise<'all' | 'own'> {
 
-    const preference = await UserNotificationPreference.findOne({
-      where: { id: asNumber(req.params.id) },
-      relations: {
-        user: true,
-      },
-    });
+    const preference = await new UserNotificationPreferenceService()
+      .getSingleUserNotificationPreference(asNumber(req.params.id));
 
     if (!preference) return 'all';
 

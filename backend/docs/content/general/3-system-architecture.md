@@ -36,6 +36,21 @@ Most endpoints follow the same shape:
 
 Both `RequestValidatorMiddleware` and `AsyncValidatorMiddleware` return `{ valid: false, errors: string[] }` on failure so callers see a consistent 400 shape.
 
+**Error status codes**
+
+| Status | Meaning |
+|---|---|
+| 400 | The request or a value in it is invalid. |
+| 401 | The credentials or token are missing, wrong or expired. |
+| 403 | The caller is known but may not do this. |
+| 404 | The resource does not exist. |
+| 409 | The request is fine but the current state blocks it. |
+| 410 | A QR session expired. |
+| 502 | An external service failed. |
+| 503 | Maintenance mode or a disabled service. |
+
+Clients should branch on `code`, not on `message`.
+
 The practical rule: **controllers should stay thin**. Structural validation belongs in the middleware layers; deeper domain rules belong in a service or, when they need to run before the handler, in a spec registered with `AsyncValidatorRegistry`.
 
 ## Logging
@@ -63,9 +78,11 @@ anything it needs to record it must pass explicitly.
 
 Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
 who changed what: invoices, seller payouts, payout requests, write-offs, products,
-containers, transfers, fine handouts and deletions, fine waivers, payment requests (creation,
-cancellation, marking fulfilled externally), inactive administrative costs, and
-voucher groups. `AuditService.log` writes the entry and emits the matching log
+product categories, containers, VAT groups, points of sale, transfers, changed or deleted
+transactions, fine handouts and deletions, fine waivers, payment requests (creation,
+cancellation, marking fulfilled externally) and inactive administrative costs. Changes
+to roles and role assignments are recorded too. `AuditService.log` writes the entry and
+emits the matching log
 line at the `AUDIT` level. Each entry holds the actor, the name that actor had at
 the time, the action (`invoice.delete`), the kind and id of the mutated object,
 and `changes`. The id is stored as a string, so numeric ids and the uuids of
@@ -92,31 +109,41 @@ Two rules keep the trail trustworthy:
   read from ambient state, so no code path can quietly record a mutation with no
   actor. Removing a user clears the reference but leaves the entry and the name.
 
-Coverage is maintained by convention in each controller, not enforced by
-construction: a new mutating endpoint can skip calling `AuditService.log` and no
+Coverage is maintained by convention in each service, not enforced by
+construction: a new mutating method can skip calling `AuditService.log` and no
 test will catch it.
 
-Where the mutating service extends `WithManager` or takes a manager argument, the
-controller opens one `AppDataSource.manager.transaction` and hands its manager to
-both that service and `AuditService`, so the entry commits or rolls back with the mutation it describes.
-A failed insert answers 500 and leaves nothing changed. That covers:
+The service that makes the change also writes the entry. It opens a transaction with
+`runInTransaction` (or a variant that also takes locks), or joins the one its caller
+already opened, and passes that transaction's manager to `AuditService`. The entry then
+commits or rolls back with the mutation it describes. Controllers only pass the actor. A
+failed insert answers 500 and leaves nothing changed. That covers:
 
-- invoices: create, update, delete (`InvoiceService`)
+- invoices: create, update, delete, and updating or deleting a user's invoice
+  defaults (`InvoiceService`)
 - seller payouts: create, update, delete (`SellerPayoutService`)
-- payout requests: create, status update (`PayoutRequestService`, which takes a manager argument)
-- write-offs: create (`WriteOffService`, including closing the user; the service opens
-  the transaction itself, after resolving open Stripe deposits)
+- payout requests: create, status update (`PayoutRequestService`)
+- write-offs: create (`WriteOffService`, including closing the user; the transaction
+  starts after open Stripe deposits are resolved)
 - transactions: update, delete (`TransactionService`)
 - transfers: create, delete (`TransferService`)
-- fines: deleting a fine or a fine handout, waiving fines (`DebtorService`)
+- fines: handing out fines, deleting a fine or a fine handout, waiving fines
+  (`DebtorService`; fined users are emailed only after commit)
 - payment requests: create, cancel, mark fulfilled (`PaymentRequestService`)
-- inactive administrative costs: create, delete (`InactiveAdministrativeCostService`)
+- inactive administrative costs: create, hand out, delete
+  (`InactiveAdministrativeCostService`; a handout writes one entry per charged user)
 - products: create, update, delete (`ProductService`, including the new container and
   point of sale revisions it propagates to)
+- product categories: create, update, delete (`ProductCategoryService`)
 - containers: create, update, delete (`ContainerService`, including the new point of
   sale revisions it propagates to)
-- product images: upload, delete (`FileService`; the replaced or deleted file is
+- VAT groups: create, update (`VatGroupService`)
+- points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
+  from a container or product change write no entry of their own)
+- product images: upload, delete (`ProductService`; the replaced or deleted file is
   removed from storage only after commit)
+- roles: create, update, delete, changing permissions, assigning and unassigning
+  (`RBACService`)
 
 This only holds if every query the service makes goes through that manager, reads
 included. On MariaDB a read on another connection does not see the transaction's
@@ -129,14 +156,6 @@ manager of the save that fired them.
 The `AUDIT` log line is emitted when the entry is written, which inside a
 transaction is before it commits. The table is the record; the log line only
 points at it.
-
-The other audited endpoints write their entry with `AuditService.logCommitted`
-after the mutation has committed. A failed insert there is logged at error level
-and the request still succeeds, because a 500 for a change that did happen would
-invite a retry that repeats it. That covers:
-
-- fine handouts: `DebtorService.handOutFines` commits its own transaction and
-  emails the fined users before the entry can be written
 
 Purchases are deliberately not recorded. They arrive by the thousand each day and
 would bury the handful of monthly invoice and payout changes that the log exists
@@ -166,7 +185,7 @@ The important part for contributors: **relation is computed per request** (often
 
 ## Sessions, terms of service and maintenance
 
-A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) re-derives the user, role names, organs and `overrideMaintenance` claim from the database through `resolveRefreshPayload` and re-reads ToS status through `AuthenticationService.makeJsonWebToken`. `GET /authentication/refreshToken` also re-derives roles, organs and `overrideMaintenance`, and reads ToS status again. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`.
+A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) re-signs that payload unchanged. Only a login or `GET /authentication/refreshToken` reads the database again. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`.
 
 Nothing revokes a token except deleting the user. There is no logout endpoint, and a password reset or deactivation leaves issued tokens valid until they expire.
 

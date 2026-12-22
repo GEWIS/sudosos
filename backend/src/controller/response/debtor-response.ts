@@ -107,6 +107,16 @@ export interface PaginatedFineHandoutEventResponse {
 }
 
 /**
+ * @typedef {object} PaginatedUserToFineResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<UserToFineResponse>} records.required - Returned eligible fines
+ */
+export interface PaginatedUserToFineResponse {
+  _pagination: PaginationResult,
+  records: UserToFineResponse[],
+}
+
+/**
  * @typedef {object} UserFineGroupResponse
  * @property {Array<FineResponse>} fines.required - Fines that have been handed out
  */

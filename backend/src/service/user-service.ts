@@ -24,20 +24,16 @@
  * @module users
  */
 
-import { RequestWithToken } from '../middleware/token-middleware';
-import { asBoolean, asDate, asNumber, asUserType } from '../helpers/validators';
 import { PaginationParameters } from '../helpers/pagination';
-import { AuthenticatorStatusResponse, UserResponse } from '../controller/response/user-response';
+import { AuthenticatorStatusResponse, BaseUserResponse, UserResponse } from '../controller/response/user-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import User, { LocalUserTypes, TermsOfServiceStatus, TOSRequired, UserType } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
 import TermsOfServiceService from './terms-of-service-service';
 import OrganMembership from '../entity/organ/organ-membership';
 import { CreateUserRequest, UpdateUserRequest } from '../controller/request/user-request';
-import TransactionService, { TransactionFilterParameters } from './transaction-service';
-import { FinancialMutationResponse } from '../controller/response/financial-mutation-response';
+import TransactionService, { TransactionFilterParameters, TransactionWithValue } from './transaction-service';
 import TransferService, { TransferFilterParameters } from './transfer-service';
-import { BaseTransactionResponse } from '../controller/response/transaction-response';
 import Transfer, { TransferCategory } from '../entity/transactions/transfer';
 import Transaction from '../entity/transactions/transaction';
 import {
@@ -66,7 +62,8 @@ import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
 import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
-import { ConflictError, InvalidInputError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
+import { ConflictError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 /**
  * Parameters used to filter on Get Users functions.
@@ -102,6 +99,9 @@ export type FinancialMutationsFilterParams = TransactionFilterParameters & Trans
   kind?: FinancialMutationKind[],
 };
 
+/** An entry of a user's combined history: a purchase or a transfer. */
+export type FinancialMutation = TransactionWithValue | Transfer;
+
 export enum AcceptTosResult {
   SUCCESS = 'SUCCESS',
   USER_NOT_FOUND = 'USER_NOT_FOUND',
@@ -109,95 +109,61 @@ export enum AcceptTosResult {
   ALREADY_ACCEPTED = 'ALREADY_ACCEPTED',
 }
 
-/**
- * Extracts UserFilterParameters from the RequestWithToken
- * @param req - Request to parse
- */
-export function parseGetUsersFilters(req: RequestWithToken): UserFilterParameters {
-  let assignedRoleIds: number[];
-  if (req.query.assignedRoleIds && Array.isArray(req.query.assignedRoleIds)) {
-    assignedRoleIds = req.query.assignedRoleIds.map((r) => Number(r));
-  } else if (req.query.assignedRoleIds) {
-    assignedRoleIds = [Number(req.query.assignedRoleIds)];
-  }
-
-  return {
-    search: req.query.search as string,
-    active: req.query.active !== undefined && req.query.active !== '' ? asBoolean(req.query.active) : undefined,
-    ofAge: req.query.ofAge !== undefined && req.query.ofAge !== '' ? asBoolean(req.query.ofAge) : undefined,
-    id: asNumber(req.query.id),
-    assignedRoleIds,
-    organId: asNumber(req.query.organ),
-    deleted: req.query.deleted !== undefined && req.query.deleted !== '' ? asBoolean(req.query.deleted) : false,
-    type: asUserType(req.query.type),
-  };
-}
-
-function asFinancialMutationKinds(input: unknown): FinancialMutationKind[] | undefined {
-  if (input === undefined) return undefined;
-  const values = Array.isArray(input) ? input : [input];
-  const invalid = values.filter((v) => !FINANCIAL_MUTATION_KINDS.includes(v as FinancialMutationKind));
-  if (invalid.length > 0) {
-    throw new InvalidInputError(`Invalid kind '${invalid.join(', ')}'. Must be one of: ${FINANCIAL_MUTATION_KINDS.join(', ')}`);
-  }
-  return Array.from(new Set(values as FinancialMutationKind[]));
-}
-
-export function parseGetFinancialMutationsFilters(req: RequestWithToken): FinancialMutationsFilterParams {
-  return {
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    kind: asFinancialMutationKinds(req.query.kind),
-  };
-}
-
-/**
- * Parses a User entity to a UserResponse
- * @param user - User entity with loaded relations (especially memberUser)
- * @param timestamps - Whether to include createdAt and updatedAt
- * @param acceptedToS - The user's computed TOS status. When omitted, acceptedToS
- * is left undefined; use {@link asUserResponses} to populate it for a list of users.
- */
-export function asUserResponse(
-  user: User, timestamps = false, acceptedToS?: TermsOfServiceStatus,
-): UserResponse {
-  if (!user) return undefined;
-
-  return {
-    id: user.id,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    nickname: user.nickname,
-    createdAt: timestamps ? user.createdAt.toISOString() : undefined,
-    updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
-    active: user.active,
-    deleted: user.deleted,
-    type: UserType[user.type],
-    email: user.email,
-    tosRequired: user.tosRequired,
-    acceptedToS,
-    extensiveDataProcessing: user.extensiveDataProcessing,
-    ofAge: user.ofAge,
-    canGoIntoDebt: user.canGoIntoDebt,
-    memberId: user.memberUser?.memberId,
-    pos: user.pointOfSale ? PointOfSaleService.toBaseInfoResponse(user.pointOfSale) : undefined,
-    expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
-    productSelfService: user.productSelfService,
-  };
-}
-
-/**
- * Parses a list of User entities to UserResponses, computing each user's TOS
- * status against the current version with a single batched lookup.
- * @param users - User entities with loaded relations (especially memberUser)
- * @param timestamps - Whether to include createdAt and updatedAt
- */
-export async function asUserResponses(users: User[], timestamps = false): Promise<UserResponse[]> {
-  const statuses = await new TermsOfServiceService().getUsersTosStatus(users);
-  return users.map((user) => asUserResponse(user, timestamps, statuses.get(user.id)));
-}
-
 export default class UserService extends WithManager {
+
+  /**
+   * Parses a User entity to a BaseUserResponse
+   * @param user - User to parse
+   * @param timestamps - Boolean if createdAt and UpdatedAt should be included
+   */
+  public static asBaseUserResponse(user: User, timestamps: boolean): BaseUserResponse {
+    if (!user) return undefined;
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      nickname: user.nickname,
+      createdAt: timestamps ? user.createdAt.toISOString() : undefined,
+      updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
+      pos: user.pointOfSale ? PointOfSaleService.asBasePointOfSaleInfoResponse(user.pointOfSale) : undefined,
+    } as BaseUserResponse;
+  }
+
+  /**
+   * Parses a User entity to a UserResponse
+   * @param user - User entity with loaded relations (especially memberUser)
+   * @param timestamps - Whether to include createdAt and updatedAt
+   * @param acceptedToS - The user's computed TOS status. When omitted, acceptedToS
+   * is left undefined; for a list of users, look the statuses up with
+   * TermsOfServiceService.getUsersTosStatus.
+   */
+  public static asUserResponse(
+    user: User, timestamps = false, acceptedToS?: TermsOfServiceStatus,
+  ): UserResponse {
+    if (!user) return undefined;
+
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      nickname: user.nickname,
+      createdAt: timestamps ? user.createdAt.toISOString() : undefined,
+      updatedAt: timestamps ? user.updatedAt.toISOString() : undefined,
+      active: user.active,
+      deleted: user.deleted,
+      type: UserType[user.type],
+      email: user.email,
+      tosRequired: user.tosRequired,
+      acceptedToS,
+      extensiveDataProcessing: user.extensiveDataProcessing,
+      ofAge: user.ofAge,
+      canGoIntoDebt: user.canGoIntoDebt,
+      memberId: user.memberUser?.memberId,
+      pos: user.pointOfSale ? PointOfSaleService.asBasePointOfSaleInfoResponse(user.pointOfSale) : undefined,
+      expiryDate: user.expiryDate ? user.expiryDate.toISOString() : null,
+      productSelfService: user.productSelfService,
+    };
+  }
 
   private static getUserRelations(options: { pos?: boolean } = {}): FindOptionsRelations<User> {
     const { pos = false } = options;
@@ -403,19 +369,60 @@ export default class UserService extends WithManager {
    * @param id - ID of the user to return
    * @param options - Lookup options
    * @param options.allowDeleted - Whether to include soft-deleted users (default: false)
+   * @param options.allowPos - Whether to include point of sale users (default: false)
    * @returns User if exists
    * @returns undefined if user does not exist
    */
   public async getSingleUser(
     id: number,
-    options: { allowDeleted?: boolean } = {},
+    options: { allowDeleted?: boolean, allowPos?: boolean } = {},
   ): Promise<User | undefined> {
-    const { allowDeleted = false } = options;
-    const user = await this.manager.findOne(User, UserService.getOptions({ id, allowDeleted }));
+    const { allowDeleted = false, allowPos = false } = options;
+    const user = await this.manager.findOne(User, UserService.getOptions({ id, allowDeleted, allowPos }));
     if (!user) {
       return undefined;
     }
     return user;
+  }
+
+  /**
+   * Returns the user behind a point of sale, including its point of sale relation.
+   * @param pointOfSaleId - The point of sale to look up.
+   */
+  public async getSingleUserByPointOfSaleId(pointOfSaleId: number): Promise<User | undefined> {
+    return this.manager.findOne(User, UserService.getOptions({ pointOfSaleId }));
+  }
+
+  /**
+   * Returns whether a user with the given ID exists.
+   * @param id - The user ID to check.
+   * @param options - Lookup options, as in {@link getSingleUser}.
+   */
+  public async userExists(
+    id: number, options: { allowDeleted?: boolean, allowPos?: boolean } = {},
+  ): Promise<boolean> {
+    return this.manager.exists(User, UserService.getOptions({ id, ...options }));
+  }
+
+  /**
+   * Returns a user with their current fine group and fines loaded.
+   * @param id - The user to return.
+   */
+  public async getUserWithFines(id: number): Promise<User | undefined> {
+    return this.manager.findOne(User, {
+      ...UserService.getOptions({ id, allowDeleted: true }),
+      relations: { currentFines: { fines: true } },
+    });
+  }
+
+  /**
+   * Returns the IDs from the given list that belong to an existing user.
+   * @param ids - The candidate user IDs.
+   */
+  public async getExistingUserIds(ids: number[]): Promise<number[]> {
+    if (ids.length === 0) return [];
+    const users = await this.manager.find(User, UserService.getOptions({ id: ids }));
+    return users.map((user) => user.id);
   }
 
   /**
@@ -514,6 +521,26 @@ export default class UserService extends WithManager {
     const payable = await new StripeService(this.manager).cancelOpenStripeDeposits(openDeposits);
     if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
     return openDeposits.map((d) => d.id);
+  }
+
+  /**
+   * Delete a user whose balance is zero: close the account and remove its NFC
+   * authenticator. Open Stripe deposits are resolved first, then the user is locked
+   * for the rest of the work.
+   * @param userId - The user to delete.
+   * @throws NotFoundError when the user does not exist or is already deleted.
+   * @throws ConflictError when the user's balance is not zero.
+   * @throws OpenDepositsError when a deposit to the user is processing or paid.
+   */
+  public async deleteUser(userId: number): Promise<void> {
+    const user = await this.getSingleUser(userId);
+    if (!user) throw new NotFoundError(`User ${userId} does not exist.`);
+
+    const resolvedDepositIds = await this.resolveOpenDeposits(userId);
+    await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+      await new UserService(manager).closeUser(userId, true, resolvedDepositIds);
+      await manager.delete(NfcAuthenticator, userId);
+    });
   }
 
   /**
@@ -657,7 +684,7 @@ export default class UserService extends WithManager {
     filters: FinancialMutationsFilterParams = {},
     paginationParameters: PaginationParameters = {},
     after?: FinancialMutationCursor,
-  ): Promise<{ records: FinancialMutationResponse[], count: number, nextCursor: string | null }> {
+  ): Promise<{ records: FinancialMutation[], count: number, nextCursor: string | null }> {
     if (after && !(await financialMutationCursorExists(this.manager, after, user.id))) {
       throw new UnknownFinancialMutationCursorError();
     }
@@ -674,32 +701,27 @@ export default class UserService extends WithManager {
       : kind.filter((k): k is TransferCategory => k !== 'transaction');
     const includeTransfers = transferCategories === undefined || transferCategories.length > 0;
 
-    const [transactionRecords, transactionCount]: [BaseTransactionResponse[], number] = includeTransactions
+    const [transactions, transactionCount]: [TransactionWithValue[], number] = includeTransactions
       ? await new TransactionService(this.manager).getTransactions(queryFilters, pagination, user, after)
       : [[], 0];
     const transferFilters = transferCategories === undefined
       ? queryFilters
       : { ...queryFilters, category: transferCategories };
-    const [transferRecords, transferCount]: [Transfer[], number] = includeTransfers
+    const [transfers, transferCount]: [Transfer[], number] = includeTransfers
       ? await new TransferService(this.manager).getTransfers(transferFilters, pagination, user, after)
       : [[], 0];
 
-    const mutations = new Map<string, FinancialMutationResponse>();
-    transactionRecords.forEach((mutation) => {
-      mutations.set(`transaction:${mutation.id}`, { type: 'transaction', mutation });
-    });
-    transferRecords.forEach((transfer) => {
-      mutations.set(`transfer:${transfer.id}`, { type: 'transfer', mutation: TransferService.asTransferResponse(transfer) });
-    });
+    const transactionsById = new Map(transactions.map((t) => [t.id, t]));
+    const transfersById = new Map(transfers.map((t) => [t.id, t]));
 
     const order = await this.orderFinancialMutations(
-      transactionRecords.map((t) => t.id), transferRecords.map((t) => t.id),
+      transactions.map((t) => t.id), transfers.map((t) => t.id),
     );
     const page = order.slice(skip, skip + take);
     const last = page[page.length - 1];
 
     return {
-      records: page.map((m) => mutations.get(`${m.type}:${m.id}`)),
+      records: page.map(({ type, id }) => (type === 'transaction' ? transactionsById.get(id) : transfersById.get(id))),
       count: transactionCount + transferCount,
       nextCursor: last && order.length > skip + take ? encodeFinancialMutationCursor(last) : null,
     };

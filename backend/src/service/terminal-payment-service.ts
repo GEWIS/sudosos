@@ -29,16 +29,31 @@ import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from '../
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { withSqliteTransactionLock } from '../helpers/database';
 import TmpTransaction from '../entity/transactions/terminal/tmp-transaction';
-import TransactionService, { TransactionContext } from './transaction-service';
+import TransactionService, {
+  TransactionContext,
+  TransactionVerificationFailureReason,
+} from './transaction-service';
 import StripeService from './stripe-service';
 import DineroFactory from 'dinero.js';
 import TerminalPayment, { TerminalPaymentState } from '../entity/transactions/terminal/terminal-payment';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import TransferService from './transfer-service';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
-import { parseUserToBaseResponse } from '../helpers/revision-to-response';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
+import PointOfSale from '../entity/point-of-sale/point-of-sale';
+import UserService from './user-service';
 import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
+
+export type TerminalPaymentVerificationFailureReason =
+  | TransactionVerificationFailureReason
+  | 'UNSUPPORTED_USER_TYPE'
+  | 'INVALID_GUEST_PAYER';
+
+export interface TerminalPaymentVerificationResult {
+  valid: boolean;
+  context?: TransactionContext;
+  reason?: TerminalPaymentVerificationFailureReason;
+}
 
 /**
  * The relations needed to turn a TerminalPayment into a
@@ -87,12 +102,10 @@ export default class TerminalPaymentService extends WithManager {
    * embedded transaction is taken from the final transaction when the payment
    * has succeeded, otherwise from the temporary transaction (if any).
    * @param tp The entity to convert.
-   * @param context Optional transaction context to reuse when building the
-   * embedded transaction response.
    */
-  public static async asTerminalPaymentResponse(tp: TerminalPayment, context?: TransactionContext): Promise<TerminalPaymentResponse> {
-    const transactionService = new TransactionService();
-    const totalCost = tp.stripePaymentIntent.amount;
+  public static asTerminalPaymentResponse(
+    tp: TerminalPayment,
+  ): TerminalPaymentResponse {
     return {
       id: tp.id,
       createdAt: tp.createdAt.toISOString(),
@@ -100,27 +113,94 @@ export default class TerminalPaymentService extends WithManager {
       version: tp.version,
       amount: tp.stripePaymentIntent.amount.toObject(),
       transaction: tp.temporaryTransaction
-        ? await transactionService.asTransactionResponse(tp.temporaryTransaction, totalCost, context, false)
+        ? TransactionService.asTransactionResponse(tp.temporaryTransaction, false)
         : (tp.finalTransaction
-          ? await transactionService.asTransactionResponse(tp.finalTransaction, totalCost, context, true)
+          ? TransactionService.asTransactionResponse(tp.finalTransaction, true)
           : undefined ),
       transfer: tp.transfer ? TransferService.asTransferResponse(tp.transfer) : undefined,
-      createdBy: parseUserToBaseResponse(tp.createdBy, false),
+      createdBy: UserService.asBaseUserResponse(tp.createdBy, false),
       state: tp.getState(),
     };
   }
 
   /**
-   * Verify whether the given terminal payment request object is valid. Primarily checks
-   * whether the transaction is OK.
-   * @param params
+   * Verify whether the given terminal payment request is valid.
+   *
+   * Terminal payments are the guest card-reader exception on a staffed point of
+   * sale, so besides the regular transaction checks this requires:
+   * - the point of sale not to require buyer authentication (`useAuthentication` false);
+   * - the payer to be the point of sale's own dedicated `POINT_OF_SALE` account;
+   * - the transaction creator and the authenticated caller to be authorised for
+   *   the point of sale (or a `LOCAL_ADMIN`).
+   *
+   * @param params - Terminal payment request to verify.
+   * @param actor - Authenticated caller, when there is one.
+   * @param posTokenPosId - Optional `posId` claim from a POS-bound token.
    */
   public async verifyTerminalPaymentRequest(
     params: CreateTerminalPaymentRequest,
     actor?: User,
     posTokenPosId?: number,
-  ) {
-    return this.transactionService.verifyTransaction(params.transaction, false, actor, posTokenPosId);
+  ): Promise<TerminalPaymentVerificationResult> {
+    // Terminal payment authorization is stricter than general transaction POS
+    // authorization (staffed till, POS's own account as payer, and an
+    // authorised cashier or LOCAL_ADMIN for both createdBy and actor). Skip
+    // the general POS check here and enforce the terminal policy once below.
+    const verification = await this.transactionService.verifyTransaction(
+      params.transaction, false, undefined, posTokenPosId, { skipPosAuthorization: true },
+    );
+    if (!verification.valid) {
+      return verification;
+    }
+
+    const { context } = verification;
+    if (!context?.pointOfSale) {
+      return { valid: false };
+    }
+
+    const { pointOfSale } = context;
+    if (pointOfSale.useAuthentication) {
+      return { valid: false, reason: 'POS_REQUIRES_AUTHENTICATION' };
+    }
+
+    if (posTokenPosId !== undefined && posTokenPosId !== pointOfSale.pointOfSaleId) {
+      return { valid: false, reason: 'NOT_POS_CASHIER', context };
+    }
+
+    const fromUser = context.users.get(params.transaction.from);
+    if (!fromUser || fromUser.type !== UserType.POINT_OF_SALE) {
+      return { valid: false, reason: 'UNSUPPORTED_USER_TYPE', context };
+    }
+
+    const pos = pointOfSale.pointOfSale;
+    if (!pos.user || fromUser.id !== pos.user.id) {
+      return { valid: false, reason: 'INVALID_GUEST_PAYER', context };
+    }
+
+    const createdByUser = context.users.get(params.transaction.createdBy);
+    if (!(await this.isAuthorizedPosCashier(createdByUser, pos))) {
+      return { valid: false, reason: 'NOT_POS_CASHIER', context };
+    }
+
+    if (actor) {
+      const actorUser = context.users.get(actor.id)
+        ?? await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowPos: true }));
+      if (!(await this.isAuthorizedPosCashier(actorUser, pos))) {
+        return { valid: false, reason: 'NOT_POS_CASHIER', context };
+      }
+    }
+
+    return verification;
+  }
+
+  /**
+   * Whether the given user may act as cashier for the point of sale. Administrators
+   * may act on any point of sale, matching `TransactionService.verifyPosAuthorization`.
+   */
+  private async isAuthorizedPosCashier(user: User | undefined, pos: PointOfSale): Promise<boolean> {
+    if (!user) return false;
+    if (user.type === UserType.LOCAL_ADMIN) return true;
+    return this.transactionService.isAuthorizedForPos(user, pos);
   }
 
   /**
@@ -131,6 +211,8 @@ export default class TerminalPaymentService extends WithManager {
     const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { id },
       relations: TERMINAL_PAYMENT_RELATIONS,
+      // The point of sale, containers or products may have been deleted since.
+      withDeleted: true,
     });
     return terminalPayment ?? undefined;
   }
@@ -146,6 +228,7 @@ export default class TerminalPaymentService extends WithManager {
     const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { stripePaymentIntent: { id: paymentIntentId } },
       relations: TERMINAL_PAYMENT_RELATIONS,
+      withDeleted: true,
     });
     return terminalPayment ?? undefined;
   }
@@ -336,8 +419,11 @@ export default class TerminalPaymentService extends WithManager {
     const transactionService = new TransactionService(this.manager);
     const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
     // The card is already charged, so only check that the stored purchase is well-formed: users
-    // going inactive or POS access changing after the payment started must not block it.
-    const { valid, context } = await transactionService.verifyTransaction(transactionReq, true);
+    // going inactive, POS access changing, or the point of sale, a container or a product being
+    // deleted after the payment started must not block it.
+    const { valid, context } = await transactionService.verifyTransaction(
+      transactionReq, true, undefined, undefined, { allowDeletedCatalogue: true },
+    );
     if (!valid) throw new ConflictError('Stored transaction is invalid');
     if (!context) throw new InvariantViolationError('No context given');
     tp.finalTransaction = await transactionService.createTransaction(transactionReq, context);

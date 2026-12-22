@@ -130,16 +130,16 @@ async function arrangeCatalogue(manager: EntityManager): Promise<Catalogue> {
       const product = await new ProductService().createProduct({
         ownerId: organ.id, name: item, priceInclVat: dinero({ amount: cents }).toObject(),
         vat: vat.id, category: category.id, alcoholPercentage: 0,
-      });
+      }, organ);
       const container = await new ContainerService().createContainer({
         ownerId: organ.id, name: `${first} shelf`, public: true, products: [product.productId],
-      });
+      }, organ);
       containers.push(container.containerId);
     }
     const owner = await findUserByEmail(manager, 'drinks@example.test');
     await new PointOfSaleService().createPointOfSale({
       ownerId: owner.id, name: POINT_OF_SALE, containers, useAuthentication: false,
-    });
+    }, owner);
     pos = await load();
   }
   pos.containers.sort((a, b) => a.container.id - b.container.id);
@@ -248,7 +248,10 @@ class History {
   async cardPayment(lines: [Item, number][]): Promise<void> {
     const service = new TerminalPaymentService(this.manager);
     const transaction = purchaseRequest(this.catalogue, this.account.id, this.catalogue.pos.pointOfSale.user.id, lines);
-    const { valid, context } = await service.verifyTerminalPaymentRequest({ transaction });
+    // New terminal payments are guest-only, so build the transaction context directly to seed a historical member card payment.
+    const { valid, context } = await new TransactionService(this.manager).verifyTransaction(
+      transaction, false, undefined, undefined, { skipPosAuthorization: true },
+    );
     if (!valid || !context) throw new Error('Invalid scenario card payment');
     const created = await service.createTerminalPayment({ transaction }, context);
     await service.startTerminalPayment(created.id, { stripeTerminalId: READER_ID });
@@ -280,8 +283,8 @@ class History {
       amount: dinero({ amount: cents }).toObject(), reference, description: 'Scenario invoice',
       addressee: User.fullName(this.account), street: 'Scenario street 1', postalCode: '5600 MB',
       city: 'Eindhoven', country: 'NL', date: this.now,
-    });
-    await service.deleteInvoice(created.id, this.admin.id);
+    }, this.admin);
+    await service.deleteInvoice(created.id, this.admin);
     const invoice = await this.manager.findOneOrFail(Invoice, {
       where: { id: created.id }, relations: { transfer: true, creditTransfer: true },
     });
@@ -303,7 +306,7 @@ class History {
 
   async inactivityFee(): Promise<void> {
     const cost = await new InactiveAdministrativeCostService(this.manager)
-      .createInactiveAdministrativeCost({ forId: this.account.id });
+      .createInactiveAdministrativeCost({ forId: this.account.id }, this.admin);
     if (cost.amount.getAmount() <= 0) throw new Error('Expected a positive balance for the inactivity fee');
     this.add('inactivityFee', cost.transfer, -cost.amount.getAmount());
   }
@@ -318,7 +321,7 @@ class History {
     const [fine] = fines;
     if (!fine || fine.amount.getAmount() <= 0) throw new Error('Expected a fine');
     this.add('fine', fine.transfer, -fine.amount.getAmount());
-    const group = await debtors.waiveFines(this.account.id, { amount: fine.amount.toObject() });
+    const group = await debtors.waiveFines(this.account.id, { amount: fine.amount.toObject() }, this.admin);
     this.add('finesWaived', group.waivedTransfer, fine.amount.getAmount());
   }
 
@@ -440,7 +443,7 @@ export function register(program: Command): void {
           deletedTransfer = (await transfers.createTransfer({
             fromId: undefined, toId: id, amount: dinero({ amount: 700 }).toObject(), description: 'Mistaken correction',
           })).id;
-          await transfers.deleteTransfer(deletedTransfer);
+          await transfers.deleteTransfer(deletedTransfer, admin);
         }
         if (opts.deactivate) await new UserService().updateUser(id, { active: false });
 
@@ -464,7 +467,12 @@ export function register(program: Command): void {
       const id = parseIntOption(opts.transaction, '--transaction');
       emitJson(await withBackend(async ({ manager }) => {
         if (!Config.get().app.isTest) throw new Error('Ledger history requires NODE_ENV=test');
-        const deleted = await new TransactionService(manager).deleteTransaction(id);
+        const admin = (await findUserByEmail(manager, 'admin@sudosos.nl'))
+          ?? (await manager.findOne(User, {
+            where: { type: UserType.LOCAL_ADMIN, deleted: false },
+          }));
+        if (!admin) throw new Error('No admin user found');
+        const deleted = await new TransactionService(manager).deleteTransaction(id, admin);
         if (!deleted) throw new Error(`Transaction ${id} not found`);
         return { ok: true };
       }));

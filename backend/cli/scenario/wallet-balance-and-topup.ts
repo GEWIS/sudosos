@@ -73,11 +73,12 @@ export function register(program: Command): void {
           relations: { pointOfSale: true, containers: { container: { owner: true }, products: { product: true, vat: true, category: true } } },
           order: { revision: 'DESC' },
         });
-        const original = (await loadTill())[0].containers[0].products[0];
+        const firstContainer = (await loadTill())[0].containers[0];
+        const original = firstContainer.products[0];
         const product = await new ProductService().updateProduct({
           id: original.product.id, vat: original.vat.id, category: original.category.id,
           name: 'Scenario item', alcoholPercentage: 0, priceInclVat: dinero({ amount: 125 }).toObject(),
-        });
+        }, firstContainer.container.owner);
         const [pos] = await loadTill();
         const container = pos.containers.find((c) => c.products.some((p) => p.product.id === original.product.id));
         const totalPriceInclVat = product.priceInclVat.toObject();
@@ -96,12 +97,12 @@ export function register(program: Command): void {
         const transaction = await transactions.createTransaction(req, context);
         const seller = await manager.findOneByOrFail(User, { id: to });
         const page = await new UserService().getUserFinancialMutations(seller, {}, { take: 5, skip: 0 });
-        const sale = page.records.find((row) => row.type === 'transaction' && row.mutation.id === transaction.id);
-        if (!sale || !('value' in sale.mutation)) throw new Error('Missing seller transaction');
+        const sale = page.records.find((row) => row instanceof Transaction && row.id === transaction.id);
+        if (!sale || !(sale instanceof Transaction)) throw new Error('Missing seller transaction');
         if (anchor) {
           await setCreatedAt(manager, Transaction, transaction.id, anchor);
         }
-        return { seller: to, subtotal: sale.mutation.value.amount };
+        return { seller: to, subtotal: TransactionService.asBaseTransactionResponse(sale).value.amount };
       }));
     });
 

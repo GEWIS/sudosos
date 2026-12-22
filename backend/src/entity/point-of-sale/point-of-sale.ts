@@ -25,8 +25,8 @@
  *
  * ### Owner, cashiers, and user
  * A POS has three user roles tied to it:
- * - `owner` — the user (typically an organ) that runs the POS. The owner can always open, edit,
- *   and create transactions on it.
+ * - `owner` — the user that runs the POS. A new POS must be owned by an organ. The owner can
+ *   always open, edit, and create transactions on it.
  * - `user` — the dedicated "POS user" that the POS authenticates *as*. Tokens issued to the
  *   POS carry this user, so buyers charged through this POS show up under it.
  * - `cashierRoles` — any user that holds at least one of these roles can create transactions
@@ -48,11 +48,22 @@
  *
  * POSs are soft-deleted via `deletedAt`; the rows remain so that historical
  * {@link transactions/sub-transactions!SubTransaction | SubTransaction} references stay valid.
+ * Deleting a POS also soft-deletes its `user` and removes that user's API key, so tokens of the
+ * POS stop working at once.
  *
- * ### Authentication
- * If `useAuthentication` is `true`, buyers must present a PIN (or equivalent) before a transaction
- * can be recorded — used on public terminals. If `false`, the POS can ring up purchases without
- * buyer-side authentication (typical for trusted cashier setups).
+ * ### Checkout policy
+ * `useAuthentication` selects the balance checkout mode:
+ * - `true` — self-service. The buyer authenticates at the POS (PIN, NFC, EAN or QR) and charges
+ *   their own balance. Recording a purchase for another buyer requires a token scoped to this POS
+ *   (`posId`) with the caller as `createdBy`, or the POS's own `POINT_OF_SALE` account.
+ * - `false` — staffed (borrel mode). An authorised cashier rings up a purchase for a selected
+ *   buyer without the buyer authenticating. The owner, the POS's dedicated `user`, members of
+ *   the owning organ and holders of a configured `cashierRoles` role are authorised.
+ *
+ * The guest card-reader exception uses no buyer balance: the transaction is booked on the POS's
+ * own `POINT_OF_SALE` account as both `from` and `createdBy`, and the successful Stripe
+ * terminal payment credits that account for the same amount. See the Key Workflows
+ * documentation for the full matrix and current enforcement.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/pointofsales).
  *
@@ -94,10 +105,11 @@ export default class PointOfSale extends BaseEntity {
   public user: User;
 
   /**
-   * Every user that belongs to at least one of such cashier roles can create
-   * transactions in this POS, if the POS does not require authentication.
-   * In contrary to owners, cashiers should not be able to open this POS or
-   * make changes to it. Note that owners are always able to create transactions.
+   * Users holding at least one of these roles can ring up purchases for other
+   * buyers on a staffed POS (`useAuthentication: false`). Cashiers cannot open
+   * or edit the POS. The owner, members of the owning organ and the POS's own
+   * user always pass the cashier authorisation check; see
+   * `TransactionService.isAuthorizedForPos`.
    */
   @ManyToMany(() => Role)
   @JoinTable()

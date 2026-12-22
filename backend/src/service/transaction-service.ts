@@ -24,9 +24,10 @@
  * @module transactions
  */
 
-import { Brackets, FindOptionsRelations, In, IsNull, SelectQueryBuilder } from 'typeorm';
+import {
+  Brackets, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, SelectQueryBuilder,
+} from 'typeorm';
 import dinero from 'dinero.js';
-import { RequestWithToken } from '../middleware/token-middleware';
 import {
   BaseTransactionResponse,
   SubTransactionResponse,
@@ -36,12 +37,6 @@ import {
 import Transaction from '../entity/transactions/transaction';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import {
-  parseContainerToBaseResponse,
-  parsePOSToBasePOS,
-  parseProductToBaseResponse,
-  parseUserToBaseResponse,
-} from '../helpers/revision-to-response';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import WebSocketService from './websocket-service';
 import { getConfiguredLogger } from '../helpers/logging';
@@ -65,19 +60,23 @@ import { DineroObjectRequest } from '../controller/request/dinero-request';
 import { DineroObjectResponse } from '../controller/response/dinero-response';
 import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
-import { asDate, asNumber } from '../helpers/validators';
-import { maxPagination, PaginationParameters } from '../helpers/pagination';
-import { toMySQLString, utcToDate } from '../helpers/timestamps';
-import WithManager from '../database/with-manager';
+import { PaginationParameters } from '../helpers/pagination';
+import { toMySQLString } from '../helpers/timestamps';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 import ProductService from './product-service';
+import ContainerService from './container-service';
+import PointOfSaleService from './point-of-sale-service';
 import { convertToPositional } from '../helpers/params';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
-import { InvalidInputError, TerminalPaidTransactionError } from '../errors';
+import { InsufficientBalanceError, NotFoundError, TerminalPaidTransactionError } from '../errors';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 export interface TransactionFilterParameters {
   transactionId?: number | number[],
@@ -98,6 +97,27 @@ export interface TransactionFilterParameters {
 }
 
 /**
+ * A transaction found by {@link TransactionService.getTransactions}, with the figures its query
+ * computed. These are not columns, so they are only there on transactions from that method.
+ */
+export type TransactionWithValue = Transaction & {
+  /**
+   * Total of the rows that match the filters. For a seller, or when filtering on a container
+   * or product, this is only their part of the transaction.
+   */
+  value: Dinero.Dinero,
+  paidByTerminal: boolean,
+};
+
+/** A row of the queries that select a page of transactions. */
+interface RawTransactionPageRow {
+  transaction_id: number,
+  /** MariaDB returns sums as strings. */
+  value: number | string | null,
+  terminalPaymentId: number | null,
+}
+
+/**
  * Reason why {@link TransactionService.verifyTransaction} rejected a transaction due to
  * point-of-sale authorization rules.
  */
@@ -114,35 +134,16 @@ export interface TransactionContext {
   containers: Map<string, ContainerRevision>;
   products: Map<string, ProductRevision>;
   totalCost?: Dinero.Dinero;
-  subTransactionCosts?: Map<number, Dinero.Dinero>; // Indexed by subtransaction index
 }
 
-export function parseGetTransactionsFilters(req: RequestWithToken): TransactionFilterParameters {
-  if ((req.query.pointOfSaleRevision && !req.query.pointOfSaleId)
-    || (req.query.containerRevision && !req.query.containerId)
-    || (req.query.productRevision && !req.query.productId)) {
-    throw new InvalidInputError('Cannot filter on a revision, when there is no id given');
-  }
-
-  const filters: TransactionFilterParameters = {
-    transactionId: QueryFilter.extractUndefinedNumberOrArray(req.query.transactionId),
-    fromId: asNumber(req.query.fromId),
-    createdById: asNumber(req.query.createdById),
-    toId: asNumber(req.query.toId),
-    pointOfSaleId: asNumber(req.query.pointOfSaleId),
-    pointOfSaleRevision: asNumber(req.query.pointOfSaleRevision),
-    containerId: asNumber(req.query.containerId),
-    containerRevision: asNumber(req.query.containerRevision),
-    productId: asNumber(req.query.productId),
-    productRevision: asNumber(req.query.productRevision),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
-    invoiceId: asNumber(req.query.invoiceId),
-    excludeById: asNumber(req.query.excludeById),
-    excludeFromId: asNumber(req.query.excludeFromId),
-  };
-
-  return filters;
+/**
+ * Filters and extra relations for loading transactions.
+ */
+export interface TransactionOptions {
+  id?: number | number[];
+  fromId?: number;
+  includeInvoice?: boolean;
+  includePointOfSaleOwner?: boolean;
 }
 
 /**
@@ -157,15 +158,24 @@ export class InvoicedTransactionError extends Error {
 }
 
 /**
- * Thrown when a transaction update would charge a buyer who cannot go into debt
- * more than their balance allows.
+ * Thrown when a transaction request fails verification. `reason` is set when the
+ * point of sale rules refused it; otherwise the request itself is invalid.
  */
-export class InsufficientBalanceError extends Error {
-  public constructor(userId: number) {
-    super(`User ${userId} has insufficient balance.`);
-    this.name = 'InsufficientBalanceError';
+export class InvalidTransactionError extends Error {
+  public constructor(public readonly reason?: TransactionVerificationFailureReason) {
+    super(reason ? `Transaction refused: ${reason}.` : 'Invalid transaction.');
+    this.name = 'InvalidTransactionError';
   }
 }
+
+/** Sums the price of the given sub transaction rows, including VAT. */
+export function sumSubTransactionRows(rows: SubTransactionRow[]): Dinero.Dinero {
+  return rows.reduce(
+    (sum, row) => sum.add(row.product.priceInclVat.multiply(row.amount)),
+    dinero({ amount: 0 }),
+  );
+}
+
 export default class TransactionService extends WithManager {
   /**
    * Gets total cost of a transaction with values stored in the database
@@ -195,14 +205,11 @@ export default class TransactionService extends WithManager {
 
       // Batch load all products in parallel using Promise.all
       const allProducts = await Promise.all(
-        uniqueProducts.map(async (p) => {
-          const options = await ProductService.getOptions({
-            productRevision: p.revision,
-            productId: p.id,
-            allowDeleted: true,
-          });
-          return this.manager.findOne(ProductRevision, options);
-        }),
+        uniqueProducts.map((p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
+          productRevision: p.revision,
+          productId: p.id,
+          allowDeleted: true,
+        }))),
       );
 
       // Filter out null results
@@ -265,12 +272,14 @@ export default class TransactionService extends WithManager {
    * @param {SubTransactionRowRequest.model} req - the sub transaction row request to verify
    * @param container
    * @param context - transaction context with loaded entities
+   * @param allowDeleted - whether the product may be soft-deleted
    * @returns {boolean} - whether sub transaction row is ok or not
    */
   private async verifySubTransactionRow(
     req: SubTransactionRowRequest,
     container: ContainerRevision,
     context: TransactionContext,
+    allowDeleted = false,
   ): Promise<boolean> {
     // check if fields provided in subtransactionrow
     if (!req.product || !req.totalPriceInclVat
@@ -280,7 +289,7 @@ export default class TransactionService extends WithManager {
 
     // check if product is in the container
     if (!container.products.some((product) => product.product
-      && product.product.deletedAt == null
+      && (allowDeleted || product.product.deletedAt == null)
       && product.product.id === req.product.id
       && product.revision === req.product.revision)) {
       return false;
@@ -305,6 +314,7 @@ export default class TransactionService extends WithManager {
    * @param {PointOfSaleRevision.model} pointOfSale - the point of sale in the request
    * @param context - transaction context with loaded entities
    * @param isUpdate
+   * @param allowDeleted - whether the products may be soft-deleted
    * @returns {boolean} - whether sub transaction is ok or not
    */
   private async verifySubTransaction(
@@ -312,6 +322,7 @@ export default class TransactionService extends WithManager {
     pointOfSale: PointOfSaleRevision,
     context: TransactionContext,
     isUpdate?: boolean,
+    allowDeleted = false,
   ): Promise<boolean> {
     // check if fields provided in the transaction
     if (!req.to || !req.container || !req.totalPriceInclVat
@@ -353,7 +364,7 @@ export default class TransactionService extends WithManager {
 
     // verify subtransaction rows using context
     const verification = await Promise.all(req.subTransactionRows.map(
-      async (row) => this.verifySubTransactionRow(row, container, context),
+      async (row) => this.verifySubTransactionRow(row, container, context, allowDeleted),
     ));
 
     return !verification.includes(false);
@@ -365,7 +376,7 @@ export default class TransactionService extends WithManager {
    * Owners, the POS's dedicated account, members of the owning organ, and users holding any
    * of the POS's `cashierRoles` are authorized.
    */
-  private async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
+  public async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
     if (user.id === pos.owner.id) {
       return true;
     }
@@ -489,6 +500,10 @@ export default class TransactionService extends WithManager {
    * @param isUpdate - whether this verification is for updating an existing transaction
    * @param actor - optional authenticated caller initiating the transaction
    * @param posTokenPosId - optional `posId` claim from a POS-bound lesser JWT
+   * @param verifyOptions - optional verification flags
+   * @param verifyOptions.skipPosAuthorization - do not check who may sell at the point of sale
+   * @param verifyOptions.allowDeletedCatalogue - accept a point of sale, containers and products
+   * that were soft-deleted since, for a sale that has already been paid
    * @returns {Promise<{valid: boolean, context?: TransactionContext, reason?: TransactionVerificationFailureReason}>}
    */
   public async verifyTransaction(
@@ -496,6 +511,7 @@ export default class TransactionService extends WithManager {
     isUpdate?: boolean,
     actor?: User,
     posTokenPosId?: number,
+    verifyOptions?: { skipPosAuthorization?: boolean, allowDeletedCatalogue?: boolean },
   ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
     const context: TransactionContext = {
       users: new Map(),
@@ -553,14 +569,11 @@ export default class TransactionService extends WithManager {
 
     if (uniqueProducts.length > 0) {
       const allProducts = await Promise.all(
-        uniqueProducts.map(async (p) => {
-          const options = await ProductService.getOptions({
-            productRevision: p.revision,
-            productId: p.id,
-            allowDeleted: true,
-          });
-          return this.manager.findOne(ProductRevision, options);
-        }),
+        uniqueProducts.map((p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
+          productRevision: p.revision,
+          productId: p.id,
+          allowDeleted: true,
+        }))),
       );
 
       // Filter out null results and add to context
@@ -578,26 +591,15 @@ export default class TransactionService extends WithManager {
       return { valid: false };
     }
 
-    // Calculate cost per subtransaction and cache in context
-    context.subTransactionCosts = new Map<number, Dinero.Dinero>();
-    req.subTransactions.forEach((sub, index) => {
-      const subRows = sub.subTransactionRows;
-      const subCost = subRows.reduce((total, row) => {
-        const productKey = `${row.product.id}-${row.product.revision}`;
-        const product = context.products.get(productKey);
-        if (product) {
-          return total.add(product.priceInclVat.multiply(row.amount));
-        }
-        return total;
-      }, dinero({ amount: 0 }));
-      context.subTransactionCosts.set(index, subCost);
-    });
+    const allowDeleted = verifyOptions?.allowDeletedCatalogue ?? false;
+    const notDeleted = allowDeleted ? {} : { deletedAt: IsNull() };
 
     // Load point of sale
     const pointOfSale = await this.manager.findOne(PointOfSaleRevision, {
+      withDeleted: allowDeleted,
       where: {
         revision: req.pointOfSale.revision,
-        pointOfSale: { id: req.pointOfSale.id, deletedAt: IsNull() },
+        pointOfSale: { id: req.pointOfSale.id, ...notDeleted },
       },
       relations: {
         pointOfSale: {
@@ -627,9 +629,10 @@ export default class TransactionService extends WithManager {
     const allContainers = await Promise.all(
       uniqueContainers.map(async ({ id, revision }) => {
         return this.manager.findOne(ContainerRevision, {
+          withDeleted: allowDeleted,
           where: {
             revision,
-            container: { id, deletedAt: IsNull() },
+            container: { id, ...notDeleted },
           },
           relations: {
             container: true,
@@ -648,14 +651,14 @@ export default class TransactionService extends WithManager {
 
     // Verify subtransactions using context
     const verification = await Promise.all(req.subTransactions.map(
-      async (sub) => this.verifySubTransaction(sub, pointOfSale, context, isUpdate),
+      async (sub) => this.verifySubTransaction(sub, pointOfSale, context, isUpdate, allowDeleted),
     ));
 
     if (verification.includes(false)) {
       return { valid: false };
     }
 
-    if (!isUpdate) {
+    if (!isUpdate && !verifyOptions?.skipPosAuthorization) {
       const posAuth = await this.verifyPosAuthorization(
         pointOfSale, req.from, req.createdBy, context, actor, posTokenPosId,
       );
@@ -756,63 +759,37 @@ export default class TransactionService extends WithManager {
 
 
   /**
-   * Creates a transaction response from a transaction (using cached cost)
+   * Creates a transaction response from a transaction
    * @returns {TransactionResponse.model} - the transaction response
    * @param transaction
-   * @param totalCost - Optional pre-calculated total cost
-   * @param context - Optional transaction context with cached entities and costs
-   * @param paidByTerminal - Optional known terminal payment status, looked up if omitted
+   * @param paidByTerminal - from isPaidByTerminal, or getTransactionsPaidByTerminal for a list
    */
-  public async asTransactionResponse(
+  public static asTransactionResponse(
     transaction: Transaction,
-    totalCost?: Dinero.Dinero,
-    context?: TransactionContext,
-    paidByTerminal?: boolean,
-  ): Promise<TransactionResponse | undefined> {
+    paidByTerminal: boolean,
+  ): TransactionResponse | undefined {
     if (!transaction) {
       return undefined;
     }
 
-    // Use cached cost if provided, otherwise calculate
-    let cost: Dinero.Dinero;
-    if (totalCost) {
-      cost = totalCost;
-    } else {
-      const rows: SubTransactionRowRequest[] = [];
-      transaction.subTransactions.forEach(
-        (sub) => sub.subTransactionRows.forEach((row) => rows.push(
-          {
-            product: {
-              id: row.product.product.id,
-              revision: row.product.revision,
-            },
-            amount: row.amount,
-            totalPriceInclVat: undefined,
-          } as SubTransactionRowRequest,
-        )),
-      );
-      cost = await this.getTotalCost(rows);
-    }
-
-    // Use cached subtransaction costs from context if available
-    const subTransactionCosts = context?.subTransactionCosts;
-    const subTransactions = await Promise.all(transaction.subTransactions.map(
-      async (subTransaction, index) => {
-        const cachedSubCost = subTransactionCosts?.get(index);
-        return this.asSubTransactionResponse(subTransaction, cachedSubCost);
-      },
-    ));
+    const subTransactions = transaction.subTransactions.map(
+      (subTransaction) => TransactionService.asSubTransactionResponse(subTransaction),
+    );
+    const cost = transaction.subTransactions.reduce(
+      (total, subTransaction) => total.add(sumSubTransactionRows(subTransaction.subTransactionRows)),
+      dinero({ amount: 0 }),
+    );
 
     return {
       id: transaction.id,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
-      from: parseUserToBaseResponse(transaction.from, false),
-      createdBy: parseUserToBaseResponse(transaction.createdBy, false),
+      from: UserService.asBaseUserResponse(transaction.from, false),
+      createdBy: UserService.asBaseUserResponse(transaction.createdBy, false),
       subTransactions,
-      pointOfSale: parsePOSToBasePOS(transaction.pointOfSale, false),
+      pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
       totalPriceInclVat: { ...cost.toObject() } as DineroObjectResponse,
-      paidByTerminal: paidByTerminal ?? await this.isPaidByTerminal(transaction.id),
+      paidByTerminal,
     } as TransactionResponse;
   }
 
@@ -824,6 +801,21 @@ export default class TransactionService extends WithManager {
   public async isPaidByTerminal(id: number): Promise<boolean> {
     // Referenced by name, importing the entity here causes a circular import.
     return this.manager.exists('TerminalPayment', { where: { finalTransaction: { id } } });
+  }
+
+  /**
+   * Which of the given transactions were paid by card terminal.
+   * @param ids - the transaction IDs to check
+   * @returns the IDs of the transactions that have a terminal payment
+   */
+  public async getTransactionsPaidByTerminal(ids: number[]): Promise<Set<number>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.manager.createQueryBuilder(Transaction, 'transaction')
+      .innerJoin('TerminalPayment', 'terminalPayment', 'terminalPayment.finalTransactionId = transaction.id')
+      .select('transaction.id', 'id')
+      .where('transaction.id IN (:...ids)', { ids })
+      .getRawMany<{ id: number }>();
+    return new Set(rows.map((row) => Number(row.id)));
   }
 
   /**
@@ -863,43 +855,23 @@ export default class TransactionService extends WithManager {
    * Creates a sub transaction response from a sub transaction
    * @returns {SubTransactionResponse.model} - the sub transaction response
    * @param subTransaction
-   * @param cachedCost - Optional pre-calculated cost to avoid recalculation
    */
-  public async asSubTransactionResponse(
+  public static asSubTransactionResponse(
     subTransaction: SubTransaction,
-    cachedCost?: Dinero.Dinero,
-  ): Promise<SubTransactionResponse | undefined> {
+  ): SubTransactionResponse | undefined {
     if (!subTransaction) {
       return undefined;
     }
 
-    // Use cached cost if provided, otherwise calculate
-    let cost: Dinero.Dinero;
-    if (cachedCost) {
-      cost = cachedCost;
-    } else {
-      // get sub transaction rows to calculate total cost
-      const rows: SubTransactionRowRequest[] = [];
-      subTransaction.subTransactionRows.forEach((row) => rows.push(
-        {
-          product: {
-            id: row.product.product.id,
-            revision: row.product.revision,
-          },
-          amount: row.amount,
-          totalPriceInclVat: undefined,
-        } as SubTransactionRowRequest,
-      ));
-      cost = await this.getTotalCost(rows);
-    }
+    const cost = sumSubTransactionRows(subTransaction.subTransactionRows);
 
     return {
       id: subTransaction.id,
-      to: parseUserToBaseResponse(subTransaction.to, false),
-      container: parseContainerToBaseResponse(subTransaction.container, false),
+      to: UserService.asBaseUserResponse(subTransaction.to, false),
+      container: ContainerService.asBaseContainerResponse(subTransaction.container),
       subTransactionRows: subTransaction.subTransactionRows.map((row) => ({
         id: row.id,
-        product: parseProductToBaseResponse(row.product, false),
+        product: ProductService.asBaseProductResponse(row.product),
         amount: row.amount,
         totalPriceInclVat: row.product.priceInclVat.multiply(row.amount).toObject(),
         invoiceId: row.invoiceId ?? null,
@@ -968,13 +940,10 @@ export default class TransactionService extends WithManager {
       createdById: 'transaction.createdById',
     };
 
-    // Build the query with all necessary joins
+    // Only selects what is needed to find, order and total the transactions;
+    // `loadTransactions` loads the entities of the resulting page.
     const query = this.manager.createQueryBuilder(Transaction, 'transaction')
-      .leftJoinAndSelect('transaction.from', 'from')
-      .leftJoinAndSelect('transaction.createdBy', 'createdBy')
-      .leftJoinAndSelect('transaction.pointOfSale', 'pointOfSaleRev')
-      .withDeleted()
-      .leftJoinAndSelect('pointOfSaleRev.pointOfSale', 'pointOfSale')
+      .select(['transaction.id', 'transaction.createdAt'])
       .withDeleted()
       .leftJoin('transaction.subTransactions', 'subTransaction')
       .leftJoin('subTransaction.subTransactionRows', 'subTransactionRow')
@@ -982,12 +951,7 @@ export default class TransactionService extends WithManager {
       .leftJoin('TerminalPayment', 'terminalPayment', 'terminalPayment.finalTransactionId = transaction.id')
       .addSelect('SUM(subTransactionRow.amount * product.priceInclVat)', 'value')
       .addSelect('MAX(terminalPayment.id)', 'terminalPaymentId')
-      .groupBy('transaction.id')
-      .addGroupBy('from.id')
-      .addGroupBy('createdBy.id')
-      .addGroupBy('pointOfSaleRev.pointOfSaleId')
-      .addGroupBy('pointOfSaleRev.revision')
-      .addGroupBy('pointOfSale.id');
+      .groupBy('transaction.id');
 
     // Transaction main filters
     if (p.excludeById) {
@@ -1029,40 +993,52 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Converts a raw transaction object to a BaseTransactionResponse
-   * @param o - The raw transaction object
-   * @private
+   * Loads the transactions of a page, in the order of its rows.
+   * @param rows - The rows of the page query
    */
-  private mapRawTransactionToResponse(o: any): BaseTransactionResponse {
-    const value = DineroTransformer.Instance.from(o.value || 0);
+  private async loadTransactions(rows: RawTransactionPageRow[]): Promise<TransactionWithValue[]> {
+    if (rows.length === 0) return [];
+
+    const transactions = await this.manager.createQueryBuilder(Transaction, 'transaction')
+      .withDeleted()
+      .leftJoinAndSelect('transaction.from', 'from')
+      .leftJoinAndSelect('transaction.createdBy', 'createdBy')
+      .leftJoinAndSelect('transaction.pointOfSale', 'pointOfSaleRev')
+      .leftJoinAndSelect('pointOfSaleRev.pointOfSale', 'pointOfSale')
+      .where('transaction.id IN (:...ids)', { ids: rows.map((row) => row.transaction_id) })
+      .getMany();
+    const byId = new Map(transactions.map((transaction) => [transaction.id, transaction]));
+
+    return rows.flatMap((row) => {
+      const transaction = byId.get(row.transaction_id);
+      // Deleted since the page query ran.
+      if (!transaction) return [];
+      return [Object.assign(transaction, {
+        value: DineroTransformer.Instance.from(row.value || 0),
+        paidByTerminal: row.terminalPaymentId != null,
+      })];
+    });
+  }
+
+  /**
+   * Parses a transaction from {@link getTransactions} to a BaseTransactionResponse
+   * @param transaction - The transaction to parse
+   */
+  public static asBaseTransactionResponse(transaction: TransactionWithValue): BaseTransactionResponse {
     return {
-      id: o.transaction_id,
-      createdAt: utcToDate(o.transaction_createdAt).toISOString(),
-      updatedAt: utcToDate(o.transaction_updatedAt).toISOString(),
-      from: {
-        id: o.from_id,
-        createdAt: utcToDate(o.from_createdAt).toISOString(),
-        updatedAt: utcToDate(o.from_updatedAt).toISOString(),
-        firstName: o.from_firstName,
-        lastName: o.from_lastName,
-      },
-      createdBy: o.createdBy_id ? {
-        id: o.createdBy_id,
-        createdAt: utcToDate(o.createdBy_createdAt).toISOString(),
-        updatedAt: utcToDate(o.createdBy_updatedAt).toISOString(),
-        firstName: o.createdBy_firstName,
-        lastName: o.createdBy_lastName,
-      } : undefined,
+      id: transaction.id,
+      createdAt: transaction.createdAt.toISOString(),
+      updatedAt: transaction.updatedAt.toISOString(),
+      from: UserService.asBaseUserResponse(transaction.from, true),
+      createdBy: UserService.asBaseUserResponse(transaction.createdBy, true),
       pointOfSale: {
-        id: o.pointOfSale_id,
-        createdAt: utcToDate(o.pointOfSale_createdAt).toISOString(),
-        updatedAt: utcToDate(o.pointOfSaleRev_updatedAt).toISOString(),
-        name: o.pointOfSaleRev_name,
-        revision: o.pointOfSaleRev_revision,
-        useAuthentication: Boolean(o.pointOfSaleRev_useAuthentication),
+        ...PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
+        // When the point of sale was created, not this revision of it.
+        createdAt: transaction.pointOfSale.pointOfSale.createdAt.toISOString(),
+        updatedAt: transaction.pointOfSale.updatedAt.toISOString(),
       },
-      value: value.toObject(),
-      paidByTerminal: o.terminalPaymentId != null,
+      value: transaction.value.toObject(),
+      paidByTerminal: transaction.paidByTerminal,
     };
   }
 
@@ -1085,7 +1061,7 @@ export default class TransactionService extends WithManager {
     pagination: PaginationParameters,
     user: User,
     after?: FinancialMutationCursor,
-  ): Promise<[BaseTransactionResponse[], number]> {
+  ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
     // For the "from" side
@@ -1147,11 +1123,10 @@ export default class TransactionService extends WithManager {
   `;
     const countParams = [...valsFrom, ...valsTo];
 
-    const recordsRaw = await this.manager.query(unionSql, allParams);
+    const rows: RawTransactionPageRow[] = await this.manager.query(unionSql, allParams);
     const [{ total }] = await this.manager.query(countSql, countParams);
-    const records = recordsRaw.map(this.mapRawTransactionToResponse);
 
-    return [records, Number(total)];
+    return [await this.loadTransactions(rows), Number(total)];
   }
 
   /**
@@ -1160,12 +1135,12 @@ export default class TransactionService extends WithManager {
    * @param {PaginationParameters} pagination
    * @param {User.model} user - A user that is involved in all transactions
    * @param after - Only return transactions that sort after this cursor; the count ignores it
-   * @returns {Promise<[BaseTransactionResponse[], number]>} - the transactions without sub transactions and total count
+   * @returns the transactions without sub transactions, and the total count
    */
   public async getTransactions(
     params: TransactionFilterParameters, pagination: PaginationParameters = {}, user?: User,
     after?: FinancialMutationCursor,
-  ): Promise<[BaseTransactionResponse[], number]> {
+  ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
     if (user) {
@@ -1176,14 +1151,39 @@ export default class TransactionService extends WithManager {
     const page = after
       ? TransactionService.applyKeyset(builder.clone(), financialMutationKeyset(this.manager, 'transaction', after))
       : builder;
-    const results = await Promise.all([
-      page.limit(take).offset(skip).getRawMany(),
+    const [rows, count] = await Promise.all([
+      page.limit(take).offset(skip).getRawMany<RawTransactionPageRow>(),
       builder.getCount(),
     ]);
 
-    const records = results[0].map(this.mapRawTransactionToResponse);
+    return [await this.loadTransactions(rows), count];
+  }
 
-    return [records, results[1]];
+  /**
+   * Verify and save a purchase. The buyer is locked first, so concurrent purchases
+   * cannot all pass the same balance check.
+   * @param req - the transaction request to save
+   * @param actor - the authenticated caller creating the transaction
+   * @param posTokenPosId - the `posId` claim of a POS-bound lesser JWT, if any
+   * @throws {InvalidTransactionError} when the request fails verification
+   * @throws {InsufficientBalanceError} when a buyer who cannot go into debt cannot pay
+   */
+  public async purchase(req: TransactionRequest, actor: User, posTokenPosId?: number): Promise<Transaction> {
+    return runInTransactionWithLockedUsers(this.manager, [req.from], async (manager) => {
+      const service = new TransactionService(manager);
+      const verification = await service.verifyTransaction(req, false, actor, posTokenPosId);
+      if (!verification.valid || !verification.context) {
+        throw new InvalidTransactionError(verification.reason);
+      }
+
+      const { context } = verification;
+      const fromUser = context.users.get(req.from)!;
+      if (!fromUser.canGoIntoDebt && !(await service.verifyBalance(req, context.totalCost))) {
+        throw new InsufficientBalanceError(fromUser.id);
+      }
+
+      return service.createTransaction(req, context);
+    });
   }
 
   /**
@@ -1211,7 +1211,7 @@ export default class TransactionService extends WithManager {
     // Announce the transaction only once it is committed, so listeners never see one that is rolled back
     // or cannot be read yet. The response is built now, with this manager, which can already see it.
     // A terminal payment links its final transaction only after creation, so it cannot be paid by terminal yet.
-    const transactionResponse = await this.asTransactionResponse(savedTransaction, context.totalCost, context, false);
+    const transactionResponse = TransactionService.asTransactionResponse(savedTransaction, false);
     if (transactionResponse) {
       await afterCommit(this.manager, () => {
         // Fire-and-forget: a failed emission must not fail transaction creation.
@@ -1225,11 +1225,16 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Standard relation tree for loading a full `Transaction` entity via `find`/`findOne`.
-   * @param options - Optional extra relations to load
+   * Standard query options for loading a full `Transaction` entity via `find`/`findOne`.
+   * @param params - Optional filters and extra relations to load
    */
-  public static getRelations(options?: { includeInvoice?: boolean }): FindOptionsRelations<Transaction> {
-    return {
+  public static getOptions(params: TransactionOptions = {}): FindManyOptions<Transaction> {
+    const where: FindOptionsWhere<Transaction> = {
+      ...(params.id !== undefined ? { id: Array.isArray(params.id) ? In(params.id) : params.id } : {}),
+      ...(params.fromId !== undefined ? { from: { id: params.fromId } } : {}),
+    };
+
+    const relations: FindOptionsRelations<Transaction> = {
       from: true,
       createdBy: true,
 
@@ -1237,7 +1242,7 @@ export default class TransactionService extends WithManager {
         to: true,
 
         subTransactionRows: {
-          ...(options?.includeInvoice ? { invoice: true } : {}),
+          ...(params.includeInvoice ? { invoice: true } : {}),
           product: {
             product: true,
             vat: true,
@@ -1250,20 +1255,24 @@ export default class TransactionService extends WithManager {
       },
 
       pointOfSale: {
-        pointOfSale: true,
+        pointOfSale: params.includePointOfSaleOwner ? { owner: true } : true,
       },
     };
+
+    return { where, relations };
   }
 
   /**
    * Gets a single transaction from the database by id
    * @param {integer} id - the id of the requested transaction
+   * @param options - Optional extra relations to load, see {@link getOptions}
    * @returns {Transaction.model} - the requested transaction transaction
    */
-  public async getSingleTransaction(id: number): Promise<Transaction | undefined> {
+  public async getSingleTransaction(
+    id: number, options?: Pick<TransactionOptions, 'includeInvoice' | 'includePointOfSaleOwner'>,
+  ): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
-      where: { id },
-      relations: TransactionService.getRelations(),
+      ...TransactionService.getOptions({ id, ...options }),
       withDeleted: true,
     });
 
@@ -1277,26 +1286,96 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Loads transactions with the relations needed to validate an invoice request.
+   * @param ids - The transaction IDs to load.
+   */
+  public async getTransactionsForInvoiceValidation(ids: number[]): Promise<Transaction[]> {
+    if (ids.length === 0) return [];
+    return this.manager.find(Transaction, {
+      where: { id: In(ids) },
+      relations: {
+        from: true,
+        subTransactions: {
+          subTransactionRows: {
+            invoice: true,
+            product: true,
+          },
+          to: true,
+        },
+      },
+    });
+  }
+
+  /**
+   * The fields of a transaction recorded in the audit log when it is changed or deleted.
+   * @param transaction - the transaction, with its sub transactions loaded.
+   */
+  private static auditedFields(transaction: Transaction): Record<string, unknown> {
+    const total = transaction.subTransactions.reduce(
+      (sum, sub) => sum.add(sumSubTransactionRows(sub.subTransactionRows)),
+      dinero({ amount: 0 }),
+    );
+    return {
+      fromId: transaction.from?.id,
+      createdById: transaction.createdBy?.id,
+      pointOfSaleId: transaction.pointOfSale?.pointOfSaleId,
+      totalPriceInclVat: { ...total.toObject() },
+      // Sorted, because an update recreates the rows and their order is not guaranteed.
+      rows: transaction.subTransactions?.flatMap((sub) => sub.subTransactionRows.map((row) => ({
+        toId: sub.to?.id,
+        productId: row.product?.productId,
+        revision: row.product?.revision,
+        amount: row.amount,
+      }))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    };
+  }
+
+  /**
    * Updates a transaction in place: its sub transactions are replaced, while the
    * transaction row (and its id and creation time) is kept, so no insert
-   * notifications fire again.
+   * notifications fire again. The audit entry is written in the same transaction.
    *
    * Only the buyer and the rows can change. The request must keep the
    * original `createdBy` and point of sale revision, and cannot move the
    * transaction onto a deleted buyer.
    *
-   * Run it in a transaction that locks the old and new buyer, see
-   * {@link runWithLockedUsers}. A buyer who cannot go into debt is checked
-   * against their balance when they change or when the total goes up.
+   * The old and the new buyer are locked first: the update refunds one and charges
+   * the other. A buyer who cannot go into debt is checked against their balance when
+   * they change or when the total goes up.
    * @param id - requested transaction id
    * @param req - new transaction request
-   * @returns the updated transaction, or undefined when it does not exist or the request is invalid
+   * @param actor - the user updating the transaction, recorded in the audit log
+   * @returns the updated transaction, or undefined when the request is invalid
+   * @throws {NotFoundError} when the transaction does not exist
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
    * @throws {InvoicedTransactionError} when any of its rows is on an invoice
    * @throws {InsufficientBalanceError} when the buyer cannot pay the new total
    */
-  public async updateTransaction(id: number, req: TransactionRequest):
+  public async updateTransaction(id: number, req: TransactionRequest, actor: User):
   Promise<Transaction | undefined> {
+    const existing = await this.manager.findOne(Transaction, { where: { id }, relations: { from: true } });
+    if (!existing) throw new NotFoundError(`Transaction ${id} does not exist.`);
+
+    return runInTransactionWithLockedUsers(this.manager, [existing.from.id, req.from], async (manager) => {
+      const service = new TransactionService(manager);
+      const previous = await service.getSingleTransaction(id);
+      if (!previous) throw new NotFoundError(`Transaction ${id} does not exist.`);
+      const previousFields = TransactionService.auditedFields(previous);
+
+      const updated = await service.replaceTransaction(id, req);
+      if (updated) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.TRANSACTION_UPDATE,
+          entityType: AuditEntityType.TRANSACTION,
+          entityId: id,
+          changes: AuditService.diff(previousFields, TransactionService.auditedFields(updated)),
+        });
+      }
+      return updated;
+    });
+  }
+
+  private async replaceTransaction(id: number, req: TransactionRequest): Promise<Transaction | undefined> {
     if (await this.isPaidByTerminal(id)) {
       throw new TerminalPaidTransactionError(id);
     }
@@ -1355,57 +1434,80 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Deletes a transaction
+   * Deletes a transaction, together with the audit entry for it.
    * @param {number} id - the id of the requested transaction
-   * @returns {TransactionResponse.model} - the deleted transaction
+   * @param actor - the user deleting the transaction, recorded in the audit log
+   * @returns the deleted transaction
+   * @throws {NotFoundError} when the transaction does not exist
    * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
    * @throws {InvoicedTransactionError} when any of its rows is on an invoice
    */
-  public async deleteTransaction(id: number):
-  Promise<Transaction | undefined> {
-    if (await this.isPaidByTerminal(id)) {
-      throw new TerminalPaidTransactionError(id);
-    }
+  public async deleteTransaction(id: number, actor: User): Promise<Transaction> {
+    return runInTransaction(this.manager, async (manager) => {
+      const service = new TransactionService(manager);
+      if (await service.isPaidByTerminal(id)) {
+        throw new TerminalPaidTransactionError(id);
+      }
 
-    // get the transaction we should delete
-    const transaction = await this.getSingleTransaction(id);
-    if (transaction) TransactionService.assertNotInvoiced(transaction);
-    await this.manager.delete(Transaction, id);
-
-    // invalidate user balance cache
-    await this.invalidateBalanceCache(transaction);
-    await new DebtorService(this.manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
-
-    // return deleted transaction
-    return transaction;
+      const transaction = await service.getSingleTransaction(id);
+      if (!transaction) throw new NotFoundError(`Transaction ${id} does not exist.`);
+      TransactionService.assertNotInvoiced(transaction);
+      // A deleted transaction leaves nothing to look up later, so keep what it was on the entry itself.
+      const fields = TransactionService.auditedFields(transaction);
+      await manager.delete(Transaction, id);
+      await service.invalidateBalanceCache(transaction);
+      await new DebtorService(manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.TRANSACTION_DELETE,
+        entityType: AuditEntityType.TRANSACTION,
+        entityId: id,
+        changes: fields,
+      });
+      return transaction;
+    });
   }
 
   /**
    * Returns the distinct set of users that the given user has most recently charged
    * via an authenticated point of sale (useAuthentication = true), ordered by the
-   * most recent transaction timestamp descending.
+   * most recent transaction timestamp descending, then by user id ascending.
    * @param createdById - The user whose cashier history to query
-   * @param take - Maximum number of users to return
+   * @param pagination - Pagination parameters
    */
-  public async getRecentlyChargedUsers(createdById: number, take = 50): Promise<User[]> {
-    take = Math.min(Math.max(1, Math.trunc(take)), maxPagination());
-    const rows = await this.manager
+  public async getRecentlyChargedUsers(
+    createdById: number, pagination: PaginationParameters = {},
+  ): Promise<[User[], number]> {
+    const query = this.manager
       .createQueryBuilder(Transaction, 't')
-      .select('t.fromId', 'fromId')
       .innerJoin('t.pointOfSale', 'pos')
+      .innerJoin('t.from', 'buyer')
       .where('t.createdById = :createdById', { createdById })
       .andWhere('pos.useAuthentication = :auth', { auth: true })
+      .andWhere('buyer.deleted = :deleted', { deleted: false })
+      .andWhere('buyer.type != :posType', { posType: UserType.POINT_OF_SALE });
+
+    const [{ count }] = await query.clone()
+      .select('COUNT(DISTINCT t.fromId)', 'count')
+      .getRawMany<{ count: number }>();
+
+    const rowsQuery = query.clone()
+      .select('t.fromId', 'fromId')
       .groupBy('t.fromId')
       .orderBy('MAX(t.createdAt)', 'DESC')
-      .limit(take)
-      .getRawMany<{ fromId: number }>();
+      .addOrderBy('t.fromId', 'ASC');
+    if (pagination.take !== undefined) rowsQuery.limit(pagination.take);
+    if (pagination.skip !== undefined) rowsQuery.offset(pagination.skip);
+    const rows = await rowsQuery.getRawMany<{ fromId: number }>();
 
-    if (rows.length === 0) return [];
+    if (rows.length === 0) return [[], Number(count)];
 
     const ids = rows.map((r) => Number(r.fromId));
     const [users] = await new UserService(this.manager).getUsers({ id: ids });
 
     const order = new Map(ids.map((id, i) => [id, i]));
-    return users.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    return [
+      users.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)),
+      Number(count),
+    ];
   }
 }

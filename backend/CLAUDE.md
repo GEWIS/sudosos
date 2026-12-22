@@ -85,6 +85,16 @@ const [foos, count] = await fooService.listFoos();
 res.json(toResponse(foos.map(FooService.asFooResponse), count, pagination));
 ```
 
+Response mappers are static `as<Entity>Response` methods on the service, next to the entity they map. They do not move to the controller layer, because WebSockets, mails, subscribers and exports need them too.
+
+Services may import the DTO types in `controller/request/` and `controller/response/`, but nothing else from the HTTP layer: no Express types, middleware, controllers, request filters or validators, and no `sendError`. Throw an error from `src/errors/` and let the controller map it to a status. ESLint enforces this for `src/service/`.
+
+For picking an error status, see the 'Error status codes' table in `docs/content/general/3-system-architecture.md`.
+
+### Pagination
+
+Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices` and `GET /users/{id}/deposits` (only deposits in progress).
+
 ### Entity Access
 
 **Always use the service's access filter**, never raw `Entity.findOne()`:
@@ -97,6 +107,8 @@ const user = await User.findOne({ where: { id } });
 const user = await User.findOne(UserService.getOptions({ id }));
 // Pass allowPos: true for auth flows where POS users are valid
 ```
+
+A service's `getOptions` is a synchronous static method that builds `FindManyOptions` from one params object without database access. When a filter needs a lookup, the calling instance method resolves it first or the option uses a subquery.
 
 ### RBAC Field Gating
 
