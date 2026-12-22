@@ -286,7 +286,6 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/static/banners', express.static('data/banners'));
     application.app.use('/static/payouts', express.static('data/payout_requests'));
     application.app.use('/static/sellerPayouts', express.static('data/seller_payouts'));
-    application.app.use('/static/writeOffs', express.static('data/write_offs'));
   }
 
   // Production syncs the system roles from the cron process; a development server has no cron.

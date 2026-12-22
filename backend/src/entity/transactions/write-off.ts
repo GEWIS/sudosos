@@ -49,7 +49,7 @@
  *
  * ### Listing and PDFs
  * `GET /write-offs` and `GET /write-offs/{id}` page through past write-offs for treasurer
- * reconciliation. `GET /write-offs/{id}/pdf` renders the receipt via
+ * reconciliation. `GET /write-offs/{id}/pdf/download` answers the receipt from
  * `WriteOffPdfService`. The PDF is stored once.
  *
  * @module write-offs
