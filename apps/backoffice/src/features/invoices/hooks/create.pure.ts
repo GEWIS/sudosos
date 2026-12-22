@@ -33,6 +33,73 @@ export function purchaseSource(transaction: TransactionResponse): string {
   return [transaction.pointOfSale.name, sellerNames(transaction)].filter(Boolean).join(' · ');
 }
 
+export interface AggregatedPurchaseLine {
+  key: string;
+  productName: string;
+  vatPercentage: number;
+  unitPriceInclVatCents: number;
+  quantity: number;
+  totalInclVatCents: number;
+  transactionIds: number[];
+}
+
+export function aggregatePurchaseLines(
+  transactions: readonly TransactionResponse[],
+): AggregatedPurchaseLine[] {
+  const groups = new Map<
+    string,
+    {
+      productName: string;
+      vatPercentage: number;
+      unitPriceInclVatCents: number;
+      quantity: number;
+      transactionIds: Set<number>;
+    }
+  >();
+
+  for (const transaction of transactions) {
+    for (const { subTransactionRows } of transaction.subTransactions) {
+      for (const row of subTransactionRows) {
+        const productName = row.product.name;
+        const vatPercentage = row.product.vat.percentage;
+        const unitPriceInclVatCents = row.product.priceInclVat.amount;
+        const key = JSON.stringify([productName, vatPercentage, unitPriceInclVatCents]);
+        const existing = groups.get(key);
+        if (existing) {
+          existing.quantity += row.amount;
+          existing.transactionIds.add(transaction.id);
+        } else {
+          groups.set(key, {
+            productName,
+            vatPercentage,
+            unitPriceInclVatCents,
+            quantity: row.amount,
+            transactionIds: new Set([transaction.id]),
+          });
+        }
+      }
+    }
+  }
+
+  return [...groups.entries()]
+    .map(([key, group]) => ({
+      key,
+      productName: group.productName,
+      vatPercentage: group.vatPercentage,
+      unitPriceInclVatCents: group.unitPriceInclVatCents,
+      quantity: group.quantity,
+      totalInclVatCents: group.unitPriceInclVatCents * group.quantity,
+      transactionIds: [...group.transactionIds],
+    }))
+    .sort(
+      (a, b) =>
+        b.totalInclVatCents - a.totalInclVatCents ||
+        a.productName.localeCompare(b.productName) ||
+        a.vatPercentage - b.vatPercentage ||
+        a.unitPriceInclVatCents - b.unitPriceInclVatCents,
+    );
+}
+
 export function itemsSummary(transaction: TransactionResponse): string {
   const counts = new Map<string, number>();
   for (const { subTransactionRows } of transaction.subTransactions) {

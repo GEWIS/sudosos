@@ -16,6 +16,11 @@ export interface PurchaseHeatmapBucket {
   intensity: PurchaseHeatmapIntensity;
 }
 
+export interface PurchaseSpan {
+  firstDay: string;
+  lastDay: string;
+}
+
 export interface PurchaseHeatmap {
   granularity: PurchaseHeatmapGranularity;
   buckets: PurchaseHeatmapBucket[];
@@ -72,6 +77,35 @@ export function defaultRangeForRecipient(
 function scaleIntensity(totalCents: number, maxCents: number): PurchaseHeatmapIntensity {
   if (maxCents <= 0 || totalCents <= 0) return 1;
   return Math.min(4, Math.max(1, Math.ceil((totalCents / maxCents) * 4))) as PurchaseHeatmapIntensity;
+}
+
+export function matchedPurchaseSpan(
+  transactions: readonly TransactionResponse[],
+): PurchaseSpan | null {
+  let firstDay: string | null = null;
+  let lastDay: string | null = null;
+  for (const tx of transactions) {
+    if (!tx.createdAt || Number.isNaN(Date.parse(tx.createdAt))) continue;
+    const day = isoToDay(tx.createdAt);
+    if (!isDay(day)) continue;
+    if (firstDay === null || day < firstDay) firstDay = day;
+    if (lastDay === null || day > lastDay) lastDay = day;
+  }
+  return firstDay && lastDay ? { firstDay, lastDay } : null;
+}
+
+export function displayedPeriodRange(
+  period: { from: string; till: string },
+  activePreset: DatePreset | null,
+  matchedSpan: PurchaseSpan | null,
+): { from: string; till: string } {
+  if (activePreset !== null && matchedSpan) {
+    return { from: matchedSpan.firstDay, till: matchedSpan.lastDay };
+  }
+  return {
+    from: period.from === ALL_UNINVOICED_FROM ? '' : period.from,
+    till: period.till,
+  };
 }
 
 export function buildPurchaseHeatmap(transactions: readonly TransactionResponse[]): PurchaseHeatmap {

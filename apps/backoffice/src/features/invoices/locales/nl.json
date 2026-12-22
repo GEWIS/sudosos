@@ -95,8 +95,26 @@
       "amount": "Bedrag",
       "selectAll": "Alle aankopen selecteren",
       "select": "Aankoop #{{id}} selecteren",
-      "selected": "{{selected}} van {{total}} geselecteerd",
+      "summaryAll_one": "{{count}} aankoop",
+      "summaryAll_other": "{{count}} aankopen",
+      "summaryPartial": "{{selected}} van {{total}} aankopen ({{excluded}} uitgesloten)",
+      "summaryNone": "0 van {{total}} aankopen meegenomen",
+      "showDetails": "Datums en aankopen ({{count}})",
+      "hideDetails": "Datums en aankopen verbergen",
+      "includeAll": "Alles meenemen",
+      "clearSelection": "Selectie wissen",
+      "noneIncluded": "Geen aankopen meegenomen.",
+      "itemFilter": "Aankopen met {{product}} ({{count}})",
+      "showAllPurchases": "Alle aankopen tonen",
       "quickPickTitle": "Factuuraccounts met een negatief saldo"
+    },
+    "lines": {
+      "hint": "Klik op een product om de aankopen te bekijken.",
+      "item": "Product",
+      "quantity": "Aantal",
+      "vat": "Btw",
+      "unitPrice": "Stukprijs",
+      "total": "Totaal"
     },
     "presets": {
       "all": "Alles ongefactureerd",
@@ -104,6 +122,7 @@
       "thisMonth": "Deze maand",
       "lastMonth": "Vorige maand",
       "last90": "Laatste 90 dagen",
+      "custom": "Aangepaste datums",
       "lastInvoice": "Laatste factuur: {{reference}} ({{date}})"
     },
     "heatmap": {

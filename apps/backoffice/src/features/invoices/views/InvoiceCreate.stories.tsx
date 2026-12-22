@@ -22,7 +22,7 @@ import {
 } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
@@ -73,23 +73,28 @@ const COMPANY = {
   deleted: false,
 } as UserResponse;
 
-function purchase(index: number): TransactionResponse {
-  const vat = index % 2 === 0 ? 21 : 9;
-  const day = String((index % 27) + 1).padStart(2, '0');
+function makePurchase(
+  id: number,
+  day: string,
+  productName: string,
+  amount: number,
+  unitCents: number,
+  vat: number,
+): TransactionResponse {
   return {
-    id: 900 + index,
-    createdAt: `2026-12-${day}T20:00:00.000Z`,
+    id,
+    createdAt: `${day}T20:00:00.000Z`,
     pointOfSale: { id: 1, name: 'BAC Borrel' },
-    totalPriceInclVat: money(121 * 24),
+    totalPriceInclVat: money(unitCents * amount),
     subTransactions: [
       {
         to: { firstName: 'BAC', lastName: '' },
         subTransactionRows: [
           {
-            amount: 24,
+            amount,
             product: {
-              name: 'Grolsch Premium Pilsner',
-              priceInclVat: money(121),
+              name: productName,
+              priceInclVat: money(unitCents),
               vat: { percentage: vat },
             },
           },
@@ -99,8 +104,19 @@ function purchase(index: number): TransactionResponse {
   } as unknown as TransactionResponse;
 }
 
-const PURCHASES = Array.from({ length: 4 }, (_, index) => purchase(index));
-const MANY = Array.from({ length: 300 }, (_, index) => purchase(index));
+const PURCHASES: TransactionResponse[] = [
+  makePurchase(901, '2026-12-01', 'Grolsch Premium Pilsner', 24, 121, 21),
+  makePurchase(902, '2026-12-04', 'Coca-Cola Zero', 12, 109, 9),
+  makePurchase(903, '2026-12-08', 'Beer fust 50L', 1, 12100, 21),
+  makePurchase(904, '2026-12-10', 'Grolsch Premium Pilsner', 18, 121, 21),
+];
+
+const MANY: TransactionResponse[] = Array.from({ length: 300 }, (_, index) => {
+  const vat = index % 2 === 0 ? 21 : 9;
+  const day = String((index % 27) + 1).padStart(2, '0');
+  const name = vat === 21 ? 'Grolsch Premium Pilsner' : 'Coca-Cola Zero';
+  return makePurchase(1000 + index, `2026-12-${day}`, name, 24, vat === 21 ? 121 : 109, vat);
+});
 
 const LAST_RECIPIENT_INVOICE = {
   id: 8,
@@ -233,32 +249,14 @@ type Story = StoryObj<typeof InvoiceCreateFrame>;
 
 const noPageScroll = () => expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
 
-const selectAllAndFill: NonNullable<Story['play']> = async ({ canvasElement }) => {
+const fillRequired: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await userEvent.click(await canvas.findByRole('checkbox', { name: 'Select all purchases' }));
-  await userEvent.type(canvas.getByRole('textbox', { name: 'Reference' }), 'BAC-2026-009');
+  await userEvent.type(await canvas.findByRole('textbox', { name: 'Reference' }), 'BAC-2026-009');
   await userEvent.type(canvas.getByRole('textbox', { name: 'Description' }), 'Gala drinks');
   await expect(canvas.getByRole('button', { name: 'Create invoice' })).toBeEnabled();
 };
 
 export const NoRecipient: Story = {
-  args: {
-    recipient: null,
-    eligible: { state: 'idle' },
-    defaults: undefined,
-    latestRecipientInvoice: null,
-    todoAccounts: [],
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(await canvas.findByText('Choose a recipient to see their unpaid purchases.')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Create invoice' })).toBeDisabled();
-    await expect(canvas.getByText('Latest: BAC-2026-008')).toBeVisible();
-    await noPageScroll();
-  },
-};
-
-export const NoRecipientWithQuickPick: Story = {
   args: {
     recipient: null,
     eligible: { state: 'idle' },
@@ -270,6 +268,8 @@ export const NoRecipientWithQuickPick: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByTestId('quick-pick-panel')).toBeVisible();
     await expect(canvas.getByText('Acme Events')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Create invoice' })).toBeDisabled();
+    await expect(canvas.getByText('Latest: BAC-2026-008')).toBeVisible();
     await noPageScroll();
   },
 };
@@ -298,10 +298,38 @@ export const FailedTransactions: Story = {
 export const Selected: Story = {
   play: async (context) => {
     const canvas = within(context.canvasElement);
-    await expect(await canvas.findByTestId('purchase-heatmap')).toBeVisible();
+    await expect(await canvas.findByTestId('aggregated-lines-preview')).toBeVisible();
+    await expect(canvas.getByTestId('matched-span')).toHaveTextContent('Dec 1, 2026 - Dec 10, 2026');
     await expect(canvas.getByTestId('date-presets')).toBeVisible();
+    await expect(canvas.queryByTestId('dates-and-purchases-panel')).toBeNull();
     await expect(canvas.getByText('Latest: BAC-2026-008')).toBeVisible();
-    await selectAllAndFill(context);
+    await fillRequired(context);
+    await noPageScroll();
+  },
+};
+
+export const ExpandedWithHeatmap: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Dates & purchases (4)' }));
+    await waitFor(() => expect(canvas.getByTestId('purchase-heatmap')).toBeVisible());
+    await expect(canvas.getByLabelText('From')).toHaveValue('2026-12-01');
+    await expect(canvas.getByLabelText('Till')).toHaveValue('2026-12-10');
+    await noPageScroll();
+  },
+};
+
+export const FilteredByItem: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const preview = within(await canvas.findByTestId('aggregated-lines-preview'));
+    await userEvent.click(preview.getByRole('button', { name: /Beer fust 50L/ }));
+    await waitFor(() =>
+      expect(canvas.getByTestId('item-filter-bar')).toBeVisible(),
+    );
+    await expect(canvas.getByTestId('item-filter-bar')).toHaveTextContent(
+      'Showing purchases with Beer fust 50L (1)',
+    );
     await noPageScroll();
   },
 };
@@ -309,7 +337,7 @@ export const Selected: Story = {
 export const ManyPurchases: Story = {
   args: { eligible: loaded(MANY) },
   play: async (context) => {
-    await selectAllAndFill(context);
+    await fillRequired(context);
     const card = within(context.canvasElement).getByTestId('eligible-card');
     await expect(card.getBoundingClientRect().height).toBeLessThan(window.innerHeight);
   },
@@ -322,7 +350,7 @@ export const PreviewFailed: Story = {
     }),
   },
   play: async (context) => {
-    await selectAllAndFill(context);
+    await fillRequired(context);
     const canvas = within(context.canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Preview PDF' }));
     await expect(await canvas.findByRole('alert')).toHaveTextContent('The PDF service could not make this invoice.');
@@ -332,9 +360,13 @@ export const PreviewFailed: Story = {
 export const Phone: Story = {
   globals: { viewport: { value: 'phone' } },
   play: async (context) => {
-    await selectAllAndFill(context);
-    const [source] = within(context.canvasElement).getAllByText('BAC Borrel · BAC');
-    await expect(source).toBeVisible();
+    const canvas = within(context.canvasElement);
+    await fillRequired(context);
+    await userEvent.click(canvas.getByRole('button', { name: 'Dates & purchases (4)' }));
+    await waitFor(() => {
+      const [source] = canvas.getAllByText('BAC Borrel · BAC');
+      expect(source).toBeVisible();
+    });
     await noPageScroll();
   },
 };
@@ -346,7 +378,9 @@ export const PhoneDutch: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Alle aankopen selecteren' }));
+    await expect(await canvas.findByTestId('aggregated-lines-preview')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Datums en aankopen (4)' }));
+    await waitFor(() => expect(canvas.getByTestId('purchase-heatmap')).toBeVisible());
     await noPageScroll();
   },
 };
