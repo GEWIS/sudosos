@@ -808,6 +808,82 @@ export const scenario = {
   inspectPayoutRequest(id: number) {
     return runScenario<InspectedPayoutRequestResult>(['inspect-payout-request', '--id', String(id)]);
   },
+
+  arrangeTillSales(params: {
+    sales: Array<{
+      buyerEmail?: string;
+      buyerId?: number;
+      cashierEmail?: string;
+      cashierId?: number;
+      at?: string;
+      items: Array<{ product: string; amount: number }>;
+    }>;
+  }) {
+    return runScenario<ArrangedTillSalesResult>([
+      'arrange-till-sales',
+      '--sales',
+      JSON.stringify(params.sales),
+    ]);
+  },
+
+  arrangeTransactionLock(params: {
+    transactionId: number;
+    terminal?: boolean;
+    invoiced?: boolean;
+    deletedTill?: boolean;
+    deletedContainer?: boolean;
+    sellerPayout?: boolean;
+    containerId?: number;
+    containerName?: string;
+    sellerId?: number;
+    start?: string;
+    end?: string;
+    reference?: string;
+  }) {
+    const args = ['arrange-transaction-lock', '--transaction-id', String(params.transactionId)];
+    if (params.terminal) args.push('--terminal');
+    if (params.invoiced) args.push('--invoiced');
+    if (params.deletedTill) args.push('--deleted-till');
+    if (params.deletedContainer) args.push('--deleted-container');
+    if (params.sellerPayout) args.push('--seller-payout');
+    if (params.containerId !== undefined) args.push('--container-id', String(params.containerId));
+    if (params.containerName !== undefined) args.push('--container-name', params.containerName);
+    if (params.sellerId !== undefined) args.push('--seller-id', String(params.sellerId));
+    if (params.start !== undefined) args.push('--start', params.start);
+    if (params.end !== undefined) args.push('--end', params.end);
+    if (params.reference !== undefined) args.push('--reference', params.reference);
+    return runScenario<ArrangedTransactionLockResult>(args);
+  },
+
+  arrangeTransfers(params: {
+    annaEmail: string;
+    bramEmail: string;
+    carlaEmail: string;
+    lastMonth?: string;
+    thisMonth?: string;
+  }) {
+    const args = [
+      'arrange-transfers',
+      '--kinds',
+      '--anna-email',
+      params.annaEmail,
+      '--bram-email',
+      params.bramEmail,
+      '--carla-email',
+      params.carlaEmail,
+    ];
+    if (params.lastMonth !== undefined) args.push('--last-month', params.lastMonth);
+    if (params.thisMonth !== undefined) args.push('--this-month', params.thisMonth);
+    return runScenario<ArrangedTransfersResult>(args);
+  },
+
+  inspectTransaction(id: number) {
+    return runScenario<InspectedTransactionResult>(['inspect-transaction', '--id', String(id)]);
+  },
+
+  inspectTransfer(id: number) {
+    return runScenario<InspectedTransferResult>(['inspect-transfer', '--id', String(id)]);
+  },
 };
 
 export interface ArrangedPayoutRequestResult {
@@ -999,6 +1075,81 @@ export interface InspectedCatalogResult {
     name: string;
     parentId: number | null;
   } | null;
+}
+
+export interface ArrangedTillSalesResult {
+  ok: true;
+  till: {
+    pointOfSaleId: number;
+    revision: number;
+    products: Array<{ productId: number; name: string; priceCents: number }>;
+  };
+  sales: Array<{
+    transactionId: number;
+    buyerId: number;
+    buyerEmail: string;
+    totalCents: number;
+    createdAt: string;
+  }>;
+}
+
+export interface ArrangedTransactionLockResult {
+  ok: true;
+  transactionId: number;
+  invoiceId?: number;
+  terminalPaymentId?: number;
+  pointOfSaleId?: number;
+  containerId?: number;
+  containerName?: string;
+  sellerPayoutId?: number;
+}
+
+export interface ArrangedTransfersResult {
+  ok: true;
+  lastMonth: {
+    depositTransferId: number;
+    fineTransferId: number;
+    waiverTransferId: number;
+    payoutTransferId: number;
+    manualTransferId: number;
+  };
+  thisMonth: { depositTransferId: number };
+  balances: { anna: number; bram: number; carla: number };
+}
+
+export interface InspectedTransactionResult {
+  ok: true;
+  exists: boolean;
+  id: number;
+  createdAt?: string;
+  fromId?: number;
+  createdById?: number;
+  pointOfSaleId?: number;
+  pointOfSaleRevision?: number;
+  rows?: Array<{
+    toId: number;
+    containerId: number;
+    productId: number;
+    revision: number;
+    amount: number;
+    priceCents: number;
+    invoiceId: number | null;
+  }>;
+  balances?: Array<{ userId: number; balanceCents: number }>;
+  audits?: Array<{ action: string; actorName: string; changes: unknown }>;
+}
+
+export interface InspectedTransferResult {
+  ok: true;
+  exists: boolean;
+  id: number;
+  description?: string;
+  amountCents?: number;
+  fromId?: number | null;
+  toId?: number | null;
+  links?: Record<string, boolean>;
+  balances?: Array<{ userId: number; balanceCents: number }>;
+  audits?: Array<{ action: string; actorName: string; changes: unknown }>;
 }
 
 export interface LocalLoginResponse {
