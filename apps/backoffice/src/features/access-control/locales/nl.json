@@ -115,9 +115,9 @@
   },
   "delete": {
     "title": "{{name}} verwijderen?",
-    "body_one": "{{count}} persoon die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
-    "body_other": "{{count}} mensen die deze rol direct kregen, verliezen hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
-    "bodyUnknownCount": "Iedereen die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
+    "body_one": "{{count}} persoon die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}.",
+    "body_other": "{{count}} mensen die deze rol direct kregen, verliezen hem meteen, samen met de {{permissions}}.",
+    "bodyUnknownCount": "Iedereen die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}.",
     "permissions_one": "{{count}} recht",
     "permissions_other": "{{count}} rechten",
     "submit": "Rol verwijderen",

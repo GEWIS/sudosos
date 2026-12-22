@@ -115,9 +115,9 @@
   },
   "delete": {
     "title": "Delete {{name}}?",
-    "body_one": "{{count}} person given this role directly loses it right away, along with its {{permissions}}. Deleted accounts that held it lose it too.",
-    "body_other": "{{count}} people given this role directly lose it right away, along with its {{permissions}}. Deleted accounts that held it lose it too.",
-    "bodyUnknownCount": "Everyone given this role directly loses it right away, along with its {{permissions}}. Deleted accounts that held it lose it too.",
+    "body_one": "{{count}} person given this role directly loses it right away, along with its {{permissions}}.",
+    "body_other": "{{count}} people given this role directly lose it right away, along with its {{permissions}}.",
+    "bodyUnknownCount": "Everyone given this role directly loses it right away, along with its {{permissions}}.",
     "permissions_one": "{{count}} permission",
     "permissions_other": "{{count}} permissions",
     "submit": "Delete role",

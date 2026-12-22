@@ -530,7 +530,7 @@ test.describe('backoffice/access-control', () => {
 
     const deleteDialog = await driver.openDeleteDialog('Treasury');
     await expect(deleteDialog).toContainText(
-      '1 person given this role directly loses it right away, along with its 1 permission. Deleted accounts that held it lose it too. This cannot be undone.',
+      '1 person given this role directly loses it right away, along with its 1 permission. This cannot be undone.',
     );
     await expect(driver.dialogButton(deleteDialog, 'Cancel')).toBeVisible();
     await driver.saveProofScreenshot('backoffice-access-control-s9-delete-dialog.png');
