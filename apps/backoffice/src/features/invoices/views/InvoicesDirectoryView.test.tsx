@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { BaseInvoiceResponse, InvoiceDriftResponse, UserResponse } from '@sudosos/api';
+import type {
+  BalanceResponse,
+  BaseInvoiceResponse,
+  InvoiceDriftResponse,
+  UserResponse,
+} from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -13,11 +18,13 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   invoicesList: vi.fn(),
   drift: vi.fn(),
+  todo: vi.fn(),
   usersList: vi.fn(),
   user: vi.fn(),
   navigate: vi.fn(),
   redirect: vi.fn(),
   refetch: vi.fn(),
+  todoRefetch: vi.fn(),
   search: {} as Record<string, unknown>,
 }));
 
@@ -26,6 +33,7 @@ vi.mock('@sudosos/api', async (original) => ({
   useSession: mocks.session,
   useInvoicesList: (params: unknown, enabled?: boolean) => mocks.invoicesList(params, enabled),
   useInvoiceDrift: (enabled?: boolean) => mocks.drift(enabled),
+  useInvoiceAccountsToInvoice: (enabled?: boolean) => mocks.todo(enabled),
   useUsersList: (params: unknown, enabled?: boolean) => mocks.usersList(params, enabled),
   useUser: (id: number, enabled?: boolean) => mocks.user(id, enabled),
 }));
@@ -41,24 +49,37 @@ vi.mock('@tanstack/react-router', async (original) => ({
   Link: ({
     to,
     params,
+    search,
     children,
     className,
     title,
+    onClick,
   }: {
     to: string;
     params?: Record<string, string>;
+    search?: Record<string, string>;
     children?: ReactNode;
     className?: string;
     title?: string;
-  }) => (
-    <a
-      className={className}
-      href={`/backoffice${params?.invoiceId ? to.replace('$invoiceId', params.invoiceId) : to}`}
-      title={title}
-    >
-      {children}
-    </a>
-  ),
+    onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  }) => {
+    const resolved = params?.invoiceId
+      ? to.replace('$invoiceId', params.invoiceId)
+      : params?.userId
+        ? to.replace('$userId', params.userId)
+        : to;
+    const query = search ? `?${new URLSearchParams(search).toString()}` : '';
+    return (
+      <a
+        className={className}
+        href={`/backoffice${resolved}${query}`}
+        onClick={onClick}
+        title={title}
+      >
+        {children}
+      </a>
+    );
+  },
 }));
 
 const i18n = createSudososI18n({ en: { invoices: en }, nl: { invoices: nl } });
@@ -67,7 +88,12 @@ function person(id: number, firstName: string, lastName: string) {
   return { id, firstName, lastName };
 }
 
-function invoice(id: number, reference: string, cents: number): BaseInvoiceResponse {
+function invoice(
+  id: number,
+  reference: string,
+  cents: number,
+  overrides: Partial<BaseInvoiceResponse> = {},
+): BaseInvoiceResponse {
   return {
     id,
     reference,
@@ -81,12 +107,36 @@ function invoice(id: number, reference: string, cents: number): BaseInvoiceRespo
     postalCode: '',
     city: '',
     country: '',
-    date: '2026-03-01T11:00:00.000Z',
+    date: '2099-03-01T11:00:00.000Z',
     totalInclVat: { amount: cents, currency: 'EUR', precision: 2 },
+    ...overrides,
   };
 }
 
 const INVOICES = [invoice(7, 'INV-7', 12345), invoice(8, 'INV-8', 500)];
+
+const TODO_ACCOUNTS: BalanceResponse[] = [
+  {
+    id: 50,
+    firstName: 'Acme',
+    lastName: 'Events',
+    type: 'INVOICE',
+    date: '2026-04-15T12:00:00.000Z',
+    amount: { amount: -4250, currency: 'EUR', precision: 2 },
+    nrFines: 0,
+    lastTransactionDate: '2026-04-10T18:00:00.000Z',
+  },
+  {
+    id: 51,
+    firstName: 'Globex',
+    lastName: 'Corp',
+    type: 'INVOICE',
+    date: '2026-04-15T12:00:00.000Z',
+    amount: { amount: -1000, currency: 'EUR', precision: 2 },
+    nrFines: 0,
+    lastTransactionDate: null,
+  },
+];
 
 const DRIFT = [
   { invoice: invoice(3, 'OLD-3', 100) },
@@ -205,6 +255,7 @@ beforeEach(() => {
   });
   mocks.invoicesList.mockReturnValue(listResult(INVOICES, 45));
   mocks.drift.mockReturnValue({ data: [] });
+  mocks.todo.mockReturnValue({ data: [], isError: false, refetch: mocks.todoRefetch });
   mocks.usersList.mockImplementation((params: { deleted?: boolean }) =>
     usersResult(params.deleted ? [DELETED_USER] : [ACTIVE_USER]),
   );
@@ -229,7 +280,7 @@ describe('InvoicesDirectoryView', () => {
       'INV-7',
       'Ada Lovelace',
       'Description 7',
-      'Mar 1, 2026',
+      'Mar 1, 2099',
       'Sent',
       '€\u00a0123,45',
     ]);
@@ -526,5 +577,104 @@ describe('InvoicesDirectoryView', () => {
 
     expect(host.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('shows an Overdue badge only on SENT invoices past their due date', () => {
+    mocks.invoicesList.mockReturnValue(
+      listResult([
+        invoice(1, 'OVERDUE-1', 1000, { date: '2026-01-01T11:00:00.000Z' }),
+        invoice(2, 'FUTURE-2', 1000, { date: '2099-03-01T11:00:00.000Z' }),
+        invoice(3, 'PAID-3', 1000, {
+          date: '2026-01-01T11:00:00.000Z',
+          currentState: {
+            state: 'PAID',
+            createdAt: '2026-01-02T12:00:00.000Z',
+            changedBy: person(1, 'A', 'B'),
+          },
+        }),
+      ]),
+    );
+    render();
+
+    const rows = [...host.querySelectorAll('tbody tr')];
+    expect(rows[0]!.querySelector('[data-testid="invoice-overdue-badge"]')?.textContent).toBe(
+      'Overdue',
+    );
+    expect(rows[1]!.querySelector('[data-testid="invoice-overdue-badge"]')).toBeNull();
+    expect(rows[2]!.querySelector('[data-testid="invoice-overdue-badge"]')).toBeNull();
+  });
+
+  it('hides the To invoice tab and disables its query without Balance:get:all', () => {
+    mocks.search = { tab: 'todo' };
+    render();
+
+    expect(host.querySelector('[data-testid="invoices-directory-tabs"]')).toBeNull();
+    expect(mocks.todo.mock.calls.every(([enabled]) => enabled === false)).toBe(true);
+    expect(host.querySelector('[data-testid="invoices-directory-card"]')).not.toBeNull();
+  });
+
+  it('renders the To invoice tab with count badge, links, balances and deep-link action', () => {
+    permissions.add('get:Balance');
+    mocks.todo.mockReturnValue({
+      data: TODO_ACCOUNTS,
+      isError: false,
+      refetch: mocks.todoRefetch,
+    });
+    render();
+
+    expect(mocks.todo).toHaveBeenLastCalledWith(true);
+    const tabs = [...host.querySelectorAll<HTMLElement>('[role="tab"]')];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['All invoices', 'To invoice2']);
+
+    act(() => {
+      tabs[1]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    });
+    expect(mocks.search).toEqual({ tab: 'todo' });
+
+    const rows = [...host.querySelectorAll('[data-testid="to-invoice-card"] tbody tr')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.querySelector('a[href="/backoffice/users/50?tab=invoicing"]')?.textContent).toBe(
+      'Acme Events',
+    );
+    expect(rows[0]!.textContent).toContain('Apr 10, 2026');
+    expect(rows[0]!.textContent).toContain('42,50');
+    expect(rows[1]!.textContent).toContain('-');
+
+    const createButtons = [...host.querySelectorAll<HTMLButtonElement>('tbody button')];
+    click(createButtons[0]);
+    expect(mocks.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        to: '/invoices/new',
+        search: { recipientId: '50', from: 'todo' },
+      }),
+    );
+  });
+
+  it('shows plain account names on To invoice without user lookup and offers retry on failure', () => {
+    permissions.add('get:Balance');
+    permissions.delete('get:User');
+    mocks.search = { tab: 'todo' };
+    mocks.todo.mockReturnValue({
+      data: TODO_ACCOUNTS,
+      isError: false,
+      refetch: mocks.todoRefetch,
+    });
+    render();
+
+    expect(host.querySelector('a[href*="/users/50"]')).toBeNull();
+    expect(host.textContent).toContain('Acme Events');
+
+    mocks.todo.mockReturnValue({
+      data: undefined,
+      isError: true,
+      refetch: mocks.todoRefetch,
+    });
+    render();
+
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Could not load accounts to invoice.',
+    );
+    click(button('Try again'));
+    expect(mocks.todoRefetch).toHaveBeenCalledTimes(1);
   });
 });

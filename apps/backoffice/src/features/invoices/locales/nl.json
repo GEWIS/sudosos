@@ -12,7 +12,22 @@
     "CREATED": "Aangemaakt",
     "SENT": "Verstuurd",
     "PAID": "Betaald",
-    "DELETED": "Verwijderd"
+    "DELETED": "Verwijderd",
+    "overdue": "Verlopen"
+  },
+  "tabs": {
+    "all": "Alle facturen",
+    "todo": "Te factureren"
+  },
+  "todo": {
+    "note": "Factuuraccounts met een negatief saldo. Saldi kunnen ook handmatige boekingen bevatten.",
+    "account": "Account",
+    "lastPurchase": "Laatste aankoop",
+    "balance": "Saldo",
+    "actions": "Acties",
+    "createInvoice": "Factuur maken",
+    "empty": "Alle factuuraccounts zijn vereffend.",
+    "loadError": "Te factureren accounts laden is mislukt."
   },
   "filters": {
     "searchLabel": "Zoeken",
@@ -80,10 +95,26 @@
       "amount": "Bedrag",
       "selectAll": "Alle aankopen selecteren",
       "select": "Aankoop #{{id}} selecteren",
-      "selected": "{{selected}} van {{total}} geselecteerd"
+      "selected": "{{selected}} van {{total}} geselecteerd",
+      "quickPickTitle": "Factuuraccounts met een negatief saldo"
+    },
+    "presets": {
+      "all": "Alles ongefactureerd",
+      "sinceLast": "Sinds laatste factuur",
+      "thisMonth": "Deze maand",
+      "lastMonth": "Vorige maand",
+      "last90": "Laatste 90 dagen",
+      "lastInvoice": "Laatste factuur: {{reference}} ({{date}})"
+    },
+    "heatmap": {
+      "hintDay": "Klik op een dag om die aankopen te selecteren",
+      "hintMonth": "Klik op een maand om die aankopen te selecteren",
+      "count_one": "{{count}} aankoop",
+      "count_other": "{{count}} aankopen"
     },
     "details": {
       "title": "Factuurgegevens",
+      "latestReference": "Laatste: {{reference}}",
       "saveDefaults": "Opslaan als standaard factuuradres",
       "saveHint": "Bewaart straat, postcode, plaats en land voor dit account.",
       "defaultsError": "Het opgeslagen adres van dit account kon niet worden geladen. Controleer de adresvelden zelf.",
@@ -125,6 +156,7 @@
     "notFoundTitle": "Factuur niet gevonden",
     "notFoundBody": "Deze factuur bestaat niet.",
     "backToInvoices": "Terug naar facturen",
+    "backToTodo": "Terug naar Te factureren",
     "loadError": "Deze factuur kon niet worden geladen.",
     "noAccess": "Je mag geen facturen bekijken, dus deze factuur wordt niet getoond.",
     "tabs": {
@@ -189,6 +221,8 @@
       "sequenceNumber": "Volgnummer",
       "issueDate": "Factuurdatum",
       "dueDate": "Vervaldatum",
+      "overdue_one": "Verlopen ({{count}} dag)",
+      "overdue_other": "Verlopen ({{count}} dagen)",
       "status": "Status",
       "changedBy": "Gewijzigd door",
       "transfer": "Bijgeschreven",

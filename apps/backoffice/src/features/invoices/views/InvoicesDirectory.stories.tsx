@@ -2,6 +2,7 @@ import {
   createSudososQueryClient,
   SudososApiProvider,
   type BackofficeAccessInput,
+  type BalanceResponse,
   type BaseInvoiceResponse,
   type InvoiceDriftResponse,
   type InvoiceState,
@@ -28,6 +29,7 @@ import {
   type InvoicesDirectoryContentProps,
 } from '../components/directory/InvoicesDirectoryContent';
 import { RecipientFilter } from '../components/directory/RecipientFilter';
+import { ToInvoiceTab, type ToInvoiceTabProps } from '../components/directory/ToInvoiceTab';
 import { parseInvoicesSearch } from '../hooks/search.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
@@ -109,9 +111,34 @@ const LONG_INVOICE = invoice(5, 'SENT', {
 
 const DRIFT = [{ invoice: INVOICES[1] }, { invoice: LONG_INVOICE }] as InvoiceDriftResponse[];
 
+const TODO_ACCOUNTS: BalanceResponse[] = [
+  {
+    id: 50,
+    firstName: 'Acme',
+    lastName: 'Events',
+    type: 'INVOICE',
+    date: '2026-04-15T12:00:00.000Z',
+    amount: { amount: -4250, currency: 'EUR', precision: 2 },
+    nrFines: 0,
+    lastTransactionDate: '2026-04-10T18:00:00.000Z',
+  },
+  {
+    id: 51,
+    firstName: 'Globex',
+    lastName: 'Corp',
+    type: 'INVOICE',
+    date: '2026-04-15T12:00:00.000Z',
+    amount: { amount: -1890, currency: 'EUR', precision: 2 },
+    nrFines: 0,
+    lastTransactionDate: null,
+  },
+];
+
 const TRAIL = [{ label: 'Invoices', to: '/invoices' }];
 
 const onRetry = fn();
+const onTodoRetry = fn();
+const onCreateFromTodo = fn();
 const onSearchChange = fn();
 const onClearFilters = fn();
 const onSelectInvoice = fn();
@@ -130,8 +157,13 @@ function RoutedStory({ children }: { children: ReactNode }) {
       path: '/invoices/$invoiceId',
       component: () => children,
     });
+    const user = createRoute({
+      getParentRoute: () => root,
+      path: '/users/$userId',
+      component: () => children,
+    });
     return createRouter({
-      routeTree: root.addChildren([list, detail]),
+      routeTree: root.addChildren([list, detail, user]),
       history: createMemoryHistory({ initialEntries: ['/invoices'] }),
     });
   });
@@ -161,6 +193,38 @@ function StabilitySwapHarness(props: InvoicesDirectoryContentProps) {
         invoices={loaded ? INVOICES : []}
         state={loaded ? 'loaded' : 'loading'}
         totalCount={loaded ? INVOICES.length : 0}
+      />
+    </div>
+  );
+}
+
+function ToInvoiceStabilitySwapHarness(
+  props: InvoicesDirectoryContentProps & { todoProps: Omit<ToInvoiceTabProps, 'state' | 'accounts'> },
+) {
+  const [loaded, setLoaded] = useState(false);
+  const { todoProps, ...directoryProps } = props;
+  return (
+    <div className="flex flex-col lg:min-h-0 lg:flex-1">
+      <button
+        className="sr-only"
+        data-testid="toggle-todo-loaded"
+        onClick={() => setLoaded(true)}
+        type="button"
+      >
+        Toggle to-invoice loaded state
+      </button>
+      <InvoicesDirectoryContent
+        {...directoryProps}
+        canSeeTodo
+        search={parseInvoicesSearch({ tab: 'todo' })}
+        todoContent={
+          <ToInvoiceTab
+            {...todoProps}
+            accounts={loaded ? TODO_ACCOUNTS : []}
+            state={loaded ? 'loaded' : 'loading'}
+          />
+        }
+        todoCount={loaded ? TODO_ACCOUNTS.length : 0}
       />
     </div>
   );
@@ -212,6 +276,8 @@ const meta: Meta<typeof InvoicesDirectoryContent> = {
   },
   beforeEach: async () => {
     onRetry.mockClear();
+    onTodoRetry.mockClear();
+    onCreateFromTodo.mockClear();
     await i18n.changeLanguage('en');
   },
 };
@@ -266,6 +332,7 @@ export const Loaded: Story = {
     await expect(await canvas.findByRole('link', { name: 'BAC-2026-1' })).toBeInTheDocument();
     await expect(canvas.getByRole('combobox', { name: 'Recipient' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'New invoice' })).toBeInTheDocument();
+    await expect(canvas.getByTestId('invoice-overdue-badge')).toHaveTextContent('Overdue');
   },
 };
 
@@ -350,3 +417,96 @@ export const FilterRowAt1280 = filterRow(1280, 'en');
 export const FilterRowAt1280Dutch = filterRow(1280, 'nl');
 export const FilterRowAt1366 = filterRow(1366, 'en');
 export const FilterRowAt1366Dutch = filterRow(1366, 'nl');
+
+const todoTabProps = {
+  canLookUpUsers: true,
+  trail: TRAIL,
+  onRetry: onTodoRetry,
+  onCreateInvoice: onCreateFromTodo,
+};
+
+export const ToInvoiceLoading: Story = {
+  args: {
+    canSeeTodo: true,
+    search: parseInvoicesSearch({ tab: 'todo' }),
+    todoCount: 0,
+    todoContent: <ToInvoiceTab {...todoTabProps} accounts={[]} state="loading" />,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId('to-invoice-loading-table')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    await expect(canvas.getByRole('columnheader', { name: 'Balance' })).toBeInTheDocument();
+  },
+};
+
+export const ToInvoiceEmpty: Story = {
+  args: {
+    canSeeTodo: true,
+    search: parseInvoicesSearch({ tab: 'todo' }),
+    todoCount: 0,
+    todoContent: <ToInvoiceTab {...todoTabProps} accounts={[]} state="loaded" />,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('All invoice accounts are settled.')).toBeInTheDocument();
+  },
+};
+
+export const ToInvoiceFailed: Story = {
+  args: {
+    canSeeTodo: true,
+    search: parseInvoicesSearch({ tab: 'todo' }),
+    todoCount: 0,
+    todoContent: <ToInvoiceTab {...todoTabProps} accounts={[]} state="error" />,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'Could not load accounts to invoice.',
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
+    await expect(onTodoRetry).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const ToInvoiceLoaded: Story = {
+  args: {
+    canSeeTodo: true,
+    search: parseInvoicesSearch({ tab: 'todo' }),
+    todoCount: TODO_ACCOUNTS.length,
+    todoContent: <ToInvoiceTab {...todoTabProps} accounts={TODO_ACCOUNTS} state="loaded" />,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: 'Acme Events' })).toBeInTheDocument();
+    const createButtons = canvas.getAllByRole('button', { name: 'Create invoice' });
+    await userEvent.click(createButtons[0]!);
+    await expect(onCreateFromTodo).toHaveBeenCalledWith(50);
+  },
+};
+
+export const ToInvoiceLoadingToLoadedStability: Story = {
+  render: (args) => <ToInvoiceStabilitySwapHarness {...args} todoProps={todoTabProps} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId('to-invoice-loading-table')).toBeVisible();
+    const boxes = () =>
+      [
+        canvas.getByRole('heading', { name: 'Invoices', level: 1 }),
+        canvas.getByTestId('invoices-directory-tabs'),
+        canvas.getByTestId('to-invoice-card'),
+      ].map((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return [left, top, width, height].map(Math.round);
+      });
+    const before = boxes();
+
+    await userEvent.click(canvas.getByTestId('toggle-todo-loaded'));
+    await expect(await canvas.findByRole('link', { name: 'Acme Events' })).toBeVisible();
+
+    await expect(boxes()).toEqual(before);
+  },
+};

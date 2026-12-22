@@ -20,12 +20,23 @@ export interface BillingDetailsFormProps {
   account: InvoiceAccountSettings | null;
   loadFailed: boolean;
   onRetry: () => void;
+  latestReference?: string | null;
 }
 
-export function BillingDetailsForm({ form, account, loadFailed, onRetry }: BillingDetailsFormProps) {
+export function BillingDetailsForm({
+  form,
+  account,
+  loadFailed,
+  onRetry,
+  latestReference,
+}: BillingDetailsFormProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'invoices.create.details' });
   const { t: tRoot } = useTranslation();
   const id = useId();
+  const trimmedReference = latestReference?.trim() ?? '';
+  const referenceHint = trimmedReference
+    ? t('latestReference', { reference: trimmedReference })
+    : null;
 
   return (
     <Card data-testid="billing-card">
@@ -45,7 +56,7 @@ export function BillingDetailsForm({ form, account, loadFailed, onRetry }: Billi
             </Alert>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
-            <InvoiceFields form={form} />
+            <InvoiceFields form={form} referenceHint={referenceHint} />
           </div>
           {account ? (
             <div className="flex flex-col gap-2 border-t border-border/70 pt-3">

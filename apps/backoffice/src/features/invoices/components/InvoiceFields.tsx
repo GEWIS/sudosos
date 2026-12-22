@@ -18,9 +18,10 @@ export const INVOICE_FIELDS = [
 
 export interface InvoiceFieldsProps {
   form: UseFormReturn<EditInvoiceFormValues>;
+  referenceHint?: string | null;
 }
 
-export function InvoiceFields({ form }: InvoiceFieldsProps) {
+export function InvoiceFields({ form, referenceHint }: InvoiceFieldsProps) {
   const { t } = useTranslation();
   const id = useId();
   const { errors } = form.formState;
@@ -30,6 +31,7 @@ export function InvoiceFields({ form }: InvoiceFieldsProps) {
     return (
       <FormField
         className={wide ? 'gap-1 sm:col-span-2' : 'gap-1'}
+        description={name === 'reference' && referenceHint ? referenceHint : undefined}
         error={code ? t(`invoices.validation.${code}`) : undefined}
         id={`${id}-${name}`}
         key={name}

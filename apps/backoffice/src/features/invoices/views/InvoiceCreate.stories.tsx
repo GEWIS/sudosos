@@ -3,6 +3,8 @@ import {
   createSudososQueryClient,
   SudososApiProvider,
   type BackofficeAccessInput,
+  type BalanceResponse,
+  type InvoiceResponseTypes,
   type SessionUser,
   type TransactionResponse,
   type UserResponse,
@@ -100,6 +102,35 @@ function purchase(index: number): TransactionResponse {
 const PURCHASES = Array.from({ length: 4 }, (_, index) => purchase(index));
 const MANY = Array.from({ length: 300 }, (_, index) => purchase(index));
 
+const LAST_RECIPIENT_INVOICE = {
+  id: 8,
+  reference: 'BAC-2026-008',
+  date: '2026-11-30T11:00:00.000Z',
+} as InvoiceResponseTypes;
+
+const TODO_ACCOUNTS: BalanceResponse[] = [
+  {
+    id: 50,
+    firstName: 'Acme',
+    lastName: 'Events',
+    type: 'INVOICE',
+    date: '2026-12-15T12:00:00.000Z',
+    amount: money(-5808),
+    nrFines: 0,
+    lastTransactionDate: '2026-12-10T20:00:00.000Z',
+  },
+  {
+    id: 51,
+    firstName: 'Globex',
+    lastName: 'Corp',
+    type: 'INVOICE',
+    date: '2026-12-15T12:00:00.000Z',
+    amount: money(-2420),
+    nrFines: 0,
+    lastTransactionDate: '2026-12-08T20:00:00.000Z',
+  },
+];
+
 const loaded = (transactions: TransactionResponse[]): InvoiceCreateFrameProps['eligible'] => ({
   state: 'loaded',
   transactions,
@@ -168,8 +199,14 @@ const meta: Meta<typeof InvoiceCreateFrame> = {
   args: {
     recipient: COMPANY,
     onRecipientChange: fn(),
-    period: { from: '2026-12-01', till: '' },
+    period: { from: '2000-01-01', till: '' },
     onPeriodChange: fn(),
+    activePreset: 'all',
+    onApplyPreset: fn(),
+    latestRecipientInvoice: LAST_RECIPIENT_INVOICE,
+    latestReference: 'BAC-2026-008',
+    todoAccounts: TODO_ACCOUNTS,
+    onQuickPick: fn(),
     eligible: loaded(PURCHASES),
     onRefresh: fn(),
     defaults: {
@@ -205,11 +242,34 @@ const selectAllAndFill: NonNullable<Story['play']> = async ({ canvasElement }) =
 };
 
 export const NoRecipient: Story = {
-  args: { recipient: null, eligible: { state: 'idle' }, defaults: undefined },
+  args: {
+    recipient: null,
+    eligible: { state: 'idle' },
+    defaults: undefined,
+    latestRecipientInvoice: null,
+    todoAccounts: [],
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Choose a recipient to see their unpaid purchases.')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Create invoice' })).toBeDisabled();
+    await expect(canvas.getByText('Latest: BAC-2026-008')).toBeVisible();
+    await noPageScroll();
+  },
+};
+
+export const NoRecipientWithQuickPick: Story = {
+  args: {
+    recipient: null,
+    eligible: { state: 'idle' },
+    defaults: undefined,
+    latestRecipientInvoice: null,
+    todoAccounts: TODO_ACCOUNTS,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId('quick-pick-panel')).toBeVisible();
+    await expect(canvas.getByText('Acme Events')).toBeVisible();
     await noPageScroll();
   },
 };
@@ -237,6 +297,10 @@ export const FailedTransactions: Story = {
 
 export const Selected: Story = {
   play: async (context) => {
+    const canvas = within(context.canvasElement);
+    await expect(await canvas.findByTestId('purchase-heatmap')).toBeVisible();
+    await expect(canvas.getByTestId('date-presets')).toBeVisible();
+    await expect(canvas.getByText('Latest: BAC-2026-008')).toBeVisible();
     await selectAllAndFill(context);
     await noPageScroll();
   },

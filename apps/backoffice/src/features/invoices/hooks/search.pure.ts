@@ -6,7 +6,10 @@ const PAGE_SIZES = [20, 50, 100] as const;
 
 type InvoicesPageSize = (typeof PAGE_SIZES)[number];
 
+export type InvoicesDirectoryTab = 'all' | 'todo';
+
 export interface InvoicesSearch {
+  tab: InvoicesDirectoryTab;
   q: string;
   state: InvoiceState | '';
   toId?: number;
@@ -14,6 +17,13 @@ export interface InvoicesSearch {
   till: string;
   page: number;
   pageSize: InvoicesPageSize;
+}
+
+export type InvoiceCreateFrom = 'todo';
+
+export interface InvoiceCreateSearch {
+  recipientId?: number;
+  from?: InvoiceCreateFrom;
 }
 
 export type InvoiceDetailTab = 'overview' | 'entries';
@@ -36,6 +46,7 @@ function parseDay(value: unknown): string {
 export function parseInvoicesSearch(raw: Record<string, unknown>): InvoicesSearch {
   const pageSize = parsePositiveInt(raw.pageSize);
   return {
+    tab: raw.tab === 'todo' ? 'todo' : 'all',
     q: typeof raw.q === 'string' ? raw.q : '',
     state: INVOICE_STATES.find((state) => state === raw.state) ?? '',
     toId: parsePositiveInt(raw.toId),
@@ -50,6 +61,7 @@ export function toInvoicesSearchParams(
   search: InvoicesSearch,
 ): Record<string, string | undefined> {
   return {
+    tab: search.tab === 'todo' ? 'todo' : undefined,
     q: search.q.trim() ? search.q : undefined,
     state: search.state || undefined,
     toId: search.toId === undefined ? undefined : String(search.toId),
@@ -57,6 +69,24 @@ export function toInvoicesSearchParams(
     till: search.till || undefined,
     page: search.page > 1 ? String(search.page) : undefined,
     pageSize: search.pageSize === 20 ? undefined : String(search.pageSize),
+  };
+}
+
+export function parseInvoiceCreateSearch(raw: Record<string, unknown>): InvoiceCreateSearch {
+  const recipientId = parsePositiveInt(raw.recipientId);
+  const from = raw.from === 'todo' ? 'todo' : undefined;
+  return {
+    ...(recipientId !== undefined ? { recipientId } : {}),
+    ...(from !== undefined ? { from } : {}),
+  };
+}
+
+export function toInvoiceCreateSearchParams(
+  search: InvoiceCreateSearch,
+): Record<string, string | undefined> {
+  return {
+    recipientId: search.recipientId === undefined ? undefined : String(search.recipientId),
+    from: search.from,
   };
 }
 

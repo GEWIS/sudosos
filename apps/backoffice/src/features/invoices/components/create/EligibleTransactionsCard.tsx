@@ -1,4 +1,4 @@
-import type { TransactionResponse } from '@sudosos/api';
+import type { BalanceResponse, TransactionResponse } from '@sudosos/api';
 import {
   Button,
   Card,
@@ -15,7 +15,10 @@ import { createContext, memo, useCallback, useContext, useMemo, type ReactNode }
 import { useTranslation } from 'react-i18next';
 import { itemsSummary, purchaseSource } from '../../hooks/create.pure';
 import { formatDate } from '../../hooks/days.pure';
+import { buildPurchaseHeatmap } from '../../hooks/heatmap.pure';
+import { recipientName } from '../../hooks/recipient.pure';
 import { linesFromTransactions, vatTotals } from '../../hooks/vat.pure';
+import { PurchaseHeatmapStrip } from './PurchaseHeatmapStrip';
 
 export type EligibleState =
   | { state: 'idle' }
@@ -33,12 +36,17 @@ export interface EligibleTransactionsCardProps {
   eligible: EligibleState;
   selected: ReadonlySet<number>;
   periodReversed: boolean;
+  disabled?: boolean;
+  todoAccounts?: readonly BalanceResponse[];
+  onQuickPick?: (userId: number) => void;
   onToggle: (id: number) => void;
   onSelect: (ids: ReadonlySet<number>) => void;
   onRefresh: () => void;
 }
 
-const LIST_CLASS = 'h-80';
+const LIST_CLASS = 'h-96';
+const MAX_QUICK_PICK = 6;
+const EMPTY_TRANSACTIONS: readonly TransactionResponse[] = [];
 
 interface Selection {
   selected: ReadonlySet<number>;
@@ -157,7 +165,7 @@ const PurchaseTable = memo(function PurchaseTable({
 
   return (
     <DataTable
-      className={`${LIST_CLASS} overflow-auto [&_:is(th,td):first-child]:w-12 max-sm:[&_:is(th,td):nth-child(3)]:hidden max-sm:[&_:is(th,td)]:px-2.5`}
+      className="min-h-0 flex-1 overflow-auto [&_:is(th,td):first-child]:w-12 max-sm:[&_:is(th,td):nth-child(3)]:hidden max-sm:[&_:is(th,td)]:px-2.5"
       columns={columns}
       data={transactions as TransactionResponse[]}
       dense
@@ -204,13 +212,18 @@ export function EligibleTransactionsCard({
   eligible,
   selected,
   periodReversed,
+  disabled = false,
+  todoAccounts = [],
+  onQuickPick,
   onToggle,
   onSelect,
   onRefresh,
 }: EligibleTransactionsCardProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'invoices.create.purchases' });
   const { t: tRoot } = useTranslation();
-  const transactions = eligible.state === 'loaded' ? eligible.transactions : [];
+  const transactions = eligible.state === 'loaded' ? eligible.transactions : EMPTY_TRANSACTIONS;
+  const heatmap = useMemo(() => buildPurchaseHeatmap(transactions), [transactions]);
+  const quickPick = todoAccounts.slice(0, MAX_QUICK_PICK);
   const total = vatTotals(
     linesFromTransactions(transactions.filter((transaction) => selected.has(transaction.id))),
   ).inclCents;
@@ -223,14 +236,46 @@ export function EligibleTransactionsCard({
       <CardContent className="space-y-3 pb-5">
         {controls}
         {eligible.state === 'idle' ? (
-          <Notice>{t('idle')}</Notice>
+          quickPick.length > 0 && onQuickPick ? (
+            <div
+              className={`${LIST_CLASS} flex flex-col justify-center gap-4 overflow-auto rounded-md border border-border p-4`}
+              data-testid="quick-pick-panel"
+            >
+              <p className="text-center text-sm text-muted-foreground">{t('idle')}</p>
+              <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
+                <p className="text-xs font-medium text-muted-foreground">{t('quickPickTitle')}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {quickPick.map((account) => {
+                    const name = recipientName(account);
+                    return (
+                      <button
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        key={account.id}
+                        onClick={() => onQuickPick(account.id)}
+                        type="button"
+                      >
+                        <span className="min-w-0 truncate font-medium text-foreground" title={name}>
+                          {name}
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                          <Money cents={account.amount.amount} />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Notice>{t('idle')}</Notice>
+          )
         ) : eligible.state === 'loading' ? (
           <div
             aria-busy="true"
             className={`${LIST_CLASS} space-y-2 overflow-hidden rounded-md border border-border p-3`}
             data-testid="eligible-skeleton"
           >
-            {Array.from({ length: 6 }, (_, index) => (
+            {Array.from({ length: 7 }, (_, index) => (
               <Skeleton className="h-10 w-full" key={index} />
             ))}
           </div>
@@ -244,12 +289,20 @@ export function EligibleTransactionsCard({
         ) : eligible.transactions.length === 0 ? (
           <Notice>{periodReversed ? t('period') : t('empty')}</Notice>
         ) : (
-          <PurchaseList
-            onSelect={onSelect}
-            onToggle={onToggle}
-            selected={selected}
-            transactions={eligible.transactions}
-          />
+          <div className={`${LIST_CLASS} flex flex-col gap-2`}>
+            <PurchaseHeatmapStrip
+              disabled={disabled}
+              heatmap={heatmap}
+              onSelect={onSelect}
+              selected={selected}
+            />
+            <PurchaseList
+              onSelect={onSelect}
+              onToggle={onToggle}
+              selected={selected}
+              transactions={eligible.transactions}
+            />
+          </div>
         )}
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 text-sm">
           {eligible.state === 'loaded' ? (
