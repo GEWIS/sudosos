@@ -35,7 +35,8 @@ import WriteOffRequest from './request/write-off-request';
 import {
   ConflictError, HighVatGroupNotConfiguredError, OpenDepositsError, PdfError, WriteOffNotAllowedError,
 } from '../errors';
-import { PdfUrlResponse } from './response/simple-file-response';
+import { ReturnFileType } from '../helpers/pdf';
+import { sendPdfOrHtml } from '../helpers/express-pdf';
 import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
 import {
   InternalServerErrorResponse,
@@ -77,10 +78,10 @@ export default class WriteOffController extends BaseController {
           handler: this.getSingleWriteOff.bind(this),
         },
       },
-      '/:id(\\d+)/pdf': {
+      '/:id(\\d+)/pdf/download': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'WriteOff', ['*']),
-          handler: this.getWriteOffPdf.bind(this),
+          handler: this.downloadWriteOffPdf.bind(this),
         },
       },
     };
@@ -209,21 +210,21 @@ export default class WriteOffController extends BaseController {
   }
 
   /**
-   * GET /write-offs/{id}/pdf
-   * @summary Get a write-off pdf
-   * @operationId getWriteOffPdf
+   * GET /write-offs/{id}/pdf/download
+   * @summary Download a write-off pdf.
+   * @operationId downloadWriteOffPdf
    * @tags writeOffs - Operations of the write-off controller
    * @security JWT
-   * @param {integer} id.path.required - The ID of the write-off object that should be returned
-   * @return {PdfUrlResponse} 200 - The pdf location information.
+   * @param {integer} id.path.required - The ID of the write-off to download
+   * @returns {string} 200 - The requested write-off PDF - application/pdf
    * @return {WriteOffErrorResponse} 404 - Nonexistent write off id
    * @return {InternalServerErrorResponse} 500 - Internal server error
    * @return {WriteOffErrorResponse} 502 - PDF generation failed
    */
-  public async getWriteOffPdf(req: RequestWithToken, res: Response): Promise<void> {
+  public async downloadWriteOffPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     const writeOffId = parseInt(id, 10);
-    this.logger.trace('write_off.get_pdf', { id });
+    this.logger.trace('write_off.download_pdf', { id });
 
     try {
       const writeOff = await new WriteOffService().getSingleWriteOff(writeOffId);
@@ -232,11 +233,10 @@ export default class WriteOffController extends BaseController {
         return;
       }
 
-      const pdf = await new WriteOffPdfService().getOrCreate(writeOff);
-
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
+      const data = await new WriteOffPdfService().download(writeOff);
+      sendPdfOrHtml(res, data, `write-off-${writeOff.id}`, ReturnFileType.PDF);
     } catch (error) {
-      this.logger.error('write_off.get_pdf.failed', error);
+      this.logger.error('write_off.download_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<WriteOffErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;

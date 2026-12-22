@@ -43,6 +43,7 @@ import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-inten
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import { StripeFactory } from '../../../src/service/stripe-service';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
+import WriteOffPdf from '../../../src/entity/file/write-off-pdf';
 import fs from 'fs';
 
 function writeOffEq(a: WriteOff, b: WriteOffResponse): Boolean {
@@ -401,7 +402,7 @@ describe('WriteOffController', () => {
     });
   });
 
-  describe('GET /write-offs/{id}/pdf', () => {
+  describe('GET /write-offs/{id}/pdf/download', () => {
     let compileStub: sinon.SinonStub;
 
     beforeEach(() => {
@@ -412,20 +413,31 @@ describe('WriteOffController', () => {
       sinon.restore();
     });
 
-    it('should return HTTP 200 with the write off PDF belonging to the write off', async () => {
+    it('should return the stored PDF, and render it only once', async () => {
       fs.mkdirSync(WRITE_OFF_PDF_LOCATION, { recursive: true });
-      const writeOff = await WriteOff.findOne({ where: { id: 1 }, relations: {
-        to: true,
-      } });
-      const res = await request(ctx.app)
-        .get(`/write-offs/${writeOff.id}/pdf`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(200);
+      const { id } = ctx.writeOffs[0];
+      const download = () => request(ctx.app)
+        .get(`/write-offs/${id}/pdf/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .buffer(true);
+
+      try {
+        for (const res of [await download(), await download()]) {
+          expect(res.status).to.equal(200);
+          expect(res.header['content-type']).to.equal('application/pdf');
+          expect(res.header['content-disposition']).to.include(`write-off-${id}.pdf`);
+          expect(Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.text)).to.deep.equal(Buffer.from('PDF content'));
+        }
+        expect(compileStub).to.have.been.calledOnce;
+      } finally {
+        const pdfs = await WriteOffPdf.find({ where: { writeOff: { id } } });
+        pdfs.forEach((pdf) => fs.rmSync(pdf.location, { force: true }));
+      }
     });
     it('should return HTTP 404 if write off does not exist', async () => {
       const id = (await WriteOff.count()) + 1;
       const res = await request(ctx.app)
-        .get(`/write-offs/${id}/pdf`)
+        .get(`/write-offs/${id}/pdf/download`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body).to.deep.equal({
@@ -436,7 +448,7 @@ describe('WriteOffController', () => {
     it('should return HTTP 403 if not admin', async () => {
       const writeOff = ctx.writeOffs[0];
       const res = await request(ctx.app)
-        .get(`/write-offs/${writeOff.id}/pdf`)
+        .get(`/write-offs/${writeOff.id}/pdf/download`)
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(403);
     });
@@ -444,7 +456,7 @@ describe('WriteOffController', () => {
       compileStub.rejects(new PdfError('Failed to generate PDF'));
       const writeOff = ctx.writeOffs[1];
       const res = await request(ctx.app)
-        .get(`/write-offs/${writeOff.id}/pdf`)
+        .get(`/write-offs/${writeOff.id}/pdf/download`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(502);
     });
