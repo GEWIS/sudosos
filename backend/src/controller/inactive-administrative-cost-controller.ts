@@ -35,7 +35,7 @@ import {
   CreateInactiveAdministrativeCostRequest,
   HandoutInactiveAdministrativeCostsRequest,
 } from './request/inactive-administrative-cost-request';
-import { NotImplementedError } from '../errors';
+import { ConflictError, NotImplementedError } from '../errors';
 import {
   createInactiveAdministrativeCostRequestSpec,
   handoutInactiveAdministrativeCostsRequestSpec,
@@ -253,6 +253,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @security JWT
    * @param {integer} id.path.required - The id of the inactive administrative cost which should be deleted.
    * @return {InactiveAdministrativeCostErrorResponse} 404 - InactiveAdministrativeCost not found
+   * @return {InactiveAdministrativeCostErrorResponse} 409 - The charged user is deleted (`USER_DELETED`)
    * @return 204 - Deletion success
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -272,6 +273,12 @@ export default class InactiveAdministrativeCostController extends BaseController
       }
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(
+          res, 409, 'USER_DELETED', 'Cannot delete the inactive administrative cost of a deleted user.',
+        );
+        return;
+      }
       this.logger.error('inactive_administrative_cost.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

@@ -22,7 +22,7 @@ import log4js from 'log4js';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import AuditService from './audit-service';
 import { withSqliteTransactionLock } from '../helpers/database';
-import { lockUsers } from '../helpers/lock-users';
+import { lockUsers, runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import UserService from './user-service';
 import { FindManyOptions, FindOptionsRelations } from 'typeorm';
@@ -58,7 +58,7 @@ import {
 } from '../notifications/notification-options';
 import { InactiveAdministrativeCostReport } from '../entity/report/inactive-administrative-cost-report';
 import VatGroup from '../entity/vat-group';
-import { ConfigurationError } from '../errors';
+import { ConfigurationError, ConflictError } from '../errors';
 
 const ADMINISTRATIVE_COST_NOTIFY_YEARS = 2;
 const ADMINISTRATIVE_COST_HANDOUT_YEARS = 3;
@@ -248,15 +248,20 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   /**
    * Hard deletes the given InactiveAdministrativeCost and its linked Transfer, together
-   * with the audit entry for it.
+   * with the audit entry for it. The charged user is locked, so they cannot be deleted in
+   * the meantime.
    * @param inactiveAdministrativeCostId
    * @param actor - The user deleting the cost, recorded in the audit log
+   * @throws ConflictError when the charged user is deleted: the refund would credit a closed account.
    * @returns the deleted cost, or undefined when it did not exist.
    */
   public async deleteInactiveAdministrativeCost(
     inactiveAdministrativeCostId: number, actor: User,
   ): Promise<InactiveAdministrativeCost | undefined> {
-    return runInTransaction(this.manager, async (manager) => {
+    const existing = await this.manager.findOne(InactiveAdministrativeCost, InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId }));
+    if (!existing) return undefined;
+
+    return runInTransactionWithLockedUsers(this.manager, [existing.fromId], async (manager) => {
       const cost = await new InactiveAdministrativeCostService(manager).removeInactiveAdministrativeCost(inactiveAdministrativeCostId);
       if (!cost) return undefined;
       await new AuditService(manager).log(actor, {
@@ -273,6 +278,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
     // Find inactive administrative cost entity with transfer relation
     const inactiveAdministrativeCost = await this.manager.findOne(InactiveAdministrativeCost, { ...InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId }) });
     if (!inactiveAdministrativeCost) return undefined;
+    if (inactiveAdministrativeCost.from.deleted) throw new ConflictError(`User ${inactiveAdministrativeCost.fromId} is deleted.`);
 
     // Store transfer reference before deletion
     const transfer = inactiveAdministrativeCost.transfer;

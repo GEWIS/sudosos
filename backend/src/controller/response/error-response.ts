@@ -201,24 +201,26 @@ export type BalanceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} DebtorErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,PDF_SERVICE_FAILED - Reason the debtor request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,USER_DELETED,PDF_SERVICE_FAILED - Reason the debtor request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type DebtorErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'FINE_HANDOUT_EVENT_NOT_FOUND'
 | 'FINE_NOT_FOUND'
+| 'USER_DELETED'
 | 'PDF_SERVICE_FAILED'
 >;
 
 /**
  * @typedef {object} InactiveAdministrativeCostErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the inactive administrative cost request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,USER_DELETED,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the inactive administrative cost request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'COST_NOT_FOUND'
+| 'USER_DELETED'
 | 'NOT_IMPLEMENTED'
 | 'PDF_SERVICE_FAILED'
 >;
