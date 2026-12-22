@@ -479,9 +479,7 @@ export default class StripeService extends WithManager {
       paymentIntent = await this.stripe.paymentIntents.create({
         amount: DineroTransformer.Instance.to(amount),
         currency: amount.getCurrency(),
-        payment_method_types: [
-          'card_present',
-        ],
+        allowed_payment_method_types: ['card_present'],
         capture_method: 'automatic',
         description: `SudoSOS terminal payment of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${User.fullName(user)}.`,
         metadata: {
