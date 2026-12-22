@@ -45,6 +45,9 @@ import Mailer from './mailer';
 import { initRedisConnection } from './helpers/redis-connection';
 import { registerShutdownHandlers } from './helpers/graceful-shutdown';
 
+/** The jobs follow Dutch time, whatever time zone the container runs in. */
+const SCHEDULE_OPTIONS = { timezone: 'Europe/Amsterdam' };
+
 class CronApplication {
   logger: Logger;
 
@@ -109,7 +112,7 @@ async function createCronTasks(): Promise<CronApplication> {
     }).catch((error => {
       logger.error('cron.sync_balances.failed', error);
     }));
-  });
+  }, SCHEDULE_OPTIONS);
   const updateWrapped = () => {
     logger.debug('cron.sync_wrapped.started');
     new WrappedService().updateWrapped().then(() => {
@@ -118,8 +121,8 @@ async function createCronTasks(): Promise<CronApplication> {
       logger.error('cron.sync_wrapped.failed', error);
     }));
   };
-  const syncWrapped = cron.schedule('45 1 * 12 *', updateWrapped);
-  const closeWrapped = cron.schedule('15 6 1 1 *', updateWrapped);
+  const syncWrapped = cron.schedule('45 1 * 12 *', updateWrapped, SCHEDULE_OPTIONS);
+  const closeWrapped = cron.schedule('15 6 1 1 *', updateWrapped, SCHEDULE_OPTIONS);
   const syncUserNotificationPreferences = cron.schedule('0 1 * * *', () => {
     logger.debug('cron.sync_notification_preferences.started');
     new UserNotificationPreferenceService().syncAllUserNotificationPreferences().then(() => {
@@ -127,7 +130,7 @@ async function createCronTasks(): Promise<CronApplication> {
     }).catch((error) => {
       logger.error('cron.sync_notification_preferences.failed', error);
     });
-  });
+  }, SCHEDULE_OPTIONS);
   const deactivateExpiredUsers = cron.schedule('45 2 * * *', () => {
     logger.debug('cron.deactivate_expired_users.started');
     new UserExpiryService().deactivateExpiredUsers().then(() => {
@@ -135,7 +138,7 @@ async function createCronTasks(): Promise<CronApplication> {
     }).catch((error) => {
       logger.error('cron.deactivate_expired_users.failed', error);
     });
-  });
+  }, SCHEDULE_OPTIONS);
   const notifyNearExpirationUsers = cron.schedule('45 3 * * *', () => {
     logger.debug('cron.notify_near_expiration_users.started');
     new UserExpiryService().notifyNearExpirationUsers().then(() => {
@@ -143,7 +146,7 @@ async function createCronTasks(): Promise<CronApplication> {
     }).catch((error) => {
       logger.error('cron.notify_near_expiration_users.failed', error);
     });
-  });
+  }, SCHEDULE_OPTIONS);
 
   application.tasks = [syncBalances, syncWrapped, closeWrapped, syncUserNotificationPreferences, deactivateExpiredUsers, notifyNearExpirationUsers];
 
@@ -158,7 +161,8 @@ async function createCronTasks(): Promise<CronApplication> {
     application.logger.info('cron.user_sync.registering', { services: syncServices.map(s => s.constructor.name) });
     const syncManager = new UserSyncManager(syncServices);
 
-    const userSyncer = cron.schedule('41 1 * * *', async () => {
+    // Before `syncBalances`, so the two do not run at the same time.
+    const userSyncer = cron.schedule('11 1 * * *', async () => {
       logger.debug('cron.user_sync.started');
       try {
         const results = await syncManager.run();
@@ -170,7 +174,7 @@ async function createCronTasks(): Promise<CronApplication> {
       } catch (error) {
         logger.error('cron.user_sync.failed', error);
       }
-    });
+    }, SCHEDULE_OPTIONS);
     application.tasks.push(userSyncer);
 
     const userFetcher = cron.schedule('*/15 * * * *', async () => {
@@ -180,7 +184,7 @@ async function createCronTasks(): Promise<CronApplication> {
       } catch (error) {
         logger.error('cron.user_fetch.failed', error);
       }
-    });
+    }, SCHEDULE_OPTIONS);
     application.tasks.push(userFetcher);
   } else {
     application.logger.warn('cron.user_sync.skipped');
