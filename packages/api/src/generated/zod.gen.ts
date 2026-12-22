@@ -1571,6 +1571,32 @@ export const zPaginatedBasePayoutRequestResponse = z.object({
     records: z.array(zBasePayoutRequestResponse)
 });
 
+/**
+ * A user associated with a `point of sale`. Everyone who may read the POS sees these users,
+ * so it only identifies them.
+ */
+export const zPointOfSaleAssociateResponse = zBaseUserResponse.and(z.object({
+    email: z.string().optional()
+}));
+
+/**
+ * A `PointOfSaleAssociateResponse` augmented with a stable position index, used to keep the
+ * POS owner members rendering in a consistent order across requests.
+ */
+export const zUserWithIndex = zPointOfSaleAssociateResponse.and(z.object({
+    index: z.number()
+}));
+
+/**
+ * API Response describing who is associated with a `point of sale`: its owner, the owner's
+ * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
+ */
+export const zPointOfSaleAssociateUsersResponse = z.object({
+    owner: zPointOfSaleAssociateResponse,
+    ownerMembers: z.array(zUserWithIndex),
+    cashiers: z.array(zPointOfSaleAssociateResponse)
+});
+
 export const zSellerPayoutResponse = zBaseResponse.and(z.object({
     requestedBy: zBaseUserResponse,
     amount: zDineroObject,
@@ -1650,25 +1676,6 @@ export const zUserResponse = zBaseUserResponse.and(z.object({
     expiryDate: z.string().nullish(),
     productSelfService: z.boolean().optional()
 }));
-
-/**
- * A `UserResponse` augmented with a stable position index, used to keep ordered user lists
- * (e.g. POS owner members) rendering in a consistent order across requests.
- */
-export const zUserWithIndex = zUserResponse.and(z.object({
-    index: z.number()
-}));
-
-/**
- * API Response describing who is associated with a `point of sale`: its owner, the owner's
- * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
- * The `email` of each user is only included if the caller may read the email of all users.
- */
-export const zPointOfSaleAssociateUsersResponse = z.object({
-    owner: zUserResponse,
-    ownerMembers: z.array(zUserWithIndex),
-    cashiers: z.array(zUserResponse)
-});
 
 export const zSimpleFileResponse = zBaseResponse.and(z.object({
     downloadName: z.string(),
