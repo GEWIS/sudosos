@@ -94,7 +94,7 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
       </header>
       <div className="flex flex-col" data-testid="user-detail-tabs">
         <div className="inline-flex w-full items-center gap-1 border-b border-border text-muted-foreground">
-          <span className="-mb-px inline-flex items-center border-b-2 border-accent-text px-3.5 py-2.5 text-sm font-medium text-foreground">
+          <span className="-mb-px inline-flex items-center border-b-2 border-foreground px-3.5 py-2.5 text-sm font-medium text-foreground">
             {t('users.detail.tabs.overview')}
           </span>
           <span className="-mb-px inline-flex items-center border-b-2 border-transparent px-3.5 py-2.5 text-sm font-medium">
@@ -214,7 +214,12 @@ export function UserDetailFrame({
 
   return (
     <div className="flex flex-col gap-3" data-testid="user-detail-root">
-      <BackofficeBreadcrumb currentKey={currentCrumbKey} fallback={fallbackCrumb} />
+      <BackofficeBreadcrumb
+        current={user ? formatUserFullName(user) : undefined}
+        currentKey={currentCrumbKey}
+        fallback={fallbackCrumb}
+        isLoading={state === 'loading'}
+      />
 
       {state === 'loading' ? (
         <UserDetailSkeleton showBalance={canReadBalance && activeTab === 'overview'} />
@@ -443,6 +448,7 @@ export function UserDetailView() {
       search: toUserDetailSearchParams(next),
       state: (prev) => prev,
       replace: true,
+      resetScroll: false,
     });
   }
 

@@ -677,6 +677,7 @@ describe('UserDetailView', () => {
       search: { tab: 'ledger', month: undefined, lpage: undefined, mpage: undefined },
       state: expect.any(Function),
       replace: true,
+      resetScroll: false,
     });
 
     mocks.search = { tab: 'ledger', month: '2026-11', lpage: '1' };
@@ -690,6 +691,7 @@ describe('UserDetailView', () => {
       search: { tab: 'ledger', month: '2026-10', lpage: undefined, mpage: undefined },
       state: expect.any(Function),
       replace: true,
+      resetScroll: false,
     });
 
     act(() => {
@@ -701,6 +703,7 @@ describe('UserDetailView', () => {
       search: { tab: 'ledger', month: '2026-11', lpage: '2', mpage: undefined },
       state: expect.any(Function),
       replace: true,
+      resetScroll: false,
     });
 
     mocks.search = { tab: 'members', mpage: '1' };
@@ -714,6 +717,7 @@ describe('UserDetailView', () => {
       search: { tab: 'members', month: undefined, lpage: undefined, mpage: '2' },
       state: expect.any(Function),
       replace: true,
+      resetScroll: false,
     });
 
     mocks.search = { tab: 'access' };

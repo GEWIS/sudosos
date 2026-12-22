@@ -133,6 +133,7 @@ export function RolesListView() {
             to: '/access-control',
             search: toRolesListSearchParams({ q }),
             replace: true,
+            resetScroll: false,
           })
         }
         onRetry={() => void rolesQuery.refetch()}

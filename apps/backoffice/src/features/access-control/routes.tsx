@@ -1,6 +1,7 @@
-import { canOpenAccessControl } from '@sudosos/api';
+import { canOpenAccessControl, roleDetailOptions } from '@sudosos/api';
 import { createRoute } from '@tanstack/react-router';
 import { KeyRound } from 'lucide-react';
+import { preloadDetail } from '../../layouts/preload.pure';
 import type {
   BackofficeFeatureRouter,
   BackofficeFeatureRoutes,
@@ -42,6 +43,7 @@ export function registerRoutes(trees: BackofficeRouteTrees) {
     path: '/access-control/roles/$roleId',
     validateSearch: (raw: Record<string, unknown>) =>
       toRoleDetailSearchParams(parseRoleDetailSearch(raw)),
+    loader: preloadDetail('roleId', (client, id) => client.prefetchQuery(roleDetailOptions(id))),
     component: RoleDetailView,
   });
 

@@ -16,40 +16,9 @@ import {
 import { ArrowLeft, CheckCircle2, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { organDisplayName, productImageUrl, type OrganChoice } from '../hooks/catalog.pure';
+import { ProductThumbnail } from '../../../lib/ProductThumbnail';
+import { organDisplayName, type OrganChoice } from '../hooks/catalog.pure';
 import { CreateProductForm } from './CreateProductDialog';
-
-export interface ProductThumbnailProps {
-  name: string;
-  image?: string | null;
-  alt: string;
-  className?: string;
-}
-
-function productInitial(name: string): string {
-  const trimmed = name.trim();
-  return trimmed.length > 0 ? trimmed.charAt(0).toUpperCase() : '?';
-}
-
-export function ProductThumbnail({
-  name,
-  image,
-  alt,
-  className = 'size-8 shrink-0 rounded-md',
-}: ProductThumbnailProps) {
-  const src = productImageUrl(image);
-  if (src) {
-    return <img alt={alt} className={`${className} object-cover`} src={src} />;
-  }
-  return (
-    <span
-      aria-hidden="true"
-      className={`${className} flex items-center justify-center bg-muted/60 text-xs font-medium text-muted-foreground`}
-    >
-      {productInitial(name)}
-    </span>
-  );
-}
 
 export interface AddProductsDialogProps {
   open: boolean;

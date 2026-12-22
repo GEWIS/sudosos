@@ -1,6 +1,7 @@
-import { canOpenUsers } from '@sudosos/api';
+import { canOpenUsers, userDetailOptions } from '@sudosos/api';
 import { createRoute } from '@tanstack/react-router';
 import { Users } from 'lucide-react';
+import { preloadDetail } from '../../layouts/preload.pure';
 import type {
   BackofficeFeatureRouter,
   BackofficeFeatureRoutes,
@@ -41,6 +42,7 @@ export function registerRoutes(trees: BackofficeRouteTrees) {
     path: '/users/$userId',
     validateSearch: (raw: Record<string, unknown>) =>
       toUserDetailSearchParams(parseUserDetailSearch(raw)),
+    loader: preloadDetail('userId', (client, id) => client.prefetchQuery(userDetailOptions(id))),
     component: UserDetailView,
   });
 

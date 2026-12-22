@@ -941,6 +941,7 @@ describe('UsersDirectoryView', () => {
     act(() => clearButton?.click());
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/users',
+      resetScroll: false,
       search: {
         q: undefined,
         type: undefined,
@@ -1059,6 +1060,7 @@ describe('UsersDirectoryView', () => {
     setInputValue(searchInput, 'ada');
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/users',
+      resetScroll: false,
       search: {
         q: 'ada',
         type: undefined,
@@ -1075,6 +1077,7 @@ describe('UsersDirectoryView', () => {
     });
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/users',
+      resetScroll: false,
       search: {
         q: undefined,
         type: undefined,

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { setTokenInStorage, type SessionState } from '@sudosos/api';
 import { createMemoryHistory, isRedirect } from '@tanstack/react-router';
 import { afterEach, describe, expect, it } from 'vitest';

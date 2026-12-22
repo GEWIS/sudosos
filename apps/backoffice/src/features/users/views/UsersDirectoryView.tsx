@@ -51,6 +51,7 @@ export function UsersDirectoryView() {
     const next: UsersDirectorySearch = { ...search, ...patch };
     void navigate({
       to: '/users',
+      resetScroll: false,
       search: toUsersSearchParams(next),
       replace: 'q' in patch,
     });
@@ -59,6 +60,7 @@ export function UsersDirectoryView() {
   function handleClearFilters() {
     void navigate({
       to: '/users',
+      resetScroll: false,
       search: toUsersSearchParams({
         ...parseUsersSearch({}),
         pageSize: search.pageSize,

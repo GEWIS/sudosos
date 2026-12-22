@@ -51,7 +51,8 @@ import {
   type EditContainerFormValues,
   type OrganChoice,
 } from '../hooks/catalog.pure';
-import { AddProductsDialog, ProductThumbnail } from './AddProductsDialog';
+import { ProductThumbnail } from '../../../lib/ProductThumbnail';
+import { AddProductsDialog } from './AddProductsDialog';
 
 export type ContainerDetailState = 'loading' | 'not-found' | 'error' | 'loaded';
 
@@ -720,7 +721,12 @@ export function ContainerDetailContent({
 
   return (
     <div className="flex flex-col gap-3" data-testid="catalog-container-detail">
-      <BackofficeBreadcrumb currentKey={currentCrumbKey} fallback={fallbackCrumb} />
+      <BackofficeBreadcrumb
+        current={container?.name}
+        currentKey={currentCrumbKey}
+        fallback={fallbackCrumb}
+        isLoading={state === 'loading'}
+      />
 
       {state === 'loading' ? (
         <ContainerDetailSkeleton />
