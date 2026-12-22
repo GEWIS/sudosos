@@ -148,8 +148,9 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - transfers: create, delete (`TransferService`)
 - fines: handing out fines, deleting a fine or a fine handout, waiving fines
   (`DebtorService`; fined users are emailed only after commit)
-- payment requests: create, cancel, mark fulfilled, settle after a Stripe payment
-  (`PaymentRequestService`), start a payment (`PaymentRequestCheckoutService`)
+- payment requests: create, cancel, mark fulfilled, settle after a Stripe payment, refuse
+  a Stripe payment for a request that is already closed (`PaymentRequestService`), start a
+  payment (`PaymentRequestCheckoutService`)
 - Stripe deposits: start, settle (`StripeService`), cancel (`StripeWebhookService`)
 - terminal payments: create, start, cancel, decline, settle (`TerminalPaymentService`)
 - inactive administrative costs: create, hand out, delete
