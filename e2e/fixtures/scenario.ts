@@ -300,7 +300,7 @@ export const scenario = {
     email: string;
     firstName?: string;
     lastName?: string;
-    type?: 'LOCAL_USER' | 'LOCAL_ADMIN' | 'MEMBER';
+    type?: 'LOCAL_USER' | 'LOCAL_ADMIN' | 'MEMBER' | 'INVOICE';
     password?: string;
     pin?: string;
     balanceCents?: number;
@@ -684,6 +684,81 @@ export const scenario = {
   inspectPos(posId: number) {
     return runScenario<InspectedPosResult>(['inspect-pos', '--pos-id', String(posId)]);
   },
+
+  arrangeInvoiceSale(params: {
+    buyerEmail: string;
+    items: ReadonlyArray<{ rate: number; priceCents: number; qty?: number; name?: string }>;
+    sellerOrganName?: string;
+    posName?: string;
+    paidByTerminal?: boolean;
+    createdAt?: string;
+  }) {
+    const args = ['arrange-invoice-sale', '--buyer-email', params.buyerEmail];
+    if (params.sellerOrganName) args.push('--seller-organ-name', params.sellerOrganName);
+    if (params.posName) args.push('--pos-name', params.posName);
+    for (const item of params.items) {
+      const parts = [String(item.rate), String(item.priceCents)];
+      if (item.qty !== undefined || item.name !== undefined) {
+        parts.push(String(item.qty ?? 1));
+      }
+      if (item.name !== undefined) {
+        parts.push(item.name);
+      }
+      args.push('--item', parts.join(':'));
+    }
+    if (params.paidByTerminal) args.push('--paid-by-terminal');
+    if (params.createdAt) args.push('--created-at', params.createdAt);
+    return runScenario<ArrangedInvoiceSaleResult>(args);
+  },
+
+  arrangeInvoice(params: {
+    recipientEmail: string;
+    reference: string;
+    description?: string;
+    transactionIds?: readonly number[];
+    amountCents?: number;
+    date?: string;
+    addressee?: string;
+    attention?: string;
+    street?: string;
+    postalCode?: string;
+    city?: string;
+    country?: string;
+    state?: 'CREATED' | 'SENT' | 'PAID' | 'DELETED';
+    driftCents?: number;
+    count?: number;
+  }) {
+    const args = [
+      'arrange-invoice',
+      '--recipient-email',
+      params.recipientEmail,
+      '--reference',
+      params.reference,
+    ];
+    if (params.description !== undefined) args.push('--description', params.description);
+    for (const id of params.transactionIds ?? []) {
+      args.push('--transaction-id', String(id));
+    }
+    if (params.amountCents !== undefined) args.push('--amount-cents', String(params.amountCents));
+    if (params.date !== undefined) args.push('--date', params.date);
+    if (params.addressee !== undefined) args.push('--addressee', params.addressee);
+    if (params.attention !== undefined) args.push('--attention', params.attention);
+    if (params.street !== undefined) args.push('--street', params.street);
+    if (params.postalCode !== undefined) args.push('--postal-code', params.postalCode);
+    if (params.city !== undefined) args.push('--city', params.city);
+    if (params.country !== undefined) args.push('--country', params.country);
+    if (params.state !== undefined) args.push('--state', params.state);
+    if (params.driftCents !== undefined) args.push('--drift-cents', String(params.driftCents));
+    if (params.count !== undefined) args.push('--count', String(params.count));
+    return runScenario<ArrangedInvoiceResult>(args);
+  },
+
+  inspectInvoice(params: { invoiceId?: number; recipientEmail?: string } = {}) {
+    const args = ['inspect-invoice'];
+    if (params.invoiceId !== undefined) args.push('--invoice-id', String(params.invoiceId));
+    if (params.recipientEmail !== undefined) args.push('--recipient-email', params.recipientEmail);
+    return runScenario<InspectedInvoiceResult>(args);
+  },
 };
 
 export interface ArrangedPosResult {
@@ -705,6 +780,57 @@ export interface InspectedPosResult {
     cashierRoles: string[];
     auditActions: string[];
   };
+}
+
+export interface ArrangedInvoiceSaleResult {
+  ok: true;
+  transactionId: number;
+  buyerId: number;
+  sellerOrganId: number;
+  posId: number;
+  totalCents: number;
+  paidByTerminal: boolean;
+  createdAt: string;
+}
+
+export interface ArrangedInvoiceResult {
+  ok: true;
+  invoiceId: number;
+  invoiceIds: number[];
+  reference: string;
+  state: 'CREATED' | 'SENT' | 'PAID' | 'DELETED';
+  totalCents: number;
+  transferCents: number;
+  driftCents: number;
+  recipientId: number;
+  transactionIds: number[];
+}
+
+export interface InspectedInvoiceResult {
+  ok: true;
+  totalInvoiceCount: number;
+  totalTransferCount: number;
+  recipientBalanceCents?: number | null;
+  invoice?: {
+    id: number;
+    reference: string;
+    description: string;
+    addressee: string;
+    attention: string | null;
+    street: string;
+    postalCode: string;
+    city: string;
+    country: string;
+    state: 'CREATED' | 'SENT' | 'PAID' | 'DELETED';
+    transferCents: number;
+    creditTransferCents: number | null;
+    linkedRowCount: number;
+    deletedEntryCount: number;
+    recipientId: number;
+    recipientBalanceCents: number;
+    pdfDownloadName: string | null;
+    pdfHash: string | null;
+  } | null;
 }
 
 export interface ArrangedCatalogOrganResult {
