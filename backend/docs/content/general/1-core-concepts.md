@@ -39,6 +39,8 @@ Why this structure exists:
   (not the creator of the product, and not the owner of the point of sale)
 - revisions ensure historical correctness (prices and availability should not change retroactively)
 
+**Corrections re-price against the original revisions.** `PATCH /transactions/:id` updates a purchase in place (same id and `createdAt`). Each row must belong to the stored point of sale, container and product revisions, and is priced at those revisions, never at current catalogue prices.
+
 ## Transfers (non-purchase money movement)
 
 A **transfer** is money movement that is not a product purchase. Examples:
@@ -58,6 +60,10 @@ In day-to-day language we usually call:
 
   (A fine is effectively a payout in this sense: it is money leaving the user’s balance, even though it is not user-initiated.)
 
+**A transfer's category comes from the record that references it.** `Transfer` has no type column: a linked deposit, invoice, payout request, fine or other domain record determines its category. A transfer with `reversesId` is a reversal. Any other transfer with no link is manual: a credit from outside SudoSOS (`void → user`), a debit to outside SudoSOS (`user → void`), or a transfer between two accounts. Direction follows the money: a credit invoice (the undone invoice) moves money out of the account (`user → void`), and a seller payout transfer is dated at the end of its window.
+
+**Summary totals are gross volume.** `GET /transfers/summary` sums positive amounts and counts per category; the overall total also includes manual transfers between accounts and their reversals, which have no category row.
+
 If you need to move money without a product row, you will almost always end up in the transfer model.
 
 A manual transfer that turns out to be wrong is **reversed**, not removed. `DELETE /transfers/{id}` keeps it and adds a transfer of the same amount in the opposite direction, dated now. `reversesId` on the reversal and `reversedById` on the original link the two. The user's balance is restored, balances on earlier dates do not change, and both lines stay visible in the history. A reversal has no PDF. Reversing a transfer twice, reversing a reversal, or reversing a transfer of a deleted user answers 409. Transfers that belong to another record, such as an invoice, a fine or a seller payout, are undone through that record.
@@ -75,6 +81,7 @@ Practical implications:
 - money-changing features must update the event tables correctly; the balance cache follows from that
 - deleting a fine also lowers the waiver of its `UserFineGroup` to the total of the fines that are left, or deletes the waiver with the last fine; if the fines that are left are then waived in full, `currentFines` is cleared
 - the fines and inactivity fees of a deleted user cannot be deleted (`409 USER_DELETED`), because that would credit a closed account; one deleted user blocks the deletion of the whole fine round, but the other fines in it can still be deleted one by one
+- a correction, deletion or incoming transfer that leaves an account at or above €0.00 clears its `currentFines`; a later charge, including the reversal of the transfer, does not bring cleared fines back
 
 ## Revisions (historical truth)
 
