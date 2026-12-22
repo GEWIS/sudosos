@@ -43,6 +43,10 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - Revenue is split by `SubTransaction`: the **container owner is the seller** for that part of the purchase.
   The POS owner and product creator are not used to decide who is paid.
 
+**Listing and correcting purchases**
+- `GET /transactions` computes each row's `value` from the sub-transaction rows that survive the filters. With a seller (`toId`) or product filter it is that seller's or product's share, not the full purchase total.
+- `PATCH /transactions/:id` corrects in place without changing the id or `createdAt`. It re-verifies every container and product against the stored point of sale revision and prices rows at their original revisions. A purchase with a row on an invoice or in a seller payout cannot be changed or deleted.
+
 **Side effects**
 - receipts/notifications may be sent by subscribers after persistence
 
