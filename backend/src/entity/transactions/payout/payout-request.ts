@@ -60,8 +60,9 @@
  * `GET /payout-requests` paginates with filters (status, requestedBy, date range) and lists
  * the request with the most recent status change first;
  * `GET /payout-requests/{id}` returns the full status history.
- * `GET /payout-requests/{id}/pdf` uses `PayoutRequestPdfService` to produce the
- * treasurer's printable receipt with the bank details on it.
+ * `GET /payout-requests/{id}/pdf/download` answers the printable receipt with the bank
+ * details on it from `PayoutRequestPdfService`. Only an `APPROVED` request has one; any
+ * other state is refused with a `409`.
  *
  * ### Versus seller-payouts
  * Both modules share `BasePayout` (`requestedBy`, `amount`, `transfer`) and both debit a

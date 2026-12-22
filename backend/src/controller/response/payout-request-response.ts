@@ -36,14 +36,12 @@ import { PaginationResult } from '../../helpers/pagination';
  * @property {BaseUserResponse} approvedBy - The user that potentially approved the payout request
  * @property {DineroObject} amount.required - The amount requested to be paid out
  * @property {string} status - enum:CREATED,APPROVED,DENIED,CANCELLED - The current status of the payout request
- * @property {string} pdf - The PDF of the payout request
  */
 export interface BasePayoutRequestResponse extends BaseResponse {
   requestedBy: BaseUserResponse,
   approvedBy?: BaseUserResponse,
   amount: DineroObject,
   status?: PayoutRequestState,
-  pdf?: string,
 }
 
 /**

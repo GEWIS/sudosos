@@ -45,6 +45,12 @@ import BalanceService from '../../../src/service/balance-service';
 import { ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import sinon from 'sinon';
+import fs from 'fs';
+import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
+import { PdfError } from '../../../src/errors';
+import { getLatestStatus } from '../../../src/helpers/latest-status';
+import PayoutRequestPdf from '../../../src/entity/file/payout-request-pdf';
+import { PAYOUT_REQUEST_PDF_LOCATION } from '../../../src/files/storage';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
@@ -451,7 +457,7 @@ describe('PayoutRequestController', () => {
           .send({ forId: ctx.localUser.id });
         expect(res.status).to.equal(403);
         const pdf = await request(ctx.app)
-          .get(`/payout-requests/${id}/pdf`)
+          .get(`/payout-requests/${id}/pdf/download`)
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ forId: ctx.localUser.id });
         expect(pdf.status).to.equal(403);
@@ -774,6 +780,104 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
       expect(res.body.message).to.be.a('string');
+    });
+  });
+
+  describe('GET /payout-requests/{id}/pdf/download', () => {
+    let compileStub: sinon.SinonStub;
+
+    const download = (id: number, token: string) => request(ctx.app)
+      .get(`/payout-requests/${id}/pdf/download`)
+      .set('Authorization', `Bearer ${token}`)
+      .buffer(true);
+
+    const inState = (state: PayoutRequestState) => ctx.payoutRequests
+      .find((req) => getLatestStatus(req.payoutRequestStatus)?.state === state);
+
+    const storedPdfs = (id: number) => PayoutRequestPdf.find({ where: { payoutRequest: { id } } });
+
+    beforeEach(() => {
+      fs.mkdirSync(PAYOUT_REQUEST_PDF_LOCATION, { recursive: true });
+      compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+    });
+
+    afterEach(async () => {
+      sinon.restore();
+      const pdfs = await PayoutRequestPdf.find();
+      pdfs.forEach((pdf) => fs.rmSync(pdf.location, { force: true }));
+      await PayoutRequestPdf.remove(pdfs);
+    });
+
+    it('should return the stored PDF of an approved request, and render it only once', async () => {
+      const { id } = inState(PayoutRequestState.APPROVED);
+
+      for (const res of [await download(id, ctx.adminToken), await download(id, ctx.adminToken)]) {
+        expect(res.status).to.equal(200);
+        expect(res.header['content-type']).to.equal('application/pdf');
+        expect(res.header['content-disposition']).to.include(`payout-request-${id}.pdf`);
+        expect(Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.text)).to.deep.equal(Buffer.from('PDF content'));
+      }
+      expect(compileStub).to.have.been.calledOnce;
+      expect(await storedPdfs(id)).to.have.length(1);
+    });
+
+    it('should not expose the name of the stored file on the payout request', async () => {
+      const { id } = inState(PayoutRequestState.APPROVED);
+      expect((await download(id, ctx.adminToken)).status).to.equal(200);
+
+      const single = await request(ctx.app)
+        .get(`/payout-requests/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(single.status).to.equal(200);
+      expect(single.body).to.not.have.property('pdf');
+    });
+
+    [PayoutRequestState.CREATED, PayoutRequestState.DENIED, PayoutRequestState.CANCELLED].forEach((state) => {
+      it(`should return 409 and render nothing for a ${state} request`, async () => {
+        const { id } = inState(state);
+        const res = await download(id, ctx.adminToken);
+
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'PAYOUT_REQUEST_NOT_APPROVED',
+          message: 'Only an approved payout request has a PDF.',
+        });
+        expect(compileStub).to.not.have.been.called;
+        expect(await storedPdfs(id)).to.be.empty;
+      });
+    });
+
+    it('should let the requester download their own PDF with only the own permission', async () => {
+      const { id, requestedBy } = inState(PayoutRequestState.APPROVED);
+      const tokenHandler = new TokenHandler({
+        algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+      });
+      const can = sinon.stub(RoleManager.prototype, 'can').resolves(false);
+      can.withArgs(sinon.match.any, 'get', 'own', 'PayoutRequest', ['*']).resolves(true);
+
+      expect((await download(id, await signTokenFor(requestedBy, tokenHandler))).status).to.equal(200);
+    });
+
+    it('should return 403 without permission', async () => {
+      const { id } = inState(PayoutRequestState.APPROVED);
+      expect((await download(id, ctx.userToken)).status).to.equal(403);
+      expect(compileStub).to.not.have.been.called;
+    });
+
+    it('should return 404 if the payout request does not exist', async () => {
+      const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
+      const res = await download(id, ctx.adminToken);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
+    });
+
+    it('should return 502 and store nothing if PDF generation fails', async () => {
+      compileStub.rejects(new PdfError('Failed to generate PDF'));
+      const { id } = inState(PayoutRequestState.APPROVED);
+      const res = await download(id, ctx.adminToken);
+      expect(res.status).to.equal(502);
+      expect(res.body.code).to.equal('PDF_SERVICE_FAILED');
+      expect(await storedPdfs(id)).to.be.empty;
     });
   });
 

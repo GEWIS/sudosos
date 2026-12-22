@@ -272,7 +272,7 @@ export default class TransferService extends WithManager {
           pdfs: true,
         },
         deposit: { stripePaymentIntent: { paymentIntentStatuses: true } },
-        payoutRequest: { payoutRequestStatus: true, requestedBy: true, pdfs: true },
+        payoutRequest: { payoutRequestStatus: true, requestedBy: true },
         sellerPayout: { requestedBy: true },
         fine: { userFineGroup: { user: true }, fineHandoutEvent: true },
         waivedFines: { fines: { userFineGroup: true, fineHandoutEvent: true } },
