@@ -21,8 +21,8 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import VatGroupController from '../../../src/controller/vat-group-controller';
 import User, { UserType } from '../../../src/entity/user/user';
@@ -43,8 +43,6 @@ import {
   VatGroupSeeder,
 } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
-
-const { expect, request } = chai;
 
 describe('VatGroupController', () => {
   let ctx: {
@@ -98,7 +96,7 @@ describe('VatGroupController', () => {
     const token = await signTokenFor(user, tokenHandler, 'nonce admin');
 
     const controller = new VatGroupController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/vat-groups', controller.getRouter());
 

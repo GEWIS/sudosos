@@ -19,7 +19,6 @@
  */
 
 import dinero from 'dinero.js';
-import bodyParser from 'body-parser';
 import { expect } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -30,10 +29,13 @@ import Database from '../../../src/database/database';
 import Transfer, { TransferCategory } from '../../../src/entity/transactions/transfer';
 import User, { UserType } from '../../../src/entity/user/user';
 import BalanceService from '../../../src/service/balance-service';
+import UserService from '../../../src/service/user-service';
 import TransferService, { TRANSFER_DESCRIPTION_MAX_LENGTH } from '../../../src/service/transfer-service';
 import Invoice from '../../../src/entity/invoices/invoice';
 import Swagger from '../../../src/start/swagger';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
+import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import VatGroup from '../../../src/entity/vat-group';
@@ -100,7 +102,7 @@ describe('TransferService', async (): Promise<void> => {
     // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     // initialize context
     ctx = {
@@ -321,6 +323,7 @@ describe('TransferService', async (): Promise<void> => {
           .andWhere('writeOff.id IS NULL')
           .andWhere('inactiveAdministrativeCost.id IS NULL')
           .andWhere('transfer.fromId IS NULL')
+          .andWhere('transfer.reversesId IS NULL')
           .getMany();
         const [records, count] = await new TransferService().getTransfers({ category: TransferCategory.MANUAL_CREATION });
         expect(count).to.equal(expected.length);
@@ -353,6 +356,7 @@ describe('TransferService', async (): Promise<void> => {
           .andWhere('writeOff.id IS NULL')
           .andWhere('inactiveAdministrativeCost.id IS NULL')
           .andWhere('transfer.toId IS NULL')
+          .andWhere('transfer.reversesId IS NULL')
           .getMany();
         const [records, count] = await new TransferService().getTransfers({ category: TransferCategory.MANUAL_DELETION });
         expect(count).to.equal(expected.length);
@@ -575,48 +579,194 @@ describe('TransferService', async (): Promise<void> => {
       expect(lastEntry.to).to.be.undefined;
       expect(lastEntry.vat.id).to.equal(req.vatId);
     });
-    it('should reset from and to user\'s inactiveNotificationSend', async () => {
-      const fromUser = ctx.users[0];
-      const toUser = ctx.users[1];
-
-      fromUser.inactiveNotificationSend = true;
-      toUser.inactiveNotificationSend = true;
-      await Promise.all([
-        fromUser.save(),
-        toUser.save(),
-      ]);
-
-      const req: TransferRequest = {
-        amount: {
-          amount: 10,
-          precision: dinero.defaultPrecision,
-          currency: dinero.defaultCurrency,
-        },
-        description: 'cool',
-        fromId: fromUser.id,
-        toId: toUser.id,
-        vatId: ctx.vatGroups[0].id,
-      };
-      const resPost = await new TransferService().createTransfer(req);
-      expect(resPost).to.not.be.null;
-
-      const updatedFromUser = await User.findOne({ where: { id: fromUser.id } });
-      const updatedToUser = await User.findOne({ where: { id: toUser.id } });
-      expect(updatedFromUser.inactiveNotificationSend).to.be.false;
-      expect(updatedToUser.inactiveNotificationSend).to.be.false;
-    });
   });
   describe('deleteTransfer function', () => {
-    it('should successfully delete a transfer with no relations', async () => {
-      // Find a transfer that has no relations
-      const transfer = ctx.transfers.find((t) => !t.invoice && !t.deposit && !t.payoutRequest && !t.sellerPayout && !t.fine && !t.writeOff && !t.waivedFines && !t.inactiveAdministrativeCost);
-      expect(transfer).to.not.be.undefined;
+    const amount = (value: number) => ({
+      amount: value, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency,
+    });
 
-      const transferCount = await Transfer.count();
-      await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
+    it('should keep the transfer and post the opposite one', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (from: User, to: User) => {
+        const vat = ctx.vatGroups.find((v) => !v.deleted);
+        const transfer = await new TransferService().createTransfer({
+          amount: amount(250), description: 'typed by an admin', fromId: from.id, toId: to.id, vatId: vat.id,
+        });
 
-      expect(await Transfer.count()).to.equal(transferCount - 1);
-      expect(await Transfer.findOne({ where: { id: transfer.id } })).to.be.null;
+        const { id } = await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
+
+        const [[original]] = await new TransferService().getTransfers({ id: transfer.id });
+        expect(original.from.id).to.equal(from.id);
+        expect(original.to.id).to.equal(to.id);
+        expect(original.amountInclVat.getAmount()).to.equal(250);
+
+        const [[reversal]] = await new TransferService().getTransfers({ id });
+        expect(reversal.from.id).to.equal(to.id);
+        expect(reversal.to.id).to.equal(from.id);
+        expect(reversal.amountInclVat.getAmount()).to.equal(250);
+        expect(reversal.vat.id).to.equal(vat.id);
+        expect(reversal.description).to.equal(`Reversal of transfer ${transfer.id}`);
+
+        expect(TransferService.asTransferResponse(original)).to.include({ reversesId: null, reversedById: id });
+        expect(TransferService.asTransferResponse(reversal)).to.include({ reversesId: transfer.id, reversedById: null });
+
+        const entry = await AuditLogEntry.findOneOrFail({
+          where: { action: AuditAction.TRANSFER_DELETE, entityId: String(transfer.id) },
+        });
+        expect(entry.changes.reversedById).to.equal(id);
+      });
+    });
+
+    it('should restore the balance without changing earlier balances', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const lastWeek = new Date(Date.now() - 7 * 86400000);
+        const yesterday = new Date(Date.now() - 86400000);
+        const transfer = await new TransferService().createTransfer({
+          amount: amount(1000), description: 'correction', fromId: 0, toId: user.id, createdAt: lastWeek.toISOString(),
+        });
+        const balanceOf = async (date?: Date) => (await new BalanceService().getBalance(user.id, date)).amount.amount;
+        // Cached, so the reversal also has to be added on top of a stored balance.
+        await new BalanceService().updateBalances({ ids: [user.id] });
+        expect(await balanceOf()).to.equal(1000);
+
+        await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
+
+        expect(await balanceOf()).to.equal(0);
+        expect(await balanceOf(yesterday)).to.equal(1000);
+      });
+    });
+
+    it('should not reverse a transfer twice, or reverse a reversal', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const service = new TransferService();
+        const transfer = await service.createTransfer({
+          amount: amount(100), description: 'correction', fromId: 0, toId: user.id,
+        });
+        const reversal = await service.deleteTransfer(transfer.id, ctx.users[0]);
+        const count = await Transfer.count();
+
+        await expect(service.deleteTransfer(transfer.id, ctx.users[0]))
+          .to.be.rejected.and.eventually.have.property('code', 'TRANSFER_ALREADY_REVERSED');
+        await expect(service.deleteTransfer(reversal.id, ctx.users[0]))
+          .to.be.rejected.and.eventually.have.property('code', 'TRANSFER_IS_REVERSAL');
+        expect(await Transfer.count()).to.equal(count);
+      });
+    });
+
+    it('should reverse a transfer once when two requests come in at the same time', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const transfer = await new TransferService().createTransfer({
+          amount: amount(100), description: 'correction', fromId: 0, toId: user.id,
+        });
+
+        const results = await Promise.allSettled([1, 2].map(() => (
+          new TransferService().deleteTransfer(transfer.id, ctx.users[0]))));
+
+        const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+        expect(failures.map((r) => r.reason.code)).to.deep.equal(['TRANSFER_ALREADY_REVERSED']);
+        expect(await Transfer.count({ where: { reversesId: transfer.id } })).to.equal(1);
+      });
+    });
+
+    it('should not reverse a transfer of a deleted user', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const transfer = await new TransferService().createTransfer({
+          amount: amount(100), description: 'correction', fromId: 0, toId: user.id,
+        });
+        await User.update(user.id, { deleted: true });
+
+        await expect(new TransferService().deleteTransfer(transfer.id, ctx.users[0]))
+          .to.be.rejected.and.eventually.have.property('code', 'USER_DELETED');
+        expect(await Transfer.count({ where: { reversesId: transfer.id } })).to.equal(0);
+      });
+    });
+
+    it('should serialise a reversal against deleting the user so a deleted user keeps a zero balance', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const service = new TransferService();
+        const credit = await service.createTransfer({
+          amount: amount(100), description: 'credit', fromId: 0, toId: user.id,
+        });
+        await service.createTransfer({
+          amount: amount(100), description: 'debit', fromId: user.id, toId: 0,
+        });
+
+        const results = await Promise.allSettled([
+          service.deleteTransfer(credit.id, ctx.users[0]),
+          new UserService().deleteUser(user.id),
+        ]);
+
+        const fulfilled = results.filter((r) => r.status === 'fulfilled');
+        const rejected = results.filter((r) => r.status === 'rejected');
+        expect(fulfilled).to.have.length(1);
+        expect(rejected).to.have.length(1);
+
+        const storedUser = await User.findOneByOrFail({ id: user.id });
+        const balance = (await new BalanceService().getBalance(user.id)).amount.amount;
+        if (storedUser.deleted) {
+          expect(balance).to.equal(0);
+        } else {
+          expect(balance).to.equal(-100);
+        }
+      });
+    });
+
+    it('should skip loading reversals when getTransfers matches nothing', async () => {
+      const findSpy = sinon.spy(AppDataSource.manager, 'find');
+      try {
+        const [transfers, count] = await new TransferService().getTransfers({ id: 999999999 });
+        expect(transfers).to.deep.equal([]);
+        expect(count).to.equal(0);
+        expect(findSpy).to.have.been.calledOnce;
+      } finally {
+        findSpy.restore();
+      }
+    });
+
+    it('should count reversals in their own categories', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const service = new TransferService();
+        const credit = await service.createTransfer({
+          amount: amount(500), description: 'credit', fromId: 0, toId: user.id,
+        });
+        const debit = await service.createTransfer({
+          amount: amount(200), description: 'debit', fromId: user.id, toId: 0,
+        });
+        await service.deleteTransfer(credit.id, ctx.users[0]);
+        await service.deleteTransfer(debit.id, ctx.users[0]);
+
+        const incoming = await service.getTransferSummary({ toId: user.id });
+        expect(incoming.manualCreations.total.getAmount()).to.equal(500);
+        expect(incoming.reversalCreations.total.getAmount()).to.equal(200);
+        const outgoing = await service.getTransferSummary({ fromId: user.id });
+        expect(outgoing.manualDeletions.total.getAmount()).to.equal(200);
+        expect(outgoing.reversalDeletions.total.getAmount()).to.equal(500);
+      });
+    });
+
+    it('should keep an internal transfer and its reversal out of the manual and reversal categories', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (from: User, to: User) => {
+        const service = new TransferService();
+        const categories = [
+          TransferCategory.MANUAL_CREATION,
+          TransferCategory.MANUAL_DELETION,
+          TransferCategory.REVERSAL_CREATION,
+          TransferCategory.REVERSAL_DELETION,
+        ];
+        const before = await Promise.all(categories.map((category) => service.getTransferAggregate({ category })));
+
+        const transfer = await service.createTransfer({
+          amount: amount(250), description: 'correction', fromId: from.id, toId: to.id,
+        });
+        const reversal = await service.deleteTransfer(transfer.id, ctx.users[0]);
+        expect(reversal.fromId).to.equal(to.id);
+        expect(reversal.toId).to.equal(from.id);
+        expect(reversal.reversesId).to.equal(transfer.id);
+
+        const after = await Promise.all(categories.map((category) => service.getTransferAggregate({ category })));
+        expect(after.map((aggregate) => aggregate.count)).to.deep.equal(before.map((aggregate) => aggregate.count));
+        expect(after.map((aggregate) => aggregate.total.getAmount()))
+          .to.deep.equal(before.map((aggregate) => aggregate.total.getAmount()));
+      });
     });
 
     it('should throw error when trying to delete a transfer with invoice relation', async () => {
@@ -628,7 +778,7 @@ describe('TransferService', async (): Promise<void> => {
         await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
-        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
+        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity.');
       }
 
       expect(await Transfer.count()).to.equal(transferCount);
@@ -644,7 +794,7 @@ describe('TransferService', async (): Promise<void> => {
         await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
-        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
+        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity.');
       }
 
       expect(await Transfer.count()).to.equal(transferCount);
@@ -660,7 +810,7 @@ describe('TransferService', async (): Promise<void> => {
         await new TransferService().deleteTransfer(sellerPayoutTransfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
-        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
+        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity.');
       }
 
       expect(await Transfer.count()).to.equal(transferCount);
@@ -676,7 +826,7 @@ describe('TransferService', async (): Promise<void> => {
         await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
-        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
+        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity.');
       }
 
       expect(await Transfer.count()).to.equal(transferCount);
@@ -692,7 +842,7 @@ describe('TransferService', async (): Promise<void> => {
         await new TransferService().deleteTransfer(transfer.id, ctx.users[0]);
         expect.fail('Should have thrown an error');
       } catch (error) {
-        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity');
+        expect(error.message).to.equal('Cannot delete transfer because it is referenced by another entity.');
       }
 
       expect(await Transfer.count()).to.equal(transferCount);
@@ -815,6 +965,7 @@ describe('TransferService', async (): Promise<void> => {
         .andWhere('waivedFines.id IS NULL')
         .andWhere('writeOff.id IS NULL')
         .andWhere('inactiveAdministrativeCost.id IS NULL')
+        .andWhere('transfer.reversesId IS NULL')
         .andWhere('transfer.fromId IS NULL')
         .getMany();
 
@@ -846,6 +997,7 @@ describe('TransferService', async (): Promise<void> => {
         .andWhere('waivedFines.id IS NULL')
         .andWhere('writeOff.id IS NULL')
         .andWhere('inactiveAdministrativeCost.id IS NULL')
+        .andWhere('transfer.reversesId IS NULL')
         .andWhere('transfer.toId IS NULL')
         .getMany();
 
@@ -865,6 +1017,7 @@ describe('TransferService', async (): Promise<void> => {
         'total', 'deposits', 'payoutRequests', 'sellerPayouts',
         'invoices', 'creditInvoices', 'fines', 'waivedFines',
         'writeOffs', 'inactiveAdministrativeCosts', 'terminalPayments', 'paymentRequests', 'manualCreations', 'manualDeletions',
+        'reversalCreations', 'reversalDeletions',
       ]);
     });
 
@@ -990,16 +1143,17 @@ describe('TransferService', async (): Promise<void> => {
     it('getTransfers returns creditInvoice for an invoice reversal', async () => {
       const invoice = await Invoice.findOne({
         where: { creditTransfer: IsNull() },
-        relations: { to: true, transfer: true, invoiceStatus: true, pdf: true },
+        relations: { to: true, transfer: true, invoiceStatus: true, pdfs: true },
       });
       if (!invoice || InvoiceService.isState(invoice, InvoiceState.DELETED)) throw new Error('no usable invoice');
-      const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
+      await InvoicePdf.save(Object.assign(new InvoicePdf(), {
         downloadName: 'embedded-invoice.pdf',
         location: 'embedded-invoice.pdf',
         createdBy: invoice.to,
         hash: 'issued',
+        invoice,
+        documentVersion: invoice.version,
       }));
-      await Invoice.update(invoice.id, { pdfId: pdf.id });
       const deleted = await AppDataSource.manager.transaction(async (manager) => {
         return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to);
       });

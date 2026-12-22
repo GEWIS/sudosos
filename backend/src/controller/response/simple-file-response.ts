@@ -46,3 +46,13 @@ export interface SimpleFileResponse extends BaseResponse {
 export interface PdfUrlResponse {
   pdf: string;
 }
+
+/**
+ * @typedef {object} PdfVersionResponse
+ * @property {integer} id.required - The id of this version of the PDF
+ * @property {string} createdAt.required - When this version was stored
+ */
+export interface PdfVersionResponse {
+  id: number;
+  createdAt: string;
+}

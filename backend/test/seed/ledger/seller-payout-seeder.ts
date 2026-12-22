@@ -27,6 +27,8 @@ import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import dinero from 'dinero.js';
 import { Dinero } from 'dinero.js';
 import WithManager from '../../../src/database/with-manager';
+import { In } from 'typeorm';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 
 export default class SellerPayoutSeeder extends WithManager {
   /**
@@ -57,6 +59,18 @@ export default class SellerPayoutSeeder extends WithManager {
       endDate: now,
       reference,
     });
+
+    const rows = await this.manager.createQueryBuilder(SubTransaction, 'subTransaction')
+      .innerJoin('subTransaction.transaction', 'transaction')
+      .select('subTransaction.id', 'id')
+      .where('subTransaction.toId = :toId', { toId: organ.id })
+      .andWhere('transaction.createdAt >= :fromDate', { fromDate: toMySQLString(startDate) })
+      .andWhere('transaction.createdAt < :tillDate', { tillDate: toMySQLString(now) })
+      .getRawMany<{ id: number }>();
+    const ids = rows.map((row) => Number(row.id));
+    if (ids.length > 0) {
+      await this.manager.update(SubTransaction, { id: In(ids) }, { sellerPayoutId: sellerPayout.id });
+    }
 
     return sellerPayout;
   }
@@ -108,6 +122,11 @@ export default class SellerPayoutSeeder extends WithManager {
         endDate,
         reference: '',
       });
+      const incomingIds = incomingTransactions.map((s) => s.id);
+      if (incomingIds.length > 0) {
+        await this.manager.update(SubTransaction, { id: In(incomingIds) }, { sellerPayoutId: sellerPayout.id });
+      }
+      incomingTransactions.forEach((s) => { s.sellerPayoutId = sellerPayout.id; });
       sellerPayouts.push(sellerPayout);
     }
 

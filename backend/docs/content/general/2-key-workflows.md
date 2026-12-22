@@ -66,9 +66,13 @@ flowchart TD
 - `POST /invoices` (create)
 - `GET /invoices/:id` and `GET /invoices` (read)
 - `POST /invoices/preview` (stateless draft PDF or HTML)
-- `GET /invoices/:id/pdf` (render/store a PDF) and `GET /invoices/:id/pdf/download` (authenticated PDF download)
+- `GET /invoices/:id/pdfs` (list stored PDF versions, newest first)
+- `GET /invoices/:id/pdfs/:pdfId/download` (download one stored PDF version)
+- `GET /invoices/:id/pdf/download` (download the current PDF)
 - `PATCH /invoices/:id` (addressing updates and forward state changes `CREATED` -> `SENT` -> `PAID`; it cannot delete)
 - `DELETE /invoices/:id` (delete/cancel invoice; needs `delete:all:Invoice`)
+
+A `CREATED` invoice is rendered live and never stored. Sending, changing or deleting an invoice stores a PDF. Stored PDFs are never overwritten.
 
 **Entities touched**
 - `Invoice` (and invoice entries)
@@ -79,6 +83,7 @@ flowchart TD
 - which rows are eligible (and for which user)
 - linking/unlinking rows is consistent (no row belongs to multiple invoices)
 - states only move forward; a `PAID` or `DELETED` invoice cannot be updated
+- details printed on an invoice can be corrected until it is `PAID`; the audit log records the change and the invoice gets a new PDF version
 - a `PAID` invoice, or one whose recipient is soft-deleted, cannot be deleted (`DELETE` answers 409)
 
 **VAT note**
@@ -105,7 +110,7 @@ flowchart TD
 - webhook event authenticity (signature verification)
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
-- account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit that is still open, such as one started since. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /write-offs` with 409 `DEPOSIT_PENDING`. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
+- account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit that is still open, such as one started since. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /write-offs` with 409 `DEPOSIT_PENDING`. `POST /write-offs` checks the account, its balance and the high VAT group first, so a write-off refused for one of those cancels no deposits. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
 
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
@@ -201,6 +206,7 @@ flowchart TD
 - The admin picks a **measurement date** (usually now) and the **previous measurement date** (defaults to when the last `FineHandoutEvent` was created).
 - `A`: users at or below -5 EUR on the measurement date (`GET /fines/eligible` with one reference date).
 - `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with the previous measurement date first, then the measurement date). These users are fined.
+- `GET /fines/eligible` covers `MEMBER` and `LOCAL_USER` accounts, unless `userTypes` says otherwise. It includes inactive accounts; `active=true` leaves them out.
 - `GET /fines/eligible` is paged. Fetch all pages of both lists before handing out fines, otherwise the later users are skipped.
 - `W = A \ F`: users in debt now, but not at the previous measurement. These users only get a warning.
 - The dashboard first calls `POST /fines/handouts` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.
@@ -217,7 +223,29 @@ flowchart TD
 
 **Critical checks**
 - the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
-- `POST /fines/handouts` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
+- `POST /fines/handouts` locks the listed users and checks again that they are at or below -5 EUR, both now and on the `referenceDate`. Users who paid after the review are skipped: they get no `Fine` and no email, and the audit entry does not list them.
+- a round covers the time from its `referenceDate` until now. If another round was handed out in that time, `POST /fines/handouts` returns `409` with code `FINES_ALREADY_HANDED_OUT`, so a double submit or a second admin cannot fine everyone twice. Delete the earlier round to run it again.
+
+## Inactive administrative costs (yearly charge on idle accounts)
+
+**Trigger + actor**
+- An admin with the `notify` and `create` permissions on `InactiveAdministrativeCost` warns and charges members and local users that stopped using their account, usually once a year.
+
+**Flow**
+- Activity is the user's newest purchase or transfer. The transfer of an `InactiveAdministrativeCost` does not count.
+- **Warn:** `GET /inactive-administrative-costs/eligible-users?notification=true` lists users without activity for 2 years or more that were not warned since. `POST /inactive-administrative-costs/notify` emails them and stores the date in `User.inactiveNotificationSentAt`.
+- **Charge:** `GET /inactive-administrative-costs/eligible-users` lists users without activity for 3 years or more that were warned at least a year ago and not charged in the last year. `POST /inactive-administrative-costs/handout` charges and emails them.
+- After the first charge, the user is charged every year until the balance is 0 EUR, without a new warning.
+- New activity starts the cycle over: the user is warned again before the next charge.
+
+**Entities touched**
+- `InactiveAdministrativeCost`, `User`
+- the charge's transfer (user → void)
+
+**Critical checks**
+- the amount is the `administrativeCostValue` server setting, capped at the balance; users without a positive balance are never warned or charged
+- both `POST` endpoints check eligibility again with the users locked, and skip users that are not eligible, so a second run charges nobody twice
+- `POST /inactive-administrative-costs` charges one user by hand: it skips the inactivity and warning checks, but refuses a user without a positive balance with `409 INSUFFICIENT_BALANCE`
 
 ## Personal data export (GDPR access request)
 

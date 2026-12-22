@@ -26,11 +26,12 @@
  */
 
 /**
- * Thrown when a generic receipt is requested for a transfer whose record has its own document.
+ * Thrown when a generic receipt is requested for a transfer that does not have one: its record
+ * has its own document, or it reverses another transfer.
  */
 export class DecoratedTransferError extends Error {
-  public constructor(id: number) {
-    super(`Transfer ${id} belongs to another record that has its own document.`);
+  public constructor(id: number, message = `Transfer ${id} belongs to another record that has its own document.`) {
+    super(message);
     this.name = 'DecoratedTransferError';
   }
 }

@@ -18,8 +18,8 @@
  *  @license
  */
 
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -42,8 +42,6 @@ import Permission from '../../../src/entity/rbac/permission';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-
-const { expect, request } = chai;
 
 describe('RbacController', async (): Promise<void> => {
   let ctx: {
@@ -91,7 +89,7 @@ describe('RbacController', async (): Promise<void> => {
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new RbacController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/rbac', controller.getRouter());
 

@@ -19,7 +19,7 @@ Amounts are handled as integers via Dinero (no floating-point money). When you s
 
 VAT is explicit. A `ProductRevision` carries a VAT group, and transaction rows reference the product revision that was current when the purchase was made.
 
-For reporting, VAT is calculated **per product (revision)**, not “per transaction” (see `ReportService.addSelectTotals`).
+VAT is rounded to whole cents **per unit** and then multiplied by the quantity, not “per transaction” (see `splitVat` in `src/helpers/vat.ts` and `ReportService.addSelectTotals`). Invoices, seller payouts, sales reports and transaction PDFs all use this, so their amounts agree. The fine report and the inactive administrative cost report split the total of the period instead. Do not change either rule: it would change the amounts of documents that are already issued.
 
 ## Transactions (purchases)
 
@@ -60,6 +60,8 @@ In day-to-day language we usually call:
 
 If you need to move money without a product row, you will almost always end up in the transfer model.
 
+A manual transfer that turns out to be wrong is **reversed**, not removed. `DELETE /transfers/{id}` keeps it and adds a transfer of the same amount in the opposite direction, dated now. `reversesId` on the reversal and `reversedById` on the original link the two. The user's balance is restored, balances on earlier dates do not change, and both lines stay visible in the history. A reversal has no PDF. Reversing a transfer twice, reversing a reversal, or reversing a transfer of a deleted user answers 409. Transfers that belong to another record, such as an invoice or a fine, are undone through that record.
+
 ## Balance (cached snapshot)
 
 SudoSOS stores a `Balance` record per user in the `balance` table. It is a **cache** derived from:
@@ -71,6 +73,8 @@ The cache is updated by the backend (see `BalanceService.updateBalances`). The a
 Practical implications:
 - do not add a “balance” column to `User`
 - money-changing features must update the event tables correctly; the balance cache follows from that
+- deleting a fine also lowers the waiver of its `UserFineGroup` to the total of the fines that are left, or deletes the waiver with the last fine; if the fines that are left are then waived in full, `currentFines` is cleared
+- the fines and inactivity fees of a deleted user cannot be deleted (`409 USER_DELETED`), because that would credit a closed account; one deleted user blocks the deletion of the whole fine round, but the other fines in it can still be deleted one by one
 
 ## Revisions (historical truth)
 
@@ -91,7 +95,7 @@ An **invoice** is best understood as a **top-up with a paper trail**.
 
 - The invoice creates a transfer that increases the user’s balance (think: “top-up by bank transfer”, instead of Stripe).
 - The invoice entries (purchase rows) are the **reason** for the top-up amount.
-- Those entries are not a self-updating truth source: if the underlying purchases change, the invoice must be updated to stay consistent.
+- Transactions on an invoice cannot be updated or deleted.
 
 **VAT note**: the invoice transfer itself is **not** VAT-applicable. VAT is handled by the underlying transactions and shows up in the relevant seller payouts.
 
@@ -113,7 +117,12 @@ A **seller payout** is a payout transfer for a seller over a time range:
 
 - pick a seller (`requestedById`) and a date range (`startDate` → `endDate`)
 - take all sales in that range for that seller (across all transactions)
+- link those sales to the payout (`SubTransaction.sellerPayoutId`)
 - create a **User → void** transfer for the total amount (`description: Seller payout: <reference>`)
+
+The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, and `GET /seller-payouts/:id/report` is the live report over the window.
+
+A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version. To refund or correct a paid out sale, delete the seller payout, change the transaction, and create a new seller payout for the same range. The new seller payout gets a new number and PDF; the stored PDFs of the deleted seller payout are kept, and its audit log entry names the files.
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
 
@@ -144,6 +153,31 @@ Role writes are guarded on the server (`RBACService` in `src/service/rbac-servic
 - Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
 
 Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.
+
+### How a user gets a role
+
+`RoleManager.getRoles` combines four sources:
+
+| Source | Stored in | Changed by |
+|---|---|---|
+| Given directly | `AssignedRole` | `POST /users/{id}/roles` and `DELETE /users/{id}/roles/{roleId}` |
+| AD group with the same name as a custom role | `AssignedRole` | The LDAP role sync, see [External Integrations](/general/4-external-integrations) |
+| User type | `RoleUserType` | Code only (`src/rbac/default-roles.ts`) |
+| Organ membership | Not stored; gives `Seller` | The organ's members |
+
+### When a role change takes effect
+
+`RoleManager.can` reads the permissions of a role from the database. Which roles a user has comes from the token. A request refreshes the token when at most half of `jwtExpiryDefault` is left before it expires (see [System Architecture](/general/3-system-architecture)). With the default of one hour, a normal login is refreshed after 30 minutes. A point of sale token lives two weeks by default (`jwtExpiryPointOfSale`), so there it can take that long.
+
+| Change | Takes effect |
+|---|---|
+| Add or remove a permission | On the next request of everyone with the role |
+| Rename a role | On the next request; users keep the role |
+| Delete a role | On the next request of everyone who had it |
+| Assign or unassign a role | When the token is refreshed, or at once after `GET /authentication/refresh-token` or a new login |
+| Assign or unassign a cashier role of a point of sale | At once for selling at that point of sale, because `TransactionService` reads `AssignedRole` |
+
+`override:all:Maintenance` is an exception. Its result is stored in the token as `overrideMaintenance`, so adding it, removing it, or deleting a role that grants it takes effect when the token is refreshed.
 
 ## Deletion and audit trail
 

@@ -35,9 +35,9 @@ import Database from '../../src/database/database';
 import TokenHandler from '../../src/authentication/token-handler';
 import RoleManager from '../../src/rbac/role-manager';
 import Swagger from '../../src/start/swagger';
-import { json } from 'body-parser';
 import TokenMiddleware from '../../src/middleware/token-middleware';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../helpers/request';
 
 import ProductCategory from '../../src/entity/product/product-category';
 import { CreateProductRequest, UpdateProductRequest } from '../../src/controller/request/product-request';
@@ -46,8 +46,6 @@ import { CreatePointOfSaleRequest } from '../../src/controller/request/point-of-
 import { truncateAllTables } from '../helpers/database-helpers';
 import { finishTestDB } from '../helpers/test-helpers';
 import { ProductCategorySeeder, RbacSeeder, VatGroupSeeder } from '../seed';
-
-const { expect, request } = chai;
 
 describe('Propagation between products, containers, POSs', () => {
   let ctx: {
@@ -132,7 +130,7 @@ describe('Propagation between products, containers, POSs', () => {
     const productController = new ProductController({ specification, roleManager });
     const containerController = new ContainerController({ specification, roleManager });
     const posController = new PointOfSaleController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/products', productController.getRouter());
     app.use('/containers', containerController.getRouter());

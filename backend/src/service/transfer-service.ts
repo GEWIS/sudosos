@@ -26,7 +26,7 @@
 
 import dinero, { Dinero } from 'dinero.js';
 import {
-  And, Equal, FindManyOptions, FindOperator, FindOptionsWhere, LessThan, Raw, SelectQueryBuilder,
+  And, Equal, FindManyOptions, FindOperator, FindOptionsWhere, In, LessThan, Raw, SelectQueryBuilder,
 } from 'typeorm';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Transfer, { TransferCategory } from '../entity/transactions/transfer';
@@ -44,7 +44,9 @@ import VatGroup from '../entity/vat-group';
 import { toMySQLString } from '../helpers/timestamps';
 import WriteOffService from './write-off-service';
 import SellerPayoutService from './seller-payout-service';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
+import { lockRows, lockUsers } from '../helpers/lock-users';
+import Config from '../config';
 import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
 import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
@@ -52,7 +54,7 @@ import PaymentRequest from '../entity/payment-request/payment-request';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
-import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
+import { InvalidInputError, NotFoundError, TransferNotReversibleError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
@@ -104,6 +106,8 @@ export interface TransferSummaryResult {
   paymentRequests: TransferAggregateResult;
   manualCreations: TransferAggregateResult;
   manualDeletions: TransferAggregateResult;
+  reversalCreations: TransferAggregateResult;
+  reversalDeletions: TransferAggregateResult;
 }
 
 export interface TransferAggregateFilterParameters {
@@ -144,18 +148,9 @@ export default class TransferService extends WithManager {
         transactionId: transfer.terminalPayment.finalTransaction?.id ?? null,
       } : null,
       paymentRequest: transfer.paymentRequest ? PaymentRequestService.asBasePaymentRequestResponse(transfer.paymentRequest) : null,
+      reversesId: transfer.reversesId ?? null,
+      reversedById: transfer.reversedBy?.id ?? null,
     };
-  }
-
-  /**
-   * A transfer counts as activity, so a user that was warned about inactive administrative
-   * costs should be warned again the next time they become inactive.
-   * @param user
-   */
-  private async resetInactiveNotification(user?: User): Promise<void> {
-    if (!user?.inactiveNotificationSend) return;
-    user.inactiveNotificationSend = false;
-    await this.manager.update(User, user.id, { inactiveNotificationSend: false });
   }
 
   public async createTransfer(request: TransferRequest, paymentRequest?: PaymentRequest): Promise<Transfer> {
@@ -165,11 +160,6 @@ export default class TransferService extends WithManager {
     const toUser = request.toId
       ? await this.manager.findOne(User, UserService.getOptions({ id: request.toId, allowDeleted: true, allowPos: true }))
       : undefined;
-
-    // The handout transfer itself also resets the flag. That's fine: handout transfers don't count as activity,
-    // so the user stays in the 3y+ window and never falls back into the notification window.
-    await this.resetInactiveNotification(fromUser);
-    await this.resetInactiveNotification(toUser);
 
     // The balance cache only adds transfers newer than its last transfer, so it would miss a
     // backdated one until the nightly recompute.
@@ -204,7 +194,7 @@ export default class TransferService extends WithManager {
    */
   public async getTransfers(filters: TransferFilterParameters = {},
     pagination: PaginationParameters = {}, user?: User, after?: FinancialMutationCursor)
-    : Promise<[Transfer[], number]> {
+  : Promise<[Transfer[], number]> {
     const { take, skip } = pagination;
 
     const filterMapping: FilterMapping = {
@@ -279,10 +269,10 @@ export default class TransferService extends WithManager {
           invoiceStatus: true,
           transfer: { to: true, from: true },
           creditTransfer: { to: true, from: true },
-          pdf: true,
+          pdfs: true,
         },
         deposit: { stripePaymentIntent: { paymentIntentStatuses: true } },
-        payoutRequest: { payoutRequestStatus: true, requestedBy: true },
+        payoutRequest: { payoutRequestStatus: true, requestedBy: true, pdfs: true },
         sellerPayout: { requestedBy: true },
         fine: { userFineGroup: { user: true }, fineHandoutEvent: true },
         waivedFines: { fines: { userFineGroup: true, fineHandoutEvent: true } },
@@ -292,7 +282,7 @@ export default class TransferService extends WithManager {
           invoiceStatus: true,
           transfer: { to: true, from: true },
           creditTransfer: { to: true, from: true },
-          pdf: true,
+          pdfs: true,
         },
         terminalPayment: { finalTransaction: true },
         paymentRequest: { for: true, createdBy: true, cancelledBy: true, fulfilledBy: true },
@@ -302,10 +292,25 @@ export default class TransferService extends WithManager {
       order: { createdAt: 'DESC', id: 'DESC' },
     };
 
-    return Promise.all([
+    const [transfers, count] = await Promise.all([
       this.manager.find(Transfer, options),
       this.manager.count(Transfer, { ...options, where: whereOptions }),
     ]);
+    await this.loadReversals(transfers);
+    return [transfers, count];
+  }
+
+  /**
+   * Sets `reversedBy` on the given transfers. This is a separate query, because the query in
+   * {@link getTransfers} already joins as many tables as MariaDB allows (61).
+   */
+  private async loadReversals(transfers: Transfer[]): Promise<void> {
+    if (transfers.length === 0) return;
+    const reversals = await this.manager.find(Transfer, { where: { reversesId: In(transfers.map((t) => t.id)) } });
+    const byOriginalId = new Map(reversals.map((reversal) => [reversal.reversesId, reversal]));
+    for (const transfer of transfers) {
+      transfer.reversedBy = byOriginalId.get(transfer.id) ?? null;
+    }
   }
 
   private static applyKeyset(
@@ -356,10 +361,16 @@ export default class TransferService extends WithManager {
         for (const rel of Object.values(map)) {
           query = query.leftJoin(`${alias}.${rel}`, rel).andWhere(`${rel}.id IS NULL`);
         }
-        return query.andWhere(
+        return query.andWhere(`${alias}.reversesId IS NULL`).andWhere(
           category === TransferCategory.MANUAL_CREATION ? `${alias}.fromId IS NULL` : `${alias}.toId IS NULL`,
         );
       }
+      // A reversal of a transfer between two users has both sides set and matches neither
+      // reversal category, just as an internal manual transfer matches neither manual category.
+      case TransferCategory.REVERSAL_CREATION:
+        return query.andWhere(`${alias}.reversesId IS NOT NULL`).andWhere(`${alias}.fromId IS NULL`);
+      case TransferCategory.REVERSAL_DELETION:
+        return query.andWhere(`${alias}.reversesId IS NOT NULL`).andWhere(`${alias}.toId IS NULL`);
       case TransferCategory.DEPOSIT:
         // Older payment requests also have a StripeDeposit. Count their credit once.
         return query.innerJoin(`${alias}.deposit`, 'deposit').andWhere(`${alias}.paymentRequestId IS NULL`);
@@ -417,7 +428,7 @@ export default class TransferService extends WithManager {
    * for the rules. An unset side (no id, or 0) is the void.
    */
   public async verifyTransferRequest(request: TransferRequest)
-    : Promise<{ valid: true } | { valid: false; reason: TransferVerificationFailureReason }> {
+  : Promise<{ valid: true } | { valid: false; reason: TransferVerificationFailureReason }> {
     const reject = (reason: TransferVerificationFailureReason) => ({ valid: false as const, reason });
 
     if (!request.fromId && !request.toId) return reject('MISSING_PARTY');
@@ -495,7 +506,7 @@ export default class TransferService extends WithManager {
    * @param filters - Optional filters (fromId, toId, fromDate, tillDate)
    */
   public async getTransferSummary(filters: Omit<TransferAggregateFilterParameters, 'category'> = {}): Promise<TransferSummaryResult> {
-    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions] = await Promise.all([
+    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions, reversalCreations, reversalDeletions] = await Promise.all([
       this.getTransferAggregate(filters),
       this.getTransferAggregate({ ...filters, category: TransferCategory.DEPOSIT }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.PAYOUT_REQUEST }),
@@ -510,70 +521,108 @@ export default class TransferService extends WithManager {
       this.getTransferAggregate({ ...filters, category: TransferCategory.PAYMENT_REQUEST }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_CREATION }),
       this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_DELETION }),
+      this.getTransferAggregate({ ...filters, category: TransferCategory.REVERSAL_CREATION }),
+      this.getTransferAggregate({ ...filters, category: TransferCategory.REVERSAL_DELETION }),
     ]);
 
-    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions };
+    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions, reversalCreations, reversalDeletions };
   }
 
   /**
-   * Hard deletes a manual transfer, together with the audit entry for it.
-   * @param id - the id of the transfer to delete.
-   * @param actor - the user deleting the transfer, recorded in the audit log.
-   * @returns the deleted transfer, with its from and to users loaded.
+   * Undoes a manual transfer by reversing it, together with the audit entry for it. The
+   * transfer itself is kept.
+   * @param id - the id of the transfer to undo.
+   * @param actor - the user undoing the transfer, recorded in the audit log.
+   * @returns the reversal.
    * @throws {NotFoundError} when the transfer does not exist.
-   * @throws {ConflictError} when another entity references the transfer.
+   * @throws {TransferNotReversibleError} when another entity references the transfer, or
+   * {@link reverseTransfer} refuses it.
    */
   public async deleteTransfer(id: number, actor: User): Promise<Transfer> {
-    return runInTransaction(this.manager, async (manager) => {
-      const transfer = await new TransferService(manager).removeTransfer(id);
-      // The transfer row is gone after this, so keep what it was on the entry.
+    return runInSerialTransaction(this.manager, async (manager) => {
+      await lockRows(manager, Transfer, [id]);
+      const service = new TransferService(manager);
+      if (await service.isLinked(id)) throw new TransferNotReversibleError('TRANSFER_REFERENCED');
+
+      const { transfer, reversal } = await service.reverseTransfer(id);
       await new AuditService(manager).log(actor, {
         action: AuditAction.TRANSFER_DELETE,
         entityType: AuditEntityType.TRANSFER,
         entityId: id,
         changes: {
-          fromId: transfer.from?.id,
-          toId: transfer.to?.id,
+          fromId: transfer.fromId ?? undefined,
+          toId: transfer.toId ?? undefined,
           amount: transfer.amountInclVat.toObject(),
           description: transfer.description,
+          reversedById: reversal.id,
         },
       });
-      return transfer;
+      return reversal;
     });
   }
 
-  private async removeTransfer(id: number): Promise<Transfer> {
+  /**
+   * Whether the transfer belongs to another record, such as an invoice or a fine.
+   */
+  private async isLinked(id: number): Promise<boolean> {
+    const links = Object.values(TransferService.CATEGORY_RELATION_MAP);
+    const query = this.manager.createQueryBuilder(Transfer, 'transfer')
+      .select('transfer.id', 'id')
+      .where('transfer.id = :id', { id })
+      .limit(1);
+    for (const link of links) {
+      query.leftJoin(`transfer.${link}`, link).addSelect(`${link}.id`, link);
+    }
+    const row = await query.getRawOne<Record<string, number | null>>();
+    return row != null && links.some((link) => row[link] != null);
+  }
+
+  /**
+   * Posts the opposite of a transfer, dated now and linked to it, and keeps the original.
+   * Unlike {@link createTransfer} this is not activity of the users involved, so it does not
+   * reset their inactivity notification.
+   *
+   * Call it inside a transaction started with `runInSerialTransaction` that locked the
+   * transfer before its first read. Otherwise a concurrent reversal can go unnoticed until
+   * the insert fails on the unique `reversesId`.
+   * @param id - the id of the transfer to reverse.
+   * @returns the original transfer and its reversal.
+   * @throws {NotFoundError} when the transfer does not exist.
+   * @throws {TransferNotReversibleError} when the transfer is a reversal, is already reversed,
+   * or one of its users is deleted.
+   */
+  private async reverseTransfer(id: number): Promise<{ transfer: Transfer, reversal: Transfer }> {
     const transfer = await this.manager.findOne(Transfer, {
       where: { id },
-      relations: {
-        from: true,
-        to: true,
-        payoutRequest: true,
-        sellerPayout: true,
-        deposit: true,
-        invoice: true,
-        creditInvoice: true,
-        fine: true,
-        writeOff: true,
-        waivedFines: true,
-        terminalPayment: true,
-        paymentRequest: true,
-        inactiveAdministrativeCost: true,
-      },
+      relations: { vat: true, reversedBy: true },
     });
+    if (!transfer) throw new NotFoundError('Transfer not found');
+    if (transfer.reversesId != null) throw new TransferNotReversibleError('TRANSFER_IS_REVERSAL');
+    if (transfer.reversedBy) throw new TransferNotReversibleError('TRANSFER_ALREADY_REVERSED');
 
-    if (!transfer) {
-      throw new NotFoundError('Transfer not found');
+    const partyIds = [...new Set([transfer.fromId, transfer.toId].filter((uid): uid is number => uid != null))];
+    if (partyIds.length > 0) {
+      // Lock the involved users so a concurrent deleteUser or write-off cannot race past the check below.
+      await lockUsers(this.manager, partyIds);
+      const partiesQuery = this.manager.createQueryBuilder(User, 'user')
+        .select(['user.id', 'user.deleted'])
+        .where('user.id IN (:...ids)', { ids: partyIds });
+      if (!Config.get().database.isSqlite) partiesQuery.setLock('pessimistic_read');
+      const parties = await partiesQuery.getMany();
+      if (parties.length !== partyIds.length || parties.some((u) => u.deleted)) {
+        throw new TransferNotReversibleError('USER_DELETED');
+      }
     }
 
-    if (transfer.paymentRequest || transfer.terminalPayment || transfer.payoutRequest || transfer.sellerPayout || transfer.deposit || transfer.invoice || transfer.creditInvoice || transfer.fine || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
-      throw new ConflictError('Cannot delete transfer because it is referenced by another entity');
-    }
-
-    await this.manager.delete(Transfer, id);
-
-    await this.invalidateBalanceCaches(transfer);
-    return transfer;
+    const reversal = await this.manager.save(Transfer, Object.assign(new Transfer(), {
+      fromId: transfer.toId,
+      toId: transfer.fromId,
+      amountInclVat: transfer.amountInclVat,
+      vat: transfer.vat,
+      description: `Reversal of transfer ${id}`,
+      reversesId: id,
+    }));
+    return { transfer, reversal };
   }
 
   /**

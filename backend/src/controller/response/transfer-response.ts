@@ -66,6 +66,8 @@ export interface TransferTerminalPaymentResponse {
  * @property {BaseInvoiceResponse} creditInvoice - invoice that this transfer reverses (credit note or deletion) - json:{"nullable":true}
  * @property {TransferTerminalPaymentResponse} terminalPayment - card terminal payment that this transfer credits - json:{"nullable":true}
  * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles - json:{"nullable":true}
+ * @property {integer} reversesId - ID of the transfer that this transfer reverses - json:{"nullable":true}
+ * @property {integer} reversedById - ID of the transfer that reverses this transfer - json:{"nullable":true}
  */
 export interface TransferResponse extends BaseResponse {
   amountInclVat: DineroObject;
@@ -84,6 +86,8 @@ export interface TransferResponse extends BaseResponse {
   creditInvoice?: BaseInvoiceResponse | null;
   terminalPayment?: TransferTerminalPaymentResponse | null;
   paymentRequest?: BasePaymentRequestResponse | null;
+  reversesId?: number | null;
+  reversedById?: number | null;
 }
 
 /**
@@ -122,6 +126,8 @@ export interface TransferAggregateResponse {
  * @property {TransferAggregateResponse} paymentRequests.required - Aggregate over credits for payment requests
  * @property {TransferAggregateResponse} manualCreations.required - Aggregate over orphaned transfers where fromId is null (money entering the system without a linked entity)
  * @property {TransferAggregateResponse} manualDeletions.required - Aggregate over orphaned transfers where toId is null (money leaving the system without a linked entity)
+ * @property {TransferAggregateResponse} reversalCreations.required - Aggregate over reversals where fromId is null (money returned to a user)
+ * @property {TransferAggregateResponse} reversalDeletions.required - Aggregate over reversals where toId is null (money taken back from a user)
  */
 export interface TransferSummaryResponse {
   total: TransferAggregateResponse;
@@ -138,4 +144,6 @@ export interface TransferSummaryResponse {
   paymentRequests: TransferAggregateResponse;
   manualCreations: TransferAggregateResponse;
   manualDeletions: TransferAggregateResponse;
+  reversalCreations: TransferAggregateResponse;
+  reversalDeletions: TransferAggregateResponse;
 }

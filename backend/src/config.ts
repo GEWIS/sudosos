@@ -22,7 +22,8 @@ import dotenv from 'dotenv';
 import log4js from 'log4js';
 import { ConfigurationError } from './errors';
 
-dotenv.config();
+// Without `quiet`, dotenv prints a line to stdout that is not in our log format.
+dotenv.config({ quiet: true });
 
 export type DatabaseConnection = 'better-sqlite3' | 'postgres' | 'mariadb' | 'mysql';
 const VALID_DATABASE_CONNECTIONS: readonly string[] = ['better-sqlite3', 'postgres', 'mariadb', 'mysql'];

@@ -655,6 +655,12 @@ export interface BalanceResponse {
      */
     'type': string;
     /**
+     * Whether the account is active now, whatever the date of the balance
+     * @type {boolean}
+     * @memberof BalanceResponse
+     */
+    'active': boolean;
+    /**
      * Date at which this user had this balance
      * @type {string}
      * @memberof BalanceResponse
@@ -2268,6 +2274,12 @@ export interface CreateUserRequest {
     'type': string;
 }
 /**
+ * @type CreateWriteOff400Response
+ * @export
+ */
+export type CreateWriteOff400Response = ValidationResponse | WriteOffErrorResponse;
+
+/**
  * @type CreateWriteOff409Response
  * @export
  */
@@ -2297,6 +2309,8 @@ export const DebtorErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     FineHandoutEventNotFound: 'FINE_HANDOUT_EVENT_NOT_FOUND',
     FineNotFound: 'FINE_NOT_FOUND',
+    UserDeleted: 'USER_DELETED',
+    FinesAlreadyHandedOut: 'FINES_ALREADY_HANDED_OUT',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
 
@@ -2850,7 +2864,7 @@ export interface GewiswebAuthenticationRequest {
  */
 export interface HandoutFinesRequest {
     /**
-     * Users to fine. If a user is not eligible for a fine, a fine of 0,00 will be handed out.
+     * Users to fine or to warn. Users who are not eligible are skipped.
      * @type {Array<number>}
      * @memberof HandoutFinesRequest
      */
@@ -2924,6 +2938,8 @@ export interface InactiveAdministrativeCostErrorResponse {
 export const InactiveAdministrativeCostErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     CostNotFound: 'COST_NOT_FOUND',
+    UserDeleted: 'USER_DELETED',
+    InsufficientBalance: 'INSUFFICIENT_BALANCE',
     NotImplemented: 'NOT_IMPLEMENTED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
@@ -3187,7 +3203,8 @@ export const InvoiceErrorResponseCodeEnum = {
     UserNotFound: 'USER_NOT_FOUND',
     InvoiceUserNotFound: 'INVOICE_USER_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
 
 export type InvoiceErrorResponseCodeEnum = typeof InvoiceErrorResponseCodeEnum[keyof typeof InvoiceErrorResponseCodeEnum];
@@ -4541,6 +4558,25 @@ export interface PdfUrlResponse {
 /**
  * 
  * @export
+ * @interface PdfVersionResponse
+ */
+export interface PdfVersionResponse {
+    /**
+     * The id of this version of the PDF
+     * @type {number}
+     * @memberof PdfVersionResponse
+     */
+    'id': number;
+    /**
+     * When this version was stored
+     * @type {string}
+     * @memberof PdfVersionResponse
+     */
+    'createdAt': string;
+}
+/**
+ * 
+ * @export
  * @interface PermissionResponse
  */
 export interface PermissionResponse {
@@ -5848,7 +5884,8 @@ export const SellerPayoutErrorResponseCodeEnum = {
     InvalidDate: 'INVALID_DATE',
     InvalidDateRange: 'INVALID_DATE_RANGE',
     OverlappingWindow: 'OVERLAPPING_WINDOW',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
 
 export type SellerPayoutErrorResponseCodeEnum = typeof SellerPayoutErrorResponseCodeEnum[keyof typeof SellerPayoutErrorResponseCodeEnum];
@@ -7062,6 +7099,9 @@ export const TransferErrorResponseCodeEnum = {
     InvalidCreatedAt: 'INVALID_CREATED_AT',
     TransferNotFound: 'TRANSFER_NOT_FOUND',
     TransferReferenced: 'TRANSFER_REFERENCED',
+    TransferAlreadyReversed: 'TRANSFER_ALREADY_REVERSED',
+    TransferIsReversal: 'TRANSFER_IS_REVERSAL',
+    UserDeleted: 'USER_DELETED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED',
     DecoratedTransfer: 'DECORATED_TRANSFER'
 } as const;
@@ -7237,6 +7277,18 @@ export interface TransferResponse {
      * @memberof TransferResponse
      */
     'paymentRequest'?: BasePaymentRequestResponse;
+    /**
+     * ID of the transfer that this transfer reverses
+     * @type {number}
+     * @memberof TransferResponse
+     */
+    'reversesId'?: number | null;
+    /**
+     * ID of the transfer that reverses this transfer
+     * @type {number}
+     * @memberof TransferResponse
+     */
+    'reversedById'?: number | null;
 }
 /**
  * 
@@ -7328,6 +7380,18 @@ export interface TransferSummaryResponse {
      * @memberof TransferSummaryResponse
      */
     'manualDeletions': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
+    'reversalCreations': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
+    'reversalDeletions': TransferAggregateResponse;
 }
 /**
  * 
@@ -7762,12 +7826,6 @@ export interface UpdateUserRequest {
      * @memberof UpdateUserRequest
      */
     'extensiveDataProcessing'?: boolean;
-    /**
-     * 
-     * @type {boolean}
-     * @memberof UpdateUserRequest
-     */
-    'inactiveNotificationSend'?: boolean;
     /**
      * ISO date at which the account expires; pass null to clear
      * @type {string}
@@ -9106,7 +9164,10 @@ export const WriteOffErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     WriteOffNotFound: 'WRITE_OFF_NOT_FOUND',
     UserNotFound: 'USER_NOT_FOUND',
+    CannotWriteOffSelf: 'CANNOT_WRITE_OFF_SELF',
+    InvalidUserType: 'INVALID_USER_TYPE',
     UserHasBalance: 'USER_HAS_BALANCE',
+    VatGroupNotConfigured: 'VAT_GROUP_NOT_CONFIGURED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
 
@@ -11274,13 +11335,13 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
          * @param {boolean} [includeDeleted] Whether to include deleted users
-         * @param {boolean} [inactive] Whether to only return inactive users
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, active?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/balances/all`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -11337,8 +11398,8 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['includeDeleted'] = includeDeleted;
             }
 
-            if (inactive !== undefined) {
-                localVarQueryParameter['inactive'] = inactive;
+            if (active !== undefined) {
+                localVarQueryParameter['active'] = active;
             }
 
             if (take !== undefined) {
@@ -11469,14 +11530,14 @@ export const BalanceApiFp = function(configuration?: Configuration) {
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
          * @param {boolean} [includeDeleted] Whether to include deleted users
-         * @param {boolean} [inactive] Whether to only return inactive users
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, includeDeleted, inactive, take, skip, options);
+        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, active?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, includeDeleted, active, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BalanceApi.getAllBalance']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -11534,7 +11595,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBalanceResponse> {
-            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -11656,11 +11717,11 @@ export interface BalanceApiGetAllBalanceRequest {
     readonly includeDeleted?: boolean
 
     /**
-     * Whether to only return inactive users
+     * Only active (true) or inactive (false) users. Both if omitted
      * @type {boolean}
      * @memberof BalanceApiGetAllBalance
      */
-    readonly inactive?: boolean
+    readonly active?: boolean
 
     /**
      * How many transactions the endpoint should return
@@ -11719,7 +11780,7 @@ export class BalanceApi extends BaseAPI {
      * @memberof BalanceApi
      */
     public getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig) {
-        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -13404,13 +13465,14 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
          * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
-         * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+         * @param {Array<UserType>} [userTypes] User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many fines the endpoint should return
          * @param {number} [skip] How many fines should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calculateFines: async (referenceDates: Array<string>, userTypes?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        calculateFines: async (referenceDates: Array<string>, userTypes?: Array<UserType>, active?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'referenceDates' is not null or undefined
             assertParamExists('calculateFines', 'referenceDates', referenceDates)
             const localVarPath = `/fines/eligible`;
@@ -13431,6 +13493,10 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
 
             if (userTypes) {
                 localVarQueryParameter['userTypes'] = userTypes;
+            }
+
+            if (active !== undefined) {
+                localVarQueryParameter['active'] = active;
             }
 
             if (referenceDates) {
@@ -13631,7 +13697,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+         * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
          * @param {HandoutFinesRequest} handoutFinesRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -13845,14 +13911,15 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
          * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
-         * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+         * @param {Array<UserType>} [userTypes] User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many fines the endpoint should return
          * @param {number} [skip] How many fines should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async calculateFines(referenceDates: Array<string>, userTypes?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserToFineResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateFines(referenceDates, userTypes, take, skip, options);
+        async calculateFines(referenceDates: Array<string>, userTypes?: Array<UserType>, active?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserToFineResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateFines(referenceDates, userTypes, active, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.calculateFines']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -13914,7 +13981,7 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+         * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
          * @param {HandoutFinesRequest} handoutFinesRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -13996,7 +14063,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserToFineResponse> {
-            return localVarFp.calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14040,7 +14107,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+         * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
          * @param {DebtorsApiHandoutFinesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14105,11 +14172,18 @@ export interface DebtorsApiCalculateFinesRequest {
     readonly referenceDates: Array<string>
 
     /**
-     * List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
-     * @type {Array<string>}
+     * User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+     * @type {Array<UserType>}
      * @memberof DebtorsApiCalculateFines
      */
-    readonly userTypes?: Array<string>
+    readonly userTypes?: Array<UserType>
+
+    /**
+     * Only active (true) or inactive (false) users. Both if omitted
+     * @type {boolean}
+     * @memberof DebtorsApiCalculateFines
+     */
+    readonly active?: boolean
 
     /**
      * How many fines the endpoint should return
@@ -14296,7 +14370,7 @@ export class DebtorsApi extends BaseAPI {
      * @memberof DebtorsApi
      */
     public calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return DebtorsApiFp(this.configuration).calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14349,7 +14423,7 @@ export class DebtorsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+     * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
      * @param {DebtorsApiHandoutFinesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -14748,7 +14822,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
     return {
         /**
          * 
-         * @summary Adds and inactive administrative cost to the system.
+         * @summary Charge one user by hand, without checking whether they are inactive or were warned.
          * @param {CreateInactiveAdministrativeCostRequest} createInactiveAdministrativeCostRequest The inactive administrative cost which should be created
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15011,7 +15085,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         /**
          * 
          * @summary Find all users who are eligible for notification or creation of inactive administrative cost
-         * @param {boolean} [notification] Whether to check for notification or for fine.
+         * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -15059,7 +15133,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Handout inactive administrative costs to all users who are eligible.
+         * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be fined
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15099,7 +15173,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Notify all users which will pay administrative costs within a year
+         * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be notified
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15149,7 +15223,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
     return {
         /**
          * 
-         * @summary Adds and inactive administrative cost to the system.
+         * @summary Charge one user by hand, without checking whether they are inactive or were warned.
          * @param {CreateInactiveAdministrativeCostRequest} createInactiveAdministrativeCostRequest The inactive administrative cost which should be created
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15233,7 +15307,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         /**
          * 
          * @summary Find all users who are eligible for notification or creation of inactive administrative cost
-         * @param {boolean} [notification] Whether to check for notification or for fine.
+         * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -15247,7 +15321,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Handout inactive administrative costs to all users who are eligible.
+         * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be fined
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15260,7 +15334,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Notify all users which will pay administrative costs within a year
+         * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be notified
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15283,7 +15357,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
     return {
         /**
          * 
-         * @summary Adds and inactive administrative cost to the system.
+         * @summary Charge one user by hand, without checking whether they are inactive or were warned.
          * @param {InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15353,7 +15427,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Handout inactive administrative costs to all users who are eligible.
+         * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15363,7 +15437,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Notify all users which will pay administrative costs within a year
+         * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
          * @param {InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15500,7 +15574,7 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsReq
  */
 export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest {
     /**
-     * Whether to check for notification or for fine.
+     * If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
      * @type {boolean}
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsers
      */
@@ -15558,7 +15632,7 @@ export interface InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCosts
 export class InactiveAdministrativeCostsApi extends BaseAPI {
     /**
      * 
-     * @summary Adds and inactive administrative cost to the system.
+     * @summary Charge one user by hand, without checking whether they are inactive or were warned.
      * @param {InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -15642,7 +15716,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Handout inactive administrative costs to all users who are eligible.
+     * @summary Charge the given users. Users that are not eligible for a charge are skipped.
      * @param {InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -15654,7 +15728,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Notify all users which will pay administrative costs within a year
+     * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
      * @param {InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -15791,13 +15865,12 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
-         * @summary Download an invoice pdf.
+         * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
          * @param {number} id The id of the invoice to download
-         * @param {boolean} [force] Force creation of pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        downloadInvoicePdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        downloadInvoicePdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('downloadInvoicePdf', 'id', id)
             const localVarPath = `/invoices/{id}/pdf/download`
@@ -15817,9 +15890,47 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an invoice.
+         * @param {number} id The id of the invoice
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadInvoicePdfVersion: async (id: number, pdfId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadInvoicePdfVersion', 'id', id)
+            // verify required parameter 'pdfId' is not null or undefined
+            assertParamExists('downloadInvoicePdfVersion', 'pdfId', pdfId)
+            const localVarPath = `/invoices/{id}/pdfs/{pdfId}/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)))
+                .replace(`{${"pdfId"}}`, encodeURIComponent(String(pdfId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
             }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -16025,16 +16136,15 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
-         * @summary Get an invoice pdf.
-         * @param {number} id The id of the invoice to return
-         * @param {boolean} [force] Force creation of pdf
+         * @summary List the stored pdf versions of an invoice, newest first.
+         * @param {number} id The id of the invoice to list the pdfs of
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInvoicePdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInvoicePdfs: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
-            assertParamExists('getInvoicePdf', 'id', id)
-            const localVarPath = `/invoices/{id}/pdf`
+            assertParamExists('getInvoicePdfs', 'id', id)
+            const localVarPath = `/invoices/{id}/pdfs`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -16050,10 +16160,6 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
-            }
 
 
     
@@ -16331,16 +16437,29 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Download an invoice pdf.
+         * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
          * @param {number} id The id of the invoice to download
-         * @param {boolean} [force] Force creation of pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async downloadInvoicePdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadInvoicePdf(id, force, options);
+        async downloadInvoicePdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadInvoicePdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.downloadInvoicePdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an invoice.
+         * @param {number} id The id of the invoice
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadInvoicePdfVersion(id: number, pdfId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadInvoicePdfVersion(id, pdfId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InvoicesApi.downloadInvoicePdfVersion']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -16398,16 +16517,15 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get an invoice pdf.
-         * @param {number} id The id of the invoice to return
-         * @param {boolean} [force] Force creation of pdf
+         * @summary List the stored pdf versions of an invoice, newest first.
+         * @param {number} id The id of the invoice to list the pdfs of
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInvoicePdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInvoicePdf(id, force, options);
+        async getInvoicePdfs(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PdfVersionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInvoicePdfs(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['InvoicesApi.getInvoicePdf']?.[index]?.url;
+            const operationBasePath = operationServerMap['InvoicesApi.getInvoicePdfs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -16521,13 +16639,23 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
         },
         /**
          * 
-         * @summary Download an invoice pdf.
+         * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
          * @param {InvoicesApiDownloadInvoicePdfRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         downloadInvoicePdf(requestParameters: InvoicesApiDownloadInvoicePdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.downloadInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+            return localVarFp.downloadInvoicePdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an invoice.
+         * @param {InvoicesApiDownloadInvoicePdfVersionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadInvoicePdfVersion(requestParameters: InvoicesApiDownloadInvoicePdfVersionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadInvoicePdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16561,13 +16689,13 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
         },
         /**
          * 
-         * @summary Get an invoice pdf.
-         * @param {InvoicesApiGetInvoicePdfRequest} requestParameters Request parameters.
+         * @summary List the stored pdf versions of an invoice, newest first.
+         * @param {InvoicesApiGetInvoicePdfsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInvoicePdf(requestParameters: InvoicesApiGetInvoicePdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+        getInvoicePdfs(requestParameters: InvoicesApiGetInvoicePdfsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<PdfVersionResponse>> {
+            return localVarFp.getInvoicePdfs(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16676,13 +16804,27 @@ export interface InvoicesApiDownloadInvoicePdfRequest {
      * @memberof InvoicesApiDownloadInvoicePdf
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for downloadInvoicePdfVersion operation in InvoicesApi.
+ * @export
+ * @interface InvoicesApiDownloadInvoicePdfVersionRequest
+ */
+export interface InvoicesApiDownloadInvoicePdfVersionRequest {
+    /**
+     * The id of the invoice
+     * @type {number}
+     * @memberof InvoicesApiDownloadInvoicePdfVersion
+     */
+    readonly id: number
 
     /**
-     * Force creation of pdf
-     * @type {boolean}
-     * @memberof InvoicesApiDownloadInvoicePdf
+     * The id of the stored pdf version
+     * @type {number}
+     * @memberof InvoicesApiDownloadInvoicePdfVersion
      */
-    readonly force?: boolean
+    readonly pdfId: number
 }
 
 /**
@@ -16826,24 +16968,17 @@ export interface InvoicesApiGetInvoiceDriftRequest {
 }
 
 /**
- * Request parameters for getInvoicePdf operation in InvoicesApi.
+ * Request parameters for getInvoicePdfs operation in InvoicesApi.
  * @export
- * @interface InvoicesApiGetInvoicePdfRequest
+ * @interface InvoicesApiGetInvoicePdfsRequest
  */
-export interface InvoicesApiGetInvoicePdfRequest {
+export interface InvoicesApiGetInvoicePdfsRequest {
     /**
-     * The id of the invoice to return
+     * The id of the invoice to list the pdfs of
      * @type {number}
-     * @memberof InvoicesApiGetInvoicePdf
+     * @memberof InvoicesApiGetInvoicePdfs
      */
     readonly id: number
-
-    /**
-     * Force creation of pdf
-     * @type {boolean}
-     * @memberof InvoicesApiGetInvoicePdf
-     */
-    readonly force?: boolean
 }
 
 /**
@@ -16989,14 +17124,26 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
-     * @summary Download an invoice pdf.
+     * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
      * @param {InvoicesApiDownloadInvoicePdfRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof InvoicesApi
      */
     public downloadInvoicePdf(requestParameters: InvoicesApiDownloadInvoicePdfRequest, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).downloadInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+        return InvoicesApiFp(this.configuration).downloadInvoicePdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Download a stored pdf version of an invoice.
+     * @param {InvoicesApiDownloadInvoicePdfVersionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApi
+     */
+    public downloadInvoicePdfVersion(requestParameters: InvoicesApiDownloadInvoicePdfVersionRequest, options?: RawAxiosRequestConfig) {
+        return InvoicesApiFp(this.configuration).downloadInvoicePdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -17037,14 +17184,14 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get an invoice pdf.
-     * @param {InvoicesApiGetInvoicePdfRequest} requestParameters Request parameters.
+     * @summary List the stored pdf versions of an invoice, newest first.
+     * @param {InvoicesApiGetInvoicePdfsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof InvoicesApi
      */
-    public getInvoicePdf(requestParameters: InvoicesApiGetInvoicePdfRequest, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).getInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+    public getInvoicePdfs(requestParameters: InvoicesApiGetInvoicePdfsRequest, options?: RawAxiosRequestConfig) {
+        return InvoicesApiFp(this.configuration).getInvoicePdfs(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18226,11 +18373,10 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * 
          * @summary Get a payout request pdf
          * @param {number} id The ID of the payout request object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getPayoutRequestPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getPayoutRequestPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getPayoutRequestPdf', 'id', id)
             const localVarPath = `/payout-requests/{id}/pdf`
@@ -18249,10 +18395,6 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
-            }
 
 
     
@@ -18388,12 +18530,11 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a payout request pdf
          * @param {number} id The ID of the payout request object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getPayoutRequestPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getPayoutRequestPdf(id, force, options);
+        async getPayoutRequestPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getPayoutRequestPdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getPayoutRequestPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -18479,7 +18620,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
          * @throws {RequiredError}
          */
         getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getPayoutRequestPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+            return localVarFp.getPayoutRequestPdf(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -18618,13 +18759,6 @@ export interface PayoutRequestsApiGetPayoutRequestPdfRequest {
      * @memberof PayoutRequestsApiGetPayoutRequestPdf
      */
     readonly id: number
-
-    /**
-     * Whether to force regeneration of the pdf
-     * @type {boolean}
-     * @memberof PayoutRequestsApiGetPayoutRequestPdf
-     */
-    readonly force?: boolean
 }
 
 /**
@@ -18717,7 +18851,7 @@ export class PayoutRequestsApi extends BaseAPI {
      * @memberof PayoutRequestsApi
      */
     public getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).getPayoutRequestPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+        return PayoutRequestsApiFp(this.configuration).getPayoutRequestPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -22320,6 +22454,48 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
+         * @summary Download a stored pdf version of a seller payout report.
+         * @param {number} id The id of the seller payout
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadSellerPayoutReportPdfVersion: async (id: number, pdfId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadSellerPayoutReportPdfVersion', 'id', id)
+            // verify required parameter 'pdfId' is not null or undefined
+            assertParamExists('downloadSellerPayoutReportPdfVersion', 'pdfId', pdfId)
+            const localVarPath = `/seller-payouts/{id}/report/pdfs/{pdfId}/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)))
+                .replace(`{${"pdfId"}}`, encodeURIComponent(String(pdfId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
@@ -22419,11 +22595,10 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * 
          * @summary Get a single seller payout\'s sales report as PDF
          * @param {number} id ID of the seller payout that should be returned
-         * @param {boolean} [force] Force the generation of the PDF
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSellerPayoutReportPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getSellerPayoutReportPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSellerPayoutReportPdf', 'id', id)
             const localVarPath = `/seller-payouts/{id}/report/pdf`
@@ -22443,9 +22618,43 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a seller payout report, newest first.
+         * @param {number} id The id of the seller payout to list the pdfs of
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getSellerPayoutReportPdfs: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getSellerPayoutReportPdfs', 'id', id)
+            const localVarPath = `/seller-payouts/{id}/report/pdfs`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
             }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -22578,6 +22787,20 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download a stored pdf version of a seller payout report.
+         * @param {number} id The id of the seller payout
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadSellerPayoutReportPdfVersion(id: number, pdfId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadSellerPayoutReportPdfVersion(id, pdfId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['SellerPayoutsApi.downloadSellerPayoutReportPdfVersion']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
@@ -22610,14 +22833,26 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a single seller payout\'s sales report as PDF
          * @param {number} id ID of the seller payout that should be returned
-         * @param {boolean} [force] Force the generation of the PDF
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getSellerPayoutReportPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReportPdf(id, force, options);
+        async getSellerPayoutReportPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReportPdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReportPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a seller payout report, newest first.
+         * @param {number} id The id of the seller payout to list the pdfs of
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getSellerPayoutReportPdfs(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PdfVersionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReportPdfs(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReportPdfs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -22679,6 +22914,16 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
+         * @summary Download a stored pdf version of a seller payout report.
+         * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadSellerPayoutReportPdfVersion(requestParameters: SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadSellerPayoutReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Return all seller payouts
          * @param {SellerPayoutsApiGetAllSellerPayoutsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -22705,7 +22950,17 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          * @throws {RequiredError}
          */
         getSellerPayoutReportPdf(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getSellerPayoutReportPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+            return localVarFp.getSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a seller payout report, newest first.
+         * @param {SellerPayoutsApiGetSellerPayoutReportPdfsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getSellerPayoutReportPdfs(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<PdfVersionResponse>> {
+            return localVarFp.getSellerPayoutReportPdfs(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -22756,6 +23011,27 @@ export interface SellerPayoutsApiDeleteSellerPayoutRequest {
      * @memberof SellerPayoutsApiDeleteSellerPayout
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for downloadSellerPayoutReportPdfVersion operation in SellerPayoutsApi.
+ * @export
+ * @interface SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest
+ */
+export interface SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest {
+    /**
+     * The id of the seller payout
+     * @type {number}
+     * @memberof SellerPayoutsApiDownloadSellerPayoutReportPdfVersion
+     */
+    readonly id: number
+
+    /**
+     * The id of the stored pdf version
+     * @type {number}
+     * @memberof SellerPayoutsApiDownloadSellerPayoutReportPdfVersion
+     */
+    readonly pdfId: number
 }
 
 /**
@@ -22826,13 +23102,20 @@ export interface SellerPayoutsApiGetSellerPayoutReportPdfRequest {
      * @memberof SellerPayoutsApiGetSellerPayoutReportPdf
      */
     readonly id: number
+}
 
+/**
+ * Request parameters for getSellerPayoutReportPdfs operation in SellerPayoutsApi.
+ * @export
+ * @interface SellerPayoutsApiGetSellerPayoutReportPdfsRequest
+ */
+export interface SellerPayoutsApiGetSellerPayoutReportPdfsRequest {
     /**
-     * Force the generation of the PDF
-     * @type {boolean}
-     * @memberof SellerPayoutsApiGetSellerPayoutReportPdf
+     * The id of the seller payout to list the pdfs of
+     * @type {number}
+     * @memberof SellerPayoutsApiGetSellerPayoutReportPdfs
      */
-    readonly force?: boolean
+    readonly id: number
 }
 
 /**
@@ -22903,6 +23186,18 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download a stored pdf version of a seller payout report.
+     * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SellerPayoutsApi
+     */
+    public downloadSellerPayoutReportPdfVersion(requestParameters: SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest, options?: RawAxiosRequestConfig) {
+        return SellerPayoutsApiFp(this.configuration).downloadSellerPayoutReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Return all seller payouts
      * @param {SellerPayoutsApiGetAllSellerPayoutsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -22934,7 +23229,19 @@ export class SellerPayoutsApi extends BaseAPI {
      * @memberof SellerPayoutsApi
      */
     public getSellerPayoutReportPdf(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return SellerPayoutsApiFp(this.configuration).getSellerPayoutReportPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+        return SellerPayoutsApiFp(this.configuration).getSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary List the stored pdf versions of a seller payout report, newest first.
+     * @param {SellerPayoutsApiGetSellerPayoutReportPdfsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SellerPayoutsApi
+     */
+    public getSellerPayoutReportPdfs(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfsRequest, options?: RawAxiosRequestConfig) {
+        return SellerPayoutsApiFp(this.configuration).getSellerPayoutReportPdfs(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -25472,8 +25779,8 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
-         * @summary Deletes a transfer.
-         * @param {number} id The id of the transfer which should be deleted
+         * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
+         * @param {number} id The id of the transfer which should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -25515,7 +25822,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -25622,7 +25929,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -25791,8 +26098,8 @@ export const TransfersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Deletes a transfer.
-         * @param {number} id The id of the transfer which should be deleted
+         * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
+         * @param {number} id The id of the transfer which should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -25809,7 +26116,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -25841,7 +26148,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -25902,7 +26209,7 @@ export const TransfersApiFactory = function (configuration?: Configuration, base
         },
         /**
          * 
-         * @summary Deletes a transfer.
+         * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
          * @param {TransfersApiDeleteTransferRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -25984,7 +26291,7 @@ export interface TransfersApiCreateTransferRequest {
  */
 export interface TransfersApiDeleteTransferRequest {
     /**
-     * The id of the transfer which should be deleted
+     * The id of the transfer which should be undone
      * @type {number}
      * @memberof TransfersApiDeleteTransfer
      */
@@ -26026,7 +26333,7 @@ export interface TransfersApiGetAllTransfersRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
      * @type {string}
      * @memberof TransfersApiGetAllTransfers
      */
@@ -26096,7 +26403,7 @@ export interface TransfersApiGetTransferAggregateRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
      * @type {string}
      * @memberof TransfersApiGetTransferAggregate
      */
@@ -26173,7 +26480,7 @@ export class TransfersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Deletes a transfer.
+     * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
      * @param {TransfersApiDeleteTransferRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -30234,7 +30541,7 @@ export interface UsersApiGetUsersFinancialMutationsRequest {
 
     /**
      * Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
-     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion'>}
+     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion' | 'reversalCreation' | 'reversalDeletion'>}
      * @memberof UsersApiGetUsersFinancialMutations
      */
     readonly kind?: Array<GetUsersFinancialMutationsKindEnum>
@@ -31483,7 +31790,9 @@ export const GetUsersFinancialMutationsKindEnum = {
     TerminalPayment: 'terminalPayment',
     PaymentRequest: 'paymentRequest',
     ManualCreation: 'manualCreation',
-    ManualDeletion: 'manualDeletion'
+    ManualDeletion: 'manualDeletion',
+    ReversalCreation: 'reversalCreation',
+    ReversalDeletion: 'reversalDeletion'
 } as const;
 export type GetUsersFinancialMutationsKindEnum = typeof GetUsersFinancialMutationsKindEnum[keyof typeof GetUsersFinancialMutationsKindEnum];
 /**
@@ -32004,7 +32313,7 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
     return {
         /**
          * 
-         * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+         * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
          * @param {WriteOffRequest} writeOffRequest New write off
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -32044,9 +32353,47 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
+         * @summary Download a write-off pdf.
+         * @param {number} id The ID of the write-off to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadWriteOffPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadWriteOffPdf', 'id', id)
+            const localVarPath = `/write-offs/{id}/pdf/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns all write-offs in the system.
          * @param {number} [toId] Filter on Id of the debtor
-         * @param {number} [amount] Filter on the amount of the write-off
+         * @param {number} [writeOffId] Filter on the ID of the write-off
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {string} [fromDate] Start date for selected write-offs (inclusive)
@@ -32054,7 +32401,7 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllWriteOffs: async (toId?: number, amount?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllWriteOffs: async (toId?: number, writeOffId?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/write-offs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -32075,8 +32422,8 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
                 localVarQueryParameter['toId'] = toId;
             }
 
-            if (amount !== undefined) {
-                localVarQueryParameter['amount'] = amount;
+            if (writeOffId !== undefined) {
+                localVarQueryParameter['writeOffId'] = writeOffId;
             }
 
             if (take !== undefined) {
@@ -32144,49 +32491,6 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
                 options: localVarRequestOptions,
             };
         },
-        /**
-         * 
-         * @summary Get a write-off pdf
-         * @param {number} id The ID of the write-off object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getWriteOffPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getWriteOffPdf', 'id', id)
-            const localVarPath = `/write-offs/{id}/pdf`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
-            }
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
     }
 };
 
@@ -32199,7 +32503,7 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+         * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
          * @param {WriteOffRequest} writeOffRequest New write off
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -32212,9 +32516,22 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download a write-off pdf.
+         * @param {number} id The ID of the write-off to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadWriteOffPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadWriteOffPdf(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['WriteOffsApi.downloadWriteOffPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns all write-offs in the system.
          * @param {number} [toId] Filter on Id of the debtor
-         * @param {number} [amount] Filter on the amount of the write-off
+         * @param {number} [writeOffId] Filter on the ID of the write-off
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {string} [fromDate] Start date for selected write-offs (inclusive)
@@ -32222,8 +32539,8 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllWriteOffs(toId?: number, amount?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedWriteOffResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllWriteOffs(toId, amount, take, skip, fromDate, tillDate, options);
+        async getAllWriteOffs(toId?: number, writeOffId?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedWriteOffResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllWriteOffs(toId, writeOffId, take, skip, fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['WriteOffsApi.getAllWriteOffs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -32241,20 +32558,6 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['WriteOffsApi.getSingleWriteOff']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
-        /**
-         * 
-         * @summary Get a write-off pdf
-         * @param {number} id The ID of the write-off object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getWriteOffPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getWriteOffPdf(id, force, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteOffsApi.getWriteOffPdf']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
     }
 };
 
@@ -32267,7 +32570,7 @@ export const WriteOffsApiFactory = function (configuration?: Configuration, base
     return {
         /**
          * 
-         * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+         * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
          * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -32277,13 +32580,23 @@ export const WriteOffsApiFactory = function (configuration?: Configuration, base
         },
         /**
          * 
+         * @summary Download a write-off pdf.
+         * @param {WriteOffsApiDownloadWriteOffPdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadWriteOffPdf(requestParameters: WriteOffsApiDownloadWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadWriteOffPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Returns all write-offs in the system.
          * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedWriteOffResponse> {
-            return localVarFp.getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllWriteOffs(requestParameters.toId, requestParameters.writeOffId, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -32294,16 +32607,6 @@ export const WriteOffsApiFactory = function (configuration?: Configuration, base
          */
         getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
             return localVarFp.getSingleWriteOff(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get a write-off pdf
-         * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -32323,6 +32626,20 @@ export interface WriteOffsApiCreateWriteOffRequest {
 }
 
 /**
+ * Request parameters for downloadWriteOffPdf operation in WriteOffsApi.
+ * @export
+ * @interface WriteOffsApiDownloadWriteOffPdfRequest
+ */
+export interface WriteOffsApiDownloadWriteOffPdfRequest {
+    /**
+     * The ID of the write-off to download
+     * @type {number}
+     * @memberof WriteOffsApiDownloadWriteOffPdf
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for getAllWriteOffs operation in WriteOffsApi.
  * @export
  * @interface WriteOffsApiGetAllWriteOffsRequest
@@ -32336,11 +32653,11 @@ export interface WriteOffsApiGetAllWriteOffsRequest {
     readonly toId?: number
 
     /**
-     * Filter on the amount of the write-off
+     * Filter on the ID of the write-off
      * @type {number}
      * @memberof WriteOffsApiGetAllWriteOffs
      */
-    readonly amount?: number
+    readonly writeOffId?: number
 
     /**
      * Number of write-offs to return
@@ -32386,27 +32703,6 @@ export interface WriteOffsApiGetSingleWriteOffRequest {
 }
 
 /**
- * Request parameters for getWriteOffPdf operation in WriteOffsApi.
- * @export
- * @interface WriteOffsApiGetWriteOffPdfRequest
- */
-export interface WriteOffsApiGetWriteOffPdfRequest {
-    /**
-     * The ID of the write-off object that should be returned
-     * @type {number}
-     * @memberof WriteOffsApiGetWriteOffPdf
-     */
-    readonly id: number
-
-    /**
-     * Whether to force regeneration of the pdf
-     * @type {boolean}
-     * @memberof WriteOffsApiGetWriteOffPdf
-     */
-    readonly force?: boolean
-}
-
-/**
  * WriteOffsApi - object-oriented interface
  * @export
  * @class WriteOffsApi
@@ -32415,7 +32711,7 @@ export interface WriteOffsApiGetWriteOffPdfRequest {
 export class WriteOffsApi extends BaseAPI {
     /**
      * 
-     * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+     * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
      * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -32427,6 +32723,18 @@ export class WriteOffsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download a write-off pdf.
+     * @param {WriteOffsApiDownloadWriteOffPdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof WriteOffsApi
+     */
+    public downloadWriteOffPdf(requestParameters: WriteOffsApiDownloadWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).downloadWriteOffPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns all write-offs in the system.
      * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -32434,7 +32742,7 @@ export class WriteOffsApi extends BaseAPI {
      * @memberof WriteOffsApi
      */
     public getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig) {
-        return WriteOffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
+        return WriteOffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.writeOffId, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -32447,18 +32755,6 @@ export class WriteOffsApi extends BaseAPI {
      */
     public getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig) {
         return WriteOffsApiFp(this.configuration).getSingleWriteOff(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get a write-off pdf
-     * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof WriteOffsApi
-     */
-    public getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
-        return WriteOffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

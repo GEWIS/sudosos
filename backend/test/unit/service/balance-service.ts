@@ -342,14 +342,24 @@ describe('BalanceService', (): void => {
     });
     it('should return all inactive users', async () => {
       const users = ctx.users.filter((u) => u.active === false);
-      const [records] = await new BalanceService().getBalances({ inactive: true });
+      const [records] = await new BalanceService().getBalances({ active: false });
       expect(records.length).to.be.greaterThan(0);
       expect(records.length).to.equal(users.length);
 
       const userIds = users.map((u) => u.id);
       records.forEach((bal) => {
         expect(userIds).to.include(bal.id);
+        expect(bal.active).to.be.false;
       });
+    });
+    it('should return only active users, and both without the filter', async () => {
+      const [active] = await new BalanceService().getBalances({ active: true });
+      const [inactive] = await new BalanceService().getBalances({ active: false });
+      const [all] = await new BalanceService().getBalances({});
+
+      expect(active.length).to.be.greaterThan(0);
+      active.forEach((bal) => expect(bal.active).to.be.true);
+      expect(all.map((b) => b.id)).to.deep.equalInAnyOrder([...active, ...inactive].map((b) => b.id));
     });
     it('should return all users with certain user type from set of types', async () => {
       const userTypes = [UserType.LOCAL_USER, UserType.LOCAL_ADMIN];
@@ -415,6 +425,26 @@ describe('BalanceService', (): void => {
         if (index === 0) return;
         expect(response.amount.amount).to.be.greaterThanOrEqual(responses[index - 1].amount.amount);
       });
+    });
+    it('should order balances with equal values by id across pages', async () => {
+      const take = 5;
+      const orders = [
+        { orderBy: BalanceOrderColumn.FINEAMOUNT, orderDirection: OrderingDirection.ASC, hasFine: false },
+        { orderBy: BalanceOrderColumn.FINEAMOUNT, orderDirection: OrderingDirection.DESC, hasFine: false },
+        {},
+      ];
+      for (const params of orders) {
+        const paged: number[] = [];
+        let total = Infinity;
+        for (let skip = 0; skip < total; skip += take) {
+          const [page, count] = await new BalanceService().getBalances(params, { take, skip });
+          paged.push(...page.map((b) => b.id));
+          total = count;
+        }
+        expect(paged).to.have.lengthOf(total);
+        expect(paged).to.deep.equal([...paged].sort((a, b) => a - b));
+        expect(new Set(paged).size).to.equal(total);
+      }
     });
     it('should set pagination metadata correctly when pagination parameters are undefined', async () => {
       const [records, count] = await new BalanceService().getBalances({}, {});

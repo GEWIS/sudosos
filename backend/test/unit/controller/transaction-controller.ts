@@ -20,15 +20,18 @@
 
 import { DataSource, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import log4js, { Logger } from 'log4js';
 import sinon from 'sinon';
 import TransactionController from '../../../src/controller/transaction-controller';
 import Transaction from '../../../src/entity/transactions/transaction';
+import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
+import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
+import Transfer from '../../../src/entity/transactions/transfer';
 import Database from '../../../src/database/database';
 import seedDatabase from '../../seed';
 import Swagger from '../../../src/start/swagger';
@@ -62,8 +65,6 @@ import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { createValidTransactionRequestPOS, getPOSOwnedBy } from '../../helpers/transaction-factory';
 import { PointOfSaleWithContainersResponse } from '../../../src/controller/response/point-of-sale-response';
-
-const { expect, request } = chai;
 
 describe('TransactionController', (): void => {
   let ctx: {
@@ -169,7 +170,7 @@ describe('TransactionController', (): void => {
       roleManager,
     });
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use(new TokenMiddleware({
       tokenHandler: ctx.tokenHandler,
       refreshFactor: 0.5,
@@ -1443,6 +1444,34 @@ describe('TransactionController', (): void => {
     return updateReq;
   }
 
+  /** Links a sub-transaction of the transaction to a new seller payout, returning the undo. */
+  async function linkToSellerPayout(transactionId: number): Promise<() => Promise<void>> {
+    const sub = await SubTransaction.findOne({
+      where: { transaction: { id: transactionId } },
+      relations: { to: true },
+    });
+    const transfer = await Transfer.save(Object.assign(new Transfer(), {
+      fromId: sub.to.id,
+      amountInclVat: dinero({ amount: 0 }),
+      description: 'Seller payout test',
+    }));
+    const payout = await SellerPayout.save(Object.assign(new SellerPayout(), {
+      requestedBy: sub.to,
+      transfer,
+      amount: dinero({ amount: 0 }),
+      startDate: new Date(0),
+      endDate: new Date(),
+      reference: 'TEST',
+    }));
+    await SubTransaction.update(sub.id, { sellerPayoutId: payout.id });
+
+    return async () => {
+      await SubTransaction.update(sub.id, { sellerPayoutId: null });
+      await SellerPayout.delete(payout.id);
+      await Transfer.delete(transfer.id);
+    };
+  }
+
   describe('PUT /transactions', () => {
     it('should return an HTTP 200 and the updated transaction if the transaction is valid and user is admin', async () => {
       const id = await createTransaction();
@@ -1547,6 +1576,23 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(after.body).to.eql(before.body);
     });
+    it('should return an HTTP 409 if the transaction is part of a seller payout', async () => {
+      const id = await createTransaction();
+      const unlink = await linkToSellerPayout(id);
+      try {
+        const res = await request(ctx.app)
+          .put(`/transactions/${id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(withOneMoreOfFirstRow(ctx.validTransReq));
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'TRANSACTION_UPDATE_FAILED',
+          message: 'Transaction is part of a seller payout. Delete the payout first.',
+        });
+      } finally {
+        await unlink();
+      }
+    });
     it('should return an HTTP 404 if the transaction does not exist', async () => {
       // update a nonexistent transaction in the database
       const res = await request(ctx.app)
@@ -1641,6 +1687,23 @@ describe('TransactionController', (): void => {
         message: 'Transaction has invoiced rows and cannot be modified.',
       });
       expect(await SubTransactionRow.findOne({ where: { id: row.id } })).to.not.be.null;
+    });
+    it('should return an HTTP 409 if the transaction is part of a seller payout', async () => {
+      const id = await createTransaction();
+      const unlink = await linkToSellerPayout(id);
+      try {
+        const res = await request(ctx.app)
+          .delete(`/transactions/${id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'TRANSACTION_UPDATE_FAILED',
+          message: 'Transaction is part of a seller payout. Delete the payout first.',
+        });
+        expect(await Transaction.findOne({ where: { id } })).to.not.be.null;
+      } finally {
+        await unlink();
+      }
     });
     it('should return an HTTP 204 if the transaction exists and user is admin', async () => {
       let res = await request(ctx.app)

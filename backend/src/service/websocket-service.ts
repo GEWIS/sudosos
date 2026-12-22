@@ -427,7 +427,12 @@ export default class WebSocketService {
     });
 
     client.on('subscribe-qr-session', async (sessionId: unknown) => {
-      await this.handleQRSessionSubscribe(client, sessionId);
+      try {
+        await this.handleQRSessionSubscribe(client, sessionId);
+      } catch (error) {
+        this.logger.error('websocket.qr_session_subscribe.failed', { clientId: client.id }, error);
+        client.emit('error', { message: 'Failed to subscribe to the QR session.' });
+      }
     });
 
     client.on('unsubscribe-qr-session', (sessionId: string) => {

@@ -41,7 +41,7 @@ import {
 import TransferRequest from './request/transfer-request';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import userTokenInOrgan from '../helpers/token-helper';
-import { ConflictError, DecoratedTransferError, NotFoundError, PdfError } from '../errors';
+import { DecoratedTransferError, NotFoundError, PdfError, TransferNotReversibleError } from '../errors';
 import TransferPdfService from '../service/pdf/transfer-pdf-service';
 import { InternalServerErrorResponse, TransferErrorResponse, sendError } from './response/error-response';
 
@@ -166,7 +166,7 @@ export default class TransferController extends BaseController {
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
    * @return {TransferAggregateResponse} 200 - Aggregate sum and count of matching transfers
    * @return {TransferErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -233,6 +233,8 @@ export default class TransferController extends BaseController {
         paymentRequests: { total: summary.paymentRequests.total.toObject(), count: summary.paymentRequests.count },
         manualCreations: { total: summary.manualCreations.total.toObject(), count: summary.manualCreations.count },
         manualDeletions: { total: summary.manualDeletions.total.toObject(), count: summary.manualDeletions.count },
+        reversalCreations: { total: summary.reversalCreations.total.toObject(), count: summary.reversalCreations.count },
+        reversalDeletions: { total: summary.reversalDeletions.total.toObject(), count: summary.reversalDeletions.count },
       });
     } catch (error) {
       this.logger.error('transfer.get_summary.failed', error);
@@ -250,7 +252,7 @@ export default class TransferController extends BaseController {
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
    * @param {integer} fromId.query - Filter transfers from this user ID
    * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
+   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
    * @param {integer} take.query - How many transfers the endpoint should return
    * @param {integer} skip.query - How many transfers should be skipped (for pagination)
    * @return {PaginatedTransferResponse} 200 - All existing transfers
@@ -348,14 +350,14 @@ export default class TransferController extends BaseController {
 
   /**
      * DELETE /transfers/{id}
-     * @summary Deletes a transfer.
+     * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
      * @operationId deleteTransfer
      * @tags transfers - Operations of the transfer controller
-     * @param {integer} id.path.required - The id of the transfer which should be deleted
+     * @param {integer} id.path.required - The id of the transfer which should be undone
      * @security JWT
-     * @return 204 - Transfer successfully deleted
+     * @return 204 - Transfer successfully reversed
      * @return {TransferErrorResponse} 404 - Not found error
-     * @return {TransferErrorResponse} 409 - Cannot delete transfer because it is referenced by another entity (`TRANSFER_REFERENCED`)
+     * @return {TransferErrorResponse} 409 - The transfer is referenced by another entity (`TRANSFER_REFERENCED`), already reversed (`TRANSFER_ALREADY_REVERSED`), a reversal itself (`TRANSFER_IS_REVERSAL`), or belongs to a deleted user (`USER_DELETED`)
      * @return {InternalServerErrorResponse} 500 - Internal server error
      */
   public async deleteTransfer(req: RequestWithToken, res: Response): Promise<void> {
@@ -370,8 +372,8 @@ export default class TransferController extends BaseController {
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<TransferErrorResponse>(res, 404, 'TRANSFER_NOT_FOUND', 'Transfer not found.');
-      } else if (error instanceof ConflictError) {
-        sendError<TransferErrorResponse>(res, 409, 'TRANSFER_REFERENCED', 'Cannot delete transfer because it is referenced by another entity.');
+      } else if (error instanceof TransferNotReversibleError) {
+        sendError<TransferErrorResponse>(res, 409, error.code, error.message);
       } else {
         this.logger.error('transfer.delete.failed', error);
         sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -387,7 +389,7 @@ export default class TransferController extends BaseController {
    * @param {integer} id.path.required - The transfer ID
    * @security JWT
    * @returns {string} 200 - The requested pdf of the transfer - application/pdf
-   * @return {TransferErrorResponse} 400 - Transfer is decorated and has its own PDF service (`DECORATED_TRANSFER`)
+   * @return {TransferErrorResponse} 400 - Transfer has its own PDF service, or is a reversal and has none (`DECORATED_TRANSFER`)
    * @return {TransferErrorResponse} 404 - Transfer not found (`TRANSFER_NOT_FOUND`)
    * @return {TransferErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error

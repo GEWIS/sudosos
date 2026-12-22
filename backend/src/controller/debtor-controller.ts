@@ -29,19 +29,21 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import DebtorService from '../service/debtor-service';
-import { asArrayOfDates, asArrayOfUserTypes, asFromAndTillDate, asReturnFileType } from '../helpers/validators';
+import { FineableUserTypes } from '../entity/user/user';
+import { asArrayOfDates, asArrayOfUserTypes, asBoolean, asFromAndTillDate, asReturnFileType } from '../helpers/validators';
 import { HandoutFinesRequest, NotifyDebtRequest } from './request/debtor-request';
 import { handoutFinesRequestSpec, notifyDebtRequestSpec } from './request/validators/debtor-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { ReturnFileType } from '../helpers/pdf';
 import { sendPdfOrHtml } from '../helpers/express-pdf';
-import { InvalidInputError, PdfError } from '../errors';
+import { ConflictError, InvalidInputError, PdfError } from '../errors';
 import FineReportPdfService from '../service/pdf/fine-report-pdf-service';
 import {
   DebtorErrorResponse,
   InternalServerErrorResponse,
   sendError,
 } from './response/error-response';
+import { sendValidationError } from './response/validation-response';
 
 /**
  * Controller for the `/fines` endpoints in the {@link debtors | debtors} module. Covers
@@ -196,6 +198,7 @@ export default class DebtorController extends BaseController {
    * @param {integer} id.path.required - The id of the fine which should be deleted
    * @return 204 - Success
    * @return {DebtorErrorResponse} 404 - Fine not found
+   * @return {DebtorErrorResponse} 409 - The fined user is deleted (`USER_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFine(req: RequestWithToken, res: Response): Promise<void> {
@@ -212,6 +215,10 @@ export default class DebtorController extends BaseController {
 
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'USER_DELETED', 'Cannot delete the fine of a deleted user.');
+        return;
+      }
       this.logger.error('fine.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -224,7 +231,8 @@ export default class DebtorController extends BaseController {
    * @tags debtors - Operations of the debtor controller
    * @operationId calculateFines
    * @security JWT
-   * @param {Array<string>} userTypes.query - List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+   * @param {Array<UserType>} userTypes.query - User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+   * @param {boolean} active.query - Only active (true) or inactive (false) users. Both if omitted
    * @param {Array<string>} referenceDates.query.required - Dates to base the fines on. Every returned user has at
    *    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
    * @param {integer} take.query - How many fines the endpoint should return
@@ -242,11 +250,13 @@ export default class DebtorController extends BaseController {
       if (req.query.referenceDates === undefined) throw new InvalidInputError('referenceDates is required');
       const referenceDates = asArrayOfDates(req.query.referenceDates);
       if (referenceDates === undefined) throw new InvalidInputError('referenceDates is not a valid array');
+      const userTypes = asArrayOfUserTypes(req.query.userTypes);
+      if (userTypes === undefined && req.query.userTypes !== undefined) throw new InvalidInputError('userTypes is not a valid array of UserTypes');
       params = {
-        userTypes: asArrayOfUserTypes(req.query.userTypes),
+        userTypes: userTypes ?? FineableUserTypes,
+        active: asBoolean(req.query.active),
         referenceDates,
       };
-      if (params.userTypes === undefined && req.query.userTypes !== undefined) throw new InvalidInputError('userTypes is not a valid array of UserTypes');
       pagination = parseRequestPagination(req);
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
@@ -268,13 +278,14 @@ export default class DebtorController extends BaseController {
 
   /**
    * POST /fines/handouts
-   * @summary Handout fines to all given users. Fines will be handed out "now" to prevent rewriting history.
+   * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
    * @tags debtors - Operations of the debtor controller
    * @operationId handoutFines
    * @security JWT
    * @param {HandoutFinesRequest} request.body.required
    * @return {FineHandoutEventResponse} 201 - Created fine handout event with corresponding fines
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {ValidationResponse} 400 - Validation error, or the reference date is in the future
+   * @return {DebtorErrorResponse} 409 - Fines were already handed out after the reference date (`FINES_ALREADY_HANDED_OUT`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async handoutFines(req: RequestWithToken, res: Response): Promise<void> {
@@ -287,6 +298,14 @@ export default class DebtorController extends BaseController {
       const event = await new DebtorService().handOutFines({ referenceDate, userIds: body.userIds }, req.token.user);
       res.status(201).json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
+      if (error instanceof InvalidInputError) {
+        sendValidationError(res, [error.message]);
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'FINES_ALREADY_HANDED_OUT', error.message);
+        return;
+      }
       this.logger.error('fine.handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -301,6 +320,7 @@ export default class DebtorController extends BaseController {
    * @param {integer} id.path.required - The id of the fine handout event which should be deleted
    * @return 204 - Success
    * @return {DebtorErrorResponse} 404 - Not found error
+   * @return {DebtorErrorResponse} 409 - One of the fined users is deleted (`USER_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFineHandout(req: RequestWithToken, res: Response): Promise<void> {
@@ -317,6 +337,10 @@ export default class DebtorController extends BaseController {
 
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'USER_DELETED', 'Cannot delete a fine handout event with a fine of a deleted user.');
+        return;
+      }
       this.logger.error('fine.delete_handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

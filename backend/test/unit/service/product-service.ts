@@ -21,9 +21,7 @@
 import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import bodyParser from 'body-parser';
-import chai, { expect } from 'chai';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import { expect } from 'chai';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
 import ProductService, { ProductFilterParameters } from '../../../src/service/product-service';
@@ -53,8 +51,6 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import sinon from 'sinon';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, UserSeeder } from '../../seed';
 import { InvalidInputError } from '../../../src/errors';
-
-chai.use(deepEqualInAnyOrder);
 
 /**
  * Test if the price excluding VAT in the response is correct
@@ -167,7 +163,7 @@ describe('ProductService', async (): Promise<void> => {
     // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     // initialize context
     ctx = {

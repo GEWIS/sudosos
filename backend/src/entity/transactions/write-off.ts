@@ -25,16 +25,18 @@
  * write-off cancels it out in one credit transfer and the account is retired.
  *
  * ### Lifecycle
- * `POST /write-offs` is the only way to create one. The handler refuses if the user has a
- * non-negative balance, then
- * {@link WriteOffService.createWriteOffAndCloseUser | createWriteOffAndCloseUser} runs:
+ * `POST /write-offs` is the only way to create one.
+ * {@link WriteOffService.createWriteOffAndCloseUser | createWriteOffAndCloseUser} refuses
+ * the caller's own account, any account that is not a member or local user, and a user with
+ * a non-negative balance. Only then does it cancel the user's unpaid Stripe deposits, and:
  *
  * - A {@link WriteOff} is saved with `amount = -balance` (always positive) and `to`
  *   pointing at the doomed account.
  * - A credit {@link transfers!Transfer | Transfer} is created with `from = null` and
  *   `to = user`, tagged with the server's high {@link catalogue/vat!VatGroup | VatGroup} so
  *   the consumed goods stay accounted for at the higher rate.
- * - {@link users!User | UserService.closeUser} marks the account closed and deleted.
+ * - {@link users!User | UserService.closeUser} marks the account closed and deleted, and
+ *   its NFC card is removed.
  *
  * There is no `DELETE /write-offs/{id}`. A write-off is final; reversing one requires a
  * manual transfer.
@@ -47,16 +49,15 @@
  *
  * ### Listing and PDFs
  * `GET /write-offs` and `GET /write-offs/{id}` page through past write-offs for treasurer
- * reconciliation. `GET /write-offs/{id}/pdf` renders the receipt via
- * `WriteOffPdfService`. It is stored once as a {@link WriteOffPdf} relation and only
- * re-rendered with `?force=true`.
+ * reconciliation. `GET /write-offs/{id}/pdf/download` answers the receipt from
+ * `WriteOffPdfService`. The PDF is stored once.
  *
  * @module write-offs
  * @mergeTarget
  */
 
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToOne,
+  Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
 } from 'typeorm';
 import { Dinero } from 'dinero.js';
 import BaseEntity from '../base-entity';
@@ -81,11 +82,8 @@ export default class WriteOff extends BaseEntity {
   })
   public amount: Dinero;
 
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  @OneToOne(() => WriteOffPdf, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: WriteOffPdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => WriteOffPdf, (pdf) => pdf.writeOff)
+  public pdfs?: WriteOffPdf[];
   
 }

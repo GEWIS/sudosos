@@ -31,6 +31,24 @@
         >
       </div>
 
+      <div v-if="earlierVersions.length > 0" class="flex flex-col gap-1 text-sm">
+        <span class="font-semibold">{{ t('modules.seller.payouts.payout.earlierVersions') }}</span>
+        <div
+          v-for="version in earlierVersions"
+          :key="version.id"
+          class="flex flex-row gap-2 items-center justify-between"
+        >
+          <span>{{ formatDateAndTime(version.createdAt) }}</span>
+          <Button
+            v-tooltip.top="t('common.downloadPdf')"
+            class="p-button-plain p-button-rounded p-button-text"
+            icon="pi pi-file-export"
+            type="button"
+            @click="() => downloadPdfVersion(version.id)"
+          />
+        </div>
+      </div>
+
       <div class="flex flex-row gap-2 justify-between mt-3 w-full">
         <div>
           <Button
@@ -74,12 +92,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, type ComputedRef, watch } from 'vue';
+import { computed, onMounted, ref, type ComputedRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
-import type { SellerPayoutResponse } from '@gewis/sudosos-client';
+import type { PdfVersionResponse, SellerPayoutResponse } from '@gewis/sudosos-client';
 import { useSellerPayoutStore } from '@/stores/seller-payout.store';
-import { formatDateFromString, formatPrice } from '@/utils/formatterUtils';
+import { formatDateAndTime, formatDateFromString, formatPrice } from '@/utils/formatterUtils';
 import { useVerifyPayout } from '@/composables/verifyPayout';
 import { getSellerPayoutPdfSrc } from '@/utils/urlUtils';
 import { handleError } from '@/utils/errorUtils';
@@ -127,6 +145,23 @@ watch(
 );
 
 const downloadingPdf = ref<boolean>(false);
+const versions = ref<PdfVersionResponse[]>([]);
+const earlierVersions = computed(() => versions.value.slice(1));
+
+const fetchVersions = async () => {
+  await ApiService.sellerPayouts
+    .getSellerPayoutReportPdfs({ id: props.payoutId })
+    .then((res) => {
+      versions.value = res.data;
+    })
+    .catch((err) => {
+      handleError(err, toast);
+    });
+};
+
+onMounted(() => {
+  void fetchVersions();
+});
 
 const closeModal = () => {
   emits('close');
@@ -168,6 +203,7 @@ const updatePayoutAmount = async () => {
       });
       result.value = true;
       emits('payout:updated');
+      void fetchVersions();
     })
     .catch((err) => {
       result.value = false;
@@ -190,6 +226,23 @@ const downloadPdf = async (id: number) => {
     })
     .finally(() => {
       downloadingPdf.value = false;
+    });
+};
+
+const downloadPdfVersion = async (pdfId: number) => {
+  await ApiService.sellerPayouts
+    .downloadSellerPayoutReportPdfVersion({ id: props.payoutId, pdfId }, { responseType: 'arraybuffer' })
+    .then((res) => {
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `SDS-SP-${props.payoutId}-${pdfId}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    })
+    .catch((err) => {
+      handleError(err, toast);
     });
 };
 </script>

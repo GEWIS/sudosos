@@ -31,10 +31,10 @@ import Fine from '../../../src/entity/fine/fine';
 import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
-import { json } from 'body-parser';
 import fileUpload from 'express-fileupload';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import {
@@ -56,8 +56,7 @@ import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
-
-const { expect, request } = chai;
+import DebtorService from '../../../src/service/debtor-service';
 
 describe('DebtorController', () => {
   let ctx: {
@@ -128,7 +127,7 @@ describe('DebtorController', () => {
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new DebtorController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(fileUpload());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/fines', controller.getRouter());
@@ -293,7 +292,7 @@ describe('DebtorController', () => {
 
       const fines = res.body.records as UserToFineResponse[];
       expect(res.body._pagination.count).to.equal(fines.length);
-      const actualUsers = ctx.users.filter((u) => referenceDates.every((date) =>
+      const actualUsers = ctx.users.filter((u) => [UserType.MEMBER, UserType.LOCAL_USER].includes(u.type) && referenceDates.every((date) =>
         calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfers, date).amount.getAmount() < -500));
       expect(fines.length).to.equal(actualUsers.length);
       expect(fines.map((f) => f.id)).to.deep.equalInAnyOrder(actualUsers.map((u) => u.id));
@@ -340,6 +339,40 @@ describe('DebtorController', () => {
         expect(f.fineAmount.amount).to.equal(calculateFine(balance));
         expect(userTypes).to.include(user.type);
       });
+    });
+    it('should only return members and local users when userTypes is omitted', async () => {
+      const referenceDates = [new Date('2021-02-12')];
+      const res = await request(ctx.app)
+        .get('/fines/eligible')
+        .query({ referenceDates, take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+
+      const debtors = await new DebtorService().calculateFinesOnDate({ referenceDates });
+      const fineable = debtors.filter((d) => [UserType.MEMBER, UserType.LOCAL_USER].includes(d.balances[0].type));
+      expect(fineable.length).to.be.greaterThan(0).and.lessThan(debtors.length);
+      expect(res.body.records.map((f: UserToFineResponse) => f.id)).to.deep.equal(fineable.map((d) => d.id));
+    });
+    it('should filter eligible fines on active and inactive users', async () => {
+      const referenceDates = [new Date('2021-02-12')];
+      const getEligible = async (query: object) => {
+        const res = await request(ctx.app)
+          .get('/fines/eligible')
+          .query({ referenceDates, take: 500, ...query })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        return res.body.records as UserToFineResponse[];
+      };
+
+      const all = await getEligible({});
+      const active = await getEligible({ active: true });
+      const inactive = await getEligible({ active: false });
+
+      expect(active.length).to.be.greaterThan(0);
+      expect(inactive.length).to.be.greaterThan(0);
+      active.forEach((f) => expect(f.balances[0].active).to.be.true);
+      inactive.forEach((f) => expect(f.balances[0].active).to.be.false);
+      expect([...active, ...inactive].map((f) => f.id)).to.deep.equalInAnyOrder(all.map((f) => f.id));
     });
     it('should paginate eligible fines and return the full count', async () => {
       const referenceDates = [new Date('2021-02-12')];
@@ -479,14 +512,15 @@ describe('DebtorController', () => {
 
     it('should record the deleted handout and its fines in the audit log', async () => {
       // Hand out fines of our own, so deleting them leaves the seeded state as it was.
-      const referenceDate = new Date('2021-02-12');
       const created = await request(ctx.app)
         .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ userIds: ctx.users.map((u) => u.id), referenceDate });
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
       expect(created.status).to.equal(201);
       const event = created.body as FineHandoutEventResponse;
       expect(event.fines.length).to.be.greaterThan(0);
+      // MariaDB stores the reference date without milliseconds.
+      const { referenceDate } = await FineHandoutEvent.findOneByOrFail({ id: event.id });
 
       const res = await request(ctx.app)
         .delete(`/fines/handouts/${event.id}`)
@@ -505,6 +539,50 @@ describe('DebtorController', () => {
       const sortById = (a: { fineId: number }, b: { fineId: number }) => a.fineId - b.fineId;
       expect((entry.changes.fines as { fineId: number }[]).slice().sort(sortById))
         .to.deep.equal(expectedFines.sort(sortById));
+    });
+
+    it('should return 409 and delete nothing if a fined user is deleted', async () => {
+      // Hand out fines of our own, so deleting them leaves the seeded state as it was.
+      const created = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
+      expect(created.status).to.equal(201);
+      const event = created.body as FineHandoutEventResponse;
+      expect(event.fines.length).to.be.greaterThan(1);
+
+      // The last fine, so the other fines are already removed when the deletion is refused.
+      const fine = event.fines[event.fines.length - 1];
+      const nrTransfers = await Transfer.count();
+      await User.update(fine.user.id, { deleted: true });
+
+      const fineRes = await request(ctx.app)
+        .delete(`/fines/${fine.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(fineRes.status).to.equal(409);
+      expect(fineRes.body.code).to.equal('USER_DELETED');
+
+      const handoutRes = await request(ctx.app)
+        .delete(`/fines/handouts/${event.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(handoutRes.status).to.equal(409);
+      expect(handoutRes.body.code).to.equal('USER_DELETED');
+
+      expect(await Fine.count({ where: { fineHandoutEvent: { id: event.id } } })).to.equal(event.fines.length);
+      expect(await Transfer.count()).to.equal(nrTransfers);
+
+      // A fine of another user in the same round can still be deleted.
+      const otherRes = await request(ctx.app)
+        .delete(`/fines/${event.fines[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(otherRes.status).to.equal(204);
+
+      // Cleanup
+      await User.update(fine.user.id, { deleted: false });
+      const cleanup = await request(ctx.app)
+        .delete(`/fines/handouts/${event.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(cleanup.status).to.equal(204);
     });
 
     it('should return 404 if fine handout event does not exist', async () => {
@@ -562,6 +640,17 @@ describe('DebtorController', () => {
       const validation = ctx.specification.validateModel('FineHandoutResponse', fineHandoutEventResponse, false, true);
       expect(validation.valid).to.be.true;
       expect(fineHandoutEventResponse.createdBy.id).to.equal(ctx.adminUser.id);
+
+      const single = await request(ctx.app)
+        .get(`/fines/handouts/${fineHandoutEventResponse.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(single.body.createdBy.id).to.equal(ctx.adminUser.id);
+      const all = await request(ctx.app)
+        .get('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const listed = (all.body.records as BaseFineHandoutEventResponse[])
+        .find((event) => event.id === fineHandoutEventResponse.id);
+      expect(listed.createdBy.id).to.equal(ctx.adminUser.id);
     });
     it('should record the handout in the audit log', async () => {
       const userIds = ctx.users.map((u) => u.id);
@@ -579,7 +668,10 @@ describe('DebtorController', () => {
       expect(entry).to.not.be.null;
       expect(entry.entityType).to.equal(AuditEntityType.FINE_HANDOUT_EVENT);
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
-      expect(entry.changes).to.deep.equal({ userIds, referenceDate: referenceDate.toISOString() });
+      const finedIds = (res.body as FineHandoutEventResponse).fines.map((f) => f.user.id);
+      expect(finedIds.length).to.be.greaterThan(0);
+      expect(finedIds.length).to.be.lessThan(userIds.length);
+      expect(entry.changes).to.deep.equal({ userIds: finedIds, referenceDate: referenceDate.toISOString() });
     });
     it('should hand out no fines when the audit entry cannot be written', async () => {
       const eventCount = await FineHandoutEvent.count();
@@ -629,8 +721,14 @@ describe('DebtorController', () => {
       expect(res.body.valid).to.be.false;
       expect(res.body.errors[0]).to.include(`User with ID ${invalidId} does not exist.`);
     });
-    it('should return fines based on reference date', async () => {
-      const referenceDate = new Date('2021-02-12');
+    it('should accept the moment of the previous handout as reference date', async () => {
+      const previous = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: [], referenceDate: new Date() });
+      expect(previous.status).to.equal(201);
+
+      const referenceDate = (previous.body as FineHandoutEventResponse).createdAt;
       const res = await request(ctx.app)
         .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -638,7 +736,30 @@ describe('DebtorController', () => {
       expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
-      expect(fineHandoutEventResponse.referenceDate).to.equal(referenceDate.toISOString());
+      expect(fineHandoutEventResponse.referenceDate).to.equal(referenceDate);
+    });
+    it('should return 409 if fines were already handed out after the reference date', async () => {
+      const eventCount = await FineHandoutEvent.count();
+      const fineCount = await Fine.count();
+      const res = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date('2021-02-12') });
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('FINES_ALREADY_HANDED_OUT');
+      expect(ctx.specification.validateModel('DebtorErrorResponse', res.body, false, true).valid).to.be.true;
+      expect(await FineHandoutEvent.count()).to.equal(eventCount);
+      expect(await Fine.count()).to.equal(fineCount);
+    });
+    it('should return 400 if the reference date is in the future', async () => {
+      const eventCount = await FineHandoutEvent.count();
+      const res = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date(Date.now() + 60 * 60 * 1000) });
+      expect(res.status).to.equal(400);
+      expect(res.body.valid).to.be.false;
+      expect(await FineHandoutEvent.count()).to.equal(eventCount);
     });
     it('should return 400 if no reference date', async () => {
       const res = await request(ctx.app)

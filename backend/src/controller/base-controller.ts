@@ -38,6 +38,35 @@ import { MethodNotAllowedErrorResponse, sendError } from './response/error-respo
 import { applyConfiguredLogLevel } from '../helpers/logging';
 
 /**
+ * Compiles a policy route into a route Express 5 accepts.
+ *
+ * Policy routes may constrain a parameter to digits with the `:name(\d+)`
+ * notation, e.g. `'/:id(\d+)'`. Express 5's path-to-regexp no longer accepts
+ * inline regular expressions, so a route containing such a constraint is
+ * turned into an anchored, case-insensitive RegExp with named groups. Plain
+ * parameters match a single path segment like `[^/]+`. Routes without a
+ * constraint are returned unchanged and parsed by Express itself.
+ * @param route - The policy route.
+ * @param prefix - Whether the route is used as a `router.use` prefix, which
+ * may end at a segment boundary instead of at the end of the path.
+ */
+function compileRoute(route: string, prefix: boolean): string | RegExp {
+  if (!route.includes('(\\d+)')) return route;
+
+  const pattern = route.split('/').map((segment, index) => {
+    if (index === 0) return segment;
+    const constrained = /^:(\w+)\(\\d\+\)$/.exec(segment);
+    if (constrained) return `(?<${constrained[1]}>\\d+)`;
+    const parameter = /^:(\w+)$/.exec(segment);
+    if (parameter) return `(?<${parameter[1]}>[^/]+)`;
+    return segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).join('/');
+
+  const suffix = prefix ? '(?=/|$)' : '$';
+  return new RegExp(`^${pattern}${suffix}`, 'i');
+}
+
+/**
  * This interface is a wrapper around all the parameters of the BaseController,
  * such that changes are easily reflected in all other controllers.
  */
@@ -70,15 +99,15 @@ export default abstract class BaseController {
   /**
    * Defines a new route on the router. Private helper function to reduce code duplication.
    * @param spec
-   * @param route The route string.
+   * @param route The route string, or its compiled RegExp.
    * @param methodPolicy The policy which should be added to the router.
    * @param callback The addition function of the appropiate method of the router.
    */
   private static defineRoute(
     spec: SwaggerSpecification,
-    route: string,
+    route: string | RegExp,
     methodPolicy: MethodPolicy,
-    callback: (route: string, ...handler: RequestHandler[]) => void,
+    callback: (route: string | RegExp, ...handler: RequestHandler[]) => void,
   ) {
     const handlers: RequestHandler[] = [];
     // Restrictions only read the token and path params, so they run first: callers that are
@@ -115,27 +144,28 @@ export default abstract class BaseController {
     const policy = this.getPolicy();
     Object.keys(policy).forEach((route: string) => {
       const routePolicy = policy[route];
+      const compiled = compileRoute(route, false);
       const bind = (f: Function) => f.bind(this.router);
       if (routePolicy.GET) {
-        BaseController.defineRoute(spec, route, routePolicy.GET, bind(this.router.get));
+        BaseController.defineRoute(spec, compiled, routePolicy.GET, bind(this.router.get));
       }
       if (routePolicy.POST) {
-        BaseController.defineRoute(spec, route, routePolicy.POST, bind(this.router.post));
+        BaseController.defineRoute(spec, compiled, routePolicy.POST, bind(this.router.post));
       }
       if (routePolicy.PATCH) {
-        BaseController.defineRoute(spec, route, routePolicy.PATCH, bind(this.router.patch));
+        BaseController.defineRoute(spec, compiled, routePolicy.PATCH, bind(this.router.patch));
       }
       if (routePolicy.DELETE) {
-        BaseController.defineRoute(spec, route, routePolicy.DELETE, bind(this.router.delete));
+        BaseController.defineRoute(spec, compiled, routePolicy.DELETE, bind(this.router.delete));
       }
       if (routePolicy.PUT) {
-        BaseController.defineRoute(spec, route, routePolicy.PUT, bind(this.router.put));
+        BaseController.defineRoute(spec, compiled, routePolicy.PUT, bind(this.router.put));
       }
     });
 
     // If the request is not handled by the above handlers, the method is not supported.
     Object.keys(policy).forEach((route: string) => {
-      this.router.use(route, (_req, res) => sendError<MethodNotAllowedErrorResponse>(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
+      this.router.use(compileRoute(route, true), (_req, res) => sendError<MethodNotAllowedErrorResponse>(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.'));
     });
   }
 

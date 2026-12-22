@@ -158,7 +158,6 @@ export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
       'expiryDate',
       'extensiveDataProcessing',
       'firstName',
-      'inactiveNotificationSend',
       'lastName',
       'nickname',
       'ofAge',

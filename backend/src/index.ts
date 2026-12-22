@@ -30,13 +30,12 @@ import * as http from 'http';
 import * as util from 'util';
 import * as crypto from 'crypto';
 import { promises as fs } from 'fs';
-import { json } from 'body-parser';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import dinero, { Currency } from 'dinero.js';
 import express from 'express';
 import log4js, { Logger } from 'log4js';
 import { DataSource } from 'typeorm';
-import cron from 'node-cron';
+import { ScheduledTask } from 'node-cron';
 import fileUpload from 'express-fileupload';
 import Database from './database/database';
 import Swagger from './start/swagger';
@@ -116,7 +115,7 @@ export class Application {
 
   logger: Logger;
 
-  tasks: cron.ScheduledTask[];
+  tasks: ScheduledTask[];
 
   webSocketService: WebSocketService;
 
@@ -246,6 +245,8 @@ export default async function createApp(): Promise<Application> {
 
   // Create express application.
   application.app = express();
+  // Keep Express 4's extended query parsing for repeated and bracketed array parameters.
+  application.app.set('query parser', 'extended');
   // Registered first, so that requests rejected by later middleware are correlatable too.
   application.app.use(new RequestContextMiddleware().getMiddleware());
   application.app.use(helmet({
@@ -259,8 +260,13 @@ export default async function createApp(): Promise<Application> {
   application.specification = await Swagger.initialize(application.app);
   // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
   // here is skipped by the general JSON parser below.
-  application.app.use('/v1/stripe/webhook', json({ verify: extractRawBody }));
-  application.app.use(json());
+  application.app.use('/v1/stripe/webhook', express.json({ verify: extractRawBody }));
+  application.app.use(express.json());
+  // Express 5 leaves req.body undefined without a JSON body; Express 4 set an empty object.
+  application.app.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
   application.app.use(fileUpload({
     limits: {
       fileSize: MAX_UPLOAD_FILE_SIZE,
@@ -280,7 +286,6 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/static/banners', express.static('data/banners'));
     application.app.use('/static/payouts', express.static('data/payout_requests'));
     application.app.use('/static/sellerPayouts', express.static('data/seller_payouts'));
-    application.app.use('/static/writeOffs', express.static('data/write_offs'));
   }
 
   // Production syncs the system roles from the cron process; a development server has no cron.

@@ -34,7 +34,6 @@ import { PayoutRequestState } from '../entity/transactions/payout/payout-request
 import PayoutRequestRequest from './request/payout-request-request';
 import { PdfUrlResponse } from './response/simple-file-response';
 import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
-import { asBoolean } from '../helpers/validators';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } from './response/error-response';
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
@@ -76,9 +75,7 @@ export default class PayoutRequestController extends BaseController {
       },
       '/:id(\\d+)/pdf': {
         GET: {
-          // Forcing re-renders a frozen PDF, so only those who can see all payout requests may do it.
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get',
-            asBoolean(req.query.force) ? 'all' : await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
           handler: this.getPayoutRequestPdf.bind(this),
         },
       },
@@ -335,7 +332,6 @@ export default class PayoutRequestController extends BaseController {
    * @tags payoutRequests - Operations of the payout request controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the payout request object that should be returned
-   * @param {boolean} force.query - Whether to force regeneration of the pdf
    * @return {PdfUrlResponse} 200 - The pdf location information.
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -347,14 +343,13 @@ export default class PayoutRequestController extends BaseController {
     this.logger.trace('payout_request.get_pdf', { id });
 
     try {
-      const force = !!asBoolean(req.query.force);
       const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(payoutRequestId);
       if (!payoutRequest) {
         sendError<PayoutRequestErrorResponse>(res, 404, 'PAYOUT_REQUEST_NOT_FOUND', 'Unknown payout request ID.');
         return;
       }
 
-      const pdf = await new PayoutRequestPdfService().getOrCreate(payoutRequest, force);
+      const pdf = await new PayoutRequestPdfService().getOrCreate(payoutRequest);
 
       res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
     } catch (error) {

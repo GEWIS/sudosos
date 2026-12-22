@@ -170,9 +170,9 @@ export default class TransactionSeeder extends WithManager {
     endDate?: Date,
     nrMultiplier: number = 1,
   ): Promise<{
-      transactions: Transaction[],
-      subTransactions: SubTransaction[],
-    }> {
+    transactions: Transaction[],
+    subTransactions: SubTransaction[],
+  }> {
     let pointOfSaleRevisions1 = pointOfSaleRevisions ?? (await new PointOfSaleSeeder().seed(users)).pointOfSaleRevisions;
 
     let transactions: Transaction[] = [];

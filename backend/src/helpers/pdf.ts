@@ -26,9 +26,8 @@
 
 import { Report } from '../entity/report/report';
 import { IDocumentLineItem, IDocumentVatBand } from '../html/document.html';
+import Pdf from '../entity/file/pdf-file';
 
-export const PDF_VAT_ZERO = 0;
-export const PDF_VAT_LOW = 9;
 export const PDF_VAT_HIGH = 21;
 
 /**
@@ -38,6 +37,19 @@ export const PDF_VAT_HIGH = 21;
  */
 export function formatTitleDate(date: Date): string {
   return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** The pdf that shows the latest version of its document. */
+export function currentPdf<S extends Pdf>(pdfs: S[] | undefined): S | undefined {
+  let current: S | undefined;
+  for (const pdf of pdfs ?? []) {
+    if (!current
+      || pdf.documentVersion > current.documentVersion
+      || (pdf.documentVersion === current.documentVersion && pdf.id > current.id)) {
+      current = pdf;
+    }
+  }
+  return current;
 }
 
 /**

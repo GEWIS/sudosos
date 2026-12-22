@@ -21,8 +21,8 @@
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import { json } from 'body-parser';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import express, { Application } from 'express';
 import { DataSource } from 'typeorm';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -307,7 +307,7 @@ describe('PermissionVocabulary', () => {
       const adminToken = await signTokenFor(admin, tokenHandler, 'nonce admin');
 
       const controller = new RbacController({ specification, roleManager });
-      app.use(json());
+      app.use(express.json());
       app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
       app.use('/rbac', controller.getRouter());
 
@@ -319,7 +319,7 @@ describe('PermissionVocabulary', () => {
     });
 
     it('should return an HTTP 200 with the vocabulary', async () => {
-      const res = await chai.request(ctx.app)
+      const res = await request(ctx.app)
         .get('/rbac/vocabulary')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
@@ -332,7 +332,7 @@ describe('PermissionVocabulary', () => {
     });
 
     it('should return an HTTP 403 if no permissions', async () => {
-      const res = await chai.request(ctx.app)
+      const res = await request(ctx.app)
         .get('/rbac/vocabulary')
         .set('Authorization', `Bearer ${ctx.userToken}`);
 

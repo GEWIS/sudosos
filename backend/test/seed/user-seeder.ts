@@ -97,7 +97,6 @@ export default class UserSeeder extends WithManager {
         type,
         active,
         tosRequired: true,
-        inactiveNotificationSend: nr % 3 === 0,
         extensiveDataProcessing: true,
         email: type === UserType.LOCAL_USER || type === UserType.LOCAL_ADMIN ? `user${start + nr}@example.com` : '',
         expiryDate: LocalUserTypes.includes(type) ? defaultExpiry() : null,

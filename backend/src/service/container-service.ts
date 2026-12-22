@@ -212,7 +212,7 @@ export default class ContainerService extends WithManager {
    * @returns The first revision of the container, or undefined if the owner does not exist.
    */
   public async createContainer(container: CreateContainerParams, actor: User)
-    : Promise<ContainerRevision | undefined> {
+  : Promise<ContainerRevision | undefined> {
     return runInTransaction(this.manager, async (m) => {
       const owner = await m.findOne(User, UserService.getOptions({ id: container.ownerId }));
 
@@ -451,7 +451,7 @@ export default class ContainerService extends WithManager {
    * @param container - The container to view
    */
   public static async canViewContainer(userId: number, container: Container)
-    : Promise<ContainerVisibility> {
+  : Promise<ContainerVisibility> {
     const result: ContainerVisibility = { own: false, public: false };
     if (!container) return result;
     if (container.owner.id === userId) result.own = true;

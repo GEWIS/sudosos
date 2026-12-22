@@ -19,10 +19,10 @@
  */
 
 import express, { Application, Request } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import { DataSource } from 'typeorm';
 import BaseController from '../../../src/controller/base-controller';
 import Policy from '../../../src/controller/policy';
@@ -35,8 +35,6 @@ import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/u
 import Database from '../../../src/database/database';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-
-const { expect, request } = chai;
 
 class TestController extends BaseController {
   public policyCalls = 0;
@@ -63,6 +61,15 @@ class TestController extends BaseController {
         POST: {
           policy: async () => true,
           handler: (req, res) => res.json('list'),
+        },
+      },
+      '/pair/:id(\\d+)/:revision(\\d+)': {
+        GET: {
+          policy: async () => true,
+          handler: (req, res) => res.json({
+            id: req.params.id,
+            revision: req.params.revision,
+          }),
         },
       },
       '/test': {
@@ -151,7 +158,7 @@ describe('BaseController', (): void => {
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     ctx.app.use(ctx.controller.getRouter());
 
@@ -221,6 +228,37 @@ describe('BaseController', (): void => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(resDelete.status).to.equal(200);
       expect(resDelete.body).to.equal('test-4');
+    });
+    it('should not match a constrained route with a non-numeric id', async () => {
+      const res = await request(ctx.app)
+        .get('/get/abc')
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(404);
+    });
+    it('should not accept a trailing slash on a constrained route', async () => {
+      const res = await request(ctx.app)
+        .get('/get/1/')
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(405);
+    });
+    it('should fill all constrained parameters', async () => {
+      const res = await request(ctx.app)
+        .get('/pair/12/34')
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body).to.deep.equal({ id: '12', revision: '34' });
+    });
+    it('should not let a shorter constrained route handle a longer path', async () => {
+      const res = await request(ctx.app)
+        .get('/get/1/list')
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(405);
+    });
+    it('should give an HTTP 400 when a body model is missing and no body is sent', async () => {
+      const res = await request(ctx.app)
+        .post('/model')
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(400);
     });
     it('should give an HTTP 400 when body model incorrect', async () => {
       const res = await request(ctx.app)

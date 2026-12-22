@@ -27,7 +27,6 @@
 
 import { Application } from '../index';
 import Database from './database';
-import Config from '../config';
 import getAppLogger from '../helpers/logging';
 
 export default async function migrate() {
@@ -53,9 +52,6 @@ export default async function migrate() {
 if (require.main === module) {
   // Only execute the application directly if this is the main execution file.
   const logger = getAppLogger('Migration');
-  if (Config.get().database.isSqlite) {
-    logger.warn('database.migrations_sqlite_no_effect');
-  }
   migrate().catch((e) => {
     logger.error('database.migrations.failed', e);
     // Non-zero exit so callers (CI, `init:migrate`) stop instead of continuing on a half-migrated schema.

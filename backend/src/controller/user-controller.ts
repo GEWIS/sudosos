@@ -522,13 +522,22 @@ export default class UserController extends BaseController {
    */
   public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.list');
+    await this.sendUsers(req, res);
+  }
 
+  /**
+   * Sends the users that match the query filters of the request.
+   * @param req - The request to read the pagination and filters from
+   * @param res - The response to send the users with
+   * @param type - Only send users of this type, instead of the type in the query
+   */
+  private async sendUsers(req: RequestWithToken, res: Response, type?: UserType): Promise<void> {
     let take;
     let skip;
     let filters: UserFilterParameters;
     try {
       const pagination = parseRequestPagination(req);
-      filters = parseGetUsersFilters(req);
+      filters = parseGetUsersFilters(req, type);
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
@@ -577,8 +586,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      req.query.type = userType;
-      await this.getAllUsers(req, res);
+      await this.sendUsers(req, res, type);
     } catch (error) {
       this.logger.error('user.list_by_type.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1027,6 +1035,11 @@ export default class UserController extends BaseController {
       sendError<UserErrorResponse>(res, 400, 'DELETE_VIA_PATCH_FORBIDDEN', 'Cannot delete a user via PATCH; use DELETE /users/:id.');
       return;
     }
+    const nullField = (['firstName', 'lastName', 'email'] as const).find((field) => body[field] === null);
+    if (nullField) {
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', `The ${nullField} field cannot be null.`);
+      return;
+    }
     if (body.firstName !== undefined && body.firstName.length === 0) {
       sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The firstName field cannot be empty.');
       return;
@@ -1049,7 +1062,7 @@ export default class UserController extends BaseController {
         return;
       }
     }
-    if (body.nickname !== undefined && body.nickname.length > 64) {
+    if (body.nickname?.length > 64) {
       sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The nickname field is too long.');
       return;
     }
@@ -1888,7 +1901,7 @@ export default class UserController extends BaseController {
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination). Prefer `cursor`; cannot be combined with it.
-   * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+   * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion,reversalCreation,reversalDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
    * @param {string} cursor.query - The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
    * @security JWT
    * @return {PaginatedFinancialMutationResponse} 200 - The financial mutations of the user

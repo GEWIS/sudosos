@@ -30,6 +30,7 @@ export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent
 export { DecoratedTransferError } from './decorated-transfer-error';
 export { DeletedUserError } from './deleted-user-error';
 export { ExternalServiceError } from './external-service-error';
+export { HighVatGroupNotConfiguredError } from './high-vat-group-not-configured-error';
 export { IllegalPaymentRequestTransitionError } from './illegal-payment-request-transition-error';
 export { InsufficientBalanceError } from './insufficient-balance-error';
 export { InvalidInputError } from './invalid-input-error';
@@ -51,4 +52,6 @@ export {
 } from './rbac-error';
 export type { RbacAssignmentErrorCode, RbacErrorCode } from './rbac-error';
 export { TerminalPaidTransactionError } from './terminal-paid-transaction-error';
+export { TransferNotReversibleError } from './transfer-not-reversible-error';
 export { UnknownFinancialMutationCursorError } from './unknown-financial-mutation-cursor-error';
+export { WriteOffNotAllowedError } from './write-off-not-allowed-error';

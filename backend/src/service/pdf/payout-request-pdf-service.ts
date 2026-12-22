@@ -36,10 +36,16 @@ export default class PayoutRequestPdfService extends StoredPdfService<PayoutRequ
 
   readonly pdfConstructor = PayoutRequestPdf;
 
+  readonly documentRelation = 'payoutRequest';
+
   render = createPayoutRequestPdf;
 
   getOwner(entity: PayoutRequest): User {
     return entity.requestedBy;
+  }
+
+  isIssued(): boolean {
+    return true;
   }
 
   async getParameters(entity: PayoutRequest): Promise<IPayoutRequestPdf> {

@@ -34,6 +34,9 @@ import dinero from 'dinero.js';
 import BalanceService from '../../../src/service/balance-service';
 import { SellerPayoutSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
 import SellerPayoutPdf from '../../../src/entity/file/seller-payout-pdf';
+import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
+import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
+import { NotFoundError } from '../../../src/errors';
 
 describe('SellerPayoutService', () => {
   let ctx: {
@@ -70,6 +73,47 @@ describe('SellerPayoutService', () => {
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
+
+  let template: SubTransaction | undefined;
+  const loadTemplate = async (): Promise<SubTransaction> => {
+    if (template) return template;
+    const withRows = ctx.subTransactions.find((s) => s.subTransactionRows.length > 0);
+    template = await ctx.connection.manager.findOneOrFail(SubTransaction, {
+      where: { id: withRows.id },
+      relations: { transaction: { pointOfSale: true }, container: true, subTransactionRows: { product: true } },
+    });
+    return template;
+  };
+
+  const createParty = async (firstName: string): Promise<User> => ctx.connection.manager.save(User, Object.assign(new User(), {
+    firstName,
+    lastName: 'Test',
+    type: UserType.ORGAN,
+    active: true,
+    deleted: false,
+    tosRequired: false,
+    extensiveDataProcessing: false,
+  }));
+
+  const createSale = async (createdAt: Date, from: User, sellers: User[]): Promise<Transaction> => {
+    const base = await loadTemplate();
+    return ctx.connection.manager.save(Transaction, Object.assign(new Transaction(), {
+      createdAt,
+      from,
+      createdBy: from,
+      pointOfSale: base.transaction.pointOfSale,
+      subTransactions: sellers.map((to) => Object.assign(new SubTransaction(), {
+        createdAt,
+        to,
+        container: base.container,
+        subTransactionRows: [Object.assign(new SubTransactionRow(), {
+          createdAt,
+          product: base.subTransactionRows[0].product,
+          amount: 1,
+        })],
+      })),
+    }));
+  };
 
   describe('#getSellerPayouts', () => {
     it('should return all sellerPayouts', async () => {
@@ -338,8 +382,43 @@ describe('SellerPayoutService', () => {
       expect(sellerPayout.amount.getAmount()).to.equal(sellerPayout.transfer.amountInclVat.getAmount());
 
       // Cleanup
-      await SellerPayout.remove(sellerPayout);
-      await Transfer.remove(sellerPayout.transfer);
+      await new SellerPayoutService().deleteSellerPayout(sellerPayout.id, ctx.users[0]);
+    });
+    it('should link exactly the sales in the payout window of the seller', async () => {
+      const startDate = new Date('2030-01-01T00:00:00.000Z');
+      const endDate = new Date('2030-02-01T00:00:00.000Z');
+      const seller = await createParty('WindowSeller');
+      const otherSeller = await createParty('OtherSeller');
+      const buyer = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+
+      const startTransaction = await createSale(startDate, buyer, [seller, otherSeller]);
+      const endTransaction = await createSale(endDate, buyer, [seller]);
+      const startSales = await ctx.connection.manager.find(SubTransaction, {
+        where: { transaction: { id: startTransaction.id } },
+        relations: { to: true },
+      });
+      const endSales = await ctx.connection.manager.find(SubTransaction, {
+        where: { transaction: { id: endTransaction.id } },
+        relations: { to: true },
+      });
+      const linkedSale = startSales.find((s) => s.to.id === seller.id);
+      const otherSale = startSales.find((s) => s.to.id === otherSeller.id);
+      const endSale = endSales.find((s) => s.to.id === seller.id);
+      expect(linkedSale).to.not.be.undefined;
+      expect(otherSale).to.not.be.undefined;
+      expect(endSale).to.not.be.undefined;
+
+      const payout = await new SellerPayoutService().createSellerPayout({
+        startDate,
+        endDate,
+        requestedById: seller.id,
+        reference: 'WINDOW',
+      }, ctx.users[0]);
+
+      const linked = await ctx.connection.manager.find(SubTransaction, { where: { sellerPayoutId: payout.id } });
+      expect(linked.map((s) => s.id)).to.deep.equal([linkedSale.id]);
+      expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: otherSale.id } })).sellerPayoutId).to.be.null;
+      expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: endSale.id } })).sellerPayoutId).to.be.null;
     });
     it('should throw an error when user does not exist', async () => {
       const service = new SellerPayoutService();
@@ -384,20 +463,15 @@ describe('SellerPayoutService', () => {
       expect((await new BalanceService().getBalance(sellerId)).amount.amount).to.equal(before - 100);
       await new SellerPayoutService().updateSellerPayout(payout.id, { amount: payout.amount.toObject() }, ctx.users[0]);
     });
-    it('should mark the stored PDF stale', async () => {
-      const oldSellerPayout = ctx.sellerPayouts[0];
-      const pdf = await SellerPayoutPdf.save(Object.assign(new SellerPayoutPdf(), {
-        downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: oldSellerPayout.requestedBy, hash: 'issued',
-      }));
-      await SellerPayout.update(oldSellerPayout.id, { pdfId: pdf.id });
+    it('should raise the version of the seller payout', async () => {
+      const payout = ctx.sellerPayouts[0];
+      const before = (await SellerPayout.findOneOrFail({ where: { id: payout.id } })).version;
 
-      await new SellerPayoutService().updateSellerPayout(oldSellerPayout.id, {
-        amount: oldSellerPayout.amount.toObject(),
+      const updated = await new SellerPayoutService().updateSellerPayout(payout.id, {
+        amount: payout.amount.toObject(),
       }, ctx.users[0]);
-      expect((await SellerPayoutPdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
 
-      // Cleanup
-      await SellerPayout.update(oldSellerPayout.id, { pdfId: null });
+      expect(updated.version).to.equal(before + 1);
     });
     it('should throw if seller payout does not exist', async () => {
       const id = (await SellerPayout.count()) + 41;
@@ -425,6 +499,117 @@ describe('SellerPayoutService', () => {
       const dbTransfer = await Transfer.findOne({ where: { id: payout.transfer.id } });
       expect(dbPayout).to.be.null;
       expect(dbTransfer).to.be.null;
+    });
+    it('should unlink the sales, keep the stored PDF and name it in the audit entry', async () => {
+      const startDate = new Date('2031-01-01T00:00:00.000Z');
+      const endDate = new Date('2031-02-01T00:00:00.000Z');
+      const seller = await createParty('DeleteSeller');
+      const buyer = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+      const transaction = await createSale(new Date('2031-01-15T00:00:00.000Z'), buyer, [seller]);
+      const [sale] = await ctx.connection.manager.find(SubTransaction, { where: { transaction: { id: transaction.id } } });
+      const payout = await new SellerPayoutService().createSellerPayout({
+        startDate,
+        endDate,
+        requestedById: seller.id,
+        reference: 'DELETE',
+      }, ctx.users[0]);
+      const pdf = await ctx.connection.manager.save(SellerPayoutPdf, Object.assign(new SellerPayoutPdf(), {
+        downloadName: 'delete-payout.pdf',
+        location: 'delete-payout.pdf',
+        hash: 'hash',
+        documentVersion: payout.version,
+        createdBy: ctx.users[0],
+        sellerPayout: payout,
+      }));
+      expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: sale.id } })).sellerPayoutId)
+        .to.equal(payout.id);
+
+      await new SellerPayoutService().deleteSellerPayout(payout.id, ctx.users[0]);
+
+      expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: sale.id } })).sellerPayoutId)
+        .to.be.null;
+      const kept = await ctx.connection.manager.findOne(SellerPayoutPdf, {
+        where: { id: pdf.id },
+        relations: { sellerPayout: true },
+      });
+      expect(kept).to.not.be.null;
+      expect(kept.sellerPayout).to.be.null;
+      const entry = await ctx.connection.manager.findOne(AuditLogEntry, {
+        where: { action: AuditAction.SELLER_PAYOUT_DELETE, entityId: String(payout.id) },
+      });
+      expect(entry.changes).to.deep.equal({
+        amount: payout.amount.toObject(),
+        reference: 'DELETE',
+        pdfs: ['delete-payout.pdf'],
+      });
+    });
+    it('should allow the same window to be paid out again after a delete with the new total', async () => {
+      const startDate = new Date('2032-01-01T00:00:00.000Z');
+      const endDate = new Date('2032-02-01T00:00:00.000Z');
+      const seller = await createParty('RepaySeller');
+      const buyer = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+      const base = await loadTemplate();
+      const price = base.subTransactionRows[0].product.priceInclVat.getAmount();
+      const transaction = await createSale(new Date('2032-01-15T00:00:00.000Z'), buyer, [seller]);
+      const [sale] = await ctx.connection.manager.find(SubTransaction, {
+        where: { transaction: { id: transaction.id } },
+      });
+      const [row] = await ctx.connection.manager.find(SubTransactionRow, {
+        where: { subTransaction: { id: sale.id } },
+      });
+
+      const service = new SellerPayoutService();
+      const first = await service.createSellerPayout({
+        startDate,
+        endDate,
+        requestedById: seller.id,
+        reference: 'REPAY',
+      }, ctx.users[0]);
+      expect(first.amount.getAmount()).to.equal(price);
+
+      await service.deleteSellerPayout(first.id, ctx.users[0]);
+      await ctx.connection.manager.update(SubTransactionRow, { id: row.id }, { amount: 3 });
+
+      const second = await service.createSellerPayout({
+        startDate,
+        endDate,
+        requestedById: seller.id,
+        reference: 'REPAY',
+      }, ctx.users[0]);
+      expect(second.amount.getAmount()).to.equal(price * 3);
+      const linked = await ctx.connection.manager.find(SubTransaction, { where: { sellerPayoutId: second.id } });
+      expect(linked.map((s) => s.id)).to.deep.equal([sale.id]);
+    });
+    it('should serialise delete against concurrent update without leaving linked sales or FK errors', async () => {
+      const startDate = new Date('2033-01-01T00:00:00.000Z');
+      const endDate = new Date('2033-02-01T00:00:00.000Z');
+      const seller = await createParty('ConcurrentDeleteSeller');
+      const buyer = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+      const transaction = await createSale(new Date('2033-01-15T00:00:00.000Z'), buyer, [seller]);
+      const [sale] = await ctx.connection.manager.find(SubTransaction, {
+        where: { transaction: { id: transaction.id } },
+      });
+
+      const service = new SellerPayoutService();
+      const payout = await service.createSellerPayout({
+        startDate,
+        endDate,
+        requestedById: seller.id,
+        reference: 'CONCURRENT',
+      }, ctx.users[0]);
+
+      const [delResult, updResult] = await Promise.allSettled([
+        service.deleteSellerPayout(payout.id, ctx.users[0]),
+        service.updateSellerPayout(payout.id, { amount: payout.amount.toObject() }, ctx.users[0]),
+      ]);
+
+      expect(delResult.status).to.equal('fulfilled');
+      if (updResult.status === 'rejected') {
+        expect(updResult.reason).to.be.instanceOf(NotFoundError);
+      }
+      expect(await SellerPayout.findOne({ where: { id: payout.id } })).to.be.null;
+      expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: sale.id } })).sellerPayoutId)
+        .to.be.null;
     });
     it('should throw if seller payout does not exist', async () => {
       const id = (await SellerPayout.count()) + 41;

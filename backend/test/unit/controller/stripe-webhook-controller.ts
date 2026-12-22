@@ -21,8 +21,8 @@
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import Stripe from 'stripe';
 import sinon from 'sinon';
@@ -38,13 +38,10 @@ import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import Transfer from '../../../src/entity/transactions/transfer';
-import User from '../../../src/entity/user/user';
 import { DepositSeeder, UserSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
-
-const { expect, request } = chai;
 
 describe('StripeWebhookController', async (): Promise<void> => {
   let ctx: {
@@ -86,7 +83,7 @@ describe('StripeWebhookController', async (): Promise<void> => {
     const { stripeDeposits } = await new DepositSeeder().seed(users);
 
     const controller = new StripeWebhookController({ specification, roleManager });
-    app.use(json({
+    app.use(express.json({
       verify: extractRawBody,
     }));
     app.use('/stripe', controller.getRouter());
@@ -250,11 +247,10 @@ describe('StripeWebhookController', async (): Promise<void> => {
       const pending = ctx.stripeDeposits.filter((d) => !d.transfer && d.stripePaymentIntent.paymentIntentStatuses.length === 2);
       const deposit = pending[index];
       const { stripePaymentIntent: intent, to } = deposit;
-      await User.update(to.id, { inactiveNotificationSend: true });
       const reload = () => StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
       const transfersBefore = await Transfer.count();
 
-      // Fail the transfer insert, deposit link or commit after TransferService resets the user flag.
+      // Fail the transfer insert, deposit link or commit.
       const fail = sinon.stub().throws(new Error('Transient database failure'));
       const subscriber: EntitySubscriberInterface = { listenTo: () => target, [hook]: fail };
       ctx.connection.subscribers.push(subscriber);
@@ -269,14 +265,12 @@ describe('StripeWebhookController', async (): Promise<void> => {
       expect(rolledBack.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state))
         .to.have.members([StripePaymentIntentState.CREATED, StripePaymentIntentState.PROCESSING]);
       expect(rolledBack.transfer).to.be.null;
-      expect(rolledBack.to.inactiveNotificationSend).to.be.true;
       expect(await Transfer.count()).to.equal(transfersBefore);
 
       expect((await deliverSuccess(deposit)).status).to.equal(204);
       const settled = await reload();
       expect(settled.transfer.toId).to.equal(to.id);
       expect(settled.transfer.amountInclVat.getAmount()).to.equal(intent.amount.getAmount());
-      expect(settled.to.inactiveNotificationSend).to.be.false;
       expect(settled.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state))
         .to.have.members([StripePaymentIntentState.CREATED, StripePaymentIntentState.PROCESSING, StripePaymentIntentState.SUCCEEDED]);
 

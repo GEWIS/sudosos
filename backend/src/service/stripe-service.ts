@@ -422,10 +422,10 @@ export default class StripeService extends WithManager {
     user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
     link?: (manager: EntityManager, stripePaymentIntent: StripePaymentIntent) => Promise<T>,
   ): Promise<{
-      stripePaymentIntent: StripePaymentIntent,
-      clientSecret: string | null,
-      linked: T | undefined,
-    }> {
+    stripePaymentIntent: StripePaymentIntent,
+    clientSecret: string | null,
+    linked: T | undefined,
+  }> {
     const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
     try {
       const saved = await runInTransaction(this.manager, async (manager) => {
@@ -479,9 +479,7 @@ export default class StripeService extends WithManager {
       paymentIntent = await this.stripe.paymentIntents.create({
         amount: DineroTransformer.Instance.to(amount),
         currency: amount.getCurrency(),
-        payment_method_types: [
-          'card_present',
-        ],
+        allowed_payment_method_types: ['card_present'],
         capture_method: 'automatic',
         description: `SudoSOS terminal payment of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${User.fullName(user)}.`,
         metadata: {

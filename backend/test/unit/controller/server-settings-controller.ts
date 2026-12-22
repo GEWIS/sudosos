@@ -21,10 +21,11 @@
 import { defaultContext, DefaultContext, finishTestDB } from '../../helpers/test-helpers';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
-import { json } from 'body-parser';
+import express from 'express';
 import ServerSettingsController from '../../../src/controller/server-settings-controller';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import sinon from 'sinon';
 import { UserSeeder } from '../../seed';
@@ -32,8 +33,6 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import WebSocketService from '../../../src/service/websocket-service';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
-
-const { expect, request } = chai;
 
 describe('ServerSettingsController', () => {
   let ctx: DefaultContext & {
@@ -56,7 +55,7 @@ describe('ServerSettingsController', () => {
     const userToken = await signTokenFor(user, c.tokenHandler);
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new ServerSettingsController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/server-settings', controller.getRouter());

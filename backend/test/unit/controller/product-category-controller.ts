@@ -21,8 +21,8 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import dinero from 'dinero.js';
 
 import ProductCategoryRequest from '../../../src/controller/request/product-category-request';
@@ -44,8 +44,6 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { ProductCategorySeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
-
-const { expect, request } = chai;
 
 /**
  * Tests if a productCategory response is equal to the request.
@@ -137,7 +135,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     const sellerToken = await signTokenFor(localUser, tokenHandler, 'nonce seller', [organ]);
 
     const controller = new ProductCategoryController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/product-categories', controller.getRouter());
 
@@ -414,12 +412,12 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       expect(res.status).to.equal(201);
       const validation =
-      ctx.specification.validateModel(
-        'ProductCategoryResponse',
-        res.body,
-        false,
-        true,
-      );
+        ctx.specification.validateModel(
+          'ProductCategoryResponse',
+          res.body,
+          false,
+          true,
+        );
       expect(validation.valid).to.be.true;
 
       const response = res.body as ProductCategoryResponse;
