@@ -2304,6 +2304,7 @@ export const DebtorErrorResponseCodeEnum = {
     FineHandoutEventNotFound: 'FINE_HANDOUT_EVENT_NOT_FOUND',
     FineNotFound: 'FINE_NOT_FOUND',
     UserDeleted: 'USER_DELETED',
+    FinesAlreadyHandedOut: 'FINES_ALREADY_HANDED_OUT',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
 
@@ -2857,7 +2858,7 @@ export interface GewiswebAuthenticationRequest {
  */
 export interface HandoutFinesRequest {
     /**
-     * Users to fine. If a user is not eligible for a fine, a fine of 0,00 will be handed out.
+     * Users to fine or to warn. Users who are not eligible are skipped.
      * @type {Array<number>}
      * @memberof HandoutFinesRequest
      */
@@ -13687,7 +13688,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+         * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
          * @param {HandoutFinesRequest} handoutFinesRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -13971,7 +13972,7 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+         * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
          * @param {HandoutFinesRequest} handoutFinesRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14097,7 +14098,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+         * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
          * @param {DebtorsApiHandoutFinesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14413,7 +14414,7 @@ export class DebtorsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Handout fines to all given users. Fines will be handed out \"now\" to prevent rewriting history.
+     * @summary Hand out fines, dated now, to the given users who are at least five euros in debt both now and on the reference date. Other users are skipped.
      * @param {DebtorsApiHandoutFinesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
