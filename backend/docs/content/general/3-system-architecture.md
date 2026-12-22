@@ -144,6 +144,7 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - containers: create, update, delete (`ContainerService`, including the new point of
   sale revisions it propagates to)
 - VAT groups: create, update (`VatGroupService`)
+- banners: create, update, delete, image upload (`BannerService`)
 - points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
   from a container or product change write no entry of their own)
 - product images: upload, delete (`ProductService`; the replaced or deleted file is
