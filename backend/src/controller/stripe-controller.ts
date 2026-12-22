@@ -73,7 +73,7 @@ export default class StripeController extends BaseController {
           handler: this.getStripeDepositReceipt.bind(this),
         },
       },
-      '/deposit': {
+      '/deposits': {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'create', 'all', 'StripeDeposit', ['*'],
@@ -121,7 +121,7 @@ export default class StripeController extends BaseController {
   }
 
   /**
-   * POST /stripe/deposit
+   * POST /stripe/deposits
    * @summary Start the stripe deposit flow
    * @operationId deposit
    * @tags stripe - Operations of the Stripe controller

@@ -106,7 +106,7 @@ describe('PayoutRequestController', () => {
     const controller = new PayoutRequestController({ specification, roleManager });
     app.use(json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
-    app.use('/payoutrequests', controller.getRouter());
+    app.use('/payout-requests', controller.getRouter());
 
 
     // The seeded user is in debt, and a payout must be of a positive amount.
@@ -133,10 +133,10 @@ describe('PayoutRequestController', () => {
     await finishTestDB(ctx.connection);
   });
 
-  describe('GET /payoutrequests', () => {
+  describe('GET /payout-requests', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -148,7 +148,7 @@ describe('PayoutRequestController', () => {
     });
     it('should return all payout requests if admin', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -169,7 +169,7 @@ describe('PayoutRequestController', () => {
 
     it('should return forbidden if user not admin', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -177,7 +177,7 @@ describe('PayoutRequestController', () => {
     it('should return correct payout requests when single requestedById is set', async () => {
       const requestedById = ctx.payoutRequests[0].requestedBy.id;
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ requestedById });
       expect(res.status).to.equal(200);
@@ -196,7 +196,7 @@ describe('PayoutRequestController', () => {
       const ids = Array.from(new Set(ctx.payoutRequests.map((req) => req.requestedBy.id)));
       const requestedById = ids.slice(0, 3);
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ requestedById });
       expect(res.status).to.equal(200);
@@ -213,7 +213,7 @@ describe('PayoutRequestController', () => {
 
     it('should return 400 when requestedBy is a string', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ requestedById: 'yee' });
       expect(res.status).to.equal(400);
@@ -224,7 +224,7 @@ describe('PayoutRequestController', () => {
         (req) => req.approvedBy !== undefined,
       )[0].approvedBy.id;
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ approvedById });
       expect(res.status).to.equal(200);
@@ -245,7 +245,7 @@ describe('PayoutRequestController', () => {
       ).map((req) => req.approvedBy.id)));
       const approvedById = ids.slice(0, 3);
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ approvedById });
       expect(res.status).to.equal(200);
@@ -262,7 +262,7 @@ describe('PayoutRequestController', () => {
 
     it('should return 400 when approvedById is a string', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ approvedById: 'yee' });
       expect(res.status).to.equal(400);
@@ -271,7 +271,7 @@ describe('PayoutRequestController', () => {
     it('should return correct transactions when fromDate is set', async () => {
       let fromDate = new Date(ctx.payoutRequests[0].createdAt.getTime() - 1000 * 60 * 60 * 24);
       let res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ fromDate });
       expect(res.status).to.equal(200);
@@ -285,7 +285,7 @@ describe('PayoutRequestController', () => {
 
       fromDate = new Date(ctx.payoutRequests[0].createdAt.getTime() + 1000 * 60 * 60 * 24);
       res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ fromDate });
       expect(res.status).to.equal(200);
@@ -296,7 +296,7 @@ describe('PayoutRequestController', () => {
 
     it('should return 400 when fromDate is not a date', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ fromDate: 'Wie dit leest trekt een bak' });
       expect(res.status).to.equal(400);
@@ -305,7 +305,7 @@ describe('PayoutRequestController', () => {
     it('should return correct transactions when tillDate is set', async () => {
       let tillDate = new Date(ctx.payoutRequests[0].createdAt.getTime() + 1000 * 60 * 60 * 24);
       let res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ tillDate });
       expect(res.status).to.equal(200);
@@ -319,7 +319,7 @@ describe('PayoutRequestController', () => {
 
       tillDate = new Date(ctx.payoutRequests[0].createdAt.getTime() - 1000 * 60 * 60 * 24);
       res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ tillDate });
       expect(res.status).to.equal(200);
@@ -330,7 +330,7 @@ describe('PayoutRequestController', () => {
 
     it('should return 400 when tillDate is not a date', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ tillDate: 'Wie dit leest trekt een bak' });
       expect(res.status).to.equal(400);
@@ -339,7 +339,7 @@ describe('PayoutRequestController', () => {
     it('should correctly filter on single status', async () => {
       const status = [PayoutRequestState.CREATED];
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ status });
       expect(res.status).to.equal(200);
@@ -363,7 +363,7 @@ describe('PayoutRequestController', () => {
     it('should correctly filter on multiple statuses', async () => {
       const status = [PayoutRequestState.APPROVED, PayoutRequestState.DENIED];
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ status });
       expect(res.status).to.equal(200);
@@ -385,18 +385,18 @@ describe('PayoutRequestController', () => {
 
     it('should return 400 when status is not a valid PayoutRequestState', async () => {
       const res = await request(ctx.app)
-        .get('/payoutrequests')
+        .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ status: 'Yeeeee' });
       expect(res.status).to.equal(400);
     });
   });
 
-  describe('GET /payoutrequests/{id}', () => {
+  describe('GET /payout-requests/{id}', () => {
     it('should should return correct model', async () => {
       const { id } = ctx.payoutRequests[0];
       const res = await request(ctx.app)
-        .get(`/payoutrequests/${id}`)
+        .get(`/payout-requests/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -410,7 +410,7 @@ describe('PayoutRequestController', () => {
     it('should correctly return a payout request response', async () => {
       const { id } = ctx.payoutRequests[0];
       const res = await request(ctx.app)
-        .get(`/payoutrequests/${id}`)
+        .get(`/payout-requests/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -428,7 +428,7 @@ describe('PayoutRequestController', () => {
     it('should return 403 for own payout request if user has no PayoutRequest permission', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id === ctx.localUser.id)[0];
       const res = await request(ctx.app)
-        .get(`/payoutrequests/${id}`)
+        .get(`/payout-requests/${id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -436,7 +436,7 @@ describe('PayoutRequestController', () => {
     it("should return 403 if requesting someone else's payout request and not admin", async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
       const res = await request(ctx.app)
-        .get(`/payoutrequests/${id}`)
+        .get(`/payout-requests/${id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -448,12 +448,12 @@ describe('PayoutRequestController', () => {
 
       try {
         const res = await request(ctx.app)
-          .get(`/payoutrequests/${id}`)
+          .get(`/payout-requests/${id}`)
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ forId: ctx.localUser.id });
         expect(res.status).to.equal(403);
         const pdf = await request(ctx.app)
-          .get(`/payoutrequests/${id}/pdf`)
+          .get(`/payout-requests/${id}/pdf`)
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ forId: ctx.localUser.id });
         expect(pdf.status).to.equal(403);
@@ -465,20 +465,20 @@ describe('PayoutRequestController', () => {
     it('should return 404 if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)
-        .get(`/payoutrequests/${id}`)
+        .get(`/payout-requests/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
   });
 
-  describe('POST /payoutrequests', () => {
+  describe('POST /payout-requests', () => {
     it('should return 400 and save nothing for a deleted user', async () => {
       const countBefore = await PayoutRequest.count();
       const { forId } = ctx.validPayoutRequestRequest;
       await User.update(forId, { deleted: true });
       try {
         const res = await request(ctx.app)
-          .post('/payoutrequests')
+          .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(ctx.validPayoutRequestRequest);
         expect(res.status).to.equal(400);
@@ -491,7 +491,7 @@ describe('PayoutRequestController', () => {
     it('should correctly create payout request if admin', async () => {
       const countBefore = await PayoutRequest.count();
       const res = await request(ctx.app)
-        .post('/payoutrequests')
+        .post('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validPayoutRequestRequest);
       expect(res.status).to.equal(201);
@@ -514,7 +514,7 @@ describe('PayoutRequestController', () => {
       const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
       try {
         const res = await request(ctx.app)
-          .post('/payoutrequests')
+          .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(ctx.validPayoutRequestRequest);
         expect(res.status).to.equal(500);
@@ -527,7 +527,7 @@ describe('PayoutRequestController', () => {
     it('should return 400 if the amount is not positive', async () => {
       for (const amount of [0, -100]) {
         const res = await request(ctx.app)
-          .post('/payoutrequests')
+          .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ ...ctx.validPayoutRequestRequest, amount: { ...ctx.validPayoutRequestRequest.amount, amount } });
         expect(res.status, `amount ${amount}`).to.equal(400);
@@ -538,7 +538,7 @@ describe('PayoutRequestController', () => {
     it('should return 400 if forId does not exist', async () => {
       const UNKNOWN_USER_ID = 999999;
       const res = await request(ctx.app)
-        .post('/payoutrequests')
+        .post('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validPayoutRequestRequest, forId: UNKNOWN_USER_ID });
       expect(res.status).to.equal(400);
@@ -548,7 +548,7 @@ describe('PayoutRequestController', () => {
       const builder = await (await UserFactory()).addBalance(100);
       await inUserContext([await builder.get()], async (user: User) => {
         const res = await request(ctx.app)
-          .post('/payoutrequests')
+          .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({
             ...ctx.validPayoutRequestRequest,
@@ -562,14 +562,14 @@ describe('PayoutRequestController', () => {
 
     it('should return 403 if user without PayoutRequest permission tries to create', async () => {
       const res = await request(ctx.app)
-        .post('/payoutrequests')
+        .post('/payout-requests')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.validPayoutRequestRequest);
       expect(res.status).to.equal(403);
     });
   });
 
-  describe('POST /payoutrequests/{id}/{action}', async () => {
+  describe('POST /payout-requests/{id}/{action}', async () => {
     it('should approve a payout request as admin', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.adminUser.id
         && req.payoutRequestStatus.length === 1)[1];
@@ -582,7 +582,7 @@ describe('PayoutRequestController', () => {
       });
       await generateBalance(before.amount.getAmount() * 2, before.requestedBy.id);
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/approve`)
+        .post(`/payout-requests/${id}/approve`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -608,7 +608,7 @@ describe('PayoutRequestController', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.adminUser.id
         && req.payoutRequestStatus.length === 1)[2];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/deny`)
+        .post(`/payout-requests/${id}/deny`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -633,7 +633,7 @@ describe('PayoutRequestController', () => {
 
         // POST new payout request
         let res = await request(ctx.app)
-          .post('/payoutrequests')
+          .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(req);
         expect(res.status).to.equal(201);
@@ -644,7 +644,7 @@ describe('PayoutRequestController', () => {
 
         // Try to approve payout request
         res = await request(ctx.app)
-          .post(`/payoutrequests/${res.body.id}/approve`)
+          .post(`/payout-requests/${res.body.id}/approve`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(409);
         expect(res.body).to.deep.equal({
@@ -659,7 +659,7 @@ describe('PayoutRequestController', () => {
       const builder = await (await UserFactory()).addBalance(amount * 2);
       await inUserContext([await builder.get()], async (user: User) => {
         const created = await request(ctx.app)
-          .post('/payoutrequests')
+          .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({
             amount: { amount, precision: 2, currency: 'EUR' },
@@ -670,12 +670,12 @@ describe('PayoutRequestController', () => {
         expect(created.status).to.equal(201);
 
         const denied = await request(ctx.app)
-          .post(`/payoutrequests/${created.body.id}/deny`)
+          .post(`/payout-requests/${created.body.id}/deny`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(denied.status).to.equal(200);
 
         const repeat = await request(ctx.app)
-          .post(`/payoutrequests/${created.body.id}/approve`)
+          .post(`/payout-requests/${created.body.id}/approve`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(repeat.status).to.equal(409);
         expect(repeat.body.code).to.equal('INVALID_STATE_TRANSITION');
@@ -686,7 +686,7 @@ describe('PayoutRequestController', () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.adminUser.id
         && req.payoutRequestStatus.length === 1)[1];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/cancel`)
+        .post(`/payout-requests/${id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(403);
       expect(res.body.code).to.equal('FORBIDDEN_STATE_CHANGE');
@@ -695,7 +695,7 @@ describe('PayoutRequestController', () => {
     it('should return 403 if not admin tries to approve', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/approve`)
+        .post(`/payout-requests/${id}/approve`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -703,7 +703,7 @@ describe('PayoutRequestController', () => {
     it('should return 403 if not admin tries to deny', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.localUser.id)[0];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/deny`)
+        .post(`/payout-requests/${id}/deny`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -715,13 +715,13 @@ describe('PayoutRequestController', () => {
 
       try {
         expect((await request(ctx.app)
-          .post(`/payoutrequests/${payout.id}/deny`)
+          .post(`/payout-requests/${payout.id}/deny`)
           .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
         expect((await request(ctx.app)
-          .post(`/payoutrequests/${payout.id}/approve`)
+          .post(`/payout-requests/${payout.id}/approve`)
           .set('Authorization', `Bearer ${ctx.userToken}`)).status).to.equal(403);
         const cancelled = await request(ctx.app)
-          .post(`/payoutrequests/${payout.id}/cancel`)
+          .post(`/payout-requests/${payout.id}/cancel`)
           .set('Authorization', `Bearer ${ctx.userToken}`);
         expect(cancelled.status).to.equal(200);
         expect(ctx.specification.validateModel(
@@ -743,7 +743,7 @@ describe('PayoutRequestController', () => {
           && req.payoutRequestStatus.length === 1);
       const { id } = userRequests[0];
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/cancel`)
+        .post(`/payout-requests/${id}/cancel`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -751,7 +751,7 @@ describe('PayoutRequestController', () => {
     it('should return 404 for approve if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/approve`)
+        .post(`/payout-requests/${id}/approve`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
@@ -761,7 +761,7 @@ describe('PayoutRequestController', () => {
     it('should return 404 for deny if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/deny`)
+        .post(`/payout-requests/${id}/deny`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
@@ -771,7 +771,7 @@ describe('PayoutRequestController', () => {
     it('should return 404 for cancel if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
       const res = await request(ctx.app)
-        .post(`/payoutrequests/${id}/cancel`)
+        .post(`/payout-requests/${id}/cancel`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
@@ -780,9 +780,9 @@ describe('PayoutRequestController', () => {
   });
 
   describe('Swagger', () => {
-    it('should document status query param as an array of strings on GET /payoutrequests', async () => {
+    it('should document status query param as an array of strings on GET /payout-requests', async () => {
       const spec = await Swagger.importSpecification();
-      const params = (spec as any).paths['/payoutrequests'].get.parameters as Array<{
+      const params = (spec as any).paths['/payout-requests'].get.parameters as Array<{
         name: string;
         schema?: { type?: string; items?: { type?: string } };
       }>;

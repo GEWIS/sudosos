@@ -154,7 +154,7 @@ export default class UserController extends BaseController {
           handler: this.createUser.bind(this),
         },
       },
-      '/usertype/:userType': {
+      '/user-type/:userType': {
         GET: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName'],
@@ -162,7 +162,7 @@ export default class UserController extends BaseController {
           handler: this.getAllUsersOfUserType.bind(this),
         },
       },
-      '/acceptTos': {
+      '/accept-tos': {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'acceptToS', 'own', 'User', ['*'],
@@ -199,7 +199,7 @@ export default class UserController extends BaseController {
           handler: this.getUserAuthenticatorStatus.bind(this),
         },
       },
-      '/:id(\\d+)/authenticator/pin': {
+      '/:id(\\d+)/authenticators/pin': {
         PUT: {
           body: { modelName: 'UpdatePinRequest' },
           policy: async (req) => this.roleManager.can(
@@ -208,7 +208,7 @@ export default class UserController extends BaseController {
           handler: this.updateUserPin.bind(this),
         },
       },
-      '/:id(\\d+)/authenticator/nfc': {
+      '/:id(\\d+)/authenticators/nfc': {
         PUT: {
           body: { modelName: 'UpdateNfcRequest' },
           policy: async (req) => this.roleManager.can(
@@ -228,7 +228,7 @@ export default class UserController extends BaseController {
         },
       },
 
-      '/:id(\\d+)/authenticator/key': {
+      '/:id(\\d+)/authenticators/key': {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update', UserController.getRelation(req), 'Authenticator', ['key'],
@@ -242,7 +242,7 @@ export default class UserController extends BaseController {
           handler: this.deleteUserKey.bind(this),
         },
       },
-      '/:id(\\d+)/authenticator/local': {
+      '/:id(\\d+)/authenticators/local': {
         PUT: {
           body: { modelName: 'UpdateLocalRequest' },
           policy: async (req) => this.roleManager.can(
@@ -336,7 +336,7 @@ export default class UserController extends BaseController {
           handler: this.getUsersContainers.bind(this),
         },
       },
-      '/:id(\\d+)/pointsofsale': {
+      '/:id(\\d+)/points-of-sale': {
         GET: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'get', UserController.getRelation(req), 'PointOfSale', ['*'],
@@ -405,7 +405,7 @@ export default class UserController extends BaseController {
           handler: this.getUsersPaymentRequests.bind(this),
         },
       },
-      '/:id(\\d+)/financialmutations': {
+      '/:id(\\d+)/financial-mutations': {
         GET: {
           policy: async (req) => {
             const relation = UserController.getRelation(req);
@@ -465,7 +465,7 @@ export default class UserController extends BaseController {
           body: { modelName: 'PatchOrganSettingsRequest' },
         },
       },
-      '/:id(\\d+)/usertype': {
+      '/:id(\\d+)/user-type': {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['type']),
           handler: this.patchUserType.bind(this),
@@ -551,7 +551,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * GET /users/usertype/{userType}
+   * GET /users/user-type/{userType}
    * @summary Get all users of user type
    * @operationId getAllUsersOfUserType
    * @tags users - Operations of the user controller
@@ -617,7 +617,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PUT /users/{id}/authenticator/pin
+   * PUT /users/{id}/authenticators/pin
    * @summary Put an users pin code
    * @operationId updateUserPin
    * @tags users - Operations of the user controller
@@ -659,7 +659,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PUT /users/{id}/authenticator/nfc
+   * PUT /users/{id}/authenticators/nfc
    * @summary Put a users NFC code
    * @operationId updateUserNfc
    * @tags users - Operations of the user controller
@@ -696,7 +696,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * DELETE /users/{id}/authenticator/nfc
+   * DELETE /users/{id}/authenticators/nfc
    * @summary Delete a nfc code
    * @operationId deleteUserNfc
    * @tags users - Operations of the user controller
@@ -735,7 +735,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * POST /users/{id}/authenticator/key
+   * POST /users/{id}/authenticators/key
    * @summary POST an users update to new key code
    * @operationId updateUserKey
    * @tags users - Operations of the user controller
@@ -771,7 +771,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * Delete /users/{id}/authenticator/key
+   * Delete /users/{id}/authenticators/key
    * @summary Delete a users key code
    * @operationId deleteUserKey
    * @tags users - Operations of the user controller
@@ -806,7 +806,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PUT /users/{id}/authenticator/local
+   * PUT /users/{id}/authenticators/local
    * @summary Put a user's local password
    * @operationId updateUserLocalPassword
    * @tags users - Operations of the user controller
@@ -1199,7 +1199,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * POST /users/acceptTos
+   * POST /users/accept-tos
    * @summary Accept the current Terms of Service version
    * @operationId acceptTos
    * @tags users - Operations of the user controller
@@ -1432,7 +1432,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * GET /users/{id}/pointsofsale
+   * GET /users/{id}/points-of-sale
    * @summary Returns the user's Points of Sale
    * @operationId getUsersPointsOfSale
    * @tags users - Operations of the user controller
@@ -1879,7 +1879,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * GET /users/{id}/financialmutations
+   * GET /users/{id}/financial-mutations
    * @summary Get all financial mutations of a user (from or to).
    * @operationId getUsersFinancialMutations
    * @tags users - Operations of the user controller
@@ -2328,7 +2328,7 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PATCH /users/{id}/usertype
+   * PATCH /users/{id}/user-type
    * @summary Update user type
    * @operationId patchUserType
    * @tags users - Operations of the user controller

@@ -75,10 +75,10 @@ describe('RootController', async (): Promise<void> => {
     ServerSettingsStore.deleteInstance();
   });
 
-  describe('GET /banners', () => {
+  describe('GET /public/banners', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/open/banners');
+        .get('/public/banners');
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
         'PaginatedBannerResponse',
@@ -89,7 +89,7 @@ describe('RootController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and all banners in the database if admin', async () => {
       const res = await request(ctx.app)
-        .get('/open/banners');
+        .get('/public/banners');
 
       // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
@@ -112,7 +112,7 @@ describe('RootController', async (): Promise<void> => {
       const take = 5;
       const skip = 3;
       const res = await request(ctx.app)
-        .get('/open/banners')
+        .get('/public/banners')
         .query({ take, skip });
 
       // number of banners returned is number of banners in database
@@ -127,7 +127,7 @@ describe('RootController', async (): Promise<void> => {
     });
     it('should return 400 INVALID_FILTER for invalid pagination', async () => {
       const res = await request(ctx.app)
-        .get('/open/banners')
+        .get('/public/banners')
         .query({ take: 'invalid' });
       expect(res.status).to.equal(400);
       expect(res.body.code).to.equal('INVALID_FILTER');

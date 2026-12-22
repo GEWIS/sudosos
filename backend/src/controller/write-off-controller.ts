@@ -44,8 +44,8 @@ import {
 } from './response/error-response';
 
 /**
- * Controller for the `/writeoffs` endpoints in the {@link write-offs | write-offs}
- * module. `POST /writeoffs` is the only mutating endpoint and is irreversible: it zeroes
+ * Controller for the `/write-offs` endpoints in the {@link write-offs | write-offs}
+ * module. `POST /write-offs` is the only mutating endpoint and is irreversible: it zeroes
  * the user's negative balance and closes the account in one go. The rest are reads and
  * the PDF receipt.
  */
@@ -87,7 +87,7 @@ export default class WriteOffController extends BaseController {
 
 
   /**
-   * GET /writeoffs
+   * GET /write-offs
    * @summary Returns all write-offs in the system.
    * @operationId getAllWriteOffs
    * @tags writeOffs - Operations of the write-off controller
@@ -129,7 +129,7 @@ export default class WriteOffController extends BaseController {
   }
 
   /**
-   * GET /writeoffs/{id}
+   * GET /write-offs/{id}
    * @summary Get a single write-off
    * @operationId getSingleWriteOff
    * @tags writeOffs - Operations of the write-off controller
@@ -159,7 +159,7 @@ export default class WriteOffController extends BaseController {
   }
 
   /**
-   * POST /writeoffs
+   * POST /write-offs
    * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user's account.
    * @operationId createWriteOff
    * @tags writeOffs - Operations of the write-off controller
@@ -199,7 +199,7 @@ export default class WriteOffController extends BaseController {
   }
 
   /**
-   * GET /writeoffs/{id}/pdf
+   * GET /write-offs/{id}/pdf
    * @summary Get a write-off pdf
    * @operationId getWriteOffPdf
    * @tags writeOffs - Operations of the write-off controller

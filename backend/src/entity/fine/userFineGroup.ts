@@ -26,7 +26,7 @@
  * gets nothing and a user at -42 EUR still gets only 5 EUR.
  *
  * ### Three entities, one story
- * - {@link FineHandoutEvent} is one batch. A single `POST /fines/handout` creates one event
+ * - {@link FineHandoutEvent} is one batch. A single `POST /fines/handouts` creates one event
  *   that groups every fine handed out in that round, records the `referenceDate` the fines
  *   were calculated against, and the admin who triggered the run.
  * - {@link Fine} is one user's slice of a batch. Each fine owns a debit
@@ -47,7 +47,7 @@
  * 2. `POST /fines/notify` sends a warning email
  *    ({@link debtors!DebtorService.sendFineWarnings | sendFineWarnings}) so users have a
  *    grace period to top up.
- * 3. `POST /fines/handout` runs the actual handout in one database transaction
+ * 3. `POST /fines/handouts` runs the actual handout in one database transaction
  *    ({@link debtors!DebtorService.handOutFines | handOutFines}): one
  *    {@link FineHandoutEvent}, one {@link Fine} per eligible user, one debit
  *    {@link transfers!Transfer | Transfer} per fine, and one notification per fined user.
@@ -67,9 +67,9 @@
  * balance is still negative.
  *
  * ### Undoing
- * `DELETE /fines/single/{id}` removes one fine and its debit transfer; if that was the
+ * `DELETE /fines/{id}` removes one fine and its debit transfer; if that was the
  * only fine in the group, the {@link UserFineGroup} goes too.
- * `DELETE /fines/handout/{id}` rolls back a whole batch the same way. Both delete instead
+ * `DELETE /fines/handouts/{id}` rolls back a whole batch the same way. Both delete instead
  * of writing a compensating row; fines are the rare exception to the rule that nothing on
  * the ledger disappears.
  *

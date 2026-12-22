@@ -43,7 +43,7 @@ The system-level diagram lives in **[System Architecture](/general/3-system-arch
 Stripe is used for top-ups. The backend owns the rules around allowed amounts and the effect on the ledger.
 
 - **Source of truth**: Stripe for payment state; SudoSOS for the resulting transfers/balance.
-- **Deposit entry point**: `POST /stripe/deposit` (`src/controller/stripe-controller.ts`)
+- **Deposit entry point**: `POST /stripe/deposits` (`src/controller/stripe-controller.ts`)
 - **Webhook receiver**: `POST /stripe/webhook` (`src/controller/stripe-webhook-controller.ts`)
 - **Public key**: `GET /stripe/public`
 

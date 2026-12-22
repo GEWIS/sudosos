@@ -100,7 +100,7 @@ describe('VatGroupController', () => {
     const controller = new VatGroupController({ specification, roleManager });
     app.use(json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
-    app.use('/vatgroups', controller.getRouter());
+    app.use('/vat-groups', controller.getRouter());
 
     ctx = {
       connection,
@@ -119,10 +119,10 @@ describe('VatGroupController', () => {
     await finishTestDB(ctx.connection);
   });
 
-  describe('GET /vatgroups', () => {
+  describe('GET /vat-groups', () => {
     it('should return an HTTP 200 and all VAT groups', async () => {
       const res = await request(ctx.app)
-        .get('/vatgroups')
+        .get('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(200);
@@ -148,7 +148,7 @@ describe('VatGroupController', () => {
       const take = 3;
       const skip = 2;
       const res = await request(ctx.app)
-        .get('/vatgroups')
+        .get('/vat-groups')
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.token}`);
 
@@ -169,7 +169,7 @@ describe('VatGroupController', () => {
       const actualNrOfGroups = ctx.vatGroups.filter((g) => g.name === name).length;
 
       const res = await request(ctx.app)
-        .get('/vatgroups')
+        .get('/vat-groups')
         .query({ name })
         .set('Authorization', `Bearer ${ctx.token}`);
 
@@ -187,7 +187,7 @@ describe('VatGroupController', () => {
       const actualNrOfGroups = ctx.vatGroups.filter((g) => g.percentage === percentage).length;
 
       const res = await request(ctx.app)
-        .get('/vatgroups')
+        .get('/vat-groups')
         .query({ percentage })
         .set('Authorization', `Bearer ${ctx.token}`);
 
@@ -205,7 +205,7 @@ describe('VatGroupController', () => {
       const actualNrOfGroups = ctx.vatGroups.filter((g) => g.deleted === deleted).length;
 
       const res = await request(ctx.app)
-        .get('/vatgroups')
+        .get('/vat-groups')
         .query({ deleted })
         .set('Authorization', `Bearer ${ctx.token}`);
 
@@ -222,7 +222,7 @@ describe('VatGroupController', () => {
         expect(expected).to.be.greaterThan(0);
 
         const res = await request(ctx.app)
-          .get('/vatgroups')
+          .get('/vat-groups')
           .query({ hidden, take: 100 })
           .set('Authorization', `Bearer ${ctx.token}`);
 
@@ -236,11 +236,11 @@ describe('VatGroupController', () => {
     });
   });
 
-  describe('POST /vatgroups', () => {
+  describe('POST /vat-groups', () => {
     it('should store the given VAT group in the database and return an HTTP 201 and the VAT group', async () => {
       const count = await VatGroup.count();
       const res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validVatGroupReq);
 
@@ -252,7 +252,7 @@ describe('VatGroupController', () => {
     });
     it('should record the calling user as the actor of the audit entry', async () => {
       const res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validVatGroupReq);
 
@@ -274,7 +274,7 @@ describe('VatGroupController', () => {
       };
 
       const res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(invalidVatGroupReq);
 
@@ -291,7 +291,7 @@ describe('VatGroupController', () => {
       };
 
       const res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(invalidVatGroupReq);
 
@@ -308,7 +308,7 @@ describe('VatGroupController', () => {
       };
 
       const res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(invalidVatGroupReq);
 
@@ -321,7 +321,7 @@ describe('VatGroupController', () => {
       };
 
       const res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(invalidVatGroupReq);
 
@@ -333,12 +333,12 @@ describe('VatGroupController', () => {
     });
   });
 
-  describe('GET /vatgroups/{id}', () => {
+  describe('GET /vat-groups/{id}', () => {
     it('should return an HTTP 200 and the VAT group with the given ID', async () => {
       const { id } = ctx.vatGroups[0];
 
       const res = await request(ctx.app)
-        .get(`/vatgroups/${id}`)
+        .get(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(200);
@@ -350,7 +350,7 @@ describe('VatGroupController', () => {
       const id = ctx.vatGroups[0].id + 1000;
 
       const res = await request(ctx.app)
-        .get(`/vatgroups/${id}`)
+        .get(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).to.equal(404);
@@ -361,12 +361,12 @@ describe('VatGroupController', () => {
     });
   });
 
-  describe('PUT /vatgroups/{id}', () => {
+  describe('PUT /vat-groups/{id}', () => {
     it('should update and return an HTTP 200 with the VAT group with the given id', async () => {
       const { id } = ctx.vatGroups[1];
 
       const res = await request(ctx.app)
-        .put(`/vatgroups/${id}`)
+        .put(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validUpdateVatGroupReq);
 
@@ -378,7 +378,7 @@ describe('VatGroupController', () => {
     });
     it('should return HTTP 200 and soft delete VAT group if it has no products', async () => {
       let res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validVatGroupReq);
 
@@ -389,7 +389,7 @@ describe('VatGroupController', () => {
       const { id } = vatGroup;
 
       res = await request(ctx.app)
-        .put(`/vatgroups/${id}`)
+        .put(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({
           ...ctx.validUpdateVatGroupReq,
@@ -408,7 +408,7 @@ describe('VatGroupController', () => {
       };
 
       const res = await request(ctx.app)
-        .post('/vatgroups')
+        .post('/vat-groups')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(invalidVatGroupReq);
 
@@ -423,7 +423,7 @@ describe('VatGroupController', () => {
       const { hidden, ...body } = ctx.validUpdateVatGroupReq;
 
       const res = await request(ctx.app)
-        .put(`/vatgroups/${id}`)
+        .put(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(body);
 
@@ -435,7 +435,7 @@ describe('VatGroupController', () => {
       const { id } = ctx.vatGroups[0];
 
       const res = await request(ctx.app)
-        .put(`/vatgroups/${id}`)
+        .put(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({ percentage: 21 });
 
@@ -445,7 +445,7 @@ describe('VatGroupController', () => {
       const id = 1;
 
       const res = await request(ctx.app)
-        .put(`/vatgroups/${id}`)
+        .put(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send({
           ...ctx.validUpdateVatGroupReq,
@@ -462,7 +462,7 @@ describe('VatGroupController', () => {
       const id = ctx.vatGroups[0].id + 1000;
 
       const res = await request(ctx.app)
-        .put(`/vatgroups/${id}`)
+        .put(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validUpdateVatGroupReq);
 

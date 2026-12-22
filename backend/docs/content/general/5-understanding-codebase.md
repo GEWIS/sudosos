@@ -32,9 +32,9 @@ When money moves, you will most often end up in:
 Controllers show the public API surface:
 - `src/controller/transaction-controller.ts` (`/transactions`)
 - `src/controller/invoice-controller.ts` (`/invoices`)
-- `src/controller/stripe-controller.ts` (`/stripe/deposit`)
+- `src/controller/stripe-controller.ts` (`/stripe/deposits`)
 - `src/controller/stripe-webhook-controller.ts` (`/stripe/webhook`)
-- `src/controller/payout-request-controller.ts` (`/payoutrequests`)
+- `src/controller/payout-request-controller.ts` (`/payout-requests`)
 
 ## Where RBAC lives
 

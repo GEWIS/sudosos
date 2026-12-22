@@ -139,7 +139,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     const controller = new ProductCategoryController({ specification, roleManager });
     app.use(json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
-    app.use('/productcategories', controller.getRouter());
+    app.use('/product-categories', controller.getRouter());
 
     // initialize context
     ctx = {
@@ -166,10 +166,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
   });
 
   // Unit test cases
-  describe('GET /productcategories', () => {
+  describe('GET /product-categories', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories/')
+        .get('/product-categories/')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -181,7 +181,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and all existing productcategories in the database if admin', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories/')
+        .get('/product-categories/')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
@@ -198,7 +198,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and only root categories', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories?onlyRoot=true')
+        .get('/product-categories?onlyRoot=true')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -219,7 +219,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and only leaf categories', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories?onlyLeaf=true')
+        .get('/product-categories?onlyLeaf=true')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -243,7 +243,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 if seller', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories/')
+        .get('/product-categories/')
         .set('Authorization', `Bearer ${ctx.sellerToken}`);
       expect(res.status).to.equal(200);
       expect((res.body.records as ProductCategoryResponse[]).length)
@@ -251,7 +251,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories')
+        .get('/product-categories')
         .set('Authorization', `Bearer ${ctx.token}`);
 
       // check structured error response
@@ -267,7 +267,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const take = 5;
       const skip = 3;
       const res = await request(ctx.app)
-        .get('/productcategories/')
+        .get('/product-categories/')
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
@@ -284,10 +284,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(categories.length).to.be.at.most(take);
     });
   });
-  describe('GET /productcategories/:id', () => {
+  describe('GET /product-categories/:id', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories/1')
+        .get('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -299,7 +299,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and the productcategory with given id if admin', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories/1')
+        .get('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect((res.body as ProductCategoryResponse).id).to.equal(1);
@@ -309,14 +309,14 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and the productcategory with given id if seller', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories/1')
+        .get('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.sellerToken}`);
       expect(res.status).to.equal(200);
       expect((res.body as ProductCategoryResponse).id).to.equal(1);
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
-        .get('/productcategories/1')
+        .get('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.token}`);
 
       // check structured error response
@@ -331,7 +331,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     it('should return an HTTP 404 if the productcategory with the given id does not exist', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
-        .get(`/productcategories/${productCategoryCount + 1}`)
+        .get(`/product-categories/${productCategoryCount + 1}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(await ProductCategory.findOne({
@@ -348,11 +348,11 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(404);
     });
   });
-  describe('POST /productcategories', () => {
+  describe('POST /product-categories', () => {
     it('should store the given productcategory in the database and return an HTTP 201 and the product if admin', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validRequest);
 
@@ -379,7 +379,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should record the calling user as actor in the audit log', async () => {
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'Audit logged category' });
       expect(res.status).to.equal(201);
@@ -405,7 +405,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(dbParent).to.not.be.null;
 
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({
           ...ctx.validRequest,
@@ -438,7 +438,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should create a 3-level nested category hierarchy and trim names', async () => {
       const alcoholRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Alcohol  ' });
       expect(alcoholRes.status).to.equal(201);
@@ -446,7 +446,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(alcoholRes.body.parent).to.be.undefined;
 
       const beerRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Beer  ', parentCategoryId: alcoholRes.body.id });
       expect(beerRes.status).to.equal(201);
@@ -454,7 +454,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(beerRes.body.parent?.id).to.equal(alcoholRes.body.id);
 
       const darkBeersRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Dark beers  ', parentCategoryId: beerRes.body.id });
       expect(darkBeersRes.status).to.equal(201);
@@ -469,7 +469,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     it('should return an HTTP 400 if the given productcategory name is empty', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.invalidRequest);
 
@@ -484,7 +484,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     it('should return an HTTP 400 if the given productcategory name is empty', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({
           ...ctx.invalidRequest,
@@ -502,7 +502,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     it('should return an HTTP 400 if the given parentCategory does not exist', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({
           ...ctx.invalidRequest,
@@ -519,7 +519,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     it('should return an HTTP 403 if not admin', async () => {
       const productCategoryCount = await ProductCategory.count();
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validRequest);
 
@@ -532,10 +532,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(403);
     });
   });
-  describe('PATCH /productcategories/:id', () => {
+  describe('PATCH /product-categories/:id', () => {
     it('should return an HTTP 200 and the productcategory update if admin', async () => {
       const res = await request(ctx.app)
-        .patch('/productcategories/1')
+        .patch('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validRequest2);
       // validRequest2 because validRequest is already in the database
@@ -557,7 +557,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 400 if the update is invalid', async () => {
       const res = await request(ctx.app)
-        .patch('/productcategories/1')
+        .patch('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.invalidRequest);
 
@@ -573,7 +573,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       body.name = 'TestCaseShouldThrow404';
 
       const res = await request(ctx.app)
-        .patch(`/productcategories/${productCategoryCount + 10}`)
+        .patch(`/product-categories/${productCategoryCount + 10}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body);
 
@@ -593,7 +593,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
-        .patch('/productcategories/1')
+        .patch('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validRequest);
 
@@ -608,22 +608,22 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should rename, keep name while reparenting, and promote to root while returning parent', async () => {
       const alcoholRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'CtrlAlcohol' });
       const snacksRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'CtrlSnacks' });
       const beerRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'CtrlBeer', parentCategoryId: alcoholRes.body.id });
 
       try {
         // Rename category while keeping existing parent
         const renameRes = await request(ctx.app)
-          .patch(`/productcategories/${beerRes.body.id}`)
+          .patch(`/product-categories/${beerRes.body.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: '  CtrlCraftBeer  ' });
         expect(renameRes.status).to.equal(200);
@@ -638,7 +638,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
         // Keep same name while reparenting to another category
         const reparentRes = await request(ctx.app)
-          .patch(`/productcategories/${beerRes.body.id}`)
+          .patch(`/product-categories/${beerRes.body.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: 'CtrlCraftBeer', parentCategoryId: snacksRes.body.id });
         expect(reparentRes.status).to.equal(200);
@@ -653,7 +653,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
         // Promote to root with parentCategoryId: null
         const rootRes = await request(ctx.app)
-          .patch(`/productcategories/${beerRes.body.id}`)
+          .patch(`/product-categories/${beerRes.body.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: 'CtrlCraftBeer', parentCategoryId: null });
         expect(rootRes.status).to.equal(200);
@@ -679,22 +679,22 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return 400 for duplicate name, whitespace-only name, self-parent, and indirect cycles', async () => {
       const alcoholRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'HierarchyAlcohol' });
       const beerRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'HierarchyBeer', parentCategoryId: alcoholRes.body.id });
       const darkBeersRes = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'HierarchyDarkBeers', parentCategoryId: beerRes.body.id });
 
       try {
         // Duplicate name of another category
         const dupRes = await request(ctx.app)
-          .patch(`/productcategories/${beerRes.body.id}`)
+          .patch(`/product-categories/${beerRes.body.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: 'HierarchyAlcohol' });
         expect(dupRes.status).to.equal(400);
@@ -702,7 +702,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
         // Whitespace-only name
         const wsRes = await request(ctx.app)
-          .patch(`/productcategories/${beerRes.body.id}`)
+          .patch(`/product-categories/${beerRes.body.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: '   ' });
         expect(wsRes.status).to.equal(400);
@@ -710,7 +710,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
         // Self-parent
         const selfRes = await request(ctx.app)
-          .patch(`/productcategories/${alcoholRes.body.id}`)
+          .patch(`/product-categories/${alcoholRes.body.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: 'HierarchyAlcohol', parentCategoryId: alcoholRes.body.id });
         expect(selfRes.status).to.equal(400);
@@ -718,7 +718,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
         // Indirect cycle (Alcohol under Dark beers)
         const cycleRes = await request(ctx.app)
-          .patch(`/productcategories/${alcoholRes.body.id}`)
+          .patch(`/product-categories/${alcoholRes.body.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: 'HierarchyAlcohol', parentCategoryId: darkBeersRes.body.id });
         expect(cycleRes.status).to.equal(400);
@@ -731,7 +731,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
     it('should return 404 before 400 for a nonexistent category id even with an invalid body', async () => {
       const res = await request(ctx.app)
-        .patch('/productcategories/999999')
+        .patch('/product-categories/999999')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '   ' });
 
@@ -743,7 +743,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     });
   });
 
-  describe('DELETE /productcategories/:id', () => {
+  describe('DELETE /product-categories/:id', () => {
     let counter = 0;
     const createCategory = async (parent: ProductCategory | null = null) => {
       counter += 1;
@@ -754,7 +754,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const category = await createCategory();
 
       const res = await request(ctx.app)
-        .delete(`/productcategories/${category.id}`)
+        .delete(`/product-categories/${category.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
 
@@ -762,19 +762,19 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(stored.deletedAt).to.be.instanceOf(Date);
 
       const getRes = await request(ctx.app)
-        .get(`/productcategories/${category.id}`)
+        .get(`/product-categories/${category.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(getRes.status).to.equal(404);
 
       const patchRes = await request(ctx.app)
-        .patch(`/productcategories/${category.id}`)
+        .patch(`/product-categories/${category.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'Renamed deleted category' });
       expect(patchRes.status).to.equal(404);
     });
     it('should return 404 for a nonexistent or already deleted category', async () => {
       const missing = await request(ctx.app)
-        .delete('/productcategories/999999')
+        .delete('/product-categories/999999')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(missing.status).to.equal(404);
       expect(missing.body.code).to.equal('PRODUCT_CATEGORY_NOT_FOUND');
@@ -782,7 +782,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const category = await createCategory();
       await ProductCategory.softRemove(category);
       const deleted = await request(ctx.app)
-        .delete(`/productcategories/${category.id}`)
+        .delete(`/product-categories/${category.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(deleted.status).to.equal(404);
     });
@@ -791,7 +791,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       await createCategory(parent);
 
       const res = await request(ctx.app)
-        .delete(`/productcategories/${parent.id}`)
+        .delete(`/product-categories/${parent.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('PRODUCT_CATEGORY_HAS_CHILDREN');
@@ -817,7 +817,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       }));
 
       const res = await request(ctx.app)
-        .delete(`/productcategories/${category.id}`)
+        .delete(`/product-categories/${category.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('PRODUCT_CATEGORY_IN_USE');
@@ -827,7 +827,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const category = await createCategory();
 
       const res = await request(ctx.app)
-        .delete(`/productcategories/${category.id}`)
+        .delete(`/product-categories/${category.id}`)
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(403);
       expect(await ProductCategory.findOne({ where: { id: category.id } })).to.not.be.null;
@@ -837,7 +837,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       await ProductCategory.softRemove(parent);
 
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'Child of deleted parent', parentCategoryId: parent.id });
       expect(res.status).to.equal(400);
@@ -848,7 +848,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       await ProductCategory.softRemove(category);
 
       const res = await request(ctx.app)
-        .post('/productcategories')
+        .post('/product-categories')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: category.name });
       expect(res.status).to.equal(201);

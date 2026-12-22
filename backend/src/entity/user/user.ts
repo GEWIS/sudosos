@@ -59,7 +59,7 @@
  *
  * ### Terms of service
  * Users of a type in {@link TOSRequired} must accept the terms of service
- * (`POST /users/acceptTos`) before they can use most endpoints.
+ * (`POST /users/accept-tos`) before they can use most endpoints.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/users).
  *

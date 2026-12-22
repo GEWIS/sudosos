@@ -157,7 +157,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * POST /pointsofsale
+   * POST /points-of-sale
    * @summary Create a new Point of Sale.
    * @operationId createPointOfSale
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -189,7 +189,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale
+   * GET /points-of-sale
    * @summary Returns all existing Point of Sales, sorted by name
    * @operationId getAllPointsOfSale
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -233,7 +233,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}
+   * GET /points-of-sale/{id}
    * @summary Returns the requested Point of Sale
    * @operationId getSinglePointOfSale
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -264,7 +264,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/{revision}
+   * GET /points-of-sale/{id}/{revision}
    * @summary Returns a specific revision of the requested Point of Sale
    * @operationId getSinglePointOfSaleRevision
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -310,7 +310,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * PATCH /pointsofsale/{id}
+   * PATCH /points-of-sale/{id}
    * @summary Update an existing Point of Sale.
    * @operationId updatePointOfSale
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -350,7 +350,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/containers
+   * GET /points-of-sale/{id}/containers
    * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
    * @operationId getAllPointOfSaleContainers
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -391,7 +391,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/products
+   * GET /points-of-sale/{id}/products
    * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
    * @operationId getAllPointOfSaleProducts
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -431,7 +431,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/transactions
+   * GET /points-of-sale/{id}/transactions
    * @summary Returns a Point of Sale transactions
    * @operationId getTransactions
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -480,7 +480,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/associates
+   * GET /points-of-sale/{id}/associates
    * @summary Returns a Point of Sale's associate users
    * @operationId getPointOfSaleAssociates
    * @tags pointsOfSale - Operations of the point of sale controller
@@ -539,7 +539,7 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * DELETE /pointsofsale/{id}
+   * DELETE /points-of-sale/{id}
    * @summary (Soft) delete the given point of sale. Cannot be undone.
    * @operationId deletePointOfSale
    * @tags pointsOfSale - Operations of the point of sale controller

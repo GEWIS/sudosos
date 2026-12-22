@@ -75,7 +75,7 @@ export default class RootController extends BaseController {
           restrictions: { availableDuringMaintenance: true },
         },
       },
-      '/open/banners': {
+      '/public/banners': {
         GET: {
           policy: async () => true,
           handler: this.returnAllBanners.bind(this),
@@ -92,7 +92,7 @@ export default class RootController extends BaseController {
   }
 
   /**
-   * GET /open/banners
+   * GET /public/banners
    * @summary Returns all existing banners
    * @operationId getAllOpenBanners
    * @tags banners - Operations of the banner controller

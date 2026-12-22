@@ -76,6 +76,8 @@ Middleware (auth) → Controller (RBAC, HTTP translation) → Service (business 
 
 **Controllers stay thin.** Business rules belong in services.
 
+URL paths use kebab-case plural nouns (`/points-of-sale`), never camelCase or run-together words. Endpoints without authentication that expose a trimmed view of a resource live under `/public/*`.
+
 ### Service ↔ Controller Contract
 
 Services return **entities** (or `[entities, count]` for lists). Controllers convert to response DTOs:

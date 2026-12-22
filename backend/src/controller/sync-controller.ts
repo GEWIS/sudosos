@@ -60,7 +60,7 @@ export default class SyncController extends BaseController {
    */
   public getPolicy(): Policy {
     return {
-      '/user': {
+      '/users': {
         GET: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update', 'all', 'User', ['*'],
@@ -72,7 +72,7 @@ export default class SyncController extends BaseController {
   }
 
   /**
-   * GET /sync/user
+   * GET /sync/users
    * @summary Get dry-run sync results for users
    * @description Performs a dry-run synchronization of users using the specified services.
    * This endpoint always performs a dry-run and does not apply any actual database changes.

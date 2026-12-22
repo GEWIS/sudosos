@@ -92,7 +92,7 @@ export default class VatGroupController extends BaseController {
   }
 
   /**
-   * GET /vatgroups
+   * GET /vat-groups
    * @summary Get a list of all VAT groups
    * @operationId getAllVatGroups
    * @tags vatGroups - Operations of the VAT group controller
@@ -136,7 +136,7 @@ export default class VatGroupController extends BaseController {
   }
 
   /**
-   * GET /vatgroups/{id}
+   * GET /vat-groups/{id}
    * @summary Returns the requested VAT group
    * @operationId getSingleVatGroup
    * @tags vatGroups - Operations of the VAT group controller
@@ -166,7 +166,7 @@ export default class VatGroupController extends BaseController {
   }
 
   /**
-   * POST /vatgroups
+   * POST /vat-groups
    * @summary Create a new VAT group
    * @operationId createVatGroup
    * @tags vatGroups - Operations of the VAT group controller
@@ -201,7 +201,7 @@ export default class VatGroupController extends BaseController {
   }
 
   /**
-   * PUT /vatgroups/{id}
+   * PUT /vat-groups/{id}
    * @summary Create a new VAT group
    * @operationId updateVatGroup
    * @tags vatGroups - Operations of the VAT group controller

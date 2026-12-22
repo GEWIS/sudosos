@@ -61,19 +61,7 @@ export default class DebtorController extends BaseController {
 
   public getPolicy(): Policy {
     return {
-      '/': {
-        GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
-          handler: this.returnAllFineHandoutEvents.bind(this),
-        },
-      },
       '/:id(\\d+)': {
-        GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
-          handler: this.returnSingleFineHandoutEvent.bind(this),
-        },
-      },
-      '/single/:id(\\d+)': {
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'Fine', ['*']),
           handler: this.deleteFine.bind(this),
@@ -85,14 +73,22 @@ export default class DebtorController extends BaseController {
           handler: this.calculateFines.bind(this),
         },
       },
-      '/handout': {
+      '/handouts': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
+          handler: this.returnAllFineHandoutEvents.bind(this),
+        },
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Fine', ['*']),
           handler: this.handoutFines.bind(this),
           body: { modelName: 'HandoutFinesRequest' },
         },
       },
-      '/handout/:id(\\d+)': {
+      '/handouts/:id(\\d+)': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
+          handler: this.returnSingleFineHandoutEvent.bind(this),
+        },
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'Fine', ['*']),
           handler: this.deleteFineHandout.bind(this),
@@ -128,7 +124,7 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * GET /fines
+   * GET /fines/handouts
    * @summary Get all fine handout events
    * @tags debtors - Operations of the debtor controller
    * @operationId returnAllFineHandoutEvents
@@ -164,8 +160,8 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * GET /fines/{id}
-   * @summary Get all fine handout events
+   * GET /fines/handouts/{id}
+   * @summary Get a fine handout event
    * @tags debtors - Operations of the debtor controller
    * @operationId returnSingleFineHandoutEvent
    * @security JWT
@@ -192,7 +188,7 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * DELETE /fines/single/{id}
+   * DELETE /fines/{id}
    * @summary Delete a fine
    * @tags debtors - Operations of the debtor controller
    * @operationId deleteFine
@@ -271,7 +267,7 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * POST /fines/handout
+   * POST /fines/handouts
    * @summary Handout fines to all given users. Fines will be handed out "now" to prevent rewriting history.
    * @tags debtors - Operations of the debtor controller
    * @operationId handoutFines
@@ -297,7 +293,7 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * DELETE /fines/handout/{id}
+   * DELETE /fines/handouts/{id}
    * @summary Delete a fine handout event
    * @tags debtors - Operations of the debtor controller
    * @operationId deleteFineHandout

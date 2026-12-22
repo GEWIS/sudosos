@@ -30,7 +30,7 @@
  * No endpoint edits memberships.
  *
  * Each member has an `index` within the organ. Existing members keep theirs; new members get the
- * lowest free one. `GET /pointsofsale/{id}/associates` uses it to list members in a stable order.
+ * lowest free one. `GET /points-of-sale/{id}/associates` uses it to list members in a stable order.
  *
  * ### Permissions
  * - Members of any organ get the `Seller` role. See {@link rbac}.
