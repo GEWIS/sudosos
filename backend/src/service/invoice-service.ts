@@ -482,7 +482,6 @@ export default class InvoiceService extends WithManager {
     await this.manager.save(Invoice, invoice);
     for (const row of subTransactionRows) {
       row.invoice = null;
-      // eslint-disable-next-line no-await-in-loop
       await this.manager.save(SubTransactionRow, row);
     }
   }
@@ -497,7 +496,6 @@ export default class InvoiceService extends WithManager {
     // Sequential: one manager, possibly a transaction's, runs one query at a time.
     for (const row of subTransactions.flatMap((tSub) => tSub.subTransactionRows)) {
       row.invoice = invoice;
-      // eslint-disable-next-line no-await-in-loop
       await this.manager.save(SubTransactionRow, row);
     }
   }

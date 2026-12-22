@@ -100,7 +100,6 @@ export default class BalanceController extends BaseController {
    * @return {BalanceResponse} 200 - The requested user's balance
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
-  // eslint-disable-next-line class-methods-use-this
   private async getOwnBalance(req: RequestWithToken, res: Response): Promise<void> {
     try {
       res.json(await new BalanceService().getBalance(req.token.user.id));

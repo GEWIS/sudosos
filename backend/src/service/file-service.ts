@@ -79,7 +79,6 @@ export default class FileService {
       throw error;
     }
 
-    // eslint-disable-next-line no-param-reassign
     file.location = location;
 
     try {
@@ -187,7 +186,6 @@ export default class FileService {
 
     // Removed only once the caller's transaction commits: a rollback keeps pointing at the old file.
     if (old) await afterCommit(manager, () => this.removeFile(old));
-    // eslint-disable-next-line no-param-reassign
     entity.pdf = pdf;
     return pdf;
   }
@@ -232,13 +230,11 @@ export default class FileService {
       await runInTransaction(manager, async (m) => {
         await m.save(ImageType, nextImage);
         if (!old) {
-          // eslint-disable-next-line no-param-reassign
           entity.image = nextImage;
           await m.save(entity.constructor as new () => Product | Banner, entity);
         }
       });
     } catch (error) {
-      // eslint-disable-next-line no-param-reassign
       entity.image = old;
       try {
         await this.fileStorage.deleteFile(nextImage);
@@ -250,7 +246,6 @@ export default class FileService {
       throw error;
     }
 
-    // eslint-disable-next-line no-param-reassign
     entity.image = nextImage;
 
     if (old && old.location && old.location !== nextImage.location) {

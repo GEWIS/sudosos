@@ -703,7 +703,6 @@ export default class AuthenticationService extends WithManager {
 
     // Sequential: a transaction's manager runs one query at a time.
     for (const membership of memberships) {
-      // eslint-disable-next-line no-await-in-loop
       await this.manager.save(OrganMembership, membership);
     }
   }

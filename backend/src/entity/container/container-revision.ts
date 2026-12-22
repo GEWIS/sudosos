@@ -83,7 +83,6 @@ export default class ContainerRevision extends BaseEntityWithoutId {
   public pointsOfSale: PointOfSaleRevision[];
 
   @BeforeUpdate()
-  // eslint-disable-next-line class-methods-use-this
   denyUpdate() {
     throw new InvariantViolationError('Immutable entities cannot be updated.');
   }
