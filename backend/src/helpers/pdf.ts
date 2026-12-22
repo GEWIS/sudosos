@@ -27,8 +27,6 @@
 import { Report } from '../entity/report/report';
 import { IDocumentLineItem, IDocumentVatBand } from '../html/document.html';
 
-export const PDF_VAT_ZERO = 0;
-export const PDF_VAT_LOW = 9;
 export const PDF_VAT_HIGH = 21;
 
 /**
