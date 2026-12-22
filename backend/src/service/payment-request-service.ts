@@ -548,7 +548,7 @@ export default class PaymentRequestService extends WithManager {
    * A locking read sees settlements committed by concurrent requests or Stripe
    * webhooks, and holds them off until this transaction ends.
    */
-  private async findForUpdate(id: string): Promise<PaymentRequest | null> {
+  public async findForUpdate(id: string): Promise<PaymentRequest | null> {
     return this.manager.findOne(PaymentRequest, {
       where: { id },
       ...(Config.get().database.isSqlite ? {} : { lock: { mode: 'pessimistic_write' as const } }),
@@ -641,17 +641,35 @@ export default class PaymentRequestService extends WithManager {
    * has no other settlement path creating its credit Transfer. This method
    * is that path: it creates the Transfer and then marks the request PAID.
    *
+   * A request that is already PAID or CANCELLED is never credited (again).
+   * Stripe did receive the money, so the payment is logged as an error for a
+   * manual refund, and the request stays as it is.
+   *
    * The caller is expected to have loaded the `paymentRequestAttempt`
-   * relation (nested down to the `PaymentRequest` itself, for its eager
-   * `for`) on `paymentIntent` already.
+   * relation (nested down to the `PaymentRequest` itself) on `paymentIntent`
+   * already.
    */
   public async settlePaidStripeIntent(
     paymentIntent: StripePaymentIntent,
   ): Promise<PaymentRequest | undefined> {
     if (!paymentIntent.paymentRequestAttempt) return undefined;
-    const request = paymentIntent.paymentRequestAttempt.paymentRequest;
+    const { id } = paymentIntent.paymentRequestAttempt.paymentRequest;
 
     return runInTransaction(this.manager, async (manager) => {
+      const service = new PaymentRequestService(manager);
+      // Lock before looking at the state: the request may be closed at the same moment.
+      const request = (await service.findForUpdate(id))!;
+
+      if (request.status === PaymentRequestStatus.PAID || request.status === PaymentRequestStatus.CANCELLED) {
+        log4js.getLogger('PaymentRequestService').error('payment_request.settle.already_closed', {
+          paymentRequestId: request.id,
+          status: request.status,
+          paymentIntentId: paymentIntent.id,
+          stripeId: paymentIntent.stripeId,
+        });
+        return request;
+      }
+
       const transfer = await new TransferService(manager).createTransfer({
         amount: paymentIntent.amount.toObject(),
         toId: request.for.id,
@@ -659,20 +677,7 @@ export default class PaymentRequestService extends WithManager {
         fromId: undefined,
       }, request);
 
-      let settled = request;
-      try {
-        settled = await new PaymentRequestService(manager).markPaid(request);
-      } catch (error) {
-        // The money was received, so keep the credit even when the request was
-        // cancelled in the meantime; only its state stays out of sync.
-        if (!(error instanceof IllegalPaymentRequestTransitionError)) throw error;
-        log4js.getLogger('PaymentRequestService').error(
-          'payment_request.settle.illegal_transition',
-          { paymentRequestId: request.id, stripeId: paymentIntent.stripeId },
-          error,
-        );
-      }
-
+      const settled = await service.markPaid(request);
       await new AuditService(manager).log(SystemActor.STRIPE, {
         action: AuditAction.PAYMENT_REQUEST_SETTLE,
         entityType: AuditEntityType.PAYMENT_REQUEST,
