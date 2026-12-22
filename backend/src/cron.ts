@@ -28,7 +28,7 @@ import log4js, { Logger } from 'log4js';
 import Database from './database/database';
 import dinero, { Currency } from 'dinero.js';
 import { DataSource } from 'typeorm';
-import cron from 'node-cron';
+import cron, { ScheduledTask } from 'node-cron';
 import BalanceService from './service/balance-service';
 import RoleManager from './rbac/role-manager';
 import DefaultRoles from './rbac/default-roles';
@@ -53,7 +53,7 @@ class CronApplication {
 
   connection: DataSource;
 
-  tasks: cron.ScheduledTask[];
+  tasks: ScheduledTask[];
 
   roleManager: RoleManager;
 

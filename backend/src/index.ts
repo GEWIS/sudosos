@@ -35,7 +35,7 @@ import dinero, { Currency } from 'dinero.js';
 import express from 'express';
 import log4js, { Logger } from 'log4js';
 import { DataSource } from 'typeorm';
-import cron from 'node-cron';
+import { ScheduledTask } from 'node-cron';
 import fileUpload from 'express-fileupload';
 import Database from './database/database';
 import Swagger from './start/swagger';
@@ -115,7 +115,7 @@ export class Application {
 
   logger: Logger;
 
-  tasks: cron.ScheduledTask[];
+  tasks: ScheduledTask[];
 
   webSocketService: WebSocketService;
 
