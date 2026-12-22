@@ -40,7 +40,7 @@ export const usePayoutStore = defineStore('payout', {
     async fetchPayouts(
       take: number,
       skip: number,
-      q: { status?: string; fromDate?: string; tillDate?: string },
+      q: { status?: BasePayoutRequestResponseStatusEnum; fromDate?: string; tillDate?: string },
     ): Promise<PaginatedBasePayoutRequestResponse> {
       const { status, fromDate, tillDate } = q;
       return apiService.payouts
