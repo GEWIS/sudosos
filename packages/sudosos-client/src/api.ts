@@ -662,22 +662,22 @@ export interface BalanceResponse {
     'date': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BalanceResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BalanceResponse
      */
-    'fine'?: DineroObjectResponse;
+    'fine'?: DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BalanceResponse
      */
-    'fineWaived'?: DineroObjectResponse;
+    'fineWaived'?: DineroObject;
     /**
      * Timestamp of the first fine
      * @type {string}
@@ -983,10 +983,10 @@ export interface BaseInactiveAdministrativeCostResponse {
     'from': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseInactiveAdministrativeCostResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -1110,10 +1110,10 @@ export interface BaseInvoiceResponse {
     'pdf'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseInvoiceResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
 }
 /**
  * PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on other responses is the numeric DB id), the UUID is exposed under a semantically named field, mirroring how `QRAuthenticator` exposes its UUID as `sessionId`. The response therefore extends `BaseResponseWithoutId` (timestamps + version, no `id`) and declares a `uuid` of its own.
@@ -1159,10 +1159,10 @@ export interface BasePaymentRequestResponse {
     'createdBy': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BasePaymentRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * ISO-8601 timestamp after which payments stop being accepted.
      * @type {string}
@@ -1260,10 +1260,10 @@ export interface BasePayoutRequestResponse {
     'approvedBy'?: BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BasePayoutRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * The current status of the payout request
      * @type {string}
@@ -1417,10 +1417,10 @@ export interface BaseProductResponse {
     'revision': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseProductResponse
      */
-    'priceInclVat': DineroObjectResponse;
+    'priceInclVat': DineroObject;
     /**
      * 
      * @type {BaseVatGroupResponse}
@@ -1534,10 +1534,10 @@ export interface BaseTransactionResponse {
     'pointOfSale': BasePointOfSaleResponse;
     /**
      * 
-     * @type {Dinero}
+     * @type {DineroObject}
      * @memberof BaseTransactionResponse
      */
-    'value': Dinero;
+    'value': DineroObject;
     /**
      * Whether this transaction was paid with a card terminal. Such transactions cannot be edited or deleted.
      * @type {boolean}
@@ -1736,10 +1736,10 @@ export interface BaseWriteOffResponse {
     'to': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseWriteOffResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -2009,10 +2009,10 @@ export interface CreateInvoiceRequest {
     'attention'?: string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof CreateInvoiceRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -2028,10 +2028,10 @@ export interface CreatePaymentRequestRequest {
     'forId': number;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof CreatePaymentRequestRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
     /**
      * ISO-8601 timestamp after which the request stops accepting payments.
      * @type {string}
@@ -2127,10 +2127,10 @@ export interface CreateProductRequest {
     'name': string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof CreateProductRequest
      */
-    'priceInclVat': DineroObjectRequest;
+    'priceInclVat': DineroObject;
     /**
      * VAT group ID of the product
      * @type {number}
@@ -2317,102 +2317,27 @@ export type Deposit400Response = StripeDepositLimitResponse | ValidationResponse
 /**
  * 
  * @export
- * @interface Dinero
+ * @interface DineroObject
  */
-export interface Dinero {
+export interface DineroObject {
     /**
      * The amount of money as integer in the given precision.
      * @type {number}
-     * @memberof Dinero
+     * @memberof DineroObject
      */
     'amount': number;
     /**
      * The precision of the amount, in decimal places.
      * @type {number}
-     * @memberof Dinero
+     * @memberof DineroObject
      */
     'precision': number;
     /**
      * The ISO 4217 currency code.
      * @type {string}
-     * @memberof Dinero
-     */
-    'currency': string;
-}
-/**
- * 
- * @export
- * @interface DineroObject
- */
-export interface DineroObject {
-    /**
-     * amount
-     * @type {number}
-     * @memberof DineroObject
-     */
-    'amount': number;
-    /**
-     * currency
-     * @type {string}
      * @memberof DineroObject
      */
     'currency': string;
-    /**
-     * precision
-     * @type {number}
-     * @memberof DineroObject
-     */
-    'precision': number;
-}
-/**
- * 
- * @export
- * @interface DineroObjectRequest
- */
-export interface DineroObjectRequest {
-    /**
-     * amount
-     * @type {number}
-     * @memberof DineroObjectRequest
-     */
-    'amount': number;
-    /**
-     * currency
-     * @type {string}
-     * @memberof DineroObjectRequest
-     */
-    'currency': string;
-    /**
-     * precision
-     * @type {number}
-     * @memberof DineroObjectRequest
-     */
-    'precision': number;
-}
-/**
- * 
- * @export
- * @interface DineroObjectResponse
- */
-export interface DineroObjectResponse {
-    /**
-     * amount
-     * @type {number}
-     * @memberof DineroObjectResponse
-     */
-    'amount': number;
-    /**
-     * currency
-     * @type {string}
-     * @memberof DineroObjectResponse
-     */
-    'currency': string;
-    /**
-     * precision
-     * @type {number}
-     * @memberof DineroObjectResponse
-     */
-    'precision': number;
 }
 /**
  * 
@@ -2563,10 +2488,10 @@ export interface ExportedMinimalTransactionResponse {
     'pointOfSale': BasePointOfSaleResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ExportedMinimalTransactionResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * Record of a notification SudoSOS sent to the exported user. Only says which notification was sent and when, since the message itself is not stored.
@@ -2620,10 +2545,10 @@ export interface ExportedPaymentRequestResponse {
     'createdAt': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ExportedPaymentRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * Derived lifecycle status
      * @type {string}
@@ -2799,10 +2724,10 @@ export interface FineReportResponse {
     'count': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineReportResponse
      */
-    'handedOut': DineroObjectResponse;
+    'handedOut': DineroObject;
     /**
      * Number of fines waived
      * @type {number}
@@ -2811,10 +2736,10 @@ export interface FineReportResponse {
     'waivedCount': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineReportResponse
      */
-    'waived': DineroObjectResponse;
+    'waived': DineroObject;
 }
 /**
  * 
@@ -2848,10 +2773,10 @@ export interface FineResponse {
     'version'?: number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {BaseUserResponse}
@@ -2872,10 +2797,10 @@ export interface FineResponse {
     'referenceDate'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineResponse
      */
-    'referenceBalance'?: DineroObjectResponse;
+    'referenceBalance'?: DineroObject;
 }
 /**
  * 
@@ -3025,22 +2950,22 @@ export interface InactiveAdministrativeCostReportResponse {
     'toDate': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostReportResponse
      */
-    'totalAmountInclVat': DineroObjectResponse;
+    'totalAmountInclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostReportResponse
      */
-    'totalAmountExclVat': DineroObjectResponse;
+    'totalAmountExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostReportResponse
      */
-    'vatAmount': DineroObjectResponse;
+    'vatAmount': DineroObject;
     /**
      * VAT percentage
      * @type {number}
@@ -3092,10 +3017,10 @@ export interface InactiveAdministrativeCostResponse {
     'from': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {TransferResponse}
@@ -3143,22 +3068,22 @@ export interface InvoiceDriftResponse {
     'invoice': BaseInvoiceResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceDriftResponse
      */
-    'actualAmount': DineroObjectResponse;
+    'actualAmount': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceDriftResponse
      */
-    'expectedAmount': DineroObjectResponse;
+    'expectedAmount': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceDriftResponse
      */
-    'deltaAmount': DineroObjectResponse;
+    'deltaAmount': DineroObject;
 }
 /**
  * 
@@ -3180,10 +3105,10 @@ export interface InvoiceEntryRequest {
     'amount': number;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof InvoiceEntryRequest
      */
-    'priceInclVat': DineroObjectRequest;
+    'priceInclVat': DineroObject;
     /**
      * The percentage of VAT applied to this item
      * @type {number}
@@ -3389,10 +3314,10 @@ export interface InvoiceResponse {
     'pdf'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The entries of the invoice
      * @type {Array<InvoiceEntryResponse>}
@@ -3522,10 +3447,10 @@ export interface InvoiceResponseTypes {
     'pdf'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceResponseTypes
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The entries of the invoice
      * @type {Array<InvoiceEntryResponse>}
@@ -4451,10 +4376,10 @@ export type PayoutRequestErrorResponseCodeEnum = typeof PayoutRequestErrorRespon
 export interface PayoutRequestRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof PayoutRequestRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
     /**
      * The bank account number to transfer the money to
      * @type {string}
@@ -4518,10 +4443,10 @@ export interface PayoutRequestResponse {
     'approvedBy'?: BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof PayoutRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * The current status of the payout request
      * @type {string}
@@ -5114,10 +5039,10 @@ export interface ProductResponse {
     'revision': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ProductResponse
      */
-    'priceInclVat': DineroObjectResponse;
+    'priceInclVat': DineroObject;
     /**
      * 
      * @type {BaseVatGroupResponse}
@@ -5138,10 +5063,10 @@ export interface ProductResponse {
     'category': ProductCategoryResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ProductResponse
      */
-    'priceExclVat': DineroObjectResponse;
+    'priceExclVat': DineroObject;
     /**
      * The file name of the picture representing this product, or null if it has none
      * @type {string}
@@ -5193,10 +5118,10 @@ export interface PublicPaymentRequestResponse {
     'forDisplayName': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof PublicPaymentRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * ISO-8601 timestamp after which payments stop being accepted.
      * @type {string}
@@ -5440,16 +5365,16 @@ export interface RelationResponse {
 export interface ReportCategoryEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportCategoryEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportCategoryEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {ProductCategoryResponse}
@@ -5465,16 +5390,16 @@ export interface ReportCategoryEntryResponse {
 export interface ReportContainerEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportContainerEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportContainerEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {BaseContainerResponse}
@@ -5527,16 +5452,16 @@ export interface ReportDataResponse {
 export interface ReportEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
 }
 /**
  * 
@@ -5546,16 +5471,16 @@ export interface ReportEntryResponse {
 export interface ReportPosEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportPosEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportPosEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {BasePointOfSaleResponse}
@@ -5571,16 +5496,16 @@ export interface ReportPosEntryResponse {
 export interface ReportProductEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportProductEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportProductEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * count
      * @type {number}
@@ -5632,16 +5557,16 @@ export interface ReportResponse {
     'data': ReportDataResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * transactionCount
      * @type {number}
@@ -5657,16 +5582,16 @@ export interface ReportResponse {
 export interface ReportVatEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportVatEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportVatEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {VatGroupResponse}
@@ -5742,11 +5667,29 @@ export interface RevisionRequest {
  */
 export interface RoleResponse {
     /**
-     * The ID of the role.
+     * The unique id of the entity.
      * @type {number}
      * @memberof RoleResponse
      */
     'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof RoleResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof RoleResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof RoleResponse
+     */
+    'version'?: number;
     /**
      * The name of the role.
      * @type {string}
@@ -5779,11 +5722,29 @@ export interface RoleResponse {
  */
 export interface RoleWithPermissionsResponse {
     /**
-     * The ID of the role.
+     * The unique id of the entity.
      * @type {number}
      * @memberof RoleWithPermissionsResponse
      */
     'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'version'?: number;
     /**
      * The name of the role.
      * @type {string}
@@ -5911,10 +5872,10 @@ export interface SellerPayoutResponse {
     'requestedBy': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof SellerPayoutResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * The lower bound of the time range used for this seller payout (inclusive)
      * @type {string}
@@ -6077,10 +6038,10 @@ export interface StripeDepositReceiptResponse {
     'id': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof StripeDepositReceiptResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * Only POSTED confirms credit
      * @type {string}
@@ -6149,10 +6110,10 @@ export interface StripeDepositResponse {
     'depositStatus': Array<StripePaymentIntentStatusResponse>;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof StripeDepositResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {BaseUserResponse}
@@ -6348,10 +6309,10 @@ export interface StripePublicKeyResponse {
 export interface StripeRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof StripeRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -6406,10 +6367,10 @@ export interface SubTransactionRequest {
     'subTransactionRows': Array<SubTransactionRowRequest>;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof SubTransactionRequest
      */
-    'totalPriceInclVat': DineroObjectRequest;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -6461,10 +6422,10 @@ export interface SubTransactionResponse {
     'subTransactionRows': Array<SubTransactionRowResponse>;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof SubTransactionResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -6486,10 +6447,10 @@ export interface SubTransactionRowRequest {
     'amount'?: number;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof SubTransactionRowRequest
      */
-    'totalPriceInclVat': DineroObjectRequest;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -6535,10 +6496,10 @@ export interface SubTransactionRowResponse {
     'amount': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof SubTransactionRowResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
     /**
      * The invoice this row is on, or null
      * @type {number}
@@ -6720,10 +6681,10 @@ export interface TerminalPaymentResponse {
     'state': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TerminalPaymentResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -6861,16 +6822,16 @@ export interface TotalBalanceResponse {
     'date': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TotalBalanceResponse
      */
-    'totalPositive': DineroObjectResponse;
+    'totalPositive': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TotalBalanceResponse
      */
-    'totalNegative': DineroObjectResponse;
+    'totalNegative': DineroObject;
     /**
      * The total balances for the different user types
      * @type {Array<UserTypeTotalBalanceResponse>}
@@ -6945,10 +6906,10 @@ export interface TransactionRequest {
     'pointOfSale': RevisionRequest;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof TransactionRequest
      */
-    'totalPriceInclVat': DineroObjectRequest;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -7006,10 +6967,10 @@ export interface TransactionResponse {
     'pointOfSale': BasePointOfSaleResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TransactionResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
     /**
      * Whether this transaction was paid with a card terminal. Such transactions cannot be edited or deleted.
      * @type {boolean}
@@ -7025,10 +6986,10 @@ export interface TransactionResponse {
 export interface TransferAggregateResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TransferAggregateResponse
      */
-    'total': DineroObjectResponse;
+    'total': DineroObject;
     /**
      * The number of matching transfers
      * @type {number}
@@ -7095,10 +7056,10 @@ export interface TransferRequest {
     'description': string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof TransferRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
     /**
      * from which user the money is being transferred.
      * @type {number}
@@ -7156,10 +7117,10 @@ export interface TransferResponse {
     'description': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TransferResponse
      */
-    'amountInclVat': DineroObjectResponse;
+    'amountInclVat': DineroObject;
     /**
      * 
      * @type {BaseUserResponse}
@@ -7642,10 +7603,10 @@ export interface UpdateProductRequest {
     'name': string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof UpdateProductRequest
      */
-    'priceInclVat': DineroObjectRequest;
+    'priceInclVat': DineroObject;
     /**
      * VAT group ID of the product
      * @type {number}
@@ -7704,10 +7665,10 @@ export interface UpdateRoleRequest {
 export interface UpdateSellerPayoutRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof UpdateSellerPayoutRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -8361,10 +8322,10 @@ export interface UserToFineResponse {
     'id': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof UserToFineResponse
      */
-    'fineAmount': DineroObjectResponse;
+    'fineAmount': DineroObject;
     /**
      * Balances at the given reference dates
      * @type {Array<BalanceResponse>}
@@ -8500,16 +8461,16 @@ export interface UserTypeTotalBalanceResponse {
     'userType': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof UserTypeTotalBalanceResponse
      */
-    'totalPositive': DineroObjectResponse;
+    'totalPositive': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof UserTypeTotalBalanceResponse
      */
-    'totalNegative': DineroObjectResponse;
+    'totalNegative': DineroObject;
 }
 /**
  * 
@@ -8808,10 +8769,10 @@ export interface VatGroupResponse {
 export interface WaiveFinesRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof WaiveFinesRequest
      */
-    'amount'?: DineroObjectRequest;
+    'amount'?: DineroObject;
 }
 /**
  * 
@@ -8833,10 +8794,10 @@ export interface WrappedCategoryResponse {
     'name': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedCategoryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
 }
 /**
  * 
@@ -8852,10 +8813,10 @@ export interface WrappedCountAndTotalResponse {
     'count': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedCountAndTotalResponse
      */
-    'total': DineroObjectResponse;
+    'total': DineroObject;
 }
 /**
  * 
@@ -8908,10 +8869,10 @@ export interface WrappedOrganMemberResponse {
     'transactionsCreated': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedOrganMemberResponse
      */
-    'turnoverCreated': DineroObjectResponse;
+    'turnoverCreated': DineroObject;
     /**
      * The number of distinct buyers in those transactions
      * @type {number}
@@ -8957,10 +8918,10 @@ export interface WrappedProductResponse {
     'count': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedProductResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The 1-based rank of the user among the buyers of the product
      * @type {number}
@@ -8994,22 +8955,22 @@ export interface WrappedResponse {
     'transactions': WrappedTransactions;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedResponse
      */
-    'totalSpent': DineroObjectResponse;
+    'totalSpent': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedResponse
      */
-    'previousTotalSpent': DineroObjectResponse;
+    'previousTotalSpent': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedResponse
      */
-    'borrelSpent': DineroObjectResponse;
+    'borrelSpent': DineroObject;
     /**
      * The top percentile of the user based on amount spent
      * @type {number}
@@ -9097,10 +9058,10 @@ export interface WrappedRoundResponse {
     'items': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedRoundResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The moment of the transaction
      * @type {string}
@@ -9244,10 +9205,10 @@ export interface WriteOffResponse {
     'to': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WriteOffResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {TransferResponse}
@@ -18657,10 +18618,10 @@ export class PayoutRequestsApi extends BaseAPI {
 
 
 /**
- * PointofsaleApi - axios parameter creator
+ * PointsOfSaleApi - axios parameter creator
  * @export
  */
-export const PointofsaleApiAxiosParamCreator = function (configuration?: Configuration) {
+export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
          * 
@@ -19109,11 +19070,11 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
 };
 
 /**
- * PointofsaleApi - functional programming interface
+ * PointsOfSaleApi - functional programming interface
  * @export
  */
-export const PointofsaleApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = PointofsaleApiAxiosParamCreator(configuration)
+export const PointsOfSaleApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = PointsOfSaleApiAxiosParamCreator(configuration)
     return {
         /**
          * 
@@ -19125,7 +19086,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async createPointOfSale(createPointOfSaleRequest: CreatePointOfSaleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createPointOfSale(createPointOfSaleRequest, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.createPointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.createPointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19138,7 +19099,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async deletePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deletePointOfSale(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.deletePointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.deletePointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19153,7 +19114,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getAllPointOfSaleContainers(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedContainerResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointOfSaleContainers(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getAllPointOfSaleContainers']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getAllPointOfSaleContainers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19168,7 +19129,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getAllPointOfSaleProducts(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointOfSaleProducts(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getAllPointOfSaleProducts']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getAllPointOfSaleProducts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19185,7 +19146,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getAllPointsOfSale(take?: number, skip?: number, name?: string, ownerId?: number, useAuthentication?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedPointOfSaleResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointsOfSale(take, skip, name, ownerId, useAuthentication, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getAllPointsOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getAllPointsOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19198,7 +19159,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getPointOfSaleAssociates(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleAssociateUsersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getPointOfSaleAssociates(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getPointOfSaleAssociates']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getPointOfSaleAssociates']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19211,7 +19172,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getSinglePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSinglePointOfSale(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getSinglePointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getSinglePointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19225,7 +19186,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getSinglePointOfSaleRevision(id: number, revision: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSinglePointOfSaleRevision(id, revision, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getSinglePointOfSaleRevision']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getSinglePointOfSaleRevision']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19240,7 +19201,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getTransactions(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getTransactions']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19254,471 +19215,471 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async updatePointOfSale(id: number, updatePointOfSaleRequest: UpdatePointOfSaleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.updatePointOfSale(id, updatePointOfSaleRequest, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.updatePointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.updatePointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
     }
 };
 
 /**
- * PointofsaleApi - factory interface
+ * PointsOfSaleApi - factory interface
  * @export
  */
-export const PointofsaleApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = PointofsaleApiFp(configuration)
+export const PointsOfSaleApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = PointsOfSaleApiFp(configuration)
     return {
         /**
          * 
          * @summary Create a new Point of Sale.
-         * @param {PointofsaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createPointOfSale(requestParameters: PointofsaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        createPointOfSale(requestParameters: PointsOfSaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.createPointOfSale(requestParameters.createPointOfSaleRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary (Soft) delete the given point of sale. Cannot be undone.
-         * @param {PointofsaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+        deletePointOfSale(requestParameters: PointsOfSaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deletePointOfSale(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
-         * @param {PointofsaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointOfSaleContainers(requestParameters: PointofsaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedContainerResponse> {
+        getAllPointOfSaleContainers(requestParameters: PointsOfSaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedContainerResponse> {
             return localVarFp.getAllPointOfSaleContainers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
-         * @param {PointofsaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointOfSaleProducts(requestParameters: PointofsaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
+        getAllPointOfSaleProducts(requestParameters: PointsOfSaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
             return localVarFp.getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns all existing Point of Sales, sorted by name
-         * @param {PointofsaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointsOfSale(requestParameters: PointofsaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedPointOfSaleResponse> {
+        getAllPointsOfSale(requestParameters: PointsOfSaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedPointOfSaleResponse> {
             return localVarFp.getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns a Point of Sale\'s associate users
-         * @param {PointofsaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getPointOfSaleAssociates(requestParameters: PointofsaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleAssociateUsersResponse> {
+        getPointOfSaleAssociates(requestParameters: PointsOfSaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleAssociateUsersResponse> {
             return localVarFp.getPointOfSaleAssociates(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns the requested Point of Sale
-         * @param {PointofsaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSinglePointOfSale(requestParameters: PointofsaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        getSinglePointOfSale(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.getSinglePointOfSale(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns a specific revision of the requested Point of Sale
-         * @param {PointofsaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSinglePointOfSaleRevision(requestParameters: PointofsaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        getSinglePointOfSaleRevision(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.getSinglePointOfSaleRevision(requestParameters.id, requestParameters.revision, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns a Point of Sale transactions
-         * @param {PointofsaleApiGetTransactionsRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetTransactionsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getTransactions(requestParameters: PointofsaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
+        getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
             return localVarFp.getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Update an existing Point of Sale.
-         * @param {PointofsaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        updatePointOfSale(requestParameters: PointofsaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        updatePointOfSale(requestParameters: PointsOfSaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.updatePointOfSale(requestParameters.id, requestParameters.updatePointOfSaleRequest, options).then((request) => request(axios, basePath));
         },
     };
 };
 
 /**
- * Request parameters for createPointOfSale operation in PointofsaleApi.
+ * Request parameters for createPointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiCreatePointOfSaleRequest
+ * @interface PointsOfSaleApiCreatePointOfSaleRequest
  */
-export interface PointofsaleApiCreatePointOfSaleRequest {
+export interface PointsOfSaleApiCreatePointOfSaleRequest {
     /**
      * The point of sale which should be created
      * @type {CreatePointOfSaleRequest}
-     * @memberof PointofsaleApiCreatePointOfSale
+     * @memberof PointsOfSaleApiCreatePointOfSale
      */
     readonly createPointOfSaleRequest: CreatePointOfSaleRequest
 }
 
 /**
- * Request parameters for deletePointOfSale operation in PointofsaleApi.
+ * Request parameters for deletePointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiDeletePointOfSaleRequest
+ * @interface PointsOfSaleApiDeletePointOfSaleRequest
  */
-export interface PointofsaleApiDeletePointOfSaleRequest {
+export interface PointsOfSaleApiDeletePointOfSaleRequest {
     /**
      * The id of the point of sale which should be deleted
      * @type {number}
-     * @memberof PointofsaleApiDeletePointOfSale
+     * @memberof PointsOfSaleApiDeletePointOfSale
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getAllPointOfSaleContainers operation in PointofsaleApi.
+ * Request parameters for getAllPointOfSaleContainers operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetAllPointOfSaleContainersRequest
+ * @interface PointsOfSaleApiGetAllPointOfSaleContainersRequest
  */
-export interface PointofsaleApiGetAllPointOfSaleContainersRequest {
+export interface PointsOfSaleApiGetAllPointOfSaleContainersRequest {
     /**
      * The id of the point of sale
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleContainers
+     * @memberof PointsOfSaleApiGetAllPointOfSaleContainers
      */
     readonly id: number
 
     /**
      * How many containers the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleContainers
+     * @memberof PointsOfSaleApiGetAllPointOfSaleContainers
      */
     readonly take?: number
 
     /**
      * How many containers should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleContainers
+     * @memberof PointsOfSaleApiGetAllPointOfSaleContainers
      */
     readonly skip?: number
 }
 
 /**
- * Request parameters for getAllPointOfSaleProducts operation in PointofsaleApi.
+ * Request parameters for getAllPointOfSaleProducts operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetAllPointOfSaleProductsRequest
+ * @interface PointsOfSaleApiGetAllPointOfSaleProductsRequest
  */
-export interface PointofsaleApiGetAllPointOfSaleProductsRequest {
+export interface PointsOfSaleApiGetAllPointOfSaleProductsRequest {
     /**
      * The id of the point of sale
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     * @memberof PointsOfSaleApiGetAllPointOfSaleProducts
      */
     readonly id: number
 
     /**
      * How many products the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     * @memberof PointsOfSaleApiGetAllPointOfSaleProducts
      */
     readonly take?: number
 
     /**
      * How many products should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     * @memberof PointsOfSaleApiGetAllPointOfSaleProducts
      */
     readonly skip?: number
 }
 
 /**
- * Request parameters for getAllPointsOfSale operation in PointofsaleApi.
+ * Request parameters for getAllPointsOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetAllPointsOfSaleRequest
+ * @interface PointsOfSaleApiGetAllPointsOfSaleRequest
  */
-export interface PointofsaleApiGetAllPointsOfSaleRequest {
+export interface PointsOfSaleApiGetAllPointsOfSaleRequest {
     /**
      * How many points of sale the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly take?: number
 
     /**
      * How many points of sale should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly skip?: number
 
     /**
      * Filter by partial match on point of sale name
      * @type {string}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly name?: string
 
     /**
      * Filter by point of sale owner ID
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly ownerId?: number
 
     /**
      * Filter by whether buyers have to authenticate themselves
      * @type {boolean}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly useAuthentication?: boolean
 }
 
 /**
- * Request parameters for getPointOfSaleAssociates operation in PointofsaleApi.
+ * Request parameters for getPointOfSaleAssociates operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetPointOfSaleAssociatesRequest
+ * @interface PointsOfSaleApiGetPointOfSaleAssociatesRequest
  */
-export interface PointofsaleApiGetPointOfSaleAssociatesRequest {
+export interface PointsOfSaleApiGetPointOfSaleAssociatesRequest {
     /**
      * The id of the Point of Sale of which to get the associate users.
      * @type {number}
-     * @memberof PointofsaleApiGetPointOfSaleAssociates
+     * @memberof PointsOfSaleApiGetPointOfSaleAssociates
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getSinglePointOfSale operation in PointofsaleApi.
+ * Request parameters for getSinglePointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetSinglePointOfSaleRequest
+ * @interface PointsOfSaleApiGetSinglePointOfSaleRequest
  */
-export interface PointofsaleApiGetSinglePointOfSaleRequest {
+export interface PointsOfSaleApiGetSinglePointOfSaleRequest {
     /**
      * The id of the Point of Sale which should be returned
      * @type {number}
-     * @memberof PointofsaleApiGetSinglePointOfSale
+     * @memberof PointsOfSaleApiGetSinglePointOfSale
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getSinglePointOfSaleRevision operation in PointofsaleApi.
+ * Request parameters for getSinglePointOfSaleRevision operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetSinglePointOfSaleRevisionRequest
+ * @interface PointsOfSaleApiGetSinglePointOfSaleRevisionRequest
  */
-export interface PointofsaleApiGetSinglePointOfSaleRevisionRequest {
+export interface PointsOfSaleApiGetSinglePointOfSaleRevisionRequest {
     /**
      * The id of the Point of Sale which should be returned
      * @type {number}
-     * @memberof PointofsaleApiGetSinglePointOfSaleRevision
+     * @memberof PointsOfSaleApiGetSinglePointOfSaleRevision
      */
     readonly id: number
 
     /**
      * The revision number of the Point of Sale
      * @type {number}
-     * @memberof PointofsaleApiGetSinglePointOfSaleRevision
+     * @memberof PointsOfSaleApiGetSinglePointOfSaleRevision
      */
     readonly revision: number
 }
 
 /**
- * Request parameters for getTransactions operation in PointofsaleApi.
+ * Request parameters for getTransactions operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetTransactionsRequest
+ * @interface PointsOfSaleApiGetTransactionsRequest
  */
-export interface PointofsaleApiGetTransactionsRequest {
+export interface PointsOfSaleApiGetTransactionsRequest {
     /**
      * The id of the Point of Sale of which to get the transactions.
      * @type {number}
-     * @memberof PointofsaleApiGetTransactions
+     * @memberof PointsOfSaleApiGetTransactions
      */
     readonly id: number
 
     /**
      * How many transactions the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetTransactions
+     * @memberof PointsOfSaleApiGetTransactions
      */
     readonly take?: number
 
     /**
      * How many transactions should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetTransactions
+     * @memberof PointsOfSaleApiGetTransactions
      */
     readonly skip?: number
 }
 
 /**
- * Request parameters for updatePointOfSale operation in PointofsaleApi.
+ * Request parameters for updatePointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiUpdatePointOfSaleRequest
+ * @interface PointsOfSaleApiUpdatePointOfSaleRequest
  */
-export interface PointofsaleApiUpdatePointOfSaleRequest {
+export interface PointsOfSaleApiUpdatePointOfSaleRequest {
     /**
      * The id of the Point of Sale which should be updated
      * @type {number}
-     * @memberof PointofsaleApiUpdatePointOfSale
+     * @memberof PointsOfSaleApiUpdatePointOfSale
      */
     readonly id: number
 
     /**
      *    The Point of Sale which should be updated
      * @type {UpdatePointOfSaleRequest}
-     * @memberof PointofsaleApiUpdatePointOfSale
+     * @memberof PointsOfSaleApiUpdatePointOfSale
      */
     readonly updatePointOfSaleRequest: UpdatePointOfSaleRequest
 }
 
 /**
- * PointofsaleApi - object-oriented interface
+ * PointsOfSaleApi - object-oriented interface
  * @export
- * @class PointofsaleApi
+ * @class PointsOfSaleApi
  * @extends {BaseAPI}
  */
-export class PointofsaleApi extends BaseAPI {
+export class PointsOfSaleApi extends BaseAPI {
     /**
      * 
      * @summary Create a new Point of Sale.
-     * @param {PointofsaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public createPointOfSale(requestParameters: PointofsaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).createPointOfSale(requestParameters.createPointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
+    public createPointOfSale(requestParameters: PointsOfSaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).createPointOfSale(requestParameters.createPointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary (Soft) delete the given point of sale. Cannot be undone.
-     * @param {PointofsaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).deletePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public deletePointOfSale(requestParameters: PointsOfSaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).deletePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
-     * @param {PointofsaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getAllPointOfSaleContainers(requestParameters: PointofsaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointOfSaleContainers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    public getAllPointOfSaleContainers(requestParameters: PointsOfSaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getAllPointOfSaleContainers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
-     * @param {PointofsaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getAllPointOfSaleProducts(requestParameters: PointofsaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    public getAllPointOfSaleProducts(requestParameters: PointsOfSaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns all existing Point of Sales, sorted by name
-     * @param {PointofsaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getAllPointsOfSale(requestParameters: PointofsaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(this.axios, this.basePath));
+    public getAllPointsOfSale(requestParameters: PointsOfSaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns a Point of Sale\'s associate users
-     * @param {PointofsaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getPointOfSaleAssociates(requestParameters: PointofsaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getPointOfSaleAssociates(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public getPointOfSaleAssociates(requestParameters: PointsOfSaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getPointOfSaleAssociates(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns the requested Point of Sale
-     * @param {PointofsaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getSinglePointOfSale(requestParameters: PointofsaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getSinglePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public getSinglePointOfSale(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getSinglePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns a specific revision of the requested Point of Sale
-     * @param {PointofsaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getSinglePointOfSaleRevision(requestParameters: PointofsaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getSinglePointOfSaleRevision(requestParameters.id, requestParameters.revision, options).then((request) => request(this.axios, this.basePath));
+    public getSinglePointOfSaleRevision(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getSinglePointOfSaleRevision(requestParameters.id, requestParameters.revision, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns a Point of Sale transactions
-     * @param {PointofsaleApiGetTransactionsRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetTransactionsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getTransactions(requestParameters: PointofsaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    public getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Update an existing Point of Sale.
-     * @param {PointofsaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public updatePointOfSale(requestParameters: PointofsaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).updatePointOfSale(requestParameters.id, requestParameters.updatePointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
+    public updatePointOfSale(requestParameters: PointsOfSaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).updatePointOfSale(requestParameters.id, requestParameters.updatePointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -24316,10 +24277,10 @@ export class TermsOfServiceApi extends BaseAPI {
 
 
 /**
- * TestOperationsOfTheTestControllerApi - axios parameter creator
+ * TestApi - axios parameter creator
  * @export
  */
-export const TestOperationsOfTheTestControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+export const TestApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
          * 
@@ -24359,11 +24320,11 @@ export const TestOperationsOfTheTestControllerApiAxiosParamCreator = function (c
 };
 
 /**
- * TestOperationsOfTheTestControllerApi - functional programming interface
+ * TestApi - functional programming interface
  * @export
  */
-export const TestOperationsOfTheTestControllerApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = TestOperationsOfTheTestControllerApiAxiosParamCreator(configuration)
+export const TestApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = TestApiAxiosParamCreator(configuration)
     return {
         /**
          * 
@@ -24374,18 +24335,18 @@ export const TestOperationsOfTheTestControllerApiFp = function(configuration?: C
         async helloworld(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.helloworld(options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['TestOperationsOfTheTestControllerApi.helloworld']?.[index]?.url;
+            const operationBasePath = operationServerMap['TestApi.helloworld']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
     }
 };
 
 /**
- * TestOperationsOfTheTestControllerApi - factory interface
+ * TestApi - factory interface
  * @export
  */
-export const TestOperationsOfTheTestControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = TestOperationsOfTheTestControllerApiFp(configuration)
+export const TestApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = TestApiFp(configuration)
     return {
         /**
          * 
@@ -24400,21 +24361,21 @@ export const TestOperationsOfTheTestControllerApiFactory = function (configurati
 };
 
 /**
- * TestOperationsOfTheTestControllerApi - object-oriented interface
+ * TestApi - object-oriented interface
  * @export
- * @class TestOperationsOfTheTestControllerApi
+ * @class TestApi
  * @extends {BaseAPI}
  */
-export class TestOperationsOfTheTestControllerApi extends BaseAPI {
+export class TestApi extends BaseAPI {
     /**
      * 
      * @summary Get a beautiful Hello World email to your inbox
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof TestOperationsOfTheTestControllerApi
+     * @memberof TestApi
      */
     public helloworld(options?: RawAxiosRequestConfig) {
-        return TestOperationsOfTheTestControllerApiFp(this.configuration).helloworld(options).then((request) => request(this.axios, this.basePath));
+        return TestApiFp(this.configuration).helloworld(options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -31918,10 +31879,10 @@ export class VatGroupsApi extends BaseAPI {
 
 
 /**
- * WriteoffsApi - axios parameter creator
+ * WriteOffsApi - axios parameter creator
  * @export
  */
-export const WriteoffsApiAxiosParamCreator = function (configuration?: Configuration) {
+export const WriteOffsApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
          * 
@@ -32112,11 +32073,11 @@ export const WriteoffsApiAxiosParamCreator = function (configuration?: Configura
 };
 
 /**
- * WriteoffsApi - functional programming interface
+ * WriteOffsApi - functional programming interface
  * @export
  */
-export const WriteoffsApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = WriteoffsApiAxiosParamCreator(configuration)
+export const WriteOffsApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = WriteOffsApiAxiosParamCreator(configuration)
     return {
         /**
          * 
@@ -32128,7 +32089,7 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async createWriteOff(writeOffRequest: WriteOffRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<WriteOffResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createWriteOff(writeOffRequest, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.createWriteOff']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.createWriteOff']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -32146,7 +32107,7 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async getAllWriteOffs(toId?: number, amount?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedWriteOffResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllWriteOffs(toId, amount, take, skip, fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.getAllWriteOffs']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.getAllWriteOffs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -32159,7 +32120,7 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async getSingleWriteOff(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<WriteOffResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSingleWriteOff(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.getSingleWriteOff']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.getSingleWriteOff']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -32173,213 +32134,213 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async getWriteOffPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getWriteOffPdf(id, force, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.getWriteOffPdf']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.getWriteOffPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
     }
 };
 
 /**
- * WriteoffsApi - factory interface
+ * WriteOffsApi - factory interface
  * @export
  */
-export const WriteoffsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = WriteoffsApiFp(configuration)
+export const WriteOffsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = WriteOffsApiFp(configuration)
     return {
         /**
          * 
          * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
-         * @param {WriteoffsApiCreateWriteOffRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createWriteOff(requestParameters: WriteoffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
+        createWriteOff(requestParameters: WriteOffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
             return localVarFp.createWriteOff(requestParameters.writeOffRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns all write-offs in the system.
-         * @param {WriteoffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllWriteOffs(requestParameters: WriteoffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedWriteOffResponse> {
+        getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedWriteOffResponse> {
             return localVarFp.getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Get a single write-off
-         * @param {WriteoffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSingleWriteOff(requestParameters: WriteoffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
+        getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
             return localVarFp.getSingleWriteOff(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Get a write-off pdf
-         * @param {WriteoffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getWriteOffPdf(requestParameters: WriteoffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
+        getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
             return localVarFp.getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
         },
     };
 };
 
 /**
- * Request parameters for createWriteOff operation in WriteoffsApi.
+ * Request parameters for createWriteOff operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiCreateWriteOffRequest
+ * @interface WriteOffsApiCreateWriteOffRequest
  */
-export interface WriteoffsApiCreateWriteOffRequest {
+export interface WriteOffsApiCreateWriteOffRequest {
     /**
      * New write off
      * @type {WriteOffRequest}
-     * @memberof WriteoffsApiCreateWriteOff
+     * @memberof WriteOffsApiCreateWriteOff
      */
     readonly writeOffRequest: WriteOffRequest
 }
 
 /**
- * Request parameters for getAllWriteOffs operation in WriteoffsApi.
+ * Request parameters for getAllWriteOffs operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiGetAllWriteOffsRequest
+ * @interface WriteOffsApiGetAllWriteOffsRequest
  */
-export interface WriteoffsApiGetAllWriteOffsRequest {
+export interface WriteOffsApiGetAllWriteOffsRequest {
     /**
      * Filter on Id of the debtor
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly toId?: number
 
     /**
      * Filter on the amount of the write-off
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly amount?: number
 
     /**
      * Number of write-offs to return
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly take?: number
 
     /**
      * Number of write-offs to skip
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly skip?: number
 
     /**
      * Start date for selected write-offs (inclusive)
      * @type {string}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly fromDate?: string
 
     /**
      * End date for selected write-offs (exclusive)
      * @type {string}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly tillDate?: string
 }
 
 /**
- * Request parameters for getSingleWriteOff operation in WriteoffsApi.
+ * Request parameters for getSingleWriteOff operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiGetSingleWriteOffRequest
+ * @interface WriteOffsApiGetSingleWriteOffRequest
  */
-export interface WriteoffsApiGetSingleWriteOffRequest {
+export interface WriteOffsApiGetSingleWriteOffRequest {
     /**
      * The ID of the write-off object that should be returned
      * @type {number}
-     * @memberof WriteoffsApiGetSingleWriteOff
+     * @memberof WriteOffsApiGetSingleWriteOff
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getWriteOffPdf operation in WriteoffsApi.
+ * Request parameters for getWriteOffPdf operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiGetWriteOffPdfRequest
+ * @interface WriteOffsApiGetWriteOffPdfRequest
  */
-export interface WriteoffsApiGetWriteOffPdfRequest {
+export interface WriteOffsApiGetWriteOffPdfRequest {
     /**
      * The ID of the write-off object that should be returned
      * @type {number}
-     * @memberof WriteoffsApiGetWriteOffPdf
+     * @memberof WriteOffsApiGetWriteOffPdf
      */
     readonly id: number
 
     /**
      * Whether to force regeneration of the pdf
      * @type {boolean}
-     * @memberof WriteoffsApiGetWriteOffPdf
+     * @memberof WriteOffsApiGetWriteOffPdf
      */
     readonly force?: boolean
 }
 
 /**
- * WriteoffsApi - object-oriented interface
+ * WriteOffsApi - object-oriented interface
  * @export
- * @class WriteoffsApi
+ * @class WriteOffsApi
  * @extends {BaseAPI}
  */
-export class WriteoffsApi extends BaseAPI {
+export class WriteOffsApi extends BaseAPI {
     /**
      * 
      * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
-     * @param {WriteoffsApiCreateWriteOffRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public createWriteOff(requestParameters: WriteoffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).createWriteOff(requestParameters.writeOffRequest, options).then((request) => request(this.axios, this.basePath));
+    public createWriteOff(requestParameters: WriteOffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).createWriteOff(requestParameters.writeOffRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns all write-offs in the system.
-     * @param {WriteoffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public getAllWriteOffs(requestParameters: WriteoffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
+    public getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Get a single write-off
-     * @param {WriteoffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public getSingleWriteOff(requestParameters: WriteoffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).getSingleWriteOff(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).getSingleWriteOff(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Get a write-off pdf
-     * @param {WriteoffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public getWriteOffPdf(requestParameters: WriteoffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+    public getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
