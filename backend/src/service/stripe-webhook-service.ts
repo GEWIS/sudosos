@@ -30,15 +30,18 @@ import WithManager, { runInTransaction } from '../database/with-manager';
 import { withSqliteTransactionLock } from '../helpers/database';
 import { EntityManager, QueryFailedError } from 'typeorm';
 import Stripe from 'stripe';
+import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../entity/stripe/stripe-payment-intent-status';
 import Config from '../config';
 import StripeService, { StripeFactory } from './stripe-service';
 import PaymentRequestService from './payment-request-service';
+import PaymentRequestCheckoutService from './payment-request-checkout-service';
 import TerminalPaymentService from './terminal-payment-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { ConfigurationError, ConflictError, ConflictingPaymentIntentStateError, NotFoundError } from '../errors';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
 
 export default class StripeWebhookService extends WithManager {
   private stripe: Stripe;
@@ -136,6 +139,8 @@ export default class StripeWebhookService extends WithManager {
       }
       if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.paymentRequestAttempt) {
         await new PaymentRequestService(manager).settlePaidStripeIntent(paymentIntent);
+        const requestId = paymentIntent.paymentRequestAttempt.paymentRequest.id;
+        await afterCommit(manager, () => new PaymentRequestCheckoutService().cancelRemainingCheckouts(requestId));
       }
       if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.terminalPayment) {
         await new TerminalPaymentService(manager).handleTerminalPaymentSuccess(paymentIntent);
@@ -303,8 +308,14 @@ export default class StripeWebhookService extends WithManager {
   public async handleWebhookEventByStripeId(
     event: Stripe.Event, stripeId: string,
   ): Promise<StripePaymentIntent | null> {
+    // An intent never moves to another payment request, so this read needs no transaction.
+    const attempt = await this.manager.findOne(PaymentRequestAttempt, { where: { paymentIntent: { stripeId } } });
+
     // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
     return withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
+      // The request may be closed at the same moment. MariaDB refuses to lock a row that
+      // changed after the transaction's first read, so lock the request before anything else.
+      if (attempt) await new PaymentRequestService(manager).findForUpdate(attempt.paymentRequestUuid);
       const stripeService = new StripeService(manager);
       // Overlapping deliveries for one intent must not both settle it.
       await stripeService.lockPaymentIntent({ stripeId });

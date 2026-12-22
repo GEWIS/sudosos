@@ -158,7 +158,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 **Entities touched**
 - `PaymentRequest` (UUID pk, immutable amount, derived status)
 - `PaymentRequestAttempt` (join table) links a `PaymentRequest` to each `StripePaymentIntent` it spawned — one request can have many intents (retries)
-- Each credit records its source in `Transfer.paymentRequest`. An external fulfilment and a later successful Stripe attempt can both credit the same request. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
+- Each credit records its source in `Transfer.paymentRequest`. A request is credited once. Requests closed before this rule may have two credits: one from an external fulfilment and one from a later Stripe payment. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
 
 **Lifecycle (derived status)**
 - `PENDING` → `PAID` when a linked Stripe intent succeeds.
@@ -170,7 +170,10 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
 - the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests
-- the Stripe webhook flow idempotently calls `markPaid`: already-paid requests are left unchanged, cancelled requests refuse to flip, and expired-but-settled requests still become `PAID` (the money arrived, the clock is secondary)
+- cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing
+- once a Stripe payment settles the request, its other open checkouts are cancelled at Stripe
+- a Stripe payment that succeeds after the request was paid or cancelled is not credited. It is logged as `payment_request.settle.already_closed` with the Stripe id, and needs a manual refund in Stripe
+- expired-but-settled requests are credited and become `PAID` (the money arrived, the clock is secondary)
 
 **Invoices vs. payment requests**
 - Invoices create their own credit transfer on behalf of the user (a "paper-trail top-up").

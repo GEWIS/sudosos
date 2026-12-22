@@ -246,7 +246,7 @@ export type InvoiceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PaymentRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_BENEFICIARY,INVALID_STATE_TRANSITION,REASON_REQUIRED - Reason the payment request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_BENEFICIARY,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED - Reason the payment request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PaymentRequestErrorResponse = ErrorResponse<
@@ -256,6 +256,7 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 | 'INVALID_EXPIRES_AT'
 | 'INVALID_BENEFICIARY'
 | 'INVALID_STATE_TRANSITION'
+| 'PAYMENT_IN_PROGRESS'
 | 'REASON_REQUIRED'
 >;
 

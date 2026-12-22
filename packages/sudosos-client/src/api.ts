@@ -4511,6 +4511,7 @@ export const PaymentRequestErrorResponseCodeEnum = {
     InvalidExpiresAt: 'INVALID_EXPIRES_AT',
     InvalidBeneficiary: 'INVALID_BENEFICIARY',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
+    PaymentInProgress: 'PAYMENT_IN_PROGRESS',
     ReasonRequired: 'REASON_REQUIRED'
 } as const;
 

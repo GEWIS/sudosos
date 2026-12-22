@@ -51,7 +51,12 @@ import {
   PaymentRequestErrorResponse,
   sendError,
 } from './response/error-response';
-import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError } from '../errors';
+import {
+  IllegalPaymentRequestTransitionError,
+  InvalidInputError,
+  InvalidPaymentRequestBeneficiaryError,
+  PaymentInProgressError,
+} from '../errors';
 
 export default class PaymentRequestController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestController');
@@ -304,7 +309,7 @@ export default class PaymentRequestController extends BaseController {
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - The cancelled payment request
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async cancelPaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
@@ -318,9 +323,13 @@ export default class PaymentRequestController extends BaseController {
         sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
-      const cancelled = await new PaymentRequestService().cancelPaymentRequest(request, req.token.user);
+      const cancelled = await new PaymentRequestCheckoutService().cancelPaymentRequest(request, req.token.user);
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(cancelled));
     } catch (e) {
+      if (e instanceof PaymentInProgressError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'PAYMENT_IN_PROGRESS', e.message);
+        return;
+      }
       if (e instanceof IllegalPaymentRequestTransitionError) {
         sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;
@@ -388,7 +397,7 @@ export default class PaymentRequestController extends BaseController {
    * @return {BasePaymentRequestResponse} 200 - The marked-paid payment request
    * @return {PaymentRequestErrorResponse} 400 - Validation error
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async markFulfilledExternally(req: RequestWithToken, res: Response): Promise<void> {
@@ -408,9 +417,13 @@ export default class PaymentRequestController extends BaseController {
         sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
         return;
       }
-      const updated = await new PaymentRequestService().markFulfilledExternally(request, body.reason, req.token.user);
+      const updated = await new PaymentRequestCheckoutService().markFulfilledExternally(request, body.reason, req.token.user);
       res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(updated));
     } catch (e) {
+      if (e instanceof PaymentInProgressError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'PAYMENT_IN_PROGRESS', e.message);
+        return;
+      }
       if (e instanceof IllegalPaymentRequestTransitionError) {
         sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;

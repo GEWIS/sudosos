@@ -44,7 +44,7 @@ import { EntityManager, FindOptionsRelations, IsNull } from 'typeorm';
 import BalanceResponse from '../controller/response/balance-response';
 import { StripeRequest } from '../controller/request/stripe-request';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
 import { AppDataSource } from '../database/app-data-source';
@@ -278,38 +278,49 @@ export default class StripeService extends WithManager {
 
   /**
    * Cancel the given open deposits at Stripe where the payer has not paid yet, so they can
-   * no longer credit the recipient. Checks every deposit first so a payable deposit aborts
-   * without cancelling unrelated open intents. Stripe records each cancellation through the
-   * `payment_intent.canceled` webhook.
+   * no longer credit the recipient. See {@link cancelOpenPaymentIntents}.
    * @param deposits Open deposits, as returned by {@link getOpenStripeDeposits}.
    * @returns The deposits that are processing or paid, and so may still credit the recipient.
    */
   public async cancelOpenStripeDeposits(deposits: StripeDeposit[]): Promise<StripeDeposit[]> {
-    const payable: StripeDeposit[] = [];
-    const cancellable: StripeDeposit[] = [];
+    const payable = await this.cancelOpenPaymentIntents(deposits.map((d) => d.stripePaymentIntent));
+    return deposits.filter((d) => payable.includes(d.stripePaymentIntent));
+  }
 
-    for (const deposit of deposits) {
-      const { stripePaymentIntent } = deposit;
-      const { status } = await this.stripe.paymentIntents.retrieve(stripePaymentIntent.stripeId);
+  /**
+   * Cancel the given open payment intents at Stripe where the payer has not paid yet. Checks
+   * every intent first, so a payable one aborts without cancelling the others. Stripe records
+   * each cancellation through the `payment_intent.canceled` webhook.
+   *
+   * This talks to Stripe, so call it outside a transaction.
+   * @param paymentIntents Payment intents that may still be open.
+   * @returns The intents that are processing or paid, and so may still settle.
+   */
+  public async cancelOpenPaymentIntents(paymentIntents: StripePaymentIntent[]): Promise<StripePaymentIntent[]> {
+    const payable: StripePaymentIntent[] = [];
+    const cancellable: StripePaymentIntent[] = [];
+
+    for (const paymentIntent of paymentIntents) {
+      const { status } = await this.stripe.paymentIntents.retrieve(paymentIntent.stripeId);
       if (status === 'canceled') continue;
       if (!CANCELLABLE_PAYMENT_INTENT_STATUSES.includes(status)) {
-        payable.push(deposit);
+        payable.push(paymentIntent);
       } else {
-        cancellable.push(deposit);
+        cancellable.push(paymentIntent);
       }
     }
 
     if (payable.length > 0) return payable;
 
-    for (const deposit of cancellable) {
+    for (const paymentIntent of cancellable) {
       try {
-        await this.cancelPaymentIntent(deposit.stripePaymentIntent);
+        await this.cancelPaymentIntent(paymentIntent);
       } catch (error) {
         const stripeError = error as { code?: string; payment_intent?: { status?: string } };
         if (stripeError?.code !== 'payment_intent_unexpected_state') throw error;
         // Already cancelled concurrently: not payable. Any other state means payment started.
         if (stripeError.payment_intent?.status !== 'canceled') {
-          payable.push(deposit);
+          payable.push(paymentIntent);
         }
       }
     }
@@ -417,20 +428,26 @@ export default class StripeService extends WithManager {
    * @param metadata Optional extra metadata to attach to the payment intent
    * @param link Optional work that saves the records the intent belongs to, run with the
    * transaction's manager right after the intent is saved
+   * @param beforeSave Optional work run at the start of the save transaction, before any read or
+   * insert (e.g. taking a row lock on MariaDB without hitting `ER_CHECKREAD`). Uses
+   * {@link runInSerialTransaction} when provided.
    * @returns The saved {@link StripePaymentIntent}, the Stripe client secret
    * (nullable for terminal payments), and what `link` returned.
    */
   public async createStripePaymentIntent<T = undefined>(
     user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
     link?: (manager: EntityManager, stripePaymentIntent: StripePaymentIntent) => Promise<T>,
+    beforeSave?: (manager: EntityManager) => Promise<void>,
   ): Promise<{
     stripePaymentIntent: StripePaymentIntent,
     clientSecret: string | null,
     linked: T | undefined,
   }> {
     const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
+    const run = beforeSave ? runInSerialTransaction : runInTransaction;
     try {
-      const saved = await runInTransaction(this.manager, async (manager) => {
+      const saved = await run(this.manager, async (manager) => {
+        if (beforeSave) await beforeSave(manager);
         const stripePaymentIntent = await StripeService.savePaymentIntent(manager, paymentIntent.id, amount);
         const linked = link ? await link(manager, stripePaymentIntent) : undefined;
         return { stripePaymentIntent, linked };

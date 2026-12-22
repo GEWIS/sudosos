@@ -49,6 +49,10 @@ import { BasePaymentRequestResponse } from '../../../src/controller/response/pay
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import UserService from '../../../src/service/user-service';
 import { StripeFactory } from '../../../src/service/stripe-service';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('PaymentRequestController', (): void => {
   let ctx: {
@@ -547,6 +551,31 @@ describe('PaymentRequestController', (): void => {
         stripeId: 'pi_authenticated_start',
         amount: created.amount,
       });
+    });
+  });
+
+  ['cancel', 'mark-fulfilled'].forEach((action) => {
+    it(`POST /payment-requests/:id/${action} should return 409 while a payment is processing`, async () => {
+      const created = await createPendingRequest();
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_processing_${action}`,
+        amount: DineroTransformer.Instance.from(900),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: created.uuid, paymentIntentId: intent.id });
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/${action}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ reason: 'bank transfer' });
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('PAYMENT_IN_PROGRESS');
+        expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        stripe.factory.restore();
+      }
     });
   });
 
