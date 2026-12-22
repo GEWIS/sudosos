@@ -66,12 +66,10 @@
  * to another record is undone through that record.
  *
  * ### PDF
- * `GET /transfers/{id}/pdf` renders a generic receipt using `TransferPdfService`. It rejects
- * transfers that are the `transfer` of an invoice, payout request, deposit, fine, write-off
- * or inactive administrative cost, and waived-fine transfers; those have their own documents.
- * It also rejects reversals, which have no document.
- * Other linked transfers, such as seller payouts and invoice credit transfers, still get the
- * generic receipt.
+ * `GET /transfers/{id}/pdf` renders a generic receipt using `TransferPdfService` for every
+ * transfer, including transfers linked to an invoice, payout request, deposit, fine, write-off,
+ * inactive administrative cost, waived-fine group, seller payout or terminal payment. It rejects
+ * reversals, which have no document.
  *
  * @module transfers
  * @mergeTarget

@@ -782,7 +782,7 @@ describe('TransferController', async (): Promise<void> => {
       expect(compileStub).to.not.have.been.called;
     });
 
-    it('should return HTTP 400 if transfer has invoice', async () => {
+    it('should return HTTP 200 with PDF if transfer has invoice', async () => {
       // Restore the stub so the real pdf method runs and validation can occur
       createPdfStub.restore();
       // Stub PdfCompiler.compile to avoid actual PDF generation
@@ -815,11 +815,8 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${transfer.id}/pdf`)
         .set('Authorization', `Bearer ${adminToken}`);
 
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'DECORATED_TRANSFER',
-        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      });
+      expect(res.status).to.equal(200);
+      expect(res.header['content-type']).to.include('application/pdf');
       
       // Restore the compile stub
       if (compileStub) compileStub.restore();
@@ -827,7 +824,7 @@ describe('TransferController', async (): Promise<void> => {
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
     });
 
-    it('should return HTTP 400 if transfer has writeOff', async () => {
+    it('should return HTTP 200 with PDF if transfer has writeOff', async () => {
       createPdfStub.restore();
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const transfer = await Transfer.save({
@@ -852,17 +849,14 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${transfer.id}/pdf`)
         .set('Authorization', `Bearer ${adminToken}`);
 
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'DECORATED_TRANSFER',
-        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      });
+      expect(res.status).to.equal(200);
+      expect(res.header['content-type']).to.include('application/pdf');
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
     });
 
-    it('should return HTTP 400 if transfer has deposit', async () => {
+    it('should return HTTP 200 with PDF if transfer has deposit', async () => {
       createPdfStub.restore();
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const transfer = await Transfer.save({
@@ -894,17 +888,14 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${transfer.id}/pdf`)
         .set('Authorization', `Bearer ${adminToken}`);
 
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'DECORATED_TRANSFER',
-        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      });
+      expect(res.status).to.equal(200);
+      expect(res.header['content-type']).to.include('application/pdf');
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
     });
 
-    it('should return HTTP 400 if transfer has payoutRequest', async () => {
+    it('should return HTTP 200 with PDF if transfer has payoutRequest', async () => {
       createPdfStub.restore();
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const transfer = await Transfer.save({
@@ -931,17 +922,14 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${transfer.id}/pdf`)
         .set('Authorization', `Bearer ${adminToken}`);
 
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'DECORATED_TRANSFER',
-        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      });
+      expect(res.status).to.equal(200);
+      expect(res.header['content-type']).to.include('application/pdf');
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));
     });
 
-    it('should return HTTP 400 if transfer has fine', async () => {
+    it('should return HTTP 200 with PDF if transfer has fine', async () => {
       createPdfStub.restore();
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const transfer = await Transfer.save({
@@ -979,11 +967,8 @@ describe('TransferController', async (): Promise<void> => {
         .get(`/transfers/${transfer.id}/pdf`)
         .set('Authorization', `Bearer ${adminToken}`);
 
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'DECORATED_TRANSFER',
-        message: `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      });
+      expect(res.status).to.equal(200);
+      expect(res.header['content-type']).to.include('application/pdf');
       
       if (compileStub) compileStub.restore();
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));

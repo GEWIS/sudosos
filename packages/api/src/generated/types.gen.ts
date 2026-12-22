@@ -9917,7 +9917,7 @@ export type GetTransferPdfData = {
 
 export type GetTransferPdfErrors = {
     /**
-     * Transfer has its own PDF service, or is a reversal and has none (`DECORATED_TRANSFER`)
+     * Transfer is a reversal, which has no document (`DECORATED_TRANSFER`)
      */
     400: TransferErrorResponse;
     /**
