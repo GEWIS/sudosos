@@ -19,7 +19,8 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
@@ -55,8 +56,6 @@ import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import ResetToken from '../../../src/entity/authenticator/reset-token';
 import Notifier from '../../../src/notifications';
 import Config from '../../../src/config';
-
-const { expect, request } = chai;
 
 describe('AuthenticationController', async (): Promise<void> => {
   let ctx: {

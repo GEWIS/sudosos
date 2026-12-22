@@ -19,7 +19,8 @@
  */
 
 import express from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import sinon from 'sinon';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -30,8 +31,6 @@ import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import { NotFoundError } from '../../../src/errors';
-
-const { expect, request } = chai;
 
 describe('TermsOfServiceController', () => {
   let ctx: DefaultContext & {

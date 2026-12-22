@@ -22,11 +22,9 @@ import {
   DataSource, In, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
-import chai from 'chai';
-
-const { request, expect } = chai;
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -54,8 +52,6 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
 import sinon from 'sinon';
-
-chai.use(deepEqualInAnyOrder);
 
 /**
  * Tests if a container response is equal to the request.

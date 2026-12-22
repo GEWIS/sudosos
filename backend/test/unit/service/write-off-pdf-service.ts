@@ -19,7 +19,6 @@
  */
 
 import fs from 'fs';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import { defaultBefore, DefaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { WriteOffSeeder } from '../../seed';
 import WriteOff from '../../../src/entity/transactions/write-off';
@@ -29,11 +28,9 @@ import sinon, { SinonStub } from 'sinon';
 import WriteOffPdfService from '../../../src/service/pdf/write-off-pdf-service';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
 import WriteOffPdf from '../../../src/entity/file/write-off-pdf';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
-
-chai.use(deepEqualInAnyOrder);
 
 const getWriteOff = (id: number) => WriteOff.findOne({
   where: { id },
@@ -46,7 +43,6 @@ async function removeWriteOffPdfFiles(writeOffId: number): Promise<void> {
     if (pdf.location && fs.existsSync(pdf.location)) fs.rmSync(pdf.location);
   });
 }
-
 describe('WriteOffPdfService', () => {
   let ctx: DefaultContext & {
     writeOffs: WriteOff[],

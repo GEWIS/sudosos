@@ -22,8 +22,7 @@ import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import sinon from 'sinon';
-import chai, { expect } from 'chai';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import { expect } from 'chai';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
@@ -38,8 +37,6 @@ import { UserSeeder } from '../../seed';
 import { Client } from 'ldapts';
 import RoleManager from '../../../src/rbac/role-manager';
 import AuthenticationService from '../../../src/service/authentication-service';
-
-chai.use(deepEqualInAnyOrder);
 
 describe('AD Service', (): void => {
   let ctx: {

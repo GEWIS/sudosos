@@ -19,10 +19,9 @@
  */
 
 import express, { Application, NextFunction, Request, Response } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import ErrorMiddleware from '../../../src/middleware/error-middleware';
-
-const { expect, request } = chai;
 
 describe('ErrorMiddleware', (): void => {
   let app: Application;

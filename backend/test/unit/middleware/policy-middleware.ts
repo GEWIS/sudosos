@@ -19,12 +19,11 @@
  */
 
 import express, { Application, Response } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import PolicyMiddleware from '../../../src/middleware/policy-middleware';
 import sinon from 'sinon';
-
-const { expect, request } = chai;
 
 describe('PolicyMiddleware', (): void => {
   let ctx: {

@@ -36,7 +36,8 @@ import RoleManager from '../../../src/rbac/role-manager';
 import TokenHandler from '../../../src/authentication/token-handler';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { finishTestDB } from '../../helpers/test-helpers';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import Swagger from '../../../src/start/swagger';
 import {
@@ -56,8 +57,6 @@ import { PdfError } from '../../../src/errors';
 import Redis from 'ioredis';
 import InactiveAdministrativeCostReportPdfService from '../../../src/service/pdf/inactive-administrative-cost-report-pdf-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-
-const { expect, request } = chai;
 
 describe('InactiveAdministrativeCostController', async () => {
   let ctx: {

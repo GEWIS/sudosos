@@ -19,7 +19,8 @@
  */
 
 import { DataSource, In, IsNull, Not } from 'typeorm';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import sinon from 'sinon';
 
 import PointOfSaleController from '../../../src/controller/point-of-sale-controller';
@@ -48,7 +49,6 @@ import {
   INVALID_ORGAN_ID,
   INVALID_ROLE_ID,
 } from '../../../src/controller/request/validators/validation-errors';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { UpdateContainerRequest } from '../../../src/controller/request/container-request';
 import ContainerController from '../../../src/controller/container-controller';
@@ -76,10 +76,6 @@ import AuditService from '../../../src/service/audit-service';
 import AuthenticationService from '../../../src/service/authentication-service';
 import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
 import Permission from '../../../src/entity/rbac/permission';
-
-const { expect, request } = chai;
-
-chai.use(deepEqualInAnyOrder);
 
 /**
  * Tests if a POS response is equal to the request.

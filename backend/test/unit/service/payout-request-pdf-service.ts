@@ -20,7 +20,7 @@
 
 import fs from 'fs';
 import sinon, { SinonStub } from 'sinon';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -28,7 +28,6 @@ import User from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
 import FileService from '../../../src/service/file-service';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
@@ -42,8 +41,6 @@ import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import { PdfError } from '../../../src/errors';
 import { PAYOUT_REQUEST_PDF_LOCATION } from '../../../src/files/storage';
 import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
-
-chai.use(deepEqualInAnyOrder);
 
 const getPayoutRequest = (id: number) => PayoutRequest.findOne({
   where: { id },
@@ -61,7 +58,6 @@ async function removePayoutRequestPdfFiles(payoutRequestId: number): Promise<voi
     if (pdf.location && fs.existsSync(pdf.location)) fs.rmSync(pdf.location);
   });
 }
-
 describe('PayoutRequestPdfService', async () => {
   let ctx: {
     connection: DataSource,

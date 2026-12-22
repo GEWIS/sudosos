@@ -21,7 +21,8 @@
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import express, { Application } from 'express';
 import { DataSource } from 'typeorm';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -318,7 +319,7 @@ describe('PermissionVocabulary', () => {
     });
 
     it('should return an HTTP 200 with the vocabulary', async () => {
-      const res = await chai.request(ctx.app)
+      const res = await request(ctx.app)
         .get('/rbac/vocabulary')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
@@ -331,7 +332,7 @@ describe('PermissionVocabulary', () => {
     });
 
     it('should return an HTTP 403 if no permissions', async () => {
-      const res = await chai.request(ctx.app)
+      const res = await request(ctx.app)
         .get('/rbac/vocabulary')
         .set('Authorization', `Bearer ${ctx.userToken}`);
 

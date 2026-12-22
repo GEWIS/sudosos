@@ -21,7 +21,8 @@
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import Stripe from 'stripe';
 import sinon from 'sinon';
@@ -42,8 +43,6 @@ import { DepositSeeder, UserSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
-
-const { expect, request } = chai;
 
 describe('StripeWebhookController', async (): Promise<void> => {
   let ctx: {

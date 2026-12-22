@@ -19,7 +19,8 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
@@ -45,8 +46,6 @@ import { truncateAllTables } from '../../../helpers/database-helpers';
 import { finishTestDB } from '../../../helpers/test-helpers';
 import { RbacSeeder } from '../../../seed';
 import Config from '../../../../src/config';
-
-const { expect, request } = chai;
 
 describe('GewisAuthenticationController', async (): Promise<void> => {
   let ctx: {

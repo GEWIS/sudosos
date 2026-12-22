@@ -21,7 +21,8 @@
 import * as util from 'util';
 import jwt from 'jsonwebtoken';
 import express, { Application, Response } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import TokenHandler from '../../../src/authentication/token-handler';
 import User from '../../../src/entity/user/user';
@@ -31,8 +32,6 @@ import ErrorMiddleware from '../../../src/middleware/error-middleware';
 import JsonWebToken from '../../../src/authentication/json-web-token';
 import RequestContextMiddleware from '../../../src/middleware/request-context-middleware';
 import { getRequestContext, RequestContext } from '../../../src/helpers/request-context';
-
-const { expect, request } = chai;
 
 describe('TokenMiddleware', (): void => {
   let ctx: {

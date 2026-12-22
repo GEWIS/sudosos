@@ -19,13 +19,12 @@
  */
 
 import express, { Application } from 'express';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
 import sinon from 'sinon';
 import { DataSource, Not } from 'typeorm';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import log4js, { Logger } from 'log4js';
 import dinero from 'dinero.js';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
@@ -69,8 +68,6 @@ import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { InsufficientBalanceError, InvalidInputError } from '../../../src/errors';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
-
-chai.use(deepEqualInAnyOrder);
 
 function verifyTransactionWithValue(spec: SwaggerSpecification, transaction: TransactionWithValue): void {
   expect(transaction).to.be.instanceOf(Transaction);

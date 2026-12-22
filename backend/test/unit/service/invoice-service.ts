@@ -21,8 +21,7 @@
 import { DataSource, In } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai, { expect } from 'chai';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import { expect } from 'chai';
 import User, { UserType } from '../../../src/entity/user/user';
 import Invoice from '../../../src/entity/invoices/invoice';
 import Database from '../../../src/database/database';
@@ -53,8 +52,6 @@ import ProductRevision from '../../../src/entity/product/product-revision';
 import { InvalidInputError, InvalidStateTransitionError } from '../../../src/errors';
 import { toMySQLString } from '../../../src/helpers/timestamps';
 import { getLatestStatus } from '../../../src/helpers/latest-status';
-
-chai.use(deepEqualInAnyOrder);
 
 function keyMapping(invoice: BaseInvoiceResponse | Invoice) {
   return {

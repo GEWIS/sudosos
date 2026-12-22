@@ -21,10 +21,10 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai from 'chai';
+import { expect } from 'chai';
 import sinon from 'sinon';
+import { request } from '../../helpers/request';
 
-const { expect, request } = chai;
 import PaymentRequestController from '../../../src/controller/payment-request-controller';
 import UserController from '../../../src/controller/user-controller';
 import User, { UserType } from '../../../src/entity/user/user';

@@ -21,7 +21,8 @@
 import { DataSource, In, Not } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import sinon from 'sinon';
 import fs from 'fs';
 
@@ -78,8 +79,6 @@ import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { ConflictError, InvalidInputError, NotFoundError, PdfError } from '../../../src/errors';
 import { INVOICE_PDF_LOCATION } from '../../../src/files/storage';
 
-const { expect, request } = chai;
-
 async function currentInvoicePdfLocations(): Promise<Set<string>> {
   const pdfs = await InvoicePdf.find();
   const locations: string[] = [];
@@ -97,7 +96,6 @@ async function removeNewInvoicePdfFiles(before: Set<string>): Promise<void> {
     }
   }
 }
-
 describe('InvoiceController', async () => {
   let ctx: {
     connection: DataSource,
