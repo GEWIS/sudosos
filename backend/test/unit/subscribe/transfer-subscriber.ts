@@ -35,6 +35,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
 import TransferSubscriber from '../../../src/subscriber/transfer-subscriber';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import sinon from 'sinon';
 
 describe('TransferSubscriber', (): void => {
@@ -50,6 +51,9 @@ describe('TransferSubscriber', (): void => {
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
+    // Handing out fines locks a server setting.
+    ServerSettingsStore.deleteInstance();
+    await ServerSettingsStore.getInstance().initialize();
 
     const users = await new UserSeeder().seed();
     const { transactions } = await new TransactionSeeder().seed(users, undefined, new Date('2020-02-12'), new Date('2021-11-30'), 1);

@@ -24,25 +24,42 @@
  * @module reports
  */
 
+import { Column, Entity, Index, OneToMany } from 'typeorm';
 import { Dinero } from 'dinero.js';
+import BaseReport from './base-report';
+import DineroTransformer from '../transformer/dinero-transformer';
+import FineReportPdf from '../file/fine-report-pdf';
 
-class IFineReport {
-  fromDate: Date;
+/**
+ * A stored fine report. It aggregates the fine debits and waiver credits whose
+ * transfers were created in `[fromDate, toDate)` and freezes the counts, amounts and VAT
+ * split at creation time. A stored report is never changed, only deleted; it never
+ * recalculates its totals or creates transfers, and the PDF printed for a report uses the
+ * stored values. A stored report also marks every fine and waiver transfer it covers as
+ * reported.
+ *
+ * @typedef {BaseReport} FineReport
+ * @property {integer} count.required - Number of fines handed out in the period.
+ * @property {Dinero.model} handedOut.required - Total amount of fines handed out.
+ * @property {integer} waivedCount.required - Number of fine groups with a waiver in the period.
+ * @property {Dinero.model} waivedAmount.required - Total amount waived in the period.
+ * @property {Array<FineReportPdf>} pdfs - PDFs rendered for this stored report.
+ */
+@Entity()
+@Index('IDX_fine_report_period', ['fromDate', 'toDate'])
+export default class FineReport extends BaseReport {
+  @Column({ type: 'integer' })
+  public count: number;
 
-  toDate: Date;
+  @Column({ type: 'integer', transformer: DineroTransformer.Instance })
+  public handedOut: Dinero;
 
-  count: number;
+  @Column({ type: 'integer' })
+  public waivedCount: number;
 
-  handedOut: Dinero;
+  @Column({ type: 'integer', transformer: DineroTransformer.Instance })
+  public waivedAmount: Dinero;
 
-  waivedCount: number;
-
-  waivedAmount: Dinero;
-
-  constructor(init?: Partial<IFineReport>) {
-    Object.assign(this, init);
-  }
-}
-
-export class FineReport extends IFineReport {
+  @OneToMany(() => FineReportPdf, (pdf) => pdf.fineReport)
+  public pdfs?: FineReportPdf[];
 }

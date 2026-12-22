@@ -32,7 +32,8 @@
  * - {@link Fine} is one user's slice of a batch. Each fine owns a debit
  *   {@link transfers!Transfer | Transfer} that moves the penalty off the user's balance.
  * - {@link UserFineGroup} is the per-user wrapper that ties every fine a user has ever
- *   received together and (optionally) holds the `waivedTransfer` that cancels them.
+ *   received together and holds the waiver {@link transfers!Transfer | Transfer}s that
+ *   cancel them (`waivedTransfers`).
  *   {@link users!User | User.currentFines} points to it while the user still owes; a user
  *   has at most one open group at a time.
  *
@@ -61,12 +62,14 @@
  * ({@link debtors!DebtorService.clearSettledFines | clearSettledFines}).
  *
  * ### Waiving
- * `POST /users/{id}/fines/waive` creates a credit
- * {@link transfers!Transfer | Transfer} on the user's {@link UserFineGroup} as
- * `waivedTransfer`. Waiving is replace-not-append: if the group already has a waived
- * transfer it is removed and a fresh one is created with the new total. Waiving the full
- * outstanding amount nulls {@link users!User | User.currentFines}, even if the user's
- * balance is still negative.
+ * `POST /users/{id}/fines/waive` creates credit
+ * {@link transfers!Transfer | Transfer}s on the user's {@link UserFineGroup} through the
+ * `waivedFines` relation. A group may have several waiver transfers. Raising the waived
+ * total adds one transfer for the difference; lowering it removes unreported waiver
+ * transfers and creates an unreported remainder when needed. Waiver transfers covered by a
+ * stored {@link reports!FineReport | FineReport} are reported and cannot be reduced below
+ * that reported total. Waiving the full outstanding amount nulls
+ * {@link users!User | User.currentFines}, even if the user's balance is still negative.
  *
  * ### Undoing
  * `DELETE /fines/{id}` removes one fine and its debit transfer; if that was the
@@ -75,7 +78,10 @@
  * `DELETE /fines/handouts/{id}` rolls back a whole batch the same way. Neither works once
  * a fined user is deleted, as that would credit a closed account. Both delete instead
  * of writing a compensating row; fines are the rare exception to the rule that nothing on
- * the ledger disappears.
+ * the ledger disappears. A fine or handout covered by a stored
+ * {@link reports!FineReport | FineReport} is reported (`reported` is true on
+ * `FineResponse` and `BaseFineHandoutEventResponse`); deleting it conflicts instead of
+ * removing history.
  *
  * ### Reflection on the balance
  * {@link balance!Balance | Balance} treats fine and waiver transfers like any other
@@ -85,15 +91,18 @@
  * fields are not historical, so ignore them when `date` is in the past.
  *
  * ### Reporting
- * `GET /fines/report?fromDate=...&tillDate=...` returns aggregate handed-out and waived
- * totals for treasurer reconciliation; `GET /fines/report/pdf` produces the printable
- * version. The service orchestrating everything above lives in {@link debtors | debtors}.
+ * `GET /fines/report?fromDate=...&tillDate=...` previews aggregate handed-out and waived
+ * totals for treasurer reconciliation. `POST /fines/reports` stores an immutable
+ * {@link reports!FineReport | FineReport} with a reference and PDF; `GET /fines/reports`
+ * lists stored reports and `GET /fines/reports/{id}` and `GET /fines/reports/{id}/pdf`
+ * retrieve them. A stored report never recalculates waived totals or VAT. The service
+ * orchestrating everything above lives in {@link debtors | debtors}.
  *
  * @module fines
  * @mergeTarget
  */
 
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import User from '../user/user';
 import Fine from './fine';
 import BaseEntity from '../base-entity';
@@ -111,7 +120,6 @@ export default class UserFineGroup extends BaseEntity {
   @OneToMany(() => Fine, (fine) => fine.userFineGroup)
   public fines: Fine[];
 
-  @OneToOne(() => Transfer, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn()
-  public waivedTransfer?: Transfer | null;
+  @OneToMany(() => Transfer, (t) => t.waivedFines)
+  public waivedTransfers?: Transfer[];
 }

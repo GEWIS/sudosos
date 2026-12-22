@@ -24,10 +24,19 @@
  * @module internal/spec/debtor-request-spec
  */
 
-import { Specification, ValidationError } from '../../../helpers/specification-validation';
-import { HandoutFinesRequest, NotifyDebtRequest } from '../debtor-request';
+import {
+  Specification,
+  toFail,
+  toPass,
+  ValidationError,
+} from '../../../helpers/specification-validation';
+import {
+  CreateFineReportRequest,
+  HandoutFinesRequest,
+  NotifyDebtRequest,
+} from '../debtor-request';
 import { usersMustExist } from './general-validators';
-import { validDate } from './duration-spec';
+import { validDate, validIsoDate } from './duration-spec';
 
 /**
  * Specification for a HandoutFinesRequest (used by both POST /fines/handouts and POST /fines/notify).
@@ -47,5 +56,30 @@ export function handoutFinesRequestSpec(): Specification<HandoutFinesRequest, Va
 export function notifyDebtRequestSpec(): Specification<NotifyDebtRequest, ValidationError> {
   return [
     [[usersMustExist], 'userIds', new ValidationError('userIds:')],
+  ];
+}
+
+/**
+ * Validates that the reference is a non-empty string after trimming and fits in varchar(255).
+ */
+function nonEmptyReference(p: string) {
+  if (typeof p !== 'string' || p.trim() === '') {
+    return toFail(new ValidationError('reference must not be empty.'));
+  }
+  if (p.trim().length > 255) {
+    return toFail(new ValidationError('reference must be at most 255 characters.'));
+  }
+  return toPass(p);
+}
+
+/**
+ * Specification for a CreateFineReportRequest.
+ * Validates that both dates are valid date strings and that the reference is non-empty.
+ */
+export function createFineReportRequestSpec(): Specification<CreateFineReportRequest, ValidationError> {
+  return [
+    [[validIsoDate], 'fromDate', new ValidationError('fromDate:')],
+    [[validIsoDate], 'toDate', new ValidationError('toDate:')],
+    [[nonEmptyReference], 'reference', new ValidationError('reference:')],
   ];
 }

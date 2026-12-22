@@ -73,10 +73,10 @@
  *
  * ### Waive
  * {@link DebtorService.waiveFines | waiveFines} creates a credit transfer on the user's
- * {@link fines!UserFineGroup | UserFineGroup} as `waivedTransfer`. Waiving is
- * replace-not-append: an existing waiver is removed and a fresh one written with the new
- * total. Waiving the full outstanding amount nulls
- * {@link users!User | User.currentFines}. The endpoint is
+ * {@link fines!UserFineGroup | UserFineGroup} as waiver transfers linked through
+ * `Transfer.waivedFines`. Raising the waived amount adds a transfer for the difference;
+ * lowering it keeps reported waivers and replaces unreported ones. Waiving the full
+ * outstanding amount nulls {@link users!User | User.currentFines}. The endpoint is
  * `POST /users/{id}/fines/waive`.
  *
  * ### Undo
@@ -90,9 +90,13 @@
  * Endpoints: `DELETE /fines/{id}`, `DELETE /fines/handouts/{id}`.
  *
  * ### Report
- * {@link DebtorService.getFineReport | getFineReport} aggregates handed-out and waived
- * totals over a date range for treasurer reconciliation. Endpoints: `GET /fines/report`,
- * `GET /fines/report/pdf` (the PDF flavour goes through {@link reports | reports}).
+ * {@link DebtorService.getFineReport | getFineReport} previews handed-out and waived
+ * totals over a date range for treasurer reconciliation (`GET /fines/report`). Stored
+ * reports freeze those totals at creation time and use `POST /fines/reports`,
+ * `GET /fines/reports`, `GET /fines/reports/{id}`, and `GET /fines/reports/{id}/pdf`
+ * (going through {@link reports | reports}). `DELETE /fines/reports/{id}` removes a
+ * stored report, such as one made by mistake; the fines, handouts and waivers it covered
+ * become unreported again.
  *
  * @module debtors
  * @mergeTarget
@@ -106,6 +110,7 @@ import dinero, { Dinero } from 'dinero.js';
 import {
   BaseFineHandoutEventResponse,
   FineHandoutEventResponse,
+  FineReportPreviewResponse,
   FineReportResponse,
   FineResponse,
   UserFineGroupResponse,
@@ -114,19 +119,35 @@ import {
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import Fine from '../entity/fine/fine';
 import TransferService from './transfer-service';
+import FileService from './file-service';
 import { DineroObject } from '../controller/response/dinero-object';
 import UserFineGroup from '../entity/fine/userFineGroup';
 import { PaginationParameters } from '../helpers/pagination';
 import Transfer from '../entity/transactions/transfer';
-import { FineReport } from '../entity/report/fine-report';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import FineReport from '../entity/report/fine-report';
+import WithManager from '../database/with-manager';
 import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
-import { ConflictError, InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
-import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import {
+  ConflictError,
+  HighVatGroupNotConfiguredError,
+  InvalidInputError,
+  InvariantViolationError,
+  NotFoundError,
+  ReportedRecordError,
+  ReportedWaiverError,
+} from '../errors';
+import { lockRows, runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import { FINE_REPORT_PDF_LOCATION } from '../files/storage';
 import AuditService, { AuditFieldChange } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { EntityManager, In, IsNull, Not } from 'typeorm';
+import VatGroup from '../entity/vat-group';
+import ServerSettingsStore from '../server-settings/server-settings-store';
+import { splitVat } from '../helpers/vat';
+import { toMySQLString } from '../helpers/timestamps';
+import { runInTransactionWithLockedServerSetting } from '../helpers/lock-server-setting';
 
 export interface CalculateFinesParams {
   userTypes?: UserType[];
@@ -157,6 +178,11 @@ interface RemovedFine {
 /** Only users with this balance or less, in cents, can be fined. */
 const MAX_FINEABLE_BALANCE = -500;
 
+export interface CreateFineReportParams {
+  fromDate: Date;
+  toDate: Date;
+  reference: string;
+}
 /**
  * Calculate the fine given a (negative) balance between [0, 5.00] euros
  * @param balance - Balance in cents. Above -5.00 euros there is no fine.
@@ -188,13 +214,39 @@ export default class DebtorService extends WithManager {
         referenceDate: event.referenceDate.toISOString(),
       } : {}),
       ...(fine.referenceBalance ? { referenceBalance: fine.referenceBalance.toObject() } : {}),
+      reported: fine.reported,
+    };
+  }
+
+  static asFineReportPreviewResponse(report: FineReport): FineReportPreviewResponse {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      totalInclVat: report.totalInclVat.toObject(),
+      totalExclVat: report.totalExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
+      count: report.count,
+      handedOut: report.handedOut.toObject(),
+      waivedCount: report.waivedCount,
+      waived: report.waivedAmount.toObject(),
     };
   }
 
   static asFineReportResponse(report: FineReport): FineReportResponse {
     return {
+      id: report.id,
+      createdAt: report.createdAt.toISOString(),
+      updatedAt: report.updatedAt.toISOString(),
+      version: report.version,
       fromDate: report.fromDate.toISOString(),
       toDate: report.toDate.toISOString(),
+      reference: report.reference,
+      createdBy: UserService.asBaseUserResponse(report.createdBy, false),
+      totalInclVat: report.totalInclVat.toObject(),
+      totalExclVat: report.totalExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
       count: report.count,
       handedOut: report.handedOut.toObject(),
       waivedCount: report.waivedCount,
@@ -210,6 +262,7 @@ export default class DebtorService extends WithManager {
       referenceDate: e.referenceDate.toISOString(),
       createdBy: UserService.asBaseUserResponse(e.createdBy, false),
       count: e.fines ? e.fines.length : 0,
+      reported: e.reported || (e.fines?.some((fine) => fine.reported) ?? false),
     };
   }
 
@@ -233,10 +286,11 @@ export default class DebtorService extends WithManager {
     const { take, skip } = pagination;
 
     const events = await this.manager.find(FineHandoutEvent, { take, skip,
-      relations: { createdBy: true, fines: true },
+      relations: { createdBy: true, fines: { transfer: true } },
       order: { createdAt: 'DESC', id: 'DESC' },
     });
     const count = await this.manager.count(FineHandoutEvent);
+    await this.annotateFineHandoutEvents(events);
 
     return [events, count];
   }
@@ -247,10 +301,65 @@ export default class DebtorService extends WithManager {
   public async getSingleFineHandoutEvent(id: number): Promise<FineHandoutEvent | undefined> {
     const event = await this.manager.findOne(FineHandoutEvent, {
       where: { id },
-      relations: { createdBy: true, fines: { userFineGroup: { user: true } } },
+      relations: { createdBy: true, fines: { transfer: true, userFineGroup: { user: true } } },
       order: { createdAt: 'DESC' },
     });
+    if (event) await this.annotateFineHandoutEvents([event]);
     return event ?? undefined;
+  }
+
+  private async annotateFineHandoutEvents(events: FineHandoutEvent[]): Promise<void> {
+    const fines = events.flatMap((event) => event.fines ?? []);
+    await this.markFinesReported(fines);
+    for (const event of events) {
+      event.reported = (event.fines ?? []).some((fine) => fine.reported);
+    }
+  }
+
+  private static isCoveredByReport(transfer: Transfer | null | undefined, reports: FineReport[]): boolean {
+    if (transfer?.createdAt == null) return false;
+    return reports.some((report) => report.fromDate <= transfer.createdAt && transfer.createdAt < report.toDate);
+  }
+
+  private async getReportsCovering(transfers: Transfer[]): Promise<FineReport[]> {
+    const times = transfers
+      .map((transfer) => transfer?.createdAt?.getTime())
+      .filter((time): time is number => time !== undefined && !Number.isNaN(time));
+    if (times.length === 0) return [];
+    const min = new Date(Math.min(...times));
+    const max = new Date(Math.max(...times));
+    return this.manager.createQueryBuilder(FineReport, 'report')
+      .where('report.fromDate <= :max', { max: toMySQLString(max) })
+      .andWhere('report.toDate > :min', { min: toMySQLString(min) })
+      .getMany();
+  }
+
+  /**
+   * Set the transient `reported` flag on each fine based on whether a stored fine report
+   * covers its transfer's creation date.
+   */
+  public async markFinesReported(fines: Fine[]): Promise<void> {
+    if (fines.length === 0) return;
+    const unique = [...new Set(fines)];
+    const missing = unique.filter((fine) => !fine.transfer);
+    if (missing.length > 0) {
+      const loaded = await this.manager.find(Fine, {
+        where: { id: In(missing.map((fine) => fine.id)) },
+        relations: { transfer: true },
+      });
+      const byId = new Map(loaded.map((fine) => [fine.id, fine]));
+      for (const fine of missing) {
+        const loadedFine = byId.get(fine.id);
+        if (loadedFine) fine.transfer = loadedFine.transfer;
+      }
+    }
+    const transfers = unique
+      .map((fine) => fine.transfer)
+      .filter((transfer): transfer is Transfer => transfer != null);
+    const reports = await this.getReportsCovering(transfers);
+    for (const fine of unique) {
+      fine.reported = DebtorService.isCoveredByReport(fine.transfer, reports);
+    }
   }
 
   /**
@@ -289,8 +398,9 @@ export default class DebtorService extends WithManager {
 
   /**
    * Write fines in a single database transaction to database for the given user ids,
-   * together with the audit entry for the handout. The users are locked first. Users who
-   * did not have at most -5 euros balance both now and on the reference date are skipped.
+   * together with the audit entry for the handout. The high VAT setting is locked first,
+   * then the users. Users who did not have at most -5 euros balance both now and on the
+   * reference date are skipped.
    * @param params - see {@link HandOutFinesParams}: `referenceDate` is the date the fines are
    * based on; `userIds` are the users to fine.
    * @param createdBy - user handing out the fines, recorded in the audit log.
@@ -304,9 +414,11 @@ export default class DebtorService extends WithManager {
     if (referenceDate.getTime() > Date.now()) throw new InvalidInputError('The reference date cannot be in the future.');
 
     // NOTE: executed in single transaction
+    // Lock the high VAT setting first, like reports do. Otherwise a report stored during a
+    // handout misses fines that are not committed yet but fall in its period.
     // The creator is locked as well. Saving the event locks their row anyway, which can deadlock when it
     // happens out of order, and a double submit without any users to fine has no other row to wait for.
-    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await runInTransactionWithLockedUsers(this.manager, [createdBy.id, ...userIds], async (manager) => {
+    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', (settingManager) => runInTransactionWithLockedUsers(settingManager, [createdBy.id, ...userIds], async (manager) => {
       const previousFineGroup = (await manager.find(FineHandoutEvent, {
         order: { id: 'desc' },
         relations: {
@@ -397,7 +509,7 @@ export default class DebtorService extends WithManager {
         },
       });
       return { fines: savedFines, fineHandoutEvent, notifications: notifications };
-    });
+    }));
 
     await Promise.all(
       notifications1.map(({ user, notificationOption }) =>
@@ -427,34 +539,47 @@ export default class DebtorService extends WithManager {
     if (existing == null) return undefined;
 
     const userIds = existing.fines.map((f) => f.userFineGroup.userId);
-    return runInTransactionWithLockedUsers(this.manager, userIds, async (manager) => {
-      const fineHandoutEvent = await manager.findOne(FineHandoutEvent, { where: { id }, relations: { fines: true } });
-      if (fineHandoutEvent == null) return undefined;
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager) => (
+      runInTransactionWithLockedUsers(manager, userIds, async (lockedManager) => {
+        const service = new DebtorService(lockedManager);
+        const fineHandoutEvent = await lockedManager.findOne(FineHandoutEvent, {
+          where: { id },
+          relations: { fines: { transfer: true } },
+        });
+        if (fineHandoutEvent == null) return undefined;
 
-      const service = new DebtorService(manager);
-      const deleted: RemovedFine[] = [];
-      for (const fine of fineHandoutEvent.fines) {
-        const removed = await service.removeFine(fine.id);
-        if (removed) deleted.push(removed);
-      }
-      await manager.remove(FineHandoutEvent, fineHandoutEvent);
-      // The handout and its fines are gone after this, so keep who was fined for how much.
-      await new AuditService(manager).log(actor, {
-        action: AuditAction.FINE_HANDOUT_DELETE,
-        entityType: AuditEntityType.FINE_HANDOUT_EVENT,
-        entityId: id,
-        changes: {
-          referenceDate: fineHandoutEvent.referenceDate.toISOString(),
-          fines: deleted.map(({ fine, waivedAmount }) => ({
-            fineId: fine.id,
-            userId: fine.userFineGroup.userId,
-            amount: fine.amount.toObject(),
-            ...(waivedAmount ? { waivedAmount } : {}),
-          })),
-        },
-      });
-      return deleted.map(({ fine }) => fine);
-    });
+        const transfers = fineHandoutEvent.fines
+          .map((fine) => fine.transfer)
+          .filter((transfer): transfer is Transfer => transfer != null);
+        const reports = await service.getReportsCovering(transfers);
+        if (transfers.some((transfer) => DebtorService.isCoveredByReport(transfer, reports))) {
+          throw new ReportedRecordError('Fine handout event is included in a stored fine report.');
+        }
+
+        const deleted: RemovedFine[] = [];
+        for (const fine of fineHandoutEvent.fines) {
+          const removed = await service.removeFine(fine.id);
+          if (removed) deleted.push(removed);
+        }
+        await lockedManager.remove(FineHandoutEvent, fineHandoutEvent);
+        // The handout and its fines are gone after this, so keep who was fined for how much.
+        await new AuditService(lockedManager).log(actor, {
+          action: AuditAction.FINE_HANDOUT_DELETE,
+          entityType: AuditEntityType.FINE_HANDOUT_EVENT,
+          entityId: id,
+          changes: {
+            referenceDate: fineHandoutEvent.referenceDate.toISOString(),
+            fines: deleted.map(({ fine, waivedAmount }) => ({
+              fineId: fine.id,
+              userId: fine.userFineGroup.userId,
+              amount: fine.amount.toObject(),
+              ...(waivedAmount ? { waivedAmount } : {}),
+            })),
+          },
+        });
+        return deleted.map(({ fine }) => fine);
+      })
+    ));
   }
 
   /**
@@ -470,22 +595,36 @@ export default class DebtorService extends WithManager {
     const existing = await this.manager.findOne(Fine, { where: { id }, relations: { userFineGroup: true } });
     if (existing == null) return undefined;
 
-    return runInTransactionWithLockedUsers(this.manager, [existing.userFineGroup.userId], async (manager) => {
-      const removed = await new DebtorService(manager).removeFine(id);
-      if (!removed) return undefined;
-      const { fine, waivedAmount } = removed;
-      await new AuditService(manager).log(actor, {
-        action: AuditAction.FINE_DELETE,
-        entityType: AuditEntityType.FINE,
-        entityId: id,
-        changes: {
-          userId: fine.userFineGroup.userId,
-          amount: fine.amount.toObject(),
-          ...(waivedAmount ? { waivedAmount } : {}),
-        },
-      });
-      return fine;
-    });
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager) => (
+      runInTransactionWithLockedUsers(manager, [existing.userFineGroup.userId], async (lockedManager) => {
+        const service = new DebtorService(lockedManager);
+        const fine = await lockedManager.findOne(Fine, {
+          where: { id },
+          relations: { transfer: true },
+        });
+        if (fine == null) return undefined;
+        if (fine.transfer) {
+          const reports = await service.getReportsCovering([fine.transfer]);
+          if (DebtorService.isCoveredByReport(fine.transfer, reports)) {
+            throw new ReportedRecordError('Fine is included in a stored fine report.');
+          }
+        }
+        const removed = await service.removeFine(id);
+        if (!removed) return undefined;
+        const { fine: deletedFine, waivedAmount } = removed;
+        await new AuditService(lockedManager).log(actor, {
+          action: AuditAction.FINE_DELETE,
+          entityType: AuditEntityType.FINE,
+          entityId: id,
+          changes: {
+            userId: deletedFine.userFineGroup.userId,
+            amount: deletedFine.amount.toObject(),
+            ...(waivedAmount ? { waivedAmount } : {}),
+          },
+        });
+        return deletedFine;
+      })
+    ));
   }
 
   private async removeFine(id: number): Promise<RemovedFine | undefined> {
@@ -495,7 +634,7 @@ export default class DebtorService extends WithManager {
       userFineGroup: {
         user: true,
         fines: true,
-        waivedTransfer: true,
+        waivedTransfers: true,
       },
     } });
     if (fine == null) return undefined;
@@ -525,31 +664,58 @@ export default class DebtorService extends WithManager {
 
   /**
    * Lowers the waiver of a fine group to the total of the fines it has left, or deletes it when
-   * nothing is left to waive. The transfer is changed in place: a new one would be dated today,
-   * so balances between the original waiver and today would miss the credit.
+   * nothing is left to waive. Unreported waivers are changed in place or removed, so earlier
+   * waivers keep their date and reported waivers are never touched.
    * The caller must invalidate the balance cache of the user.
-   * @param userFineGroup - the group, with its `waivedTransfer` loaded
+   * @param userFineGroup - the group, with its `waivedTransfers` loaded
    * @param remainingFines - the total of the fines left in the group
    * @returns the change in the waived amount, or undefined when the waiver stays as it was.
    */
   private async limitWaiver(userFineGroup: UserFineGroup, remainingFines: Dinero): Promise<AuditFieldChange | undefined> {
-    const { waivedTransfer } = userFineGroup;
-    if (waivedTransfer == null || waivedTransfer.amountInclVat.lessThan(remainingFines)) return undefined;
+    const waivedTransfers = userFineGroup.waivedTransfers ?? [];
+    if (waivedTransfers.length === 0) return undefined;
+
+    const remainingAmount = remainingFines.getAmount();
+    const waivedAmount = waivedTransfers.reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
+    if (waivedAmount < remainingAmount) return undefined;
 
     // The remaining fines are now waived in full, so close the group like waiveFines does.
     // The user may already have a newer group open, which must stay.
     await this.manager.update(User, { id: userFineGroup.userId, currentFines: { id: userFineGroup.id } }, { currentFines: null });
+    if (waivedAmount === remainingAmount) return undefined;
 
-    const waived = waivedTransfer.amountInclVat;
-    if (waived.equalsTo(remainingFines)) return undefined;
-
-    if (remainingFines.isZero()) {
-      await this.manager.remove(Transfer, waivedTransfer);
-    } else {
-      waivedTransfer.amountInclVat = remainingFines;
-      await this.manager.save(Transfer, waivedTransfer);
+    const reports = await this.getReportsCovering(waivedTransfers);
+    const isReported = (transfer: Transfer) => DebtorService.isCoveredByReport(transfer, reports);
+    const reportedAmount = waivedTransfers
+      .filter(isReported)
+      .reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
+    if (remainingAmount < reportedAmount) {
+      throw new ReportedWaiverError('Cannot lower waivers below the reported amount.');
     }
-    return { before: waived.toObject(), after: remainingFines.toObject() };
+
+    let excess = waivedAmount - remainingAmount;
+    const unreported = waivedTransfers
+      .filter((transfer) => !isReported(transfer))
+      .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) || b.id - a.id);
+    for (const transfer of unreported) {
+      if (excess === 0) break;
+      const amount = transfer.amountInclVat.getAmount();
+      if (amount <= excess) {
+        excess -= amount;
+        await this.manager.remove(Transfer, transfer);
+      } else {
+        transfer.amountInclVat = DineroTransformer.Instance.from(amount - excess);
+        await this.manager.save(Transfer, transfer);
+        excess = 0;
+      }
+    }
+    if (excess !== 0) {
+      throw new ReportedWaiverError('Cannot lower waivers below the reported amount.');
+    }
+    return {
+      before: DineroTransformer.Instance.from(waivedAmount).toObject(),
+      after: DineroTransformer.Instance.from(remainingAmount).toObject(),
+    };
   }
 
   /**
@@ -577,47 +743,82 @@ export default class DebtorService extends WithManager {
 
   /**
    * Waive a user's unpaid fines (partially) by creating a transfer which puts some money
-   * back into the user's account. If the user's fines were already (partially) waived, the
-   * existing transfer waiving the fines will be replaced by a new transfer.
-   * Runs in one database transaction, together with the audit entry for it.
+   * back into the user's account. Raising an existing waiver adds a transfer for the
+   * difference; lowering it keeps reported waivers and replaces unreported ones.
+   * Runs in one locked database transaction, together with the audit entry for it.
    * @param userId - User to waive fines for
-   * @param params - The total amount to waive, at most the sum of the current fines. It replaces an earlier waiver.
+   * @param params - The total amount to waive, at most the sum of the current fines
    * @param actor - The user waiving the fines, recorded in the audit log
    */
   public async waiveFines(userId: number, params: WaiveFinesParams, actor: User): Promise<UserFineGroup> {
-    return runInTransaction(this.manager, (manager) => new DebtorService(manager).waiveFinesInTransaction(userId, params, actor));
+    return runInTransactionWithLockedServerSetting(
+      this.manager,
+      'highVatGroupId',
+      (manager) => new DebtorService(manager).waiveFinesInTransaction(userId, params, actor),
+    );
+  }
+
+  private async createWaiverTransfer(userFineGroup: UserFineGroup, userId: number, amount: Dinero): Promise<Transfer> {
+    const transfer = await new TransferService(this.manager).createTransfer({
+      amount: amount.toObject(),
+      toId: userId,
+      description: 'Waived fines',
+      fromId: undefined,
+    });
+    transfer.waivedFines = userFineGroup;
+    await this.manager.save(Transfer, transfer);
+    return transfer;
   }
 
   private async waiveFinesInTransaction(userId: number, params: WaiveFinesParams, actor: User): Promise<UserFineGroup> {
     const user: User = await this.manager.findOne(User, {
       ...UserService.getOptions({ id: userId, allowDeleted: true }),
-      relations: { currentFines: { fines: true, waivedTransfer: { from: true, to: true } } },
+      relations: { currentFines: { fines: true, waivedTransfers: { from: true, to: true } } },
     });
     if (user == null) throw new NotFoundError(`User with ID ${userId} does not exist`);
     if (user.currentFines == null) return;
 
     const userFineGroup = user.currentFines;
     const amount = userFineGroup.fines.reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
+    const target = params.amount.amount;
 
-    if (params.amount.amount <= 0) throw new InvalidInputError('Amount to waive cannot be zero or negative.');
-    if (params.amount.amount > amount.getAmount()) throw new InvalidInputError('Amount to waive cannot be greater than the total amount of fines.');
+    if (target <= 0) throw new InvalidInputError('Amount to waive cannot be zero or negative.');
+    if (target > amount.getAmount()) throw new InvalidInputError('Amount to waive cannot be greater than the total amount of fines.');
 
-    // If the fine is already partially waived, delete the old transfer
-    if (userFineGroup.waivedTransfer) {
-      await this.manager.remove(Transfer, userFineGroup.waivedTransfer);
-      await new TransferService(this.manager).invalidateBalanceCaches(userFineGroup.waivedTransfer);
+    const waivedTransfers = userFineGroup.waivedTransfers ?? [];
+    const existing = waivedTransfers.reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
+    const reports = await this.getReportsCovering(waivedTransfers);
+    const isReported = (transfer: Transfer) => DebtorService.isCoveredByReport(transfer, reports);
+    const reportedTotal = waivedTransfers
+      .filter(isReported)
+      .reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
+
+    if (target > existing) {
+      const difference = DineroTransformer.Instance.from(target - existing);
+      waivedTransfers.push(await this.createWaiverTransfer(userFineGroup, user.id, difference));
+      userFineGroup.waivedTransfers = waivedTransfers;
+    } else if (target < existing) {
+      if (target < reportedTotal) {
+        throw new ReportedWaiverError('Amount to waive cannot be lower than the already reported waived amount.');
+      }
+      const unreported = waivedTransfers.filter((transfer) => !isReported(transfer));
+      for (const transfer of unreported) {
+        await this.manager.remove(Transfer, transfer);
+        await new TransferService(this.manager).invalidateBalanceCaches(transfer);
+      }
+      const remaining = waivedTransfers.filter(isReported);
+      const remainder = target - reportedTotal;
+      if (remainder > 0) {
+        remaining.push(await this.createWaiverTransfer(
+          userFineGroup,
+          user.id,
+          DineroTransformer.Instance.from(remainder),
+        ));
+      }
+      userFineGroup.waivedTransfers = remaining;
     }
 
-    // Create the transfer for the waived amount
-    userFineGroup.waivedTransfer = await new TransferService(this.manager).createTransfer({
-      amount: params.amount,
-      toId: user.id,
-      description: 'Waived fines',
-      fromId: undefined,
-    });
-    await this.manager.save(UserFineGroup, userFineGroup);
-
-    if (params.amount.amount === amount.getAmount()) {
+    if (target === amount.getAmount()) {
       // Remove the fine from the user when the total amount is waived.
       // This must be done manually, because the user can still have a
       // negative balance when the fine is waived.
@@ -683,24 +884,35 @@ export default class DebtorService extends WithManager {
   }
 
   /**
-   * Get a report of all fines
+   * Get a live preview of the fine report for the given period, using the currently
+   * configured high VAT group.
    * @param fromDate - Inclusive start of the report
    * @param toDate - Exclusive end of the report
    */
   public async getFineReport(fromDate: Date, toDate: Date): Promise<FineReport> {
+    const vatGroupId = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as number;
+    const vatGroup = await this.manager.findOne(VatGroup, { where: { id: vatGroupId, deleted: false } });
+    if (vatGroup == null) throw new HighVatGroupNotConfiguredError();
+    return this.calculateFineReport(fromDate, toDate, vatGroup.percentage, this.manager);
+  }
+
+  private async calculateFineReport(
+    fromDate: Date,
+    toDate: Date,
+    vatPercentage: number,
+    manager: EntityManager,
+  ): Promise<FineReport> {
     let handedOut = dinero({ amount: 0 });
     let waivedAmount = dinero({ amount: 0 });
-    const count = {
-      count: 0,
-      waivedCount: 0,
-    };
+    let count = 0;
+    const waivedGroups = new Set<number>();
 
     // Get all transfers that have a fine or waived fine
-    const transfers = await this.manager.find(Transfer, {
-      relations: { fine: { transfer: true }, waivedFines: { waivedTransfer: true } },
+    const transfers = await manager.find(Transfer, {
+      relations: { fine: true, waivedFines: true },
       where: [
-        { fine: true, createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate) },
-        { waivedFines: true, createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate) },
+        { fine: { id: Not(IsNull()) }, createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate) },
+        { waivedFines: { id: Not(IsNull()) }, createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate) },
       ],
     });
 
@@ -708,20 +920,147 @@ export default class DebtorService extends WithManager {
       if (transfer.fine != null && transfer.waivedFines != null) throw new InvariantViolationError('Transfer has both fine and waived fine');
       if (transfer.fine != null) {
         handedOut = handedOut.add(transfer.fine.amount);
-        count.count++;
+        count++;
       }
       if (transfer.waivedFines != null) {
         waivedAmount = waivedAmount.add(transfer.amountInclVat);
-        count.waivedCount++;
+        waivedGroups.add(transfer.waivedFines.id);
       }
     });
 
-    return new FineReport({
+    const totalInclVat = handedOut.subtract(waivedAmount);
+    const split = splitVat(totalInclVat.getAmount(), vatPercentage);
+    return Object.assign(new FineReport(), {
       fromDate,
       toDate,
-      ...count,
+      count,
+      waivedCount: waivedGroups.size,
       handedOut,
       waivedAmount,
+      totalInclVat,
+      totalExclVat: DineroTransformer.Instance.from(split.exclVat),
+      vatAmount: DineroTransformer.Instance.from(split.vat),
+      vatPercentage,
+    });
+  }
+
+  private static fineReportAuditChanges(report: FineReport): Record<string, unknown> {
+    return {
+      fromDate: report.fromDate.toISOString(),
+      toDate: report.toDate.toISOString(),
+      reference: report.reference,
+      count: report.count,
+      handedOut: report.handedOut.toObject(),
+      waivedCount: report.waivedCount,
+      waivedAmount: report.waivedAmount.toObject(),
+      totalInclVat: report.totalInclVat.toObject(),
+      totalExclVat: report.totalExclVat.toObject(),
+      vatAmount: report.vatAmount.toObject(),
+      vatPercentage: report.vatPercentage,
+    };
+  }
+
+  /**
+   * Get stored fine reports, newest first.
+   */
+  public async getFineReports(pagination: PaginationParameters = {}): Promise<[FineReport[], number]> {
+    const { take, skip } = pagination;
+    return this.manager.findAndCount(FineReport, {
+      take,
+      skip,
+      relations: { createdBy: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
+  }
+
+  /**
+   * Get one stored fine report by id.
+   */
+  public async getFineReportById(id: number): Promise<FineReport | undefined> {
+    const report = await this.manager.findOne(FineReport, {
+      where: { id },
+      relations: { createdBy: true },
+    });
+    return report ?? undefined;
+  }
+
+  /**
+   * Store a fine report for the given period, together with an audit entry.
+   * Runs in a transaction that locks the high VAT setting so concurrent reports and
+   * fine/handout deletions see a consistent state.
+   */
+  public async createFineReport(params: CreateFineReportParams, actor: User): Promise<FineReport> {
+    const { fromDate, toDate, reference } = params;
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager, setting) => {
+      if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+        throw new InvalidInputError('Report period is not a valid date range.');
+      }
+      if (fromDate >= toDate) {
+        throw new InvalidInputError('From date must be before to date.');
+      }
+      if (toDate.getTime() > Date.now()) {
+        throw new InvalidInputError('To date cannot be in the future.');
+      }
+
+      const overlap = await manager.createQueryBuilder(FineReport, 'report')
+        .where('report.fromDate < :toDate', { toDate: toMySQLString(toDate) })
+        .andWhere('report.toDate > :fromDate', { fromDate: toMySQLString(fromDate) })
+        .getOne();
+      if (overlap) throw new ConflictError('Report period overlaps an existing fine report.');
+
+      const vatGroup = await manager.findOne(VatGroup, {
+        where: { id: setting.value as number, deleted: false },
+      });
+      if (vatGroup == null) throw new HighVatGroupNotConfiguredError();
+
+      const report = await this.calculateFineReport(fromDate, toDate, vatGroup.percentage, manager);
+      report.reference = reference;
+      report.createdBy = actor;
+      const saved = await manager.save(FineReport, report);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.FINE_REPORT_CREATE,
+        entityType: AuditEntityType.FINE_REPORT,
+        entityId: saved.id,
+        changes: DebtorService.fineReportAuditChanges(saved),
+      });
+      return manager.findOneOrFail(FineReport, {
+        where: { id: saved.id },
+        relations: { createdBy: true },
+      });
+    });
+  }
+
+  /**
+   * Delete a stored fine report, its stored PDFs and their files, together with the
+   * audit entry for it. Fines, handouts and waivers in its period become unreported
+   * again. The report row is locked before it is read, because storing a PDF locks it.
+   * @param id - The id of the stored fine report to delete
+   * @param actor - The user deleting the report, recorded in the audit log
+   * @returns the deleted report, or undefined when it does not exist.
+   */
+  public async deleteFineReport(id: number, actor: User): Promise<FineReport | undefined> {
+    return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager) => {
+      await lockRows(manager, FineReport, [id]);
+      const report = await manager.findOne(FineReport, {
+        where: { id },
+        relations: { createdBy: true, pdfs: true },
+      });
+      if (report == null) return undefined;
+
+      const fileService = new FileService(FINE_REPORT_PDF_LOCATION);
+      for (const pdf of report.pdfs ?? []) {
+        await fileService.deleteEntityFile(pdf, manager);
+      }
+      await manager.remove(FineReport, report);
+      // remove() clears the primary key, but callers still need to know which report this was.
+      Object.assign(report, { id });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.FINE_REPORT_DELETE,
+        entityType: AuditEntityType.FINE_REPORT,
+        entityId: id,
+        changes: DebtorService.fineReportAuditChanges(report),
+      });
+      return report;
     });
   }
 }

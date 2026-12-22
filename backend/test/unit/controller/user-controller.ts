@@ -58,6 +58,7 @@ import OrganSetting from '../../../src/entity/organ-setting';
 import UserSetting from '../../../src/entity/user-setting';
 import UserSettingsStore from '../../../src/user-settings/user-settings-store';
 import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UpdatePinRequest from '../../../src/controller/request/update-pin-request';
 import {
@@ -166,6 +167,8 @@ describe('UserController', (): void => {
     ctx = { connection } as any; // on timeout forces connection to close
     const app = express();
     const database = await seedDatabase(new Date('2020-01-01T00:00:00.000Z'), new Date('2023-12-30T23:59:59.000Z'));
+    ServerSettingsStore.deleteInstance();
+    await ServerSettingsStore.getInstance().initialize();
 
     redis = new Redis({
       host: process.env.REDIS_HOST || 'localhost',
@@ -3391,12 +3394,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
       // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it("should correctly waive a part of a user's fines", async () => {
@@ -3413,12 +3416,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.not.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
       // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it('should record the waiver against the user fine group', async () => {
@@ -3440,8 +3443,8 @@ describe('UserController', (): void => {
       expect(entry.changes).to.deep.equal({ userId: user.id, amount: amount.toObject() });
 
       // Cleanup
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it("should correctly waive all user's fines if no body is given", async () => {
@@ -3457,12 +3460,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
       // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it("should correctly waive all user's fines if an empty body is given", async () => {
@@ -3479,12 +3482,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
       // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it('should return 400 if amount to waive is zero', async () => {

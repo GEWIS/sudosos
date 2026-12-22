@@ -27,6 +27,8 @@ import {
 
 describe('createFineReportPdf', () => {
   const params: IFineReportPdf = {
+    number: 'SDS-FR-0001',
+    reference: 'Treasurer reference',
     fromDate: '01-01-2026',
     toDate: '31-12-2026',
     count: 10,
@@ -55,6 +57,12 @@ describe('createFineReportPdf', () => {
     const html = createFineReportPdf(params);
     expect(html).to.include(`>${params.count}<`);
     expect(html).to.include(`${params.vatPercentage}%`);
+  });
+
+  it('renders the stored report number and reference', () => {
+    const html = createFineReportPdf(params);
+    expect(html).to.include(params.number);
+    expect(html).to.include(params.reference);
   });
 
   it('renders the BAC letterhead footer', () => {

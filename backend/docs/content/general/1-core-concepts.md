@@ -128,6 +128,18 @@ A deleted seller payout is **reversed**, not removed: the payout stays visible w
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
 
+## Fine reports (stored snapshots)
+
+A **fine report** is a stored snapshot of fines handed out and fines waived over a period (`[fromDate, toDate)`). It covers fines whose transfer falls in the period and waivers whose waiver transfers do. Reports are numbered `SDS-FR-####` (four padded digits) and carry the treasurer's `reference`.
+
+- `GET /fines/report` is a live preview over a period. `POST /fines/reports` stores a report; `GET /fines/reports` lists stored reports, `GET /fines/reports/:id` reads one and `DELETE /fines/reports/:id` deletes one.
+- A stored fine report is never changed, only deleted. Its totals, count, waived amount and VAT percentage are frozen at creation, and its PDF is a document that is already issued. To correct a mistake, delete the report and store a new one. Deleting removes the report with its PDFs, frees the period and makes its fines, fine handouts and waivers unreported again. The number of a deleted report is not used again.
+- The VAT percentage comes from the `highVatGroupId` server setting at creation. The stored total including VAT is `handedOut - waived`, split with that percentage (`splitVat`). A preview uses the current setting. The preview and creating a report answer `409 VAT_GROUP_NOT_CONFIGURED` when that setting has no valid VAT group.
+- Stored reports never create transfers. They do mark the fines, fine handouts and waiver transfers in their period as reported, which protects them from later deletion or rollback. Deleting a report makes them unreported again.
+- Periods may not overlap a stored report or lie in the future.
+
+VAT on a fine report splits the total of the period, unlike the per-unit rule used for purchases.
+
 ## RBAC (who may do what)
 
 Authorisation checks are expressed as permission strings of the form:

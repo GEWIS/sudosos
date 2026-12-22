@@ -44,6 +44,8 @@ export { NotImplementedError } from './not-implemented-error';
 export { OpenDepositsError } from './open-deposits-error';
 export { PaymentInProgressError } from './payment-in-progress-error';
 export { PdfError } from './pdf-error';
+export { ReportedRecordError } from './reported-record-error';
+export { ReportedWaiverError } from './reported-waiver-error';
 export {
   isRbacAssignmentError,
   isRbacWriteError,

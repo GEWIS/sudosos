@@ -52,6 +52,9 @@ export async function truncateAllTables(dataSource: DataSource): Promise<void> {
 
     for (const table of tables) {
       const tableName = table[Object.keys(table)[0]]; // Gets table name dynamically
+      // Keep the migration history: emptying it makes runMigrations replay the initial
+      // migration on the already-migrated MariaDB schema, which cannot roll back DDL.
+      if (tableName === 'migrations') continue;
       console.log(`Truncating table: ${tableName}`);
       await queryRunner.query(`TRUNCATE TABLE \`${tableName}\`;`);
     }

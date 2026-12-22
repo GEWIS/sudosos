@@ -62,3 +62,15 @@ export interface WaiveFinesRequest {
    */
   amount?: DineroObject;
 }
+
+/**
+ * @typedef {object} CreateFineReportRequest
+ * @property {string} fromDate.required - Start date of the report, inclusive
+ * @property {string} toDate.required - End date of the report, exclusive
+ * @property {string} reference.required - Reference text printed on the report
+ */
+export interface CreateFineReportRequest {
+  fromDate: string;
+  toDate: string;
+  reference: string;
+}

@@ -231,11 +231,21 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 **Entities touched**
 - `FineHandoutEvent`, `Fine`, `UserFineGroup`
 - fine transfers (user → void)
+- waiver transfers (void → user), possibly several per `UserFineGroup`
 
 **Critical checks**
 - the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
 - `POST /fines/handouts` locks the listed users and checks again that they are at or below -5 EUR, both now and on the `referenceDate`. Users who paid after the review are skipped: they get no `Fine` and no email, and the audit entry does not list them.
 - a round covers the time from its `referenceDate` until now. If another round was handed out in that time, `POST /fines/handouts` returns `409` with code `FINES_ALREADY_HANDED_OUT`, so a double submit or a second admin cannot fine everyone twice. Delete the earlier round to run it again.
+
+**Fine reports and waivers**
+- `GET /fines/report` previews a date range. `POST /fines/reports` stores it (`GET /fines/reports`, `GET /fines/reports/:id`, `GET /fines/reports/:id/pdf`). There is no `/fines/report/pdf`.
+- A stored report is numbered `SDS-FR-####` and keeps the totals, `count`, `handedOut`, `waivedCount`, `waived` and VAT percentage it had when created. `waivedCount` counts fine groups with a waiver in the period. The VAT percentage comes from the `highVatGroupId` server setting; the preview uses the current setting. The preview and storing a report answer `409 VAT_GROUP_NOT_CONFIGURED` when that setting has no valid VAT group.
+- The report period may not overlap an earlier report or lie in the future (`409 OVERLAPPING_REPORT` / `400 INVALID_DATE_RANGE`).
+- A stored report is never changed. `DELETE /fines/reports/:id` (permission `delete` on `Fine`) deletes it with its PDFs, frees the period and makes its fines, fine handouts and waivers unreported again. To correct a mistake, delete the report and store a new one; the number of a deleted report is not used again. The audit entry `fine_report.delete` keeps the period, reference and totals.
+- Waiving fines targets an amount. Target above the current waived sum adds one new waiver transfer for the difference and keeps earlier ones. Target equal to the sum changes no transfers (and clears `currentFines` when it equals the fine total). Lowering removes unreported waiver transfers; lowering below the sum covered by a stored report is `409 REPORTED_WAIVER`. Reported waivers stay on the group.
+- A fine or fine handout in a stored report cannot be deleted (`409 REPORTED_FINE` / `REPORTED_FINE_HANDOUT`). Deleting a fine or fine handout is also refused with `409 REPORTED_WAIVER` when a waiver in a stored report would become higher than the fines that are left.
+- Storing a report, deleting a fine or fine handout, changing a waiver and `POST /fines/handouts` lock the `highVatGroupId` setting in the same transaction, so a report never misses fines from a handout that is still running.
 
 ## Inactive administrative costs (yearly charge on idle accounts)
 

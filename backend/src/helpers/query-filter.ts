@@ -31,6 +31,7 @@ import {
 } from 'typeorm';
 import { asNumber } from './validators';
 import { toMySQLString } from './timestamps';
+import Config from '../config';
 
 type KeyOfType<T, V> = keyof {
   [P in keyof T as T[P] extends V ? P : never]: any
@@ -152,16 +153,20 @@ export default class QueryFilter {
    * @param tillDate - Exclusive end of the range
    */
   public static createFilterWhereDate(fromDate?: Date, tillDate?: Date): FindOptionsWhereProperty<Date> | undefined {
+    // SQLite stores `createdAt` without milliseconds, so compare in the `toMySQLString` format.
+    const column = (alias: string) => Config.get().database.isSqlite
+      ? `strftime('%Y-%m-%d %H:%M:%f', ${alias})`
+      : alias;
     if (fromDate && tillDate) return Raw(
-      (alias) => `${alias} >= :fromDate AND ${alias} < :tillDate`,
+      (alias) => `${column(alias)} >= :fromDate AND ${column(alias)} < :tillDate`,
       { fromDate: toMySQLString(fromDate), tillDate: toMySQLString(tillDate) },
     );
     if (fromDate) return Raw(
-      (alias) => `${alias} >= :fromDate`,
+      (alias) => `${column(alias)} >= :fromDate`,
       { fromDate: toMySQLString(fromDate) },
     );
     if (tillDate) return Raw(
-      (alias) => `${alias} < :tillDate`,
+      (alias) => `${column(alias)} < :tillDate`,
       { tillDate: toMySQLString(tillDate) },
     );
   }

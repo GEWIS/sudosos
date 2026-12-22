@@ -28,8 +28,6 @@ import { Report } from '../entity/report/report';
 import { IDocumentLineItem, IDocumentVatBand } from '../html/document.html';
 import Pdf from '../entity/file/pdf-file';
 
-export const PDF_VAT_HIGH = 21;
-
 /**
  * Format a date to YYYYMMDD string format for use in PDF filenames and titles
  * @param date - The date to format

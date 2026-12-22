@@ -96,7 +96,7 @@ import ReportService, { BuyerReportService, SalesReportService } from '../servic
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
-import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
+import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
@@ -2000,7 +2000,7 @@ export default class UserController extends BaseController {
    * @return 204 - Success
    * @return {UserErrorResponse} 400 - Invalid waive amount (`INVALID_WAIVE_AMOUNT`)
    * @return {UserErrorResponse} 404 - User not found error.
-   * @return {UserErrorResponse} 409 - User has no fines (`NO_FINES`)
+   * @return {UserErrorResponse} 409 - User has no fines (`NO_FINES`) or the waiver would remove a reported waiver (`REPORTED_WAIVER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async waiveUserFines(req: RequestWithToken, res: Response): Promise<void> {
@@ -2036,6 +2036,10 @@ export default class UserController extends BaseController {
       await new DebtorService().waiveFines(id, { amount: amountToWaive } as WaiveFinesParams, req.token.user);
       res.status(204).send();
     } catch (e) {
+      if (e instanceof ReportedRecordError) {
+        sendError<UserErrorResponse>(res, 409, 'REPORTED_WAIVER', 'Waiver would remove a reported waiver.');
+        return;
+      }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.waive_fines.failed', e);
     }

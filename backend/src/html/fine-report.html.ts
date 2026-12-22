@@ -22,6 +22,8 @@ import { escapeHtml } from './escape';
 import { createBasePdf } from './base.html';
 
 export interface IFineReportPdf {
+  number: string;
+  reference: string;
   fromDate: string;
   toDate: string;
   count: number;
@@ -36,6 +38,11 @@ export interface IFineReportPdf {
 
 export function createFineReportPdf(options: IFineReportPdf): string {
   const meta = `
+    <div class="card">
+      <h3>Report</h3>
+      <p>Number ${escapeHtml(options.number)}</p>
+      <p>Reference ${escapeHtml(options.reference)}</p>
+    </div>
     <div class="card">
       <h3>Report Period</h3>
       <p>From ${escapeHtml(options.fromDate)} till ${escapeHtml(options.toDate)}</p>

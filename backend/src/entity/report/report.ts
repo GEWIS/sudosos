@@ -19,7 +19,8 @@
  */
 
 /**
- * A report sums up money over a date range. Reports are computed on request and not stored.
+ * Reports sum up money over a date range. Sales and purchase reports are computed on request
+ * and not stored, while a {@link FineReport} is stored when issued.
  *
  * ### Sales and purchase reports
  * {@link internal/reports!ReportService | ReportService} builds both from the
@@ -39,11 +40,13 @@
  * {@link seller-payouts | Seller payouts} use the sales report.
  *
  * ### Other reports
- * - {@link FineReport}: fines handed out and waived (`GET /fines/report`).
+ * - {@link FineReport}: fines handed out and waived over a date range. `GET /fines/report` is a
+ *   live preview; `POST /fines/reports` stores a report (`GET /fines/reports`,
+ *   `GET /fines/reports/:id` and `GET /fines/reports/:id/pdf`). A stored fine report is immutable
+ *   and prints `SDS-FR-####`; its totals and VAT percentage stay as created.
  * - {@link InactiveAdministrativeCostReport}: administrative costs charged to inactive users
- *   (`GET /inactive-administrative-costs/report`).
- *
- * Both have a `/pdf` variant.
+ *   (`GET /inactive-administrative-costs/report`). This report is still computed live and has a
+ *   `/pdf` variant.
  *
  * @module reports
  * @mergeTarget

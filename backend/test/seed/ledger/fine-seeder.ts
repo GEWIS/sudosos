@@ -108,9 +108,9 @@ export default class FineSeeder extends WithManager {
       toId: user.id,
       amountInclVat,
       description: 'Dev seed waived fine',
+      waivedFines: userFineGroup,
     });
-    userFineGroup.waivedTransfer = waivedTransfer;
-    await this.manager.save(UserFineGroup, userFineGroup);
+    userFineGroup.waivedTransfers = [...(userFineGroup.waivedTransfers ?? []), waivedTransfer];
 
     return { fineHandoutEvent, fine, fineTransfer, waivedTransfer };
   }
@@ -212,11 +212,11 @@ export default class FineSeeder extends WithManager {
         toId: user.id,
         amountInclVat: amountToWaive,
         description: 'Seeded waiver',
+        waivedFines: userFineGroup,
       });
       transfers.push(transfer);
 
-      userFineGroup.waivedTransfer = transfer;
-      await this.manager.save(UserFineGroup, userFineGroup);
+      userFineGroup.waivedTransfers = [...(userFineGroup.waivedTransfers ?? []), transfer];
       userFineGroups.push(userFineGroup);
     }
 

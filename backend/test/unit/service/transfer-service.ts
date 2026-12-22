@@ -408,6 +408,7 @@ describe('TransferService', async (): Promise<void> => {
         .getTransfers({ id: t.id });
       expect(records.length).to.equal(1);
       expect(records[0].waivedFines).to.not.be.null;
+      expect(records[0].waivedFines.id).to.equal(userFineGroup.id);
 
       // Cleanup
       await Transfer.delete(t.id);

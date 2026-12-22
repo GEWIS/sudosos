@@ -51,6 +51,7 @@ import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
 import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
+import Fine from '../entity/fine/fine';
 import {
   FinancialMutationCursor, FinancialMutationKeyset, financialMutationKeyset,
 } from '../helpers/financial-mutation-cursor';
@@ -297,6 +298,21 @@ export default class TransferService extends WithManager {
       this.manager.count(Transfer, { ...options, where: whereOptions }),
     ]);
     await this.loadReversals(transfers);
+
+    const fines: Fine[] = [];
+    for (const transfer of transfers) {
+      if (transfer.fine) {
+        transfer.fine.transfer = transfer;
+        fines.push(transfer.fine);
+      }
+      if (transfer.waivedFines?.fines) {
+        fines.push(...transfer.waivedFines.fines);
+      }
+    }
+    if (fines.length > 0) {
+      await new DebtorService(this.manager).markFinesReported(fines);
+    }
+
     return [transfers, count];
   }
 

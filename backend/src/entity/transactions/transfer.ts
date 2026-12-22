@@ -42,8 +42,10 @@
  * - {@link invoicing!Invoice | Invoice} -- the debit that settles an invoice, plus an optional
  *   `creditTransfer` if the invoice is credit-noted.
  * - {@link fines!Fine | Fine} -- a single fine debit.
- * - {@link fines!UserFineGroup | UserFineGroup} -- as `waivedTransfer`, the credit that cancels
- *   a fine group.
+ * - {@link fines!UserFineGroup | UserFineGroup} -- as a waiver credit referenced through
+ *   `waivedFines`. A fine group may have several waiver transfers: only unreported ones are
+ *   replaced or reduced when a waiver changes, while transfers covered by a stored
+ *   {@link reports!FineReport | FineReport} stay fixed.
  * - {@link write-offs!WriteOff | WriteOff} -- the debit that zeroes an irrecoverable balance.
  * - `InactiveAdministrativeCost` -- the recurring charge applied to inactive accounts.
  *
@@ -197,7 +199,9 @@ export default class Transfer extends BaseEntity {
   @OneToOne(() => WriteOff, (w) => w.transfer, { nullable: true })
   public writeOff: WriteOff | null;
 
-  @OneToOne(() => UserFineGroup, (g) => g.waivedTransfer, { nullable: true })
+  @Index('IDX_transfer_fineGroupId')
+  @ManyToOne(() => UserFineGroup, (g) => g.waivedTransfers, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'fineGroupId' })
   public waivedFines: UserFineGroup | null;
 
   @OneToOne(() => InactiveAdministrativeCost, (a) => a.transfer, { nullable: true })
