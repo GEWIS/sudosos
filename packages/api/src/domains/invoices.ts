@@ -4,7 +4,9 @@ import {
   createInvoiceMutation,
   deleteInvoiceMutation,
   deleteInvoiceUserMutation,
+  getAllBalanceQueryKey,
   getAllInvoicesOptions,
+  getAllInvoicesQueryKey,
   getSingleInvoiceOptions,
   getSingleInvoiceQueryKey,
   getSingleInvoiceUserQueryKey,
@@ -13,6 +15,8 @@ import {
 } from '../generated/@tanstack/react-query.gen';
 import {
   downloadInvoicePdf,
+  getAllBalance,
+  getAllInvoices,
   getAllTransactions,
   getEligibleTransactions,
   getInvoiceDrift,
@@ -20,9 +24,12 @@ import {
   previewInvoice,
 } from '../generated/sdk.gen';
 import type {
+  BalanceResponse,
   BaseTransactionResponse,
   CreateInvoiceRequest,
+  GetAllBalanceData,
   InvoiceDriftResponse,
+  InvoiceResponseTypes,
   InvoiceStatusResponse,
   InvoiceUserResponse,
   TransactionResponse,
@@ -53,6 +60,19 @@ export interface DownloadInvoicePdfVariables {
   id: number;
   force?: boolean;
 }
+
+export interface LatestInvoiceParams {
+  toId?: number;
+  excludeDeleted?: boolean;
+}
+
+const INVOICE_ACCOUNTS_TO_INVOICE_QUERY = {
+  userTypes: ['INVOICE'],
+  maxBalance: -1,
+  orderBy: 'amount',
+  orderDirection: 'ASC',
+  includeDeleted: false,
+} satisfies GetAllBalanceData['query'];
 
 const INVOICE_AFFECTED_QUERY_IDS = [
   'getAllInvoices',
@@ -211,6 +231,52 @@ function isMissingInvoiceUser(error: unknown): boolean {
 
 export function useInvoiceUserDefaults(userId: number, enabled = true) {
   return useQuery({ ...invoiceUserDefaultsOptions(userId), enabled });
+}
+
+export function invoiceAccountsToInvoiceOptions() {
+  return {
+    queryKey: getAllBalanceQueryKey({ query: INVOICE_ACCOUNTS_TO_INVOICE_QUERY }),
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<BalanceResponse[]> =>
+      fetchAllPages(async (take, skip) => {
+        const { data } = await getAllBalance({
+          query: { ...INVOICE_ACCOUNTS_TO_INVOICE_QUERY, take, skip },
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      }),
+    staleTime: 0,
+    retry: false,
+  };
+}
+
+export function useInvoiceAccountsToInvoice(enabled = true) {
+  return useQuery({ ...invoiceAccountsToInvoiceOptions(), enabled });
+}
+
+export function latestInvoiceOptions(params?: LatestInvoiceParams) {
+  const excludeDeleted = params?.excludeDeleted ?? false;
+  const query = {
+    take: excludeDeleted ? 10 : 1,
+    skip: 0,
+    ...(params?.toId !== undefined ? { toId: params.toId } : {}),
+  };
+  return {
+    queryKey: getAllInvoicesQueryKey({ query }),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<InvoiceResponseTypes | null> => {
+      const { data } = await getAllInvoices({ query, signal, throwOnError: true });
+      if (excludeDeleted) {
+        return data.records.find((invoice) => invoice.currentState.state !== 'DELETED') ?? null;
+      }
+      return data.records[0] ?? null;
+    },
+    staleTime: 0,
+    retry: false,
+  };
+}
+
+export function useLatestInvoice(params?: LatestInvoiceParams, enabled = true) {
+  return useQuery({ ...latestInvoiceOptions(params), enabled });
 }
 
 function invalidateInvoiceEffects(client: QueryClient) {

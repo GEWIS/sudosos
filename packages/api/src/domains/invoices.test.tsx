@@ -38,12 +38,14 @@ import {
   deleteInvoiceUserDefaultsOptions,
   downloadInvoicePdfOptions,
   eligibleInvoiceTransactionsOptions,
+  invoiceAccountsToInvoiceOptions,
   invoiceDetailOptions,
   invoiceDriftOptions,
   INVOICES_PAGE_SIZE,
   invoicesListOptions,
   invoiceTransactionsOptions,
   invoiceUserDefaultsOptions,
+  latestInvoiceOptions,
   previewInvoicePdfOptions,
   updateInvoiceOptions,
   upsertInvoiceUserDefaultsOptions,
@@ -53,10 +55,12 @@ import {
   useDownloadInvoicePdf,
   useEligibleInvoiceTransactions,
   useInvoice,
+  useInvoiceAccountsToInvoice,
   useInvoiceDrift,
   useInvoicesList,
   useInvoiceTransactions,
   useInvoiceUserDefaults,
+  useLatestInvoice,
   usePreviewInvoicePdf,
   useUpdateInvoice,
   useUpsertInvoiceUserDefaults,
@@ -125,6 +129,9 @@ describe('invoice queries', () => {
       invoiceDriftOptions(),
       invoiceTransactionsOptions(1),
       invoiceUserDefaultsOptions(1),
+      invoiceAccountsToInvoiceOptions(),
+      latestInvoiceOptions(),
+      latestInvoiceOptions({ toId: 7, excludeDeleted: true }),
     ];
     for (const options of allOptions) {
       expect(options.staleTime).toBe(0);
@@ -186,6 +193,18 @@ describe('invoice queries', () => {
     ],
     ['drift', invoiceDriftOptions(), '/invoices/drift', {}],
     ['invoice transactions', invoiceTransactionsOptions(9), '/transactions', { invoiceId: '9' }],
+    [
+      'invoice accounts to invoice',
+      invoiceAccountsToInvoiceOptions(),
+      '/balances/all',
+      {
+        userTypes: 'INVOICE',
+        maxBalance: '-1',
+        orderBy: 'amount',
+        orderDirection: 'ASC',
+        includeDeleted: 'false',
+      },
+    ],
   ])('collects every page of %s', async (_name, options, pathname, filters) => {
     const calls = stubFetch(twoPages);
     const records = await fetchFresh<Array<{ id: number }>>(createSudososQueryClient(), options);
@@ -197,6 +216,69 @@ describe('invoice queries', () => {
       take: '500',
       skip: '1',
     });
+  });
+
+  it('returns the newest invoice without params or null when empty', async () => {
+    const firstCalls = stubFetch(() =>
+      Response.json({
+        _pagination: { take: 1, skip: 0, count: 2 },
+        records: [{ id: 42, currentState: { state: 'SENT' } }],
+      }),
+    );
+    const latest = await fetchFresh(createSudososQueryClient(), latestInvoiceOptions());
+
+    expect(latest).toEqual({ id: 42, currentState: { state: 'SENT' } });
+    expect(firstCalls[0]!.url.pathname).toBe('/invoices');
+    expect(Object.fromEntries(firstCalls[0]!.url.searchParams)).toEqual({ take: '1', skip: '0' });
+
+    const emptyCalls = stubFetch(() =>
+      Response.json({ _pagination: { take: 1, skip: 0, count: 0 }, records: [] }),
+    );
+    const none = await fetchFresh(createSudososQueryClient(), latestInvoiceOptions());
+
+    expect(none).toBeNull();
+    expect(Object.fromEntries(emptyCalls[0]!.url.searchParams)).toEqual({ take: '1', skip: '0' });
+  });
+
+  it('skips deleted invoices when excludeDeleted is true', async () => {
+    const calls = stubFetch(() =>
+      Response.json({
+        _pagination: { take: 10, skip: 0, count: 3 },
+        records: [
+          { id: 12, currentState: { state: 'DELETED' } },
+          { id: 11, currentState: { state: 'SENT' } },
+          { id: 10, currentState: { state: 'PAID' } },
+        ],
+      }),
+    );
+    const latest = await fetchFresh(
+      createSudososQueryClient(),
+      latestInvoiceOptions({ toId: 7, excludeDeleted: true }),
+    );
+
+    expect(latest).toEqual({ id: 11, currentState: { state: 'SENT' } });
+    expect(calls[0]!.url.pathname).toBe('/invoices');
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({
+      toId: '7',
+      take: '10',
+      skip: '0',
+    });
+
+    stubFetch(() =>
+      Response.json({
+        _pagination: { take: 10, skip: 0, count: 2 },
+        records: [
+          { id: 12, currentState: { state: 'DELETED' } },
+          { id: 11, currentState: { state: 'DELETED' } },
+        ],
+      }),
+    );
+    const allDeleted = await fetchFresh(
+      createSudososQueryClient(),
+      latestInvoiceOptions({ toId: 7, excludeDeleted: true }),
+    );
+
+    expect(allDeleted).toBeNull();
   });
 
   it('returns the invoice user defaults', async () => {
@@ -286,6 +368,8 @@ describe('invoice mutations', () => {
   const path = { id: 3 };
   const affectedKeys: QueryKey[] = [
     getAllInvoicesQueryKey({ query: { take: 20 } }),
+    latestInvoiceOptions().queryKey,
+    latestInvoiceOptions({ toId: 7, excludeDeleted: true }).queryKey,
     getSingleInvoiceQueryKey({ path, query: { returnEntries: true } }),
     getInvoiceDriftQueryKey(),
     invoiceDriftOptions().queryKey,
@@ -298,6 +382,7 @@ describe('invoice mutations', () => {
     getBalancesQueryKey(),
     getBalanceIdQueryKey({ path }),
     getAllBalanceQueryKey(),
+    invoiceAccountsToInvoiceOptions().queryKey,
     calculateTotalBalancesQueryKey({ query: { date: '2026-01-01' } }),
     getUsersFinancialMutationsQueryKey({ path }),
     getUsersFinancialMutationsInfiniteQueryKey({ path }),
@@ -388,6 +473,9 @@ describe('invoice hooks', () => {
       useInvoiceDrift(false);
       useInvoiceTransactions(1, false);
       useInvoiceUserDefaults(1, false);
+      useInvoiceAccountsToInvoice(false);
+      useLatestInvoice(undefined, false);
+      useLatestInvoice({ toId: 7, excludeDeleted: true }, false);
       useCreateInvoice();
       useUpdateInvoice(1);
       useDeleteInvoice(1);
@@ -406,7 +494,12 @@ describe('invoice hooks', () => {
       );
     });
     expect(container.textContent).toBe('ok');
-    expect(calls.filter((call) => call.url.pathname.startsWith('/invoices'))).toEqual([]);
+    expect(
+      calls.filter(
+        (call) =>
+          call.url.pathname.startsWith('/invoices') || call.url.pathname.startsWith('/balances'),
+      ),
+    ).toEqual([]);
     act(() => {
       root.unmount();
     });
