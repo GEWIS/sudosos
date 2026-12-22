@@ -82,7 +82,8 @@
  * batch) and its debit transfer outright. A waiver never exceeds the fines that are left:
  * it is lowered to their total, or deleted with the last one. Fines are the rare exception
  * to the rule that nothing on the ledger gets deleted; everywhere else, a compensating row
- * is preferred.
+ * is preferred. Both are refused when a fined user has been deleted, because they would
+ * credit a closed account; a batch is deleted completely or not at all.
  * Endpoints: `DELETE /fines/{id}`, `DELETE /fines/handouts/{id}`.
  *
  * ### Report
@@ -119,7 +120,8 @@ import WithManager, { runInTransaction } from '../database/with-manager';
 import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
-import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
+import { ConflictError, InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService, { AuditFieldChange } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
@@ -389,12 +391,18 @@ export default class DebtorService extends WithManager {
   /**
    * Deletes a fine handout event, all its associated fines, and the transfers linked to those fines,
    * together with the audit entry for it. Waivers are lowered to the fines that are left.
+   * The fined users are locked, so none of them can be deleted in the meantime.
    * @param id - The id of the fine handout event to delete
    * @param actor - The user deleting the handout, recorded in the audit log
+   * @throws ConflictError when one of the fined users is deleted. Nothing is deleted then.
    * @returns the fines that were deleted, or undefined when the handout does not exist.
    */
   public async deleteFineHandout(id: number, actor: User): Promise<Fine[] | undefined> {
-    return runInTransaction(this.manager, async (manager) => {
+    const existing = await this.manager.findOne(FineHandoutEvent, { where: { id }, relations: { fines: { userFineGroup: true } } });
+    if (existing == null) return undefined;
+
+    const userIds = existing.fines.map((f) => f.userFineGroup.userId);
+    return runInTransactionWithLockedUsers(this.manager, userIds, async (manager) => {
       const fineHandoutEvent = await manager.findOne(FineHandoutEvent, { where: { id }, relations: { fines: true } });
       if (fineHandoutEvent == null) return undefined;
 
@@ -427,12 +435,17 @@ export default class DebtorService extends WithManager {
   /**
    * Delete a fine with its transfer, but keep the FineHandoutEvent (they can be empty),
    * together with the audit entry for it. A waiver is lowered to the fines that are left.
+   * The fined user is locked, so they cannot be deleted in the meantime.
    * @param id - The id of the fine to delete
    * @param actor - The user deleting the fine, recorded in the audit log
+   * @throws ConflictError when the fined user is deleted.
    * @returns the deleted fine, or undefined when it did not exist.
    */
   public async deleteFine(id: number, actor: User): Promise<Fine | undefined> {
-    return runInTransaction(this.manager, async (manager) => {
+    const existing = await this.manager.findOne(Fine, { where: { id }, relations: { userFineGroup: true } });
+    if (existing == null) return undefined;
+
+    return runInTransactionWithLockedUsers(this.manager, [existing.userFineGroup.userId], async (manager) => {
       const removed = await new DebtorService(manager).removeFine(id);
       if (!removed) return undefined;
       const { fine, waivedAmount } = removed;
@@ -455,6 +468,7 @@ export default class DebtorService extends WithManager {
       transfer: { from: true, to: true },
 
       userFineGroup: {
+        user: true,
         fines: true,
         waivedTransfer: true,
       },
@@ -462,6 +476,7 @@ export default class DebtorService extends WithManager {
     if (fine == null) return undefined;
 
     const { transfer, userFineGroup } = fine;
+    if (userFineGroup.user.deleted) throw new ConflictError(`User ${userFineGroup.userId} is deleted.`);
     const remainingFines = userFineGroup.fines
       .filter((f) => f.id !== id)
       .reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));

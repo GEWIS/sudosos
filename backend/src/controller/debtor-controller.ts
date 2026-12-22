@@ -35,7 +35,7 @@ import { handoutFinesRequestSpec, notifyDebtRequestSpec } from './request/valida
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { ReturnFileType } from '../helpers/pdf';
 import { sendPdfOrHtml } from '../helpers/express-pdf';
-import { InvalidInputError, PdfError } from '../errors';
+import { ConflictError, InvalidInputError, PdfError } from '../errors';
 import FineReportPdfService from '../service/pdf/fine-report-pdf-service';
 import {
   DebtorErrorResponse,
@@ -196,6 +196,7 @@ export default class DebtorController extends BaseController {
    * @param {integer} id.path.required - The id of the fine which should be deleted
    * @return 204 - Success
    * @return {DebtorErrorResponse} 404 - Fine not found
+   * @return {DebtorErrorResponse} 409 - The fined user is deleted (`USER_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFine(req: RequestWithToken, res: Response): Promise<void> {
@@ -212,6 +213,10 @@ export default class DebtorController extends BaseController {
 
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'USER_DELETED', 'Cannot delete the fine of a deleted user.');
+        return;
+      }
       this.logger.error('fine.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -301,6 +306,7 @@ export default class DebtorController extends BaseController {
    * @param {integer} id.path.required - The id of the fine handout event which should be deleted
    * @return 204 - Success
    * @return {DebtorErrorResponse} 404 - Not found error
+   * @return {DebtorErrorResponse} 409 - One of the fined users is deleted (`USER_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFineHandout(req: RequestWithToken, res: Response): Promise<void> {
@@ -317,6 +323,10 @@ export default class DebtorController extends BaseController {
 
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'USER_DELETED', 'Cannot delete a fine handout event with a fine of a deleted user.');
+        return;
+      }
       this.logger.error('fine.delete_handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

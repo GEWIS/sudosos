@@ -505,6 +505,50 @@ describe('DebtorController', () => {
         .to.deep.equal(expectedFines.sort(sortById));
     });
 
+    it('should return 409 and delete nothing if a fined user is deleted', async () => {
+      // Hand out fines of our own, so deleting them leaves the seeded state as it was.
+      const created = await request(ctx.app)
+        .post('/fines/handouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date('2021-02-12') });
+      expect(created.status).to.equal(201);
+      const event = created.body as FineHandoutEventResponse;
+      expect(event.fines.length).to.be.greaterThan(1);
+
+      // The last fine, so the other fines are already removed when the deletion is refused.
+      const fine = event.fines[event.fines.length - 1];
+      const nrTransfers = await Transfer.count();
+      await User.update(fine.user.id, { deleted: true });
+
+      const fineRes = await request(ctx.app)
+        .delete(`/fines/${fine.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(fineRes.status).to.equal(409);
+      expect(fineRes.body.code).to.equal('USER_DELETED');
+
+      const handoutRes = await request(ctx.app)
+        .delete(`/fines/handouts/${event.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(handoutRes.status).to.equal(409);
+      expect(handoutRes.body.code).to.equal('USER_DELETED');
+
+      expect(await Fine.count({ where: { fineHandoutEvent: { id: event.id } } })).to.equal(event.fines.length);
+      expect(await Transfer.count()).to.equal(nrTransfers);
+
+      // A fine of another user in the same round can still be deleted.
+      const otherRes = await request(ctx.app)
+        .delete(`/fines/${event.fines[0].id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(otherRes.status).to.equal(204);
+
+      // Cleanup
+      await User.update(fine.user.id, { deleted: false });
+      const cleanup = await request(ctx.app)
+        .delete(`/fines/handouts/${event.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(cleanup.status).to.equal(204);
+    });
+
     it('should return 404 if fine handout event does not exist', async () => {
       const id = 9999999;
       const fineHandoutEvent = await FineHandoutEvent.findOne({ where: { id } });

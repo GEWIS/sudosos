@@ -70,7 +70,8 @@
  * `DELETE /fines/{id}` removes one fine and its debit transfer; if that was the
  * only fine in the group, the {@link UserFineGroup} and its `waivedTransfer` go too. If
  * other fines are left, a waiver larger than their total is lowered to that total.
- * `DELETE /fines/handouts/{id}` rolls back a whole batch the same way. Both delete instead
+ * `DELETE /fines/handouts/{id}` rolls back a whole batch the same way. Neither works once
+ * a fined user is deleted, as that would credit a closed account. Both delete instead
  * of writing a compensating row; fines are the rare exception to the rule that nothing on
  * the ledger disappears.
  *

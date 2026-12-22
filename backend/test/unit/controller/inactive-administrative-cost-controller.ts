@@ -420,6 +420,30 @@ describe('InactiveAdministrativeCostController', async () => {
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
       expect(entry.changes).to.deep.equal({ forId: cost.fromId, amount: cost.amount.toObject() });
     });
+    it('should return an HTTP 409 and keep the cost if the user is deleted', async () => {
+      const user = await User.save({ firstName: 'Closed', type: UserType.LOCAL_USER, active: true } as User);
+      const created = await request(ctx.app)
+        .post('/inactive-administrative-costs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ forId: user.id });
+      expect(created.status).to.equal(201);
+      await User.update(user.id, { deleted: true });
+
+      const res = await request(ctx.app)
+        .delete(`/inactive-administrative-costs/${created.body.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_DELETED');
+      expect(await InactiveAdministrativeCost.findOne({ where: { id: created.body.id } })).to.not.be.null;
+      expect(await Transfer.findOne({ where: { id: created.body.transfer.id } })).to.not.be.null;
+
+      // Cleanup
+      await User.update(user.id, { deleted: false });
+      const cleanup = await request(ctx.app)
+        .delete(`/inactive-administrative-costs/${created.body.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(cleanup.status).to.equal(204);
+    });
     it('should return an HTTP 403 if not admin', async () => {
       const inactiveAdministrativeCost = (await InactiveAdministrativeCost.find())[0];
       const res = await request(ctx.app)
