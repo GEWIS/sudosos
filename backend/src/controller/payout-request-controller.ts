@@ -22,6 +22,7 @@
  * @module payout-requests
  */
 
+import dinero from 'dinero.js';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
@@ -32,7 +33,11 @@ import PayoutRequestService from '../service/payout-request-service';
 import { parseGetPayoutRequestsFilters } from './request/filters/payout-request-filters';
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from './request/payout-request-request';
-import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
+import {
+  InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError,
+} from '../errors';
+import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
+import { payoutRequestRequestSpec } from './request/validators/payout-request-request-spec';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } from './response/error-response';
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
@@ -53,6 +58,7 @@ export default class PayoutRequestController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
+    globalAsyncValidatorRegistry.register('PayoutRequestRequest', payoutRequestRequestSpec);
   }
 
   public getPolicy(): Policy {
@@ -199,7 +205,8 @@ export default class PayoutRequestController extends BaseController {
    * @param {PayoutRequestRequest} request.body.required - New payout request
    * @security JWT
    * @return {PayoutRequestResponse} 201 - The created payout request.
-   * @return {ValidationResponse|PayoutRequestErrorResponse} 400 - Validation error, amount not positive (`INVALID_AMOUNT`) or user does not exist (`USER_NOT_FOUND`)
+   * @return {ValidationResponse|PayoutRequestErrorResponse} 400 - Validation error, amount not positive or not in the system currency and precision (`INVALID_AMOUNT`), or user type cannot request payouts (`INVALID_USER_TYPE`)
+   * @return {PayoutRequestErrorResponse} 404 - User does not exist (`USER_NOT_FOUND`)
    * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -207,8 +214,11 @@ export default class PayoutRequestController extends BaseController {
     const body = req.body as PayoutRequestRequest;
     this.logger.trace('payout_request.create', { forId: body.forId });
 
-    if (!body.amount || !Number.isInteger(body.amount.amount) || body.amount.amount <= 0) {
-      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_AMOUNT', 'Amount must be a positive number of cents.');
+    if (!body.amount || !Number.isInteger(body.amount.amount) || body.amount.amount <= 0
+      || body.amount.precision !== dinero.defaultPrecision
+      || body.amount.currency !== dinero.defaultCurrency) {
+      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_AMOUNT',
+        `Amount must be a positive integer in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`);
       return;
     }
 
@@ -217,7 +227,11 @@ export default class PayoutRequestController extends BaseController {
       res.status(201).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
     } catch (e) {
       if (e instanceof NotFoundError) {
-        sendError<PayoutRequestErrorResponse>(res, 400, 'USER_NOT_FOUND', 'Unknown user ID.');
+        sendError<PayoutRequestErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
+        return;
+      }
+      if (e instanceof InvalidInputError) {
+        sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_USER_TYPE', e.message);
         return;
       }
       if (e instanceof InsufficientBalanceError) {
