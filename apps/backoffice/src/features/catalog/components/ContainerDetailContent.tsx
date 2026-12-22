@@ -1,10 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type {
+  ContainerChange,
   ContainerWithProductsResponse,
-  ProductCategoryResponse,
   ProductResponse,
-  UpdateContainerRequest,
-  VatGroupResponse,
 } from '@sudosos/api';
 import {
   Alert,
@@ -47,33 +45,27 @@ import {
   catalogErrorMessage,
   editContainerSchema,
   organDisplayName,
-  sameNumberSet,
   type EditContainerFormValues,
-  type OrganChoice,
 } from '../hooks/catalog.pure';
 import { ProductThumbnail } from '../../../lib/ProductThumbnail';
+import type { ContainerProductsEditor } from '../hooks/useContainerProducts';
 import { AddProductsDialog } from './AddProductsDialog';
+import { ContainerProductStatus } from './ContainerProductStatus';
 
 export type ContainerDetailState = 'loading' | 'not-found' | 'error' | 'loaded';
 
 export interface ContainerDetailContentProps {
   state: ContainerDetailState;
   container?: ContainerWithProductsResponse;
-  availableProducts: readonly ProductResponse[];
-  productSearch: string;
-  onProductSearchChange: (value: string) => void;
+  productsEditor: ContainerProductsEditor;
   canEdit: boolean;
   canDelete: boolean;
   canListProducts: boolean;
   canOpenUsers: boolean;
-  canCreateProduct?: boolean;
-  createProductOrgans?: readonly OrganChoice[];
-  createProductCategories?: readonly ProductCategoryResponse[];
-  createProductVatGroups?: readonly VatGroupResponse[];
   lockedOrganName?: string | null;
   isSaving: boolean;
   isDeleting: boolean;
-  onSave: (body: UpdateContainerRequest) => Promise<ContainerWithProductsResponse>;
+  onSave: (change: ContainerChange) => Promise<ContainerWithProductsResponse>;
   onDelete: () => Promise<void>;
   onRetry: () => void;
 }
@@ -98,6 +90,9 @@ export function ContainerDetailSkeleton() {
             <Skeleton className="h-8 w-24 rounded-lg" />
           </CardHeader>
           <CardContent className="pb-5">
+            <div className="-mt-2 mb-2 flex min-h-11 items-center sm:min-h-8">
+              <Skeleton className="h-4 w-52" />
+            </div>
             <div className="divide-y divide-border/60">
               {[0, 1, 2].map((row) => (
                 <div
@@ -195,41 +190,29 @@ function ContainerProductTileMedia({
 
 interface ContainerEditWorkspaceProps {
   container: ContainerWithProductsResponse;
-  availableProducts: readonly ProductResponse[];
-  productSearch: string;
-  onProductSearchChange: (value: string) => void;
+  productsEditor: ContainerProductsEditor;
   canEdit: boolean;
   canDelete: boolean;
   canListProducts: boolean;
   canOpenUsers: boolean;
-  canCreateProduct: boolean;
-  createProductOrgans: readonly OrganChoice[];
-  createProductCategories: readonly ProductCategoryResponse[];
-  createProductVatGroups: readonly VatGroupResponse[];
   isSaving: boolean;
   isDeleting: boolean;
   suppressLeaveGuard: boolean;
   savedRevision: number | null;
   deleteError: string | null;
   onClearSaved: () => void;
-  onSave: (body: UpdateContainerRequest) => Promise<ContainerWithProductsResponse>;
+  onSave: (change: ContainerChange) => Promise<ContainerWithProductsResponse>;
   onRequestDelete: () => void;
   nextTrail: readonly BreadcrumbCrumb[];
 }
 
 function ContainerEditWorkspace({
   container,
-  availableProducts,
-  productSearch,
-  onProductSearchChange,
+  productsEditor,
   canEdit,
   canDelete,
   canListProducts,
   canOpenUsers,
-  canCreateProduct,
-  createProductOrgans,
-  createProductCategories,
-  createProductVatGroups,
   isSaving,
   isDeleting,
   suppressLeaveGuard,
@@ -242,60 +225,43 @@ function ContainerEditWorkspace({
 }: ContainerEditWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
-  const [assignedProducts, setAssignedProducts] = useState<readonly ProductResponse[]>(
-    () => container.products,
-  );
+  const assignedProducts = container.products;
   const [productView, setProductView] = useState<'grid' | 'list'>('grid');
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const form = useForm<EditContainerFormValues>({
     resolver: zodResolver(editContainerSchema),
-    defaultValues: {
-      name: container.name,
-      isPublic: container.public,
-    },
+    values: { name: container.name, isPublic: container.public },
+    resetOptions: { keepDirtyValues: true },
   });
 
   const nameRegistration = form.register('name');
   const ownerName = organDisplayName(container.owner);
-  const initialProductIds = container.products.map((product) => product.id);
-  const assignedIds = assignedProducts.map((product) => product.id);
-  const assignedIdSet = new Set(assignedIds);
-  const productsChanged = !sameNumberSet(initialProductIds, assignedIds);
-  const isDirty = form.formState.isDirty || productsChanged;
-  const pickerCandidates = availableProducts.filter((product) => !assignedIdSet.has(product.id));
+  const { isDirty } = form.formState;
 
   function translateError(code: string | undefined): string | undefined {
     if (!code) return undefined;
     return t(`catalog.containers.validation.${code}`, { defaultValue: code });
   }
 
-  function handleAddProduct(product: ProductResponse) {
-    onClearSaved();
-    setAssignedProducts((prev) =>
-      prev.some((item) => item.id === product.id) ? prev : [...prev, product],
-    );
+  function openAddDialog() {
+    productsEditor.onClearStatus();
+    setAddDialogOpen(true);
   }
 
-  function handleRemoveProduct(productId: number) {
-    onClearSaved();
-    setAssignedProducts((prev) => prev.filter((item) => item.id !== productId));
+  function handleRemoveProduct(product: ProductResponse) {
+    void productsEditor.onChange({ kind: 'removed', product });
   }
 
   async function handleSubmit(values: EditContainerFormValues) {
     setSubmitError(null);
     try {
-      const updated = await onSave({
-        name: values.name,
-        public: values.isPublic,
-        products: assignedIds,
-      });
+      const updated = await onSave({ name: values.name, isPublic: values.isPublic });
       form.reset({
         name: updated.name,
         isPublic: updated.public,
       });
-      setAssignedProducts(updated.products);
     } catch (error) {
       setSubmitError(catalogErrorMessage(error, t('catalog.containers.detail.errorTitle')));
     }
@@ -354,7 +320,8 @@ function ContainerEditWorkspace({
               ) : null}
               {canEdit && canListProducts && assignedProducts.length > 0 ? (
                 <Button
-                  onClick={() => setAddDialogOpen(true)}
+                  className="h-11 sm:h-8"
+                  onClick={openAddDialog}
                   size="sm"
                   type="button"
                   variant="outline"
@@ -366,6 +333,13 @@ function ContainerEditWorkspace({
           </CardHeader>
 
           <CardContent className="pb-5">
+            {canEdit ? (
+              <ContainerProductStatus
+                className="-mt-2 mb-2"
+                editor={productsEditor}
+                idleText={t('catalog.containers.productsCard.liveHint')}
+              />
+            ) : null}
             {assignedProducts.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
                 <p className="text-sm text-muted-foreground">
@@ -373,7 +347,8 @@ function ContainerEditWorkspace({
                 </p>
                 {canEdit && canListProducts ? (
                   <Button
-                    onClick={() => setAddDialogOpen(true)}
+                    className="h-11 sm:h-8"
+                    onClick={openAddDialog}
                     size="sm"
                     type="button"
                     variant="outline"
@@ -395,8 +370,9 @@ function ContainerEditWorkspace({
                     {canEdit ? (
                       <Button
                         aria-label={`${t('catalog.actions.remove')} ${product.name}`}
-                        className="absolute top-2.5 right-2.5 z-10 size-6 rounded-sm bg-background/85 px-0 text-muted-foreground opacity-80 backdrop-blur-xs transition-opacity hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
-                        onClick={() => handleRemoveProduct(product.id)}
+                        disabled={productsEditor.pendingProductIds.includes(product.id)}
+                        className="absolute top-2.5 right-2.5 z-10 size-9 sm:size-6 rounded-sm bg-background/85 px-0 text-muted-foreground opacity-80 backdrop-blur-xs transition-opacity hover:bg-background hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
+                        onClick={() => handleRemoveProduct(product)}
                         size="sm"
                         type="button"
                         variant="ghost"
@@ -478,8 +454,9 @@ function ContainerEditWorkspace({
                       {canEdit ? (
                         <Button
                           aria-label={`${t('catalog.actions.remove')} ${product.name}`}
-                          className="size-8 px-0 text-muted-foreground hover:text-foreground"
-                          onClick={() => handleRemoveProduct(product.id)}
+                          className="size-11 px-0 text-muted-foreground hover:text-foreground sm:size-8"
+                          disabled={productsEditor.pendingProductIds.includes(product.id)}
+                          onClick={() => handleRemoveProduct(product)}
                           size="sm"
                           type="button"
                           variant="ghost"
@@ -634,18 +611,11 @@ function ContainerEditWorkspace({
 
       {canEdit && canListProducts ? (
         <AddProductsDialog
-          assignedCount={assignedProducts.length}
-          canCreateProduct={canCreateProduct}
-          candidates={pickerCandidates}
-          createProductCategories={createProductCategories}
-          createProductOrgans={createProductOrgans}
-          createProductVatGroups={createProductVatGroups}
-          defaultOwnerId={container.owner.id}
-          onAddProduct={handleAddProduct}
+          container={container}
+          containerName={container.name}
+          editor={productsEditor}
           onOpenChange={setAddDialogOpen}
-          onProductSearchChange={onProductSearchChange}
           open={addDialogOpen}
-          productSearch={productSearch}
         />
       ) : null}
     </>
@@ -655,17 +625,11 @@ function ContainerEditWorkspace({
 export function ContainerDetailContent({
   state,
   container,
-  availableProducts,
-  productSearch,
-  onProductSearchChange,
+  productsEditor,
   canEdit,
   canDelete,
   canListProducts,
   canOpenUsers,
-  canCreateProduct = false,
-  createProductOrgans = [],
-  createProductCategories = [],
-  createProductVatGroups = [],
   lockedOrganName,
   isSaving,
   isDeleting,
@@ -679,9 +643,9 @@ export function ContainerDetailContent({
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const [leavingAfterDelete, setLeavingAfterDelete] = useState(false);
 
-  async function handleSave(body: UpdateContainerRequest) {
+  async function handleSave(change: ContainerChange) {
     setSavedRevision(null);
-    const updated = await onSave(body);
+    const updated = await onSave(change);
     setSavedRevision(updated.revision);
     return updated;
   }
@@ -771,26 +735,20 @@ export function ContainerDetailContent({
           ) : null}
 
           <ContainerEditWorkspace
-            availableProducts={availableProducts}
-            canCreateProduct={canCreateProduct}
             canDelete={canDelete}
             canEdit={canEdit}
             canListProducts={canListProducts}
             canOpenUsers={canOpenUsers}
             container={container}
-            createProductCategories={createProductCategories}
-            createProductOrgans={createProductOrgans}
-            createProductVatGroups={createProductVatGroups}
             deleteError={deleteError}
             isDeleting={isDeleting}
             isSaving={isSaving}
-            key={`${container.id}-${container.revision}`}
+            key={container.id}
             nextTrail={nextTrail}
             onClearSaved={() => setSavedRevision(null)}
-            onProductSearchChange={onProductSearchChange}
             onRequestDelete={() => setDeleteDialogOpen(true)}
             onSave={handleSave}
-            productSearch={productSearch}
+            productsEditor={productsEditor}
             savedRevision={savedRevision}
             suppressLeaveGuard={isDeleting || leavingAfterDelete}
           />

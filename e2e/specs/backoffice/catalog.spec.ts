@@ -426,8 +426,9 @@ test.describe('backoffice/catalog', () => {
     await addDialog
       .getByRole('button', { name: `Add ${seed.products.cola.name}`, exact: true })
       .click();
+    await expect(addDialog.getByText(`${seed.products.cola.name} added.`)).toBeVisible();
     await addDialog.getByRole('searchbox').fill('S4 Inline Bitter');
-    await addDialog.getByRole('button', { name: 'New product', exact: true }).first().click();
+    await addDialog.getByRole('button', { name: 'New product', exact: true }).click();
     await expect(addDialog.getByRole('heading', { name: 'New product' })).toBeVisible();
     await addDialog.getByLabel('Price incl. VAT (EUR)').fill('3.20');
     await expect(driver.combobox('VAT group', addDialog)).toContainText('(9%)');
@@ -438,7 +439,7 @@ test.describe('backoffice/catalog', () => {
       seed.categories.beer.name,
     );
     await addDialog.getByRole('button', { name: 'Create and add', exact: true }).click();
-    await expect(addDialog.getByText('S4 Inline Bitter created and added to container.')).toBeVisible();
+    await expect(addDialog.getByText('S4 Inline Bitter created and added.')).toBeVisible();
     await addDialog.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page.getByTestId('container-products-grid')).toBeVisible();
     await expect(driver.itemLink(seed.products.cola.name)).toBeVisible();
@@ -449,13 +450,19 @@ test.describe('backoffice/catalog', () => {
     await page.getByRole('button', { name: 'Grid view', exact: true }).click();
     await expect(page.getByTestId('container-products-grid')).toBeVisible();
 
+    await driver.button('Remove S4 Inline Bitter').click();
+    await expect(page.getByText('S4 Inline Bitter removed.')).toBeVisible();
+    await expect(driver.itemLink('S4 Inline Bitter')).toHaveCount(0);
+    await driver.button('Undo').click();
+    await expect(driver.itemLink('S4 Inline Bitter')).toBeVisible();
+
+    await page.getByLabel('Name').fill('S4 Joint Menu Updated');
     await driver.itemLink(seed.products.cola.name).click();
     const unsavedDialog = page.getByRole('dialog', { name: 'Leave without saving?' });
     await expect(unsavedDialog).toBeVisible();
     await unsavedDialog.getByRole('button', { name: 'Stay', exact: true }).click();
     await expect(unsavedDialog).toBeHidden();
 
-    await page.getByLabel('Name').fill('S4 Joint Menu Updated');
     await driver.button('Save changes').click();
     await expect(page.getByText('Container saved.')).toBeVisible();
     await expect(driver.heading('S4 Joint Menu Updated', { level: 1 })).toBeVisible();
@@ -488,9 +495,51 @@ test.describe('backoffice/catalog', () => {
     expect(inspectedContainer.container?.auditActions).toEqual([
       'container.create',
       'container.update',
+      'container.update',
+      'container.update',
+      'container.update',
+      'container.update',
       'container.delete',
     ]);
     expect(traffic.responses.filter((res) => res.status === 403)).toEqual([]);
+  });
+
+  test('S10: Admin restocks a container from a phone in a few taps', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+
+    const admin = await scenario.arrangeUser({
+      email: 'cat-s10-admin@sudosos.test',
+      firstName: 'CatS10',
+      lastName: 'Admin',
+      type: 'LOCAL_ADMIN',
+    });
+    const seed = await arrangeCatalogFixture('S10', { organASelfService: true });
+    const containerId = seed.containers.publicContainer.id;
+    const containerName = seed.containers.publicContainer.name;
+    const driver = new BackofficeCatalogDriver(page);
+    await driver.signInAs(admin.credentials.email, admin.credentials.password);
+
+    await driver.button(`Add product to ${containerName}`).click();
+    const dialog = driver.dialog();
+    await dialog.getByRole('searchbox').fill(seed.products.legacyVatProduct.name);
+    await dialog
+      .getByRole('button', { name: `Add ${seed.products.legacyVatProduct.name}`, exact: true })
+      .click();
+    await expect(dialog.getByText(`${seed.products.legacyVatProduct.name} added.`)).toBeVisible();
+
+    await dialog.getByRole('searchbox').fill('S10 New Tripel');
+    await dialog.getByRole('button', { name: 'New product', exact: true }).click();
+    await expect(driver.combobox('Category', dialog)).not.toContainText('Select a category');
+    await dialog.getByLabel('Price incl. VAT (EUR)').fill('2.40');
+    await dialog.getByLabel('Alcohol percentage (%)').fill('8.4');
+    await driver.saveProofScreenshot('backoffice-catalog-s10-new-product-phone.png');
+    await dialog.getByRole('button', { name: 'Create and add', exact: true }).click();
+    await expect(dialog.getByText('S10 New Tripel created and added.')).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-catalog-s10-added-phone.png');
+
+    await driver.openContainer(containerId);
+    await expect(driver.itemLink(seed.products.legacyVatProduct.name)).toBeVisible();
+    await expect(driver.itemLink('S10 New Tripel')).toBeVisible();
   });
 
   test('S5: Admin manages nested categories and cannot create cycles', async ({ page }) => {

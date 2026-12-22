@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   createContainerMutation,
   createProductCategoryMutation,
@@ -14,7 +20,6 @@ import {
   getSingleProductCategoryQueryKey,
   getSingleProductOptions,
   getSingleProductQueryKey,
-  updateContainerMutation,
   updateProductCategoryMutation,
   updateProductImageMutation,
   updateProductMutation,
@@ -23,8 +28,11 @@ import {
   getAllProductCategories,
   getAllUsers,
   getAllVatGroups,
+  getSingleContainer,
+  updateContainer,
 } from '../generated/sdk.gen';
 import type {
+  ContainerWithProductsResponse,
   ProductCategoryResponse,
   UserResponse,
   VatGroupResponse,
@@ -113,6 +121,20 @@ export function productsListOptions(params: ProductsListParams) {
 
 export function useProductsList(params: ProductsListParams, enabled = true) {
   return useQuery({ ...productsListOptions(params), enabled });
+}
+
+export const PRODUCT_SEARCH_PAGE_SIZE = 50;
+
+export function useProductSearch(productName: string, enabled = true) {
+  return useQuery({
+    ...productsListOptions({
+      page: 1,
+      pageSize: PRODUCT_SEARCH_PAGE_SIZE,
+      productName: productName.trim(),
+    }),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
 }
 
 export function productDetailOptions(id: number) {
@@ -325,19 +347,55 @@ export function useCreateContainer() {
   return useMutation(createContainerOptions(useQueryClient()));
 }
 
+export interface ContainerChange {
+  name?: string;
+  isPublic?: boolean;
+  addProductId?: number;
+  removeProductId?: number;
+}
+
+async function applyContainerChange(
+  id: number,
+  change: ContainerChange,
+): Promise<ContainerWithProductsResponse> {
+  const { data: current } = await getSingleContainer({ path: { id }, throwOnError: true });
+  const products = current.products
+    .map((product) => product.id)
+    .filter(
+      (productId) => productId !== change.addProductId && productId !== change.removeProductId,
+    );
+  if (change.addProductId !== undefined) products.push(change.addProductId);
+  const { data: updated } = await updateContainer({
+    path: { id },
+    body: {
+      name: change.name ?? current.name,
+      public: change.isPublic ?? current.public,
+      products,
+    },
+    throwOnError: true,
+  });
+  return updated;
+}
+
 export const updateContainerOptions = (client: QueryClient, id: number) => ({
-  ...updateContainerMutation(),
+  mutationFn: (change: ContainerChange) => applyContainerChange(id, change),
+  scope: { id: `container-${id}` },
   retry: false,
   networkMode: 'always' as const,
-  onSuccess: () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: getSingleContainerQueryKey({ path: { id } }) }),
-      client.invalidateQueries({ queryKey: ALL_CONTAINERS_PREFIX }),
-      client.invalidateQueries({ queryKey: PUBLIC_CONTAINERS_PREFIX }),
-      client.invalidateQueries({ queryKey: CONTAINER_PRODUCTS_PREFIX }),
-      client.invalidateQueries({ queryKey: ALL_POINTS_OF_SALE_PREFIX }),
-      client.invalidateQueries({ queryKey: SINGLE_POINT_OF_SALE_PREFIX }),
-    ]),
+  onSuccess: (updated: ContainerWithProductsResponse) => {
+    const containerKey = getSingleContainerQueryKey({ path: { id } });
+    client.setQueryData(containerKey, updated);
+    for (const queryKey of [
+      containerKey,
+      ALL_CONTAINERS_PREFIX,
+      PUBLIC_CONTAINERS_PREFIX,
+      CONTAINER_PRODUCTS_PREFIX,
+      ALL_POINTS_OF_SALE_PREFIX,
+      SINGLE_POINT_OF_SALE_PREFIX,
+    ]) {
+      void client.invalidateQueries({ queryKey });
+    }
+  },
 });
 
 export function useUpdateContainer(id: number) {

@@ -337,11 +337,13 @@ export {
   useProduct,
   useProductCategories,
   useProductsList,
+  useProductSearch,
   useUpdateContainer,
   useUpdateProduct,
   useUpdateProductCategory,
   useUploadProductImage,
   useVatGroups,
+  type ContainerChange,
   type ContainersListParams,
   type ProductsListParams,
 } from './domains/catalog';

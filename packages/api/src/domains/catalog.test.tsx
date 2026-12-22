@@ -14,6 +14,7 @@ import {
   getSingleProductCategoryQueryKey,
   getSingleProductQueryKey,
 } from '../generated/@tanstack/react-query.gen';
+import type { ContainerWithProductsResponse } from '../generated/types.gen';
 import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
 import { hasSameSessionClaims } from '../token';
@@ -50,6 +51,7 @@ import {
   useDeleteProductImage,
   useProduct,
   useProductCategories,
+  useProductSearch,
   useProductsList,
   useUpdateContainer,
   useUpdateProduct,
@@ -90,6 +92,15 @@ function makeFetchRecorder(handler?: (request: Request) => Response | Promise<Re
   vi.stubGlobal('fetch', fetchMock);
   return { calls, fetchMock };
 }
+
+const CONTAINER = {
+  id: 7,
+  name: 'Beers',
+  revision: 4,
+  public: false,
+  owner: { id: 10, firstName: 'BAC', lastName: '' },
+  products: [{ id: 1 }, { id: 2 }],
+} as ContainerWithProductsResponse;
 
 describe('catalog domain query options', () => {
   beforeEach(() => {
@@ -290,7 +301,7 @@ describe('catalog domain mutation invalidations and hooks', () => {
 
     invalidateSpy.mockClear();
     await createContainerOptions(client).onSuccess();
-    await updateContainerOptions(client, 7).onSuccess();
+    updateContainerOptions(client, 7).onSuccess(CONTAINER);
     await deleteContainerOptions(client).onSuccess();
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: getSingleContainerQueryKey({ path: { id: 7 } }),
@@ -321,17 +332,53 @@ describe('catalog domain mutation invalidations and hooks', () => {
   it('refreshes points of sale after a change that reaches their menus', async () => {
     const client = createSudososQueryClient();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries').mockResolvedValue();
-    for (const options of [
-      updateProductOptions(client, 12),
-      deleteProductOptions(client),
-      updateContainerOptions(client, 7),
-      deleteContainerOptions(client),
+    for (const refresh of [
+      () => updateProductOptions(client, 12).onSuccess(),
+      () => deleteProductOptions(client).onSuccess(),
+      () => updateContainerOptions(client, 7).onSuccess(CONTAINER),
+      () => deleteContainerOptions(client).onSuccess(),
     ]) {
       invalidateSpy.mockClear();
-      await options.onSuccess();
+      await refresh();
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [{ _id: 'getAllPointsOfSale' }] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [{ _id: 'getSinglePointOfSale' }] });
     }
+  });
+
+  it('changes only what was asked, on top of the products the container holds now', async () => {
+    const { calls } = makeFetchRecorder((request) =>
+      Response.json(request.method === 'GET' ? CONTAINER : { ...CONTAINER, revision: 5 }),
+    );
+    const client = createSudososQueryClient();
+    const options = updateContainerOptions(client, 7);
+
+    await options.mutationFn({ addProductId: 3 });
+    await options.mutationFn({ removeProductId: 1 });
+    await options.mutationFn({ addProductId: 2 });
+    const updated = await options.mutationFn({ name: 'Fridge', isPublic: true });
+    options.onSuccess(updated);
+
+    expect(calls.map((call) => call.method)).toEqual([
+      'GET',
+      'PUT',
+      'GET',
+      'PUT',
+      'GET',
+      'PUT',
+      'GET',
+      'PUT',
+    ]);
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
+      { name: 'Beers', public: false, products: [1, 2, 3] },
+      { name: 'Beers', public: false, products: [2] },
+      { name: 'Beers', public: false, products: [1, 2] },
+      { name: 'Fridge', public: true, products: [1, 2] },
+    ]);
+    expect(options.scope).toEqual({ id: 'container-7' });
+    expect(client.getQueryData(getSingleContainerQueryKey({ path: { id: 7 } }))).toEqual({
+      ...CONTAINER,
+      revision: 5,
+    });
   });
 
   it('mounts all catalog React hooks cleanly inside SudososApiProvider', () => {
@@ -340,6 +387,7 @@ describe('catalog domain mutation invalidations and hooks', () => {
     );
     function Probe() {
       useProductsList({ page: 1 }, false);
+      useProductSearch('Pils', false);
       useProduct(1, false);
       useContainersList({ page: 1 }, false);
       useContainer(1, false);

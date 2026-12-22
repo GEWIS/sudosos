@@ -29,6 +29,7 @@ export interface CatalogWorkspaceContentProps {
     | { kind: 'editable'; organNames: readonly string[] }
     | { kind: 'locked' }
     | null;
+  canAddProducts: (container: ContainerResponse) => boolean;
   canCreateProduct: boolean;
   canCreateContainer: boolean;
   canCreateCategory: boolean;
@@ -51,6 +52,7 @@ export interface CatalogWorkspaceContentProps {
   onRetryProducts: () => void;
   onRetryContainers: () => void;
   onRetryCategories: () => void;
+  onAddProducts: (container: ContainerResponse) => void;
   onOpenCreateProduct: () => void;
   onOpenCreateContainer: () => void;
   onOpenCreateCategory: () => void;
@@ -64,6 +66,7 @@ export function CatalogWorkspaceContent({
   activeTab,
   search,
   selfServiceNotice,
+  canAddProducts,
   canCreateProduct,
   canCreateContainer,
   canCreateCategory,
@@ -86,6 +89,7 @@ export function CatalogWorkspaceContent({
   onRetryProducts,
   onRetryContainers,
   onRetryCategories,
+  onAddProducts,
   onOpenCreateProduct,
   onOpenCreateContainer,
   onOpenCreateCategory,
@@ -191,7 +195,9 @@ export function CatalogWorkspaceContent({
               value="containers"
             >
               <ContainersTabContent
+                canAddProducts={canAddProducts}
                 containers={containers}
+                onAddProducts={onAddProducts}
                 onClearFilters={onClearFilters}
                 onRetry={onRetryContainers}
                 onSearchChange={onSearchChange}

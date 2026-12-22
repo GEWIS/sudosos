@@ -254,6 +254,8 @@ export function resolveWritableOrgans(
   return [];
 }
 
+export const USER_LOOKUP_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
+
 export function catalogItemRelation(
   ownerId: number,
   sessionUserId: number | undefined,
@@ -571,4 +573,20 @@ export function formatCatalogDate(
       ? { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
       : { year: 'numeric', month: 'short', day: 'numeric' },
   ).format(parsed);
+}
+
+export function mostUsedCategoryId(
+  products: readonly { category: { id: number } }[],
+): number | undefined {
+  const counts = new Map<number, number>();
+  for (const { category } of products) {
+    counts.set(category.id, (counts.get(category.id) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+export function countActiveContainerFilters(
+  search: Pick<CatalogSearch, 'owner' | 'visibility'>,
+): number {
+  return (search.owner !== undefined ? 1 : 0) + (search.visibility !== 'all' ? 1 : 0);
 }

@@ -16,6 +16,7 @@ import {
   ContainerDetailContent,
   type ContainerDetailContentProps,
 } from '../components/ContainerDetailContent';
+import { IDLE_EDITOR, useFakeContainerEditor } from './editor-support';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 
@@ -105,9 +106,7 @@ const onRetry = fn();
 const defaultArgs: ContainerDetailContentProps = {
   state: 'loaded',
   container: CONTAINER,
-  availableProducts: [PRODUCT, SECOND_PRODUCT],
-  productSearch: '',
-  onProductSearchChange: fn(),
+  productsEditor: { ...IDLE_EDITOR, availableProducts: [PRODUCT, SECOND_PRODUCT] },
   canEdit: true,
   canDelete: true,
   canListProducts: true,
@@ -119,6 +118,20 @@ const defaultArgs: ContainerDetailContentProps = {
   onDelete: async () => undefined,
   onRetry,
 };
+
+function EditableContainer(args: ContainerDetailContentProps) {
+  const { editor, products } = useFakeContainerEditor(
+    args.productsEditor,
+    args.container?.products ?? [],
+  );
+  return (
+    <ContainerDetailContent
+      {...args}
+      container={args.container ? { ...args.container, products } : undefined}
+      productsEditor={editor}
+    />
+  );
+}
 
 function StabilityHarness(args: ContainerDetailContentProps) {
   const [loaded, setLoaded] = useState(false);
@@ -178,6 +191,7 @@ export const Failed: Story = {
 };
 
 export const Loaded: Story = {
+  render: (args) => <EditableContainer {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Joint Borrel', level: 1 })).toBeVisible();
@@ -187,9 +201,33 @@ export const Loaded: Story = {
     const dialog = await within(document.body).findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByText('Orange Soda')).toBeVisible());
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add Orange Soda' }));
+    await expect(await within(dialog).findByText('Orange Soda added.')).toBeVisible();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull());
     await expect(canvas.getByText('Orange Soda')).toBeVisible();
+  },
+};
+
+export const RemovedWithUndo: Story = {
+  render: (args) => <EditableContainer {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Remove Craft Pilsner' }));
+    await expect(await canvas.findByText('Craft Pilsner removed.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Undo' }));
+    await expect(await canvas.findByRole('link', { name: 'Craft Pilsner' })).toBeVisible();
+  },
+};
+
+export const ChangeFailed: Story = {
+  args: {
+    productsEditor: { ...IDLE_EDITOR, failedChange: { kind: 'removed', product: PRODUCT } },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText('Could not remove Craft Pilsner. Try again.'),
+    ).toBeVisible();
   },
 };
 

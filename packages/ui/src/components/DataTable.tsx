@@ -17,6 +17,7 @@ export interface DataTableProps<TData, TValue> {
   stickyHeader?: boolean;
   onRowClick?: (row: TData) => void;
   isRowClickable?: (row: TData) => boolean;
+  columnClassNames?: Readonly<Record<string, string>>;
 }
 
 const INTERACTIVE_SELECTOR = 'a, button, input, select, textarea, [role="button"]';
@@ -30,6 +31,7 @@ export function DataTable<TData, TValue>({
   stickyHeader = false,
   onRowClick,
   isRowClickable,
+  columnClassNames,
 }: DataTableProps<TData, TValue>) {
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table v8 useReactTable is isolated in this single @sudosos/ui wrapper without React Compiler
   const table = useReactTable({
@@ -55,6 +57,7 @@ export function DataTable<TData, TValue>({
                   className={cn(
                     'whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground',
                     dense ? 'h-9' : 'h-10',
+                    columnClassNames?.[header.column.id],
                   )}
                 >
                   {header.isPlaceholder
@@ -99,7 +102,11 @@ export function DataTable<TData, TValue>({
                   {row.getVisibleCells().map((cell) => (
                     <td
                       key={cell.id}
-                      className={cn('align-middle text-foreground', dense ? 'px-4 py-2.5' : 'p-4')}
+                      className={cn(
+                        'align-middle text-foreground',
+                        dense ? 'px-4 py-2.5' : 'p-4',
+                        columnClassNames?.[cell.column.id],
+                      )}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>

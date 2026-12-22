@@ -18,6 +18,9 @@ import nl from '../locales/nl.json';
 const apiMocks = vi.hoisted(() => ({
   useSession: vi.fn(),
   useProductsList: vi.fn(),
+  useProductSearch: vi.fn(),
+  useContainer: vi.fn(),
+  useUpdateContainer: vi.fn(),
   useContainersList: vi.fn(),
   useProductCategories: vi.fn(),
   useVatGroups: vi.fn(),
@@ -35,6 +38,9 @@ vi.mock('@sudosos/api', async (importOriginal) => {
     ...actual,
     useSession: apiMocks.useSession,
     useProductsList: apiMocks.useProductsList,
+    useProductSearch: apiMocks.useProductSearch,
+    useContainer: apiMocks.useContainer,
+    useUpdateContainer: apiMocks.useUpdateContainer,
     useContainersList: apiMocks.useContainersList,
     useProductCategories: apiMocks.useProductCategories,
     useVatGroups: apiMocks.useVatGroups,
@@ -393,5 +399,54 @@ describe('CatalogView', () => {
     });
     await renderAt('/catalog?tab=categories');
     expect(container.textContent).not.toContain('New category');
+  });
+
+  it('adds a product to a container straight from the list, with Undo and a failure message', async () => {
+    const owner = { id: 10, firstName: 'BAC', lastName: '' };
+    const lager = {
+      id: 7,
+      name: 'Lager',
+      revision: 1,
+      priceInclVat: { amount: 150, currency: 'EUR', precision: 2 },
+      category: { id: 1, name: 'Drinks' },
+      owner,
+    };
+    const beers = { id: 3, name: 'Beers', revision: 1, public: false, owner };
+    const mutateAsync = vi
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('offline'));
+    apiMocks.useSession.mockReturnValue({ organs: [], can: () => true });
+    apiMocks.useContainersList.mockReturnValue({
+      isError: false,
+      isSuccess: true,
+      data: { _pagination: { count: 1 }, records: [beers] },
+      refetch: vi.fn(),
+    });
+    apiMocks.useContainer.mockReturnValue({
+      isError: false,
+      data: { ...beers, products: [] },
+      refetch: vi.fn(),
+    });
+    apiMocks.useProductSearch.mockReturnValue({ isPending: false, data: { records: [lager] } });
+    apiMocks.useUpdateContainer.mockReturnValue({ isPending: false, mutateAsync });
+
+    await renderAt('/catalog');
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Add product to Beers"]')?.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[aria-label="Add Lager"]')?.click();
+    });
+    expect(mutateAsync).toHaveBeenLastCalledWith({ addProductId: 7 });
+    expect(document.body.textContent).toContain('Lager added.');
+
+    await act(async () => {
+      Array.from(document.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Undo')
+        ?.click();
+    });
+    expect(mutateAsync).toHaveBeenLastCalledWith({ removeProductId: 7 });
+    expect(document.body.textContent).toContain('Could not remove Lager. Try again.');
   });
 });

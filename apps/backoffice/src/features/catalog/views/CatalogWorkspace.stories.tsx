@@ -215,6 +215,7 @@ const onClearFilters = fn();
 const onRetryProducts = fn();
 const onRetryContainers = fn();
 const onRetryCategories = fn();
+const onAddProducts = fn();
 const onOpenCreateProduct = fn();
 const onOpenCreateContainer = fn();
 const onOpenCreateCategory = fn();
@@ -249,6 +250,8 @@ const defaultArgs: CatalogWorkspaceContentProps = {
   onRetryProducts,
   onRetryContainers,
   onRetryCategories,
+  canAddProducts: () => true,
+  onAddProducts,
   onOpenCreateProduct,
   onOpenCreateContainer,
   onOpenCreateCategory,
@@ -491,5 +494,41 @@ export const DesktopShellFitWithMaintenanceBanner: Story = {
     await expect(doc.scrollWidth).toBe(doc.clientWidth);
     const body = canvas.getByTestId('catalog-products-body');
     await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  },
+};
+
+function ContainersStabilityHarness(args: CatalogWorkspaceContentProps) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      <button className="sr-only" onClick={() => setLoaded(true)} type="button">
+        Load containers
+      </button>
+      <CatalogWorkspaceContent
+        {...args}
+        containers={loaded ? SAMPLE_CONTAINERS : []}
+        containersState={loaded ? 'loaded' : 'loading'}
+      />
+    </>
+  );
+}
+
+export const ContainersOnPhone: Story = {
+  args: { activeTab: 'containers', search: parseCatalogSearch({ tab: 'containers' }) },
+  globals: { viewport: { value: 'mobile1' } },
+  render: (args) => <ContainersStabilityHarness {...args} />,
+  play: async ({ canvasElement }) => {
+    onAddProducts.mockClear();
+    const canvas = within(canvasElement);
+    const rowHeight = () =>
+      canvasElement.querySelector('tbody tr')!.getBoundingClientRect().height;
+    await canvas.findByTestId('catalog-containers-loading-table');
+    const loadingHeight = rowHeight();
+    await userEvent.click(canvas.getByRole('button', { name: 'Load containers' }));
+    const add = await canvas.findByRole('button', { name: 'Add product to Bar Drinks' });
+    await expect(Math.abs(rowHeight() - loadingHeight)).toBeLessThanOrEqual(1);
+    await userEvent.click(add);
+    await expect(onAddProducts).toHaveBeenCalledWith(SAMPLE_CONTAINERS[0]);
+    await expect(onSelectContainer).not.toHaveBeenCalled();
   },
 };

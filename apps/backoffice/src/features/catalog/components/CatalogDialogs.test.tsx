@@ -39,6 +39,8 @@ import { AddProductsDialog } from './AddProductsDialog';
 import { CategoryDialog } from './CategoryDialog';
 import { CreateContainerDialog } from './CreateContainerDialog';
 import { CreateProductDialog } from './CreateProductDialog';
+import type { ContainerProductsEditor } from '../hooks/useContainerProducts';
+import { IDLE_EDITOR, useFakeContainerEditor } from '../views/editor-support';
 
 const i18n = createSudososI18n({ en: { catalog: en }, nl: { catalog: nl } });
 
@@ -82,6 +84,38 @@ function setInputValue(input: HTMLInputElement, value: string) {
   descriptor?.set?.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function AddDialogHarness({
+  base,
+  onOpenChange,
+}: {
+  base: ContainerProductsEditor;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { editor, products } = useFakeContainerEditor(base, SAMPLE_PRODUCTS);
+  return (
+    <AddProductsDialog
+      container={{
+        id: 5,
+        name: 'Beers',
+        revision: 1,
+        public: false,
+        owner: { id: 10, firstName: 'BAC', lastName: '' },
+        products,
+      }}
+      containerName="Beers"
+      editor={editor}
+      onOpenChange={onOpenChange}
+      open
+    />
+  );
+}
+
+function findButton(text: string): HTMLButtonElement | undefined {
+  return Array.from(document.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes(text),
+  );
 }
 
 describe('Catalog dialogs', () => {
@@ -607,6 +641,19 @@ describe('Catalog dialogs', () => {
     expect(document.body.textContent).toContain('Deleting...');
   });
 
+  async function renderAddDialog(
+    overrides: Partial<ContainerProductsEditor>,
+    onOpenChange: (open: boolean) => void = vi.fn(),
+  ) {
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <AddDialogHarness base={{ ...IDLE_EDITOR, ...overrides }} onOpenChange={onOpenChange} />
+        </I18nextProvider>,
+      );
+    });
+  }
+
   it('AddProductsDialog switches to inline create mode, creates a product, and auto-adds it to the container', async () => {
     const createdProduct: ProductResponse = {
       ...SAMPLE_PRODUCTS[0]!,
@@ -616,30 +663,19 @@ describe('Catalog dialogs', () => {
     const mutateAsync = vi.fn().mockResolvedValueOnce(createdProduct);
     apiMocks.useCreateProduct.mockReturnValue({ isPending: false, mutateAsync });
 
-    const onAddProduct = vi.fn();
-    const onProductSearchChange = vi.fn();
+    const onChange = vi.fn().mockResolvedValue(true);
     const onOpenChange = vi.fn();
-
-    await act(async () => {
-      root.render(
-        <I18nextProvider i18n={i18n}>
-          <AddProductsDialog
-            assignedCount={1}
-            canCreateProduct
-            candidates={[]}
-            createProductCategories={CATEGORIES}
-            createProductOrgans={ORGANS}
-            createProductVatGroups={VAT_GROUPS}
-            defaultOwnerId={10}
-            onAddProduct={onAddProduct}
-            onOpenChange={onOpenChange}
-            onProductSearchChange={onProductSearchChange}
-            open
-            productSearch="House Lager"
-          />
-        </I18nextProvider>,
-      );
-    });
+    await renderAddDialog(
+      {
+        canCreateProduct: true,
+        createProductCategories: CATEGORIES,
+        createProductOrgans: ORGANS,
+        createProductVatGroups: VAT_GROUPS,
+        onChange,
+        productSearch: 'House Lager',
+      },
+      onOpenChange,
+    );
 
     const newProductBtn = Array.from(document.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('New product'),
@@ -647,7 +683,7 @@ describe('Catalog dialogs', () => {
     await act(async () => {
       newProductBtn?.click();
     });
-    expect(document.body.textContent).toContain('Create a product and add it directly to this container.');
+    expect(document.body.textContent).toContain('Create a product and add it to Beers right away.');
 
     const backBtn = Array.from(document.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Back to products'),
@@ -657,11 +693,8 @@ describe('Catalog dialogs', () => {
     });
     expect(document.body.textContent).toContain('No matching products available to add.');
 
-    const emptyCreateBtn = Array.from(document.querySelectorAll('button')).findLast((button) =>
-      button.textContent?.includes('New product'),
-    );
     await act(async () => {
-      emptyCreateBtn?.click();
+      findButton('New product')?.click();
     });
 
     const nameInput = document.querySelector<HTMLInputElement>('input[name="name"]');
@@ -707,14 +740,7 @@ describe('Catalog dialogs', () => {
       setInputValue(priceInput!, '2.50');
     });
 
-    const categoryTrigger = document.querySelector<HTMLButtonElement>('[aria-label="Category"]');
-    await act(async () => {
-      categoryTrigger?.click();
-    });
-    const categoryOption = document.querySelector<HTMLElement>('[role="option"]');
-    await act(async () => {
-      categoryOption?.click();
-    });
+    expect(document.querySelector('[aria-label="Category"]')?.textContent).toContain('Beer');
 
     const form = document.querySelector('form');
     await act(async () => {
@@ -728,49 +754,104 @@ describe('Catalog dialogs', () => {
         priceInclVat: { amount: 250, currency: 'EUR', precision: 2 },
       }),
     });
-    expect(onAddProduct).toHaveBeenCalledWith(createdProduct);
-    expect(onProductSearchChange).toHaveBeenCalledWith('');
-    expect(document.body.textContent).toContain('House Lager created and added to container.');
-
-    const searchInput = document.querySelector<HTMLInputElement>('input[type="search"]');
-    await act(async () => {
-      setInputValue(searchInput!, 'Pils');
-    });
-    expect(document.body.textContent).not.toContain('House Lager created and added to container.');
+    expect(mutateAsync).toHaveBeenCalledWith({ body: expect.objectContaining({ category: 2 }) });
+    expect(onChange).toHaveBeenCalledWith({ kind: 'created', product: createdProduct });
+    expect(document.body.textContent).toContain('House Lager created and added.');
+    expect(document.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe('');
 
     await act(async () => {
-      root.render(
-        <I18nextProvider i18n={i18n}>
-          <AddProductsDialog
-            assignedCount={1}
-            canCreateProduct={false}
-            candidates={[
-              { ...SAMPLE_PRODUCTS[0]!, name: '   ', image: null },
-              { ...SAMPLE_PRODUCTS[0]!, id: 101, name: 'Photo Pils', image: 'products/pils.png' },
-            ]}
-            onAddProduct={onAddProduct}
-            onOpenChange={onOpenChange}
-            onProductSearchChange={onProductSearchChange}
-            open
-            productSearch=""
-          />
-        </I18nextProvider>,
-      );
+      findButton('Undo')?.click();
     });
-    const addCandidateBtn = Array.from(document.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Add',
-    );
-    await act(async () => {
-      addCandidateBtn?.click();
-    });
-    expect(onAddProduct).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'removed', product: createdProduct });
+    expect(document.body.textContent).toContain('House Lager removed.');
 
-    const doneBtn = Array.from(document.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Done',
-    );
     await act(async () => {
-      doneBtn?.click();
+      setInputValue(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'Pils');
+    });
+    expect(document.body.textContent).not.toContain('House Lager removed.');
+
+    await act(async () => {
+      findButton('Done')?.click();
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('AddProductsDialog adds at once, clears the search and offers products not in the container', async () => {
+    const lager: ProductResponse = { ...SAMPLE_PRODUCTS[0]!, id: 101, name: 'Lager' };
+    const onChange = vi.fn().mockResolvedValue(true);
+    await renderAddDialog({
+      availableProducts: [SAMPLE_PRODUCTS[0]!, lager],
+      onChange,
+      productSearch: 'lag',
+    });
+    expect(document.querySelector('[aria-label="Add Craft Pilsner"]')).toBeNull();
+    expect(findButton('New product')).toBeUndefined();
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[aria-label="Add Lager"]')?.click();
+    });
+    expect(onChange).toHaveBeenCalledWith({ kind: 'added', product: lager });
+    expect(document.body.textContent).toContain('Lager added.');
+    expect(document.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe('');
+  });
+
+  it('AddProductsDialog keeps a created product findable when adding it failed', async () => {
+    const created: ProductResponse = { ...SAMPLE_PRODUCTS[0]!, id: 777, name: 'House Lager' };
+    apiMocks.useCreateProduct.mockReturnValue({
+      isPending: false,
+      mutateAsync: vi.fn().mockResolvedValue(created),
+    });
+    await renderAddDialog({
+      availableProducts: [created],
+      canCreateProduct: true,
+      createProductCategories: CATEGORIES,
+      createProductOrgans: ORGANS,
+      createProductVatGroups: VAT_GROUPS,
+      onChange: vi.fn().mockResolvedValue(false),
+      productSearch: 'House',
+    });
+    await act(async () => {
+      findButton('New product')?.click();
+    });
+    await act(async () => {
+      setInputValue(document.querySelector<HTMLInputElement>('input[name="priceEuros"]')!, '2');
+    });
+    await act(async () => {
+      document
+        .querySelector('form')
+        ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(document.body.textContent).toContain('House Lager was created, but not added.');
+    expect(document.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe(
+      'House Lager',
+    );
+    expect(document.querySelector('[aria-label="Add House Lager"]')).not.toBeNull();
+  });
+
+  it('AddProductsDialog shows loading and a retry when the container failed to load', async () => {
+    const onRetry = vi.fn();
+    const render = (loadFailed: boolean) =>
+      act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <AddProductsDialog
+              container={undefined}
+              containerName="Beers"
+              editor={IDLE_EDITOR}
+              loadFailed={loadFailed}
+              onOpenChange={vi.fn()}
+              onRetry={onRetry}
+              open
+            />
+          </I18nextProvider>,
+        );
+      });
+    await render(false);
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    await render(true);
+    await act(async () => {
+      findButton('Try again')?.click();
+    });
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
