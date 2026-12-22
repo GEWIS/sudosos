@@ -161,7 +161,7 @@ export const LdapManagedRole: Story = {
   args: { role: LDAP_ROLE },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('note')).toHaveTextContent(
-      `The AD group ${LDAP_ROLE.ldapGroup} decides who has this role. The sync replaces changes made here every 15 minutes.`,
+      `The AD group ${LDAP_ROLE.ldapGroup} decides who has this role.`,
     );
   },
 };

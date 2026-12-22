@@ -34,7 +34,7 @@
       "people": "People"
     },
     "cashierLine": "Used as a cashier role at: {{pointsOfSale}}.",
-    "ldapNotice": "The AD group {{name}} decides who has this role. The sync replaces changes made here every 15 minutes."
+    "ldapNotice": "The AD group {{name}} decides who has this role."
   },
   "permissions": {
     "columns": {

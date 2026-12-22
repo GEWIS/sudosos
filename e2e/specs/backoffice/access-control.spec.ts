@@ -890,7 +890,7 @@ test.describe('backoffice/access-control', () => {
     await driver.openRole(synced.id);
     await expect(
       driver.main().getByText(
-        'The AD group Network admins decides who has this role. The sync replaces changes made here every 15 minutes.',
+        'The AD group Network admins decides who has this role.',
         { exact: true },
       ),
     ).toBeVisible();

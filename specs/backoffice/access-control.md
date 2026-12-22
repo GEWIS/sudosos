@@ -141,7 +141,7 @@ All keys live under the `access-control` namespace (`features/access-control/loc
 | Full-control confirm (S16) | "{role} can manage roles and permissions. {name} could give themselves any access in SudoSOS. Assign anyway?" Buttons "Assign" / "Cancel". |
 | Remove person | Confirm: "Remove {role} from {name}? They lose it within 30 minutes." Buttons "Remove" / "Cancel". |
 | Self-lockout (removing yourself, or deleting or removing a permission from a role you hold) | "This removes your own access to {what} right away. You may not be able to undo it. Continue?" Buttons "Remove my access" / "Cancel". |
-| LDAP-managed (N1) | "The AD group {name} decides who has this role. The sync replaces changes made here every 15 minutes." |
+| LDAP-managed (N1) | "The AD group {name} decides who has this role." |
 | Escalation (N13) | "You can only give permissions you have yourself." Shown next to a disabled "Assign person", and as the fallback for 403 `ROLE_ESCALATION`. |
 | Last role manager (409 `ROLE_MANAGEMENT_LOCKOUT`) | "This would leave nobody able to manage roles. Give another role this permission first." Nothing changes. |
 | Changed concurrently (404 `ROLE_NOT_FOUND` / `PERMISSION_NOT_FOUND`) | "Someone else changed this role. The page now shows the current state." The slice refetches. |
