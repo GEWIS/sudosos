@@ -140,7 +140,8 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - invoices: create, update, delete, and updating or deleting a user's invoice
   defaults (`InvoiceService`)
 - seller payouts: create, update, delete by reversing the transfer (`SellerPayoutService`)
-- payout requests: create, status update (`PayoutRequestService`)
+- payout requests: create, status update (`PayoutRequestService`, including the open
+  requests that are cancelled when their requester is deleted)
 - write-offs: create (`WriteOffService`, including closing the user; the transaction
   starts after open Stripe deposits are resolved)
 - transactions: update, delete (`TransactionService`)

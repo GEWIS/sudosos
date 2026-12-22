@@ -41,7 +41,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import {
   UserSeeder, PointOfSaleSeeder, ContainerSeeder, ProductSeeder, VatGroupSeeder,
-  ProductCategorySeeder, TransactionSeeder, TransferSeeder,
+  ProductCategorySeeder, TransactionSeeder, TransferSeeder, PayoutRequestSeeder,
 } from '../../seed';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
@@ -59,7 +59,10 @@ import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-upd
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
 import NotificationLog from '../../../src/entity/notifications/notification-log';
-import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
+import PayoutRequestService from '../../../src/service/payout-request-service';
+import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
 import { StripeFactory } from '../../../src/service/stripe-service';
@@ -923,7 +926,7 @@ describe('UserService', async (): Promise<void> => {
       const getBalanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
         .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
 
-      const result = await new UserService().closeUser(user.id, false);
+      const result = await new UserService().closeUser(user.id, ctx.users[0], false);
 
       expect(result).to.not.be.undefined;
       expect(result.deleted).to.be.false;
@@ -945,7 +948,7 @@ describe('UserService', async (): Promise<void> => {
       const getBalanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
         .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
 
-      const result = await new UserService().closeUser(user.id, true);
+      const result = await new UserService().closeUser(user.id, ctx.users[0], true);
 
       expect(result).to.not.be.undefined;
       expect(result.deleted).to.be.true;
@@ -963,7 +966,7 @@ describe('UserService', async (): Promise<void> => {
         .resolves({ amount: { amount: 100, currency: 'EUR', precision: 2 } } as any);
 
       try {
-        await new UserService().closeUser(user.id, true);
+        await new UserService().closeUser(user.id, ctx.users[0], true);
         expect.fail('Should have thrown error');
       } catch (error) {
         expect(error.message).to.include('non-zero balance');
@@ -973,8 +976,107 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should return undefined for non-existent user', async () => {
-      const result = await new UserService().closeUser(999999);
+      const result = await new UserService().closeUser(999999, ctx.users[0]);
       expect(result).to.be.undefined;
+    });
+
+    describe('with payout requests', () => {
+      const { CREATED, APPROVED, DENIED, CANCELLED } = PayoutRequestState;
+
+      const createMember = () => User.save({
+        firstName: 'Payout', lastName: 'Closure', type: UserType.MEMBER, active: true,
+      } as User);
+      const load = (id: number) => new PayoutRequestService().getSinglePayoutRequest(id);
+      const statesOf = async (id: number) => (await load(id)).payoutRequestStatus.map((s) => s.state);
+
+      it('should cancel only the open payout requests of the deleted user', async () => {
+        const actor = ctx.users[0];
+        const user = await createMember();
+        const seeder = new PayoutRequestSeeder();
+        const open = [await seeder.init(user), await seeder.init(user)];
+        const denied = await seeder.init(user);
+        await new PayoutRequestService().updateStatus(denied.id, DENIED, actor);
+        const ofOther = await seeder.init(await createMember());
+
+        const result = await new UserService().closeUser(user.id, actor, true);
+
+        expect(result.deleted).to.be.true;
+        for (const { id } of open) {
+          const cancelled = (await load(id)).payoutRequestStatus.find((s) => s.state === CANCELLED);
+          expect(cancelled.changedBy.id).to.equal(actor.id);
+          const entry = await AuditLogEntry.findOneOrFail({
+            where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
+          });
+          expect(entry.actor.id).to.equal(actor.id);
+          expect(entry.changes).to.deep.equal({ state: { before: CREATED, after: CANCELLED } });
+        }
+        expect(await statesOf(denied.id)).to.have.members([CREATED, DENIED]);
+        expect(await statesOf(ofOther.id)).to.deep.equal([CREATED]);
+      });
+
+      it('should leave an approved payout request alone', async () => {
+        const user = await createMember();
+        const approved = await new PayoutRequestSeeder().init(user, 1000, ctx.users[0]);
+        await Transfer.save({
+          toId: user.id, amountInclVat: DineroTransformer.Instance.from(1000), description: 'Top-up',
+        } as Transfer);
+
+        await new UserService().closeUser(user.id, ctx.users[0], true);
+
+        expect(await statesOf(approved.id)).to.have.members([CREATED, APPROVED]);
+      });
+
+      it('should record the system as actor when a sync deletes the user', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+
+        await new UserService().closeUser(user.id, SystemActor.GEWISDB_SYNC, true);
+
+        const cancelled = (await load(id)).payoutRequestStatus.find((s) => s.state === CANCELLED);
+        expect(cancelled.changedBy).to.be.null;
+        const entry = await AuditLogEntry.findOneOrFail({
+          where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
+        });
+        expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+      });
+
+      it('should keep the payout request open when only deactivating the user', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+
+        await new UserService().closeUser(user.id, ctx.users[0], false);
+
+        expect(await statesOf(id)).to.deep.equal([CREATED]);
+      });
+
+      it('should keep the payout request open when the balance blocks deletion', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+        await Transfer.save({
+          toId: user.id, amountInclVat: DineroTransformer.Instance.from(1000), description: 'Top-up',
+        } as Transfer);
+
+        await expect(new UserService().closeUser(user.id, ctx.users[0], true))
+          .to.be.rejectedWith('non-zero balance');
+
+        expect(await statesOf(id)).to.deep.equal([CREATED]);
+      });
+
+      it('should roll the cancellation back when deleting the user fails', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+        const log = sinon.stub(AuditService.prototype, 'log').callThrough();
+        log.withArgs(sinon.match.any, sinon.match({ action: AuditAction.USER_DELETE })).rejects(new Error('Audit failed'));
+
+        try {
+          await expect(new UserService().deleteUser(user.id, ctx.users[0])).to.be.rejectedWith('Audit failed');
+        } finally {
+          log.restore();
+        }
+
+        expect(await statesOf(id)).to.deep.equal([CREATED]);
+        expect((await User.findOneByOrFail({ id: user.id })).deleted).to.be.false;
+      });
     });
 
     describe('with Stripe deposits', () => {
@@ -1002,7 +1104,7 @@ describe('UserService', async (): Promise<void> => {
 
       /** Delete the way callers do: resolve deposits at Stripe first, then close without Stripe. */
       const deleteUser = async (id: number) => new UserService().closeUser(
-        id, true, await new UserService().resolveOpenDeposits(id),
+        id, ctx.users[0], true, await new UserService().resolveOpenDeposits(id),
       );
 
       beforeEach(() => {
@@ -1131,7 +1233,7 @@ describe('UserService', async (): Promise<void> => {
         const user = await createUserWithoutBalance();
         const deposit = await createDeposit(user, [StripePaymentIntentState.CREATED]);
 
-        const error = await new UserService().closeUser(user.id, true).catch((e) => e);
+        const error = await new UserService().closeUser(user.id, ctx.users[0], true).catch((e) => e);
 
         expect(error).to.be.instanceOf(OpenDepositsError);
         expect(error.depositIds).to.deep.equal([deposit.id]);
@@ -1147,7 +1249,7 @@ describe('UserService', async (): Promise<void> => {
         // The cancellation is recorded, so the resolved deposit is no longer open either way.
         const later = await createDeposit(user, [StripePaymentIntentState.CREATED]);
 
-        const error = await new UserService().closeUser(user.id, true, resolved).catch((e) => e);
+        const error = await new UserService().closeUser(user.id, ctx.users[0], true, resolved).catch((e) => e);
 
         expect(error).to.be.instanceOf(OpenDepositsError);
         expect(error.depositIds).to.deep.equal([later.id]);
@@ -1158,7 +1260,7 @@ describe('UserService', async (): Promise<void> => {
         const user = await createUserWithoutBalance();
         await createDeposit(user, [StripePaymentIntentState.PROCESSING]);
 
-        const result = await new UserService().closeUser(user.id, false);
+        const result = await new UserService().closeUser(user.id, ctx.users[0], false);
 
         expect(result.active).to.be.false;
         expect(result.deleted).to.be.false;

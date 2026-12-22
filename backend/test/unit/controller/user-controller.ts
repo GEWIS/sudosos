@@ -4708,6 +4708,7 @@ describe('UserController', (): void => {
       await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
         payoutRequest,
         state: PayoutRequestState.APPROVED,
+        changedBy: canary,
       }));
 
       // Invoice addressed to subject with status changed by canary.
@@ -4912,6 +4913,7 @@ describe('UserController', (): void => {
 
       expect(body.payoutRequests).to.have.lengthOf(1);
       expect(body.payoutRequests[0].approvedBy).to.deep.equal(REDACTED_USER);
+      expect(body.payoutRequests[0].statuses[0].changedBy).to.deep.equal(REDACTED_USER);
 
       const exportedInvoiceTransfer = body.transfers.find((t) => t.id === invoiceTransfer.id);
       expect(exportedInvoiceTransfer?.invoice?.currentState.changedBy).to.deep.equal(REDACTED_USER);

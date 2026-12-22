@@ -34,7 +34,7 @@ import { parseGetPayoutRequestsFilters } from './request/filters/payout-request-
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from './request/payout-request-request';
 import {
-  InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError,
+  ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError,
 } from '../errors';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { payoutRequestRequestSpec } from './request/validators/payout-request-request-spec';
@@ -252,7 +252,7 @@ export default class PayoutRequestController extends BaseController {
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The updated payout request
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
-   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance or invalid state transition (`INSUFFICIENT_BALANCE`, `INVALID_STATE_TRANSITION`)
+   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance, deleted requester or invalid state transition (`INSUFFICIENT_BALANCE`, `USER_DELETED`, `INVALID_STATE_TRANSITION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async approvePayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
@@ -328,6 +328,10 @@ export default class PayoutRequestController extends BaseController {
       }
       if (e instanceof InvalidStateTransitionError) {
         sendError<PayoutRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
+        return;
+      }
+      if (e instanceof ConflictError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'USER_DELETED', 'Cannot approve the payout request of a deleted user.');
         return;
       }
       if (e instanceof NotFoundError) {

@@ -21,7 +21,7 @@
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
 import sinon from 'sinon';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import Database from '../../../src/database/database';
@@ -34,7 +34,7 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
-import { InsufficientBalanceError, InvalidStateTransitionError } from '../../../src/errors';
+import { ConflictError, InsufficientBalanceError, InvalidStateTransitionError } from '../../../src/errors';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 import { toMySQLString } from '../../../src/helpers/timestamps';
@@ -337,6 +337,7 @@ describe('PayoutRequestService', () => {
         .equal(ctx.validPayoutRequestRequest.bankAccountName);
       expect(payoutRequest.payoutRequestStatus.length).to.equal(1);
       expect(payoutRequest.payoutRequestStatus[0].state).to.equal(PayoutRequestState.CREATED);
+      expect(payoutRequest.payoutRequestStatus[0].changedBy.id).to.equal(user.id);
       expect(payoutRequest.requestedBy.id).to.equal(user.id);
     });
   });
@@ -544,6 +545,24 @@ describe('PayoutRequestService', () => {
         const balance = await new BalanceService().getBalance(requester.id);
         expect(balance.amount.amount).to.equal(0);
       });
+    });
+
+    it('should not approve but still deny a request of a deleted user with enough balance', async () => {
+      const requester = await User.save({
+        firstName: 'Deleted', lastName: 'Requester', type: UserType.MEMBER, active: false, deleted: true,
+      } as User);
+      const request = await new PayoutRequestSeeder().init(requester);
+      await fund(request);
+      const states = async () => (await new PayoutRequestService().getSinglePayoutRequest(request.id))
+        .payoutRequestStatus.map((s) => s.state);
+
+      await expect(new PayoutRequestService().updateStatus(request.id, PayoutRequestState.APPROVED, ctx.users[1]))
+        .to.eventually.be.rejectedWith(ConflictError);
+      expect(await states()).to.deep.equal([PayoutRequestState.CREATED]);
+      expect((await new BalanceService().getBalance(requester.id)).amount.amount).to.equal(request.amount.getAmount());
+
+      await new PayoutRequestService().updateStatus(request.id, PayoutRequestState.DENIED, ctx.users[1]);
+      expect(await states()).to.have.members([PayoutRequestState.CREATED, PayoutRequestState.DENIED]);
     });
 
     it('should record the status change in the audit log', async () => {
