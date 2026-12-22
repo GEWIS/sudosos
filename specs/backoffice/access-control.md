@@ -216,11 +216,11 @@ Proof screenshots at 1440 px: the role list, a system role, a custom role's perm
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-18), and a fresh-context re-audit after the backend moved (2026-12-20); findings folded in.
 - [x] All `N*` questions answered (maintainer, 2026-12-18 and 2026-12-20); merged on `next` with this spec.
-- [ ] Doc-only nuance backported: section 0's timing table and section 3 to `backend/docs/content/general/1-core-concepts.md` (RBAC), the 15-minute role sync to `4-external-integrations.md`, and the post-`BE-12` refresh behaviour to `3-system-architecture.md:160`, `docs/backend-nuance-audit.md:16` and `docs/frontend-decisions.md:7-8` (the last with the N10 client change).
-- [ ] `e2e/specs/backoffice/access-control.spec.ts` covers S1-S17 with ARIA handles, under `NODE_ENV=test`.
-- [ ] Unit tests cover every `*.pure.ts`, and the domain contract test covers every mutation.
-- [ ] `Combobox` and every data view have Storybook stories per state, with the same-size test.
-- [ ] `pnpm check`, `pnpm build:apps` and `pnpm verify backoffice/access-control` pass, with proof in `e2e/proof/access-control/`.
+- [x] Doc-only nuance backported: section 0's timing table and section 3 to `backend/docs/content/general/1-core-concepts.md` (RBAC), the 15-minute role sync to `4-external-integrations.md`, and the post-`BE-12` refresh behaviour to `3-system-architecture.md:160`, `docs/backend-nuance-audit.md:16` and `docs/frontend-decisions.md:7-8` (the last with the N10 client change).
+- [x] `e2e/specs/backoffice/access-control.spec.ts` covers S1-S17 with ARIA handles, under `NODE_ENV=test`.
+- [x] Unit tests cover every `*.pure.ts`, and the domain contract test covers every mutation.
+- [x] `Combobox` and every data view have Storybook stories per state, with the same-size test.
+- [x] `pnpm check`, `pnpm build:apps` and `pnpm verify backoffice/access-control` pass, with the proof screenshots published on PRs #556, #563 and #580.
 - [ ] Board card moved to `In Review`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
