@@ -170,6 +170,12 @@ export interface AuditLogEntryResponse {
      */
     'actorName': string;
     /**
+     * The part of the system that performed the mutation, absent when a user did
+     * @type {string}
+     * @memberof AuditLogEntryResponse
+     */
+    'systemActor'?: AuditLogEntryResponseSystemActorEnum;
+    /**
      * The recorded mutation
      * @type {string}
      * @memberof AuditLogEntryResponse
@@ -195,6 +201,16 @@ export interface AuditLogEntryResponse {
     'changes'?: object;
 }
 
+export const AuditLogEntryResponseSystemActorEnum = {
+    LdapSync: 'LDAP_SYNC',
+    GewisdbSync: 'GEWISDB_SYNC',
+    UserExpiry: 'USER_EXPIRY',
+    Stripe: 'STRIPE',
+    PaymentLink: 'PAYMENT_LINK',
+    PasswordResetRequest: 'PASSWORD_RESET_REQUEST'
+} as const;
+
+export type AuditLogEntryResponseSystemActorEnum = typeof AuditLogEntryResponseSystemActorEnum[keyof typeof AuditLogEntryResponseSystemActorEnum];
 export const AuditLogEntryResponseActionEnum = {
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
@@ -240,7 +256,35 @@ export const AuditLogEntryResponseActionEnum = {
     RoleAddPermissions: 'role.add_permissions',
     RoleDeletePermission: 'role.delete_permission',
     RoleAssign: 'role.assign',
-    RoleUnassign: 'role.unassign'
+    RoleUnassign: 'role.unassign',
+    UserCreate: 'user.create',
+    UserUpdate: 'user.update',
+    UserUpdateType: 'user.update_type',
+    UserDelete: 'user.delete',
+    UserSetAuthenticator: 'user.set_authenticator',
+    UserDeleteAuthenticator: 'user.delete_authenticator',
+    UserRequestPasswordReset: 'user.request_password_reset',
+    UserResetPassword: 'user.reset_password',
+    UserAcceptTos: 'user.accept_tos',
+    UserUpdateSettings: 'user.update_settings',
+    UserUpdateNotificationPreference: 'user.update_notification_preference',
+    UserComputeWrapped: 'user.compute_wrapped',
+    OrganUpdateSettings: 'organ.update_settings',
+    OrganUpdateMembers: 'organ.update_members',
+    ServerSettingUpdate: 'server_setting.update',
+    BannerCreate: 'banner.create',
+    BannerUpdate: 'banner.update',
+    BannerDelete: 'banner.delete',
+    TerminalPaymentCreate: 'terminal_payment.create',
+    TerminalPaymentStart: 'terminal_payment.start',
+    TerminalPaymentDecline: 'terminal_payment.decline',
+    TerminalPaymentCancel: 'terminal_payment.cancel',
+    TerminalPaymentSettle: 'terminal_payment.settle',
+    StripeDepositCreate: 'stripe_deposit.create',
+    StripeDepositCancel: 'stripe_deposit.cancel',
+    StripeDepositSettle: 'stripe_deposit.settle',
+    PaymentRequestStart: 'payment_request.start',
+    PaymentRequestSettle: 'payment_request.settle'
 } as const;
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
@@ -262,7 +306,12 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    Role: 'Role'
+    Role: 'Role',
+    User: 'User',
+    ServerSetting: 'ServerSetting',
+    Banner: 'Banner',
+    TerminalPayment: 'TerminalPayment',
+    StripeDeposit: 'StripeDeposit'
 } as const;
 
 export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEntityTypeEnum[keyof typeof AuditLogEntryResponseEntityTypeEnum];
@@ -2449,7 +2498,35 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     RoleAddPermissions: 'role.add_permissions',
     RoleDeletePermission: 'role.delete_permission',
     RoleAssign: 'role.assign',
-    RoleUnassign: 'role.unassign'
+    RoleUnassign: 'role.unassign',
+    UserCreate: 'user.create',
+    UserUpdate: 'user.update',
+    UserUpdateType: 'user.update_type',
+    UserDelete: 'user.delete',
+    UserSetAuthenticator: 'user.set_authenticator',
+    UserDeleteAuthenticator: 'user.delete_authenticator',
+    UserRequestPasswordReset: 'user.request_password_reset',
+    UserResetPassword: 'user.reset_password',
+    UserAcceptTos: 'user.accept_tos',
+    UserUpdateSettings: 'user.update_settings',
+    UserUpdateNotificationPreference: 'user.update_notification_preference',
+    UserComputeWrapped: 'user.compute_wrapped',
+    OrganUpdateSettings: 'organ.update_settings',
+    OrganUpdateMembers: 'organ.update_members',
+    ServerSettingUpdate: 'server_setting.update',
+    BannerCreate: 'banner.create',
+    BannerUpdate: 'banner.update',
+    BannerDelete: 'banner.delete',
+    TerminalPaymentCreate: 'terminal_payment.create',
+    TerminalPaymentStart: 'terminal_payment.start',
+    TerminalPaymentDecline: 'terminal_payment.decline',
+    TerminalPaymentCancel: 'terminal_payment.cancel',
+    TerminalPaymentSettle: 'terminal_payment.settle',
+    StripeDepositCreate: 'stripe_deposit.create',
+    StripeDepositCancel: 'stripe_deposit.cancel',
+    StripeDepositSettle: 'stripe_deposit.settle',
+    PaymentRequestStart: 'payment_request.start',
+    PaymentRequestSettle: 'payment_request.settle'
 } as const;
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
@@ -2471,7 +2548,12 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    Role: 'Role'
+    Role: 'Role',
+    User: 'User',
+    ServerSetting: 'ServerSetting',
+    Banner: 'Banner',
+    TerminalPayment: 'TerminalPayment',
+    StripeDeposit: 'StripeDeposit'
 } as const;
 
 export type ExportedAuditLogEntryResponseEntityTypeEnum = typeof ExportedAuditLogEntryResponseEntityTypeEnum[keyof typeof ExportedAuditLogEntryResponseEntityTypeEnum];
@@ -9252,7 +9334,7 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
     return {
         /**
          * 
-         * @summary Returns the recorded financial mutations, newest first.
+         * @summary Returns the recorded mutations, newest first.
          * @param {number} [actorId] Filter on the user that performed the mutation
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
@@ -9336,7 +9418,7 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Returns the recorded financial mutations, newest first.
+         * @summary Returns the recorded mutations, newest first.
          * @param {number} [actorId] Filter on the user that performed the mutation
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
@@ -9366,7 +9448,7 @@ export const AuditLogsApiFactory = function (configuration?: Configuration, base
     return {
         /**
          * 
-         * @summary Returns the recorded financial mutations, newest first.
+         * @summary Returns the recorded mutations, newest first.
          * @param {AuditLogsApiGetAllAuditLogEntriesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -9392,14 +9474,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
+     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9449,7 +9531,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 export class AuditLogsApi extends BaseAPI {
     /**
      * 
-     * @summary Returns the recorded financial mutations, newest first.
+     * @summary Returns the recorded mutations, newest first.
      * @param {AuditLogsApiGetAllAuditLogEntriesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -9508,7 +9590,35 @@ export const GetAllAuditLogEntriesActionEnum = {
     RoleAddPermissions: 'role.add_permissions',
     RoleDeletePermission: 'role.delete_permission',
     RoleAssign: 'role.assign',
-    RoleUnassign: 'role.unassign'
+    RoleUnassign: 'role.unassign',
+    UserCreate: 'user.create',
+    UserUpdate: 'user.update',
+    UserUpdateType: 'user.update_type',
+    UserDelete: 'user.delete',
+    UserSetAuthenticator: 'user.set_authenticator',
+    UserDeleteAuthenticator: 'user.delete_authenticator',
+    UserRequestPasswordReset: 'user.request_password_reset',
+    UserResetPassword: 'user.reset_password',
+    UserAcceptTos: 'user.accept_tos',
+    UserUpdateSettings: 'user.update_settings',
+    UserUpdateNotificationPreference: 'user.update_notification_preference',
+    UserComputeWrapped: 'user.compute_wrapped',
+    OrganUpdateSettings: 'organ.update_settings',
+    OrganUpdateMembers: 'organ.update_members',
+    ServerSettingUpdate: 'server_setting.update',
+    BannerCreate: 'banner.create',
+    BannerUpdate: 'banner.update',
+    BannerDelete: 'banner.delete',
+    TerminalPaymentCreate: 'terminal_payment.create',
+    TerminalPaymentStart: 'terminal_payment.start',
+    TerminalPaymentDecline: 'terminal_payment.decline',
+    TerminalPaymentCancel: 'terminal_payment.cancel',
+    TerminalPaymentSettle: 'terminal_payment.settle',
+    StripeDepositCreate: 'stripe_deposit.create',
+    StripeDepositCancel: 'stripe_deposit.cancel',
+    StripeDepositSettle: 'stripe_deposit.settle',
+    PaymentRequestStart: 'payment_request.start',
+    PaymentRequestSettle: 'payment_request.settle'
 } as const;
 export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesActionEnum[keyof typeof GetAllAuditLogEntriesActionEnum];
 /**
@@ -9532,7 +9642,12 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    Role: 'Role'
+    Role: 'Role',
+    User: 'User',
+    ServerSetting: 'ServerSetting',
+    Banner: 'Banner',
+    TerminalPayment: 'TerminalPayment',
+    StripeDeposit: 'StripeDeposit'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
 
