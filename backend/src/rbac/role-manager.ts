@@ -36,6 +36,8 @@ import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
 import Config from '../config';
 import { runInTransaction } from '../database/with-manager';
+import AuditService, { AuditActor } from '../service/audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * The role manager is responsible for the management of registered roles in the system,
@@ -176,9 +178,10 @@ export default class RoleManager {
    * types and organs, not to assignments.
    * @param users - The users being set the role
    * @param roleName - The role to set
+   * @param actor - The user or system part that set the role membership, recorded in the audit log.
    * @returns the assignments that were added, or undefined when the role was skipped.
    */
-  public async setRoleUsers(users: User[], roleName: string): Promise<AssignedRole[] | undefined> {
+  public async setRoleUsers(users: User[], roleName: string, actor: AuditActor): Promise<AssignedRole[] | undefined> {
     const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
 
     return runInTransaction(undefined, async (manager) => {
@@ -205,9 +208,27 @@ export default class RoleManager {
       if (toRemove.length > 0) {
         await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
       }
+      const audit = new AuditService(manager);
+      for (const userId of toRemove) {
+        await audit.log(actor, {
+          action: AuditAction.ROLE_UNASSIGN,
+          entityType: AuditEntityType.ROLE,
+          entityId: role.id,
+          changes: { userId },
+        });
+      }
       if (toAdd.length === 0) return [];
       const added = toAdd.map((userId) => Object.assign(new AssignedRole(), { userId, roleId: role.id }));
-      return manager.save(AssignedRole, added);
+      const saved = await manager.save(AssignedRole, added);
+      for (const userId of toAdd) {
+        await audit.log(actor, {
+          action: AuditAction.ROLE_ASSIGN,
+          entityType: AuditEntityType.ROLE,
+          entityId: role.id,
+          changes: { userId },
+        });
+      }
+      return saved;
     });
   }
 }

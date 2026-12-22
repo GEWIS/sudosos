@@ -30,6 +30,7 @@ import User from '../../../src/entity/user/user';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import Redis from 'ioredis';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 async function createMemberUser(user: User, memberId: number): Promise<MemberUser> {
   expect(await MemberUser.findOne({ where: { user: { id: user.id } } })).to.be.null;
@@ -206,6 +207,54 @@ describe('GewisDBSyncService', () => {
       );
     });
 
+    it('should record a USER_UPDATE audit entry when user details change', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(1),
+        async (user: User) => {
+          const memberUser = await createMemberUser(user, user.id);
+          const ofAgeBefore = memberUser.user.ofAge;
+          const updatedResponse: MemberAllAttributes = toWebResponse(memberUser);
+          updatedResponse.given_name = 'AuditName';
+          updatedResponse.family_name = 'AuditFamily';
+          updatedResponse.email = 'audit@example.com';
+          updatedResponse.is_18_plus = true;
+          membersApiStub.membersLidnrGet.resolves({ data: { data: updatedResponse } } as any);
+
+          await syncService.sync(memberUser.user);
+
+          const entry = await AuditLogEntry.findOne({
+            where: {
+              action: AuditAction.USER_UPDATE,
+              entityType: AuditEntityType.USER,
+              entityId: String(user.id),
+            },
+          });
+          expect(entry).to.not.be.null;
+          expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+          expect(entry.changes.firstName).to.deep.equal({ changed: true });
+          expect(entry.changes.lastName).to.deep.equal({ changed: true });
+          expect(entry.changes.email).to.deep.equal({ changed: true });
+          expect(entry.changes.ofAge).to.deep.equal({ before: ofAgeBefore, after: true });
+        },
+      );
+    });
+
+    it('should not record a USER_UPDATE audit entry when nothing changes', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(1),
+        async (user: User) => {
+          const memberUser = await createMemberUser(user, user.id);
+          const updatedResponse: MemberAllAttributes = toWebResponse(memberUser);
+          membersApiStub.membersLidnrGet.resolves({ data: { data: updatedResponse } } as any);
+
+          expect(await syncService.sync(memberUser.user)).to.be.true;
+          expect(await AuditLogEntry.count({
+            where: { action: AuditAction.USER_UPDATE, entityId: String(user.id) },
+          })).to.equal(0);
+        },
+      );
+    });
+
     it('should not update user details in dry-run mode', async () => {
       await inUserContext(
         await (await UserFactory()).clone(1),
@@ -241,6 +290,9 @@ describe('GewisDBSyncService', () => {
           expect(memberUser.user.lastName).to.eq(originalLastName);
           expect(memberUser.user.email).to.eq(originalEmail);
           expect(memberUser.user.ofAge).to.eq(originalOfAge);
+          expect(await AuditLogEntry.count({
+            where: { action: AuditAction.USER_UPDATE, entityId: String(memberUser.user.id) },
+          })).to.equal(0);
         },
       );
     });
@@ -297,6 +349,17 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.active).to.be.false;
             expect(dbUser.deleted).to.be.true;
             expect(dbUser.canGoIntoDebt).to.be.false;
+
+            const entry = await AuditLogEntry.findOne({
+              where: {
+                action: AuditAction.USER_DELETE,
+                entityType: AuditEntityType.USER,
+                entityId: String(memberUser.user.id),
+              },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+            expect(entry.changes).to.deep.equal({ type: 'MEMBER' });
           },
         );
       });
@@ -328,6 +391,18 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.deleted).to.be.false;
             expect(dbUser.canGoIntoDebt).to.be.false;
             expect(rootStubs.queueAdd.callCount).to.be.equal(1);
+
+            const entry = await AuditLogEntry.findOne({
+              where: {
+                action: AuditAction.USER_UPDATE,
+                entityType: AuditEntityType.USER,
+                entityId: String(memberUser.user.id),
+              },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+            expect(entry.changes.active).to.deep.equal({ before: true, after: false });
+            expect(entry.changes.canGoIntoDebt).to.deep.equal({ before: true, after: false });
           },
         );
       });
@@ -378,6 +453,9 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.canGoIntoDebt).to.eq(originalCanGoIntoDebt);
             expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(await AuditLogEntry.count({
+              where: { entityId: String(memberUser.user.id) },
+            })).to.equal(0);
           },
         );
       });
@@ -401,6 +479,9 @@ describe('GewisDBSyncService', () => {
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.canGoIntoDebt).to.eq(originalCanGoIntoDebt);
             expect(rootStubs.queueAdd.callCount).to.be.equal(0);
+            expect(await AuditLogEntry.count({
+              where: { entityId: String(memberUser.user.id) },
+            })).to.equal(0);
           },
         );
       });

@@ -40,6 +40,10 @@ import Notifier, { MembershipExpiryNotificationOptions } from '../../notificatio
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
 import { ExternalServiceError, NotFoundError, OpenDepositsError } from '../../errors';
+import AuditService from '../../service/audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../../entity/audit/audit-log-entry';
+import { runInTransaction } from '../../database/with-manager';
+import { afterCommit } from '../../subscriber/after-commit-subscriber';
 
 export default class GewisDBSyncService extends UserSyncService {
 
@@ -105,14 +109,26 @@ export default class GewisDBSyncService extends UserSyncService {
     const update = webResponseToUpdate(dbMember);
     if (GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
       if (!isDryRun) {
-        this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
         const user = memberUser.user;
-        user.firstName = update.firstName;
-        user.lastName = update.lastName;
-        user.email = update.email;
-        user.ofAge = update.ofAge;
-        user.active = true;
-        await this.manager.save(user);
+        // Holds only the fields GEWISDB returned, so a missing field is not recorded as cleared.
+        const after = { ...update, active: true };
+        const before = Object.fromEntries(
+          Object.keys(after).map((field) => [field, user[field as keyof typeof after]]),
+        );
+        const changes = UserService.diffForAudit(before, after);
+        if (changes) {
+          this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
+          await runInTransaction(this.manager, async (manager) => {
+            Object.assign(user, after);
+            await manager.save(user);
+            await new AuditService(manager).log(SystemActor.GEWISDB_SYNC, {
+              action: AuditAction.USER_UPDATE,
+              entityType: AuditEntityType.USER,
+              entityId: user.id,
+              changes,
+            });
+          });
+        }
       }
       return true;
     }
@@ -144,14 +160,14 @@ export default class GewisDBSyncService extends UserSyncService {
         let u: User | undefined;
         let deleted = shouldDelete;
         try {
-          const resolvedDepositIds = shouldDelete ? await new UserService().resolveOpenDeposits(entity.id) : [];
-          u = await new UserService().closeUser(entity.id, shouldDelete, resolvedDepositIds);
+          const resolvedDepositIds = shouldDelete ? await new UserService(this.manager).resolveOpenDeposits(entity.id) : [];
+          u = await this.closeUser(entity, shouldDelete, SystemActor.GEWISDB_SYNC, resolvedDepositIds);
         } catch (e) {
           if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
           // An open deposit blocks deletion; deactivate the account so the ex-member
           // cannot keep spending while the deposit settles.
           this.logger.warn('gewisdb_sync.down.open_deposits', { id: entity.id, depositIds: e.depositIds });
-          u = await new UserService().closeUser(entity.id, false);
+          u = await this.closeUser(entity, false, SystemActor.GEWISDB_SYNC);
           deleted = false;
         }
 
@@ -161,13 +177,13 @@ export default class GewisDBSyncService extends UserSyncService {
         // Send notification to user
         if (!deleted && isFallingEdge) {
           this.logger.trace('gewisdb_sync.user_closed', { id: u.id });
-          await Notifier.getInstance().notify({
+          await afterCommit(this.manager, () => Notifier.getInstance().notify({
             type: NotificationTypes.MembershipExpiryNotification,
             userId: entity.id,
             params: new MembershipExpiryNotificationOptions(
               DineroTransformer.Instance.from(currentBalance.amount.amount),
             ),
-          });
+          }));
         }
       }
     } catch (e) {

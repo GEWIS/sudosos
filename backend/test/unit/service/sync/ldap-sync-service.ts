@@ -43,6 +43,7 @@ import Role from '../../../../src/entity/rbac/role';
 import BalanceService from '../../../../src/service/balance-service';
 import UserService from '../../../../src/service/user-service';
 import { OpenDepositsError } from '../../../../src/errors';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../../src/entity/audit/audit-log-entry';
 
 export function stubGroupSearch(stub: sinon.SinonStub, baseDN: string, returns: any, stubs: sinon.SinonStub[]) {
   stub.withArgs(baseDN, {
@@ -315,6 +316,64 @@ describe('LdapSyncService', () => {
             expect(organ.canGoIntoDebt).to.eq(userBefore.canGoIntoDebt);
             expect(organ.tosRequired).to.eq(userBefore.tosRequired);
             expect(organ.active).to.eq(userBefore.active);
+
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.USER_UPDATE, entityId: String(organ.id) },
+            })).to.equal(0);
+          },
+        );
+      });
+      it('should record a USER_UPDATE audit entry when an organ changes', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from('4545', 'hex');
+            await addLDAPAuthenticator(UUID, organ);
+            const displayName = 'LDAP Audited Organ';
+            stubGUIDSearch(searchStub, UUID, {
+              searchReferences: [], searchEntries: [{ displayName }],
+            }, []);
+
+            await ldapSyncService.pre();
+            expect(await ldapSyncService.sync(organ)).to.be.true;
+
+            const entry = await AuditLogEntry.findOne({
+              where: {
+                action: AuditAction.USER_UPDATE,
+                entityType: AuditEntityType.USER,
+                entityId: String(organ.id),
+              },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+            expect(entry.changes).to.deep.equal({
+              firstName: { changed: true },
+              lastName: { changed: true },
+            });
+          },
+        );
+      });
+      it('should not record a USER_UPDATE audit entry when the organ is unchanged', async () => {
+        await inUserContext(
+          await (await UserFactory(await ORGAN_USER())).clone(1),
+          async (organ: User) => {
+            const UUID = Buffer.from('4646', 'hex');
+            organ.lastName = '';
+            organ.canGoIntoDebt = false;
+            organ.tosRequired = false;
+            organ.active = true;
+            await AppDataSource.manager.save(organ);
+            await addLDAPAuthenticator(UUID, organ);
+            stubGUIDSearch(searchStub, UUID, {
+              searchReferences: [], searchEntries: [{ displayName: organ.firstName }],
+            }, []);
+
+            await ldapSyncService.pre();
+            expect(await ldapSyncService.sync(organ)).to.be.true;
+
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.USER_UPDATE, entityId: String(organ.id) },
+            })).to.equal(0);
           },
         );
       });
@@ -374,6 +433,17 @@ describe('LdapSyncService', () => {
             await ldapSyncService.down(member);
             const auth = await LDAPAuthenticator.findOne({ where: { UUID } });
             expect(auth).to.be.null;
+
+            const entry = await AuditLogEntry.findOne({
+              where: {
+                action: AuditAction.USER_DELETE_AUTHENTICATOR,
+                entityType: AuditEntityType.USER,
+                entityId: String(member.id),
+              },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+            expect(entry.changes).to.deep.equal({ authenticator: 'ldap' });
           },
         );
       });
@@ -409,6 +479,18 @@ describe('LdapSyncService', () => {
               where: { organId: organ.id, userId: member.id },
             });
             expect(membership).to.be.null;
+
+            const entries = await AuditLogEntry.find({
+              where: { entityType: AuditEntityType.USER, entityId: String(organ.id) },
+            });
+            const deletedEntry = entries.find((e) => e.action === AuditAction.USER_DELETE);
+            expect(deletedEntry).to.not.be.undefined;
+            expect(deletedEntry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+            expect(deletedEntry.changes).to.deep.equal({ type: 'ORGAN' });
+            expect(entries.some((e) => e.action === AuditAction.USER_DELETE_AUTHENTICATOR)).to.be.true;
+            const membershipEntry = entries.find((e) => e.action === AuditAction.ORGAN_UPDATE_MEMBERS);
+            expect(membershipEntry).to.not.be.undefined;
+            expect(membershipEntry.systemActor).to.equal(SystemActor.LDAP_SYNC);
           },
         );
       });
@@ -443,6 +525,20 @@ describe('LdapSyncService', () => {
             expect(dbUser.deleted).to.be.false;
             expect(dbUser.active).to.be.false;
             expect(dbUser.canGoIntoDebt).to.be.false;
+
+            const entry = await AuditLogEntry.findOne({
+              where: {
+                action: AuditAction.USER_UPDATE,
+                entityType: AuditEntityType.USER,
+                entityId: String(organ.id),
+              },
+            });
+            expect(entry).to.not.be.null;
+            expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+            expect(entry.changes).to.deep.equal({
+              active: { before: true, after: false },
+              canGoIntoDebt: { before: true, after: false },
+            });
           },
         );
       });
@@ -513,14 +609,15 @@ describe('LdapSyncService', () => {
 
             const closeUserStub = sinon.stub(UserService.prototype, 'closeUser');
             stubs.push(closeUserStub);
-            closeUserStub.withArgs(organ.id, false).resolves(organ);
+            closeUserStub.resolves(organ);
 
             await ldapSyncService.down(organ);
 
             expect(resolveStub.calledOnceWithExactly(organ.id)).to.be.true;
-            expect(closeUserStub.calledOnceWithExactly(organ.id, false)).to.be.true;
-            expect((closeUserStub.firstCall.thisValue as unknown as { manager: EntityManager }).manager)
-              .to.equal(AppDataSource.manager);
+            expect(closeUserStub.calledOnceWithExactly(organ.id, false, [])).to.be.true;
+            // The account is closed in the transaction that also writes the audit entry.
+            expect((closeUserStub.firstCall.thisValue as unknown as { manager: EntityManager }).manager.queryRunner)
+              .to.not.be.undefined;
           },
         );
       });
@@ -540,6 +637,9 @@ describe('LdapSyncService', () => {
             await ldapSyncService.down(member, true);
             const auth = await LDAPAuthenticator.findOne({ where: { UUID } });
             expect(auth).to.not.be.null;
+            expect(await AuditLogEntry.count({
+              where: { entityId: String(member.id) },
+            })).to.equal(0);
           },
         );
       });
@@ -570,6 +670,9 @@ describe('LdapSyncService', () => {
             const dbUser = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
             expect(dbUser.deleted).to.eq(originalDeleted);
             expect(dbUser.active).to.eq(originalActive);
+            expect(await AuditLogEntry.count({
+              where: { entityId: String(organ.id) },
+            })).to.equal(0);
           },
         );
       });
@@ -734,6 +837,40 @@ describe('LdapSyncService', () => {
             expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.be.null;
           } finally {
             await Role.remove([managedRole, unmatchedRole, systemRole]);
+          }
+        });
+        it('should log ROLE_UPDATE when setting and clearing ldapGroup, skipping unchanged calls', async () => {
+          const role = await Role.save(Object.assign(new Role(), { name: 'LDAP audited group role' }));
+          try {
+            mockAdService.getLDAPGroups.resolves([{ cn: role.name, objectGUID: 'guid1' }]);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+
+            let entries = await AuditLogEntry.find({
+              where: { action: AuditAction.ROLE_UPDATE, entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+            });
+            expect(entries).to.have.length(1);
+            expect(entries[0].systemActor).to.equal(SystemActor.LDAP_SYNC);
+            expect(entries[0].changes).to.deep.equal({ ldapGroup: { before: null, after: role.name } });
+
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+            expect(await AuditLogEntry.count({
+              where: { action: AuditAction.ROLE_UPDATE, entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+            })).to.equal(1);
+
+            mockAdService.getLDAPGroups.resolves([]);
+            // @ts-ignore
+            await ldapSyncService.fetchUserRoles();
+            entries = await AuditLogEntry.find({
+              where: { action: AuditAction.ROLE_UPDATE, entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+            });
+            expect(entries).to.have.length(2);
+            expect(entries.some((e) => JSON.stringify(e.changes)
+              === JSON.stringify({ ldapGroup: { before: role.name, after: null } }))).to.be.true;
+          } finally {
+            await AuditLogEntry.delete({ entityId: String(role.id) });
+            await Role.remove(role);
           }
         });
         it('should keep the recorded AD groups when the AD groups cannot be fetched', async () => {

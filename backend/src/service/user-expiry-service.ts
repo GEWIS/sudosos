@@ -20,11 +20,15 @@
 
 import User, { LocalUserTypes } from '../entity/user/user';
 import UserService from './user-service';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { And, FindOptionsWhere, IsNull, LessThanOrEqual, MoreThan, Not } from 'typeorm';
 import Notifier from '../notifications/notifier';
 import { NotificationTypes } from '../notifications/notification-types';
 import { UserAccountExpiredOptions, UserNearExpirationOptions } from '../notifications/notification-options';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
+import { getConfiguredLogger } from '../helpers/logging';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
 
 /**
  * This is the module page of the user-expiry-service.
@@ -34,13 +38,14 @@ import { UserAccountExpiredOptions, UserNearExpirationOptions } from '../notific
  */
 
 export default class UserExpiryService extends WithManager {
+  private logger = getConfiguredLogger('UserExpiryService');
+
   /**
    * Sets all local users whose `expiryDate` is in the past to inactive.
    * Only affects accounts of local user types ({@link LocalUserTypes}) that are
    * currently active, not deleted, and have an expiryDate set.
-   * Sends an account expired notification to each deactivated user before persisting
-   * the deactivation; users whose notification fails are not deactivated so they
-   * remain eligible for the next run.
+   * Sends an account expired notification to each deactivated user after the
+   * deactivation commits, so a rolled-back transaction never emails the user.
    * @returns The list of users that were set to inactive.
    */
   public async deactivateExpiredUsers(): Promise<User[]> {
@@ -52,22 +57,30 @@ export default class UserExpiryService extends WithManager {
       },
     });
 
-    const results = await Promise.allSettled(
-      toDeactivate.map(async (u) => {
-        await Notifier.getInstance().notify({
+    const results: User[] = [];
+    for (const u of toDeactivate) {
+      try {
+        await runInTransaction(this.manager, async (manager) => {
+          u.active = false;
+          await manager.save(User, u);
+          await new AuditService(manager).log(SystemActor.USER_EXPIRY, {
+            action: AuditAction.USER_UPDATE,
+            entityType: AuditEntityType.USER,
+            entityId: u.id,
+            changes: { active: { before: true, after: false } },
+          });
+        });
+        await afterCommit(this.manager, () => Notifier.getInstance().notify({
           type: NotificationTypes.UserAccountExpired,
           userId: u.id,
           params: new UserAccountExpiredOptions(u.expiryDate!),
-        });
-        u.active = false;
-        await this.manager.save(User, u);
-        return u;
-      }),
-    );
-
-    return results
-      .filter((r): r is PromiseFulfilledResult<User> => r.status === 'fulfilled')
-      .map((r) => r.value);
+        }));
+        results.push(u);
+      } catch (error) {
+        this.logger.error('user_expiry.deactivate.failed', { userId: u.id }, error);
+      }
+    }
+    return results;
   }
 
   /**
@@ -96,21 +109,33 @@ export default class UserExpiryService extends WithManager {
       },
     });
 
-    const results = await Promise.allSettled(
-      nearExpiration.map(async (u) => {
-        u.expiryNotificationSent = true;
-        await this.manager.save(User, u);
-        await Notifier.getInstance().notify({
+    const results: User[] = [];
+    for (const u of nearExpiration) {
+      try {
+        const changes = AuditService.diff(
+          { expiryNotificationSent: u.expiryNotificationSent },
+          { expiryNotificationSent: true },
+        );
+        await runInTransaction(this.manager, async (manager) => {
+          u.expiryNotificationSent = true;
+          await manager.save(User, u);
+          await new AuditService(manager).log(SystemActor.USER_EXPIRY, {
+            action: AuditAction.USER_UPDATE,
+            entityType: AuditEntityType.USER,
+            entityId: u.id,
+            changes,
+          });
+        });
+        await afterCommit(this.manager, () => Notifier.getInstance().notify({
           type: NotificationTypes.UserNearExpiration,
           userId: u.id,
           params: new UserNearExpirationOptions(u.expiryDate!),
-        });
-        return u;
-      }),
-    );
-
-    return results
-      .filter((r): r is PromiseFulfilledResult<User> => r.status === 'fulfilled')
-      .map((r) => r.value);
+        }));
+        results.push(u);
+      } catch (error) {
+        this.logger.error('user_expiry.notify_near_expiration.failed', { userId: u.id }, error);
+      }
+    }
+    return results;
   }
 }
