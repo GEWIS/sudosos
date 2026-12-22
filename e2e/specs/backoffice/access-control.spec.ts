@@ -21,7 +21,7 @@ const SYSTEM_ROLES = [
 ] as const;
 
 const SYSTEM_ROLE_NOTICE =
-  'System roles come from SudoSOS itself; their permissions cannot be changed here.';
+  "System roles' permissions cannot be changed.";
 const NEW_ROLE_HELP =
   'If an AD group with exactly this name is synced, the sync decides who has this role from then on.';
 const DUPLICATE_NAME = 'A role with this name already exists.';

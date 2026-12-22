@@ -92,7 +92,7 @@ export const SystemRole: Story = {
     await expect(canvas.getByText('System')).toBeVisible();
     await expect(
       canvas.getByText(
-        'System roles come from SudoSOS itself; their permissions cannot be changed here.',
+        "System roles' permissions cannot be changed.",
       ),
     ).toBeVisible();
     await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();

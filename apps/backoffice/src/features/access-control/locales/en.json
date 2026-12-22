@@ -28,7 +28,7 @@
     }
   },
   "detail": {
-    "systemNotice": "System roles come from SudoSOS itself; their permissions cannot be changed here.",
+    "systemNotice": "System roles' permissions cannot be changed.",
     "tabs": {
       "permissions": "Permissions",
       "people": "People"

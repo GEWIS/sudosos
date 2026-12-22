@@ -261,7 +261,7 @@ describe('RoleDetailView role contents', () => {
 
     await vi.waitFor(() =>
       expect(host.textContent).toContain(
-        'System roles come from SudoSOS itself; their permissions cannot be changed here.',
+        "System roles' permissions cannot be changed.",
       ),
     );
     expect(findButton('Rename', host)).toBeUndefined();
