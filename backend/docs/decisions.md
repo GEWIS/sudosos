@@ -1,22 +1,46 @@
 # Backend baseline rules
 
+How to apply them is in [AGENTS.md](../AGENTS.md).
+
 ## API
 
 - Change the API in place on `/v1`: no `/v2`, no compatibility paths.
+- Build for the `next` frontend. The legacy `frontend/` gets a fixup afterwards.
+- GEWISWeb and `INTEGRATION` accounts are outside callers. Tell their owners before you release a change to an endpoint they use.
+- An API change regenerates the client in the same PR. A refactor leaves the client unchanged.
 - `400` is a wrong request, `409` is a request the current state blocks. `422` is not used.
+- `401` is a missing, wrong or expired login. `403` is a known caller who may not do this. `502` is an external service that failed.
+- `201` answers a create, an empty `204` answers a delete.
+- `PUT` replaces every editable field, `PATCH` changes some, and `POST /{resource}/{id}/{action}` changes the state.
+- Paths are kebab-case plural nouns. Endpoints without a login live under `/public/*`.
+- Lists that can grow are paginated.
 
 ## Services and layers
 
 - Controllers handle HTTP and permissions. Services hold the business rules.
 - Services import nothing from the HTTP layer except the request and response types.
-- Services return entities. Static, synchronous `as<Entity>Response` methods on the service turn them into responses.
+- Services return entities. Static, synchronous `as<Entity>Response` methods on the service turn them into responses, because WebSockets, mails and exports need them too.
 - Services open the transactions, controllers never do.
+- Errors are classes in `src/errors/` without an HTTP status. The controller picks the status.
+- User lookups go through `UserService.getOptions()`, which leaves out deleted and point of sale users. History, audit and export lookups ask for them explicitly.
 
 ## Money
 
-- Lock before you check a balance or state that you then change.
+- Lock before you check a balance or state that you then change. Lock several rows in ascending id order.
+- A change to locking gets a test with simultaneous requests. Only the MariaDB job in CI tests row locks.
 - Never call an external service inside a transaction.
 - Effects that others can see happen after the commit.
+- Answer a Stripe webhook after the commit, so Stripe sends a failed one again.
+- Changing or deleting a transfer invalidates the cached balance of both users.
+- A purchase on an invoice cannot be changed or deleted.
+- Split VAT with `splitVat`: per unit, then times the quantity. The fine and administrative cost reports split the total of the period. Changing either changes documents that are already issued.
+
+## Deleting
+
+- Undo a manual transfer, seller payout, fine or inactive administrative cost with a reversal: keep the record and post the opposite transfer, dated now. Some older code still hard-deletes them.
+- A reversal never gets a PDF and cannot be reversed itself.
+- Never soft-delete a financial record. That changes past totals, just like a hard delete.
+- Purchases are the exception: they are hard-deleted with an audit entry, because a correction already rewrites them in place.
 
 ## Audit log
 
@@ -25,5 +49,12 @@
 ## Security
 
 - Whether a record is `own` follows from the stored record, never from the request body.
+- Permissions also apply in development.
 - Logs hold ids, never personal data.
 - Raw SQL binds its values.
+- HTML for PDFs and mails escapes every value.
+- PIN hashes use one bcrypt round on purpose. Do not raise it.
+
+## Operations
+
+- `GET /ping` never touches the database or Redis. `GET /ready` checks both.

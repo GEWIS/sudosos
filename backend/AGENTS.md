@@ -28,7 +28,7 @@ Full documentation lives in `docs/content/general/`. Read those for the complete
 - **Revisions** = immutable snapshots (Product, Container, POS). Updates create new revisions; past transactions reference old ones.
 - **RBAC** = `<action>:<relation>:<resource>:<attributes>`. Relation (`all/organ/own`) computed per request in controller policies.
 - **Dinero** = all money as integers, no floats. VAT explicit, per product revision.
-- **Soft deletion** preferred — financial history must remain auditable.
+- **Deletion**: financial records are reversed, never soft-deleted. See "Deleting" in [docs/decisions.md](./docs/decisions.md).
 
 ---
 
