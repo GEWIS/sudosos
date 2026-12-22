@@ -19,17 +19,17 @@
  */
 
 /**
- * This is the module page of the payout-request-status-request.
+ * This is the module page of the dinero-object.
  *
- * @module payout-requests
+ * @module helpers/dinero
  */
 
-import { PayoutRequestState } from '../../entity/transactions/payout/payout-request-status';
+import { DineroObject as DineroJsObject } from 'dinero.js';
 
 /**
- * @typedef {object} PayoutRequestStatusRequest
- * @property {string} state - enum:CREATED,APPROVED,DENIED,CANCELLED - PayoutRequestState to change to.
+ * @typedef {object} DineroObject
+ * @property {integer} amount.required - The amount of money as integer in the given precision.
+ * @property {integer} precision.required - The precision of the amount, in decimal places.
+ * @property {string} currency.required - The ISO 4217 currency code.
  */
-export interface PayoutRequestStatusRequest {
-  state: PayoutRequestState;
-}
+export interface DineroObject extends DineroJsObject {}

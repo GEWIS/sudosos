@@ -76,7 +76,7 @@ describe('PaymentRequestPublicController', (): void => {
     const controller = new PaymentRequestPublicController({ specification, roleManager });
     app.use(json());
     // Public controller bypasses token middleware — mounted before setupAuthentication in src/index.ts
-    app.use('/payment-requests-public', controller.getRouter());
+    app.use('/public/payment-requests', controller.getRouter());
 
     ctx = {
       connection,
@@ -93,10 +93,10 @@ describe('PaymentRequestPublicController', (): void => {
     await finishTestDB(ctx.connection);
   });
 
-  describe('GET /payment-requests-public/:id', () => {
+  describe('GET /public/payment-requests/:id', () => {
     it('should return a trimmed PublicPaymentRequestResponse for a PENDING request', async () => {
       const pending = ctx.paymentRequests[0]; // PENDING per seeder i%4 mapping
-      const res = await request(ctx.app).get(`/payment-requests-public/${pending.id}`);
+      const res = await request(ctx.app).get(`/public/payment-requests/${pending.id}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
         'PublicPaymentRequestResponse',
@@ -113,7 +113,7 @@ describe('PaymentRequestPublicController', (): void => {
 
     it('should omit createdBy/cancelledBy/paidAt audit fields', async () => {
       const cancelled = ctx.paymentRequests[2]; // CANCELLED
-      const res = await request(ctx.app).get(`/payment-requests-public/${cancelled.id}`);
+      const res = await request(ctx.app).get(`/public/payment-requests/${cancelled.id}`);
       expect(res.status).to.equal(200);
       // Response must NOT leak the admin that cancelled, the full createdBy, etc.
       expect(res.body.createdBy).to.be.undefined;
@@ -125,7 +125,7 @@ describe('PaymentRequestPublicController', (): void => {
 
     it('should return 404 for unknown id', async () => {
       const res = await request(ctx.app).get(
-        '/payment-requests-public/00000000-0000-0000-0000-000000000000',
+        '/public/payment-requests/00000000-0000-0000-0000-000000000000',
       );
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYMENT_REQUEST_NOT_FOUND');
@@ -135,15 +135,15 @@ describe('PaymentRequestPublicController', (): void => {
     it('should NOT require a bearer token', async () => {
       // Same request, no Authorization header — must still succeed.
       const pending = ctx.paymentRequests[0];
-      const res = await request(ctx.app).get(`/payment-requests-public/${pending.id}`);
+      const res = await request(ctx.app).get(`/public/payment-requests/${pending.id}`);
       expect(res.status).to.equal(200);
     });
   });
 
-  describe('POST /payment-requests-public/:id/start', () => {
+  describe('POST /public/payment-requests/:id/start', () => {
     it('should return 404 for unknown id', async () => {
       const res = await request(ctx.app).post(
-        '/payment-requests-public/00000000-0000-0000-0000-000000000000/start',
+        '/public/payment-requests/00000000-0000-0000-0000-000000000000/start',
       );
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYMENT_REQUEST_NOT_FOUND');
@@ -155,7 +155,7 @@ describe('PaymentRequestPublicController', (): void => {
     it('should return 409 when request is CANCELLED', async () => {
       const cancelled = ctx.paymentRequests[2];
       const res = await request(ctx.app).post(
-        `/payment-requests-public/${cancelled.id}/start`,
+        `/public/payment-requests/${cancelled.id}/start`,
       );
       expect(res.status).to.equal(409);
     });
@@ -163,7 +163,7 @@ describe('PaymentRequestPublicController', (): void => {
     it('should return 409 when request is PAID', async () => {
       const paid = ctx.paymentRequests[1];
       const res = await request(ctx.app).post(
-        `/payment-requests-public/${paid.id}/start`,
+        `/public/payment-requests/${paid.id}/start`,
       );
       expect(res.status).to.equal(409);
     });
@@ -171,7 +171,7 @@ describe('PaymentRequestPublicController', (): void => {
     it('should return 409 when request is EXPIRED', async () => {
       const expired = ctx.paymentRequests[3];
       const res = await request(ctx.app).post(
-        `/payment-requests-public/${expired.id}/start`,
+        `/public/payment-requests/${expired.id}/start`,
       );
       expect(res.status).to.equal(409);
     });

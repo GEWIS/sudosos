@@ -25,7 +25,7 @@
  */
 
 import BaseResponse from './base-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { StripePaymentIntentState } from '../../entity/stripe/stripe-payment-intent-status';
 import { BaseUserResponse } from './user-response';
 
@@ -56,13 +56,13 @@ export interface StripePaymentIntentResponse extends BaseResponse {
 /**
  * @typedef {object} StripeDepositReceiptResponse
  * @property {integer} id.required - Deposit ID returned by deposit
- * @property {DineroObjectResponse} amount.required - Requested deposit amount
+ * @property {DineroObject} amount.required - Requested deposit amount
  * @property {string} status.required - enum:PENDING,PROCESSING,POSTED,FAILED,CANCELLED - Only POSTED confirms credit
  * @property {integer} transferId.required - Verified credit ID, null unless POSTED - json:{"nullable":true}
  */
 export interface StripeDepositReceiptResponse {
   id: number;
-  amount: DineroObjectResponse;
+  amount: DineroObject;
   status: 'PENDING' | 'PROCESSING' | 'POSTED' | 'FAILED' | 'CANCELLED';
   transferId: number | null;
 }
@@ -79,13 +79,13 @@ export interface StripePaymentIntentStatusResponse extends BaseResponse {
  * @typedef {allOf|BaseResponse} StripeDepositResponse
  * @property {string} stripeId.required - The ID of the payment intent in Stripe
  * @property {Array<StripePaymentIntentStatusResponse>} depositStatus.required - Current status of the deposit
- * @property {DineroObjectResponse} amount.required - The amount deposited
+ * @property {DineroObject} amount.required - The amount deposited
  * @property {BaseUserResponse} to.required - User that deposited money
  */
 export interface StripeDepositResponse extends BaseResponse {
   stripeId: string;
   depositStatus: StripePaymentIntentStatusResponse[];
-  amount: DineroObjectResponse;
+  amount: DineroObject;
   to: BaseUserResponse;
 }
 

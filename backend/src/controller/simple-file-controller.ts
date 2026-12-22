@@ -93,11 +93,11 @@ export default class SimpleFileController extends BaseController {
    * POST /files
    * @summary Upload a file with the given name.
    * @operationId createFile
-   * @tags files - Operations of the simple files controller
+   * @tags files - Operations of the simple file controller
    * @consumes multipart/form-data
    * @param {FileUpload} request.body.required - simple file - multipart/form-data
    * @security JWT
-   * @return {SimpleFileResponse} 200 - The uploaded file entity
+   * @return {SimpleFileResponse} 201 - The uploaded file entity
    * @return {SimpleFileErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -116,7 +116,7 @@ export default class SimpleFileController extends BaseController {
 
     // handle request
     try {
-      res.json(await this.fileService.uploadSimpleFile(
+      res.status(201).json(await this.fileService.uploadSimpleFile(
         req.token.user, files.file as UploadedFile, body as SimpleFileRequest,
       ));
     } catch (error) {
@@ -129,7 +129,7 @@ export default class SimpleFileController extends BaseController {
    * GET /files/{id}
    * @summary Download a file with the given id.
    * @operationId getFile
-   * @tags files - Operations of the simple files controller
+   * @tags files - Operations of the simple file controller
    * @param {integer} id.path.required - The id of the file which should be downloaded
    * @security JWT
    * @return {string} 200 - The requested file
@@ -159,7 +159,7 @@ export default class SimpleFileController extends BaseController {
    * DELETE /files/{id}
    * @summary Delete the file with the given id.
    * @operationId deleteFile
-   * @tags files - Operations of the simple files controller
+   * @tags files - Operations of the simple file controller
    * @param {integer} id.path.required - The id of the file which should be deleted
    * @security JWT
    * @return 204 - Success

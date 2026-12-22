@@ -49,14 +49,16 @@ export default async function createApp() {
   try {
     await application.connection.synchronize();
     application.logger.info('database.schema_sync.finished');
+  } finally {
     await application.connection.destroy();
-  } catch (e) {
-    application.logger.error('database.schema_sync.failed', e);
   }
 }
 
 if (require.main === module) {
   // Only execute the application directly if this is the main execution file.
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
-  createApp();
+  createApp().catch((e) => {
+    getAppLogger('Seeder').error('database.schema_sync.failed', e);
+    // Non-zero exit so callers (CI, `init:schema`) stop instead of continuing on an incomplete schema.
+    process.exitCode = 1;
+  });
 }

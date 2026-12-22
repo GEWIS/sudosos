@@ -157,10 +157,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * POST /pointsofsale
+   * POST /points-of-sale
    * @summary Create a new Point of Sale.
    * @operationId createPointOfSale
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @param {CreatePointOfSaleRequest} request.body.required -
    * The point of sale which should be created
    * @security JWT
@@ -189,10 +189,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale
+   * GET /points-of-sale
    * @summary Returns all existing Point of Sales, sorted by name
    * @operationId getAllPointsOfSale
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @security JWT
    * @param {integer} take.query - How many points of sale the endpoint should return
    * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
@@ -233,10 +233,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}
+   * GET /points-of-sale/{id}
    * @summary Returns the requested Point of Sale
    * @operationId getSinglePointOfSale
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the Point of Sale which should be returned
    * @security JWT
    * @return {PointOfSaleWithContainersResponse} 200 - The requested point of sale entity
@@ -264,10 +264,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/{revision}
+   * GET /points-of-sale/{id}/{revision}
    * @summary Returns a specific revision of the requested Point of Sale
    * @operationId getSinglePointOfSaleRevision
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the Point of Sale which should be returned
    * @param {integer} revision.path.required - The revision number of the Point of Sale
    * @security JWT
@@ -310,10 +310,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * PATCH /pointsofsale/{id}
+   * PATCH /points-of-sale/{id}
    * @summary Update an existing Point of Sale.
    * @operationId updatePointOfSale
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the Point of Sale which should be updated
    * @param {UpdatePointOfSaleRequest} request.body.required -
    *    The Point of Sale which should be updated
@@ -350,10 +350,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/containers
+   * GET /points-of-sale/{id}/containers
    * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
    * @operationId getAllPointOfSaleContainers
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @security JWT
    * @param {integer} id.path.required - The id of the point of sale
    * @param {integer} take.query - How many containers the endpoint should return
@@ -391,10 +391,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/products
+   * GET /points-of-sale/{id}/products
    * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
    * @operationId getAllPointOfSaleProducts
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @security JWT
    * @param {integer} id.path.required - The id of the point of sale
    * @param {integer} take.query - How many products the endpoint should return
@@ -431,10 +431,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/transactions
+   * GET /points-of-sale/{id}/transactions
    * @summary Returns a Point of Sale transactions
    * @operationId getTransactions
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the Point of Sale of which to get the transactions.
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
@@ -480,10 +480,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * GET /pointsofsale/{id}/associates
+   * GET /points-of-sale/{id}/associates
    * @summary Returns a Point of Sale's associate users
    * @operationId getPointOfSaleAssociates
-   * @tags pointofsale - Operations of the point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the Point of Sale of which to get the associate users.
    * @security JWT
    * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, owner members and cashiers of the Point of Sale
@@ -539,10 +539,10 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * DELETE /pointsofsale/{id}
+   * DELETE /points-of-sale/{id}
    * @summary (Soft) delete the given point of sale. Cannot be undone.
    * @operationId deletePointOfSale
-   * @tags pointofsale - Operations of point of sale controller
+   * @tags pointsOfSale - Operations of the point of sale controller
    * @param {integer} id.path.required - The id of the point of sale which should be deleted
    * @security JWT
    * @return 204 - Success

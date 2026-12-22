@@ -44,8 +44,8 @@ import {
 } from './response/error-response';
 
 /**
- * Controller for the `/writeoffs` endpoints in the {@link write-offs | write-offs}
- * module. `POST /writeoffs` is the only mutating endpoint and is irreversible: it zeroes
+ * Controller for the `/write-offs` endpoints in the {@link write-offs | write-offs}
+ * module. `POST /write-offs` is the only mutating endpoint and is irreversible: it zeroes
  * the user's negative balance and closes the account in one go. The rest are reads and
  * the PDF receipt.
  */
@@ -87,10 +87,10 @@ export default class WriteOffController extends BaseController {
 
 
   /**
-   * GET /writeoffs
+   * GET /write-offs
    * @summary Returns all write-offs in the system.
    * @operationId getAllWriteOffs
-   * @tags writeoffs - Operations of the writeoffs controller
+   * @tags writeOffs - Operations of the write-off controller
    * @security JWT
    * @param {integer} toId.query - Filter on Id of the debtor
    * @param {integer} amount.query - Filter on the amount of the write-off
@@ -129,10 +129,10 @@ export default class WriteOffController extends BaseController {
   }
 
   /**
-   * GET /writeoffs/{id}
+   * GET /write-offs/{id}
    * @summary Get a single write-off
    * @operationId getSingleWriteOff
-   * @tags writeoffs - Operations of the writeoff controller
+   * @tags writeOffs - Operations of the write-off controller
    * @param {integer} id.path.required - The ID of the write-off object that should be returned
    * @security JWT
    * @return {WriteOffResponse} 200 - Single write off with given id
@@ -159,13 +159,13 @@ export default class WriteOffController extends BaseController {
   }
 
   /**
-   * POST /writeoffs
+   * POST /write-offs
    * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user's account.
    * @operationId createWriteOff
-   * @tags writeoffs - Operations of the writeoff controller
+   * @tags writeOffs - Operations of the write-off controller
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
-   * @return {WriteOffResponse} 200 - The created write off.
+   * @return {WriteOffResponse} 201 - The created write off.
    * @return {ValidationResponse} 400 - Validation error
    * @return {WriteOffErrorResponse} 404 - User not found
    * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`) or open Stripe deposit (`DEPOSIT_PENDING`)
@@ -183,7 +183,7 @@ export default class WriteOffController extends BaseController {
       }
 
       const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, req.token.user);
-      res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
+      res.status(201).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {
       if (error instanceof ConflictError) {
         sendError<WriteOffErrorResponse>(res, 409, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
@@ -199,10 +199,10 @@ export default class WriteOffController extends BaseController {
   }
 
   /**
-   * GET /writeoffs/{id}/pdf
+   * GET /write-offs/{id}/pdf
    * @summary Get a write-off pdf
    * @operationId getWriteOffPdf
-   * @tags writeoffs - Operations of the writeoff controller
+   * @tags writeOffs - Operations of the write-off controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the write-off object that should be returned
    * @param {boolean} force.query - Whether to force regeneration of the pdf

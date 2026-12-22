@@ -2231,8 +2231,7 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
     }));
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  public async down(queryRunner: QueryRunner): Promise<void> {
+  public async down(): Promise<void> {
     throw new Error('This down migration would remove the entire database.');
   }
 }

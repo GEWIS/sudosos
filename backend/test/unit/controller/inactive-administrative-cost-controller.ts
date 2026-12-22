@@ -297,14 +297,14 @@ describe('InactiveAdministrativeCostController', async () => {
         .send(ctx.validInactiveAdministrativeCostRequest);
 
       expect(await InactiveAdministrativeCost.count()).to.equal(count + 1);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
     });
     it('should record the created cost in the audit log', async () => {
       const res = await request(ctx.app)
         .post('/inactive-administrative-costs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validInactiveAdministrativeCostRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const cost = await InactiveAdministrativeCost.findOne({ where: { id: res.body.id } });
       const entry = await AuditLogEntry.findOne({
@@ -405,7 +405,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .post('/inactive-administrative-costs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validInactiveAdministrativeCostRequest);
-      expect(created.status).to.equal(200);
+      expect(created.status).to.equal(201);
       const cost = await InactiveAdministrativeCost.findOne({ where: { id: created.body.id } });
 
       const res = await request(ctx.app)
@@ -550,7 +550,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .post('/inactive-administrative-costs/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id) });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       expect(rootStubs.queueAdd.called).to.be.true;
       expect(await InactiveAdministrativeCost.count()).to.be.equal(count + (ctx.users.map((u) => u.id)).length);
@@ -601,12 +601,12 @@ describe('InactiveAdministrativeCostController', async () => {
   describe('GET /inactive-administrative-costs/report', () => {
     it('should return correct model', async () => {
       const fromDate = new Date('2021-01-01');
-      const toDate = new Date();
+      const tillDate = new Date();
 
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
 
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -619,18 +619,18 @@ describe('InactiveAdministrativeCostController', async () => {
 
     it('should return report', async () => {
       const fromDate = new Date('2021-01-01');
-      const toDate = new Date();
+      const tillDate = new Date();
 
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
 
       expect(res.status).to.equal(200);
 
       const report = res.body as InactiveAdministrativeCostReportResponse;
       expect(report.fromDate).to.equal(fromDate.toISOString());
-      expect(report.toDate).to.equal(toDate.toISOString());
+      expect(report.toDate).to.equal(tillDate.toISOString());
       expect(report).to.have.property('totalAmountInclVat');
       expect(report).to.have.property('totalAmountExclVat');
       expect(report).to.have.property('vatAmount');
@@ -642,42 +642,42 @@ describe('InactiveAdministrativeCostController', async () => {
 
     it('should return 400 if fromDate is not a valid date', async () => {
       const fromDate = '39Vooooo';
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if toDate is not a valid date', async () => {
+    it('should return 400 if tillDate is not a valid date', async () => {
       const fromDate = new Date();
-      const toDate = '39Vooooo';
+      const tillDate = '39Vooooo';
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if fromDate is not before toDate', async () => {
+    it('should return 400 if fromDate is not before tillDate', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime());
-      toDate.setDate(toDate.getDate() - 1);
+      const tillDate = new Date(fromDate.getTime());
+      tillDate.setDate(tillDate.getDate() - 1);
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
     it('should return 403 if not admin', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report')
         .set('Authorization', `Bearer ${ctx.token}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(403);
     });
   });
@@ -695,11 +695,11 @@ describe('InactiveAdministrativeCostController', async () => {
 
     it('should return 200 with PDF if admin', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
 
       expect(res.status).to.equal(200);
       expect(res.header['content-type']).to.include('application/pdf');
@@ -712,11 +712,11 @@ describe('InactiveAdministrativeCostController', async () => {
       createPdfStub = sinon.stub(InactiveAdministrativeCostReportPdfService.prototype, 'pdf').rejects(new PdfError('PDF generation failed'));
 
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
 
       expect(res.status).to.equal(502);
       expect(res.body).to.deep.equal({
@@ -730,11 +730,11 @@ describe('InactiveAdministrativeCostController', async () => {
       createPdfStub = sinon.stub(InactiveAdministrativeCostReportPdfService.prototype, 'pdf').rejects(new Error('PDF generation failed'));
 
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
 
       expect(res.status).to.equal(500);
       expect(res.body).to.deep.equal({
@@ -745,42 +745,42 @@ describe('InactiveAdministrativeCostController', async () => {
 
     it('should return 403 if not admin', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report/pdf')
         .set('Authorization', `Bearer ${ctx.token}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(403);
     });
 
     it('should return 400 if fromDate is not a valid date', async () => {
       const fromDate = '41Vooooo';
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if toDate is not a valid date', async () => {
+    it('should return 400 if tillDate is not a valid date', async () => {
       const fromDate = new Date();
-      const toDate = '41Vooooo';
+      const tillDate = '41Vooooo';
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if fromDate is not before toDate', async () => {
+    it('should return 400 if fromDate is not before tillDate', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime());
-      toDate.setDate(toDate.getDate() - 1);
+      const tillDate = new Date(fromDate.getTime());
+      tillDate.setDate(tillDate.getDate() - 1);
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
   });

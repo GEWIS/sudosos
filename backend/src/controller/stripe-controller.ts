@@ -73,7 +73,7 @@ export default class StripeController extends BaseController {
           handler: this.getStripeDepositReceipt.bind(this),
         },
       },
-      '/deposit': {
+      '/deposits': {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'create', 'all', 'StripeDeposit', ['*'],
@@ -89,7 +89,7 @@ export default class StripeController extends BaseController {
    * GET /stripe/deposits/{depositId}
    * @summary Get a deposit receipt for the authenticated recipient
    * @operationId getStripeDepositReceipt
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @param {integer} depositId.path.required - Deposit ID returned by deposit
    * @return {StripeDepositReceiptResponse} 200 - Deposit receipt
    * @return {StripeErrorResponse} 400 - Invalid deposit ID (`INVALID_DEPOSIT_ID`)
@@ -121,13 +121,13 @@ export default class StripeController extends BaseController {
   }
 
   /**
-   * POST /stripe/deposit
+   * POST /stripe/deposits
    * @summary Start the stripe deposit flow
    * @operationId deposit
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @param {StripeRequest} request.body.required - The deposit that should be created
    * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
-   * @return {StripePaymentIntentResponse} 200 - Payment Intent information
+   * @return {StripePaymentIntentResponse} 201 - Payment Intent information
    * @return {ValidationResponse|StripeDepositLimitResponse} 400 - Invalid amount/currency/precision/Idempotency-Key, or below the minimum / above the balance cap (`AMOUNT_TOO_LOW`, `AMOUNT_TOO_HIGH`)
    * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
    * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
@@ -172,7 +172,7 @@ export default class StripeController extends BaseController {
       }
 
       const { deposit, clientSecret } = result;
-      res.status(200).json({
+      res.status(201).json({
         id: deposit.id,
         createdAt: deposit.createdAt.toISOString(),
         updatedAt: deposit.updatedAt.toISOString(),

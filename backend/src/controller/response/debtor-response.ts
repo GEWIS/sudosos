@@ -24,7 +24,7 @@
  * @module debtors
  */
 
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { BaseUserResponse } from './user-response';
@@ -33,12 +33,12 @@ import BalanceResponse from './balance-response';
 /**
  * @typedef {object} UserToFineResponse
  * @property {integer} id.required - User ID
- * @property {DineroObjectResponse} fineAmount.required - Amount to fine
+ * @property {DineroObject} fineAmount.required - Amount to fine
  * @property {Array<BalanceResponse>} balances.required - Balances at the given reference dates
  */
 export interface UserToFineResponse {
   id: number;
-  fineAmount: DineroObjectResponse;
+  fineAmount: DineroObject;
   balances: BalanceResponse[]
 }
 
@@ -47,33 +47,33 @@ export interface UserToFineResponse {
  * @property {string} fromDate.required - From date of the report
  * @property {string} toDate.required - To date of the report
  * @property {number} count.required - Number of fines
- * @property {DineroObjectResponse} handedOut.required - Amount of fines handed out
+ * @property {DineroObject} handedOut.required - Amount of fines handed out
  * @property {number} waivedCount.required - Number of fines waived
- * @property {DineroObjectResponse} waived.required - Amount of fines waived
+ * @property {DineroObject} waived.required - Amount of fines waived
  */
 export interface FineReportResponse {
   fromDate: string;
   toDate: string;
   count: number;
-  handedOut: DineroObjectResponse;
+  handedOut: DineroObject;
   waivedCount: number;
-  waived: DineroObjectResponse;
+  waived: DineroObject;
 }
 
 /**
  * @typedef {allOf|BaseResponse} FineResponse
- * @property {DineroObjectResponse} amount.required - Fine amount
+ * @property {DineroObject} amount.required - Fine amount
  * @property {BaseUserResponse} user.required - User that got the fine
  * @property {integer} fineHandoutEventId - ID of the fine handout round that created this fine
  * @property {string} referenceDate - Reference date of the fine handout round
- * @property {DineroObjectResponse} referenceBalance - The user's balance on the reference date, which determined the fine. Absent for older fines whose balance is unknown.
+ * @property {DineroObject} referenceBalance - The user's balance on the reference date, which determined the fine. Absent for older fines whose balance is unknown.
  */
 export interface FineResponse extends BaseResponse {
-  amount: DineroObjectResponse;
+  amount: DineroObject;
   user: BaseUserResponse;
   fineHandoutEventId?: number;
   referenceDate?: string;
-  referenceBalance?: DineroObjectResponse;
+  referenceBalance?: DineroObject;
 }
 
 /**

@@ -297,7 +297,7 @@ export default async function createApp(): Promise<Application> {
   application.app.use('/v1', new RootController(options, application.redisConnection).getRouter());
   if (config.stripe.enabled) {
     application.app.use('/v1/stripe', new StripeWebhookController(options).getRouter());
-    application.app.use('/v1/payment-requests-public', new PaymentRequestPublicController(options).getRouter());
+    application.app.use('/v1/public/payment-requests', new PaymentRequestPublicController(options).getRouter());
   }
 
   const tokenHandler = await createTokenHandler();
@@ -335,10 +335,10 @@ export default async function createApp(): Promise<Application> {
   application.app.use('/v1/balances', new BalanceController(options).getRouter());
   application.app.use('/v1/banners', new BannerController(options).getRouter());
   application.app.use('/v1/users', new UserController(options, tokenHandler).getRouter());
-  application.app.use('/v1/vatgroups', new VatGroupController(options).getRouter());
+  application.app.use('/v1/vat-groups', new VatGroupController(options).getRouter());
   application.app.use('/v1/products', new ProductController(options).getRouter());
-  application.app.use('/v1/productcategories', new ProductCategoryController(options).getRouter());
-  application.app.use('/v1/pointsofsale', new PointOfSaleController(options).getRouter());
+  application.app.use('/v1/product-categories', new ProductCategoryController(options).getRouter());
+  application.app.use('/v1/points-of-sale', new PointOfSaleController(options).getRouter());
   application.app.use('/v1/transactions', new TransactionController(options).getRouter());
   application.app.use('/v1/transfers', new TransferController(options).getRouter());
   application.app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());
@@ -348,10 +348,10 @@ export default async function createApp(): Promise<Application> {
     application.app.use('/v1/payment-requests', new PaymentRequestController(options).getRouter());
     application.app.use('/v1/terminal-payments', new TerminalPaymentController(options).getRouter());
   }
-  application.app.use('/v1/payoutrequests', new PayoutRequestController(options).getRouter());
+  application.app.use('/v1/payout-requests', new PayoutRequestController(options).getRouter());
   application.app.use('/v1/invoices', new InvoiceController(options).getRouter());
   application.app.use('/v1/containers', new ContainerController(options).getRouter());
-  application.app.use('/v1/writeoffs', new WriteOffController(options).getRouter());
+  application.app.use('/v1/write-offs', new WriteOffController(options).getRouter());
   application.app.use('/v1/user-notification-preferences', new UserNotificationController(options).getRouter());
   application.app.use('/v1/seller-payouts', new SellerPayoutController(options).getRouter());
   application.app.use('/v1/audit-logs', new AuditController(options).getRouter());

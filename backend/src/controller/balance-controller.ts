@@ -95,12 +95,11 @@ export default class BalanceController extends BaseController {
    * GET /balances
    * @summary Get balance of the current user
    * @operationId getBalances
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @security JWT
    * @return {BalanceResponse} 200 - The requested user's balance
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
-  // eslint-disable-next-line class-methods-use-this
   private async getOwnBalance(req: RequestWithToken, res: Response): Promise<void> {
     try {
       res.json(await new BalanceService().getBalance(req.token.user.id));
@@ -114,7 +113,7 @@ export default class BalanceController extends BaseController {
    * GET /balances/all
    * @summary Get balance of all users
    * @operationId getAllBalance
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @security JWT
    * @param {string} date.query - Timestamp to get balances for
    * @param {integer} minBalance.query - Minimum balance
@@ -125,7 +124,7 @@ export default class BalanceController extends BaseController {
    * @param {Array<UserType>} userTypes.query - Filter based on user type.
    * @param {string} orderBy.query - Column to order balance by - eg: id,amount
    * @param {string} orderDirection.query - enum:ASC,DESC - Order direction
-   * @param {boolean} allowDeleted.query - Whether to include deleted users
+   * @param {boolean} includeDeleted.query - Whether to include deleted users
    * @param {boolean} inactive.query - Whether to only return inactive users
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
@@ -150,7 +149,7 @@ export default class BalanceController extends BaseController {
         userTypes: asArrayOfUserTypes(req.query.userTypes),
         orderBy: asBalanceOrderColumn(req.query.orderBy),
         orderDirection: asOrderingDirection(req.query.orderDirection),
-        allowDeleted: asBoolean(req.query.allowDeleted),
+        includeDeleted: asBoolean(req.query.includeDeleted),
         inactive: asBoolean(req.query.inactive),
       };
       const pagination = parseRequestPagination(req);
@@ -174,7 +173,7 @@ export default class BalanceController extends BaseController {
    * GET /balances/{id}
    * @summary Retrieves the requested balance
    * @operationId getBalanceId
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @param {integer} id.path.required - The id of the user for which the saldo is requested
    * @security JWT
    * @return {BalanceResponse} 200 - The requested user's balance
@@ -205,10 +204,10 @@ export default class BalanceController extends BaseController {
    * GET /balances/summary
    * @summary Get the calculated total balances in SudoSOS
    * @operationId calculateTotalBalances
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @security JWT
    * @param {string} date.query.required - The date for which to calculate the balance.
-   * @param {boolean} allowDeleted.query - Whether to include deleted users
+   * @param {boolean} includeDeleted.query - Whether to include deleted users
    * @return {TotalBalanceResponse} 200 - The requested user's balance
    * @return {BalanceErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -227,9 +226,9 @@ export default class BalanceController extends BaseController {
     }
 
     try {
-      const allowDeleted = asBoolean(req.query.allowDeleted);
+      const includeDeleted = asBoolean(req.query.includeDeleted);
 
-      const balances = await new BalanceService().calculateTotalBalances(date, allowDeleted);
+      const balances = await new BalanceService().calculateTotalBalances(date, includeDeleted);
       res.json(balances);
     } catch (error) {
       this.logger.error('balance.calculate_total.failed', error);

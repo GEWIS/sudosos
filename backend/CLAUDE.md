@@ -76,6 +76,8 @@ Middleware (auth) → Controller (RBAC, HTTP translation) → Service (business 
 
 **Controllers stay thin.** Business rules belong in services.
 
+URL paths use kebab-case plural nouns (`/points-of-sale`), never camelCase or run-together words. Endpoints without authentication that expose a trimmed view of a resource live under `/public/*`.
+
 ### Service ↔ Controller Contract
 
 Services return **entities** (or `[entities, count]` for lists). Controllers convert to response DTOs:
@@ -90,6 +92,8 @@ Response mappers are static `as<Entity>Response` methods on the service, next to
 Services may import the DTO types in `controller/request/` and `controller/response/`, but nothing else from the HTTP layer: no Express types, middleware, controllers, request filters or validators, and no `sendError`. Throw an error from `src/errors/` and let the controller map it to a status. ESLint enforces this for `src/service/`.
 
 For picking an error status, see the 'Error status codes' table in `docs/content/general/3-system-architecture.md`.
+
+A `POST` that creates a resource answers `201` with the resource. A `POST` that performs an action answers `200` with a typed object or `204`. `DELETE` answers `204` with an empty body. For JSON endpoints, never send a bare primitive or an ad-hoc `{ message }` (only the PEM public-key `GET` endpoints return a plain string).
 
 ### Pagination
 
@@ -120,9 +124,27 @@ if (!roleManager.can(req.token.roles, 'get', 'relation', 'User', ['email'])) {
 }
 ```
 
+### HTTP Methods & State Changes
+
+Use `PUT` when the body holds every editable field and all fields are required, so the request replaces them all. Use `PATCH` when fields can be left out and an omitted field keeps its current value.
+
+State changes follow `POST /{resource}/{id}/{action}`. The response is `200` with the updated resource or `204`. Do not put a state in a `PATCH` body, and do not use `DELETE` unless the resource is removed.
+
+One exception: invoices move `CREATED` -> `SENT` -> `PAID` through `PATCH /invoices/{id}`, because the state is edited together with the other invoice fields. `DELETE /invoices/{id}` cancels an invoice.
+
 ### Boundary Rule
 
 **`src/` must never import from `test/`.** Seeders live in `test/seed/`. CLI scripts in `cli/` may import from both.
+
+### Query Parameters
+
+Use the same query parameter names across controllers:
+
+- `fromDate` / `tillDate` — start and end of a date range. Seller payouts match payouts whose period overlaps the range.
+- `orderBy` / `orderDirection` — column to sort by and direction (`ASC` or `DESC`).
+- `includeDeleted` — include deleted records in addition to non-deleted records.
+- `deleted` — filter on only deleted (`true`) or non-deleted (`false`) records.
+- `status` — filter on resource status values.
 
 ### Entity Relations & Import Cycles
 
@@ -142,6 +164,12 @@ The compiler does not check the string: keep it equal to the property's type. El
 ### JSDoc & Swagger
 
 **`@typedef` JSDoc blocks are load-bearing for Swagger spec generation — never remove them.** Extra prose goes above the `@typedef` line, not as a replacement.
+
+- Money fields use `DineroObject` in requests and responses.
+- Dates use ISO 8601 strings.
+- A response for one stored entity with an integer id extends `BaseResponse`.
+- Write arrays as `Array<T>`.
+- Tags are camelCase with one fixed description per tag.
 
 ---
 

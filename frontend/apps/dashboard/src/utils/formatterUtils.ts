@@ -1,4 +1,4 @@
-import type { Dinero, DineroObjectResponse, UserResponse } from '@gewis/sudosos-client';
+import type { DineroObject, UserResponse } from '@gewis/sudosos-client';
 import i18n from '@/utils/i18nUtils';
 
 const t = i18n.global.t;
@@ -47,7 +47,7 @@ export function formatDateAndTime(value: string | Date): string {
   return `${formatDateTime(date)} ${dateToTimeString(date, false)}`;
 }
 
-export function formatPrice(value: Dinero, isNegative?: boolean): string {
+export function formatPrice(value: DineroObject, isNegative?: boolean): string {
   if (isNegative) {
     return ((value.amount / 100) * -1).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
   } else {
@@ -55,11 +55,11 @@ export function formatPrice(value: Dinero, isNegative?: boolean): string {
   }
 }
 
-export function toDineroResponse(amount: number): DineroObjectResponse {
+export function toDineroResponse(amount: number): DineroObject {
   return { amount, currency: 'EUR', precision: 2 };
 }
 
-export function formatDineroObject(dinero: DineroObjectResponse, isNegative?: boolean): string {
+export function formatDineroObject(dinero: DineroObject, isNegative?: boolean): string {
   const amount = dinero.amount / 10 ** dinero.precision;
   const value = isNegative ? -amount : amount;
   return value.toLocaleString('nl-NL', { style: 'currency', currency: dinero.currency || 'EUR' });
@@ -111,7 +111,7 @@ export function formatFineTimeSince(startDate: Date, now: Date) {
   }
 }
 
-export function isDineroObject(value: unknown): value is DineroObjectResponse {
+export function isDineroObject(value: unknown): value is DineroObject {
   return typeof value === 'object' && value !== null && 'amount' in value && 'currency' in value;
 }
 

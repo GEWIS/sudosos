@@ -239,7 +239,7 @@ import { InvoiceStatusResponseStateEnum } from '@gewis/sudosos-client';
 import type {
   BasePayoutRequestResponse,
   BalanceResponse,
-  DineroObjectResponse,
+  DineroObject,
   InvoiceResponse,
   TotalBalanceResponse,
   UserTypeTotalBalanceResponse,
@@ -277,7 +277,7 @@ const filteredUserTypeBalances = computed<UserTypeTotalBalanceResponse[]>(() => 
   return all.filter((b) => BALANCE_USER_TYPES.includes(b.userType));
 });
 
-const filteredTotalPositive = computed<DineroObjectResponse | null>(() => {
+const filteredTotalPositive = computed<DineroObject | null>(() => {
   const first = filteredUserTypeBalances.value[0];
   if (!first) return null;
   return {
@@ -286,7 +286,7 @@ const filteredTotalPositive = computed<DineroObjectResponse | null>(() => {
   };
 });
 
-const filteredTotalNegative = computed<DineroObjectResponse | null>(() => {
+const filteredTotalNegative = computed<DineroObject | null>(() => {
   const first = filteredUserTypeBalances.value[0];
   if (!first) return null;
   return {

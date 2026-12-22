@@ -25,7 +25,7 @@
  * write-off cancels it out in one credit transfer and the account is retired.
  *
  * ### Lifecycle
- * `POST /writeoffs` is the only way to create one. The handler refuses if the user has a
+ * `POST /write-offs` is the only way to create one. The handler refuses if the user has a
  * non-negative balance, then
  * {@link WriteOffService.createWriteOffAndCloseUser | createWriteOffAndCloseUser} runs:
  *
@@ -36,7 +36,7 @@
  *   the consumed goods stay accounted for at the higher rate.
  * - {@link users!User | UserService.closeUser} marks the account closed and deleted.
  *
- * There is no `DELETE /writeoffs/{id}`. A write-off is final; reversing one requires a
+ * There is no `DELETE /write-offs/{id}`. A write-off is final; reversing one requires a
  * manual transfer.
  *
  * ### VAT on the credit transfer
@@ -46,8 +46,8 @@
  * VAT side of the books has to be accounted for too.
  *
  * ### Listing and PDFs
- * `GET /writeoffs` and `GET /writeoffs/{id}` page through past write-offs for treasurer
- * reconciliation. `GET /writeoffs/{id}/pdf` renders the receipt via
+ * `GET /write-offs` and `GET /write-offs/{id}` page through past write-offs for treasurer
+ * reconciliation. `GET /write-offs/{id}/pdf` renders the receipt via
  * `WriteOffPdfService`. It is stored once as a {@link WriteOffPdf} relation and only
  * re-rendered with `?force=true`.
  *

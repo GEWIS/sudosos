@@ -72,7 +72,7 @@ describe('SyncController', () => {
     await finishTestDB(ctx.connection);
   });
 
-  describe('GET /sync/user', () => {
+  describe('GET /sync/users', () => {
     let originalGewisdbApiKey: string | undefined;
     let originalGewisdbApiUrl: string | undefined;
     let originalEnableLdap: string | undefined;
@@ -94,7 +94,7 @@ describe('SyncController', () => {
 
     it('should return HTTP 403 if user lacks permissions', async () => {
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -106,14 +106,14 @@ describe('SyncController', () => {
         'nonce seller',
       );
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${sellerToken}`);
       expect(res.status).to.equal(403);
     });
 
     it('should return HTTP 400 when no sync services are available', async () => {
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
@@ -124,7 +124,7 @@ describe('SyncController', () => {
 
     it('should handle invalid service parameter', async () => {
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ service: 'invalid' });
       expect(res.status).to.equal(400);
@@ -136,7 +136,7 @@ describe('SyncController', () => {
 
     it('should reject an empty service parameter', async () => {
       const res = await request(ctx.app)
-        .get('/sync/user?service=')
+        .get('/sync/users?service=')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
@@ -147,7 +147,7 @@ describe('SyncController', () => {
 
     it('should reject a nested service query instead of throwing', async () => {
       const res = await request(ctx.app)
-        .get('/sync/user?service[nested]=ldap')
+        .get('/sync/users?service[nested]=ldap')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
@@ -158,7 +158,7 @@ describe('SyncController', () => {
 
     it('should handle valid service parameters', async () => {
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ service: ['ldap', 'gewisdb'] });
       expect(res.status).to.not.equal(500);
@@ -166,7 +166,7 @@ describe('SyncController', () => {
 
     it('should handle single service parameter', async () => {
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ service: 'ldap' });
       expect(res.status).to.not.equal(500);
@@ -177,7 +177,7 @@ describe('SyncController', () => {
       // For now, we test the error case which is the expected behavior
       // when no sync services are configured in the test environment
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
@@ -187,7 +187,7 @@ describe('SyncController', () => {
     });
   });
 
-  describe('GET /sync/user with enabled services', () => {
+  describe('GET /sync/users with enabled services', () => {
     let originalGewisdbApiKey: string | undefined;
     let originalGewisdbApiUrl: string | undefined;
     let originalEnableLdap: string | undefined;
@@ -224,7 +224,7 @@ describe('SyncController', () => {
       process.env.GEWISDB_API_URL = 'http://test-url.com';
 
       const res = await request(ctx.app)
-        .get('/sync/user')
+        .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ service: 'gewisdb' });
 
@@ -238,7 +238,7 @@ describe('SyncController', () => {
 
       try {
         const res = await request(ctx.app)
-          .get('/sync/user')
+          .get('/sync/users')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .query({ service: 'gewisdb' });
 
@@ -260,7 +260,7 @@ describe('SyncController', () => {
       const postStub = sinon.stub(LdapSyncService.prototype, 'post').resolves();
       try {
         const res = await request(ctx.app)
-          .get('/sync/user')
+          .get('/sync/users')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .query({ service: ['ldap', 'LDAP'] });
         expect(res.status).to.equal(200);
@@ -284,7 +284,7 @@ describe('SyncController', () => {
       const gewisdbPost = sinon.stub(GewisDBSyncService.prototype, 'post').resolves();
       try {
         const res = await request(ctx.app)
-          .get('/sync/user')
+          .get('/sync/users')
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(200);
         expect(res.body).to.have.keys(['users']);

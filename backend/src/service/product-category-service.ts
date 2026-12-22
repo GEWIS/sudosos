@@ -319,7 +319,6 @@ export default class ProductCategoryService extends WithManager {
             break;
           }
           visited.add(ancestor.id);
-          // eslint-disable-next-line no-await-in-loop
           const loaded = await this.manager.findOne(ProductCategory, {
             where: { id: ancestor.id },
             relations: { parent: true },

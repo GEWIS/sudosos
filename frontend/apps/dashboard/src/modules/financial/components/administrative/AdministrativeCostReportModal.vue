@@ -100,7 +100,7 @@ async function downloadReport() {
     const toDateStr = formatDateToYYYYMMDD(toDate.value);
 
     const report = await apiService.inactiveAdministrativeCosts.getInactiveAdministrativeCostReportPdf(
-      { fromDate: fromDateStr, toDate: toDateStr },
+      { fromDate: fromDateStr, tillDate: toDateStr },
       { responseType: 'arraybuffer' },
     );
 

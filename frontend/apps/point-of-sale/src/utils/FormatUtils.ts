@@ -1,4 +1,4 @@
-import type { DineroObjectResponse } from '@gewis/sudosos-client';
+import type { DineroObject } from '@gewis/sudosos-client';
 
 const locale: Intl.LocalesArgument = Intl.DateTimeFormat().resolvedOptions().locale;
 const timeFormatOptions: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: false };
@@ -17,7 +17,7 @@ export function formatPrice(number: number) {
   return (number / 100).toFixed(2).replace('.', ',');
 }
 
-export function formatDineroObjectToString(dinero: DineroObjectResponse | undefined | null, includeCurrency = true) {
+export function formatDineroObjectToString(dinero: DineroObject | undefined | null, includeCurrency = true) {
   if (dinero == null || typeof dinero.amount !== 'number') return includeCurrency ? '€0,00' : '0,00';
   const base = (dinero.amount / 10 ** (dinero.precision ?? 2)).toFixed(2).replace('.', ',');
   if (includeCurrency) return `€${base}`;

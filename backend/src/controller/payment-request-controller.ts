@@ -173,7 +173,7 @@ export default class PaymentRequestController extends BaseController {
    * GET /payment-requests
    * @summary List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)
    * @operationId getAllPaymentRequests
-   * @tags paymentRequests - Operations of the payment-request controller
+   * @tags paymentRequests - Operations of the payment request controller
    * @security JWT
    * @param {integer} forId.query - Filter by beneficiary user id.
    * @param {integer} createdById.query - Filter by creator user id.
@@ -214,7 +214,7 @@ export default class PaymentRequestController extends BaseController {
    * GET /payment-requests/{id}
    * @summary Fetch a single PaymentRequest by id.
    * @operationId getSinglePaymentRequest
-   * @tags paymentRequests - Operations of the payment-request controller
+   * @tags paymentRequests - Operations of the payment request controller
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - Single payment request
@@ -243,10 +243,10 @@ export default class PaymentRequestController extends BaseController {
    * POST /payment-requests
    * @summary Create a new PaymentRequest.
    * @operationId createPaymentRequest
-   * @tags paymentRequests - Operations of the payment-request controller
+   * @tags paymentRequests - Operations of the payment request controller
    * @param {CreatePaymentRequestRequest} request.body.required - The request to create
    * @security JWT
-   * @return {BasePaymentRequestResponse} 200 - The created payment request
+   * @return {BasePaymentRequestResponse} 201 - The created payment request
    * @return {PaymentRequestErrorResponse} 400 - Validation error
    * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -280,7 +280,7 @@ export default class PaymentRequestController extends BaseController {
         expiresAt,
         description: body.description ?? null,
       });
-      res.status(200).json(PaymentRequestService.asBasePaymentRequestResponse(request));
+      res.status(201).json(PaymentRequestService.asBasePaymentRequestResponse(request));
     } catch (e) {
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
         sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
@@ -295,7 +295,7 @@ export default class PaymentRequestController extends BaseController {
    * POST /payment-requests/{id}/cancel
    * @summary Cancel a PENDING PaymentRequest.
    * @operationId cancelPaymentRequest
-   * @tags paymentRequests - Operations of the payment-request controller
+   * @tags paymentRequests - Operations of the payment request controller
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - The cancelled payment request
@@ -330,7 +330,7 @@ export default class PaymentRequestController extends BaseController {
    * POST /payment-requests/{id}/start
    * @summary Start a Stripe payment session for the given PaymentRequest while authenticated.
    * @operationId startPaymentRequestAuthenticated
-   * @tags paymentRequests - Operations of the payment-request controller
+   * @tags paymentRequests - Operations of the payment request controller
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @security JWT
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
@@ -377,7 +377,7 @@ export default class PaymentRequestController extends BaseController {
    * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer).
    *   Creates a void->user credit Transfer manually.
    * @operationId markPaymentRequestFulfilledExternally
-   * @tags paymentRequests - Operations of the payment-request controller
+   * @tags paymentRequests - Operations of the payment request controller
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @param {MarkFulfilledExternallyRequest} request.body.required - The audit reason
    * @security JWT

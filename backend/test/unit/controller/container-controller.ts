@@ -723,13 +723,13 @@ describe('ContainerController', async (): Promise<void> => {
       await Container.delete({ id: container.id });
     });
   });
-  describe('PATCH /containers/:id', () => {
+  describe('PUT /containers/:id', () => {
     describe('verifyContainerRequest Specification', async () => {
-      testValidationOnRoute('patch', '/containers/1');
+      testValidationOnRoute('put', '/containers/1');
     });
     it('should return an HTTP 403 if regular member tries to update container', async () => {
       const res = await request(ctx.app)
-        .patch('/containers/1')
+        .put('/containers/1')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validContainerUpdate);
 
@@ -737,7 +737,7 @@ describe('ContainerController', async (): Promise<void> => {
     });
     it('should return an HTTP 200 and the container update if admin', async () => {
       const res = await request(ctx.app)
-        .patch('/containers/1')
+        .put('/containers/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validContainerUpdate);
 
@@ -768,14 +768,14 @@ describe('ContainerController', async (): Promise<void> => {
       };
 
       const res = await request(ctx.app)
-        .patch(`/containers/${id}`)
+        .put(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validContainerUpdate);
 
       containerProductsEq(ctx.validContainerReq, res.body as ContainerWithProductsResponse);
 
       const updateRes = await request(ctx.app)
-        .patch(`/containers/${id}`)
+        .put(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(newUpdate);
 
@@ -785,13 +785,13 @@ describe('ContainerController', async (): Promise<void> => {
     it('should record only the changed fields in the audit log', async () => {
       const { id } = ctx.containers[0];
       await request(ctx.app)
-        .patch(`/containers/${id}`)
+        .put(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validContainerUpdate);
       const { currentRevision } = await Container.findOne({ where: { id } });
 
       const res = await request(ctx.app)
-        .patch(`/containers/${id}`)
+        .put(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validContainerUpdate, name: 'Audited container name' });
       expect(res.status).to.equal(200);
@@ -816,7 +816,7 @@ describe('ContainerController', async (): Promise<void> => {
       const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
       try {
         const res = await request(ctx.app)
-          .patch(`/containers/${id}`)
+          .put(`/containers/${id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ ...ctx.validContainerUpdate, name: 'Rolled back container' });
         expect(res.status).to.equal(500);
@@ -830,7 +830,7 @@ describe('ContainerController', async (): Promise<void> => {
     });
     it('should store a trimmed name', async () => {
       const res = await request(ctx.app)
-        .patch('/containers/1')
+        .put('/containers/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validContainerUpdate, name: '  Trimmed container  ' });
       expect(res.status).to.equal(200);
@@ -843,7 +843,7 @@ describe('ContainerController', async (): Promise<void> => {
       };
 
       const res = await request(ctx.app)
-        .patch('/containers/1')
+        .put('/containers/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(inValidContainerUpdate);
 
@@ -854,7 +854,7 @@ describe('ContainerController', async (): Promise<void> => {
     it('should return an HTTP 404 if the container with the given id does not exist', async () => {
       const id = (await Container.count({ withDeleted: true })) + 1;
       const res = await request(ctx.app)
-        .patch(`/containers/${id}`)
+        .put(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validContainerUpdate);
 
@@ -876,7 +876,7 @@ describe('ContainerController', async (): Promise<void> => {
       }, where: { owner: { id: ctx.adminUser.id }, public: false } });
 
       const res = await request(ctx.app)
-        .patch(`/containers/${id}`)
+        .put(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validContainerUpdate);
 
@@ -1123,7 +1123,7 @@ describe('ContainerController', async (): Promise<void> => {
       const container = createRes.body as ContainerResponse;
 
       const patchRes = await request(ctx.app)
-        .patch(`/containers/${container.id}`)
+        .put(`/containers/${container.id}`)
         .set('Authorization', `Bearer ${ctx.selfServiceOrganMemberToken}`)
         .send(ctx.validContainerUpdate);
       expect(patchRes.status).to.equal(200);
@@ -1186,7 +1186,7 @@ describe('ContainerController', async (): Promise<void> => {
     it('should return 404 instead of 403 to a seller updating a container that does not exist', async () => {
       const id = (await Container.count({ withDeleted: true })) + 100;
       const res = await request(ctx.app)
-        .patch(`/containers/${id}`)
+        .put(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`)
         .send(ctx.validContainerUpdate);
       expect(res.status).to.equal(404);

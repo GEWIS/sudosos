@@ -38,7 +38,7 @@
 import { computed, onBeforeMount, ref } from 'vue';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { PaymentIntentResult } from '@stripe/stripe-js';
-import type { Dinero } from '@gewis/sudosos-client';
+import type { DineroObject } from '@gewis/sudosos-client';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
 import apiService from '@/services/ApiService';
@@ -50,7 +50,7 @@ const { t } = useI18n();
 
 const loading = ref(true);
 const visible = ref(false);
-const dinero = computed((): Dinero => {
+const dinero = computed((): DineroObject => {
   return {
     amount: Math.round(props.amount * 100),
     precision: 2,

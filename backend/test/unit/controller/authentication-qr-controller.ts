@@ -95,7 +95,7 @@ describe('AuthenticationQRController', () => {
       const res = await request(ctx.app)
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validator = ctx.specification.validateModel(
         'QRCodeResponse',
         res.body,
@@ -109,7 +109,7 @@ describe('AuthenticationQRController', () => {
       const res = await request(ctx.app)
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const qrResponse = res.body as QRCodeResponse;
       expect(qrResponse.sessionId.length).to.equal(36);
@@ -124,7 +124,7 @@ describe('AuthenticationQRController', () => {
       const res = await request(ctx.app)
         .post('/authentication/qr/generate')
         .set(auth(ctx.posToken));
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const qrResponse = res.body as QRCodeResponse;
       const expectedUrlPattern = /^https?:\/\/.*\/auth\/qr\/confirm\?sessionId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

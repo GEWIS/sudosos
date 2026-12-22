@@ -23,7 +23,7 @@
  * succeeds, SudoSOS credits the user with a {@link transfers!Transfer | Transfer}.
  *
  * ### Flow
- * 1. `POST /stripe/deposit` checks the amount.
+ * 1. `POST /stripe/deposits` checks the amount.
  *    {@link StripeService.createStripeDeposit | createStripeDeposit} creates a
  *    {@link StripePaymentIntent} at Stripe and a {@link StripeDeposit}. The response holds the
  *    client secret for Stripe's payment form. `GET /stripe/public` returns the publishable key.

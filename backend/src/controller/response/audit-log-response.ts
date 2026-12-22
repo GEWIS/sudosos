@@ -51,7 +51,7 @@ export interface AuditLogEntryResponse extends BaseResponse {
 /**
  * @typedef {object} PaginatedAuditLogEntryResponse
  * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array.<AuditLogEntryResponse>} records.required - Returned audit log entries
+ * @property {Array<AuditLogEntryResponse>} records.required - Returned audit log entries
  */
 export interface PaginatedAuditLogEntryResponse {
   _pagination: PaginationResult,

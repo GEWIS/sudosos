@@ -66,7 +66,7 @@
  * {@link fines!Fine | Fine} per eligible user, one debit
  * {@link transfers!Transfer | Transfer} per fine, and one `UserGotFined` notification per
  * fined user. The amount per fine caps at 5 EUR via the local `calculateFine` helper. The
- * endpoint is `POST /fines/handout`.
+ * endpoint is `POST /fines/handouts`.
  *
  * ### Waive
  * {@link DebtorService.waiveFines | waiveFines} creates a credit transfer on the user's
@@ -81,7 +81,7 @@
  * {@link DebtorService.deleteFineHandout | deleteFineHandout} remove a fine (or a whole
  * batch) and its debit transfer outright. Fines are the rare exception to the rule that
  * nothing on the ledger gets deleted; everywhere else, a compensating row is preferred.
- * Endpoints: `DELETE /fines/single/{id}`, `DELETE /fines/handout/{id}`.
+ * Endpoints: `DELETE /fines/{id}`, `DELETE /fines/handouts/{id}`.
  *
  * ### Report
  * {@link DebtorService.getFineReport | getFineReport} aggregates handed-out and waived
@@ -96,7 +96,7 @@ import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import BalanceService from './balance-service';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
-import dinero, { Dinero, DineroObject } from 'dinero.js';
+import dinero, { Dinero } from 'dinero.js';
 import {
   BaseFineHandoutEventResponse,
   FineHandoutEventResponse,
@@ -108,8 +108,7 @@ import {
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import Fine from '../entity/fine/fine';
 import TransferService from './transfer-service';
-import { DineroObjectResponse } from '../controller/response/dinero-response';
-import { DineroObjectRequest } from '../controller/request/dinero-request';
+import { DineroObject } from '../controller/response/dinero-object';
 import UserFineGroup from '../entity/fine/userFineGroup';
 import { PaginationParameters } from '../helpers/pagination';
 import Transfer from '../entity/transactions/transfer';
@@ -139,14 +138,14 @@ export interface SendDebtNotificationsParams {
 }
 
 export interface WaiveFinesParams {
-  amount: DineroObjectRequest;
+  amount: DineroObject;
 }
 
 /**
  * Calculate the fine given a (negative) balance between [0, 5.00] euros
  * @param balance
  */
-function calculateFine(balance: DineroObject | DineroObjectResponse | DineroObjectRequest): Dinero {
+function calculateFine(balance: DineroObject): Dinero {
   return DineroTransformer.Instance.from(
     Math.max(
       Math.min(
@@ -309,7 +308,6 @@ export default class DebtorService extends WithManager {
 
       // Create and save the fine information. Sequential: the transaction's manager runs one query at a time.
       const fines: Fine[] = [];
-      /* eslint-disable no-await-in-loop */
       for (const b of balanceRecords) {
         const amount = calculateFine(b.amount);
         // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
@@ -357,7 +355,6 @@ export default class DebtorService extends WithManager {
           transfer,
         }));
       }
-      /* eslint-enable no-await-in-loop */
       const savedFines = await manager.save(fines);
       await new AuditService(manager).log(createdBy, {
         action: AuditAction.FINE_HANDOUT,

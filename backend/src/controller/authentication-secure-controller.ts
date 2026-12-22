@@ -86,14 +86,14 @@ export default class AuthenticationSecureController extends BaseController {
    */
   public getPolicy(): Policy {
     return {
-      '/refreshToken': {
+      '/refresh-token': {
         GET: {
           policy: async () => Promise.resolve(true),
           handler: this.refreshToken.bind(this),
           restrictions: { lesser: true, acceptedTOS: false },
         },
       },
-      '/pointofsale/:id(\\d+)': {
+      '/points-of-sale/:id(\\d+)': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'authenticate', await PointOfSaleController.getRelation(req), 'User', ['pointOfSale']),
           handler: this.authenticatePointOfSale.bind(this),
@@ -132,7 +132,7 @@ export default class AuthenticationSecureController extends BaseController {
   }
 
   /**
-   * GET /authentication/refreshToken
+   * GET /authentication/refresh-token
    * @summary Get a new JWT token, maintaining the same access level (posId) as the original token
    * @operationId refreshToken
    * @tags authenticate - Operations of the authentication controller
@@ -174,7 +174,7 @@ export default class AuthenticationSecureController extends BaseController {
   }
 
   /**
-   * GET /authentication/pointofsale/{id}
+   * GET /authentication/points-of-sale/{id}
    * @summary Get a JWT token for the given POS
    * @operationId authenticatePointOfSale
    * @tags authenticate - Operations of the authentication controller
@@ -216,10 +216,10 @@ export default class AuthenticationSecureController extends BaseController {
    * @summary Confirm a point of sale's QR code session from the wallet. The point of sale receives
    * a lesser token for the confirming user, scoped to that point of sale.
    * @operationId confirmQRCode
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
-   * @return 200 - Successfully confirmed
+   * @return 204 - Successfully confirmed
    * @return {QRErrorResponse} 404 - Session or user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
    * @return {QRErrorResponse} 409 - Session is no longer pending (`SESSION_NOT_PENDING`)
    * @return {QRErrorResponse} 410 - Session expired (`SESSION_EXPIRED`)
@@ -270,7 +270,7 @@ export default class AuthenticationSecureController extends BaseController {
 
       // Only sockets authenticated as this point of sale are in the session's room.
       await WebSocketService.emitQRConfirmed(qrAuthenticator, AuthenticationService.asAuthenticationResponse(result));
-      res.status(200).json({ message: 'QR code confirmed successfully.' });
+      res.status(204).send();
     } catch (error) {
       this.logger.error('authentication.qr_confirm.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -281,7 +281,7 @@ export default class AuthenticationSecureController extends BaseController {
    * POST /authentication/pin
    * @summary PIN authentication that requires POS user authentication
    * @operationId pinAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {AuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
@@ -322,7 +322,7 @@ export default class AuthenticationSecureController extends BaseController {
    * POST /authentication/nfc
    * @summary NFC authentication that requires POS user authentication
    * @operationId nfcAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {AuthenticationNfcRequest} request.body.required - The NFC login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
@@ -380,7 +380,7 @@ export default class AuthenticationSecureController extends BaseController {
    * POST /authentication/ean
    * @summary EAN authentication that requires POS user authentication
    * @operationId eanAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {AuthenticationEanRequest} request.body.required - The EAN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token

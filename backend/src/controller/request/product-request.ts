@@ -24,13 +24,13 @@
  * @module catalogue/products
  */
 
-import { DineroObjectRequest } from './dinero-request';
+import { DineroObject } from '../response/dinero-object';
 
 /**
  * Base parameters shared between product create and update requests.
  */
 export interface BaseProductParams {
-  priceInclVat: DineroObjectRequest;
+  priceInclVat: DineroObject;
   vat: number;
   category: number;
   alcoholPercentage: number;
@@ -63,7 +63,7 @@ export type ProductRequest = UpdateProductParams | CreateProductParams;
  * API Request for creating a `product` entity.
  * @typedef {object} CreateProductRequest
  * @property {string} name.required - Name of the product, trimmed, at most 64 characters
- * @property {DineroObjectRequest} priceInclVat.required - Price of the product
+ * @property {DineroObject} priceInclVat.required - Price of the product
  * @property {number} vat.required - VAT group ID of the product
  * @property {number} category.required  - Category of the product
  * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals, between 0 and 100
@@ -80,7 +80,7 @@ export interface CreateProductRequest extends BaseProductParams {
  * API Request for updating a `product` entity.
  * @typedef {object} UpdateProductRequest
  * @property {string} name.required - Name of the product, trimmed, at most 64 characters
- * @property {DineroObjectRequest} priceInclVat.required - Price of the product
+ * @property {DineroObject} priceInclVat.required - Price of the product
  * @property {number} vat.required - VAT group ID of the product
  * @property {number} category.required  - Category of the product
  * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals, between 0 and 100

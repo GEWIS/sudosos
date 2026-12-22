@@ -571,10 +571,10 @@ describe('UserController', (): void => {
     });
   });
 
-  describe('GET /users/usertype/:userType', () => {
+  describe('GET /users/user-type/:userType', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get(`/users/usertype/${UserType[UserType.MEMBER]}`)
+        .get(`/users/user-type/${UserType[UserType.MEMBER]}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -586,7 +586,7 @@ describe('UserController', (): void => {
     });
     it('should return all users of type MEMBER if admin', async () => {
       const res = await request(ctx.app)
-        .get(`/users/usertype/${UserType[UserType.MEMBER]}`)
+        .get(`/users/user-type/${UserType[UserType.MEMBER]}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -607,7 +607,7 @@ describe('UserController', (): void => {
     });
     it('should return all users of type INVOICE if admin', async () => {
       const res = await request(ctx.app)
-        .get('/users/usertype/invoice')
+        .get('/users/user-type/invoice')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -628,7 +628,7 @@ describe('UserController', (): void => {
     });
     it('should give an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
-        .get(`/users/usertype/${UserType.MEMBER}`)
+        .get(`/users/user-type/${UserType.MEMBER}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
@@ -636,7 +636,7 @@ describe('UserController', (): void => {
       const take = 5;
       const skip = 3;
       const res = await request(ctx.app)
-        .get('/users/usertype/member')
+        .get('/users/user-type/member')
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
@@ -654,7 +654,7 @@ describe('UserController', (): void => {
     });
     it('should give an HTTP 404 when admin requests usertype that does not exist', async () => {
       const res = await request(ctx.app)
-        .get('/users/usertype/1000')
+        .get('/users/user-type/1000')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
@@ -1624,26 +1624,26 @@ describe('UserController', (): void => {
     });
   });
 
-  describe('GET /users/:id/pointsofsale', () => {
+  describe('GET /users/:id/points-of-sale', () => {
     it('lists the operator-owned tills in the till switcher', async () => {
       const till = ctx.pointsOfSale.find((p) => !p.deletedAt && p.owner.type === UserType.LOCAL_ADMIN);
       const operator = await User.findOneByOrFail({ id: till.owner.id });
       const token = await signTokenFor(operator, ctx.tokenHandler, 'operator', [], till.id);
       const res = await request(ctx.app)
-        .get(`/users/${operator.id}/pointsofsale`)
+        .get(`/users/${operator.id}/points-of-sale`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(200);
       expect(res.body.records.map((p: PointOfSaleResponse) => p.id)).to.include(till.id);
 
       const denied = await request(ctx.app)
-        .get(`/users/${ctx.users[0].id}/pointsofsale`)
+        .get(`/users/${ctx.users[0].id}/points-of-sale`)
         .set('Authorization', `Bearer ${token}`);
       expect(denied.status).to.equal(403);
     });
 
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/users/1/pointsofsale')
+        .get('/users/1/points-of-sale')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       const validation = ctx.specification.validateModel(
@@ -1657,31 +1657,31 @@ describe('UserController', (): void => {
     });
     it('should give an HTTP 200 when requesting points of sale as admin', async () => {
       const res = await request(ctx.app)
-        .get('/users/1/pointsofsale')
+        .get('/users/1/points-of-sale')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
     });
     it('should give an HTTP 403 when user requests points of sale (s)he does not own', async () => {
       const res = await request(ctx.app)
-        .get('/users/2/pointsofsale')
+        .get('/users/2/points-of-sale')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
     it('should give an HTTP 403 when user requests points of sale from unknown user', async () => {
       const res = await request(ctx.app)
-        .get('/users/1234/pointsofsale')
+        .get('/users/1234/points-of-sale')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
     it('should give correct owned points of sale for admin', async () => {
       const res = await request(ctx.app)
-        .get('/users/2/pointsofsale')
+        .get('/users/2/points-of-sale')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
     });
     it('should give an HTTP 404 when admin requests points of sale from unknown user', async () => {
       const res = await request(ctx.app)
-        .get('/users/1234/pointsofsale')
+        .get('/users/1234/points-of-sale')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
@@ -1802,7 +1802,7 @@ describe('UserController', (): void => {
     });
   });
 
-  describe('GET /users/:id/financialmutations', () => {
+  describe('GET /users/:id/financial-mutations', () => {
     describe('organ permissions', () => {
       beforeAll(async () => {
         await new RbacSeeder().seed(['Transfer', 'Transaction'].map((entity) => ({
@@ -1823,7 +1823,7 @@ describe('UserController', (): void => {
           user, organs: [ctx.organ], roles: ['User', ...roles],
         }, '1');
         const res = await request(ctx.app)
-          .get(`/users/${ctx.organ.id}/financialmutations`)
+          .get(`/users/${ctx.organ.id}/financial-mutations`)
           .set('Authorization', `Bearer ${token}`);
         expect(res.status).to.equal(status);
       });
@@ -1832,7 +1832,7 @@ describe('UserController', (): void => {
     it('should return correct model', async () => {
       const user = ctx.users[0];
       const res = await request(ctx.app)
-        .get(`/users/${user.id}/financialmutations`)
+        .get(`/users/${user.id}/financial-mutations`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -1848,7 +1848,7 @@ describe('UserController', (): void => {
       const fromDate = transaction.createdAt;
 
       const res = await request(ctx.app)
-        .get(`/users/${user.id}/financialmutations?fromDate=${fromDate.toISOString()}`)
+        .get(`/users/${user.id}/financial-mutations?fromDate=${fromDate.toISOString()}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -1874,7 +1874,7 @@ describe('UserController', (): void => {
       const tillDate = transaction.createdAt;
 
       const res = await request(ctx.app)
-        .get(`/users/${user.id}/financialmutations?tillDate=${tillDate.toISOString()}`)
+        .get(`/users/${user.id}/financial-mutations?tillDate=${tillDate.toISOString()}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -1899,7 +1899,7 @@ describe('UserController', (): void => {
       const skip = 3;
       const user = ctx.users[0];
       const res = await request(ctx.app)
-        .get(`/users/${user.id}/financialmutations`)
+        .get(`/users/${user.id}/financial-mutations`)
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
@@ -1922,7 +1922,7 @@ describe('UserController', (): void => {
     });
     describe('kind filter', () => {
       const get = (userId: number, query: string) => request(ctx.app)
-        .get(`/users/${userId}/financialmutations?${query}`)
+        .get(`/users/${userId}/financial-mutations?${query}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       it('should only return transactions for kind=transaction', async () => {
@@ -1990,7 +1990,7 @@ describe('UserController', (): void => {
     });
     describe('cursor', () => {
       const get = (userId: number, query: Record<string, unknown>) => request(ctx.app)
-        .get(`/users/${userId}/financialmutations`)
+        .get(`/users/${userId}/financial-mutations`)
         .query(query)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       const ids = (body: PaginatedFinancialMutationResponse) => body.records.map((r) => `${r.type}:${r.mutation.id}`);
@@ -2022,14 +2022,14 @@ describe('UserController', (): void => {
     });
     it('should allow reading financial mutations for a deleted user', async () => {
       const res = await request(ctx.app)
-        .get(`/users/${ctx.deletedUser.id}/financialmutations`)
+        .get(`/users/${ctx.deletedUser.id}/financial-mutations`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(res.body.records).to.be.an('array');
     });
   });
 
-  describe('POST /users/acceptToS', () => {
+  describe('POST /users/accept-tos', () => {
     let userNotAccepted: User;
     let userNotAcceptedToken: string;
     let userNotRequired: User;
@@ -2070,7 +2070,7 @@ describe('UserController', (): void => {
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
 
       const res = await request(ctx.app)
-        .post('/users/acceptToS')
+        .post('/users/accept-tos')
         .set('Authorization', `Bearer ${userNotAcceptedToken}`)
         .send(body);
       expect(res.status).to.equal(204);
@@ -2090,7 +2090,7 @@ describe('UserController', (): void => {
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
 
       const res = await request(ctx.app)
-        .post('/users/acceptToS')
+        .post('/users/accept-tos')
         .set('Authorization', `Bearer ${userNotRequiredToken}`)
         .send({
           ...body,
@@ -2114,7 +2114,7 @@ describe('UserController', (): void => {
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
 
       const res = await request(ctx.app)
-        .post('/users/acceptToS')
+        .post('/users/accept-tos')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(body);
       expect(res.status).to.equal(409);
@@ -2125,7 +2125,7 @@ describe('UserController', (): void => {
     });
     it('should return 409 if version is not the current version', async () => {
       const res = await request(ctx.app)
-        .post('/users/acceptToS')
+        .post('/users/accept-tos')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({
           ...body,
@@ -2139,7 +2139,7 @@ describe('UserController', (): void => {
     });
     it('should return 400 if version is missing', async () => {
       const res = await request(ctx.app)
-        .post('/users/acceptToS')
+        .post('/users/accept-tos')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ extensiveDataProcessing: true });
       expect(res.status).to.equal(400);
@@ -2148,7 +2148,7 @@ describe('UserController', (): void => {
       const stub = sinon.stub(UserService.prototype, 'acceptToS').resolves(AcceptTosResult.USER_NOT_FOUND);
       try {
         const res = await request(ctx.app)
-          .post('/users/acceptToS')
+          .post('/users/accept-tos')
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send(body);
         expect(res.status).to.equal(404);
@@ -2164,7 +2164,7 @@ describe('UserController', (): void => {
       const stub = sinon.stub(UserService.prototype, 'acceptToS').rejects(new Error('Database error'));
       try {
         const res = await request(ctx.app)
-          .post('/users/acceptToS')
+          .post('/users/accept-tos')
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send(body);
         expect(res.status).to.equal(500);
@@ -2333,7 +2333,7 @@ describe('UserController', (): void => {
       });
     });
   });
-  describe('PUT /users/{id}/authenticator/pin', () => {
+  describe('PUT /users/{id}/authenticators/pin', () => {
     it('should return an HTTP 204 if authorized', async () => {
       const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
       try {
@@ -2344,7 +2344,7 @@ describe('UserController', (): void => {
             pin: '1000',
           };
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/pin`)
+            .put(`/users/${user.id}/authenticators/pin`)
             .set('Authorization', `Bearer ${userToken}`)
             .send(updatePinRequest);
           expect(res.status).to.equal(204);
@@ -2364,7 +2364,7 @@ describe('UserController', (): void => {
           pin: '1000',
         };
         const res = await request(ctx.app)
-          .put(`/users/${ctx.users[0].id}/authenticator/pin`)
+          .put(`/users/${ctx.users[0].id}/authenticators/pin`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updatePinRequest);
         expect(res.status).to.equal(403);
@@ -2377,7 +2377,7 @@ describe('UserController', (): void => {
         for (const pin of ['wrong', '-123', '0x1F', '+123', '1e20', ' 123', '123', '12345']) {
           const updatePinRequest: UpdatePinRequest = { pin };
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/pin`)
+            .put(`/users/${user.id}/authenticators/pin`)
             .set('Authorization', `Bearer ${userToken}`)
             .send(updatePinRequest);
           expect(res.body.valid, pin).to.be.false;
@@ -2391,13 +2391,13 @@ describe('UserController', (): void => {
         pin: '1000',
       };
       const res = await request(ctx.app)
-        .put(`/users/${(await User.count()) + 1}/authenticator/pin`)
+        .put(`/users/${(await User.count()) + 1}/authenticators/pin`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(updatePinRequest);
       expect(res.status).to.equal(404);
     });
   });
-  describe('PUT /users/{id}/authenticator/nfc', () => {
+  describe('PUT /users/{id}/authenticators/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
@@ -2406,7 +2406,7 @@ describe('UserController', (): void => {
           nfcCode: 'correctNfcCode',
         };
         const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
         expect(res.status).to.equal(204);
@@ -2420,11 +2420,11 @@ describe('UserController', (): void => {
           nfcCode: 'dupplicateNfcCode',
         };
         await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
         const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
         expect(res.body.valid).to.be.false;
@@ -2440,7 +2440,7 @@ describe('UserController', (): void => {
           nfcCode: 'correctNfcCode1',
         };
         const res1 = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest1);
         expect(res1.status).to.equal(204);
@@ -2449,7 +2449,7 @@ describe('UserController', (): void => {
           nfcCode: 'correctNfcCode2',
         };
         const res2 = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest2);
         expect(res2.status).to.equal(204);
@@ -2463,7 +2463,7 @@ describe('UserController', (): void => {
           nfcCode: '',
         };
         const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
         expect(res.body.valid).to.be.false;
@@ -2479,7 +2479,7 @@ describe('UserController', (): void => {
           nfcCode: 'wrongNfcCode',
         };
         const res = await request(ctx.app)
-          .put(`/users/${ctx.users[0].id}/authenticator/nfc`)
+          .put(`/users/${ctx.users[0].id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
         expect(res.status).to.equal(403);
@@ -2490,13 +2490,13 @@ describe('UserController', (): void => {
         nfcCode: 'validNfcRequest',
       };
       const res = await request(ctx.app)
-        .put(`/users/${(await User.count()) + 1}/authenticator/nfc`)
+        .put(`/users/${(await User.count()) + 1}/authenticators/nfc`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(updateNfcRequest);
       expect(res.status).to.equal(404);
     });
   });
-  describe('DELETE /users/{id}/authenticator/nfc', () => {
+  describe('DELETE /users/{id}/authenticators/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
@@ -2505,19 +2505,19 @@ describe('UserController', (): void => {
           nfcCode: 'toBeDeletedNfcRequest',
         };
         await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(204);
       });
     });
     it('should return an 404 if the user does not exists', async () => {
       const res = await request(ctx.app)
-        .delete(`/users/${(await User.count()) + 1}/authenticator/nfc`)
+        .delete(`/users/${(await User.count()) + 1}/authenticators/nfc`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
@@ -2526,7 +2526,7 @@ describe('UserController', (): void => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(403);
       });
@@ -2538,7 +2538,7 @@ describe('UserController', (): void => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(204);
         expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
@@ -2550,7 +2550,7 @@ describe('UserController', (): void => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
         const res = await request(ctx.app)
-          .delete(`/users/${other.id}/authenticator/nfc`)
+          .delete(`/users/${other.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(403);
         expect(await NfcAuthenticator.count({ where: { userId: other.id } })).to.equal(1);
@@ -2568,7 +2568,7 @@ describe('UserController', (): void => {
       await NfcAuthenticator.save({ userId: deleted.id, nfcCode: 'legacyDeletedUserNfc' });
 
       const res = await request(ctx.app)
-        .delete(`/users/${deleted.id}/authenticator/nfc`)
+        .delete(`/users/${deleted.id}/authenticators/nfc`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
       expect(await NfcAuthenticator.count({ where: { userId: deleted.id } })).to.equal(0);
@@ -2578,7 +2578,7 @@ describe('UserController', (): void => {
         await NfcAuthenticator.save({ userId: user.id, nfcCode: 'posTargetNfc' });
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${ctx.posToken}`);
         expect(res.status).to.equal(403);
         expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(1);
@@ -2589,14 +2589,14 @@ describe('UserController', (): void => {
         await NfcAuthenticator.save({ userId: user.id, nfcCode: 'adminTargetNfc' });
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(204);
         expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
       });
     });
   });
-  describe('DELETE /users/{id}/authenticator/nfc', () => {
+  describe('DELETE /users/{id}/authenticators/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
@@ -2605,19 +2605,19 @@ describe('UserController', (): void => {
           nfcCode: 'toBeDeletedNfcRequest',
         };
         await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(204);
       });
     });
     it('should return an 404 if the user does not exists', async () => {
       const res = await request(ctx.app)
-        .delete(`/users/${(await User.count()) + 1}/authenticator/nfc`)
+        .delete(`/users/${(await User.count()) + 1}/authenticators/nfc`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
@@ -2626,13 +2626,13 @@ describe('UserController', (): void => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(403);
       });
     });
   });
-  describe('PUT /users/{id}/authenticator/local', () => {
+  describe('PUT /users/{id}/authenticators/local', () => {
     it('should return an HTTP 200 if authorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
@@ -2641,19 +2641,19 @@ describe('UserController', (): void => {
           nfcCode: 'toBeDeletedNfcRequest',
         };
         await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/nfc`)
+          .put(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`)
           .send(updateNfcRequest);
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(204);
       });
     });
     it('should return an 404 if the user does not exists', async () => {
       const res = await request(ctx.app)
-        .delete(`/users/${(await User.count()) + 1}/authenticator/nfc`)
+        .delete(`/users/${(await User.count()) + 1}/authenticators/nfc`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
@@ -2662,13 +2662,13 @@ describe('UserController', (): void => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/nfc`)
+          .delete(`/users/${user.id}/authenticators/nfc`)
           .set('Authorization', `Bearer ${userToken}`);
         expect(res.status).to.equal(403);
       });
     });
   });
-  describe('PUT /users/{id}/authenticator/local', () => {
+  describe('PUT /users/{id}/authenticators/local', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         user.type = UserType.LOCAL_USER;
@@ -2679,7 +2679,7 @@ describe('UserController', (): void => {
           password: 'P4ssword1!@',
         };
         const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/local`)
+          .put(`/users/${user.id}/authenticators/local`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(updateLocalRequest);
         expect(res.status).to.equal(204);
@@ -2689,7 +2689,7 @@ describe('UserController', (): void => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         expect(user.type).to.equal(UserType.MEMBER);
         const res = await request(ctx.app)
-          .put(`/users/${user.id}/authenticator/local`)
+          .put(`/users/${user.id}/authenticators/local`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ password: 'P4ssword1!@' });
         expect(res.status).to.equal(400);
@@ -2704,7 +2704,7 @@ describe('UserController', (): void => {
         password: 'weak',
       };
       const res = await request(ctx.app)
-        .put(`/users/${ctx.users[6].id}/authenticator/local`)
+        .put(`/users/${ctx.users[6].id}/authenticators/local`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(updateLocalRequest);
       expect(res.status).to.equal(400);
@@ -2714,7 +2714,7 @@ describe('UserController', (): void => {
         password: 'P4ssword1!@',
       };
       const res = await request(ctx.app)
-        .put(`/users/${(await User.count() + 1)}/authenticator/local`)
+        .put(`/users/${(await User.count() + 1)}/authenticators/local`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(updateLocalRequest);
       expect(res.status).to.equal(404);
@@ -2724,7 +2724,7 @@ describe('UserController', (): void => {
         password: 'P4ssword1!@',
       };
       const res = await request(ctx.app)
-        .put(`/users/${ctx.users[6].id}/authenticator/local`)
+        .put(`/users/${ctx.users[6].id}/authenticators/local`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(updateLocalRequest);
       expect(res.status).to.equal(403);
@@ -2755,7 +2755,7 @@ describe('UserController', (): void => {
       it('should return an HTTP 204 and change the password when the current password is correct', async () => {
         await asLocalUserWithPassword(currentPassword, async (user, token) => {
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/local`)
+            .put(`/users/${user.id}/authenticators/local`)
             .set('Authorization', `Bearer ${token}`)
             .send({ password: newPassword, currentPassword } as UpdateLocalRequest);
           expect(res.status).to.equal(204);
@@ -2765,7 +2765,7 @@ describe('UserController', (): void => {
       it('should return an HTTP 403 when the current password is missing', async () => {
         await asLocalUserWithPassword(currentPassword, async (user, token) => {
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/local`)
+            .put(`/users/${user.id}/authenticators/local`)
             .set('Authorization', `Bearer ${token}`)
             .send({ password: newPassword } as UpdateLocalRequest);
           expect(res.status).to.equal(403);
@@ -2779,7 +2779,7 @@ describe('UserController', (): void => {
       it('should return an HTTP 403 when the current password is empty', async () => {
         await asLocalUserWithPassword(currentPassword, async (user, token) => {
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/local`)
+            .put(`/users/${user.id}/authenticators/local`)
             .set('Authorization', `Bearer ${token}`)
             .send({ password: newPassword, currentPassword: '' } as UpdateLocalRequest);
           expect(res.status).to.equal(403);
@@ -2793,7 +2793,7 @@ describe('UserController', (): void => {
       it('should return an HTTP 400 when currentPassword is not a string', async () => {
         await asLocalUserWithPassword(currentPassword, async (user, token) => {
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/local`)
+            .put(`/users/${user.id}/authenticators/local`)
             .set('Authorization', `Bearer ${token}`)
             .send({ password: newPassword, currentPassword: 12345 });
           expect(res.status).to.equal(400);
@@ -2803,7 +2803,7 @@ describe('UserController', (): void => {
       it('should return an HTTP 403 when the current password is wrong', async () => {
         await asLocalUserWithPassword(currentPassword, async (user, token) => {
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/local`)
+            .put(`/users/${user.id}/authenticators/local`)
             .set('Authorization', `Bearer ${token}`)
             .send({ password: newPassword, currentPassword: 'Wr0ngPassword!@' } as UpdateLocalRequest);
           expect(res.status).to.equal(403);
@@ -2822,7 +2822,7 @@ describe('UserController', (): void => {
           const ownAdminToken = await signTokenFor(admin, ctx.tokenHandler);
 
           const res = await request(ctx.app)
-            .put(`/users/${admin.id}/authenticator/local`)
+            .put(`/users/${admin.id}/authenticators/local`)
             .set('Authorization', `Bearer ${ownAdminToken}`)
             .send({ password: newPassword } as UpdateLocalRequest);
           expect(res.status).to.equal(403);
@@ -2836,7 +2836,7 @@ describe('UserController', (): void => {
       it('should return an HTTP 204 without a current password when none is set yet', async () => {
         await asLocalUserWithPassword(undefined, async (user, token) => {
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/local`)
+            .put(`/users/${user.id}/authenticators/local`)
             .set('Authorization', `Bearer ${token}`)
             .send({ password: newPassword } as UpdateLocalRequest);
           expect(res.status).to.equal(204);
@@ -2846,7 +2846,7 @@ describe('UserController', (): void => {
       it('should not ask an admin for the current password of another user', async () => {
         await asLocalUserWithPassword(currentPassword, async (user) => {
           const res = await request(ctx.app)
-            .put(`/users/${user.id}/authenticator/local`)
+            .put(`/users/${user.id}/authenticators/local`)
             .set('Authorization', `Bearer ${ctx.adminToken}`)
             .send({ password: newPassword } as UpdateLocalRequest);
           expect(res.status).to.equal(204);
@@ -2855,15 +2855,15 @@ describe('UserController', (): void => {
       });
     });
   });
-  describe('POST /users/{id}/authenticator/key', () => {
+  describe('POST /users/{id}/authenticators/key', () => {
     it('should return an HTTP 200 if authorized', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         // Use adminToken — no production non-admin role has Authenticator.update.own(key)
         const res = await request(ctx.app)
-          .post(`/users/${user.id}/authenticator/key`)
+          .post(`/users/${user.id}/authenticators/key`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send();
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(201);
         expect(ctx.specification.validateModel(
           'UpdateKeyResponse',
           res.body,
@@ -2877,7 +2877,7 @@ describe('UserController', (): void => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
         const res = await request(ctx.app)
-          .post(`/users/${ctx.users[0].id}/authenticator/key`)
+          .post(`/users/${ctx.users[0].id}/authenticators/key`)
           .set('Authorization', `Bearer ${userToken}`)
           .send();
         expect(res.status).to.equal(403);
@@ -2886,7 +2886,7 @@ describe('UserController', (): void => {
     it('should return an 404 if the user does not exists', async () => {
 
       const res = await request(ctx.app)
-        .post(`/users/${(await User.count()) + 1}/authenticator/key`)
+        .post(`/users/${(await User.count()) + 1}/authenticators/key`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send();
       expect(res.status).to.equal(404);
@@ -2898,10 +2898,10 @@ describe('UserController', (): void => {
       const authService = new AuthenticationService();
       try {
         const res = await request(ctx.app)
-          .post(`/users/${posUser.id}/authenticator/key`)
+          .post(`/users/${posUser.id}/authenticators/key`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send();
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(201);
         expect(res.body.key).to.be.a('string').and.not.be.empty;
         expect(await authService.getKeyAuthenticator(posUser.id)).to.not.be.null;
       } finally {
@@ -2917,7 +2917,7 @@ describe('UserController', (): void => {
       expect(deletedPos?.user).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .post(`/users/${deletedPos.user.id}/authenticator/key`)
+        .post(`/users/${deletedPos.user.id}/authenticators/key`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send();
       expect(res.status).to.equal(404);
@@ -2929,7 +2929,7 @@ describe('UserController', (): void => {
       const posToken = await signTokenFor(pos.user, ctx.tokenHandler);
 
       const posRes = await request(ctx.app)
-        .post(`/users/${pos.user.id}/authenticator/key`)
+        .post(`/users/${pos.user.id}/authenticators/key`)
         .set('Authorization', `Bearer ${posToken}`)
         .send();
       expect(posRes.status).to.equal(403);
@@ -2937,19 +2937,19 @@ describe('UserController', (): void => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
         const res = await request(ctx.app)
-          .post(`/users/${pos.user.id}/authenticator/key`)
+          .post(`/users/${pos.user.id}/authenticators/key`)
           .set('Authorization', `Bearer ${userToken}`)
           .send();
         expect(res.status).to.equal(403);
       });
     });
   });
-  describe('DELETE /users/{id}/authenticator/key', () => {
+  describe('DELETE /users/{id}/authenticators/key', () => {
     it('should return an HTTP 204 if authorized', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         // Use adminToken — no production non-admin role has Authenticator.update.own(key)
         const res = await request(ctx.app)
-          .delete(`/users/${user.id}/authenticator/key`)
+          .delete(`/users/${user.id}/authenticators/key`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send();
         expect(res.status).to.equal(204);
@@ -2960,7 +2960,7 @@ describe('UserController', (): void => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
 
         const res = await request(ctx.app)
-          .delete(`/users/${ctx.users[0].id}/authenticator/key`)
+          .delete(`/users/${ctx.users[0].id}/authenticators/key`)
           .set('Authorization', `Bearer ${userToken}`)
           .send();
         expect(res.status).to.equal(403);
@@ -2969,7 +2969,7 @@ describe('UserController', (): void => {
     it('should return an 404 if the user does not exists', async () => {
 
       const res = await request(ctx.app)
-        .delete(`/users/${(await User.count()) + 1}/authenticator/key`)
+        .delete(`/users/${(await User.count()) + 1}/authenticators/key`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send();
       expect(res.status).to.equal(404);
@@ -2981,7 +2981,7 @@ describe('UserController', (): void => {
       const authService = new AuthenticationService();
       await authService.setUserAuthenticationHash(posUser, 'pos-key', KeyAuthenticator);
       const res = await request(ctx.app)
-        .delete(`/users/${posUser.id}/authenticator/key`)
+        .delete(`/users/${posUser.id}/authenticators/key`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send();
       expect(res.status).to.equal(204);
@@ -2993,7 +2993,7 @@ describe('UserController', (): void => {
       const posToken = await signTokenFor(pos.user, ctx.tokenHandler);
 
       const posRes = await request(ctx.app)
-        .delete(`/users/${pos.user.id}/authenticator/key`)
+        .delete(`/users/${pos.user.id}/authenticators/key`)
         .set('Authorization', `Bearer ${posToken}`)
         .send();
       expect(posRes.status).to.equal(403);
@@ -3001,7 +3001,7 @@ describe('UserController', (): void => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
         const res = await request(ctx.app)
-          .delete(`/users/${pos.user.id}/authenticator/key`)
+          .delete(`/users/${pos.user.id}/authenticators/key`)
           .set('Authorization', `Bearer ${userToken}`)
           .send();
         expect(res.status).to.equal(403);
@@ -3428,7 +3428,7 @@ describe('UserController', (): void => {
         };
 
         res = await request(ctx.app)
-          .patch(`/transactions/${tx.id}`)
+          .put(`/transactions/${tx.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(updateReq);
         expect(res.status).to.equal(200);
@@ -5246,13 +5246,13 @@ describe('UserController', (): void => {
     });
   });
 
-  describe('PATCH /users/:id/usertype', () => {
+  describe('PATCH /users/:id/user-type', () => {
     it('should return HTTP 200 and update user type', async () => {
       const user = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
       if (!user) return;
 
       const res = await request(ctx.app)
-        .patch(`/users/${user.id}/usertype`)
+        .patch(`/users/${user.id}/user-type`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: 'MEMBER' });
 
@@ -5265,7 +5265,7 @@ describe('UserController', (): void => {
       const nonExistentId = 99999;
 
       const res = await request(ctx.app)
-        .patch(`/users/${nonExistentId}/usertype`)
+        .patch(`/users/${nonExistentId}/user-type`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: 'MEMBER' });
 
@@ -5281,7 +5281,7 @@ describe('UserController', (): void => {
       if (!user) return;
 
       const res = await request(ctx.app)
-        .patch(`/users/${user.id}/usertype`)
+        .patch(`/users/${user.id}/user-type`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ userType: 'MEMBER' });
 
@@ -5293,7 +5293,7 @@ describe('UserController', (): void => {
       if (!user) return;
 
       const res = await request(ctx.app)
-        .patch(`/users/${user.id}/usertype`)
+        .patch(`/users/${user.id}/user-type`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: 'MEMBER' });
 
@@ -5309,7 +5309,7 @@ describe('UserController', (): void => {
       if (!user) return;
 
       const res = await request(ctx.app)
-        .patch(`/users/${user.id}/usertype`)
+        .patch(`/users/${user.id}/user-type`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: 'Organ' });
 
@@ -5323,7 +5323,7 @@ describe('UserController', (): void => {
       if (!user) return;
 
       const res = await request(ctx.app)
-        .patch(`/users/${user.id}/usertype`)
+        .patch(`/users/${user.id}/user-type`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: 'MEMBER' });
 
@@ -5346,7 +5346,7 @@ describe('UserController', (): void => {
 
       try {
         const res = await request(ctx.app)
-          .patch(`/users/${user.id}/usertype`)
+          .patch(`/users/${user.id}/user-type`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ userType: 'MEMBER' });
 
@@ -5372,7 +5372,7 @@ describe('UserController', (): void => {
 
       try {
         const res = await request(ctx.app)
-          .patch(`/users/${user.id}/usertype`)
+          .patch(`/users/${user.id}/user-type`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ userType: 'MEMBER' });
 
@@ -5403,7 +5403,7 @@ describe('UserController', (): void => {
       } as User);
 
       const res = await request(ctx.app)
-        .patch(`/users/${member.id}/usertype`)
+        .patch(`/users/${member.id}/user-type`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: UserType.LOCAL_USER });
       expect(res.status).to.equal(409);
@@ -5541,10 +5541,10 @@ describe('UserController', (): void => {
       expect(reloaded.deleted).to.be.false;
       expect(reloaded.active).to.be.true;
     });
-    it('PUT /users/:id/authenticator/pin should return 404 for a point of sale user', async () => {
+    it('PUT /users/:id/authenticators/pin should return 404 for a point of sale user', async () => {
       const posUser = await getPosUser();
       const res = await request(ctx.app)
-        .put(`/users/${posUser.id}/authenticator/pin`)
+        .put(`/users/${posUser.id}/authenticators/pin`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ pin: '1000' } as UpdatePinRequest);
       expect(res.status).to.equal(404);
@@ -5573,7 +5573,7 @@ describe('UserController', (): void => {
     it('should reject lesser tokens on the PIN reset endpoint', async () => {
       const token = await lesserToken(ctx.users[0].id);
       const res = await request(ctx.app)
-        .put(`/users/${ctx.users[1].id}/authenticator/pin`)
+        .put(`/users/${ctx.users[1].id}/authenticators/pin`)
         .set('Authorization', `Bearer ${token}`)
         .send({ pin: '1000' } as UpdatePinRequest);
       expect(res.status).to.equal(403);
@@ -5586,7 +5586,7 @@ describe('UserController', (): void => {
     it('should reject lesser tokens on the key reset endpoint', async () => {
       const token = await lesserToken(ctx.users[0].id);
       const res = await request(ctx.app)
-        .post(`/users/${ctx.users[1].id}/authenticator/key`)
+        .post(`/users/${ctx.users[1].id}/authenticators/key`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).to.equal(403);
       expect(res.body).to.deep.equal({
@@ -5598,7 +5598,7 @@ describe('UserController', (): void => {
     it('should reject lesser tokens on the local password endpoint', async () => {
       const token = await lesserToken(ctx.users[0].id);
       const res = await request(ctx.app)
-        .put(`/users/${ctx.users[1].id}/authenticator/local`)
+        .put(`/users/${ctx.users[1].id}/authenticators/local`)
         .set('Authorization', `Bearer ${token}`)
         .send({ password: 'P4ssword1!@' } as UpdateLocalRequest);
       expect(res.status).to.equal(403);

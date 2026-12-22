@@ -154,7 +154,7 @@ export default class UserController extends BaseController {
           handler: this.createUser.bind(this),
         },
       },
-      '/usertype/:userType': {
+      '/user-type/:userType': {
         GET: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName'],
@@ -162,7 +162,7 @@ export default class UserController extends BaseController {
           handler: this.getAllUsersOfUserType.bind(this),
         },
       },
-      '/acceptTos': {
+      '/accept-tos': {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'acceptToS', 'own', 'User', ['*'],
@@ -199,7 +199,7 @@ export default class UserController extends BaseController {
           handler: this.getUserAuthenticatorStatus.bind(this),
         },
       },
-      '/:id(\\d+)/authenticator/pin': {
+      '/:id(\\d+)/authenticators/pin': {
         PUT: {
           body: { modelName: 'UpdatePinRequest' },
           policy: async (req) => this.roleManager.can(
@@ -208,7 +208,7 @@ export default class UserController extends BaseController {
           handler: this.updateUserPin.bind(this),
         },
       },
-      '/:id(\\d+)/authenticator/nfc': {
+      '/:id(\\d+)/authenticators/nfc': {
         PUT: {
           body: { modelName: 'UpdateNfcRequest' },
           policy: async (req) => this.roleManager.can(
@@ -228,7 +228,7 @@ export default class UserController extends BaseController {
         },
       },
 
-      '/:id(\\d+)/authenticator/key': {
+      '/:id(\\d+)/authenticators/key': {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update', UserController.getRelation(req), 'Authenticator', ['key'],
@@ -242,7 +242,7 @@ export default class UserController extends BaseController {
           handler: this.deleteUserKey.bind(this),
         },
       },
-      '/:id(\\d+)/authenticator/local': {
+      '/:id(\\d+)/authenticators/local': {
         PUT: {
           body: { modelName: 'UpdateLocalRequest' },
           policy: async (req) => this.roleManager.can(
@@ -336,7 +336,7 @@ export default class UserController extends BaseController {
           handler: this.getUsersContainers.bind(this),
         },
       },
-      '/:id(\\d+)/pointsofsale': {
+      '/:id(\\d+)/points-of-sale': {
         GET: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'get', UserController.getRelation(req), 'PointOfSale', ['*'],
@@ -405,7 +405,7 @@ export default class UserController extends BaseController {
           handler: this.getUsersPaymentRequests.bind(this),
         },
       },
-      '/:id(\\d+)/financialmutations': {
+      '/:id(\\d+)/financial-mutations': {
         GET: {
           policy: async (req) => {
             const relation = UserController.getRelation(req);
@@ -465,7 +465,7 @@ export default class UserController extends BaseController {
           body: { modelName: 'PatchOrganSettingsRequest' },
         },
       },
-      '/:id(\\d+)/usertype': {
+      '/:id(\\d+)/user-type': {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', UserController.getRelation(req), 'User', ['type']),
           handler: this.patchUserType.bind(this),
@@ -504,7 +504,7 @@ export default class UserController extends BaseController {
    * GET /users
    * @summary Get a list of all users
    * @operationId getAllUsers
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @security JWT
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
@@ -551,10 +551,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * GET /users/usertype/{userType}
+   * GET /users/user-type/{userType}
    * @summary Get all users of user type
    * @operationId getAllUsersOfUserType
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {string} userType.path.required - The userType of the requested users
    * @security JWT
    * @param {integer} take.query - How many users the endpoint should return
@@ -589,7 +589,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/authenticators
    * @summary Get which authentication methods are configured for a user
    * @operationId getUserAuthenticatorStatus
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {AuthenticatorStatusResponse} 200 - Configured authenticator flags
@@ -617,10 +617,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PUT /users/{id}/authenticator/pin
+   * PUT /users/{id}/authenticators/pin
    * @summary Put an users pin code
    * @operationId updateUserPin
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {UpdatePinRequest} request.body.required -
    *    The PIN code to update to
@@ -659,10 +659,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PUT /users/{id}/authenticator/nfc
+   * PUT /users/{id}/authenticators/nfc
    * @summary Put a users NFC code
    * @operationId updateUserNfc
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {UpdateNfcRequest} request.body.required -
    *    The NFC code to update to
@@ -696,10 +696,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * DELETE /users/{id}/authenticator/nfc
+   * DELETE /users/{id}/authenticators/nfc
    * @summary Delete a nfc code
    * @operationId deleteUserNfc
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - Delete nfc success
@@ -735,13 +735,13 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * POST /users/{id}/authenticator/key
+   * POST /users/{id}/authenticators/key
    * @summary POST an users update to new key code
    * @operationId updateUserKey
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
-   * @return {UpdateKeyResponse} 200 - The new key
+   * @return {UpdateKeyResponse} 201 - The new key
    * @return {UserErrorResponse} 404 - Nonexistent user id
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -763,7 +763,7 @@ export default class UserController extends BaseController {
       await new AuthenticationService().setUserAuthenticationHash(user,
         generatedKey, KeyAuthenticator);
       const response = { key: generatedKey } as UpdateKeyResponse;
-      res.status(200).json(response);
+      res.status(201).json(response);
     } catch (error) {
       this.logger.error('user.update_key.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -771,10 +771,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * Delete /users/{id}/authenticator/key
+   * Delete /users/{id}/authenticators/key
    * @summary Delete a users key code
    * @operationId deleteUserKey
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - Deletion successful
@@ -806,10 +806,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PUT /users/{id}/authenticator/local
+   * PUT /users/{id}/authenticators/local
    * @summary Put a user's local password
    * @operationId updateUserLocalPassword
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {UpdateLocalRequest} request.body.required -
    *    The password update
@@ -882,7 +882,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/members
    * @summary Get an organs members
    * @operationId getOrganMembers
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {integer} take.query - How many members the endpoint should return
    * @param {integer} skip.query - How many members should be skipped (for pagination)
@@ -939,7 +939,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}
    * @summary Get an individual user
    * @operationId getIndividualUser
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - userID
    * @security JWT
    * @return {UserResponse} 200 - Individual user
@@ -974,7 +974,7 @@ export default class UserController extends BaseController {
    * POST /users
    * @summary Create a new user
    * @operationId createUser
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {CreateUserRequest} request.body.required -
    * The user which should be created
    * @security JWT
@@ -1008,7 +1008,7 @@ export default class UserController extends BaseController {
    * PATCH /users/{id}
    * @summary Update a user
    * @operationId updateUser
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {UpdateUserRequest} request.body.required - The user which should be updated
    * @security JWT
@@ -1123,7 +1123,7 @@ export default class UserController extends BaseController {
    * DELETE /users/{id}
    * @summary Delete a single user
    * @operationId deleteUser
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return 204 - User successfully deleted
@@ -1199,10 +1199,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * POST /users/acceptTos
+   * POST /users/accept-tos
    * @summary Accept the current Terms of Service version
    * @operationId acceptTos
-   * @tags users - Operations of the User controller
+   * @tags users - Operations of the user controller
    * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
    * @security JWT
    * @return 204 - ToS accepted
@@ -1252,7 +1252,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/export
    * @summary Export all personal data of a user (GDPR access request)
    * @operationId getUserDataExport
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {UserDataExportResponse} 200 - All personal data of the user
@@ -1290,7 +1290,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/tos
    * @summary Get a user's terms of service status and acceptance history
    * @operationId getUserTos
-   * @tags users - Operations of the User controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {UserTosResponse} 200 - The user's TOS status and acceptance history
@@ -1321,7 +1321,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/products
    * @summary Get an user's products
    * @operationId getUsersProducts
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {integer} take.query - How many products the endpoint should return
    * @param {integer} skip.query - How many products should be skipped (for pagination)
@@ -1382,7 +1382,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/containers
    * @summary Returns the user's containers
    * @operationId getUsersContainers
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @param {integer} take.query - How many containers the endpoint should return
@@ -1432,10 +1432,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * GET /users/{id}/pointsofsale
+   * GET /users/{id}/points-of-sale
    * @summary Returns the user's Points of Sale
    * @operationId getUsersPointsOfSale
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {integer} take.query - How many points of sale the endpoint should return
    * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
@@ -1485,7 +1485,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/transactions
    * @summary Get transactions from a user.
    * @operationId getUsersTransactions
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user that should be involved
    * in all returned transactions
    * @param {integer} fromId.query - From-user for selected transactions
@@ -1551,7 +1551,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/transactions/sales/report
    * @summary Get sales report for the given user
    * @operationId getUsersSalesReport
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user to get the sales report for
    * @security JWT
    * @param {string} fromDate.query.required - Start date for selected sales (inclusive)
@@ -1592,7 +1592,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/transactions/sales/report/pdf
    * @summary Get sales report for the given user
    * @operationId getUsersSalesReportPdf
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user to get the sales report for
    * @security JWT
    * @param {string} fromDate.query.required - Start date for selected sales (inclusive)
@@ -1643,7 +1643,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/transactions/purchases/report/pdf
    * @summary Get purchase report pdf for the given user
    * @operationId getUsersPurchaseReportPdf
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user to get the purchase report for
    * @security JWT
    * @param {string} fromDate.query.required - Start date for selected purchases (inclusive)
@@ -1691,7 +1691,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/transactions/purchases/report
    * @summary Get purchases report for the given user
    * @operationId getUsersPurchasesReport
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user to get the purchases report for
    * @security JWT
    * @param {string} fromDate.query.required - Start date for selected purchases (inclusive)
@@ -1732,7 +1732,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/transfers
    * @summary Get transfers to or from an user.
    * @operationId getUsersTransfers
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user that should be involved
    * in all returned transfers
    * @param {integer} take.query - How many transfers the endpoint should return
@@ -1797,7 +1797,7 @@ export default class UserController extends BaseController {
    * @summary Get the PaymentRequests where the given user is the beneficiary.
    *   Regular users can hit this for their own id; admins can hit it for any user.
    * @operationId getUsersPaymentRequests
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the beneficiary user.
    * @param {integer} createdById.query - Filter by creator user id.
    * @param {string} status.query - enum:PENDING,PAID,EXPIRED,CANCELLED - Comma-separated list of derived statuses.
@@ -1848,10 +1848,10 @@ export default class UserController extends BaseController {
    * GET /users/{id}/roles
    * @summary Get all roles assigned to the user.
    * @operationId getUserRoles
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user to get the roles from
    * @security JWT
-   * @return {Array.<RoleWithPermissionsResponse>} 200 - The roles of the user
+   * @return {Array<RoleWithPermissionsResponse>} 200 - The roles of the user
    * @return {UserErrorResponse} 404 - User not found error.
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -1879,10 +1879,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * GET /users/{id}/financialmutations
+   * GET /users/{id}/financial-mutations
    * @summary Get all financial mutations of a user (from or to).
    * @operationId getUsersFinancialMutations
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user to get the mutations from
    * @param {string} fromDate.query - Start date for selected transactions (inclusive)
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
@@ -1947,10 +1947,10 @@ export default class UserController extends BaseController {
    * GET /users/{id}/deposits
    * @summary Get all deposits of a user that are still being processed by Stripe
    * @operationId getUsersProcessingDeposits
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user to get the deposits from
    * @security JWT
-   * @return {Array.<StripeDepositResponse>} 200 - The processing deposits of a user
+   * @return {Array<StripeDepositResponse>} 200 - The processing deposits of a user
    * @return {UserErrorResponse} 404 - User not found error.
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -1978,7 +1978,7 @@ export default class UserController extends BaseController {
   /**
    * POST /users/{id}/fines/waive
    * @summary Waive all given user's fines
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {WaiveFinesRequest} request.body
    * Optional body, see https://github.com/GEWIS/sudosos-backend/pull/344
@@ -2031,7 +2031,7 @@ export default class UserController extends BaseController {
   /**
    * DELETE /users/{id}/roles/{roleId}
    * @summary Deletes a role from a user
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {integer} roleId.path.required - The id of the role
    * @operationId deleteUserRole
@@ -2063,7 +2063,7 @@ export default class UserController extends BaseController {
   /**
    * POST /users/{id}/roles
    * @summary Adds a custom role to a user. Only someone who has every permission of the role may assign it.
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {AddRoleRequest} request.body.required
    * @operationId addUserRole
@@ -2096,7 +2096,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/wrapped
    * @summary Get wrapped for a user
    * @operationId getWrapped
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {integer} year.query - The year to get the wrapped of, defaults to the most recent one
    * @security JWT
@@ -2135,7 +2135,7 @@ export default class UserController extends BaseController {
    * POST /users/{id}/wrapped
    * @summary Get the current wrapped of a user, computing it when it does not exist yet
    * @operationId updateWrapped
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {WrappedResponse} 200 - The requested user's wrapped
@@ -2164,7 +2164,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/settings
    * @summary Get all user settings
    * @operationId getUserSettings
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
    * @return {UserSettingsResponse} 200 - The user's settings
@@ -2196,7 +2196,7 @@ export default class UserController extends BaseController {
    * PATCH /users/{id}/settings
    * @summary Update user settings
    * @operationId patchUserSettings
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {PatchUserSettingsRequest} request.body.required - The settings to update
    * @security JWT
@@ -2265,7 +2265,7 @@ export default class UserController extends BaseController {
    * GET /users/{id}/organ-settings
    * @summary Get all settings of an organ, like its theme
    * @operationId getOrganSettings
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the organ
    * @security JWT
    * @return {OrganSettingsResponse} 200 - The organ's settings
@@ -2290,7 +2290,7 @@ export default class UserController extends BaseController {
    * PATCH /users/{id}/organ-settings
    * @summary Update settings of an organ, like its theme
    * @operationId patchOrganSettings
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the organ
    * @param {PatchOrganSettingsRequest} request.body.required - The settings to update
    * @security JWT
@@ -2328,10 +2328,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * PATCH /users/{id}/usertype
+   * PATCH /users/{id}/user-type
    * @summary Update user type
    * @operationId patchUserType
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
    * @param {PatchUserTypeRequest} request.body.required - The user type to update to
    * @security JWT
@@ -2407,7 +2407,7 @@ export default class UserController extends BaseController {
    * Returns distinct buyers ordered by most recent transaction first, intended for
    * quick suggestions in the authenticated POS flow.
    * @operationId getRecentlyChargedUsers
-   * @tags users - Operations of user controller
+   * @tags users - Operations of the user controller
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @security JWT

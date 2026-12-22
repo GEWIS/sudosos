@@ -357,7 +357,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: transactions.map((t) => t.id),
             amount: {
               amount: total,
@@ -400,7 +400,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: chosenTransactions.map(
               (transaction) => transaction.tId,
             ),
@@ -444,7 +444,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: [transactions[0].tId],
             amount: { amount: total + 1, currency: 'EUR', precision: 2 },
           };
@@ -474,7 +474,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: [transactions[0].tId],
             amount: { amount: total, currency: 'EUR', precision: 2 },
           };
@@ -499,7 +499,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: organ.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: [1],
             amount: { amount: 100, currency: 'EUR', precision: 2 },
           };
@@ -530,7 +530,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: transactions.map((t) => t.tId),
             amount: {
               amount: total,
@@ -932,7 +932,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: transactions.map((t) => t.tId),
             amount: {
               amount: total,
@@ -1503,7 +1503,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: toInvoice.map((t) => t.tId),
             amount: {
               amount: toInvoice.reduce((acc, curr) => acc + curr.amount, 0),
@@ -1547,7 +1547,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: transactions.map((t) => t.tId),
             amount: {
               amount: transactions.reduce((acc, curr) => acc + curr.amount, 0),
@@ -1606,7 +1606,7 @@ describe('InvoiceService', () => {
             addressee: 'Addressee',
             description: 'Description',
             forId: debtor.id,
-            date: new Date(),
+            date: new Date().toISOString(),
             transactionIDs: [invoiceable.tId],
             amount: { amount: invoiceable.amount, currency: 'EUR', precision: 2 },
           }, ctx.users[0]);
@@ -1820,7 +1820,7 @@ describe('InvoiceService', () => {
               country: 'Nederland',
               reference: 'REF-1',
               description: 'Test',
-              date: new Date(),
+              date: new Date().toISOString(),
               transactionIDs: [],
               amount: { amount: 0, currency: 'EUR', precision: 2 },
             }, creditor);

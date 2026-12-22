@@ -26,20 +26,20 @@
 
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
 
 /**
  * @typedef {allOf|BaseResponse} SellerPayoutResponse
  * @property {BaseUserResponse} requestedBy.required - The corresponding user
- * @property {DineroObjectResponse} amount.required - The value of the payout
+ * @property {DineroObject} amount.required - The value of the payout
  * @property {string} startDate.required - The lower bound of the time range used for this seller payout (inclusive)
  * @property {string} endDate.required - The upper bound of the time range used for this seller payout (exclusive)
  * @property {string} reference.required - Reference of the payout
  */
 export interface SellerPayoutResponse extends BaseResponse {
   requestedBy: BaseUserResponse;
-  amount: DineroObjectResponse;
+  amount: DineroObject;
   startDate: string;
   endDate: string;
   reference: string;

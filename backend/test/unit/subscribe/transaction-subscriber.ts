@@ -54,7 +54,7 @@ import {
 import { rootStubs } from '../../root-hooks';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UserDebtNotification from '../../../src/mailer/messages/user-debt-notification';
-import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
+import { DineroObject } from '../../../src/controller/response/dinero-object';
 import UserNotificationPreference from '../../../src/entity/notifications/user-notification-preference';
 import UserNotificationPreferenceService from '../../../src/service/user-notification-preference-service';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
@@ -390,8 +390,8 @@ describe('TransactionSubscriber', () => {
 
         const amount = 1;
 
-        const pricePerItem: DineroObjectRequest = pricePerItemDinero.toObject();
-        const totalPriceInclVat: DineroObjectRequest = pricePerItemDinero.multiply(2).toObject();
+        const pricePerItem: DineroObject = pricePerItemDinero.toObject();
+        const totalPriceInclVat: DineroObject = pricePerItemDinero.multiply(2).toObject();
 
 
         let subTransactionRow = {
