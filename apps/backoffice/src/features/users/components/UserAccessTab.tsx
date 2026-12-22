@@ -39,8 +39,8 @@ import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { getApiErrorCode } from '../../../lib/api-error.pure';
 import {
-  getApiErrorCode,
   isDirectoryType,
   isLocalUserType,
   localPasswordFormSchema,

@@ -26,10 +26,10 @@ import { CheckCircle2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
+import { getApiErrorCode } from '../../../lib/api-error.pure';
 import {
   buildUpdateUserDiff,
   formatUserFullName,
-  getApiErrorCode,
   isExpiryDateWithinLimit,
   isLocalUserType,
   isValidEmailFormat,

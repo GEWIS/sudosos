@@ -25,8 +25,8 @@ import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { buildPaginationItems } from '../../../lib/pagination.pure';
 import {
-  buildPaginationItems,
   formatUserFullName,
   formatUserIdentifier,
   hasActiveDirectoryFilters,
