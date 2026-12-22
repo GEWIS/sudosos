@@ -324,9 +324,9 @@ describe('rbac domain mutations', () => {
 
 describe('rbacErrorKind', () => {
   it.each([
-    [400, 'DUPLICATE_ROLE_NAME', 'duplicate-name'],
-    [400, 'RESERVED_ROLE_NAME', 'duplicate-name'],
-    [400, 'DUPLICATE_PERMISSIONS', 'duplicate-permission'],
+    [409, 'DUPLICATE_ROLE_NAME', 'duplicate-name'],
+    [409, 'RESERVED_ROLE_NAME', 'duplicate-name'],
+    [409, 'DUPLICATE_PERMISSIONS', 'duplicate-permission'],
     [403, 'ROLE_ESCALATION', 'escalation'],
     [409, 'ROLE_MANAGEMENT_LOCKOUT', 'management-lockout'],
     [404, 'ROLE_NOT_FOUND', 'changed-concurrently'],
