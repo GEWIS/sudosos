@@ -356,8 +356,8 @@ test.describe('backoffice/invoices', () => {
     expect(driver.searchParam('recipientId')).toBe(String(invoiceAccount.user.id));
     expect(driver.searchParam('from')).toBe('todo');
     await expect(driver.datePresetButton('All uninvoiced')).toHaveAttribute('aria-pressed', 'true');
-    await expect(driver.fromInput()).toHaveValue('2000-01-01');
     await expect(driver.datePresetButton('Since last invoice')).toBeVisible();
+    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-pressed', 'false');
     await expect(driver.eligibleCard().getByTestId('last-invoice-hint')).toContainText(
       'INV-S2-PRIOR',
     );
@@ -369,32 +369,68 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.field('City')).toHaveValue('Eindhoven');
     await expect(driver.field('Country')).toHaveValue('Netherlands');
 
-    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toBeVisible();
-    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toBeVisible();
-    await expect(driver.purchaseCheckbox(terminalSale.transactionId)).toHaveCount(0);
+    await expect(driver.eligibleCard()).toContainText('2 purchases');
+    await expect(driver.matchedSpan()).toHaveText(
+      /(?:May 10, 2026 - May 12, 2026|10 May 2026 - 12 May 2026)/,
+    );
+    await expect(driver.detailsToggleButton()).toHaveText('Dates & purchases (2)');
+    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.datesAndPurchasesPanel()).not.toBeVisible();
+
+    const preview = driver.aggregatedLinesPreview();
+    await expect(preview).toBeVisible();
+    const previewRows = preview.getByRole('row');
+    await expect(previewRows.nth(1)).toContainText('Keg Deposit');
+    await expect(previewRows.nth(2)).toContainText('Craft Snack');
+    await expect(previewRows.nth(3)).toContainText('Sparkling Soda');
+    await expect(previewRows.nth(4)).toContainText('Event Poster');
     await expect(driver.eligibleCard()).not.toContainText('Terminal Coffee');
 
-    await expect(driver.purchaseHeatmap()).toBeVisible();
-    const firstBucket = driver.heatmapBucket('2026-05-10');
-    const secondBucket = driver.heatmapBucket('2026-05-12');
-    await expect(firstBucket).toHaveAttribute('aria-pressed', 'false');
-    await expect(secondBucket).toHaveAttribute('aria-pressed', 'false');
-    await firstBucket.click();
-    await expect(firstBucket).toHaveAttribute('aria-pressed', 'true');
-    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveAttribute(
+    const totalsCard = driver.totalsCard();
+    await expect(driver.vatRow(totalsCard, '0%')).toContainText(moneyPattern(500));
+    await expect(driver.vatRow(totalsCard, '9%')).toContainText(moneyPattern(220));
+    await expect(driver.vatRow(totalsCard, '9%')).toContainText(moneyPattern(20));
+    await expect(driver.vatRow(totalsCard, '9%')).toContainText(moneyPattern(240));
+    await expect(driver.vatRow(totalsCard, '21%')).toContainText(moneyPattern(414));
+    await expect(driver.vatRow(totalsCard, '21%')).toContainText(moneyPattern(86));
+    await expect(driver.vatRow(totalsCard, '21%')).toContainText(moneyPattern(500));
+    await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1134));
+    await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(106));
+    await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
+
+    await driver.fillBillingFields({
+      reference: 'INV-S2-CREATED',
+      description: 'Committee refreshments',
+      attention: 'Treasurer',
+    });
+    await driver.field('Attention (optional)').blur();
+
+    await driver.saveProofScreenshot('backoffice-invoices-s2-create.png', {
+      maskTimestamps: true,
+    });
+
+    await driver.aggregatedLineButton(/Event Poster/).click();
+    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'true');
+    await expect(driver.datesAndPurchasesPanel()).toBeVisible();
+    await expect(driver.fromInput()).toHaveValue('2026-05-10');
+    await expect(driver.tillInput()).toHaveValue('2026-05-12');
+    await expect(driver.itemFilterBar()).toBeVisible();
+    await expect(driver.itemFilterBar()).toContainText('Showing purchases with Event Poster (1)');
+    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toBeVisible();
+    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    await expect(driver.vatRow(driver.totalsCard(), 'Total')).toContainText(moneyPattern(1040));
-    await firstBucket.click();
-    await expect(firstBucket).toHaveAttribute('aria-pressed', 'false');
-    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveAttribute(
+    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveCount(0);
+    await expect(driver.purchaseCheckbox(terminalSale.transactionId)).toHaveCount(0);
+
+    await driver.purchaseCheckbox(secondSale.transactionId).click();
+    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
       'aria-checked',
       'false',
     );
-
-    await driver.purchaseCheckbox(multiVatSale.transactionId).click();
-    const totalsCard = driver.totalsCard();
+    await expect(driver.eligibleCard()).toContainText('1 of 2 purchases (1 excluded)');
+    await expect(driver.matchedSpan()).toHaveText(/(?:May 10, 2026|10 May 2026)/);
     await expect(driver.vatRow(totalsCard, '0%')).toContainText(moneyPattern(500));
     await expect(driver.vatRow(totalsCard, '9%')).toContainText(moneyPattern(220));
     await expect(driver.vatRow(totalsCard, '9%')).toContainText(moneyPattern(20));
@@ -406,21 +442,64 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(71));
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1040));
 
-    await driver.purchaseCheckbox(secondSale.transactionId).click();
-    await expect(driver.vatRow(totalsCard, '21%')).toContainText(moneyPattern(414));
-    await expect(driver.vatRow(totalsCard, '21%')).toContainText(moneyPattern(86));
-    await expect(driver.vatRow(totalsCard, '21%')).toContainText(moneyPattern(500));
+    await driver
+      .itemFilterBar()
+      .getByRole('button', { name: 'Show all purchases', exact: true })
+      .click();
+    await expect(driver.itemFilterBar()).toHaveCount(0);
+    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+
+    await driver.eligibleCard().getByRole('button', { name: 'Include all', exact: true }).click();
+    await expect(driver.eligibleCard()).toContainText('2 purchases');
+    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
 
-    await driver.fillBillingFields({
-      reference: 'INV-S2-CREATED',
-      description: 'Committee refreshments',
-      attention: 'Treasurer',
-    });
+    await expect(driver.purchaseHeatmap()).toBeVisible();
+    const firstBucket = driver.heatmapBucket('2026-05-10');
+    const secondBucket = driver.heatmapBucket('2026-05-12');
+    await expect(firstBucket).toHaveAttribute('aria-pressed', 'true');
+    await expect(secondBucket).toHaveAttribute('aria-pressed', 'true');
+    await secondBucket.click();
+    await expect(secondBucket).toHaveAttribute('aria-pressed', 'false');
+    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1040));
+    await secondBucket.click();
+    await expect(secondBucket).toHaveAttribute('aria-pressed', 'true');
+    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
 
-    await driver.saveProofScreenshot('backoffice-invoices-s2-create.png', {
-      maskTimestamps: true,
-    });
+    const sinceLastPromise = driver.waitForApiResponse(
+      'GET',
+      '/invoices/eligible-transactions',
+      (params) =>
+        params.get('forId') === String(invoiceAccount.user.id) &&
+        params.get('fromDate') === '2026-04-10T22:00:00.000Z',
+    );
+    await driver.datePresetButton('Since last invoice').click();
+    expect((await sinceLastPromise).status()).toBe(200);
+    await expect(driver.datePresetButton('Since last invoice')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(driver.fromInput()).toHaveValue('2026-05-10');
+    await expect(driver.tillInput()).toHaveValue('2026-05-12');
+    await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
 
     const createPromise = driver.waitForApiResponse('POST', '/invoices');
     await driver.button('Create invoice').click();
@@ -451,6 +530,9 @@ test.describe('backoffice/invoices', () => {
     await driver.pickRecipient('InvS2Acme', /InvS2Acme Billing/);
     await expect(driver.datePresetButton('All uninvoiced')).toHaveAttribute('aria-pressed', 'true');
     await expect(driver.eligibleCard()).toContainText('No unpaid purchases in this period.');
+    await driver.datePresetButton('Custom dates').click();
+    await expect(driver.datesAndPurchasesPanel()).toBeVisible();
+    await expect(driver.fromInput()).toHaveValue('');
     expect(inactiveMember.user.active).toBe(false);
   });
 
@@ -639,7 +721,13 @@ test.describe('backoffice/invoices', () => {
 
     await driver.openCreate();
     await driver.pickRecipient('InvS4Gamma', /InvS4Gamma Club/);
+    await expect(driver.aggregatedLinesPreview()).toContainText('Preserved Audio Kit');
+    await driver.detailsToggleButton().click();
     await expect(driver.purchaseCheckbox(sale.transactionId)).toBeVisible();
+    await expect(driver.purchaseCheckbox(sale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   test('S5: An admin previews a draft PDF, downloads and regenerates invoice PDFs, and sees clean errors when compilation fails', async ({
@@ -659,7 +747,7 @@ test.describe('backoffice/invoices', () => {
       lastName: 'Press',
       type: 'INVOICE',
     });
-    const previewSale = await scenario.arrangeInvoiceSale({
+    await scenario.arrangeInvoiceSale({
       buyerEmail: recipient.user.email,
       items: [{ rate: 21, priceCents: 600, qty: 1, name: 'Draft Flyer' }],
     });
@@ -695,7 +783,8 @@ test.describe('backoffice/invoices', () => {
     );
 
     await driver.pickRecipient('InvS5Delta', /InvS5Delta Press/);
-    await driver.purchaseCheckbox(previewSale.transactionId).click();
+    await expect(driver.aggregatedLinesPreview()).toContainText('Draft Flyer');
+    await expect(driver.vatRow(driver.totalsCard(), 'Total')).toContainText(moneyPattern(1400));
     await driver.fillBillingFields({
       reference: 'INV-S5-DRAFT',
       description: 'Stateless draft preview',
@@ -1064,6 +1153,13 @@ test.describe('backoffice/invoices', () => {
       firstName: 'InvS9Dutch',
       lastName: 'Klant',
       type: 'INVOICE',
+      canGoIntoDebt: true,
+    });
+    await scenario.arrangeInvoiceSale({
+      buyerEmail: recipient.user.email,
+      sellerOrganName: 'InvS9Bar',
+      posName: 'InvS9 Kassa',
+      items: [{ rate: 9, priceCents: 350, qty: 2, name: 'Bitterballen' }],
     });
     const createdInvoice = await scenario.arrangeInvoice({
       recipientEmail: recipient.user.email,
@@ -1144,6 +1240,36 @@ test.describe('backoffice/invoices', () => {
     await expect(page.getByText('Totaal incl. btw', { exact: true })).toBeVisible();
     await expect(driver.button('PDF-voorbeeld')).toBeVisible();
     await expect(driver.button('Factuur aanmaken')).toBeVisible();
+    expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
+
+    await driver.pickRecipient('InvS9Dutch', /InvS9Dutch Klant/, 'Ontvanger');
+    await expect(driver.datePresetButton('Alles ongefactureerd')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(driver.datePresetButton('Aangepaste datums')).toBeVisible();
+    await expect(driver.eligibleCard()).toContainText('2 aankopen');
+    await expect(driver.detailsToggleButton()).toHaveText('Datums en aankopen (2)');
+    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.aggregatedLinesPreview()).toContainText('Bitterballen');
+    await expect(driver.aggregatedLinesPreview()).toContainText(
+      'Klik op een product om de aankopen te bekijken.',
+    );
+    expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
+
+    await driver.aggregatedLineButton(/Bitterballen/).click();
+    await expect(driver.detailsToggleButton()).toHaveText('Datums en aankopen verbergen');
+    await expect(driver.datesAndPurchasesPanel()).toBeVisible();
+    await expect(driver.field('Vanaf')).not.toHaveValue('2000-01-01');
+    await expect(driver.field('Vanaf')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(driver.field('Tot en met')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(driver.purchaseHeatmap()).toContainText(
+      'Klik op een dag om die aankopen te selecteren',
+    );
+    await expect(driver.itemFilterBar()).toContainText('Aankopen met Bitterballen (1)');
+    await expect(
+      driver.itemFilterBar().getByRole('button', { name: 'Alle aankopen tonen', exact: true }),
+    ).toBeVisible();
     expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
 
     await driver.openDetail(createdInvoice.invoiceId);
