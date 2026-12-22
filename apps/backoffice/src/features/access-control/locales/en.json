@@ -47,7 +47,7 @@
     "removeLabel": "Remove {{permission}}"
   },
   "people": {
-    "note": "Only people given this role directly are listed.",
+    "note": "Only direct assignments are listed.",
     "loading": "Loading people",
     "loadError": "The people could not be loaded.",
     "empty": "Nobody has been given this role directly.",

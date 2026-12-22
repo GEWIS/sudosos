@@ -47,7 +47,7 @@
     "removeLabel": "{{permission}} weghalen"
   },
   "people": {
-    "note": "Hier staan alleen mensen die deze rol direct hebben gekregen.",
+    "note": "Hier staan alleen directe toewijzingen.",
     "loading": "Mensen laden",
     "loadError": "De mensen konden niet worden geladen.",
     "empty": "Niemand heeft deze rol direct gekregen.",
