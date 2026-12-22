@@ -461,22 +461,36 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
 
     await driver.datePresetButton('Custom dates').click();
-    await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'false');
-    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-expanded', 'true');
+    await expect(driver.datePresetButton('All uninvoiced')).toHaveAttribute('aria-pressed', 'false');
+    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-pressed', 'true');
+    await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'true');
     await expect(driver.datesPanel()).toBeVisible();
     await expect(driver.datesPanel().getByRole('table')).toHaveCount(0);
+    await expect(driver.itemsSummary()).toHaveText('0 items \u00B7 0 of 2 purchases included');
+    await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(0));
     await expect(driver.fromInput()).toHaveValue('2026-05-10');
     await expect(driver.tillInput()).toHaveValue('2026-05-12');
 
     await expect(driver.purchaseHeatmap()).toBeVisible();
     const firstBucket = driver.heatmapBucket('2026-05-10');
     const secondBucket = driver.heatmapBucket('2026-05-12');
+    await expect(firstBucket).toHaveAttribute('aria-pressed', 'false');
+    await expect(secondBucket).toHaveAttribute('aria-pressed', 'false');
+
+    await firstBucket.click();
     await expect(firstBucket).toHaveAttribute('aria-pressed', 'true');
-    await expect(secondBucket).toHaveAttribute('aria-pressed', 'true');
-    await secondBucket.click();
     await expect(secondBucket).toHaveAttribute('aria-pressed', 'false');
     await expect(driver.itemsSummary()).toHaveText('3 items \u00B7 1 of 2 purchases (1 excluded)');
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1040));
+
+    await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'true');
+    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-pressed', 'true');
+    await expect(driver.datesPanel()).toBeVisible();
+    await expect(driver.aggregatedLinesPreview()).toBeVisible();
+    await expect(driver.itemsSummary()).toHaveText('3 items \u00B7 1 of 2 purchases (1 excluded)');
+    await expect(firstBucket).toHaveAttribute('aria-pressed', 'true');
+    await expect(secondBucket).toHaveAttribute('aria-pressed', 'false');
+
     await secondBucket.click();
     await expect(secondBucket).toHaveAttribute('aria-pressed', 'true');
     await expect(driver.itemsSummary()).toHaveText('4 items \u00B7 2 purchases');
@@ -495,7 +509,8 @@ test.describe('backoffice/invoices', () => {
       'aria-pressed',
       'true',
     );
-    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-pressed', 'false');
+    await expect(driver.datesPanel()).not.toBeVisible();
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
 
     const createPromise = driver.waitForApiResponse('POST', '/invoices');
@@ -1269,7 +1284,15 @@ test.describe('backoffice/invoices', () => {
     expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
 
     await driver.datePresetButton('Aangepaste datums').click();
-    await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'true');
+    await expect(driver.datePresetButton('Alles ongefactureerd')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(driver.datePresetButton('Aangepaste datums')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(driver.datesPanel()).toBeVisible();
     await expect(driver.datesPanel().getByRole('table')).toHaveCount(0);
     await expect(driver.field('Vanaf')).not.toHaveValue('2000-01-01');
