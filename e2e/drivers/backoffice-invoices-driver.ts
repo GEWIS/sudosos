@@ -173,6 +173,14 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
     return this.eligibleCard().getByTestId('matched-span');
   }
 
+  public eligibleSummary(): Locator {
+    return this.eligibleCard().getByTestId('eligible-summary');
+  }
+
+  public itemsSummary(): Locator {
+    return this.eligibleCard().getByTestId('items-summary');
+  }
+
   public aggregatedLinesPreview(): Locator {
     return this.eligibleCard().getByTestId('aggregated-lines-preview');
   }
@@ -189,9 +197,15 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
     return this.eligibleCard().getByTestId('item-filter-bar');
   }
 
+  public itemsToggleButton(): Locator {
+    return this.eligibleCard().getByRole('button', {
+      name: /^(?:Items \(\d+\)|Producten \(\d+\))$/,
+    });
+  }
+
   public detailsToggleButton(): Locator {
     return this.eligibleCard().getByRole('button', {
-      name: /^(?:Dates & purchases \(\d+\)|Hide dates & purchases|Datums en aankopen \(\d+\)|Datums en aankopen verbergen)$/,
+      name: /^(?:Dates & purchases \(\d+\)|Datums en aankopen \(\d+\))$/,
     });
   }
 
