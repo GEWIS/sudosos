@@ -3652,19 +3652,6 @@ export interface MemberAuthenticationPinRequest {
 /**
  * 
  * @export
- * @interface MessageResponse
- */
-export interface MessageResponse {
-    /**
-     * The message response text.
-     * @type {string}
-     * @memberof MessageResponse
-     */
-    'message': string;
-}
-/**
- * 
- * @export
  * @interface MethodNotAllowedErrorResponse
  */
 export interface MethodNotAllowedErrorResponse {
@@ -24943,7 +24930,7 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async validateTransaction(transactionRequest: TransactionRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<boolean>> {
+        async validateTransaction(transactionRequest: TransactionRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.validateTransaction(transactionRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TransactionsApi.validateTransaction']?.[index]?.url;
@@ -25036,7 +25023,7 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        validateTransaction(requestParameters: TransactionsApiValidateTransactionRequest, options?: RawAxiosRequestConfig): AxiosPromise<boolean> {
+        validateTransaction(requestParameters: TransactionsApiValidateTransactionRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.validateTransaction(requestParameters.transactionRequest, options).then((request) => request(axios, basePath));
         },
     };
