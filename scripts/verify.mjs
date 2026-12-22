@@ -23,6 +23,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { startStaticFileServer } from './verify-static-server.mjs';
 import { startGewisdbStub } from './verify-gewisdb-stub.mjs';
+import { startPdfStub } from './verify-pdf-stub.mjs';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -149,6 +150,11 @@ async function main() {
   ]);
 
   const gewisdbStub = await startGewisdbStub();
+  const pdfStub = await startPdfStub();
+  const invoicePdfDir = path.join(backendDir, 'data', 'invoices');
+  const preExistingInvoicePdfs = new Set(
+    fs.existsSync(invoicePdfDir) ? fs.readdirSync(invoicePdfDir) : [],
+  );
   const backendOrigin = `http://127.0.0.1:${backendPort}`;
   const backendUrl = `${backendOrigin}/v1`;
   const walletUrl = `http://127.0.0.1:${walletPort}`;
@@ -186,6 +192,7 @@ async function main() {
     ENABLE_LDAP: 'false',
     GEWISDB_API_KEY: 'sudosos-verify-gewisdb',
     GEWISDB_API_URL: gewisdbStub.url,
+    HTML_PDF_GEN_URL: pdfStub.url,
     LOG_LEVEL: 'error',
   };
 
@@ -224,6 +231,14 @@ async function main() {
     await staticFileServer?.close();
     staticFileServer = undefined;
     await gewisdbStub.close();
+    await pdfStub.close();
+    if (fs.existsSync(invoicePdfDir)) {
+      for (const entry of fs.readdirSync(invoicePdfDir)) {
+        if (!preExistingInvoicePdfs.has(entry)) {
+          fs.rmSync(path.join(invoicePdfDir, entry), { force: true });
+        }
+      }
+    }
     fs.closeSync(logFile);
     fs.rmSync(scratchDir, { recursive: true, force: true });
   }

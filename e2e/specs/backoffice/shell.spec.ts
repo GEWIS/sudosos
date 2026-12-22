@@ -301,7 +301,9 @@ test.describe('backoffice/shell', () => {
     await expect(
       backoffice.sidebarNav().getByRole('link', { name: 'Users', exact: true }),
     ).toHaveCount(0);
-    await expect(backoffice.emptyCard()).toBeVisible();
+    await expect(
+      backoffice.sidebarNav().getByRole('link', { name: 'Invoices', exact: true }),
+    ).toBeVisible();
     await expect(backoffice.heading('No backoffice access', { level: 1 })).toHaveCount(0);
     await expect(backoffice.alert()).toHaveCount(0);
     traffic.stop();
@@ -916,7 +918,9 @@ test.describe('backoffice/shell', () => {
       await expect(
         backofficeA.sidebarNav().getByRole('link', { name: 'Users', exact: true }),
       ).toHaveCount(0);
-      await expect(backofficeA.emptyCard()).toBeVisible();
+      await expect(
+        backofficeA.sidebarNav().getByRole('link', { name: 'Invoices', exact: true }),
+      ).toBeVisible();
       await expect(backofficeA.heading('No backoffice access', { level: 1 })).toHaveCount(0);
 
       await walletB.accountMenu().click();
