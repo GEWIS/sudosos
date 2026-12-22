@@ -2297,6 +2297,7 @@ export const DebtorErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     FineHandoutEventNotFound: 'FINE_HANDOUT_EVENT_NOT_FOUND',
     FineNotFound: 'FINE_NOT_FOUND',
+    UserDeleted: 'USER_DELETED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
 
@@ -2924,6 +2925,7 @@ export interface InactiveAdministrativeCostErrorResponse {
 export const InactiveAdministrativeCostErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     CostNotFound: 'COST_NOT_FOUND',
+    UserDeleted: 'USER_DELETED',
     NotImplemented: 'NOT_IMPLEMENTED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
