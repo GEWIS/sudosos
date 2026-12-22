@@ -385,19 +385,23 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates PointsOfSale on get or create with organ or all relation', () => {
-    for (const action of ['get', 'create'] as const) {
-      for (const relation of ['organ', 'all'] as const) {
-        const check = checkerFor([{ action, relation, resource: 'PointOfSale', attributes: ['*'] }]);
-        expect(canOpenPointsOfSale(check)).toBe(true);
-        expect(hasAnyBackofficeCapability(check)).toBe(true);
-      }
+  it('gates PointsOfSale strictly on reading all points of sale', () => {
+    const all = checkerFor([
+      { action: 'get', relation: 'all', resource: 'PointOfSale', attributes: ['*'] },
+    ]);
+    expect(canOpenPointsOfSale(all)).toBe(true);
+    expect(hasAnyBackofficeCapability(all)).toBe(true);
+
+    for (const [action, relation] of [
+      ['get', 'own'],
+      ['get', 'organ'],
+      ['create', 'organ'],
+      ['create', 'all'],
+    ] as const) {
+      const narrow = checkerFor([{ action, relation, resource: 'PointOfSale', attributes: ['*'] }]);
+      expect(canOpenPointsOfSale(narrow)).toBe(false);
+      expect(hasAnyBackofficeCapability(narrow)).toBe(false);
     }
-    expect(
-      canOpenPointsOfSale(
-        checkerFor([{ action: 'get', relation: 'own', resource: 'PointOfSale', attributes: ['*'] }]),
-      ),
-    ).toBe(false);
   });
 
   it('gates Invoices strictly on all get or create', () => {

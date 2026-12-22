@@ -56,10 +56,7 @@ export function canOpenCatalog(can: CanCheck): boolean {
 }
 
 export function canOpenPointsOfSale(can: CanCheck): boolean {
-  return (
-    can('get', ['organ', 'all'], 'PointOfSale', '*') ||
-    can('create', ['organ', 'all'], 'PointOfSale', '*')
-  );
+  return can('get', 'all', 'PointOfSale', '*');
 }
 
 export function canOpenInvoices(can: CanCheck): boolean {
