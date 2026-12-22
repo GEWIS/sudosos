@@ -41,7 +41,7 @@ import { parseGetPaymentRequestsFilters } from './request/filters/payment-reques
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import UserService from '../service/user-service';
-import { PaymentRequestStartResponse } from './response/payment-request-response';
+import { CreatedPaymentRequestResponse, PaymentRequestStartResponse } from './response/payment-request-response';
 import {
   CreatePaymentRequestRequest,
   MarkFulfilledExternallyRequest,
@@ -241,12 +241,12 @@ export default class PaymentRequestController extends BaseController {
 
   /**
    * POST /payment-requests
-   * @summary Create a new PaymentRequest.
+   * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
    * @operationId createPaymentRequest
    * @tags paymentRequests - Operations of the payment request controller
    * @param {CreatePaymentRequestRequest} request.body.required - The request to create
    * @security JWT
-   * @return {BasePaymentRequestResponse} 201 - The created payment request
+   * @return {CreatedPaymentRequestResponse} 201 - The created payment request
    * @return {PaymentRequestErrorResponse} 400 - Validation error
    * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -280,7 +280,11 @@ export default class PaymentRequestController extends BaseController {
         expiresAt,
         description: body.description ?? null,
       });
-      res.status(201).json(PaymentRequestService.asBasePaymentRequestResponse(request));
+      const response: CreatedPaymentRequestResponse = {
+        ...PaymentRequestService.asBasePaymentRequestResponse(request),
+        emailSent: await PaymentRequestService.sendPaymentLink(request),
+      };
+      res.status(201).json(response);
     } catch (e) {
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
         sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
