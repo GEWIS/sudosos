@@ -94,7 +94,9 @@
     "pinInvalid": "Vul een 4-cijferige pincode in (0000-9999).",
     "nfcRequired": "Vul een NFC-code in.",
     "passwordWeak": "Gebruik minstens 8 tekens met een hoofdletter, kleine letter, cijfer en symbool.",
-    "waiveAmountInvalid": "Vul een bedrag in tussen EUR 0,01 en het totale boetebedrag."
+    "waiveAmountInvalid": "Vul een bedrag in tussen EUR 0,01 en het totale boetebedrag.",
+    "required": "Vul dit veld in.",
+    "tooLong": "Gebruik maximaal 255 tekens."
   },
   "detail": {
     "loadError": "Kan dit account niet laden. Controleer je verbinding en probeer opnieuw.",
@@ -109,7 +111,8 @@
       "overview": "Overzicht",
       "ledger": "Grootboek",
       "members": "Leden",
-      "access": "Toegang & inloggegevens"
+      "access": "Toegang & inloggegevens",
+      "invoicing": "Facturatie"
     }
   },
   "balance": {
@@ -247,5 +250,24 @@
     "apiKeyRevokeConfirmBody": "Elke integratie die deze API-sleutel gebruikt verliest direct toegang.",
     "apiKeyRevoked": "API-sleutel ingetrokken.",
     "apiKeyError": "Kan API-sleutel niet bijwerken."
+  },
+  "invoicing": {
+    "title": "Factuurgegevens",
+    "street": "Straat",
+    "postalCode": "Postcode",
+    "city": "Plaats",
+    "country": "Land",
+    "automatic": "Automatisch factureren",
+    "readOnly": "Je hebt geen rechten om deze gegevens te wijzigen.",
+    "loadError": "Kan de factuurgegevens niet laden. Controleer je verbinding en probeer opnieuw.",
+    "saveError": "Kan de factuurgegevens niet opslaan. Controleer je verbinding en probeer opnieuw.",
+    "clearError": "Kan de factuurgegevens niet wissen. Controleer je verbinding en probeer opnieuw.",
+    "clear": "Factuurgegevens wissen",
+    "clearDialog": {
+      "title": "Factuurgegevens wissen?",
+      "description": "Dit verwijdert het opgeslagen adres en de instelling voor automatisch factureren. Nieuwe facturen voor dit account beginnen met een leeg adres.",
+      "keep": "Gegevens behouden",
+      "confirm": "Gegevens wissen"
+    }
   }
 }

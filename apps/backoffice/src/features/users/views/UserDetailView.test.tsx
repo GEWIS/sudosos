@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   useUserRoles: vi.fn(),
   useTransactionDetail: vi.fn(),
   useTransferDetail: vi.fn(),
+  useInvoiceUserDefaults: vi.fn(),
   waiveMutateAsync: vi.fn(),
   waiveReset: vi.fn(),
   waiveState: { isPending: false, isError: false },
@@ -53,6 +54,9 @@ vi.mock('@sudosos/api', async (original) => ({
   useLedgerPage: mocks.useLedgerPage,
   useOrganMembers: mocks.useOrganMembers,
   useUserTos: mocks.useUserTos,
+  useInvoiceUserDefaults: mocks.useInvoiceUserDefaults,
+  useUpsertInvoiceUserDefaults: () => ({ mutateAsync: vi.fn() }),
+  useDeleteInvoiceUserDefaults: () => ({ mutateAsync: vi.fn() }),
   useUserRoles: mocks.useUserRoles,
   useTransactionDetail: mocks.useTransactionDetail,
   useTransferDetail: mocks.useTransferDetail,
@@ -241,6 +245,21 @@ const integrationUser: UserResponse = {
   acceptedToS: 'NOT_REQUIRED',
 };
 
+const invoiceUser: UserResponse = {
+  ...localUser,
+  id: 55,
+  firstName: 'Acme',
+  lastName: 'BV',
+  type: 'INVOICE',
+};
+
+const INVOICE_GET: PermissionEntry = {
+  action: 'get',
+  relation: 'all',
+  resource: 'Invoice',
+  attributes: ['*'],
+};
+
 const sampleBalance: BalanceResponse = {
   id: 42,
   firstName: 'Ada',
@@ -427,6 +446,11 @@ beforeEach(() => {
     isPending: false,
     isError: false,
   });
+  mocks.useInvoiceUserDefaults.mockReturnValue({
+    data: null,
+    isError: false,
+    refetch: vi.fn(),
+  });
 
   const host = document.createElement('div');
   document.body.append(host);
@@ -491,6 +515,53 @@ describe('UserDetailView', () => {
     expect(harness.host?.textContent).toContain('Members');
     expect(harness.host?.textContent).not.toContain('Access & credentials');
     expect(harness.host?.textContent).toContain('This organ is synced from AD/LDAP.');
+  });
+
+  function viewInvoicingTab(user: UserResponse, permissions: readonly PermissionEntry[]) {
+    mocks.session.mockReturnValue({
+      user: { id: 99, type: 'LOCAL_ADMIN', firstName: 'Tess', lastName: 'Treasurer' },
+      organs: [],
+      can: makeCan(permissions),
+    });
+    mocks.params = { userId: String(user.id) };
+    mocks.search = { tab: 'invoicing' };
+    mocks.useUser.mockReturnValue({
+      data: user,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<UserDetailView />);
+  }
+
+  function selectedTab(): string | null | undefined {
+    return harness.host?.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+  }
+
+  it('shows the invoicing tab on an invoice account to someone who may see all invoices', () => {
+    viewInvoicingTab(invoiceUser, [...SELLER_PERMISSIONS, INVOICE_GET]);
+
+    expect(selectedTab()).toBe('Invoicing');
+    expect(mocks.useInvoiceUserDefaults).toHaveBeenCalledWith(55);
+    expect(harness.host?.textContent).toContain('Billing details');
+    expect(harness.host?.querySelector('[data-testid="user-detail-balance"]')).toBeNull();
+  });
+
+  it.each([
+    ['another account type', memberUser, [...SELLER_PERMISSIONS, INVOICE_GET]],
+    ['a caller without all invoices', invoiceUser, SELLER_PERMISSIONS],
+    [
+      'a caller with only their own invoices',
+      invoiceUser,
+      [...SELLER_PERMISSIONS, { ...INVOICE_GET, relation: 'own' as const }],
+    ],
+  ])('falls back to Overview and requests nothing for %s', (_case, user, permissions) => {
+    viewInvoicingTab(user, permissions);
+
+    expect(selectedTab()).toBe('Overview');
+    expect(harness.host?.textContent).not.toContain('Invoicing');
+    expect(mocks.useInvoiceUserDefaults).not.toHaveBeenCalled();
   });
 
   it('renders loading skeleton state while user query is pending', () => {

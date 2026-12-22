@@ -1,11 +1,13 @@
 import {
   type BalanceResponse,
+  type InvoiceUserResponse,
   type SessionOrgan,
   type UpdateUserRequest,
   type UserResponse,
   type UsersListParams,
 } from '@sudosos/api';
 import { z } from 'zod';
+import { billingAddressShape } from '../../../lib/billing-address.pure';
 
 export const USER_DIRECTORY_TYPES = [
   'MEMBER',
@@ -31,7 +33,7 @@ export type UserPageSize = (typeof USER_PAGE_SIZES)[number];
 
 export type UserStatusFilter = 'all' | 'active' | 'inactive';
 export type UserAgeFilter = 'all' | 'true' | 'false';
-export type UserDetailTab = 'overview' | 'ledger' | 'members' | 'access';
+export type UserDetailTab = 'overview' | 'ledger' | 'members' | 'access' | 'invoicing';
 
 export interface UsersDirectorySearch {
   q: string;
@@ -154,7 +156,12 @@ const MONTH_PATTERN = /^\d{4}-\d{2}$/;
 
 export function parseUserDetailSearch(raw: Record<string, unknown>): UserDetailSearch {
   const tab: UserDetailTab =
-    raw.tab === 'ledger' || raw.tab === 'members' || raw.tab === 'access' ? raw.tab : 'overview';
+    raw.tab === 'ledger' ||
+    raw.tab === 'members' ||
+    raw.tab === 'access' ||
+    raw.tab === 'invoicing'
+      ? raw.tab
+      : 'overview';
   const month = typeof raw.month === 'string' && MONTH_PATTERN.test(raw.month) ? raw.month : '';
   const lpage = parsePositiveInt(raw.lpage, 1);
   const mpage = parsePositiveInt(raw.mpage, 1);
@@ -386,3 +393,22 @@ export const nfcFormSchema = z.object({
 export const localPasswordFormSchema = z.object({
   password: z.string().refine(isStrongPassword, 'passwordWeak'),
 });
+
+export const invoiceDefaultsSchema = z.object({
+  ...billingAddressShape,
+  automatic: z.boolean(),
+});
+
+export type InvoiceDefaultsFormValues = z.infer<typeof invoiceDefaultsSchema>;
+
+export function toInvoiceDefaultsValues(
+  defaults: InvoiceUserResponse | null,
+): InvoiceDefaultsFormValues {
+  return {
+    street: defaults?.street ?? '',
+    postalCode: defaults?.postalCode ?? '',
+    city: defaults?.city ?? '',
+    country: defaults?.country ?? '',
+    automatic: defaults?.automatic ?? false,
+  };
+}
