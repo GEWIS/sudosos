@@ -145,6 +145,17 @@ Role writes are guarded on the server (`RBACService` in `src/service/rbac-servic
 
 Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.
 
+### How a user gets a role
+
+`RoleManager.getRoles` combines four sources:
+
+| Source | Stored in | Changed by |
+|---|---|---|
+| Given directly | `AssignedRole` | `POST /users/{id}/roles` and `DELETE /users/{id}/roles/{roleId}` |
+| AD group with the same name as a custom role | `AssignedRole` | The LDAP role sync, see [External Integrations](/general/4-external-integrations) |
+| User type | `RoleUserType` | Code only (`src/rbac/default-roles.ts`) |
+| Organ membership | Not stored; gives `Seller` | The organ's members |
+
 ## Deletion and audit trail
 
 SudoSOS keeps financial history. Deletion is therefore conservative:
