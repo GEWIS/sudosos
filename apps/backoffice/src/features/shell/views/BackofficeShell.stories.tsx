@@ -111,7 +111,7 @@ const storyToken = `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ user: { id
 const SELLER_PERMISSIONS: readonly PermissionEntry[] = [
   { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Product', attributes: ['*'] },
-  { action: 'get', relation: 'organ', resource: 'PointOfSale', attributes: ['*'] },
+  { action: 'get', relation: 'all', resource: 'PointOfSale', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Transaction', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Balance', attributes: ['*'] },
 ];

@@ -139,7 +139,7 @@ const ALL_SLICE_NAV_ITEMS: readonly BackofficeNavItem[] = [
 const SELLER_PERMISSIONS: readonly PermissionEntry[] = [
   { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Product', attributes: ['*'] },
-  { action: 'get', relation: 'organ', resource: 'PointOfSale', attributes: ['*'] },
+  { action: 'get', relation: 'all', resource: 'PointOfSale', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Transaction', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Balance', attributes: ['*'] },
 ];

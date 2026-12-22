@@ -318,6 +318,22 @@ describe('catalog domain mutation invalidations and hooks', () => {
     expect(getAllProductCategoriesQueryKey()).toBeDefined();
   });
 
+  it('refreshes points of sale after a change that reaches their menus', async () => {
+    const client = createSudososQueryClient();
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries').mockResolvedValue();
+    for (const options of [
+      updateProductOptions(client, 12),
+      deleteProductOptions(client),
+      updateContainerOptions(client, 7),
+      deleteContainerOptions(client),
+    ]) {
+      invalidateSpy.mockClear();
+      await options.onSuccess();
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [{ _id: 'getAllPointsOfSale' }] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [{ _id: 'getSinglePointOfSale' }] });
+    }
+  });
+
   it('mounts all catalog React hooks cleanly inside SudososApiProvider', () => {
     makeFetchRecorder(() =>
       Response.json({ _pagination: { take: 20, skip: 0, count: 0 }, records: [] }),

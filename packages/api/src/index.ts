@@ -348,12 +348,12 @@ export {
 export type {
   PermissionResponse,
   PermissionVocabularyResponse,
-  PointOfSaleResponse,
   RoleResponse,
 } from './generated/types.gen';
 export {
   isSessionUser,
   rbacErrorKind,
+  roleDetailOptions,
   ROLE_PEOPLE_PAGE_SIZE,
   sessionHoldsRole,
   sessionRelationTo,
@@ -377,3 +377,27 @@ export {
   type RenameRoleVariables,
   type RoleAssignmentVariables,
 } from './domains/rbac';
+export type {
+  CreatePointOfSaleRequest,
+  PointOfSaleAssociateResponse,
+  PointOfSaleAssociateUsersResponse,
+  PointOfSaleResponse,
+  PointOfSaleWithContainersResponse,
+  UpdatePointOfSaleRequest,
+} from './generated/types.gen';
+export {
+  ATTACHABLE_CONTAINERS_PAGE_SIZE,
+  POS_LIST_PAGE_SIZE,
+  POS_TRANSACTIONS_PAGE_SIZE,
+  useAttachableContainers,
+  useCreatePointOfSale,
+  useDeletePointOfSale,
+  pointOfSaleDetailOptions,
+  usePointOfSale,
+  usePointOfSaleAssociates,
+  usePointOfSaleTransaction,
+  usePointOfSaleTransactions,
+  usePointsOfSaleList,
+  useUpdatePointOfSale,
+  type PointsOfSaleListParams,
+} from './domains/points-of-sale';

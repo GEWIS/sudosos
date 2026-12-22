@@ -60,6 +60,8 @@ const ALL_CONTAINERS_PREFIX = [{ _id: 'getAllContainers' }] as const;
 const PUBLIC_CONTAINERS_PREFIX = [{ _id: 'getPublicContainers' }] as const;
 const SINGLE_CONTAINER_PREFIX = [{ _id: 'getSingleContainer' }] as const;
 const CONTAINER_PRODUCTS_PREFIX = [{ _id: 'getProductsContainer' }] as const;
+const ALL_POINTS_OF_SALE_PREFIX = [{ _id: 'getAllPointsOfSale' }] as const;
+const SINGLE_POINT_OF_SALE_PREFIX = [{ _id: 'getSinglePointOfSale' }] as const;
 const ALL_CATEGORIES_PREFIX = [{ _id: 'getAllProductCategories' }] as const;
 const ALL_VAT_GROUPS_PREFIX = [{ _id: 'getAllVatGroups' }] as const;
 const CATALOG_ORGANS_KEY = [{ _id: 'getAllUsers', catalogOrgans: true }] as const;
@@ -244,6 +246,8 @@ export const updateProductOptions = (client: QueryClient, id: number) => ({
       client.invalidateQueries({ queryKey: PUBLIC_CONTAINERS_PREFIX }),
       client.invalidateQueries({ queryKey: SINGLE_CONTAINER_PREFIX }),
       client.invalidateQueries({ queryKey: CONTAINER_PRODUCTS_PREFIX }),
+      client.invalidateQueries({ queryKey: ALL_POINTS_OF_SALE_PREFIX }),
+      client.invalidateQueries({ queryKey: SINGLE_POINT_OF_SALE_PREFIX }),
     ]),
 });
 
@@ -263,6 +267,8 @@ export const deleteProductOptions = (client: QueryClient) => ({
       client.invalidateQueries({ queryKey: PUBLIC_CONTAINERS_PREFIX }),
       client.invalidateQueries({ queryKey: SINGLE_CONTAINER_PREFIX }),
       client.invalidateQueries({ queryKey: CONTAINER_PRODUCTS_PREFIX }),
+      client.invalidateQueries({ queryKey: ALL_POINTS_OF_SALE_PREFIX }),
+      client.invalidateQueries({ queryKey: SINGLE_POINT_OF_SALE_PREFIX }),
     ]),
 });
 
@@ -329,6 +335,8 @@ export const updateContainerOptions = (client: QueryClient, id: number) => ({
       client.invalidateQueries({ queryKey: ALL_CONTAINERS_PREFIX }),
       client.invalidateQueries({ queryKey: PUBLIC_CONTAINERS_PREFIX }),
       client.invalidateQueries({ queryKey: CONTAINER_PRODUCTS_PREFIX }),
+      client.invalidateQueries({ queryKey: ALL_POINTS_OF_SALE_PREFIX }),
+      client.invalidateQueries({ queryKey: SINGLE_POINT_OF_SALE_PREFIX }),
     ]),
 });
 
@@ -346,6 +354,8 @@ export const deleteContainerOptions = (client: QueryClient) => ({
       client.invalidateQueries({ queryKey: PUBLIC_CONTAINERS_PREFIX }),
       client.invalidateQueries({ queryKey: SINGLE_CONTAINER_PREFIX }),
       client.invalidateQueries({ queryKey: CONTAINER_PRODUCTS_PREFIX }),
+      client.invalidateQueries({ queryKey: ALL_POINTS_OF_SALE_PREFIX }),
+      client.invalidateQueries({ queryKey: SINGLE_POINT_OF_SALE_PREFIX }),
     ]),
 });
 
