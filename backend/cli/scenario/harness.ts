@@ -93,7 +93,7 @@ export function register(program: Command): void {
         const balanceService = new BalanceService(manager);
         const ids = recomputedRows.map((row) => Number(row.userId));
         const [serviceBalances] = ids.length > 0
-          ? await balanceService.getBalances({ ids, allowDeleted: true })
+          ? await balanceService.getBalances({ ids, includeDeleted: true })
           : [[], 0];
         const serviceMap = new Map(serviceBalances.map((b) => [b.id, b.amount.amount]));
 

@@ -90,7 +90,7 @@ export async function getUserBalanceCents(
   userId: number,
 ): Promise<number> {
   const balanceService = new BalanceService(manager);
-  const [balances] = await balanceService.getBalances({ ids: [userId], allowDeleted: true });
+  const [balances] = await balanceService.getBalances({ ids: [userId], includeDeleted: true });
   return balances[0]?.amount.amount ?? 0;
 }
 
