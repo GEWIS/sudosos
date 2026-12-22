@@ -5,25 +5,12 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  FormField,
-  Input,
 } from '@sudosos/ui';
-import { useId, type FormEventHandler } from 'react';
+import type { FormEventHandler } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import type { EditInvoiceFormValues } from '../../hooks/forms.pure';
-
-export const INVOICE_FIELDS = [
-  { name: 'reference', type: 'text', wide: false },
-  { name: 'date', type: 'date', wide: false },
-  { name: 'description', type: 'text', wide: true },
-  { name: 'addressee', type: 'text', wide: false },
-  { name: 'attention', type: 'text', wide: false },
-  { name: 'street', type: 'text', wide: true },
-  { name: 'postalCode', type: 'text', wide: false },
-  { name: 'city', type: 'text', wide: false },
-  { name: 'country', type: 'text', wide: false },
-] as const;
+import { InvoiceFields } from '../InvoiceFields';
 
 const REPLACE_EDITS = { keepDirtyValues: false, keepFieldsRef: true };
 
@@ -43,8 +30,7 @@ export function InvoiceEditForm({
   onSubmit,
 }: InvoiceEditFormProps) {
   const { t } = useTranslation();
-  const id = useId();
-  const { errors, isDirty } = form.formState;
+  const { isDirty } = form.formState;
 
   return (
     <Card data-testid="invoice-form-card">
@@ -55,20 +41,7 @@ export function InvoiceEditForm({
         <form className="space-y-4" noValidate onSubmit={onSubmit}>
           {readOnlyReason ? <Alert variant="info">{readOnlyReason}</Alert> : null}
           <fieldset className="grid gap-3 sm:grid-cols-2" disabled={!editable || saving}>
-            {INVOICE_FIELDS.map(({ name, type, wide }) => {
-              const code = errors[name]?.message;
-              return (
-                <FormField
-                  className={wide ? 'gap-1 sm:col-span-2' : 'gap-1'}
-                  error={code ? t(`invoices.validation.${code}`) : undefined}
-                  id={`${id}-${name}`}
-                  key={name}
-                  label={t(`invoices.detail.form.${name}`)}
-                >
-                  <Input className="h-9" maxLength={255} type={type} {...form.register(name)} />
-                </FormField>
-              );
-            })}
+            <InvoiceFields form={form} />
           </fieldset>
           {editable ? (
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 pt-3">

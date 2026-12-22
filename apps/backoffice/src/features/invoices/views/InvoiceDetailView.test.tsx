@@ -223,6 +223,24 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe('InvoiceDetailView after creation', () => {
+  it('warns that the default billing address was not saved', async () => {
+    await mount();
+    expect(text()).not.toContain('default billing address was not saved');
+
+    await act(async () => {
+      await router.navigate({
+        to: '/invoices/$invoiceId',
+        params: { invoiceId: '7' },
+        state: { invoiceDefaultsFailed: true },
+        replace: true,
+      });
+    });
+
+    expect(text()).toContain('the default billing address was not saved');
+  });
+});
+
 describe('InvoiceDetailView form', () => {
   it('sends only the changed fields and ends up clean with the saved values', async () => {
     mocks.update.mockImplementation(async () => {

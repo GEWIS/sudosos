@@ -25,7 +25,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@sudosos/ui';
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -35,11 +35,11 @@ import {
 } from '../../../layouts/BackofficeBreadcrumb';
 import { crumbKey, extendBreadcrumbTrail } from '../../../layouts/breadcrumb.pure';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
-import { INVOICE_FIELDS } from '../components/detail/InvoiceEditForm';
 import { InvoiceEntriesTab, type InvoiceSources } from '../components/detail/InvoiceEntriesTab';
 import { InvoiceHeader, type InvoiceAction } from '../components/detail/InvoiceHeader';
 import { InvoiceOverviewTab } from '../components/detail/InvoiceOverviewTab';
 import { SummaryRow } from '../components/detail/InvoiceSummaryCard';
+import { INVOICE_FIELDS } from '../components/InvoiceFields';
 import { invoiceErrorKey, type InvoiceErrorKey } from '../hooks/detail.pure';
 import {
   editInvoiceSchema,
@@ -122,6 +122,9 @@ function InvoiceWorkspace({
   onCancel,
 }: InvoiceWorkspaceProps) {
   const { t } = useTranslation();
+  const defaultsNotSaved = useLocation({
+    select: (location) => location.state.invoiceDefaultsFailed === true,
+  });
   const trail = useBackofficeBreadcrumbTrail(
     { label: t('invoices.title'), to: '/invoices' },
     invoiceCrumbKey(invoice.id),
@@ -161,6 +164,9 @@ function InvoiceWorkspace({
         onChangeState={onChangeState}
         pdf={pdf}
       />
+      {defaultsNotSaved ? (
+        <Alert variant="warning">{t('invoices.detail.defaultsNotSaved')}</Alert>
+      ) : null}
       {dropped ? <Alert variant="warning">{t('invoices.detail.unsavedDropped')}</Alert> : null}
       <Tabs
         data-testid="invoice-detail-tabs"

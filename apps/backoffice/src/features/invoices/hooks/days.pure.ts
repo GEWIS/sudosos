@@ -77,3 +77,12 @@ export function invoiceDateToIso(day: string): string {
 export function dueDay(iso: string): string {
   return addDays(isoToDay(iso), PAYMENT_TERM_DAYS);
 }
+
+export function formatDate(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'Europe/Amsterdam',
+  }).format(new Date(iso));
+}
