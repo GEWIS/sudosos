@@ -171,6 +171,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests
 - cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing
+- once a Stripe payment settles the request, its other open checkouts are cancelled at Stripe
 - a Stripe payment that succeeds after the request was paid or cancelled is not credited. It is logged as `payment_request.settle.already_closed` with the Stripe id, and needs a manual refund in Stripe
 - expired-but-settled requests are credited and become `PAID` (the money arrived, the clock is secondary)
 

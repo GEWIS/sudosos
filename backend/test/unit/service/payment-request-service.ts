@@ -548,10 +548,53 @@ describe('PaymentRequestService', async (): Promise<void> => {
       const request = await create();
       const first = await startAttempt(request);
       const second = await startAttempt(request, 'second');
+      stripe.paymentIntentsRetrieve.resolves({ status: 'succeeded' });
       await new StripeWebhookService().createNewPaymentIntentStatus(first.id, StripePaymentIntentState.SUCCEEDED);
       await new StripeWebhookService().createNewPaymentIntentStatus(second.id, StripePaymentIntentState.SUCCEEDED);
       const linked = await credits(request);
       expect(linked.map((credit) => credit.description)).to.deep.equal([first.stripeId]);
+    });
+
+    it('cancels the other checkouts once one is paid, except one that is being paid', async () => {
+      const request = await create();
+      const paid = await startAttempt(request);
+      const processing = await startAttempt(request, 'processing');
+      const abandoned = await startAttempt(request, 'abandoned');
+      stripe.paymentIntentsRetrieve.withArgs(processing.stripeId).resolves({ status: 'processing' });
+      stripe.paymentIntentsRetrieve.withArgs(abandoned.stripeId).resolves({ status: 'requires_payment_method' });
+      stripe.paymentIntentsCancel.resolves({ status: 'canceled' });
+
+      await new StripeWebhookService().createNewPaymentIntentStatus(paid.id, StripePaymentIntentState.SUCCEEDED);
+
+      // The other checkouts are cancelled in the background, after the settlement commits.
+      await vi.waitFor(async () => {
+        const open = await ctx.service.getOpenPaymentIntents(request.id);
+        expect(open.map((intent) => intent.id)).to.deep.equal([processing.id]);
+      });
+      expect(stripe.paymentIntentsCancel).to.have.been.calledOnceWith(abandoned.stripeId);
+    });
+
+    it('keeps cancelling remaining checkouts when cancelling one fails at Stripe', async () => {
+      const request = await create();
+      const paid = await startAttempt(request);
+      const failing = await startAttempt(request, 'failing');
+      const other = await startAttempt(request, 'other');
+      stripe.paymentIntentsRetrieve.withArgs(failing.stripeId).rejects(new Error('Stripe transient error'));
+      stripe.paymentIntentsRetrieve.withArgs(other.stripeId).resolves({ status: 'requires_payment_method' });
+      stripe.paymentIntentsCancel.resolves({ status: 'canceled' });
+
+      const error = sinon.stub(Object.getPrototypeOf(log4js.getLogger('PaymentRequestCheckoutService')), 'error');
+      try {
+        await new StripeWebhookService().createNewPaymentIntentStatus(paid.id, StripePaymentIntentState.SUCCEEDED);
+        await vi.waitFor(async () => {
+          const open = await ctx.service.getOpenPaymentIntents(request.id);
+          expect(open.map((intent) => intent.id)).to.deep.equal([failing.id]);
+          expect(error).to.have.been.calledOnce;
+        });
+        expect(stripe.paymentIntentsCancel).to.have.been.calledOnceWith(other.stripeId);
+      } finally {
+        error.restore();
+      }
     });
 
     it('does not credit a cancelled request, and logs the payment for a refund', async () => {

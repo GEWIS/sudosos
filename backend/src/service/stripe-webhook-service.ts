@@ -36,10 +36,12 @@ import StripePaymentIntentStatus, { StripePaymentIntentState } from '../entity/s
 import Config from '../config';
 import StripeService, { StripeFactory } from './stripe-service';
 import PaymentRequestService from './payment-request-service';
+import PaymentRequestCheckoutService from './payment-request-checkout-service';
 import TerminalPaymentService from './terminal-payment-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { ConfigurationError, ConflictError, ConflictingPaymentIntentStateError, NotFoundError } from '../errors';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
 
 export default class StripeWebhookService extends WithManager {
   private stripe: Stripe;
@@ -137,6 +139,8 @@ export default class StripeWebhookService extends WithManager {
       }
       if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.paymentRequestAttempt) {
         await new PaymentRequestService(manager).settlePaidStripeIntent(paymentIntent);
+        const requestId = paymentIntent.paymentRequestAttempt.paymentRequest.id;
+        await afterCommit(manager, () => new PaymentRequestCheckoutService().cancelRemainingCheckouts(requestId));
       }
       if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.terminalPayment) {
         await new TerminalPaymentService(manager).handleTerminalPaymentSuccess(paymentIntent);

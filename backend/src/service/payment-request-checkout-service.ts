@@ -38,6 +38,7 @@
  */
 
 import { EntityManager } from 'typeorm';
+import log4js from 'log4js';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import PaymentRequestService from './payment-request-service';
 import StripeService from './stripe-service';
@@ -138,6 +139,33 @@ export default class PaymentRequestCheckoutService extends WithManager {
     const resolvedIntentIds = await this.resolveOpenIntents(request.id);
     return new PaymentRequestService(this.manager)
       .markFulfilledExternally(request, reason, actor, resolvedIntentIds);
+  }
+
+  /**
+   * Cancel whatever checkouts of a paid request are still open at Stripe, so the payer cannot
+   * pay twice from another tab. One that is already being paid is left alone:
+   * {@link PaymentRequestService.settlePaidStripeIntent} flags it when it succeeds.
+   *
+   * This talks to Stripe, so call it after the settlement is committed.
+   */
+  public async cancelRemainingCheckouts(requestId: string): Promise<void> {
+    const open = await new PaymentRequestService(this.manager).getOpenPaymentIntents(requestId);
+    if (open.length === 0) return;
+    const stripeService = new StripeService(this.manager);
+    const logger = log4js.getLogger('PaymentRequestCheckoutService');
+    // One at a time: a single call cancels nothing when any of its intents is being paid,
+    // and one transient Stripe failure must not leave the remaining checkouts open.
+    for (const intent of open) {
+      try {
+        await stripeService.cancelOpenPaymentIntents([intent]);
+      } catch (error) {
+        logger.error('payment_request.cancel_remaining_checkout.failed', {
+          paymentRequestId: requestId,
+          paymentIntentId: intent.id,
+          stripeId: intent.stripeId,
+        }, error);
+      }
+    }
   }
 
   /**
