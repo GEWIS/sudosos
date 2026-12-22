@@ -32,9 +32,9 @@ export async function addTransaction(
   createdAt?: Date,
   minValue?: number,
 ): Promise<{
-    transaction: Transaction,
-    amount: DineroObject,
-  }> {
+  transaction: Transaction,
+  amount: DineroObject,
+}> {
   let from: User;
   let to: User;
 
@@ -90,9 +90,9 @@ export async function addTransfer(
   createdAt?: Date,
   value: number = 1000,
 ): Promise<{
-    transfer: Transfer,
-    amount: DineroObject,
-  }> {
+  transfer: Transfer,
+  amount: DineroObject,
+}> {
   let from: User;
   let to: User;
   if (receivedBalance) {

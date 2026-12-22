@@ -525,7 +525,7 @@ export default class AuthenticationService extends WithManager {
    */
   public async HashAuthentication<T extends HashBasedAuthenticationMethod>(pass: string,
     authenticator: T, context: AuthenticationContext, posId?: number)
-    : Promise<AuthenticationResult | undefined> {
+  : Promise<AuthenticationResult | undefined> {
     if (authenticator.user.deleted) return undefined;
 
     const valid = await this.compareHash(pass, authenticator.hash);

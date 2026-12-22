@@ -44,8 +44,8 @@ interface TemplateFields {
 }
 
 export function getTemplateFieldDefault(): Record<
-keyof Pick<TemplateFields, 'serviceEmail' | 'reasonForEmail'>,
-{ [key in Language]: string }
+  keyof Pick<TemplateFields, 'serviceEmail' | 'reasonForEmail'>,
+  { [key in Language]: string }
 > {
   const fromAddress = Config.get().smtp.from;
   const serviceEmail = fromAddress?.split('<')[1]?.split('>')[0] || '';

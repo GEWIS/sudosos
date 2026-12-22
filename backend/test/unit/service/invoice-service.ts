@@ -321,7 +321,7 @@ describe('InvoiceService', () => {
         async (debtor: User, creditor: User) => {
           // Spent more money.
           const transactionRequestsBeforeDate: TransactionRequest[] =
-                        await createTransactionRequest(debtor.id, creditor.id, 2);
+            await createTransactionRequest(debtor.id, creditor.id, 2);
           const transactionsBeforeDate = await requestToTransaction(
             transactionRequestsBeforeDate,
           );
@@ -381,7 +381,7 @@ describe('InvoiceService', () => {
         async (debtor: User, creditor: User) => {
           // Spent money
           const transactionRequests: TransactionRequest[] =
-                        await createTransactionRequest(debtor.id, creditor.id, 5);
+            await createTransactionRequest(debtor.id, creditor.id, 5);
 
           const { transactions } = await requestToTransaction(
             transactionRequests,
@@ -514,7 +514,7 @@ describe('InvoiceService', () => {
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
           const transactionRequests: TransactionRequest[] =
-                        await createTransactionRequest(debtor.id, creditor.id, 2);
+            await createTransactionRequest(debtor.id, creditor.id, 2);
           const { transactions, total } = await requestToTransaction(
             transactionRequests,
           );
@@ -916,7 +916,7 @@ describe('InvoiceService', () => {
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
           const transactionRequests: TransactionRequest[] =
-                        await createTransactionRequest(debtor.id, creditor.id, 2);
+            await createTransactionRequest(debtor.id, creditor.id, 2);
           const { transactions, total } = await requestToTransaction(
             transactionRequests,
           );

@@ -204,7 +204,7 @@ export default class TransferService extends WithManager {
    */
   public async getTransfers(filters: TransferFilterParameters = {},
     pagination: PaginationParameters = {}, user?: User, after?: FinancialMutationCursor)
-    : Promise<[Transfer[], number]> {
+  : Promise<[Transfer[], number]> {
     const { take, skip } = pagination;
 
     const filterMapping: FilterMapping = {
@@ -417,7 +417,7 @@ export default class TransferService extends WithManager {
    * for the rules. An unset side (no id, or 0) is the void.
    */
   public async verifyTransferRequest(request: TransferRequest)
-    : Promise<{ valid: true } | { valid: false; reason: TransferVerificationFailureReason }> {
+  : Promise<{ valid: true } | { valid: false; reason: TransferVerificationFailureReason }> {
     const reject = (reason: TransferVerificationFailureReason) => ({ valid: false as const, reason });
 
     if (!request.fromId && !request.toId) return reject('MISSING_PARTY');
