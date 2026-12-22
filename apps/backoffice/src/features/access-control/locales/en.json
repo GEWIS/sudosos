@@ -8,6 +8,7 @@
     "newRole": "New role",
     "rename": "Rename",
     "delete": "Delete",
+    "addPermission": "Add permission",
     "remove": "Remove",
     "cancel": "Cancel",
     "retry": "Try again",

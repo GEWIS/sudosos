@@ -13,6 +13,7 @@ import { RoleDetailFrame, type RoleDetailFrameProps } from './RoleDetailView';
 const onRetry = fn();
 const onOpenRename = fn();
 const onOpenDelete = fn();
+const onAddPermission = fn();
 const onRemovePermission = fn();
 const onTabChange = fn();
 
@@ -54,15 +55,24 @@ const meta: Meta<typeof RoleDetailFrame> = {
     role: TREASURER_ROLE,
     canRename: true,
     canDelete: true,
+    canAddPermission: true,
     canRemovePermission: true,
     onRetry,
     onOpenRename,
     onOpenDelete,
+    onAddPermission,
     onRemovePermission,
     onTabChange,
   },
   beforeEach: async () => {
-    for (const handler of [onRetry, onOpenRename, onOpenDelete, onRemovePermission, onTabChange]) {
+    for (const handler of [
+      onRetry,
+      onOpenRename,
+      onOpenDelete,
+      onAddPermission,
+      onRemovePermission,
+      onTabChange,
+    ]) {
       handler.mockClear();
     }
     await accessControlStoryI18n.changeLanguage('en');
@@ -85,6 +95,7 @@ export const SystemRole: Story = {
     ).toBeVisible();
     await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();
     await expect(canvas.queryByRole('tab', { name: 'People' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Add permission' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: /Remove/ })).toBeNull();
@@ -105,12 +116,18 @@ export const CustomRoleWithPermissions: Story = {
     await expect(onRemovePermission).toHaveBeenCalledWith(
       expect.objectContaining({ entity: 'Invoice', action: 'get', relation: 'all' }),
     );
-    await expect(canvas.queryByRole('button', { name: 'Add permission' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Add permission' }));
+    await expect(onAddPermission).toHaveBeenCalledTimes(1);
   },
 };
 
 export const CustomRoleWithoutGrants: Story = {
-  args: { canRename: false, canDelete: false, canRemovePermission: false },
+  args: {
+    canRename: false,
+    canDelete: false,
+    canAddPermission: false,
+    canRemovePermission: false,
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();

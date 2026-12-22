@@ -157,6 +157,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 ## Access control (`apps/backoffice`)
 
+- **"Add permission" sits under the permissions table.** The loading page cannot know whether the role is a custom one, so a button above the table would push it down when the role arrives (`RolePermissionsTab.tsx`).
 - **One dialog per action.** When removing a permission or deleting a role would take away the admin's own access, the self-lockout warning replaces the remove copy, or is added to the delete body, and the confirm button reads "Remove my access". The lockout is computed when the dialog opens, so a destructive change never needs two confirms and the copy cannot change while the request runs (`RoleDetailView.tsx`, `RemovePermissionDialog.tsx`, `DeleteRoleDialog.tsx`).
 
 ## UI (`packages/ui`)

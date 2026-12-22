@@ -20,7 +20,13 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackofficeRouteTrees } from '../../../route-trees';
 import { registerRoutes } from '../routes';
-import { accessControlStoryI18n, ALL_ROLES, POINT_OF_SALE_ROLE, TREASURER_ROLE } from '../story-kit';
+import {
+  accessControlStoryI18n,
+  ALL_ROLES,
+  POINT_OF_SALE_ROLE,
+  RBAC_VOCABULARY,
+  TREASURER_ROLE,
+} from '../story-kit';
 
 const mocks = vi.hoisted(() => ({ session: vi.fn() }));
 
@@ -46,6 +52,8 @@ const TREASURER_PATH = '/rbac/roles/22';
 const INVOICE_CREATE_PATH = `${TREASURER_PATH}/permissions/Invoice/create/all`;
 const INVOICE_CREATE_LABEL = "Remove Create · Everyone's · Invoice";
 const SELF_LOCKOUT = "This removes your own access to Create · Everyone's · Invoice right away.";
+const PERMISSIONS_PATH = `${TREASURER_PATH}/permissions`;
+const PERMISSION_ADMIN = [...ROLE_ADMIN, grant('create', 'Permission'), grant('delete', 'Invoice')];
 
 let host: HTMLDivElement;
 let root: Root;
@@ -128,6 +136,28 @@ async function openTreasurer() {
   const router = await renderAt('/access-control/roles/22');
   await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toBe('Treasurer'));
   return router;
+}
+
+async function openAddPermission() {
+  grantSession(PERMISSION_ADMIN);
+  await openTreasurer();
+  await click(findButton('Add permission', host));
+}
+
+async function chooseInvoice() {
+  await vi.waitFor(() =>
+    expect(dialog()?.querySelector<HTMLButtonElement>('[role="combobox"]')?.disabled).toBe(false),
+  );
+  const trigger = dialog()?.querySelector<HTMLButtonElement>('[role="combobox"]');
+  await act(async () => {
+    trigger?.focus();
+    trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (option) => option.textContent === 'Invoice',
+    ),
+  );
 }
 
 function roleJson(role: RoleWithPermissionsResponse) {
@@ -393,6 +423,76 @@ describe('RoleDetailView rename and delete', () => {
     await vi.waitFor(() => expect(dialog()?.textContent).toContain('This removes your own access to'));
     expect(findButton('Remove my access', dialog() ?? undefined)).toBeTruthy();
     expect(findButton('Delete role', dialog() ?? undefined)).toBeUndefined();
+  });
+});
+
+describe('RoleDetailView add permission', () => {
+  beforeEach(() => {
+    handlers['GET /rbac/vocabulary'] = () => Response.json(RBAC_VOCABULARY);
+  });
+
+  it('adds a permission the session holds and says it applies right away', async () => {
+    let body: unknown;
+    handlers[`POST ${PERMISSIONS_PATH}`] = async (request) => {
+      body = await request.json();
+      return Response.json([]);
+    };
+    await openAddPermission();
+    await chooseInvoice();
+    await click(findButton('Add', dialog() ?? undefined));
+
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('Done. SudoSOS applies this right away to everyone with this role.'),
+    );
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(body).toEqual([
+      { entity: 'Invoice', action: 'delete', relation: 'all', attributes: ['*'] },
+    ]);
+  });
+
+  it('loads the permissions to choose from only once the dialog opens, and again on retry', async () => {
+    let failed = false;
+    handlers['GET /rbac/vocabulary'] = () => {
+      if (failed) return Response.json(RBAC_VOCABULARY);
+      failed = true;
+      return Response.json({ code: 'INSUFFICIENT_PERMISSIONS', message: 'no' }, { status: 403 });
+    };
+    grantSession(PERMISSION_ADMIN);
+    await openTreasurer();
+    expect(count('GET', '/rbac/vocabulary')).toBe(0);
+
+    await click(findButton('Add permission', host));
+    await vi.waitFor(() =>
+      expect(dialog()?.textContent).toContain('The permissions could not be loaded.'),
+    );
+    await click(findButton('Try again', dialog() ?? undefined));
+
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Resource'));
+    expect(count('GET', '/rbac/vocabulary')).toBe(2);
+  });
+
+  it.each([
+    ['DUPLICATE_PERMISSIONS', 400, 'This role already has this permission.', 1],
+    ['ROLE_NOT_FOUND', 404, 'Someone else changed this role. The page now shows the current state.', 1],
+    ['ROLE_ESCALATION', 403, 'You can only give permissions you have yourself.', 0],
+  ])('keeps the dialog open on %s', async (code, status, message, reloads) => {
+    handlers[`POST ${PERMISSIONS_PATH}`] = () => Response.json({ code, message: 'no' }, { status });
+    await openAddPermission();
+    await chooseInvoice();
+    const loadsBefore = count('GET', TREASURER_PATH);
+    await click(findButton('Add', dialog() ?? undefined));
+
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(message));
+    await vi.waitFor(() => expect(count('GET', TREASURER_PATH)).toBe(loadsBefore + reloads));
+    expect(host.textContent).not.toContain('Done. SudoSOS applies this');
+  });
+
+  it('closes on cancel without sending anything', async () => {
+    await openAddPermission();
+    await click(findButton('Cancel', dialog() ?? undefined));
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
   });
 });
 
