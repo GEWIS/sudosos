@@ -87,15 +87,17 @@
                   type="button"
                   @click="() => viewPayoutRequest(data.id)"
                 />
-                <Button
-                  v-if="!downloadingPdf"
-                  v-tooltip.top="t('common.downloadPdf')"
-                  class="p-button-plain p-button-rounded p-button-text"
-                  icon="pi pi-file-export"
-                  type="button"
-                  @click="() => downloadPdf(data.id)"
-                />
-                <Skeleton v-else class="h-2rem my-1 surface-300 w-3" />
+                <template v-if="data.status === BasePayoutRequestResponseStatusEnum.Approved">
+                  <Button
+                    v-if="!downloadingPdf"
+                    v-tooltip.top="t('common.downloadPdf')"
+                    class="p-button-plain p-button-rounded p-button-text"
+                    icon="pi pi-file-export"
+                    type="button"
+                    @click="() => downloadPdf(data.id)"
+                  />
+                  <Skeleton v-else class="h-2rem my-1 surface-300 w-3" />
+                </template>
               </span>
             </template>
           </Column>
@@ -126,12 +128,13 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useToast } from 'openvue/usetoast';
 import { type BasePayoutRequestResponse, BasePayoutRequestResponseStatusEnum } from '@gewis/sudosos-client';
 import { addListenerOnDialogueOverlay } from '@sudosos/sudosos-frontend-common';
 import { usePayoutStore } from '@/stores/payout.store';
 import { useEntityTable } from '@/composables/useEntityTable';
 import { formatPrice, formatDateFromString } from '@/utils/formatterUtils';
-import { getPayoutPdfSrc } from '@/utils/urlUtils';
+import { handleError } from '@/utils/errorUtils';
 import { schemaToForm } from '@/utils/formUtils';
 import { createPayoutSchema } from '@/utils/validation-schema';
 import EntityTable from '@/components/EntityTable.vue';
@@ -141,6 +144,7 @@ import PayoutInfo from '@/modules/financial/components/payout/PayoutInfo.vue';
 import PageContainer from '@/layout/PageContainer.vue';
 
 const { t } = useI18n();
+const toast = useToast();
 const payoutStore = usePayoutStore();
 
 const showDialog = ref(false);
@@ -164,11 +168,24 @@ const viewPayoutRequest = (id: number) => {
   payoutId.value = id;
 };
 
-const downloadPdf = async (id: number) => {
+const downloadPdf = (id: number) => {
   downloadingPdf.value = true;
-  const result = await payoutStore.fetchPdf(id);
-  window.location.href = getPayoutPdfSrc(result);
-  downloadingPdf.value = false;
+  payoutStore
+    .downloadPdf(id)
+    .then((blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `payout-request-${id}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    })
+    .catch((err) => {
+      handleError(err, toast);
+    })
+    .finally(() => {
+      downloadingPdf.value = false;
+    });
 };
 
 async function fetchPayouts({
