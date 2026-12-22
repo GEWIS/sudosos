@@ -973,7 +973,7 @@ describe('AuthenticationService', (): void => {
           await service.setMemberAuthenticator([member], themed);
           await service.setMemberAuthenticator([member], plain);
         });
-        await new OrganSettingsStore().setSettings(themed.id, { theme: 'ivv-navy', themeTier: 'fraternity' });
+        await new OrganSettingsStore().setSettings(themed.id, { theme: 'ivv-navy', themeTier: 'fraternity' }, member);
 
         const result = await new AuthenticationService().getSaltedToken({
           user: member,

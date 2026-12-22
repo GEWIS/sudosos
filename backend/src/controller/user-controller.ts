@@ -2244,7 +2244,7 @@ export default class UserController extends BaseController {
       }
 
       const store = new UserSettingsStore();
-      await store.setSettings(userId, body);
+      await store.setSettings(userId, body, req.token.user);
 
       const settings = await store.getAllSettings(userId);
 
@@ -2331,7 +2331,7 @@ export default class UserController extends BaseController {
       }
 
       const store = new OrganSettingsStore();
-      await store.setSettings(organ.id, body);
+      await store.setSettings(organ.id, body, req.token.user);
       const settings = await store.getAllSettings(organ.id);
       res.json(OrganSettingsStore.asOrganSettingsResponse(settings));
     } catch (error) {

@@ -422,7 +422,7 @@ describe('PointOfSaleController', async () => {
         originalUseAuthentication = (await PointOfSaleRevision.findOne({
           where: { pointOfSale: { id: pos.id }, revision: pos.currentRevision },
         })).useAuthentication;
-        await new OrganSettingsStore().setSettings(ctx.organUser.id, { theme: 'grolsch-green' });
+        await new OrganSettingsStore().setSettings(ctx.organUser.id, { theme: 'grolsch-green' }, ctx.adminUser);
       });
 
       afterAll(async () => {

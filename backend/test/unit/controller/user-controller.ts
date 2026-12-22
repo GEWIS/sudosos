@@ -4952,8 +4952,34 @@ describe('UserController', (): void => {
         .to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
     });
 
+    it('should record the organ settings change in the audit log', async () => {
+      const filter = {
+        action: AuditAction.ORGAN_UPDATE_SETTINGS,
+        entityType: AuditEntityType.USER,
+        entityId: String(ctx.organ.id),
+      };
+      const before = await AuditLogEntry.count({ where: filter });
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy' });
+      expect(res.status).to.equal(200);
+
+      const entries = await AuditLogEntry.find({ where: filter, order: { id: 'DESC' } });
+      expect(entries).to.have.length(before + 1);
+      expect(entries[0].actor.id).to.equal(ctx.users[6].id);
+      expect(entries[0].changes).to.have.property('theme');
+
+      const unchanged = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy' });
+      expect(unchanged.status).to.equal(200);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(before + 1);
+    });
+
     it('should remove the theme when set to null', async () => {
-      await new OrganSettingsStore().setSettings(ctx.organ.id, { theme: 'ivv-navy' });
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { theme: 'ivv-navy' }, ctx.users[6]);
 
       const res = await request(ctx.app)
         .patch(`/users/${ctx.organ.id}/organ-settings`)
@@ -4965,7 +4991,7 @@ describe('UserController', (): void => {
     });
 
     it('should reset themeTier to committee when set to null', async () => {
-      await new OrganSettingsStore().setSettings(ctx.organ.id, { themeTier: 'fraternity' });
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { themeTier: 'fraternity' }, ctx.users[6]);
 
       const res = await request(ctx.app)
         .patch(`/users/${ctx.organ.id}/organ-settings`)
@@ -5114,6 +5140,41 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
       expect(res.body.betaEnabled).to.equal(true);
       expect(res.body.dashboardTheme).to.be.null;
+    });
+
+    it('should record settings changes in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const res = await request(ctx.app)
+          .patch(`/users/${user.id}/settings`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ betaEnabled: true });
+        expect(res.status).to.equal(200);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_UPDATE_SETTINGS,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(user.id);
+        expect(entry.changes).to.have.property('betaEnabled');
+
+        const unchanged = await request(ctx.app)
+          .patch(`/users/${user.id}/settings`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ betaEnabled: true });
+        expect(unchanged.status).to.equal(200);
+        expect(await AuditLogEntry.count({
+          where: {
+            action: AuditAction.USER_UPDATE_SETTINGS,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        })).to.equal(1);
+      });
     });
 
     it('should return HTTP 200 and update multiple settings', async () => {

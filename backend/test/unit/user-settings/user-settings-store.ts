@@ -26,6 +26,7 @@ import UserSetting, { IUserSettings } from '../../../src/entity/user-setting';
 import { expect } from 'chai';
 import UserSettingsDefaults from '../../../src/user-settings/user-settings-defaults';
 import User, { UserType } from '../../../src/entity/user/user';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('UserSettingsStore', () => {
   let ctx: {
@@ -63,6 +64,7 @@ describe('UserSettingsStore', () => {
 
   afterEach(async () => {
     await UserSetting.clear();
+    await AuditLogEntry.clear();
   });
 
   afterAll(async () => {
@@ -257,7 +259,7 @@ describe('UserSettingsStore', () => {
         language: 'nl-NL',
       };
 
-      await store.setSettings(ctx.user1.id, updates);
+      await store.setSettings(ctx.user1.id, updates, ctx.user1);
 
       const settings = await store.getAllSettings(ctx.user1.id);
       expect(settings.betaEnabled).to.equal(true);
@@ -272,7 +274,7 @@ describe('UserSettingsStore', () => {
       await store.setSetting(ctx.user1.id, 'language', 'en-US');
 
       // Update only betaEnabled
-      await store.setSettings(ctx.user1.id, { betaEnabled: true });
+      await store.setSettings(ctx.user1.id, { betaEnabled: true }, ctx.user1);
 
       const settings = await store.getAllSettings(ctx.user1.id);
       expect(settings.betaEnabled).to.equal(true);
@@ -287,7 +289,7 @@ describe('UserSettingsStore', () => {
       await store.setSetting(ctx.user1.id, 'language', 'nl-NL');
 
       // Update with undefined language (should not change it)
-      await store.setSettings(ctx.user1.id, { language: undefined });
+      await store.setSettings(ctx.user1.id, { language: undefined }, ctx.user1);
 
       const settings = await store.getAllSettings(ctx.user1.id);
       expect(settings.betaEnabled).to.equal(true);
@@ -304,12 +306,44 @@ describe('UserSettingsStore', () => {
         language: 'en-US',
       };
 
-      await store.setSettings(ctx.user1.id, updates);
+      await store.setSettings(ctx.user1.id, updates, ctx.user1);
 
       const settings = await store.getAllSettings(ctx.user1.id);
       expect(settings.betaEnabled).to.equal(true);
       expect(settings.dashboardTheme).to.deep.equal(theme);
       expect(settings.language).to.equal('en-US');
+    });
+  });
+
+  describe('#setSettings audit log', () => {
+    it('should record the changed settings once', async () => {
+      const store = new UserSettingsStore();
+
+      await store.setSettings(ctx.user1.id, { betaEnabled: true, language: 'nl-NL' }, ctx.user2);
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          action: AuditAction.USER_UPDATE_SETTINGS,
+          entityType: AuditEntityType.USER,
+          entityId: String(ctx.user1.id),
+        },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.user2.id);
+      expect(entries[0].changes).to.deep.equal({
+        betaEnabled: { before: false, after: true },
+        language: { before: null, after: 'nl-NL' },
+      });
+    });
+
+    it('should not record unchanged settings', async () => {
+      const store = new UserSettingsStore();
+      await store.setSettings(ctx.user1.id, { betaEnabled: true }, ctx.user1);
+      const count = await AuditLogEntry.count({ where: { action: AuditAction.USER_UPDATE_SETTINGS } });
+
+      await store.setSettings(ctx.user1.id, { betaEnabled: true }, ctx.user1);
+
+      expect(await AuditLogEntry.count({ where: { action: AuditAction.USER_UPDATE_SETTINGS } })).to.equal(count);
     });
   });
 
