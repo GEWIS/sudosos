@@ -653,7 +653,7 @@ export default class UserController extends BaseController {
       }
 
       await new AuthenticationService().setUserAuthenticationHash(user,
-        updatePinRequest.pin.toString(), PinAuthenticator);
+        updatePinRequest.pin.toString(), PinAuthenticator, req.token.user);
       await Notifier.getInstance().notify({
         type: NotificationTypes.ChangedPin,
         userId: user.id,
@@ -695,7 +695,7 @@ export default class UserController extends BaseController {
       }
 
       await new AuthenticationService().setUserAuthenticationNfc(user,
-        updateNfcRequest.nfcCode.toString(), NfcAuthenticator);
+        updateNfcRequest.nfcCode.toString(), NfcAuthenticator, req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_nfc.failed', error);
@@ -734,7 +734,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await authService.deleteNfcAuthenticator(parseInt(parameters.id, 10));
+      await authService.deleteNfcAuthenticator(parseInt(parameters.id, 10), req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_nfc.failed', error);
@@ -769,7 +769,7 @@ export default class UserController extends BaseController {
 
       const generatedKey = randomBytes(128).toString('hex');
       await new AuthenticationService().setUserAuthenticationHash(user,
-        generatedKey, KeyAuthenticator);
+        generatedKey, KeyAuthenticator, req.token.user);
       const response = { key: generatedKey } as UpdateKeyResponse;
       res.status(201).json(response);
     } catch (error) {
@@ -805,7 +805,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await new AuthenticationService().deleteKeyAuthenticator(parseInt(params.id, 10));
+      await new AuthenticationService().deleteKeyAuthenticator(parseInt(params.id, 10), req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_key.failed', error);
@@ -878,7 +878,7 @@ export default class UserController extends BaseController {
       }
 
       await authService.setUserAuthenticationHash(user,
-        updateLocalRequest.password, LocalAuthenticator);
+        updateLocalRequest.password, LocalAuthenticator, req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_local_password.failed', error);

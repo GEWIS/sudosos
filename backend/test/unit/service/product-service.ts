@@ -46,6 +46,7 @@ import { CreatePointOfSaleParams } from '../../../src/controller/request/point-o
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import AuthenticationService from '../../../src/service/authentication-service';
+import { SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import sinon from 'sinon';
@@ -481,7 +482,7 @@ describe('ProductService', async (): Promise<void> => {
         expect(prod.owner.id).to.equal(owner.id);
       });
 
-      await new AuthenticationService().setMemberAuthenticator([owner], organ);
+      await new AuthenticationService().setMemberAuthenticator([owner], organ, SystemActor.LDAP_SYNC);
 
       const ownerIds = [owner, organ].map((o) => o.id);
       [revisions] = await new ProductService().getProducts({}, {}, owner);

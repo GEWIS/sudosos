@@ -36,7 +36,7 @@ import GewiswebToken from './gewisweb-token';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import UserService from '../service/user-service';
 import AuditService from '../service/audit-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { webResponseToUpdate } from './helpers/gewis-helper';
 
 /**
@@ -53,34 +53,45 @@ export default class Gewis extends WithManager {
   /**
    * This function creates a new user if needed and binds it to a GEWIS number and AD account.
    * @param ADUser
+   * @param syncActor - The sync that binds the account instead of the member themselves.
    */
-  public async findOrCreateGEWISUserAndBind(ADUser: LDAPUser): Promise<User> {
+  public async findOrCreateGEWISUserAndBind(
+    ADUser: LDAPUser, syncActor?: SystemActor,
+  ): Promise<User> {
     // The employeeNumber is the leading truth for m-number.
     if (!ADUser.mNumber) return undefined;
-    let memberUser;
+    let memberUser: MemberUser | undefined;
 
     try {
       const memberId = asNumber(ADUser.mNumber);
-      // Check if Member User already exists.
-      memberUser = await this.manager.findOne(MemberUser, {
-        where: { memberId },
-        relations: { user: true },
-      });
-      if (memberUser) {
-        // Deleted users may not log in; reject before binding so no authenticator is created
-        if (memberUser.user.deleted) return undefined;
-        // If user exists we only have to bind the AD user
-        await bindUser(this.manager, ADUser, memberUser.user);
-      } else {
+      memberUser = await runInTransaction(this.manager, async (manager) => {
+        // Check if Member User already exists.
+        const existing = await manager.findOne(MemberUser, {
+          where: { memberId },
+          relations: { user: true },
+        });
+        if (existing) {
+          // Deleted users may not log in; reject before binding so no authenticator is created
+          if (existing.user.deleted) return undefined;
+          // If user exists we only have to bind the AD user
+          await bindUser(manager, ADUser, existing.user);
+          await new AuditService(manager).log(syncActor ?? existing.user, {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: existing.user.id,
+            changes: { authenticator: 'ldap' },
+          });
+          return existing;
+        }
         // If m-account does not exist we create an account and bind it.
-        const u = await new AuthenticationService(this.manager).createUserAndBind(ADUser);
-        memberUser = await this.createMemberUser(u, memberId);
-      }
+        const u = await new AuthenticationService(manager).createUserAndBind(ADUser, syncActor);
+        return new Gewis(manager).createMemberUser(u, memberId);
+      });
     } catch (error) {
       return undefined;
     }
 
-    return memberUser.user;
+    return memberUser?.user;
   }
 
   /**

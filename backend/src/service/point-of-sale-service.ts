@@ -493,7 +493,7 @@ export default class PointOfSaleService extends WithManager {
       // Not UserService.closeUser: it checks the balance, which POS users do not have.
       const { user } = pointOfSale;
       await m.update(User, user.id, { deleted: true, active: false, canGoIntoDebt: false });
-      await new AuthenticationService(m).deleteKeyAuthenticator(user.id);
+      await new AuthenticationService(m).deleteKeyAuthenticator(user.id, actor);
       await new QRService(m).cancelPendingSessions(pointOfSaleId);
       await m.delete(ProductOrdering, { posId: pointOfSaleId });
       await new AuditService(m).log(actor, {

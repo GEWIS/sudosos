@@ -37,6 +37,7 @@ import { UserSeeder } from '../../seed';
 import { Client } from 'ldapts';
 import RoleManager from '../../../src/rbac/role-manager';
 import AuthenticationService from '../../../src/service/authentication-service';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 describe('AD Service', (): void => {
   let ctx: {
@@ -176,6 +177,18 @@ describe('AD Service', (): void => {
       expect(auth).to.exist;
       organIsAsExpected(auth.user, organUser);
     });
+    it('should record a USER_CREATE audit entry for a shared account', async () => {
+      const organUser = validLDAPGroup((await User.count()) + 200);
+      const account = await new ADService().toSharedUser(organUser);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.USER_CREATE, entityType: AuditEntityType.USER, entityId: String(account.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+      expect(entry.actor).to.be.null;
+      expect(entry.changes).to.deep.equal({ type: 'ORGAN' });
+    });
   });
 
   describe('toServiceAccount function', () => {
@@ -195,6 +208,17 @@ describe('AD Service', (): void => {
       ));
       expect(auth).to.exist;
       serviceAccountIsAsExpected(auth.user, adUser);
+    });
+    it('should record a USER_CREATE audit entry for a service account', async () => {
+      const adUser = validADUser((await User.count()) + 200);
+      const account = await new ADService().toServiceAccount(adUser);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.USER_CREATE, entityType: AuditEntityType.USER, entityId: String(account.id) },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+      expect(entry.changes).to.deep.equal({ type: 'INTEGRATION' });
     });
   });
 
@@ -419,6 +443,8 @@ describe('AD Service', (): void => {
           });
           sinon.assert.calledOnce(adService.getUsers as sinon.SinonStub);
           sinon.assert.calledOnce(AuthenticationService.prototype.setMemberAuthenticator as sinon.SinonStub);
+          expect((AuthenticationService.prototype.setMemberAuthenticator as sinon.SinonStub)
+            .calledWith(sinon.match.array, sinon.match({ id: 1 }), SystemActor.LDAP_SYNC)).to.be.true;
         });
 
         it('should throw an error if no authenticator is found for the shared account', async () => {
