@@ -41,7 +41,7 @@ import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
-import { DecoratedTransferError, NotFoundError } from '../../../src/errors';
+import { NotFoundError } from '../../../src/errors';
 
 describe('TransferPdfService', () => {
   let connection: DataSource;
@@ -93,7 +93,7 @@ describe('TransferPdfService', () => {
       expect(params.amount).to.equal(transfer.amountInclVat.toFormat());
     });
 
-    it('should throw error if transfer has invoice', async () => {
+    it('should return parameters if transfer has invoice', async () => {
       const transfer = await Transfer.save({
         fromId: users[0].id,
         toId: users[1].id,
@@ -117,13 +117,12 @@ describe('TransferPdfService', () => {
       transfer.invoice = invoice;
       await Transfer.save(transfer);
 
-      await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        DecoratedTransferError,
-        `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      );
+      const params = await service.getParameters(transfer);
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Test transfer');
     });
 
-    it('should throw error if transfer has writeOff', async () => {
+    it('should return parameters if transfer has writeOff', async () => {
       const transfer = await Transfer.save({
         fromId: null,
         toId: users[0].id,
@@ -142,13 +141,12 @@ describe('TransferPdfService', () => {
       transfer.writeOff = writeOff;
       await Transfer.save(transfer);
 
-      await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        DecoratedTransferError,
-        `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      );
+      const params = await service.getParameters(transfer);
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Test transfer');
     });
 
-    it('should throw error if transfer has deposit', async () => {
+    it('should return parameters if transfer has deposit', async () => {
       const transfer = await Transfer.save({
         fromId: null,
         toId: users[0].id,
@@ -174,13 +172,12 @@ describe('TransferPdfService', () => {
       transfer.deposit = deposit;
       await Transfer.save(transfer);
 
-      await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        DecoratedTransferError,
-        `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      );
+      const params = await service.getParameters(transfer);
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Test transfer');
     });
 
-    it('should throw error if transfer has payoutRequest', async () => {
+    it('should return parameters if transfer has payoutRequest', async () => {
       const transfer = await Transfer.save({
         fromId: users[0].id,
         toId: null,
@@ -201,13 +198,12 @@ describe('TransferPdfService', () => {
       transfer.payoutRequest = payoutRequest;
       await Transfer.save(transfer);
 
-      await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        DecoratedTransferError,
-        `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      );
+      const params = await service.getParameters(transfer);
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Test transfer');
     });
 
-    it('should throw error if transfer has fine', async () => {
+    it('should return parameters if transfer has fine', async () => {
       const transfer = await Transfer.save({
         fromId: users[0].id,
         toId: null,
@@ -239,10 +235,9 @@ describe('TransferPdfService', () => {
       transfer.fine = fine;
       await Transfer.save(transfer);
 
-      await expect(service.getParameters(transfer)).to.be.rejectedWith(
-        DecoratedTransferError,
-        `Transfer ${transfer.id} belongs to another record that has its own document.`,
-      );
+      const params = await service.getParameters(transfer);
+      expect(params.transferId).to.equal(transfer.id.toString());
+      expect(params.description).to.equal('Test transfer');
     });
 
     it('should throw error if transfer not found', async () => {

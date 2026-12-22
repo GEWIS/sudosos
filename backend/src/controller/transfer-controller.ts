@@ -389,7 +389,7 @@ export default class TransferController extends BaseController {
    * @param {integer} id.path.required - The transfer ID
    * @security JWT
    * @returns {string} 200 - The requested pdf of the transfer - application/pdf
-   * @return {TransferErrorResponse} 400 - Transfer has its own PDF service, or is a reversal and has none (`DECORATED_TRANSFER`)
+   * @return {TransferErrorResponse} 400 - Transfer is a reversal, which has no document (`DECORATED_TRANSFER`)
    * @return {TransferErrorResponse} 404 - Transfer not found (`TRANSFER_NOT_FOUND`)
    * @return {TransferErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
