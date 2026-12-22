@@ -320,7 +320,10 @@ export const authResetSchema = yup.object({
 });
 
 export const rbacSchema = yup.object({
-  role: yup.mixed<RoleResponse>().default({ id: 0, name: '', systemDefault: false, userTypes: [] }).required(),
+  role: yup
+    .mixed<RoleResponse>()
+    .default({ id: 0, name: '', systemDefault: false, userTypes: [], ldapGroup: null })
+    .required(),
   permissions: yup.array().of(yup.mixed<PermissionResponse>().required()),
   users: yup.array().of(yup.mixed<UserResponse>().required()),
   currentPermission: yup.mixed<PermissionResponse>().required(),

@@ -70,8 +70,9 @@ export const useInvoiceStore = defineStore('invoice', {
         .then((res) => new Blob([res.data], { type: 'application/pdf' }));
     },
     async fetchInvoice(id: number): Promise<InvoiceResponse> {
-      return await ApiService.invoices.getSingleInvoice({ id }).then((res: { data: InvoiceResponse }) => {
-        const invoice = res.data;
+      return await ApiService.invoices.getSingleInvoice({ id }).then((res) => {
+        // The entries are included unless `returnEntries` is false
+        const invoice = { ...res.data, invoiceEntries: res.data.invoiceEntries ?? [] };
         this.invoices[invoice.id] = invoice;
         return this.invoices[invoice.id];
       });
