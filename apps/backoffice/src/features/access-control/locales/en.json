@@ -110,7 +110,7 @@
   "rename": {
     "title": "Rename role",
     "name": "Name",
-    "warning": "If this role follows an AD group, renaming it stops that.",
+    "warning": "Renaming stops the sync with an AD group.",
     "submit": "Rename"
   },
   "delete": {

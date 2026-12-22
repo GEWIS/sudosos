@@ -26,7 +26,7 @@ const NEW_ROLE_HELP =
   'If an AD group with exactly this name is synced, the sync decides who has this role from then on.';
 const DUPLICATE_NAME = 'A role with this name already exists.';
 const EMPTY_ROLE = 'This role has no permissions.';
-const RENAME_WARNING = 'If this role follows an AD group, renaming it stops that.';
+const RENAME_WARNING = 'Renaming stops the sync with an AD group.';
 const MANAGEMENT_LOCKOUT =
   'This would leave nobody able to manage roles. Give another role this permission first.';
 const DUPLICATE_PERMISSION = 'This role already has this permission.';

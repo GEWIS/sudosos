@@ -55,7 +55,7 @@ export const Idle: Story = {
     await expect(name).toHaveValue('Treasurer');
     await expect(submit).toBeDisabled();
     await expect(
-      within(dialog).getByText('If this role follows an AD group, renaming it stops that.'),
+      within(dialog).getByText('Renaming stops the sync with an AD group.'),
     ).toBeVisible();
     await userEvent.clear(name);
     await userEvent.type(name, 'Treasury');

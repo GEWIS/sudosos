@@ -110,7 +110,7 @@
   "rename": {
     "title": "Rol hernoemen",
     "name": "Naam",
-    "warning": "Volgt deze rol een AD-groep, dan stopt dat als je hem hernoemt.",
+    "warning": "Hernoemen stopt de synchronisatie met een AD-groep.",
     "submit": "Hernoemen"
   },
   "delete": {
