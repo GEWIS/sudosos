@@ -60,11 +60,12 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
+import PayoutRequestService from './payout-request-service';
 import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { ConflictError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
-import AuditService, { AuditFieldChange } from './audit-service';
+import AuditService, { AuditActor, AuditFieldChange } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 
@@ -560,7 +561,7 @@ export default class UserService extends WithManager {
       const current = await manager.findOne(User, UserService.getOptions({ id: userId }));
       if (!current) throw new NotFoundError(`User ${userId} does not exist.`);
 
-      await new UserService(manager).closeUser(userId, true, resolvedDepositIds);
+      await new UserService(manager).closeUser(userId, actor, true, resolvedDepositIds);
       await manager.delete(NfcAuthenticator, userId);
       await new AuditService(manager).log(actor, {
         action: AuditAction.USER_DELETE,
@@ -581,7 +582,12 @@ export default class UserService extends WithManager {
    * not talk to Stripe, so it can run inside the caller's transaction. In that transaction the
    * user row is locked, so no deposit can start for the user until it commits.
    *
+   * Deleting also cancels the payout requests of the user that are still open, so none can be
+   * approved for the closed account.
+   *
    * @param {number} userId - The ID of the user to close the account for.
+   * @param actor - Who closes the account, recorded on the payout requests it cancels. The caller
+   * records the closing itself in the audit log.
    * @param deleted - Whether the user is being deleted or not.
    * @param resolvedDepositIds - Open deposits that {@link resolveOpenDeposits} resolved.
    * @throws {ConflictError} if the user has a non-zero balance and is being deleted.
@@ -589,7 +595,7 @@ export default class UserService extends WithManager {
    * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
    */
   public async closeUser(
-    userId: number, deleted = false, resolvedDepositIds: number[] = [],
+    userId: number, actor: AuditActor, deleted = false, resolvedDepositIds: number[] = [],
   ): Promise<User | undefined> {
     const { manager } = this;
     if (deleted && manager.queryRunner?.isTransactionActive && !Config.get().database.isSqlite) {
@@ -611,6 +617,8 @@ export default class UserService extends WithManager {
       const unresolved = (await StripeService.getOpenStripeDeposits(userId, manager))
         .filter((d) => !resolvedDepositIds.includes(d.id));
       if (unresolved.length > 0) throw new OpenDepositsError(unresolved.map((d) => d.id));
+
+      await new PayoutRequestService(manager).cancelOpenPayoutRequests(userId, actor);
     }
 
     user.deleted = deleted;

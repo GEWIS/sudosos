@@ -614,7 +614,7 @@ describe('LdapSyncService', () => {
             await ldapSyncService.down(organ);
 
             expect(resolveStub.calledOnceWithExactly(organ.id)).to.be.true;
-            expect(closeUserStub.calledOnceWithExactly(organ.id, false, [])).to.be.true;
+            expect(closeUserStub.calledOnceWithExactly(organ.id, SystemActor.LDAP_SYNC, false, [])).to.be.true;
             // The account is closed in the transaction that also writes the audit entry.
             expect((closeUserStub.firstCall.thisValue as unknown as { manager: EntityManager }).manager.queryRunner)
               .to.not.be.undefined;

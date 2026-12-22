@@ -205,6 +205,8 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request
 - only an `APPROVED` request has a PDF, because the PDF states that the money was paid out; any other state answers `409`
+- account closure: `UserService.closeUser` cancels the open requests of a user it deletes, in the same transaction. Approving a request of a deleted user answers 409 `USER_DELETED`, also when a late deposit credited the account. Denying it is still possible.
+- every status in `GET /payout-requests/:id` names who set it in `changedBy`. It is absent when a sync deleted the requester, or for older statuses that are not in the audit log.
 
 ## Fine round (debt warnings and fines)
 

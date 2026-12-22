@@ -67,7 +67,7 @@ export abstract class UserSyncService extends SyncService<User> {
       if (!stored) return undefined;
 
       const before = { active: stored.active, canGoIntoDebt: stored.canGoIntoDebt };
-      const closed = await new UserService(manager).closeUser(user.id, deleted, resolvedDepositIds);
+      const closed = await new UserService(manager).closeUser(user.id, actor, deleted, resolvedDepositIds);
       if (!closed) return undefined;
 
       const audit = new AuditService(manager);

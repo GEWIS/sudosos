@@ -169,6 +169,9 @@ import {
   InactiveNotificationSentAt1798900000001,
 } from '../migrations/1798900000001-inactive-notification-sent-at';
 import { AuditLogSystemActor1798900000002 } from '../migrations/1798900000002-audit-log-system-actor';
+import {
+  PayoutRequestStatusChangedBy1798900000004,
+} from '../migrations/1798900000004-payout-request-status-changed-by';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -250,6 +253,7 @@ function getDataSourceOptions(): DataSourceOptions {
       TransferReversesId1798900000000,
       InactiveNotificationSentAt1798900000001,
       AuditLogSystemActor1798900000002,
+      PayoutRequestStatusChangedBy1798900000004,
     ],
     extra: {
       authPlugins: {

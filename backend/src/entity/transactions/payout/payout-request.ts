@@ -44,11 +44,14 @@
  * - {@link PayoutRequestState.DENIED | DENIED} is terminal. The treasurer rejected the
  *   request, so no transfer is written.
  * - {@link PayoutRequestState.CANCELLED | CANCELLED} is terminal. The requester pulled it
- *   back, so no transfer is written.
+ *   back, or their account was deleted while the request was still open, so no transfer is
+ *   written.
  *
  * {@link PayoutRequestService.canUpdateStatus | canUpdateStatus} guards the transitions:
  * any of the three terminal states locks out the other two, and a state cannot be applied
- * twice.
+ * twice. A request of a deleted user can still be denied, but not approved.
+ *
+ * Each status stores who set it in `changedBy`.
  *
  * ### Bank details on the entity
  * Unlike most money movement in SudoSOS, the destination here is outside the system, so

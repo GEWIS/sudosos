@@ -748,7 +748,24 @@ describe('PayoutRequestController', () => {
         true,
       ).valid).to.be.true;
       const payoutRequest = res.body as PayoutRequestResponse;
-      expect(payoutRequest.statuses.map((status) => status.state)).to.include(PayoutRequestState.DENIED);
+      const denied = payoutRequest.statuses.find((status) => status.state === PayoutRequestState.DENIED);
+      expect(denied?.changedBy?.id).to.equal(ctx.adminUser.id);
+    });
+
+    it('should return 409 USER_DELETED when approving a payout request of a deleted user', async () => {
+      const requester = await User.save({
+        firstName: 'Deleted', lastName: 'Requester', type: UserType.MEMBER, active: false, deleted: true,
+      } as User);
+      const { id } = await new PayoutRequestSeeder().init(requester);
+      await generateBalance(1000, requester.id);
+
+      const res = await request(ctx.app)
+        .post(`/payout-requests/${id}/approve`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_DELETED');
+      expect((await new BalanceService().getBalance(requester.id)).amount.amount).to.equal(1000);
     });
 
     it("should return 409 if admin tries to approve someone else's payout request with insufficient balance", async () => {
