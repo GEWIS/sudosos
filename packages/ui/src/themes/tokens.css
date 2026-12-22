@@ -484,14 +484,35 @@
   animation-duration: 150ms;
 }
 
+/*
+ * Animated alpha mask stops for horizontal view transitions. Keeping the transparent stop
+ * equal to the slide offset pins alpha=0 to the clipped edge of the transition group on every
+ * frame while collapsing the gradient to 0px at rest so nothing snaps at start or finish.
+ */
+@property --sudosos-vt-mask-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --sudosos-vt-mask-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 @keyframes sudosos-tab-out-left {
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
   to {
     opacity: 0;
     transform: translate3d(-18px, 0, 0);
+    --sudosos-vt-mask-start: 18px;
+    --sudosos-vt-mask-end: 46px;
   }
 }
 
@@ -499,10 +520,14 @@
   from {
     opacity: 0;
     transform: translate3d(18px, 0, 0);
+    --sudosos-vt-mask-start: 18px;
+    --sudosos-vt-mask-end: 46px;
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
 }
 
@@ -510,10 +535,14 @@
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
   to {
     opacity: 0;
     transform: translate3d(18px, 0, 0);
+    --sudosos-vt-mask-start: 18px;
+    --sudosos-vt-mask-end: 46px;
   }
 }
 
@@ -521,10 +550,14 @@
   from {
     opacity: 0;
     transform: translate3d(-18px, 0, 0);
+    --sudosos-vt-mask-start: 18px;
+    --sudosos-vt-mask-end: 46px;
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
 }
 
@@ -554,10 +587,14 @@
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
   to {
     opacity: 0;
     transform: translate3d(-14px, 0, 0);
+    --sudosos-vt-mask-start: 14px;
+    --sudosos-vt-mask-end: 42px;
   }
 }
 
@@ -565,10 +602,14 @@
   from {
     opacity: 0;
     transform: translate3d(22px, 0, 0);
+    --sudosos-vt-mask-start: 22px;
+    --sudosos-vt-mask-end: 50px;
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
 }
 
@@ -576,10 +617,14 @@
   from {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
   to {
     opacity: 0;
     transform: translate3d(22px, 0, 0);
+    --sudosos-vt-mask-start: 22px;
+    --sudosos-vt-mask-end: 50px;
   }
 }
 
@@ -587,10 +632,14 @@
   from {
     opacity: 0;
     transform: translate3d(-14px, 0, 0);
+    --sudosos-vt-mask-start: 14px;
+    --sudosos-vt-mask-end: 42px;
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    --sudosos-vt-mask-start: 0px;
+    --sudosos-vt-mask-end: 0px;
   }
 }
 
@@ -631,18 +680,38 @@
 }
 
 :root:active-view-transition-type(tab-next)::view-transition-old(sudosos-tab-panel) {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-tab-out-left 160ms var(--ease-fluid) both;
 }
 
 :root:active-view-transition-type(tab-next)::view-transition-new(sudosos-tab-panel) {
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-tab-in-from-right 260ms var(--ease-fluid) both;
 }
 
 :root:active-view-transition-type(tab-prev)::view-transition-old(sudosos-tab-panel) {
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-tab-out-right 160ms var(--ease-fluid) both;
 }
 
 :root:active-view-transition-type(tab-prev)::view-transition-new(sudosos-tab-panel) {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-tab-in-from-left 260ms var(--ease-fluid) both;
 }
 
@@ -655,29 +724,51 @@
 }
 
 :root:active-view-transition-type(page-push)::view-transition-old(sudosos-page-main) {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-page-push-out 160ms var(--ease-fluid) both;
 }
 
 :root:active-view-transition-type(page-push)::view-transition-new(sudosos-page-main) {
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-page-push-in 280ms var(--ease-fluid) both;
 }
 
 :root:active-view-transition-type(page-pop)::view-transition-old(sudosos-page-main) {
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-page-pop-out 160ms var(--ease-fluid) both;
 }
 
 :root:active-view-transition-type(page-pop)::view-transition-new(sudosos-page-main) {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--sudosos-vt-mask-start),
+    black var(--sudosos-vt-mask-end)
+  );
   animation: sudosos-page-pop-in 280ms var(--ease-fluid) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root:active-view-transition-type(tab-next, tab-prev)::view-transition-old(sudosos-tab-panel),
   :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-old(sudosos-page-main) {
+    mask-image: none;
     animation: sudosos-fade-out 120ms ease-in both;
   }
 
   :root:active-view-transition-type(tab-next, tab-prev)::view-transition-new(sudosos-tab-panel),
   :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-new(sudosos-page-main) {
+    mask-image: none;
     animation: sudosos-fade-in 120ms ease-out both;
   }
 }
