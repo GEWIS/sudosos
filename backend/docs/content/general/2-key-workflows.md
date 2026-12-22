@@ -197,6 +197,10 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - payout transfers (user → void) that move money out of the user account
 
 **Critical checks**
+- the amount is positive and in the system currency and precision
+- the bank account number is a valid IBAN from any country supported by `validator`'s `isIBAN`, including its check digits
+- the bank account name is not blank and at most 255 characters
+- the requester is a member, local user or local admin; organs are paid out through seller payouts and invoice accounts are settled with invoices
 - user has sufficient balance at request time and at approval time
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request

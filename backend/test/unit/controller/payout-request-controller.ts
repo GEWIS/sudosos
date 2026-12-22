@@ -489,7 +489,7 @@ describe('PayoutRequestController', () => {
   });
 
   describe('POST /payout-requests', () => {
-    it('should return 400 and save nothing for a deleted user', async () => {
+    it('should return 404 and save nothing for a deleted user', async () => {
       const countBefore = await PayoutRequest.count();
       const { forId } = ctx.validPayoutRequestRequest;
       await User.update(forId, { deleted: true });
@@ -498,7 +498,7 @@ describe('PayoutRequestController', () => {
           .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(ctx.validPayoutRequestRequest);
-        expect(res.status).to.equal(400);
+        expect(res.status).to.equal(404);
         expect(res.body.code).to.equal('USER_NOT_FOUND');
         expect(await PayoutRequest.count()).to.equal(countBefore);
       } finally {
@@ -552,13 +552,126 @@ describe('PayoutRequestController', () => {
       }
     });
 
-    it('should return 400 if forId does not exist', async () => {
+    it('should return 400 INVALID_AMOUNT if the currency or precision is not the system one', async () => {
+      const countBefore = await PayoutRequest.count();
+      const { amount } = ctx.validPayoutRequestRequest;
+      for (const override of [{ currency: 'USD' }, { precision: 0 }, { precision: 3, amount: amount.amount * 10 }]) {
+        const res = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, amount: { ...amount, ...override } });
+        expect(res.status, JSON.stringify(override)).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_AMOUNT');
+      }
+      expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should return 400 VALIDATION_ERROR if the bank details are blank, null or too long', async () => {
+      const countBefore = await PayoutRequest.count();
+      for (const field of ['bankAccountNumber', 'bankAccountName']) {
+        for (const value of ['', '   ', null, 'a'.repeat(256)]) {
+          const res = await request(ctx.app)
+            .post('/payout-requests')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ ...ctx.validPayoutRequestRequest, [field]: value });
+          expect(res.status, `${field} ${JSON.stringify(value)}`).to.equal(400);
+          expect(res.body.code).to.equal('VALIDATION_ERROR');
+          expect(res.body.message).to.include(field);
+        }
+      }
+      expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should return 400 VALIDATION_ERROR if the bank account number is not a valid IBAN', async () => {
+      const countBefore = await PayoutRequest.count();
+      const invalid = [
+        'NL23 ABNA 0528195913', // wrong check digits
+        'NL22 ABNA 0528195931', // swapped digits
+        'NL22 ABNA 052819591', // digit missing
+        'XX22 ABNA 0528195913', // unknown country
+        '0528195913', // no IBAN
+        `NL22${' '.repeat(255)}ABNA0528195913`, // valid, but does not fit the column
+      ];
+      for (const bankAccountNumber of invalid) {
+        const res = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, bankAccountNumber });
+        expect(res.status, bankAccountNumber).to.equal(400);
+        expect(res.body.code).to.equal('VALIDATION_ERROR');
+        expect(res.body.message).to.include('bankAccountNumber');
+      }
+      expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should accept IBANs from other countries, with or without spaces', async () => {
+      const valid = [
+        'NL22ABNA0528195913',
+        'nl22 abna 0528 1959 13',
+        'DE89 3704 0044 0532 0130 00',
+        'GB82 WEST 1234 5698 7654 32',
+        'BE68539007547034',
+        'FR1420041010050500013M02606',
+        'NO9386011117947',
+        'MT84MALT011000012345MTLCAST001S',
+      ];
+      for (const bankAccountNumber of valid) {
+        const res = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, bankAccountNumber });
+        expect(res.status, bankAccountNumber).to.equal(201);
+        expect(res.body.bankAccountNumber).to.equal(bankAccountNumber);
+      }
+    });
+
+    it('should accept a bank account name of exactly 255 characters', async () => {
+      const res = await request(ctx.app)
+        .post('/payout-requests')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          ...ctx.validPayoutRequestRequest,
+          bankAccountName: 'a'.repeat(255),
+        });
+      expect(res.status).to.equal(201);
+    });
+
+    const requesterTypes: [UserType, number, string | undefined][] = [
+      [UserType.MEMBER, 201, undefined],
+      [UserType.LOCAL_USER, 201, undefined],
+      [UserType.LOCAL_ADMIN, 201, undefined],
+      [UserType.INVOICE, 400, 'INVALID_USER_TYPE'],
+      [UserType.ORGAN, 400, 'INVALID_USER_TYPE'],
+      [UserType.INTEGRATION, 400, 'INVALID_USER_TYPE'],
+      [UserType.POINT_OF_SALE, 404, 'USER_NOT_FOUND'],
+    ];
+    requesterTypes.forEach(([type, status, code]) => {
+      it(`should return ${status} for a requester of type ${type}`, async () => {
+        const builder = await (await UserFactory()).addBalance(500);
+        await inUserContext([await builder.get()], async (user: User) => {
+          await User.update(user.id, { type });
+          const res = await request(ctx.app)
+            .post('/payout-requests')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({
+              ...ctx.validPayoutRequestRequest,
+              forId: user.id,
+              amount: { amount: 500, precision: 2, currency: 'EUR' },
+            });
+          expect(res.status).to.equal(status);
+          expect(res.body.code).to.equal(code);
+        });
+      });
+    });
+
+    it('should return 404 if forId does not exist', async () => {
       const UNKNOWN_USER_ID = 999999;
       const res = await request(ctx.app)
         .post('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validPayoutRequestRequest, forId: UNKNOWN_USER_ID });
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
     });
 
     it('should return 409 INSUFFICIENT_BALANCE if user balance is lower than requested amount', async () => {

@@ -262,7 +262,7 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PayoutRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,PAYOUT_REQUEST_NOT_APPROVED,USER_NOT_FOUND,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,PAYOUT_REQUEST_NOT_APPROVED,USER_NOT_FOUND,INVALID_USER_TYPE,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PayoutRequestErrorResponse = ErrorResponse<
@@ -271,6 +271,7 @@ export type PayoutRequestErrorResponse = ErrorResponse<
 | 'PAYOUT_REQUEST_NOT_FOUND'
 | 'PAYOUT_REQUEST_NOT_APPROVED'
 | 'USER_NOT_FOUND'
+| 'INVALID_USER_TYPE'
 | 'INSUFFICIENT_BALANCE'
 | 'FORBIDDEN_STATE_CHANGE'
 | 'INVALID_STATE_TRANSITION'

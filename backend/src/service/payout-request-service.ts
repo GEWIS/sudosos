@@ -41,11 +41,13 @@ import {
   PayoutRequestStatusResponse,
 } from '../controller/response/payout-request-response';
 import PayoutRequestRequest from '../controller/request/payout-request-request';
-import User from '../entity/user/user';
+import User, { PayoutRequestUserTypes } from '../entity/user/user';
 import TransferService from './transfer-service';
 import WithManager from '../database/with-manager';
 import Config from '../config';
-import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError } from '../errors';
+import {
+  InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
+} from '../errors';
 import BalanceService from './balance-service';
 import UserService from './user-service';
 import AuditService from './audit-service';
@@ -139,6 +141,7 @@ export default class PayoutRequestService extends WithManager {
    * @param actor - The user creating the request, recorded in the audit log
    * @returns {PayoutRequest} the created payout request entity
    * @throws NotFoundError when the requester does not exist.
+   * @throws InvalidInputError when the requester's user type cannot request payouts.
    * @throws InsufficientBalanceError when the requester's balance is below the amount.
    */
   public async createPayoutRequest(
@@ -148,6 +151,9 @@ export default class PayoutRequestService extends WithManager {
     return runInTransactionWithLockedUsers(this.manager, [forId], async (m) => {
       const requestedBy = await m.findOne(User, UserService.getOptions({ id: forId }));
       if (!requestedBy) throw new NotFoundError(`User with ID ${forId} does not exist`);
+      if (!PayoutRequestUserTypes.includes(requestedBy.type)) {
+        throw new InvalidInputError(`Users of type ${requestedBy.type} cannot request a payout.`);
+      }
       const balance = await new BalanceService(m).getBalance(forId);
       if (balance.amount.amount < payoutRequestRequest.amount.amount) throw new InsufficientBalanceError(forId);
 

@@ -34,7 +34,9 @@ import {
   toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import { maxLength } from './string-spec';
+import {
+  maxLength, notBlank, notNull, requiredNonEmptyColumnSpec,
+} from './string-spec';
 import { getLatestStatus } from '../../../helpers/latest-status';
 import { validOrUndefinedDate } from './duration-spec';
 import { userMustExist } from './general-validators';
@@ -45,11 +47,10 @@ import {
   INVALID_TRANSACTION_IDS,
   INVALID_TRANSACTION_OWNER,
   INVALID_USER_ID,
-  INVOICE_IS_DELETED, INVOICE_IS_PAID, NO_TRANSACTION_IDS, NULL_VALUE,
+  INVOICE_IS_DELETED, INVOICE_IS_PAID, NO_TRANSACTION_IDS,
   REQUIRED_VALUE,
   SAME_INVOICE_STATE, SUBTRANSACTION_ALREADY_INVOICED,
   TRANSACTION_PAID_BY_TERMINAL,
-  ZERO_LENGTH_STRING,
 } from './validation-errors';
 import { InvoiceState } from '../../../entity/invoices/invoice-status';
 import InvoiceService, { INVOICABLE_USER_TYPES } from '../../../service/invoice-service';
@@ -139,16 +140,6 @@ const userMustExistIfProvided = async (p: number | undefined) => {
   return userMustExist(p);
 };
 
-const notNull = (p: string) => {
-  if (p === null) return toFail(NULL_VALUE());
-  return toPass(p);
-};
-
-const notBlank = (p: string) => {
-  if (typeof p === 'string' && p.trim() === '') return toFail(ZERO_LENGTH_STRING());
-  return toPass(p);
-};
-
 const notUndefined = (p: string) => {
   if (p === undefined) return toFail(REQUIRED_VALUE());
   return toPass(p);
@@ -166,13 +157,6 @@ function requiredColumnSpec(): Specification<string, ValidationError> {
  */
 function nullableColumnSpec(): Specification<string, ValidationError> {
   return [notNull, maxLength(255)] as Specification<string, ValidationError>;
-}
-
-/**
- * Specification for a required, non-empty NOT NULL varchar(255) column.
- */
-function requiredNonEmptyColumnSpec(): Specification<string, ValidationError> {
-  return [notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
 }
 
 /**

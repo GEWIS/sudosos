@@ -145,6 +145,15 @@ export const WriteOffUserTypes: UserType[] = [
 ];
 
 /**
+ * All users that can request a payout of their balance. Organs are paid out through seller
+ * payouts, invoice accounts are settled with invoices, and point of sale and integration users
+ * are system accounts that never hold money.
+ */
+export const PayoutRequestUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
+];
+
+/**
  * **Inactive** (`active: false`): the user can only log in and top up their balance.
  * Intended for e.g. alumni who have graduated but still have an outstanding debt.
  *
