@@ -655,6 +655,12 @@ export interface BalanceResponse {
      */
     'type': string;
     /**
+     * Whether the account is active now, whatever the date of the balance
+     * @type {boolean}
+     * @memberof BalanceResponse
+     */
+    'active': boolean;
+    /**
      * Date at which this user had this balance
      * @type {string}
      * @memberof BalanceResponse
@@ -11324,13 +11330,13 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
          * @param {boolean} [includeDeleted] Whether to include deleted users
-         * @param {boolean} [inactive] Whether to only return inactive users
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, active?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/balances/all`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -11387,8 +11393,8 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['includeDeleted'] = includeDeleted;
             }
 
-            if (inactive !== undefined) {
-                localVarQueryParameter['inactive'] = inactive;
+            if (active !== undefined) {
+                localVarQueryParameter['active'] = active;
             }
 
             if (take !== undefined) {
@@ -11519,14 +11525,14 @@ export const BalanceApiFp = function(configuration?: Configuration) {
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
          * @param {boolean} [includeDeleted] Whether to include deleted users
-         * @param {boolean} [inactive] Whether to only return inactive users
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, includeDeleted, inactive, take, skip, options);
+        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, active?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, includeDeleted, active, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BalanceApi.getAllBalance']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -11584,7 +11590,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBalanceResponse> {
-            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -11706,11 +11712,11 @@ export interface BalanceApiGetAllBalanceRequest {
     readonly includeDeleted?: boolean
 
     /**
-     * Whether to only return inactive users
+     * Only active (true) or inactive (false) users. Both if omitted
      * @type {boolean}
      * @memberof BalanceApiGetAllBalance
      */
-    readonly inactive?: boolean
+    readonly active?: boolean
 
     /**
      * How many transactions the endpoint should return
@@ -11769,7 +11775,7 @@ export class BalanceApi extends BaseAPI {
      * @memberof BalanceApi
      */
     public getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig) {
-        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -13454,13 +13460,14 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
          * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
-         * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+         * @param {Array<UserType>} [userTypes] User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many fines the endpoint should return
          * @param {number} [skip] How many fines should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calculateFines: async (referenceDates: Array<string>, userTypes?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        calculateFines: async (referenceDates: Array<string>, userTypes?: Array<UserType>, active?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'referenceDates' is not null or undefined
             assertParamExists('calculateFines', 'referenceDates', referenceDates)
             const localVarPath = `/fines/eligible`;
@@ -13481,6 +13488,10 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
 
             if (userTypes) {
                 localVarQueryParameter['userTypes'] = userTypes;
+            }
+
+            if (active !== undefined) {
+                localVarQueryParameter['active'] = active;
             }
 
             if (referenceDates) {
@@ -13895,14 +13906,15 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Return all users that had at most -5 euros balance both now and on the reference date.    For all these users, also return their fine based on the reference date.
          * @param {Array<string>} referenceDates Dates to base the fines on. Every returned user has at    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
-         * @param {Array<string>} [userTypes] List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+         * @param {Array<UserType>} [userTypes] User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+         * @param {boolean} [active] Only active (true) or inactive (false) users. Both if omitted
          * @param {number} [take] How many fines the endpoint should return
          * @param {number} [skip] How many fines should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async calculateFines(referenceDates: Array<string>, userTypes?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserToFineResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateFines(referenceDates, userTypes, take, skip, options);
+        async calculateFines(referenceDates: Array<string>, userTypes?: Array<UserType>, active?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserToFineResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateFines(referenceDates, userTypes, active, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.calculateFines']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -14046,7 +14058,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserToFineResponse> {
-            return localVarFp.calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14155,11 +14167,18 @@ export interface DebtorsApiCalculateFinesRequest {
     readonly referenceDates: Array<string>
 
     /**
-     * List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
-     * @type {Array<string>}
+     * User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+     * @type {Array<UserType>}
      * @memberof DebtorsApiCalculateFines
      */
-    readonly userTypes?: Array<string>
+    readonly userTypes?: Array<UserType>
+
+    /**
+     * Only active (true) or inactive (false) users. Both if omitted
+     * @type {boolean}
+     * @memberof DebtorsApiCalculateFines
+     */
+    readonly active?: boolean
 
     /**
      * How many fines the endpoint should return
@@ -14346,7 +14365,7 @@ export class DebtorsApi extends BaseAPI {
      * @memberof DebtorsApi
      */
     public calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return DebtorsApiFp(this.configuration).calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
