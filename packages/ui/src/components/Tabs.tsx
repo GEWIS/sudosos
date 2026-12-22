@@ -1,11 +1,14 @@
 import { Tabs as RadixTabs } from 'radix-ui';
 import {
   createContext,
+  useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
+  type Ref,
+  type RefObject,
 } from 'react';
 import { cn } from '../lib/cn';
 import {
@@ -13,6 +16,7 @@ import {
   stepCriticallyDampedSpring,
   type SpringState,
 } from '../lib/spring';
+import { isViewTransitionActive, prefersReducedMotion } from '../lib/view-transitions';
 
 export type TabsVariant = 'segmented' | 'underline';
 
@@ -20,14 +24,18 @@ type TabDirection = -1 | 0 | 1;
 
 interface TabsContextValue {
   variant: TabsVariant;
-  direction: TabDirection;
-  setDirection: (direction: TabDirection) => void;
+  activeValue: string | undefined;
+  listRef: RefObject<HTMLDivElement | null>;
+  consumePanelDirection: (value: string) => TabDirection;
 }
+
+const DEFAULT_LIST_REF: RefObject<HTMLDivElement | null> = { current: null };
 
 const TabsContext = createContext<TabsContextValue>({
   variant: 'segmented',
-  direction: 0,
-  setDirection: () => {},
+  activeValue: undefined,
+  listRef: DEFAULT_LIST_REF,
+  consumePanelDirection: () => 0,
 });
 
 const TabsListIndicatorContext = createContext(false);
@@ -38,26 +46,78 @@ const TAB_INDICATOR_SPRING = {
   velocityEpsilon: 0.5,
 } as const;
 
-const CONTENT_EASE = 'ease-[cubic-bezier(0.32,0.72,0,1)]';
+const FALLBACK_PANEL_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const FALLBACK_PANEL_OFFSET_PX = 16;
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (!ref) return;
+  if (typeof ref === 'function') {
+    ref(value);
+  } else {
+    ref.current = value;
+  }
+}
+
+function getTabDirectionFromList(
+  listEl: HTMLElement | null,
+  fromValue: string | undefined,
+  toValue: string | undefined,
+): TabDirection {
+  if (!listEl || !fromValue || !toValue || fromValue === toValue) return 0;
+  const triggers = [...listEl.querySelectorAll<HTMLElement>('[role="tab"][data-tab-value]')];
+  const fromIndex = triggers.findIndex((trigger) => trigger.dataset.tabValue === fromValue);
+  const toIndex = triggers.findIndex((trigger) => trigger.dataset.tabValue === toValue);
+  if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return 0;
+  return toIndex > fromIndex ? 1 : -1;
 }
 
 export interface TabsProps extends ComponentProps<typeof RadixTabs.Root> {
   variant?: TabsVariant;
 }
 
-export function Tabs({ variant = 'segmented', className, ...props }: TabsProps) {
-  const [direction, setDirection] = useState<TabDirection>(0);
+export function Tabs({
+  variant = 'segmented',
+  className,
+  value,
+  defaultValue,
+  onValueChange,
+  ...props
+}: TabsProps) {
+  const [uncontrolledValue, setUncontrolledValue] = useState<string | undefined>(defaultValue);
+  const activeValue = value !== undefined ? value : uncontrolledValue;
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const previousValueRef = useRef<string | undefined>(activeValue);
+
+  const consumePanelDirection = useCallback((panelValue: string): TabDirection => {
+    const previous = previousValueRef.current;
+    if (previous === undefined) {
+      previousValueRef.current = panelValue;
+      return 0;
+    }
+    if (previous === panelValue) return 0;
+    const direction = getTabDirectionFromList(listRef.current, previous, panelValue);
+    previousValueRef.current = panelValue;
+    return direction;
+  }, []);
+
+  const handleValueChange = useCallback(
+    (nextValue: string) => {
+      if (value === undefined) setUncontrolledValue(nextValue);
+      onValueChange?.(nextValue);
+    },
+    [onValueChange, value],
+  );
 
   return (
-    <TabsContext.Provider value={{ variant, direction, setDirection }}>
-      <RadixTabs.Root className={cn('flex flex-col', className)} {...props} />
+    <TabsContext.Provider value={{ variant, activeValue, listRef, consumePanelDirection }}>
+      <RadixTabs.Root
+        className={cn('flex flex-col', className)}
+        data-sudosos-tabs=""
+        defaultValue={defaultValue}
+        onValueChange={handleValueChange}
+        value={value}
+        {...props}
+      />
     </TabsContext.Provider>
   );
 }
@@ -66,10 +126,15 @@ export interface TabsListProps extends ComponentProps<typeof RadixTabs.List> {
   variant?: TabsVariant;
 }
 
-export function TabsList({ variant, className, children, ...props }: TabsListProps) {
-  const { variant: inheritedVariant, direction, setDirection } = useContext(TabsContext);
+export function TabsList({ variant, className, children, ref, ...props }: TabsListProps) {
+  const {
+    variant: inheritedVariant,
+    activeValue,
+    listRef,
+    consumePanelDirection,
+  } = useContext(TabsContext);
   const resolved = variant ?? inheritedVariant;
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const localListRef = useRef<HTMLDivElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const [indicatorReady, setIndicatorReady] = useState(false);
 
@@ -79,7 +144,6 @@ export function TabsList({ variant, className, children, ...props }: TabsListPro
     targetX: number;
     targetW: number;
     initialized: boolean;
-    activeIndex: number;
     rafId: number | null;
     lastTime: number | null;
   }>({
@@ -88,13 +152,21 @@ export function TabsList({ variant, className, children, ...props }: TabsListPro
     targetX: 0,
     targetW: 0,
     initialized: false,
-    activeIndex: -1,
     rafId: null,
     lastTime: null,
   });
 
-  useEffect(() => {
-    const listEl = listRef.current;
+  const setListNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      localListRef.current = node;
+      listRef.current = node;
+      assignRef(ref, node);
+    },
+    [listRef, ref],
+  );
+
+  useLayoutEffect(() => {
+    const listEl = localListRef.current;
     if (!listEl) return;
 
     function paint(x: number, width: number) {
@@ -149,10 +221,6 @@ export function TabsList({ variant, className, children, ...props }: TabsListPro
       if (targetW === 0) return;
 
       const state = springRef.current;
-      if (state.activeIndex !== -1 && state.activeIndex !== nextIndex) {
-        setDirection(nextIndex > state.activeIndex ? 1 : -1);
-      }
-      state.activeIndex = nextIndex;
       state.targetX = targetX;
       state.targetW = targetW;
 
@@ -197,10 +265,10 @@ export function TabsList({ variant, className, children, ...props }: TabsListPro
       mutationObserver.disconnect();
       resizeObserver?.disconnect();
     };
-  }, [resolved, setDirection]);
+  }, [resolved]);
 
   return (
-    <TabsContext.Provider value={{ variant: resolved, direction, setDirection }}>
+    <TabsContext.Provider value={{ variant: resolved, activeValue, listRef, consumePanelDirection }}>
       <TabsListIndicatorContext.Provider value={indicatorReady}>
         <RadixTabs.List
           className={cn(
@@ -210,7 +278,7 @@ export function TabsList({ variant, className, children, ...props }: TabsListPro
               : 'inline-flex w-full items-center gap-1 border-b border-border text-muted-foreground',
             className,
           )}
-          ref={listRef}
+          ref={setListNode}
           {...props}
         >
           <span
@@ -234,7 +302,7 @@ export function TabsList({ variant, className, children, ...props }: TabsListPro
 
 export type TabsTriggerProps = ComponentProps<typeof RadixTabs.Trigger>;
 
-export function TabsTrigger({ className, ...props }: TabsTriggerProps) {
+export function TabsTrigger({ className, value, ...props }: TabsTriggerProps) {
   const { variant } = useContext(TabsContext);
   const indicatorReady = useContext(TabsListIndicatorContext);
 
@@ -253,6 +321,8 @@ export function TabsTrigger({ className, ...props }: TabsTriggerProps) {
             ),
         className,
       )}
+      data-tab-value={value}
+      value={value}
       {...props}
     />
   );
@@ -260,21 +330,56 @@ export function TabsTrigger({ className, ...props }: TabsTriggerProps) {
 
 export type TabsContentProps = ComponentProps<typeof RadixTabs.Content>;
 
-export function TabsContent({ className, ...props }: TabsContentProps) {
-  const { direction } = useContext(TabsContext);
+export function TabsContent({ className, value, ref, ...props }: TabsContentProps) {
+  const { activeValue, consumePanelDirection } = useContext(TabsContext);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const setPanelNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      panelRef.current = node;
+      assignRef(ref, node);
+    },
+    [ref],
+  );
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || panel.getAttribute('data-state') !== 'active') return;
+    const direction = consumePanelDirection(value);
+    if (
+      direction === 0 ||
+      prefersReducedMotion() ||
+      isViewTransitionActive() ||
+      typeof panel.animate !== 'function'
+    ) {
+      return;
+    }
+
+    const animation = panel.animate(
+      [
+        { transform: `translate3d(${direction * FALLBACK_PANEL_OFFSET_PX}px, 0, 0)` },
+        { transform: 'translate3d(0, 0, 0)' },
+      ],
+      {
+        duration: 220,
+        easing: FALLBACK_PANEL_EASE,
+      },
+    );
+    void animation.finished?.catch(() => {});
+    return () => {
+      animation.cancel();
+    };
+  }, [activeValue, consumePanelDirection, value]);
 
   return (
     <RadixTabs.Content
       className={cn(
         'mt-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/25',
-        direction !== 0 && [
-          'transition-[opacity,translate] duration-[220ms] motion-reduce:duration-150',
-          CONTENT_EASE,
-          'starting:opacity-40 motion-reduce:starting:translate-x-0',
-          direction > 0 ? 'starting:translate-x-2.5' : 'starting:-translate-x-2.5',
-        ],
         className,
       )}
+      data-sudosos-tab-panel=""
+      ref={setPanelNode}
+      value={value}
       {...props}
     />
   );
