@@ -450,6 +450,22 @@ describe('InactiveAdministrativeCostService', () => {
         expect(userIds).to.not.include(user.id);
       });
     });
+    it('should not count a transfer and its reversal as activity', async () => {
+      const user = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS);
+      const mistake = await new TransferService().createTransfer({
+        amount: { amount: 500, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency },
+        description: 'wrong user',
+        fromId: 0,
+        toId: user.id,
+      });
+      const eligibleIds = async () => (
+        await new InactiveAdministrativeCostService().checkInactiveUsers({ notification: true })).map((u) => u.id);
+      expect(await eligibleIds()).to.not.include(user.id);
+
+      await new TransferService().deleteTransfer(mistake.id, user);
+
+      expect(await eligibleIds()).to.include(user.id);
+    });
     it('should not return users whose only recent activity is an incoming top-up', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         // A Stripe top-up is a transfer with no fromId (money enters from outside SudoSOS)

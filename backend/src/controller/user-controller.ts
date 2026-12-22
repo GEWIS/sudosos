@@ -1901,7 +1901,7 @@ export default class UserController extends BaseController {
    * @param {string} tillDate.query - End date for selected transactions (exclusive)
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination). Prefer `cursor`; cannot be combined with it.
-   * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
+   * @param {Array<string>} kind.query - enum:transaction,transfer,deposit,payoutRequest,sellerPayout,invoice,creditInvoice,fine,waivedFines,writeOff,inactiveAdministrativeCost,terminalPayment,paymentRequest,manualCreation,manualDeletion,reversalCreation,reversalDeletion - Only return mutations of these kinds (OR relation; repeat the parameter for several). `transaction` is a purchase, `transfer` is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
    * @param {string} cursor.query - The `_pagination.nextCursor` of the previous page. Returns the mutations after it, so new mutations do not shift the page. Keep the other filters the same between pages.
    * @security JWT
    * @return {PaginatedFinancialMutationResponse} 200 - The financial mutations of the user

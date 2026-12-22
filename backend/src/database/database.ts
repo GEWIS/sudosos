@@ -164,6 +164,7 @@ import { PdfVersions1798800000000 } from '../migrations/1798800000000-pdf-versio
 import {
   SubTransactionSellerPayout1798810000000,
 } from '../migrations/1798810000000-sub-transaction-seller-payout';
+import { TransferReversesId1798900000000 } from '../migrations/1798900000000-transfer-reverses-id';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -242,6 +243,7 @@ function getDataSourceOptions(): DataSourceOptions {
       CloseDeletedPointOfSaleUsers1798700000000,
       PdfVersions1798800000000,
       SubTransactionSellerPayout1798810000000,
+      TransferReversesId1798900000000,
     ],
     extra: {
       authPlugins: {

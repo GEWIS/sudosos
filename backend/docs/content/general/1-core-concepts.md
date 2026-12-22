@@ -60,6 +60,8 @@ In day-to-day language we usually call:
 
 If you need to move money without a product row, you will almost always end up in the transfer model.
 
+A manual transfer that turns out to be wrong is **reversed**, not removed. `DELETE /transfers/{id}` keeps it and adds a transfer of the same amount in the opposite direction, dated now. `reversesId` on the reversal and `reversedById` on the original link the two. The user's balance is restored, balances on earlier dates do not change, and both lines stay visible in the history. A reversal has no PDF. Reversing a transfer twice, reversing a reversal, or reversing a transfer of a deleted user answers 409. Transfers that belong to another record, such as an invoice or a fine, are undone through that record.
+
 ## Balance (cached snapshot)
 
 SudoSOS stores a `Balance` record per user in the `balance` table. It is a **cache** derived from:
