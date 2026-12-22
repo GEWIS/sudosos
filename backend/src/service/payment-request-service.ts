@@ -44,6 +44,10 @@ import UserService from './user-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
+import Notifier from '../notifications';
+import { NotificationTypes } from '../notifications/notification-types';
+import { PaymentRequestCreatedOptions } from '../notifications/notification-options';
+import paymentRequestLink from '../mailer/payment-request-link';
 import {
   BasePaymentRequestResponse,
   PublicPaymentRequestResponse,
@@ -116,6 +120,7 @@ export interface PaymentRequestFilterParameters {
  *
  * - `createPaymentRequest` validates the beneficiary user and persists a
  *   fresh PENDING request with a fixed amount and expiry.
+ * - `sendPaymentLink` emails the share link to the beneficiary.
  *
  * ## Lookup
  *
@@ -254,6 +259,33 @@ export default class PaymentRequestService extends WithManager {
       });
       return created;
     });
+  }
+
+  /**
+   * Email the beneficiary the link to pay the request. Call this after the request is
+   * committed. Never throws: the request exists whether or not the email goes out, so a
+   * failure is logged and returned.
+   * @returns Whether the email was accepted for sending. False when the beneficiary has no
+   *   email address.
+   */
+  public static async sendPaymentLink(request: PaymentRequest): Promise<boolean> {
+    if (!request.for.email?.trim()) return false;
+    try {
+      return await Notifier.getInstance().notify({
+        type: NotificationTypes.PaymentRequestCreated,
+        userId: request.for.id,
+        params: new PaymentRequestCreatedOptions(
+          paymentRequestLink(Config.get().app.frontendUrl, request.id),
+          request.amount,
+          request.expiresAt,
+          request.description,
+        ),
+      });
+    } catch (error) {
+      log4js.getLogger('PaymentRequestService')
+        .error('payment_request.send_link.failed', { paymentRequestId: request.id }, error);
+      return false;
+    }
   }
 
   /**

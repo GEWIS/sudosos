@@ -145,7 +145,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - Treasurer (or a user for themself) creates a fixed-amount top-up request with an expiry. The recipient opens a share link (no login), pays via Stripe, and the money is credited to the linked user's balance.
 
 **API surface**
-- `POST /payment-requests` (create; admin can create for anyone, regular users only for themselves)
+- `POST /payment-requests` (create and email the link to the beneficiary; admin can create for anyone, regular users only for themselves)
 - `GET /payment-requests` (admin only: list all)
 - `GET /users/:id/payment-requests` (admin for any user, regular users only for themselves)
 - `GET /payment-requests/:id` (read a single request; admin sees all, user sees own)
@@ -168,6 +168,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Critical checks**
 - amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
+- the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests
 - the Stripe webhook flow idempotently calls `markPaid`: already-paid requests are left unchanged, cancelled requests refuse to flip, and expired-but-settled requests still become `PAID` (the money arrived, the clock is secondary)
 

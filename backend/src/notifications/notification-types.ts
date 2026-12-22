@@ -51,6 +51,7 @@ export enum NotificationTypes {
   InactiveAdministrativeCostNotification = 'InactiveAdministrativeCostNotification',
   MembershipExpiryNotification = 'MembershipExpiryNotification',
   PasswordReset = 'PasswordReset',
+  PaymentRequestCreated = 'PaymentRequestCreated',
   UserDebtNotification = 'UserDebtNotification',
   UserDebtReminder = 'UserDebtReminder',
   UserGotFined = 'UserGotFined',

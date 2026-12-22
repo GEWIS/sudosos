@@ -34,6 +34,10 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
+import Mailer from '../../../src/mailer';
+import MailMessage, { Language } from '../../../src/mailer/mail-message';
+import { EmailChannel } from '../../../src/notifications/channels/mail-channel';
+import Config from '../../../src/config';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { PaymentRequestSeeder } from '../../seed';
@@ -329,7 +333,7 @@ describe('PaymentRequestController', (): void => {
       expect(res.body.amount.amount).to.equal(1250);
       expect(res.body.status).to.equal(PaymentRequestStatus.PENDING);
       expect(ctx.specification.validateModel(
-        'BasePaymentRequestResponse',
+        'CreatedPaymentRequestResponse',
         res.body,
         false,
         true,
@@ -353,6 +357,73 @@ describe('PaymentRequestController', (): void => {
       } finally {
         lookup.restore();
       }
+    });
+
+    describe('email to the beneficiary', () => {
+      let send: sinon.SinonStub;
+
+      beforeEach(() => {
+        send = sinon.stub().resolves();
+        sinon.stub(Mailer, 'getInstance').returns({ send } as unknown as Mailer);
+      });
+
+      afterEach(() => {
+        sinon.restore();
+      });
+
+      async function createFor(email: string) {
+        const beneficiary = await User.save({
+          firstName: 'Alumnus', type: UserType.MEMBER, active: false, email,
+        } as User);
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            forId: beneficiary.id,
+            amount: { amount: 1840, precision: 2, currency: 'EUR' },
+            expiresAt: futureDate(),
+            description: 'Remaining debt',
+          });
+        expect(res.status).to.equal(201);
+        return { beneficiary, res };
+      }
+
+      it('should send the payment link, also to an inactive user', async () => {
+        const { beneficiary, res } = await createFor('alumnus@example.test');
+
+        expect(res.body.emailSent).to.be.true;
+        expect(send.calledOnce).to.be.true;
+        const [to, message] = send.firstCall.args as [User, MailMessage<unknown>];
+        expect(to.id).to.equal(beneficiary.id);
+        const { text } = message.getOptions(to, Language.ENGLISH);
+        expect(text).to.include(`${Config.get().app.frontendUrl}/pay/${res.body.uuid}`);
+        expect(text).to.include('Remaining debt');
+      });
+
+      it('should create the request and report no email when the user has no address', async () => {
+        for (const empty of ['', '   ']) {
+          const { res } = await createFor(empty);
+
+          expect(res.body.emailSent).to.be.false;
+          expect(send.called).to.be.false;
+        }
+      });
+
+      it('should create the request and report no email when sending fails', async () => {
+        send.rejects(new Error('SMTP unavailable'));
+        const { res } = await createFor('unreachable@example.test');
+
+        expect(res.body.emailSent).to.be.false;
+        expect(await PaymentRequest.countBy({ id: res.body.uuid })).to.equal(1);
+      });
+
+      it('should still report emailSent true when logging the notification fails after sending', async () => {
+        sinon.stub(EmailChannel.prototype, 'log').rejects(new Error('log insert failed'));
+        const { res } = await createFor('logged-fail@example.test');
+
+        expect(res.body.emailSent).to.be.true;
+        expect(send.calledOnce).to.be.true;
+      });
     });
 
     it('should record the payment request id on the audit entry', async () => {
