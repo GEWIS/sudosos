@@ -179,13 +179,13 @@ describe('catalog domain query options', () => {
     const { calls } = makeFetchRecorder((request) => {
       const url = new URL(request.url);
       const skip = Number(url.searchParams.get('skip') ?? '0');
-      if (url.pathname === '/productcategories') {
+      if (url.pathname === '/product-categories') {
         return Response.json({
           _pagination: { take: CATALOG_LOOKUP_PAGE_SIZE, skip, count: 2 },
           records: skip === 0 ? [{ id: 1, name: 'Drinks' }] : [{ id: 2, name: 'Beer' }],
         });
       }
-      if (url.pathname === '/vatgroups') {
+      if (url.pathname === '/vat-groups') {
         return Response.json({
           _pagination: { take: CATALOG_LOOKUP_PAGE_SIZE, skip, count: 1 },
           records: [{ id: 1, name: 'High', percentage: 21, hidden: false, deleted: false }],
@@ -216,7 +216,7 @@ describe('catalog domain query options', () => {
     expect(categories.map((c) => c.id)).toEqual([1, 2]);
     expect(vatGroups).toHaveLength(1);
     expect(organs[0]?.productSelfService).toBe(true);
-    expect(calls.filter((c) => new URL(c.url).pathname === '/productcategories')).toHaveLength(2);
+    expect(calls.filter((c) => new URL(c.url).pathname === '/product-categories')).toHaveLength(2);
     const organUrl = new URL(
       calls.find((c) => new URL(c.url).pathname === '/users')!.url,
     );

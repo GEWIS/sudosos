@@ -325,7 +325,7 @@ describe('RoleDetailView role contents', () => {
   });
 
   it('names the points of sale that use the role as a cashier role, only with the point of sale grant', async () => {
-    handlers['GET /pointsofsale'] = () =>
+    handlers['GET /points-of-sale'] = () =>
       Response.json({
         _pagination: { take: 500, skip: 0, count: 2 },
         records: [
@@ -335,7 +335,7 @@ describe('RoleDetailView role contents', () => {
       });
     await openTreasurer();
     expect(host.textContent).not.toContain('Used as a cashier role at');
-    expect(count('GET', '/pointsofsale')).toBe(0);
+    expect(count('GET', '/points-of-sale')).toBe(0);
 
     act(() => root.unmount());
     root = createRoot(host);
@@ -348,7 +348,7 @@ describe('RoleDetailView role contents', () => {
 
 describe('RoleDetailView rename and delete', () => {
   it('renames the role and shows the new name', async () => {
-    handlers[`PATCH ${TREASURER_PATH}`] = () => {
+    handlers[`PUT ${TREASURER_PATH}`] = () => {
       handlers[`GET ${TREASURER_PATH}`] = roleJson({ ...TREASURER_ROLE, name: 'Treasury' });
       return Response.json({ id: 22, name: 'Treasury', systemDefault: false });
     };
@@ -363,7 +363,7 @@ describe('RoleDetailView rename and delete', () => {
   });
 
   it('keeps the rename dialog open with the save failure when the rename fails', async () => {
-    handlers[`PATCH ${TREASURER_PATH}`] = () =>
+    handlers[`PUT ${TREASURER_PATH}`] = () =>
       Response.json({ code: 'VALIDATION_ERROR', message: 'bad' }, { status: 400 });
     await openTreasurer();
 
@@ -418,13 +418,13 @@ describe('RoleDetailView rename and delete', () => {
   });
 
   it('keeps the rename dialog open while the rename is on its way', async () => {
-    handlers[`PATCH ${TREASURER_PATH}`] = () => new Promise<Response>(() => {});
+    handlers[`PUT ${TREASURER_PATH}`] = () => new Promise<Response>(() => {});
     await openTreasurer();
 
     await click(findButton('Rename', host));
     typeInto(dialog()?.querySelector('input'), 'Treasury');
     await click(findButton('Rename', dialog() ?? undefined));
-    await vi.waitFor(() => expect(count('PATCH', TREASURER_PATH)).toBe(1));
+    await vi.waitFor(() => expect(count('PUT', TREASURER_PATH)).toBe(1));
     await click(findButton('Close', dialog() ?? undefined));
 
     expect(dialog()).not.toBeNull();

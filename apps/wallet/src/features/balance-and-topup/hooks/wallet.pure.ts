@@ -1,6 +1,6 @@
 import {
   ApiError,
-  type DineroObjectResponse,
+  type DineroObject,
   type StripePublicKeyResponse,
 } from '@sudosos/api';
 
@@ -16,7 +16,7 @@ export function cents(raw: string) {
   return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
-export function supported(value: DineroObjectResponse) {
+export function supported(value: DineroObject) {
   return value.currency === 'EUR' && value.precision === 2 && Number.isSafeInteger(value.amount);
 }
 

@@ -209,7 +209,7 @@ export {
 export type {
   BaseTransactionResponse,
   BaseUserResponse,
-  DineroObjectResponse,
+  DineroObject,
   FinancialMutationResponse,
   PaginatedFinancialMutationResponse,
   StripePublicKeyResponse,

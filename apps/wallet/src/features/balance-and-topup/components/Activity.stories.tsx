@@ -10,7 +10,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import type { BaseUserResponse, DineroObjectResponse, FinancialMutationResponse } from '@sudosos/api';
+import type { BaseUserResponse, DineroObject, FinancialMutationResponse } from '@sudosos/api';
 import { ledgerLocales } from '@sudosos/ledger';
 import { createSudososI18n } from '@sudosos/i18n';
 import en from '../locales/en.json';
@@ -23,7 +23,7 @@ const i18n = createSudososI18n(ledgerLocales, {
 });
 
 const ME = 1;
-const eur = (amount: number): DineroObjectResponse => ({ amount, currency: 'EUR', precision: 2 });
+const eur = (amount: number): DineroObject => ({ amount, currency: 'EUR', precision: 2 });
 const me: BaseUserResponse = { id: ME, firstName: 'Sam', lastName: 'Smith' };
 const purchase = (id: number, cents: number, at: string, pointOfSale: string): FinancialMutationResponse => ({
   type: 'transaction',

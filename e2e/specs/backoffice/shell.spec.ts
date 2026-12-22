@@ -11,15 +11,15 @@ import {
 
 const SHELL_BOOT_ALLOW_LIST = [
   /^GET \/ping$/,
-  /^GET \/authentication\/refreshToken$/,
+  /^GET \/authentication\/refresh-token$/,
 ];
 
 const PRE_TOS_ALLOW_LIST = [
   /^GET \/ping$/,
   /^GET \/terms-of-service\/latest$/,
-  /^POST \/users\/acceptTos$/,
+  /^POST \/users\/accept-tos$/,
   /^GET \/users\/\d+\/tos$/,
-  /^GET \/authentication\/refreshToken$/,
+  /^GET \/authentication\/refresh-token$/,
 ];
 
 const TREASURER_EMAIL = 'treasurer+wallet@example.test';
@@ -106,11 +106,11 @@ test.describe('backoffice/shell', () => {
     bootTraffic.stop();
 
     const backofficeRefreshes = bootTraffic.requests.filter(
-      (request) => request === 'GET /authentication/refreshToken',
+      (request) => request === 'GET /authentication/refresh-token',
     );
     expect(backofficeRefreshes).toHaveLength(1);
     const refreshHeader = bootTraffic.headers.find(
-      (entry) => entry.path === '/authentication/refreshToken',
+      (entry) => entry.path === '/authentication/refresh-token',
     );
     expect(refreshHeader?.authorization).toBe(`Bearer ${walletToken}`);
     expect(
@@ -157,7 +157,7 @@ test.describe('backoffice/shell', () => {
     returnTraffic.stop();
 
     expect(
-      returnTraffic.requests.filter((request) => request === 'GET /authentication/refreshToken'),
+      returnTraffic.requests.filter((request) => request === 'GET /authentication/refresh-token'),
     ).toHaveLength(1);
   });
 
@@ -230,7 +230,7 @@ test.describe('backoffice/shell', () => {
     const traffic = backoffice.recordApiTraffic();
     const refreshResponsePromise = page.waitForResponse(
       (res) =>
-        new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+        new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
         res.request().method() === 'GET' &&
         res.status() === 200,
     );
@@ -513,7 +513,7 @@ test.describe('backoffice/shell', () => {
       await backoffice.saveProofScreenshot('backoffice-shell-s7-maintenance-login.png');
 
       await page.route(
-        '**/api/v1/authentication/GEWIS/LDAP',
+        '**/api/v1/authentication/gewis/ldap',
         (route) =>
           route.fulfill({
             status: 200,
@@ -537,7 +537,7 @@ test.describe('backoffice/shell', () => {
 
       const refreshPromise = page.waitForResponse(
         (res) =>
-          new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+          new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
           res.request().method() === 'GET',
       );
       await backoffice.open('/backoffice');
@@ -605,12 +605,12 @@ test.describe('backoffice/shell', () => {
 
     const acceptPromise = page.waitForResponse(
       (res) =>
-        new URL(res.url()).pathname.endsWith('/users/acceptTos') &&
+        new URL(res.url()).pathname.endsWith('/users/accept-tos') &&
         res.request().method() === 'POST',
     );
     const refreshPromise = page.waitForResponse(
       (res) =>
-        new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+        new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
         res.request().method() === 'GET',
     );
     await backoffice.button('Accept and continue').click();
@@ -625,12 +625,12 @@ test.describe('backoffice/shell', () => {
     expect(
       tosTraffic.requests.filter((request) => !isAllowedRequest(request, PRE_TOS_ALLOW_LIST)),
     ).toEqual([]);
-    const acceptIndex = tosTraffic.requests.indexOf('POST /users/acceptTos');
+    const acceptIndex = tosTraffic.requests.indexOf('POST /users/accept-tos');
     expect(acceptIndex).toBeGreaterThanOrEqual(0);
     expect(
       tosTraffic.requests
         .slice(acceptIndex)
-        .filter((request) => request === 'GET /authentication/refreshToken'),
+        .filter((request) => request === 'GET /authentication/refresh-token'),
     ).toHaveLength(1);
     expect((await backoffice.decodedToken())?.acceptedToS).toBe('ACCEPTED');
     expect((await scenario.inspectUser(admin1.user.email)).user.tosStatus).toBe('ACCEPTED');
@@ -883,7 +883,7 @@ test.describe('backoffice/shell', () => {
 
       const hydrateUser = page.waitForResponse(
         (res) =>
-          new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+          new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
           res.request().method() === 'GET' &&
           res.status() === 200,
       );
@@ -903,7 +903,7 @@ test.describe('backoffice/shell', () => {
 
       const hydrateRoleChange = page.waitForResponse(
         (res) =>
-          new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+          new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
           res.request().method() === 'GET' &&
           res.status() === 200,
       );
@@ -943,7 +943,7 @@ test.describe('backoffice/shell', () => {
 
     let failRefresh = true;
     let failedAttempts = 0;
-    await page.route('**/api/v1/authentication/refreshToken', (route) => {
+    await page.route('**/api/v1/authentication/refresh-token', (route) => {
       if (failRefresh) {
         failedAttempts += 1;
         return route.fulfill({
@@ -971,7 +971,7 @@ test.describe('backoffice/shell', () => {
     failRefresh = false;
     const retryPromise = page.waitForResponse(
       (res) =>
-        new URL(res.url()).pathname.endsWith('/authentication/refreshToken') &&
+        new URL(res.url()).pathname.endsWith('/authentication/refresh-token') &&
         res.request().method() === 'GET',
     );
     await backoffice.button('Try again').click();

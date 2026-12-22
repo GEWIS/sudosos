@@ -1,7 +1,7 @@
 import type {
   BaseTransactionResponse,
   BaseUserResponse,
-  DineroObjectResponse,
+  DineroObject,
   FinancialMutationResponse,
   TransactionResponse,
   TransferResponse,
@@ -17,7 +17,7 @@ function user(id: number, firstName = `First${id}`, lastName = `Last${id}`): Bas
   return { id, firstName, lastName };
 }
 
-function eur(amount: number): DineroObjectResponse {
+function eur(amount: number): DineroObject {
   return { amount, currency: 'EUR', precision: 2 };
 }
 

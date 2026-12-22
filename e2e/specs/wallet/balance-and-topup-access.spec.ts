@@ -32,11 +32,11 @@ test('own deposit and individual activity grants do not authorize wallet operati
     ]);
     const { token, user } = await loginMockViaApi(arranged.user.id);
     const path = `/users/${user.id}`;
-    expect(await getWithToken(`${path}/financialmutations?take=5&skip=0`, token)).toBe(
+    expect(await getWithToken(`${path}/financial-mutations?take=5&skip=0`, token)).toBe(
       grant ? 403 : 200,
     );
     expect(await getWithToken(`${path}/deposits`, token)).toBe(grant === 'Transaction' ? 403 : 200);
-    const response = await request.post(`${backendUrl}/stripe/deposit`, {
+    const response = await request.post(`${backendUrl}/stripe/deposits`, {
       headers: { Authorization: `Bearer ${token}` },
       data: body(1000),
     });
@@ -45,7 +45,7 @@ test('own deposit and individual activity grants do not authorize wallet operati
       continue;
     }
     expect(arranged.user.active).toBe(false);
-    expect(response.status()).toBe(200);
+    expect(response.status()).toBe(201);
     const attempt = await response.json();
     await deliver(attempt, 'succeeded', 400);
     await deliver(attempt, 'succeeded', 204, 'foreign');

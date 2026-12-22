@@ -229,7 +229,7 @@ export class BackofficeDriver {
     const [response] = await Promise.all([
       this.page.waitForResponse(
         (res) =>
-          new URL(res.url()).pathname.replace('/api/v1', '') === '/authentication/GEWIS/LDAP' &&
+          new URL(res.url()).pathname.replace('/api/v1', '') === '/authentication/gewis/ldap' &&
           res.request().method() === 'POST',
       ),
       this.button('Sign in').click(),

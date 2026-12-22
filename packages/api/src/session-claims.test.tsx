@@ -96,7 +96,7 @@ describe('sliding refresh that changes session claims', () => {
       releaseRefresh = resolve;
     });
     vi.stubGlobal('fetch', async (request: Request) => {
-      if (new URL(request.url).pathname.endsWith('/authentication/refreshToken')) {
+      if (new URL(request.url).pathname.endsWith('/authentication/refresh-token')) {
         refreshCalls += 1;
         expect(request.headers.get('Authorization')).toBe(`Bearer ${original}`);
         await refreshGate;
@@ -150,7 +150,7 @@ describe('sliding refresh that changes session claims', () => {
 
     let refreshCalls = 0;
     vi.stubGlobal('fetch', async (request: Request) => {
-      if (new URL(request.url).pathname.endsWith('/authentication/refreshToken')) {
+      if (new URL(request.url).pathname.endsWith('/authentication/refresh-token')) {
         refreshCalls += 1;
         return refreshCalls === 1
           ? new Response(null, { status: 502 })

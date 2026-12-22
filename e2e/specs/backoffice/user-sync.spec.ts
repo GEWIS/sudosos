@@ -40,7 +40,7 @@ test.describe('backoffice/user-sync', () => {
     const requests: string[] = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
-      if (url.pathname === '/api/v1/sync/user') requests.push(url.toString());
+      if (url.pathname === '/api/v1/sync/users') requests.push(url.toString());
     });
 
     await driver.signInAs(admin.credentials.email, admin.credentials.password);
@@ -95,7 +95,7 @@ test.describe('backoffice/user-sync', () => {
     await expect(driver.wipNotice()).toHaveCount(0);
     await expect(driver.runButton()).toHaveCount(0);
 
-    const probe = await api('/sync/user', token);
+    const probe = await api('/sync/users', token);
     expect(probe.status).toBe(403);
     expect(await probe.json()).toMatchObject({ code: 'INSUFFICIENT_PERMISSIONS' });
     await driver.saveProofScreenshot('backoffice-user-sync-no-access.png');

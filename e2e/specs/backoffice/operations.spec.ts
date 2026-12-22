@@ -127,7 +127,7 @@ test.describe('backoffice/operations banners', () => {
       await driver.selectOption(driver.orderFilter(), 'Oldest first');
       await expect.poll(() => driver.searchParam('order')).toBe('ASC');
       await expect(driver.row(`${prefix}extra 30`)).toBeVisible();
-      expect(requests.some((search) => search.includes('order=ASC'))).toBe(true);
+      expect(requests.some((search) => search.includes('orderDirection=ASC'))).toBe(true);
 
       await page.getByRole('button', { name: 'Next' }).click();
       await expect.poll(() => driver.searchParam('skip')).toBe('25');

@@ -47,7 +47,7 @@ test.describe('Wave 0 verification harness smoke', () => {
     expect(adminBalancesRes.status).toBe(403);
 
     const publicPrRes = await fetch(
-      `${backendUrl}/payment-requests-public/${paymentRequest.paymentRequest.uuid}`,
+      `${backendUrl}/public/payment-requests/${paymentRequest.paymentRequest.uuid}`,
     );
     expect(publicPrRes.ok).toBe(true);
     const publicPr = (await publicPrRes.json()) as {
