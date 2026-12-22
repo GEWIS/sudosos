@@ -335,12 +335,11 @@ export type WriteOffErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} BannerErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_ORDER,INVALID_UPLOAD,BANNER_NOT_FOUND - Reason the banner operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_UPLOAD,BANNER_NOT_FOUND - Reason the banner operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type BannerErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
-| 'INVALID_ORDER'
 | 'INVALID_UPLOAD'
 | 'BANNER_NOT_FOUND'
 >;

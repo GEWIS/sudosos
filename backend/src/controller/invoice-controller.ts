@@ -185,7 +185,7 @@ export default class InvoiceController extends BaseController {
    * @security JWT
    * @param {integer} toId.query - Filter on Id of the debtor
    * @param {number} invoiceId.query - Filter on invoice ID
-   * @param {Array<string|number>} currentState.query enum:CREATED,SENT,PAID,DELETED - Filter based on Invoice State (OR relation)
+   * @param {Array<string|number>} status.query - enum:CREATED,SENT,PAID,DELETED - Filter based on Invoice State (OR relation)
    * @param {boolean} returnEntries.query - Boolean if invoice entries should be returned
    * @param {string} fromDate.query - Only return invoices with an invoice date from this date (inclusive)
    * @param {string} tillDate.query - Only return invoices with an invoice date before this date (exclusive)

@@ -321,7 +321,7 @@ describe('BannerController', async (): Promise<void> => {
     it('should order by startDate ASC', async () => {
       const res = await request(ctx.app)
         .get('/banners')
-        .query({ order: 'ASC' })
+        .query({ orderDirection: 'ASC' })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -335,7 +335,7 @@ describe('BannerController', async (): Promise<void> => {
     it('should order by startDate DESC', async () => {
       const res = await request(ctx.app)
         .get('/banners')
-        .query({ order: 'DESC' })
+        .query({ orderDirection: 'DESC' })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -346,7 +346,7 @@ describe('BannerController', async (): Promise<void> => {
         expect(currDate).to.be.at.most(prevDate);
       }
     });
-    it('should default to DESC order when order is not specified', async () => {
+    it('should default to DESC order when orderDirection is not specified', async () => {
       const res = await request(ctx.app)
         .get('/banners')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -359,16 +359,18 @@ describe('BannerController', async (): Promise<void> => {
         expect(currDate).to.be.at.most(prevDate);
       }
     });
-    it('should return HTTP 400 for invalid order parameter', async () => {
-      const res = await request(ctx.app)
-        .get('/banners')
-        .query({ order: 'INVALID' })
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'INVALID_ORDER',
-        message: 'Invalid order parameter. Must be ASC or DESC.',
-      });
+    it('should return HTTP 400 for an invalid orderDirection parameter', async () => {
+      for (const orderDirection of ['INVALID', 'asc', 'desc']) {
+        const res = await request(ctx.app)
+          .get('/banners')
+          .query({ orderDirection })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status, orderDirection).to.equal(400);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_FILTER',
+          message: `Input '${orderDirection}' is not a valid OrderingDirection`,
+        });
+      }
     });
     it('should combine active and expired filters', async () => {
       // Create an active, non-expired banner
@@ -400,7 +402,7 @@ describe('BannerController', async (): Promise<void> => {
     it('should combine filters with order', async () => {
       const res = await request(ctx.app)
         .get('/banners')
-        .query({ active: true, order: 'ASC' })
+        .query({ active: true, orderDirection: 'ASC' })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
