@@ -659,7 +659,53 @@ export const scenario = {
     if (params.categoryId !== undefined) args.push('--category-id', String(params.categoryId));
     return runScenario<InspectedCatalogResult>(args);
   },
+
+  arrangePos(params: {
+    name: string;
+    organName: string;
+    useAuthentication?: boolean;
+    containerIds?: readonly number[];
+    cashierRoleNames?: readonly string[];
+  }) {
+    const args = ['arrange-pos', '--name', params.name, '--organ-name', params.organName];
+    if (params.useAuthentication) args.push('--use-authentication');
+    for (const id of params.containerIds ?? []) args.push('--container-id', String(id));
+    for (const name of params.cashierRoleNames ?? []) args.push('--cashier-role-name', name);
+    return runScenario<ArrangedPosResult>(args);
+  },
+
+  arrangePosPurchase(params: { posId: number } & ({ buyerEmail: string } | { card: true })) {
+    const args = ['arrange-pos-purchase', '--pos-id', String(params.posId)];
+    if ('card' in params) args.push('--card');
+    else args.push('--buyer-email', params.buyerEmail);
+    return runScenario<{ ok: true; transactionId: number; cents: number }>(args);
+  },
+
+  inspectPos(posId: number) {
+    return runScenario<InspectedPosResult>(['inspect-pos', '--pos-id', String(posId)]);
+  },
 };
+
+export interface ArrangedPosResult {
+  ok: true;
+  pos: { id: number; name: string; ownerId: number };
+}
+
+export interface InspectedPosResult {
+  ok: true;
+  pos: {
+    id: number;
+    name: string;
+    useAuthentication: boolean;
+    currentRevision: number;
+    deletedAt: string | null;
+    ownerId: number;
+    user: { id: number; type: string; active: boolean; deleted: boolean };
+    containerIds: number[];
+    cashierRoles: string[];
+    auditActions: string[];
+  };
+}
 
 export interface ArrangedCatalogOrganResult {
   ok: true;
