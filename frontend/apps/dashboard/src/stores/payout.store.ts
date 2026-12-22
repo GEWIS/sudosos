@@ -5,7 +5,7 @@ import {
   type PayoutRequestResponse,
 } from '@gewis/sudosos-client';
 import { defineStore } from 'pinia';
-import { PayoutRequestStatusRequestStateEnum } from '@gewis/sudosos-client';
+import { BasePayoutRequestResponseStatusEnum } from '@gewis/sudosos-client';
 import apiService from '@/services/ApiService';
 
 export type PayoutResponse = PayoutRequestResponse | BasePayoutRequestResponse;
@@ -19,7 +19,7 @@ export const usePayoutStore = defineStore('payout', {
   getters: {
     getStatePayout:
       (state) =>
-      (payoutState: PayoutRequestStatusRequestStateEnum): PayoutResponse[] => {
+      (payoutState: BasePayoutRequestResponseStatusEnum): PayoutResponse[] => {
         return Object.values(state.payouts).filter((payout) => {
           return payout.status === payoutState;
         });
@@ -59,24 +59,20 @@ export const usePayoutStore = defineStore('payout', {
       });
     },
     async denyPayout(id: number): Promise<PayoutRequestResponse> {
-      return apiService.payouts
-        .setPayoutRequestStatus({ id, payoutRequestStatusRequest: { state: 'DENIED' } })
-        .then((res) => {
-          this.payouts[id] = res.data;
-          this.pending--;
-          this.updatedAt = Date.now();
-          return res.data;
-        });
+      return apiService.payouts.denyPayoutRequest({ id }).then((res) => {
+        this.payouts[id] = res.data;
+        this.pending--;
+        this.updatedAt = Date.now();
+        return res.data;
+      });
     },
     async approvePayout(id: number): Promise<PayoutRequestResponse> {
-      return apiService.payouts
-        .setPayoutRequestStatus({ id, payoutRequestStatusRequest: { state: 'APPROVED' } })
-        .then((res) => {
-          this.payouts[id] = res.data;
-          this.pending--;
-          this.updatedAt = Date.now();
-          return res.data;
-        });
+      return apiService.payouts.approvePayoutRequest({ id }).then((res) => {
+        this.payouts[id] = res.data;
+        this.pending--;
+        this.updatedAt = Date.now();
+        return res.data;
+      });
     },
     async fetchPdf(id: number): Promise<string> {
       return apiService.payouts.getPayoutRequestPdf({ id }).then((res) => {
