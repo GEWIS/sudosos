@@ -379,6 +379,9 @@ describe('invalid token events', () => {
       message: 'Invalid token supplied.',
     });
     expect(rejectedToken({ ...base, status: 401, body: invalidTokenBody })).toBe('sent');
+    expect(
+      rejectedToken({ ...base, status: 401, body: '{"code":"INVALID_CREDENTIALS"}' }),
+    ).toBeNull();
     expect(rejectedToken({ ...base, status: 401, body: '{"message":"Unauthorized"}' })).toBeNull();
     expect(rejectedToken({ ...base, status: 401, body: 'Invalid token supplied.' })).toBeNull();
     expect(rejectedToken({ ...base, status: 403, body: invalidTokenBody })).toBeNull();
@@ -774,7 +777,7 @@ describe('session hydration and corrupt storage recovery', () => {
 });
 
 describe('accepting the ToS', () => {
-  it('refreshes when the 400 was a retry of an accepted version', () => {
+  it('refreshes when the 409 was a retry of an accepted version', () => {
     expect(resolveAcceptTosFailure({ status: 'ACCEPTED', currentVersion: '1.0' }, '1.0')).toBe(
       'refresh',
     );
@@ -807,11 +810,11 @@ describe('unwrap', () => {
     const result = unwrap(
       Promise.resolve({
         error: { message: 'Invalid credentials.' },
-        response: new Response(null, { status: 403 }),
+        response: new Response(null, { status: 401 }),
       }),
     );
     await expect(result).rejects.toBeInstanceOf(ApiError);
-    await expect(result).rejects.toMatchObject({ status: 403, message: 'Invalid credentials.' });
+    await expect(result).rejects.toMatchObject({ status: 401, message: 'Invalid credentials.' });
   });
 
   it('uses status 0 when the request never reached the server', async () => {
@@ -825,8 +828,8 @@ describe('toApiError', () => {
   it('keeps an ApiError and wraps anything else with the response status', () => {
     const existing = new ApiError(400, 'Bad');
     expect(toApiError(existing, undefined)).toBe(existing);
-    expect(toApiError('Token expired.', new Response(null, { status: 403 }))).toMatchObject({
-      status: 403,
+    expect(toApiError('Token expired.', new Response(null, { status: 401 }))).toMatchObject({
+      status: 401,
       message: 'Token expired.',
     });
   });
@@ -876,13 +879,13 @@ describe('GEWIS Web public token and callback sign-in', () => {
       data: undefined,
       error: { code: 'INVALID_CREDENTIALS', message: 'Invalid credentials.' },
       request: new Request('http://localhost/api/v1/authentication/gewisweb', { method: 'POST' }),
-      response: new Response(null, { status: 403 }),
+      response: new Response(null, { status: 401 }),
     });
     const enterSession = vi.fn();
 
     await expect(
       signInWithGewisweb({ enterSession }, { token: 't', nonce: 'n' }, queryClient),
-    ).rejects.toMatchObject({ status: 403 });
+    ).rejects.toMatchObject({ status: 401 });
     expect(invalidateSpy).not.toHaveBeenCalled();
   });
 });
