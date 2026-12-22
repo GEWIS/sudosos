@@ -189,23 +189,17 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
     return this.aggregatedLinesPreview().getByRole('button', { name });
   }
 
-  public datesAndPurchasesPanel(): Locator {
-    return this.eligibleCard().getByTestId('dates-and-purchases-panel');
+  public itemTransactionsRow(): Locator {
+    return this.aggregatedLinesPreview().getByTestId('item-transactions-row');
   }
 
-  public itemFilterBar(): Locator {
-    return this.eligibleCard().getByTestId('item-filter-bar');
+  public datesPanel(): Locator {
+    return this.eligibleCard().getByTestId('dates-panel');
   }
 
   public itemsToggleButton(): Locator {
     return this.eligibleCard().getByRole('button', {
       name: /^(?:Items \(\d+\)|Producten \(\d+\))$/,
-    });
-  }
-
-  public detailsToggleButton(): Locator {
-    return this.eligibleCard().getByRole('button', {
-      name: /^(?:Dates & purchases \(\d+\)|Datums en aankopen \(\d+\))$/,
     });
   }
 
