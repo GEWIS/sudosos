@@ -216,7 +216,7 @@ export default class DebtorService extends WithManager {
     const { take, skip } = pagination;
 
     const events = await this.manager.find(FineHandoutEvent, { take, skip,
-      relations: { fines: true },
+      relations: { createdBy: true, fines: true },
       order: { createdAt: 'DESC' },
     });
     const count = await this.manager.count(FineHandoutEvent);
@@ -230,7 +230,7 @@ export default class DebtorService extends WithManager {
   public async getSingleFineHandoutEvent(id: number): Promise<FineHandoutEvent | undefined> {
     const event = await this.manager.findOne(FineHandoutEvent, {
       where: { id },
-      relations: { fines: { userFineGroup: { user: true } } },
+      relations: { createdBy: true, fines: { userFineGroup: { user: true } } },
       order: { createdAt: 'DESC' },
     });
     return event ?? undefined;
