@@ -66,7 +66,7 @@ export default class TestController extends BaseController {
    * POST /test/helloworld
    * @summary Get a beautiful Hello World email to your inbox
    * @operationId helloworld
-   * @tags test- Operations of the test controller
+   * @tags test - Operations of the test controller
    * @security JWT
    * @return 204 - Success
    * @return {InternalServerErrorResponse} 500 - Internal server error

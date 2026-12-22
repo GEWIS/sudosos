@@ -107,7 +107,7 @@ export default class TerminalPaymentController extends BaseController {
    *
    * @summary Create a terminal payment before executing.
    * @operationId createTerminalPayment
-   * @tags terminalPayments - Operations of the Terminal Payment Controller
+   * @tags terminalPayments - Operations of the terminal payment controller
    * @security JWT
    * @param {CreateTerminalPaymentRequest} request.body.required - The terminal
    * payment that should be created.
@@ -176,7 +176,7 @@ export default class TerminalPaymentController extends BaseController {
    * GET /terminal-payments/{id}
    * @summary Get single terminal payment by ID
    * @operationId getSingleTerminalPayment
-   * @tags terminalPayments - Operations of the Terminal Payment Controller
+   * @tags terminalPayments - Operations of the terminal payment controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the terminal payment
    * @return {TerminalPaymentResponse} 200 - Terminal Payment
@@ -213,7 +213,7 @@ export default class TerminalPaymentController extends BaseController {
    * @summary Start the payment process on the terminal for the TerminalPayment
    * with the given ID
    * @operationId startTerminalPayment
-   * @tags terminalPayments - Operations of the Terminal Payment Controller
+   * @tags terminalPayments - Operations of the terminal payment controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the terminal payment
    * @param {ProcessTerminalPaymentRequest} request.body.required - Payment options
@@ -289,7 +289,7 @@ export default class TerminalPaymentController extends BaseController {
   * DELETE /terminal-payments/{id}
   * @summary Cancel a Terminal Payment that is created/processing/declined
   * @operationId cancelTerminalPayment
-  * @tags terminalPayments - Operations of the Terminal Payment Controller
+  * @tags terminalPayments - Operations of the terminal payment controller
   * @security JWT
   * @param {integer} id.path.required - The ID of the terminal payment
   * @return {TerminalPaymentResponse} 200 - Terminal Payment
@@ -338,9 +338,9 @@ export default class TerminalPaymentController extends BaseController {
   * GET /terminal-payments/terminals
   * @summary Get all Stripe terminals
   * @operationId getStripeTerminals
-  * @tags terminalPayments - Operations of the Terminal Payment Controller
+  * @tags terminalPayments - Operations of the terminal payment controller
   * @security JWT
-  * @return {Array.<StripePaymentTerminalResponse>} 200 - Stripe Terminals
+  * @return {Array<StripePaymentTerminalResponse>} 200 - Stripe Terminals
   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
   */
   public async getStripeTerminals(req: RequestWithToken, res: Response): Promise<void> {

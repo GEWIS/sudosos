@@ -22,7 +22,7 @@ import { TransactionResponse } from '../../controller/response/transaction-respo
 import Dinero from 'dinero.js';
 import MailContentBuilder from './mail-content-builder';
 import MailMessage, { Language, MailLanguageMap } from '../mail-message';
-import { DineroObjectResponse } from '../../controller/response/dinero-response';
+import { DineroObject } from '../../controller/response/dinero-object';
 import { TransactionNotificationOptions } from '../../notifications/notification-options';
 import { escapeHtml } from '../../html/escape';
 
@@ -33,9 +33,9 @@ import { escapeHtml } from '../../html/escape';
  */
 
 // We make it a type to use Dinero itself for declarations
-type DineroObject = Dinero.Dinero;
+type DineroInstance = Dinero.Dinero;
 
-const formatAmount = (dineroResponse: DineroObjectResponse): string => {
+const formatAmount = (dineroResponse: DineroObject): string => {
   const dineroObject = Dinero({
     amount: dineroResponse.amount,
     currency: dineroResponse.currency,
@@ -96,18 +96,18 @@ export const purchaseType = (
     : 'someone else made this purchase on your behalf.';
 };
 
-const balanceOrDebtDutch = (balance: DineroObject) =>
+const balanceOrDebtDutch = (balance: DineroInstance) =>
   balance.getAmount() < 0 ? 'schuld' : 'saldo';
-const balanceOrDebtEnglish = (balance: DineroObject) =>
+const balanceOrDebtEnglish = (balance: DineroInstance) =>
   balance.getAmount() < 0 ? 'debt' : 'balance';
 
-const debtTextDutch = (balance: DineroObject) => {
+const debtTextDutch = (balance: DineroInstance) => {
   return balance.getAmount() < 0
     ? 'Let op: bij een negatief saldo worden er elke donderdag na de borrel extra kosten in rekening gebracht.'
     : '';
 };
 
-const debtTextEnglish = (balance: DineroObject) => {
+const debtTextEnglish = (balance: DineroInstance) => {
   return balance.getAmount() < 0 ?
     'Please note that late fees are charged each Thursday after the social drink.' 
     : '';

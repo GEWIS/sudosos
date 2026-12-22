@@ -25,7 +25,7 @@
  */
 
 import BaseResponse from './base-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { BaseUserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { BaseInvoiceResponse } from './invoice-response';
@@ -51,7 +51,7 @@ export interface TransferTerminalPaymentResponse {
 /**
  * @typedef {allOf|BaseResponse} TransferResponse
  * @property {string} description.required - Description of the transfer
- * @property {DineroObjectResponse} amountInclVat.required - Amount of money being transferred
+ * @property {DineroObject} amountInclVat.required - Amount of money being transferred
  * @property {BaseUserResponse} from - from which user the money is being transferred
  * @property {BaseUserResponse} to - to which user the money is being transferred.
  * @property {BaseInvoiceResponse} invoice - invoice belonging to this transfer - json:{"nullable":true}
@@ -68,7 +68,7 @@ export interface TransferTerminalPaymentResponse {
  * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles - json:{"nullable":true}
  */
 export interface TransferResponse extends BaseResponse {
-  amountInclVat: DineroObjectResponse;
+  amountInclVat: DineroObject;
   description: string;
   from: BaseUserResponse;
   to: BaseUserResponse;
@@ -98,11 +98,11 @@ export interface PaginatedTransferResponse {
 
 /**
  * @typedef {object} TransferAggregateResponse
- * @property {DineroObjectResponse} total.required - The sum of the amountInclVat of all matching transfers
+ * @property {DineroObject} total.required - The sum of the amountInclVat of all matching transfers
  * @property {integer} count.required - The number of matching transfers
  */
 export interface TransferAggregateResponse {
-  total: DineroObjectResponse;
+  total: DineroObject;
   count: number;
 }
 

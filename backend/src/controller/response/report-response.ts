@@ -24,7 +24,7 @@
  * @module reports
  */
 
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { VatGroupResponse } from './vat-group-response';
 import { BaseProductResponse } from './product-response';
 import { ProductCategoryResponse } from './product-category-response';
@@ -33,12 +33,12 @@ import { BaseContainerResponse } from './container-response';
 
 /**
  * @typedef {object} ReportEntryResponse
- * @property {DineroObjectResponse} totalExclVat.required - totalExclVat
- * @property {DineroObjectResponse} totalInclVat.required - totalInclVat
+ * @property {DineroObject} totalExclVat.required - totalExclVat
+ * @property {DineroObject} totalInclVat.required - totalInclVat
  */
 export interface ReportEntryResponse {
-  totalExclVat: DineroObjectResponse,
-  totalInclVat: DineroObjectResponse
+  totalExclVat: DineroObject,
+  totalInclVat: DineroObject
 }
 
 /**
@@ -107,8 +107,8 @@ export interface ReportDataResponse {
  * @property {string} fromDate.required - fromDate
  * @property {string} tillDate.required - tillDate
  * @property {ReportDataResponse} data.required - data
- * @property {DineroObjectResponse} totalExclVat.required - totalExclVat
- * @property {DineroObjectResponse} totalInclVat.required - totalInclVat
+ * @property {DineroObject} totalExclVat.required - totalExclVat
+ * @property {DineroObject} totalInclVat.required - totalInclVat
  * @property {integer} transactionCount - transactionCount
  */
 export interface ReportResponse {
@@ -116,7 +116,7 @@ export interface ReportResponse {
   fromDate: string,
   tillDate: string,
   data: ReportDataResponse,
-  totalExclVat: DineroObjectResponse,
-  totalInclVat: DineroObjectResponse,
+  totalExclVat: DineroObject,
+  totalInclVat: DineroObject,
   transactionCount: number,
 }

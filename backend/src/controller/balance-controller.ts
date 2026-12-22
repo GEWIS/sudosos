@@ -95,7 +95,7 @@ export default class BalanceController extends BaseController {
    * GET /balances
    * @summary Get balance of the current user
    * @operationId getBalances
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @security JWT
    * @return {BalanceResponse} 200 - The requested user's balance
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -113,7 +113,7 @@ export default class BalanceController extends BaseController {
    * GET /balances/all
    * @summary Get balance of all users
    * @operationId getAllBalance
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @security JWT
    * @param {string} date.query - Timestamp to get balances for
    * @param {integer} minBalance.query - Minimum balance
@@ -173,7 +173,7 @@ export default class BalanceController extends BaseController {
    * GET /balances/{id}
    * @summary Retrieves the requested balance
    * @operationId getBalanceId
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @param {integer} id.path.required - The id of the user for which the saldo is requested
    * @security JWT
    * @return {BalanceResponse} 200 - The requested user's balance
@@ -204,7 +204,7 @@ export default class BalanceController extends BaseController {
    * GET /balances/summary
    * @summary Get the calculated total balances in SudoSOS
    * @operationId calculateTotalBalances
-   * @tags balance - Operations of balance controller
+   * @tags balance - Operations of the balance controller
    * @security JWT
    * @param {string} date.query.required - The date for which to calculate the balance.
    * @param {boolean} includeDeleted.query - Whether to include deleted users

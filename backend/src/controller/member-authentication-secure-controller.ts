@@ -86,7 +86,7 @@ export default class MemberAuthenticationSecureController extends BaseController
    * POST /authentication/member/pin
    * @summary Member PIN authentication that requires POS user authentication
    * @operationId memberPINAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {MemberAuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token

@@ -47,7 +47,7 @@ import {
 } from '../controller/response/user-data-export-response';
 import { BaseUserResponse } from '../controller/response/user-response';
 import { TransactionResponse } from '../controller/response/transaction-response';
-import { DineroObjectResponse } from '../controller/response/dinero-response';
+import { DineroObject } from '../controller/response/dinero-object';
 import UserService from './user-service';
 import PointOfSaleService from './point-of-sale-service';
 import TermsOfServiceService from './terms-of-service-service';
@@ -425,7 +425,7 @@ export default class UserDataExportService extends WithManager {
         id: transaction.id,
         createdAt: transaction.createdAt.toISOString(),
         pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
-        totalPriceInclVat: { ...total.toObject() } as DineroObjectResponse,
+        totalPriceInclVat: { ...total.toObject() } as DineroObject,
       };
     });
   }
@@ -455,7 +455,7 @@ export default class UserDataExportService extends WithManager {
       id: sub.id,
       createdAt: sub.transaction.createdAt.toISOString(),
       pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(sub.transaction.pointOfSale),
-      totalPriceInclVat: { ...sumSubTransactionRows(sub.subTransactionRows).toObject() } as DineroObjectResponse,
+      totalPriceInclVat: { ...sumSubTransactionRows(sub.subTransactionRows).toObject() } as DineroObject,
     }));
   }
 
@@ -519,7 +519,7 @@ export default class UserDataExportService extends WithManager {
     return requests.map((req) => ({
       uuid: req.id,
       createdAt: req.createdAt.toISOString(),
-      amount: req.amount.toObject() as DineroObjectResponse,
+      amount: req.amount.toObject() as DineroObject,
       status: req.status,
       description: req.description,
       for: UserService.asBaseUserResponse(req.for, false),

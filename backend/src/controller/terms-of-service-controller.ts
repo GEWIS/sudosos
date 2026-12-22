@@ -69,7 +69,7 @@ export default class TermsOfServiceController extends BaseController {
      * GET /terms-of-service
      * @summary Get a terms of service version by version number
      * @operationId getTermsOfService
-     * @tags terms-of-service - Operations of terms of service controller
+     * @tags termsOfService - Operations of the terms of service controller
      * @security JWT
      * @param {string} version.query.required - The version of the terms of service to retrieve (e.g. "1.0")
      * @return {TermsOfServiceResponse} 200 - The requested terms of service version

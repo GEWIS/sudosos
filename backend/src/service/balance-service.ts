@@ -36,7 +36,7 @@ import { OrderingDirection } from '../helpers/ordering';
 import { defaultPagination, PaginationParameters } from '../helpers/pagination';
 import { UserType } from '../entity/user/user';
 import WithManager from '../database/with-manager';
-import { DineroObjectResponse } from '../controller/response/dinero-response';
+import { DineroObject } from '../controller/response/dinero-object';
 import Config from '../config';
 import { InvalidInputError, InvariantViolationError } from '../errors';
 
@@ -454,7 +454,7 @@ export default class BalanceService extends WithManager {
     };
   }
 
-  private static calculateTotal(balanceResponse: BalanceResponse[]): DineroObjectResponse {
+  private static calculateTotal(balanceResponse: BalanceResponse[]): DineroObject {
     return DineroTransformer.Instance.from(balanceResponse.reduce((sum, value) => sum + value.amount.amount, 0)).toObject();
   }
 }

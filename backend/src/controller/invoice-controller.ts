@@ -181,7 +181,7 @@ export default class InvoiceController extends BaseController {
    * GET /invoices
    * @summary Returns all invoices in the system.
    * @operationId getAllInvoices
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} toId.query - Filter on Id of the debtor
    * @param {number} invoiceId.query - Filter on invoice ID
@@ -235,7 +235,7 @@ export default class InvoiceController extends BaseController {
    * @summary Returns a single invoice in the system.
    * @operationId getSingleInvoice
    * @param {integer} id.path.required - The id of the requested invoice
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {boolean} returnEntries.query -
    * Boolean if invoice entries should be returned, defaults to true.
@@ -276,7 +276,7 @@ export default class InvoiceController extends BaseController {
    * POST /invoices
    * @summary Adds an invoice to the system.
    * @operationId createInvoice
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {CreateInvoiceRequest} request.body.required -
    * The invoice which should be created
@@ -298,7 +298,6 @@ export default class InvoiceController extends BaseController {
       const params: CreateInvoiceParams = {
         ...userDefinedDefaults,
         ...body,
-        date: body.date ? new Date(body.date) : new Date(),
         byId: body.byId ?? req.token.user.id,
       };
 
@@ -326,7 +325,7 @@ export default class InvoiceController extends BaseController {
    * POST /invoices/preview
    * @summary Compiles a draft invoice PDF without persisting anything.
    * @operationId previewInvoice
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {CreateInvoiceRequest} request.body.required - The invoice to preview
    * @param {string} fileType.query - enum:PDF,HTML - The output format (default PDF)
@@ -353,7 +352,6 @@ export default class InvoiceController extends BaseController {
       const params: CreateInvoiceParams = {
         ...userDefinedDefaults,
         ...body,
-        date: body.date ? new Date(body.date) : new Date(),
         byId: body.byId ?? req.token.user.id,
         description: body.description ?? '',
       };
@@ -375,7 +373,7 @@ export default class InvoiceController extends BaseController {
    * PATCH /invoices/{id}
    * @summary Updates an invoice in the system.
    * @operationId updateInvoice
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice which should be updated
    * @param {UpdateInvoiceRequest} request.body.required -
@@ -425,7 +423,7 @@ export default class InvoiceController extends BaseController {
    * DELETE /invoices/{id}
    * @summary Deletes an invoice.
    * @operationId deleteInvoice
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice which should be deleted
    * @return {InvoiceErrorResponse} 404 - Invoice not found
@@ -459,7 +457,7 @@ export default class InvoiceController extends BaseController {
    * GET /invoices/{id}/pdf
    * @summary Get an invoice pdf.
    * @operationId getInvoicePdf
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice to return
    * @param {boolean} force.query - Force creation of pdf
@@ -497,7 +495,7 @@ export default class InvoiceController extends BaseController {
    * GET /invoices/{id}/pdf/download
    * @summary Download an invoice pdf.
    * @operationId downloadInvoicePdf
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice to download
    * @param {boolean} force.query - Force creation of pdf
@@ -537,7 +535,7 @@ export default class InvoiceController extends BaseController {
    * DELETE /invoices/users/{id}
    * @summary Delete invoice user defaults.
    * @operationId deleteInvoiceUser
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice user to delete.
    * @return {InvoiceErrorResponse} 404 - User or Invoice User not found
@@ -567,7 +565,7 @@ export default class InvoiceController extends BaseController {
    * GET /invoices/users/{id}
    * @summary Get invoice user defaults.
    * @operationId getSingleInvoiceUser
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice user to return.
    * @return {InvoiceErrorResponse} 404 - Invoice User or User not found
@@ -599,7 +597,7 @@ export default class InvoiceController extends BaseController {
    * PUT /invoices/users/{id}
    * @summary Update or create invoice user defaults.
    * @operationId putInvoiceUser
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the user to update
    * @param {UpdateInvoiceUserRequest} request.body.required - The invoice user which should be updated
@@ -628,7 +626,7 @@ export default class InvoiceController extends BaseController {
    * GET /invoices/eligible-transactions
    * @summary Get eligible transactions for invoice creation.
    * @operationId getEligibleTransactions
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} forId.query.required - Filter on Id of the debtor
    * @param {string} fromDate.query.required - Start date for selected transactions (inclusive)
@@ -683,7 +681,7 @@ export default class InvoiceController extends BaseController {
    * GET /invoices/drift
    * @summary Returns invoices with transfer amount drift: for active invoices transfer != row sum; for deleted invoices transfer != credit transfer.
    * @operationId getInvoiceDrift
-   * @tags invoices - Operations of the invoices controller
+   * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} take.query - How many entries the endpoint should return
    * @param {integer} skip.query - How many entries should be skipped (for pagination)

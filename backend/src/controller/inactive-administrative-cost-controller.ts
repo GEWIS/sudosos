@@ -350,7 +350,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @security JWT
    * @param {HandoutInactiveAdministrativeCostsRequest} request.body.required -
    * The users that should be fined
-   * @return {InactiveAdministrativeCostResponse[]} 201 - Success
+   * @return {Array<InactiveAdministrativeCostResponse>} 201 - Success
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */

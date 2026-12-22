@@ -19,13 +19,17 @@
  */
 
 /**
- * @hidden
- * @module
+ * This is the module page of the dinero-object.
+ *
+ * @module helpers/dinero
  */
 
+import { DineroObject as DineroJsObject } from 'dinero.js';
+
 /**
- * @typedef {object} Dinero
+ * @typedef {object} DineroObject
  * @property {integer} amount.required - The amount of money as integer in the given precision.
  * @property {integer} precision.required - The precision of the amount, in decimal places.
  * @property {string} currency.required - The ISO 4217 currency code.
  */
+export interface DineroObject extends DineroJsObject {}

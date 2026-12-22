@@ -56,8 +56,7 @@ import OrganMembership from '../entity/organ/organ-membership';
 import AssignedRole from '../entity/rbac/assigned-role';
 import RoleUserType from '../entity/rbac/role-user-type';
 import { SELLER_ROLE } from '../rbac/default-roles';
-import { DineroObjectRequest } from '../controller/request/dinero-request';
-import { DineroObjectResponse } from '../controller/response/dinero-response';
+import { DineroObject } from '../controller/response/dinero-object';
 import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
 import { PaginationParameters } from '../helpers/pagination';
@@ -258,11 +257,11 @@ export default class TransactionService extends WithManager {
 
   /**
    * Tests whether a dinero request equals a dinero object
-   * @param {DineroObjectRequest.model} req - dinero request
+   * @param {DineroObject.model} req - dinero request
    * @param {DineroObject.model} din - dinero object
    * @returns {boolean} - equality of the parameters
    */
-  public static dineroEq(req: DineroObjectRequest, din: Dinero.Dinero): boolean {
+  public static dineroEq(req: DineroObject, din: Dinero.Dinero): boolean {
     const price = dinero(req);
     return price.equalsTo(din);
   }
@@ -788,7 +787,7 @@ export default class TransactionService extends WithManager {
       createdBy: UserService.asBaseUserResponse(transaction.createdBy, false),
       subTransactions,
       pointOfSale: PointOfSaleService.asBasePointOfSaleResponse(transaction.pointOfSale),
-      totalPriceInclVat: { ...cost.toObject() } as DineroObjectResponse,
+      totalPriceInclVat: { ...cost.toObject() } as DineroObject,
       paidByTerminal,
     } as TransactionResponse;
   }
@@ -876,7 +875,7 @@ export default class TransactionService extends WithManager {
         totalPriceInclVat: row.product.priceInclVat.multiply(row.amount).toObject(),
         invoiceId: row.invoiceId ?? null,
       } as SubTransactionRowResponse)),
-      totalPriceInclVat: { ...cost.toObject() } as DineroObjectResponse,
+      totalPriceInclVat: { ...cost.toObject() } as DineroObject,
     } as SubTransactionResponse;
   }
 

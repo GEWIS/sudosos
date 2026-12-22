@@ -78,7 +78,7 @@ export default class StripeWebhookController extends BaseController {
    * GET /stripe/public
    * @operationId getStripePublicKey
    * @summary Get the Stripe public key
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @return {StripePublicKeyResponse} 200 - Public key and return URL
    */
   public async getStripePublicKey(req: Request, res: Response): Promise<void> {
@@ -100,7 +100,7 @@ export default class StripeWebhookController extends BaseController {
    *
    * @summary Webhook for Stripe event updates
    * @operationId webhook
-   * @tags stripe - Operations of the stripe controller
+   * @tags stripe - Operations of the Stripe controller
    * @return 204 - Success
    * @return {StripeWebhookErrorResponse} 400 - Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Settling the payment failed, retry delivery (`INTERNAL_SERVER_ERROR`)

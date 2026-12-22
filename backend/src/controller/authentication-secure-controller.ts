@@ -216,7 +216,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @summary Confirm a point of sale's QR code session from the wallet. The point of sale receives
    * a lesser token for the confirming user, scoped to that point of sale.
    * @operationId confirmQRCode
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
    * @return 204 - Successfully confirmed
@@ -281,7 +281,7 @@ export default class AuthenticationSecureController extends BaseController {
    * POST /authentication/pin
    * @summary PIN authentication that requires POS user authentication
    * @operationId pinAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {AuthenticationPinRequest} request.body.required - The PIN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
@@ -322,7 +322,7 @@ export default class AuthenticationSecureController extends BaseController {
    * POST /authentication/nfc
    * @summary NFC authentication that requires POS user authentication
    * @operationId nfcAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {AuthenticationNfcRequest} request.body.required - The NFC login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token
@@ -380,7 +380,7 @@ export default class AuthenticationSecureController extends BaseController {
    * POST /authentication/ean
    * @summary EAN authentication that requires POS user authentication
    * @operationId eanAuthentication
-   * @tags authenticate - Operations of authentication controller
+   * @tags authenticate - Operations of the authentication controller
    * @security JWT
    * @param {AuthenticationEanRequest} request.body.required - The EAN login request with posId
    * @return {AuthenticationResponse} 200 - The created json web token

@@ -160,7 +160,7 @@ export default class TransferController extends BaseController {
    * GET /transfers/aggregate
    * @summary Returns the aggregate (sum and count) of transfers matching the given filters
    * @operationId getTransferAggregate
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @security JWT
    * @param {string} fromDate.query - Start date for selected transfers (inclusive)
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
@@ -195,7 +195,7 @@ export default class TransferController extends BaseController {
    * GET /transfers/summary
    * @summary Returns an aggregate breakdown of transfers for every category plus an overall total
    * @operationId getTransferSummary
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @security JWT
    * @param {string} fromDate.query - Start date for selected transfers (inclusive)
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
@@ -244,7 +244,7 @@ export default class TransferController extends BaseController {
    * GET /transfers
    * @summary Returns all existing transfers
    * @operationId getAllTransfers
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @security JWT
    * @param {string} fromDate.query - Start date for selected transfers (inclusive)
    * @param {string} tillDate.query - End date for selected transfers (exclusive)
@@ -288,7 +288,7 @@ export default class TransferController extends BaseController {
    * GET /transfers/{id}
    * @summary Returns the requested transfer
    * @operationId getSingleTransfer
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @param {integer} id.path.required - The id of the transfer which should be returned
    * @security JWT
    * @return {TransferResponse} 200 - The requested transfer entity
@@ -316,7 +316,7 @@ export default class TransferController extends BaseController {
    * POST /transfers
    * @summary Post a new transfer.
    * @operationId createTransfer
-   * @tags transfers - Operations of transfer controller
+   * @tags transfers - Operations of the transfer controller
    * @param {TransferRequest} request.body.required
    * - The transfer which should be created
    * @security JWT
@@ -350,7 +350,7 @@ export default class TransferController extends BaseController {
      * DELETE /transfers/{id}
      * @summary Deletes a transfer.
      * @operationId deleteTransfer
-     * @tags transfers - Operations of transfer controller
+     * @tags transfers - Operations of the transfer controller
      * @param {integer} id.path.required - The id of the transfer which should be deleted
      * @security JWT
      * @return 204 - Transfer successfully deleted

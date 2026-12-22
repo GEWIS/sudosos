@@ -282,7 +282,7 @@ export default class TransactionController extends BaseController {
    * PATCH /transactions/{id}
    * @summary Updates the requested transaction
    * @operationId updateTransaction
-   * @tags transactions - Operations of transaction controller
+   * @tags transactions - Operations of the transaction controller
    * @param {integer} id.path.required - The id of the transaction which should be updated
    * @param {TransactionRequest} request.body.required -
    * The updated transaction
