@@ -105,8 +105,8 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
     return this.invoicesPage.getByRole('combobox', { name: 'State', exact: true });
   }
 
-  public recipientCombobox(): Locator {
-    return this.invoicesPage.getByRole('combobox', { name: 'Recipient', exact: true });
+  public recipientCombobox(label = 'Recipient'): Locator {
+    return this.invoicesPage.getByRole('combobox', { name: label, exact: true });
   }
 
   public fromInput(): Locator {
@@ -167,6 +167,32 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
 
   public heatmapBucket(bucketKey: string): Locator {
     return this.purchaseHeatmap().locator(`button[data-bucket-key="${bucketKey}"]`);
+  }
+
+  public matchedSpan(): Locator {
+    return this.eligibleCard().getByTestId('matched-span');
+  }
+
+  public aggregatedLinesPreview(): Locator {
+    return this.eligibleCard().getByTestId('aggregated-lines-preview');
+  }
+
+  public aggregatedLineButton(name: string | RegExp): Locator {
+    return this.aggregatedLinesPreview().getByRole('button', { name });
+  }
+
+  public datesAndPurchasesPanel(): Locator {
+    return this.eligibleCard().getByTestId('dates-and-purchases-panel');
+  }
+
+  public itemFilterBar(): Locator {
+    return this.eligibleCard().getByTestId('item-filter-bar');
+  }
+
+  public detailsToggleButton(): Locator {
+    return this.eligibleCard().getByRole('button', {
+      name: /^(?:Dates & purchases \(\d+\)|Hide dates & purchases|Datums en aankopen \(\d+\)|Datums en aankopen verbergen)$/,
+    });
   }
 
   public backToTodoLink(label = 'Back to To invoice'): Locator {
@@ -233,8 +259,12 @@ export class BackofficeInvoicesDriver extends BackofficeDriver {
     await this.invoicesPage.getByRole('option', { name: optionLabel, exact: true }).click();
   }
 
-  public async pickRecipient(query: string, optionLabel: string | RegExp): Promise<void> {
-    const combobox = this.recipientCombobox();
+  public async pickRecipient(
+    query: string,
+    optionLabel: string | RegExp,
+    comboboxLabel = 'Recipient',
+  ): Promise<void> {
+    const combobox = this.recipientCombobox(comboboxLabel);
     await combobox.click();
     await combobox.fill(query);
     const option = this.invoicesPage.getByRole('option', { name: optionLabel }).first();
