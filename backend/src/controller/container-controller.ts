@@ -86,7 +86,7 @@ export default class ContainerController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', await ContainerController.getRelation(req), 'Container', ['*']),
           handler: this.getSingleContainer.bind(this),
         },
-        PATCH: {
+        PUT: {
           body: { modelName: 'UpdateContainerRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ContainerController.mutateRelation(req), 'Container', ['*']),
           handler: this.updateContainer.bind(this),
@@ -318,7 +318,7 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * PATCH /containers/{id}
+   * PUT /containers/{id}
    * @summary Update an existing container.
    * @operationId updateContainer
    * @tags containers - Operations of the container controller

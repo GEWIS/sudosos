@@ -46,7 +46,7 @@
  * Typical edge-case workflow
  * --------------------------
  *   1. Drive SudoSOS via the API to put a payment on the reader
- *      (POST /terminal-payments, then POST /terminal-payments/{id}/process).
+ *      (POST /terminal-payments, then POST /terminal-payments/{id}/start).
  *   2. Simulate the customer action here, e.g.:
  *        pnpm stripe:terminal present --card 4242424242424242   # success
  *        pnpm stripe:terminal present --card 4000000000000002   # generic decline

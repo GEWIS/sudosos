@@ -113,7 +113,7 @@ export default class RbacController extends BaseController {
           policy: async (req) => this.canGetRoles(req),
           handler: this.getSingleRole.bind(this),
         },
-        PATCH: {
+        PUT: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Role', ['*']),
           handler: this.updateRole.bind(this),
           body: { modelName: 'UpdateRoleRequest' },
@@ -285,7 +285,7 @@ export default class RbacController extends BaseController {
   }
 
   /**
-   * PATCH /rbac/roles/{id}
+   * PUT /rbac/roles/{id}
    * @summary Update an existing role
    * @operationId updateRole
    * @tags rbac - Operations of the RBAC controller

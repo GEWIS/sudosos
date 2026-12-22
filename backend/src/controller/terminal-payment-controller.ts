@@ -29,7 +29,7 @@ import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
-import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from './request/terminal-payment-request';
+import { CreateTerminalPaymentRequest, StartTerminalPaymentRequest } from './request/terminal-payment-request';
 import TerminalPaymentService from '../service/terminal-payment-service';
 import StripeService from '../service/stripe-service';
 import { asNumber } from '../helpers/validators';
@@ -75,20 +75,22 @@ export default class TerminalPaymentController extends BaseController {
           ),
           handler: this.getSingleTerminalPayment.bind(this),
         },
-        DELETE: {
+      },
+      '/:id(\\d+)/cancel': {
+        POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'cancel', await TerminalPaymentController.getRelation(req), 'TerminalPayment', ['*'],
           ),
           handler: this.cancelTerminalPayment.bind(this),
         },
       },
-      '/:id(\\d+)/process': {
+      '/:id(\\d+)/start': {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'create', await TerminalPaymentController.getRelation(req), 'TerminalPayment', ['*'],
           ),
           handler: this.startTerminalPayment.bind(this),
-          body: { modelName: 'ProcessTerminalPaymentRequest' },
+          body: { modelName: 'StartTerminalPaymentRequest' },
         },
       },
       '/terminals': {
@@ -209,14 +211,14 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-   * POST /terminal-payments/{id}/process
+   * POST /terminal-payments/{id}/start
    * @summary Start the payment process on the terminal for the TerminalPayment
    * with the given ID
    * @operationId startTerminalPayment
    * @tags terminalPayments - Operations of the terminal payment controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the terminal payment
-   * @param {ProcessTerminalPaymentRequest} request.body.required - Payment options
+   * @param {StartTerminalPaymentRequest} request.body.required - Payment options
    * @return 204 - Success
    * @return {ValidationResponse} 400 - Validation failure
    * @return {TerminalPaymentErrorResponse} 404 - Terminal Payment or terminal not found (`TERMINAL_PAYMENT_NOT_FOUND`, `TERMINAL_NOT_FOUND`)
@@ -226,7 +228,7 @@ export default class TerminalPaymentController extends BaseController {
   public async startTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.start', { id: req.params.id });
     const rawId = req.params.id;
-    const request = req.body as ProcessTerminalPaymentRequest;
+    const request = req.body as StartTerminalPaymentRequest;
 
     try {
       const id = Number.parseInt(rawId, 10);
@@ -286,7 +288,7 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-  * DELETE /terminal-payments/{id}
+  * POST /terminal-payments/{id}/cancel
   * @summary Cancel a Terminal Payment that is created/processing/declined
   * @operationId cancelTerminalPayment
   * @tags terminalPayments - Operations of the terminal payment controller

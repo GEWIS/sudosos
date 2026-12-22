@@ -107,7 +107,7 @@ export default class TransactionController extends BaseController {
           handler: this.getTransaction.bind(this),
           restrictions: { lesser: true },
         },
-        PATCH: {
+        PUT: {
           body: { modelName: 'TransactionRequest' },
           // The caller must be allowed to edit both the existing transaction and the transaction it becomes.
           policy: async (req) => (
@@ -279,7 +279,7 @@ export default class TransactionController extends BaseController {
   }
 
   /**
-   * PATCH /transactions/{id}
+   * PUT /transactions/{id}
    * @summary Updates the requested transaction
    * @operationId updateTransaction
    * @tags transactions - Operations of the transaction controller

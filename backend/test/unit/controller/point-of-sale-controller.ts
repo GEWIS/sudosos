@@ -1674,7 +1674,7 @@ describe('PointOfSaleController', async () => {
     it('should not record a revision propagated from a container', async () => {
       const container = pos.containers[0];
       const res = await request(ctx.app)
-        .patch(`/containers/${container.id}`)
+        .put(`/containers/${container.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: container.name, public: true, products: container.products.map((p) => p.id) });
       expect(res.status).to.equal(200);
@@ -1757,7 +1757,7 @@ describe('PointOfSaleController', async () => {
 
 
       res = await request(ctx.app)
-        .patch(`/containers/${containerId}`)
+        .put(`/containers/${containerId}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(containerUpdate);
       expect(res.status).to.equal(200);

@@ -122,6 +122,14 @@ if (!roleManager.can(req.token.roles, 'get', 'relation', 'User', ['email'])) {
 }
 ```
 
+### HTTP Methods & State Changes
+
+Use `PUT` when the body holds every editable field and all fields are required, so the request replaces them all. Use `PATCH` when fields can be left out and an omitted field keeps its current value.
+
+State changes follow `POST /{resource}/{id}/{action}`. The response is `200` with the updated resource or `204`. Do not put a state in a `PATCH` body, and do not use `DELETE` unless the resource is removed.
+
+One exception: invoices move `CREATED` -> `SENT` -> `PAID` through `PATCH /invoices/{id}`, because the state is edited together with the other invoice fields. `DELETE /invoices/{id}` cancels an invoice.
+
 ### Boundary Rule
 
 **`src/` must never import from `test/`.** Seeders live in `test/seed/`. CLI scripts in `cli/` may import from both.

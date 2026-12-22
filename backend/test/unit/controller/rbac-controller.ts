@@ -462,7 +462,7 @@ describe('RbacController', async (): Promise<void> => {
     });
   });
 
-  describe('PATCH /rbac/roles/{id}', () => {
+  describe('PUT /rbac/roles/{id}', () => {
     let newRole: Role;
     const params: UpdateRoleRequest = {
       name: '41st board',
@@ -483,7 +483,7 @@ describe('RbacController', async (): Promise<void> => {
 
     it('should return an HTTP 200 when updating role', async () => {
       const res = await request(ctx.app)
-        .patch(`/rbac/roles/${newRole.id}`)
+        .put(`/rbac/roles/${newRole.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(params);
 
@@ -505,7 +505,7 @@ describe('RbacController', async (): Promise<void> => {
       expect(role).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .patch(`/rbac/roles/${role.id}`)
+        .put(`/rbac/roles/${role.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(params);
 
@@ -524,7 +524,7 @@ describe('RbacController', async (): Promise<void> => {
         name: '',
       };
       const res = await request(ctx.app)
-        .patch(`/rbac/roles/${newRole.id}`)
+        .put(`/rbac/roles/${newRole.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidParams);
 
@@ -538,7 +538,7 @@ describe('RbacController', async (): Promise<void> => {
         name: ctx.roles[0].name,
       };
       const res = await request(ctx.app)
-        .patch(`/rbac/roles/${newRole.id}`)
+        .put(`/rbac/roles/${newRole.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(invalidParams);
 
@@ -550,7 +550,7 @@ describe('RbacController', async (): Promise<void> => {
       const id = ctx.roles.length + 1;
 
       const res = await request(ctx.app)
-        .patch(`/rbac/roles/${id}`)
+        .put(`/rbac/roles/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(params);
 
@@ -562,7 +562,7 @@ describe('RbacController', async (): Promise<void> => {
     });
     it('should return an HTTP 403 if no permissions', async () => {
       const res = await request(ctx.app)
-        .patch(`/rbac/roles/${ctx.roles[0].id}`)
+        .put(`/rbac/roles/${ctx.roles[0].id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(params);
 
@@ -1032,7 +1032,7 @@ describe('RbacController', async (): Promise<void> => {
     it('should let a role keep its own name on update', async () => {
       const role = await Role.save({ name: 'Case role' });
       const res = await request(ctx.app)
-        .patch(`/rbac/roles/${role.id}`)
+        .put(`/rbac/roles/${role.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'Case role' });
       expect(res.status).to.equal(200);

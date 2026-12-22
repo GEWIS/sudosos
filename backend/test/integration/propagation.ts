@@ -327,7 +327,7 @@ describe('Propagation between products, containers, POSs', () => {
       };
 
       let res = await request(ctx.app)
-        .patch(`/containers/${ctx.containers[0].id}`)
+        .put(`/containers/${ctx.containers[0].id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(containerUpdate);
       expect(res.status).to.equal(200);

@@ -29,9 +29,8 @@
  * {@link PayoutRequest} with status {@link PayoutRequestState.CREATED | CREATED}; the
  * member is on the hook for nothing yet.
  *
- * Money moves only when a treasurer approves it. `POST /payoutrequests/{id}/status` with
- * `state = APPROVED` runs
- * {@link PayoutRequestService.updateStatus | updateStatus}, which creates a debit
+ * Money moves only when a treasurer approves it. `POST /payoutrequests/{id}/approve` runs
+ * {@link PayoutRequestService.updateStatus | updateStatus} with `APPROVED`, which creates a debit
  * {@link transfers!Transfer | Transfer} (`from = requestedBy`, `to = null` because the
  * money leaves SudoSOS) and stamps `approvedBy`.
  *
