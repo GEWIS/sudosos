@@ -161,6 +161,30 @@ describe('AuthenticationService', (): void => {
         process.env.LDAP_BIND_USER, process.env.LDAP_BIND_PW,
       );
     });
+    it('should search for the given username and escape special characters', async () => {
+      const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
+      const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({
+        searchReferences: [],
+        searchEntries: [],
+      });
+      stubs.push(clientBindStub);
+      stubs.push(clientSearchStub);
+
+      const service = new AuthenticationService();
+      await service.LDAPAuthentication('m4141', 'password', service.createUserAndBind.bind(service));
+      await service.LDAPAuthentication('m*)(uid=\\', 'password', service.createUserAndBind.bind(service));
+      await service.LDAPAuthentication('m$\'$&$$', 'password', service.createUserAndBind.bind(service));
+
+      const filters = clientSearchStub.getCalls().map((call) => call.args[1].filter);
+      const userFilter = process.env.LDAP_USER_FILTER;
+      expect(userFilter).to.include('%u');
+      expect(filters).to.deep.equal([
+        userFilter.split('%u').join('m4141'),
+        userFilter.split('%u').join('m\\2a\\29\\28uid=\\5c'),
+        userFilter.split('%u').join('m$\'$&$$'),
+      ]);
+    });
+
     it('should login without creating a user if already bound', async () => {
       const otherValidADUser = {
         ...ctx.validADUser, givenName: 'Test', objectGUID: Buffer.from('22', 'hex'), sAMAccountName: 'm0041',
