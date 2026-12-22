@@ -47,11 +47,12 @@ export interface CreateProductFormProps {
   categories: readonly ProductCategoryResponse[];
   vatGroups: readonly VatGroupResponse[];
   defaultOwnerId?: number;
+  defaultCategoryId?: number;
   initialName?: string;
   cancelLabel?: string;
   submitLabel?: string;
   onCancel: () => void;
-  onCreated: (product: ProductResponse) => void;
+  onCreated: (product: ProductResponse) => void | Promise<void>;
 }
 
 export function CreateProductForm({
@@ -59,6 +60,7 @@ export function CreateProductForm({
   categories,
   vatGroups,
   defaultOwnerId,
+  defaultCategoryId,
   initialName = '',
   cancelLabel,
   submitLabel,
@@ -88,7 +90,9 @@ export function CreateProductForm({
       name: initialName,
       priceEuros: '',
       vatId: defaultVatId,
-      categoryId: '',
+      categoryId: categories.some((category) => category.id === defaultCategoryId)
+        ? String(defaultCategoryId)
+        : '',
       alcoholPercentage: '0',
       featured: false,
       preferred: false,
@@ -132,13 +136,13 @@ export function CreateProductForm({
           priceList: values.priceList,
         },
       });
-      onCreated(created);
+      await onCreated(created);
     } catch (error) {
       setSubmitError(catalogErrorMessage(error, t('catalog.products.errorTitle')));
     }
   }
 
-  const submitting = createProduct.isPending;
+  const submitting = createProduct.isPending || form.formState.isSubmitting;
   const priceError = translateError(form.formState.errors.priceEuros?.message);
   const alcoholError = translateError(form.formState.errors.alcoholPercentage?.message);
   const priceDescribedBy =
@@ -244,6 +248,7 @@ export function CreateProductForm({
                 inputMode="decimal"
                 placeholder="0"
                 {...alcoholRegistration}
+                onFocus={(event) => event.target.select()}
                 onChange={(event) => {
                   void alcoholRegistration.onChange(event);
                   if (!vatTouchedByUser) {
@@ -392,7 +397,7 @@ export function CreateProductForm({
 
       {submitError ? <Alert variant="destructive">{submitError}</Alert> : null}
 
-      <div className="flex justify-end gap-2 border-t border-border/70 pt-4">
+      <div className="sticky -bottom-6 -mb-6 flex justify-end gap-2 border-t border-border/70 bg-card pt-4 pb-6 max-sm:[&>button]:h-11">
         <Button onClick={onCancel} type="button" variant="outline">
           {cancelLabel ?? t('catalog.actions.cancel')}
         </Button>

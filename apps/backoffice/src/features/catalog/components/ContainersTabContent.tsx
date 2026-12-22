@@ -15,15 +15,17 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  cn,
   type ColumnDef,
 } from '@sudosos/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, Search } from 'lucide-react';
-import { useId } from 'react';
+import { ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import {
   CATALOG_PAGE_SIZE_OPTIONS,
+  countActiveContainerFilters,
   formatCatalogDate,
   hasActiveContainerFilters,
   organDisplayName,
@@ -44,10 +46,19 @@ export interface ContainersTabContentProps {
   onClearFilters: () => void;
   onRetry: () => void;
   onSelectContainer?: (containerId: number) => void;
+  canAddProducts: (container: ContainerResponse) => boolean;
+  onAddProducts: (container: ContainerResponse) => void;
 }
 
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const ALL_VALUE = '__all__';
+const WIDE_ONLY = 'hidden sm:table-cell';
+const COLUMN_CLASS_NAMES = {
+  owner: WIDE_ONLY,
+  visibility: WIDE_ONLY,
+  updated: WIDE_ONLY,
+  actions: 'w-px pl-0',
+};
 
 export function ContainersTabContent({
   state,
@@ -60,12 +71,17 @@ export function ContainersTabContent({
   onClearFilters,
   onRetry,
   onSelectContainer,
+  canAddProducts,
+  onAddProducts,
 }: ContainersTabContentProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const id = useId();
   const totalPages = Math.max(1, Math.ceil(totalCount / search.pageSize));
   const showClear = hasActiveContainerFilters(search);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilterCount = countActiveContainerFilters(search);
+  const collapsible = filtersOpen ? 'flex' : 'hidden sm:flex';
 
   const containersRootState = breadcrumbLinkState([
     { label: t('catalog.breadcrumb'), to: '/catalog', search: { tab: 'containers' } },
@@ -90,6 +106,7 @@ export function ContainersTabContent({
       cell: ({ row }) => {
         const container = row.original;
         return (
+          <div className="flex min-h-11 min-w-0 flex-col justify-center sm:min-h-0">
           <Link
             className="font-medium text-foreground underline-offset-4 transition-colors duration-100 group-hover:text-accent-text hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
             onClick={(event) => {
@@ -112,6 +129,14 @@ export function ContainersTabContent({
           >
             {container.name}
           </Link>
+          <span className="text-xs text-muted-foreground sm:hidden">
+            {organDisplayName(container.owner)}
+            {' \u00b7 '}
+            {container.public
+              ? t('catalog.containers.badges.public')
+              : t('catalog.containers.badges.private')}
+          </span>
+          </div>
         );
       },
     },
@@ -142,16 +167,37 @@ export function ContainersTabContent({
         <span className="block text-right">{t('catalog.containers.columns.updated')}</span>
       ),
       cell: ({ row }) => (
+        <span className="block text-right whitespace-nowrap tabular-nums text-muted-foreground">
+          {row.original.updatedAt ? (
+            <time dateTime={row.original.updatedAt}>
+              {formatCatalogDate(row.original.updatedAt, i18n.language)}
+            </time>
+          ) : (
+            formatCatalogDate(row.original.updatedAt, i18n.language)
+          )}
+        </span>
+      ),
+    },
+    {
+      id: 'actions',
+      header: () => <span className="sr-only">{t('catalog.containers.columns.actions')}</span>,
+      cell: ({ row }) => (
         <div className="flex items-center justify-end gap-2">
-          <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-            {row.original.updatedAt ? (
-              <time dateTime={row.original.updatedAt}>
-                {formatCatalogDate(row.original.updatedAt, i18n.language)}
-              </time>
-            ) : (
-              formatCatalogDate(row.original.updatedAt, i18n.language)
-            )}
-          </span>
+          {canAddProducts(row.original) ? (
+            <Button
+              aria-label={t('catalog.containers.productsCard.addTitle', {
+                name: row.original.name,
+              })}
+              className="size-11 shrink-0 px-0 sm:-my-1.5 sm:size-8"
+              onClick={() => onAddProducts(row.original)}
+              size="sm"
+              title={t('catalog.containers.productsCard.addLabel')}
+              type="button"
+              variant="outline"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+            </Button>
+          ) : null}
           <ChevronRight
             aria-hidden="true"
             className="size-4 shrink-0 text-muted-foreground/50 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none motion-reduce:transform-none"
@@ -175,7 +221,8 @@ export function ContainersTabContent({
           <div className={filterGridClass}>
             <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
               <Label htmlFor={`${id}-search`}>{t('catalog.containers.searchLabel')}</Label>
-              <div className="relative">
+              <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
                 <Search
                   aria-hidden="true"
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -189,10 +236,24 @@ export function ContainersTabContent({
                   value={search.q}
                 />
               </div>
+              <Button
+                aria-expanded={filtersOpen}
+                className="h-10 shrink-0 sm:hidden"
+                onClick={() => setFiltersOpen((current) => !current)}
+                type="button"
+                variant="outline"
+              >
+                <SlidersHorizontal aria-hidden="true" className="size-4" />
+                {t('catalog.containers.filters')}
+                {activeFilterCount > 0 ? (
+                  <span className="tabular-nums">{activeFilterCount}</span>
+                ) : null}
+              </Button>
+              </div>
             </div>
 
             {showOwnerFilter ? (
-              <div className="flex flex-col gap-1.5">
+              <div className={cn('flex-col gap-1.5', collapsible)}>
                 <Label htmlFor={`${id}-owner`} id={`${id}-owner-label`}>
                   {t('catalog.containers.ownerLabel')}
                 </Label>
@@ -220,7 +281,7 @@ export function ContainersTabContent({
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
+            <div className={cn('flex-col gap-1.5', collapsible)}>
               <Label htmlFor={`${id}-visibility`} id={`${id}-visibility-label`}>
                 {t('catalog.containers.visibilityLabel')}
               </Label>
@@ -245,7 +306,12 @@ export function ContainersTabContent({
               </Select>
             </div>
 
-            <div className="flex h-10 items-center justify-end sm:col-span-2 lg:col-span-1">
+            <div
+              className={cn(
+                'h-10 items-center justify-end sm:col-span-2 lg:col-span-1',
+                showClear ? 'flex' : collapsible,
+              )}
+            >
               <Button
                 className={
                   showClear
@@ -286,14 +352,17 @@ export function ContainersTabContent({
                       <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
                         {t('catalog.containers.columns.name')}
                       </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                      <th className="hidden h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground sm:table-cell">
                         {t('catalog.containers.columns.owner')}
                       </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                      <th className="hidden h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground sm:table-cell">
                         {t('catalog.containers.columns.visibility')}
                       </th>
-                      <th className="h-9 whitespace-nowrap px-4 text-right align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                      <th className="hidden h-9 whitespace-nowrap px-4 text-right align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground sm:table-cell">
                         {t('catalog.containers.columns.updated')}
+                      </th>
+                      <th className="h-9 w-px pr-4 pl-0">
+                        <span className="sr-only">{t('catalog.containers.columns.actions')}</span>
                       </th>
                     </tr>
                   </thead>
@@ -301,18 +370,21 @@ export function ContainersTabContent({
                     {SKELETON_ROWS.map((rowIndex) => (
                       <tr key={rowIndex}>
                         <td className="px-4 py-2.5 align-middle">
-                          <Skeleton className="h-5 w-40" />
+                          <div className="flex min-h-11 items-center sm:min-h-0">
+                            <Skeleton className="h-5 w-40" />
+                          </div>
                         </td>
-                        <td className="px-4 py-2.5 align-middle">
+                        <td className="hidden px-4 py-2.5 align-middle sm:table-cell">
                           <Skeleton className="h-5 w-24" />
                         </td>
-                        <td className="px-4 py-2.5 align-middle">
+                        <td className="hidden px-4 py-2.5 align-middle sm:table-cell">
                           <Skeleton className="h-5 w-16" />
                         </td>
-                        <td className="px-4 py-2.5 align-middle">
-                          <div className="flex justify-end">
-                            <Skeleton className="h-5 w-24" />
-                          </div>
+                        <td className="hidden px-4 py-2.5 align-middle sm:table-cell">
+                          <Skeleton className="ml-auto h-5 w-24" />
+                        </td>
+                        <td className="py-2.5 pr-4 pl-0 align-middle">
+                          <Skeleton className="ml-auto h-5 w-14" />
                         </td>
                       </tr>
                     ))}
@@ -352,6 +424,7 @@ export function ContainersTabContent({
             ) : (
               <DataTable
                 className="overflow-visible rounded-none border-0"
+                columnClassNames={COLUMN_CLASS_NAMES}
                 columns={columns}
                 data={[...containers]}
                 dense

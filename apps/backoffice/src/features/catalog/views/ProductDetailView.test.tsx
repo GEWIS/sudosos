@@ -19,7 +19,7 @@ const apiMocks = vi.hoisted(() => ({
   useSession: vi.fn(),
   useProduct: vi.fn(),
   useContainer: vi.fn(),
-  useProductsList: vi.fn(),
+  useProductSearch: vi.fn(),
   useProductCategories: vi.fn(),
   useVatGroups: vi.fn(),
   useCatalogOrgans: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock('@sudosos/api', async (importOriginal) => {
     useSession: apiMocks.useSession,
     useProduct: apiMocks.useProduct,
     useContainer: apiMocks.useContainer,
-    useProductsList: apiMocks.useProductsList,
+    useProductSearch: apiMocks.useProductSearch,
     useProductCategories: apiMocks.useProductCategories,
     useVatGroups: apiMocks.useVatGroups,
     useCatalogOrgans: apiMocks.useCatalogOrgans,
@@ -74,7 +74,7 @@ describe('ProductDetailView and ContainerDetailView', () => {
     apiMocks.useDeleteProductImage.mockReturnValue(idleMutation());
     apiMocks.useUpdateContainer.mockReturnValue(idleMutation());
     apiMocks.useDeleteContainer.mockReturnValue(idleMutation());
-    apiMocks.useProductsList.mockReturnValue({
+    apiMocks.useProductSearch.mockReturnValue({
       isError: false,
       isSuccess: true,
       data: { _pagination: { count: 0 }, records: [] },
@@ -108,7 +108,7 @@ describe('ProductDetailView and ContainerDetailView', () => {
     vi.clearAllMocks();
   });
 
-  it('skips /productcategories and /users lookups for an update-only product editor', async () => {
+  it('skips /product-categories and /users lookups for an update-only product editor', async () => {
     apiMocks.useSession.mockReturnValue({
       user: { id: 5 },
       organs: [],
@@ -210,7 +210,7 @@ describe('ProductDetailView and ContainerDetailView', () => {
       await router.load();
     });
 
-    expect(apiMocks.useProductsList).toHaveBeenCalledWith(expect.anything(), false);
+    expect(apiMocks.useProductSearch).toHaveBeenCalledWith(expect.anything(), false);
     expect(container.textContent).toContain('credited to BAC');
   });
 
@@ -665,7 +665,7 @@ describe('ProductDetailView and ContainerDetailView', () => {
       contNameInput.dispatchEvent(new Event('input', { bubbles: true }));
       container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
-    expect(updateContainer).toHaveBeenCalledTimes(1);
+    expect(updateContainer).toHaveBeenCalledWith({ name: 'Borrel 2', isPublic: true });
 
     const deleteContBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Delete container'),

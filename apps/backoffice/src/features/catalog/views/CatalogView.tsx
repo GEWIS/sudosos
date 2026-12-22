@@ -5,17 +5,21 @@ import {
   useProductsList,
   useSession,
   useVatGroups,
+  type ContainerResponse,
   type ProductCategoryResponse,
 } from '@sudosos/api';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
+import { AddProductsToContainer } from '../components/AddProductsToContainer';
 import { CatalogWorkspaceContent } from '../components/CatalogWorkspaceContent';
 import { CategoryDialog } from '../components/CategoryDialog';
 import { CreateContainerDialog } from '../components/CreateContainerDialog';
 import { CreateProductDialog } from '../components/CreateProductDialog';
 import type { CatalogListState } from '../components/ProductsTabContent';
 import {
+  USER_LOOKUP_ATTRIBUTES,
   availableCatalogTabs,
+  catalogItemRelation,
   organDisplayName,
   parseCatalogSearch,
   resolveCatalogTab,
@@ -29,8 +33,6 @@ import {
   type OrganChoice,
 } from '../hooks/catalog.pure';
 
-const USER_LOOKUP_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
-
 function toListState(query: { isError: boolean; isSuccess: boolean }): CatalogListState {
   if (query.isError) return 'error';
   if (query.isSuccess) return 'loaded';
@@ -38,13 +40,15 @@ function toListState(query: { isError: boolean; isSuccess: boolean }): CatalogLi
 }
 
 export function CatalogView() {
-  const { can, organs: sessionOrgans } = useSession();
+  const { can, organs: sessionOrgans, user } = useSession();
   const navigate = useNavigate();
   const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
   const search = parseCatalogSearch(rawSearch);
 
   const [createProductOpen, setCreateProductOpen] = useState(false);
   const [createContainerOpen, setCreateContainerOpen] = useState(false);
+  const [addTarget, setAddTarget] = useState<ContainerResponse | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ProductCategoryResponse | null>(null);
 
@@ -130,6 +134,11 @@ export function CatalogView() {
       : { kind: 'locked' as const }
     : null;
 
+  function canAddProducts(container: ContainerResponse): boolean {
+    const relation = catalogItemRelation(container.owner.id, user?.id, memberOrgans);
+    return canListProducts && can('update', relation, 'Container', '*');
+  }
+
   function handleTabChange(nextTab: CatalogTab) {
     void navigate({
       to: '/catalog',
@@ -173,6 +182,7 @@ export function CatalogView() {
       <CatalogWorkspaceContent
         activeTab={activeTab}
         availableTabs={tabs}
+        canAddProducts={canAddProducts}
         canCreateCategory={canCreateCategory}
         canCreateContainer={canCreateContainer}
         canCreateProduct={canCreateProduct}
@@ -182,6 +192,10 @@ export function CatalogView() {
         containers={containersQuery.data?.records ?? []}
         containersState={toListState(containersQuery)}
         containersTotal={containersQuery.data?._pagination.count ?? 0}
+        onAddProducts={(container) => {
+          setAddTarget(container);
+          setAddOpen(true);
+        }}
         onClearFilters={handleClearFilters}
         onOpenCreateCategory={() => {
           setEditingCategory(null);
@@ -222,6 +236,15 @@ export function CatalogView() {
           open={createProductOpen}
           organs={writableProductOrgans}
           vatGroups={vatGroupsQuery.data ?? []}
+        />
+      ) : null}
+
+      {addTarget ? (
+        <AddProductsToContainer
+          container={addTarget}
+          key={addTarget.id}
+          onOpenChange={setAddOpen}
+          open={addOpen}
         />
       ) : null}
 

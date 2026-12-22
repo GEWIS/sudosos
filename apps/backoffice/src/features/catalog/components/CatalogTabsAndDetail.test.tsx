@@ -15,7 +15,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { act, type ReactNode } from 'react';
+import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ import { ContainerDetailContent } from './ContainerDetailContent';
 import { ContainersTabContent } from './ContainersTabContent';
 import { ProductDetailContent } from './ProductDetailContent';
 import { ProductsTabContent } from './ProductsTabContent';
+import { IDLE_EDITOR } from '../views/editor-support';
 
 const i18n = createSudososI18n({ en: { catalog: en }, nl: { catalog: nl } });
 
@@ -343,10 +344,13 @@ describe('Catalog tabs and detail components', () => {
     const onSearchChange = vi.fn();
     const onClearFilters = vi.fn();
     const onRetry = vi.fn();
+    const onAddProducts = vi.fn();
 
     await renderInRouter(
       <ContainersTabContent
+        canAddProducts={() => true}
         containers={[]}
+        onAddProducts={onAddProducts}
         onClearFilters={onClearFilters}
         onRetry={onRetry}
         onSearchChange={onSearchChange}
@@ -367,7 +371,9 @@ describe('Catalog tabs and detail components', () => {
     const onSelectContainer = vi.fn();
     await renderInRouter(
       <ContainersTabContent
+        canAddProducts={() => true}
         containers={[CONTAINER_SUMMARY]}
+        onAddProducts={onAddProducts}
         onClearFilters={onClearFilters}
         onRetry={onRetry}
         onSearchChange={onSearchChange}
@@ -397,10 +403,26 @@ describe('Catalog tabs and detail components', () => {
       host.querySelector<HTMLTableRowElement>('tbody tr')?.click();
     });
     expect(onSelectContainer).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[aria-label="Add product to Bar"]')?.click();
+    });
+    expect(onAddProducts).toHaveBeenCalledWith(CONTAINER_SUMMARY);
+    expect(onSelectContainer).toHaveBeenCalledTimes(2);
+
+    const filtersButton = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.startsWith('Filters'),
+    );
+    expect(filtersButton?.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => {
+      filtersButton?.click();
+    });
+    expect(filtersButton?.getAttribute('aria-expanded')).toBe('true');
 
     await renderInRouter(
       <ContainersTabContent
+        canAddProducts={() => true}
         containers={[CONTAINER_SUMMARY]}
+        onAddProducts={onAddProducts}
         onClearFilters={onClearFilters}
         onRetry={onRetry}
         onSearchChange={onSearchChange}
@@ -462,7 +484,9 @@ describe('Catalog tabs and detail components', () => {
 
     await renderInRouter(
       <ContainersTabContent
+        canAddProducts={() => true}
         containers={[{ ...CONTAINER_SUMMARY, public: true, updatedAt: undefined }]}
+        onAddProducts={onAddProducts}
         onClearFilters={onClearFilters}
         onRetry={onRetry}
         onSearchChange={onSearchChange}
@@ -495,7 +519,9 @@ describe('Catalog tabs and detail components', () => {
 
     await renderInRouter(
       <ContainersTabContent
+        canAddProducts={() => true}
         containers={[]}
+        onAddProducts={onAddProducts}
         onClearFilters={onClearFilters}
         onRetry={onRetry}
         onSearchChange={onSearchChange}
@@ -510,7 +536,9 @@ describe('Catalog tabs and detail components', () => {
 
     await renderInRouter(
       <ContainersTabContent
+        canAddProducts={() => true}
         containers={[]}
+        onAddProducts={onAddProducts}
         onClearFilters={onClearFilters}
         onRetry={onRetry}
         onSearchChange={onSearchChange}
@@ -813,11 +841,11 @@ describe('Catalog tabs and detail components', () => {
       .fn()
       .mockResolvedValueOnce({ ...CONTAINER_DETAIL, revision: 2, name: 'Bar 2' })
       .mockRejectedValueOnce(new Error('Container save boom'));
+    const onChange = vi.fn().mockResolvedValue(true);
     const onDelete = vi.fn().mockRejectedValueOnce(new Error('Container delete boom'));
 
     await renderInRouter(
       <ContainerDetailContent
-        availableProducts={[PRODUCT, secondProduct]}
         canDelete
         canEdit
         canListProducts
@@ -827,10 +855,9 @@ describe('Catalog tabs and detail components', () => {
         isSaving={false}
         lockedOrganName={null}
         onDelete={onDelete}
-        onProductSearchChange={vi.fn()}
         onRetry={vi.fn()}
         onSave={onSave}
-        productSearch=""
+        productsEditor={{ ...IDLE_EDITOR, availableProducts: [secondProduct], onChange }}
         state="loaded"
       />,
     );
@@ -841,13 +868,6 @@ describe('Catalog tabs and detail components', () => {
     await act(async () => {
       openAddDialogBtn?.click();
     });
-
-    const pickerSearch = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="search"]');
-    if (pickerSearch) {
-      await act(async () => {
-        setInputValue(pickerSearch, 'Cola');
-      });
-    }
 
     const addBtn = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
@@ -874,7 +894,11 @@ describe('Catalog tabs and detail components', () => {
       setInputValue(nameInput, 'Bar 2');
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
-    expect(onSave).toHaveBeenCalledWith({ name: 'Bar 2', public: false, products: [2] });
+    expect(onChange.mock.calls).toEqual([
+      [{ kind: 'added', product: secondProduct }],
+      [{ kind: 'removed', product: PRODUCT }],
+    ]);
+    expect(onSave).toHaveBeenCalledWith({ name: 'Bar 2', isPublic: false });
     expect(host.textContent).toContain('Container saved.');
 
     await act(async () => {
@@ -912,7 +936,6 @@ describe('Catalog tabs and detail components', () => {
 
     await renderInRouter(
       <ContainerDetailContent
-        availableProducts={[]}
         canDelete={false}
         canEdit={false}
         canListProducts={false}
@@ -922,10 +945,9 @@ describe('Catalog tabs and detail components', () => {
         isSaving={false}
         lockedOrganName="BAC"
         onDelete={onDelete}
-        onProductSearchChange={vi.fn()}
         onRetry={vi.fn()}
         onSave={onSave}
-        productSearch=""
+        productsEditor={IDLE_EDITOR}
         state="loaded"
       />,
     );
@@ -933,7 +955,6 @@ describe('Catalog tabs and detail components', () => {
 
     await renderInRouter(
       <ContainerDetailContent
-        availableProducts={[]}
         canDelete
         canEdit
         canListProducts={false}
@@ -943,10 +964,9 @@ describe('Catalog tabs and detail components', () => {
         isSaving
         lockedOrganName={null}
         onDelete={onDelete}
-        onProductSearchChange={vi.fn()}
         onRetry={vi.fn()}
         onSave={onSave}
-        productSearch="nothing"
+        productsEditor={IDLE_EDITOR}
         state="loaded"
       />,
     );
@@ -955,7 +975,6 @@ describe('Catalog tabs and detail components', () => {
 
     await renderInRouter(
       <ContainerDetailContent
-        availableProducts={[]}
         canDelete={false}
         canEdit
         canListProducts
@@ -965,10 +984,9 @@ describe('Catalog tabs and detail components', () => {
         isSaving={false}
         lockedOrganName={null}
         onDelete={onDelete}
-        onProductSearchChange={vi.fn()}
         onRetry={vi.fn()}
         onSave={onSave}
-        productSearch="nomatch"
+        productsEditor={IDLE_EDITOR}
         state="loaded"
       />,
     );
@@ -997,7 +1015,6 @@ describe('Catalog tabs and detail components', () => {
 
     await renderInRouter(
       <ContainerDetailContent
-        availableProducts={[]}
         canDelete={false}
         canEdit={false}
         canListProducts={false}
@@ -1010,10 +1027,9 @@ describe('Catalog tabs and detail components', () => {
         isSaving={false}
         lockedOrganName={null}
         onDelete={onDelete}
-        onProductSearchChange={vi.fn()}
         onRetry={vi.fn()}
         onSave={onSave}
-        productSearch=""
+        productsEditor={IDLE_EDITOR}
         state="loaded"
       />,
     );
@@ -1031,5 +1047,44 @@ describe('Catalog tabs and detail components', () => {
       gridViewBtn?.click();
     });
     expect(host.querySelector('[data-testid="container-products-grid"]')).not.toBeNull();
+  });
+  it('ContainerDetailContent keeps an unsaved name while products are saved around it', async () => {
+    const props = {
+      canDelete: true,
+      canEdit: true,
+      canListProducts: true,
+      canOpenUsers: true,
+      isDeleting: false,
+      isSaving: false,
+      lockedOrganName: null,
+      onDelete: vi.fn(),
+      onRetry: vi.fn(),
+      onSave: vi.fn(),
+      state: 'loaded' as const,
+    };
+    let applyRemoval: () => void = () => {};
+    function Harness() {
+      const [removed, setRemoved] = useState(false);
+      applyRemoval = () => setRemoved(true);
+      return (
+        <ContainerDetailContent
+          {...props}
+          container={removed ? { ...CONTAINER_DETAIL, revision: 2, products: [] } : CONTAINER_DETAIL}
+          productsEditor={
+            removed ? { ...IDLE_EDITOR, lastChange: { kind: 'removed', product: PRODUCT } } : IDLE_EDITOR
+          }
+        />
+      );
+    }
+    await renderInRouter(<Harness />);
+    await act(async () => {
+      setInputValue(host.querySelector<HTMLInputElement>('input[name="name"]')!, 'Fridge');
+    });
+    await act(async () => {
+      applyRemoval();
+    });
+    expect(host.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Fridge');
+    expect(host.textContent).toContain('Pilsner removed.');
+    expect(host.textContent).toContain('Undo');
   });
 });

@@ -23,7 +23,8 @@
     "deleting": "Deleting...",
     "remove": "Remove",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "close": "Close"
   },
   "selfService": {
     "editableOrgans": "You can manage catalog items for: {{organs}}",
@@ -182,7 +183,8 @@
       "owner": "Owner / seller",
       "visibility": "Visibility",
       "revision": "Revision",
-      "updated": "Updated"
+      "updated": "Updated",
+      "actions": "Actions"
     },
     "badges": {
       "public": "Public",
@@ -224,10 +226,22 @@
       "listView": "List view",
       "createNewAction": "New product",
       "createTitle": "New product",
-      "createDescription": "Create a product and add it directly to this container.",
+      "createDescription": "Create a product and add it to {{name}} right away.",
       "backToProducts": "Back to products",
       "createAndAdd": "Create and add",
-      "createdAndAdded": "{{name}} created and added to container."
+      "addTitle": "Add product to {{name}}",
+      "liveHint": "Changes are live on tills right away.",
+      "undo": "Undo",
+      "changed": {
+        "added": "{{name}} added.",
+        "created": "{{name}} created and added.",
+        "removed": "{{name}} removed."
+      },
+      "failed": {
+        "added": "Could not add {{name}}. Try again.",
+        "created": "{{name}} was created, but not added. Tap Add to try again.",
+        "removed": "Could not remove {{name}}. Try again."
+      }
     },
     "sellerCard": {
       "cardTitle": "Seller and revenue",
@@ -256,7 +270,8 @@
       "ownerRequired": "Select a seller organ.",
       "nameRequired": "Enter a container name.",
       "nameTooLong": "Container name can be at most 64 characters."
-    }
+    },
+    "filters": "Filters"
   },
   "categories": {
     "searchLabel": "Search",

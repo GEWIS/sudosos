@@ -23,7 +23,8 @@
     "deleting": "Verwijderen...",
     "remove": "Verwijderen",
     "previous": "Vorige",
-    "next": "Volgende"
+    "next": "Volgende",
+    "close": "Sluiten"
   },
   "selfService": {
     "editableOrgans": "Je kunt catalogusitems beheren voor: {{organs}}",
@@ -182,7 +183,8 @@
       "owner": "Eigenaar / verkoper",
       "visibility": "Zichtbaarheid",
       "revision": "Revisie",
-      "updated": "Bijgewerkt"
+      "updated": "Bijgewerkt",
+      "actions": "Acties"
     },
     "badges": {
       "public": "Openbaar",
@@ -224,10 +226,22 @@
       "listView": "Lijstweergave",
       "createNewAction": "Nieuw product",
       "createTitle": "Nieuw product",
-      "createDescription": "Maak een product aan en voeg het direct aan deze container toe.",
+      "createDescription": "Maak een product aan en voeg het direct toe aan {{name}}.",
       "backToProducts": "Terug naar producten",
       "createAndAdd": "Aanmaken en toevoegen",
-      "createdAndAdded": "{{name}} aangemaakt en aan container toegevoegd."
+      "addTitle": "Product toevoegen aan {{name}}",
+      "liveHint": "Wijzigingen staan direct op de kassa's.",
+      "undo": "Ongedaan maken",
+      "changed": {
+        "added": "{{name}} toegevoegd.",
+        "created": "{{name}} aangemaakt en toegevoegd.",
+        "removed": "{{name}} verwijderd."
+      },
+      "failed": {
+        "added": "{{name}} kon niet worden toegevoegd. Probeer het opnieuw.",
+        "created": "{{name}} is aangemaakt, maar niet toegevoegd. Tik op Toevoegen om het opnieuw te proberen.",
+        "removed": "{{name}} kon niet worden verwijderd. Probeer het opnieuw."
+      }
     },
     "sellerCard": {
       "cardTitle": "Verkoper en omzet",
@@ -256,7 +270,8 @@
       "ownerRequired": "Selecteer een verkopend orgaan.",
       "nameRequired": "Vul een containernaam in.",
       "nameTooLong": "Containernaam mag maximaal 64 tekens lang zijn."
-    }
+    },
+    "filters": "Filters"
   },
   "categories": {
     "searchLabel": "Zoeken",
