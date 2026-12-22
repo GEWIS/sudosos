@@ -1,0 +1,62 @@
+{
+  "nav": "Invoices",
+  "title": "Invoices",
+  "actions": {
+    "newInvoice": "New invoice",
+    "clearFilters": "Clear filters",
+    "retry": "Try again",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "states": {
+    "CREATED": "Created",
+    "SENT": "Sent",
+    "PAID": "Paid",
+    "DELETED": "Deleted"
+  },
+  "filters": {
+    "searchLabel": "Search",
+    "searchPlaceholder": "Reference or description",
+    "stateLabel": "State",
+    "stateAll": "All states",
+    "fromLabel": "From",
+    "tillLabel": "Till"
+  },
+  "recipient": {
+    "label": "Recipient",
+    "placeholder": "Anyone",
+    "searching": "Searching...",
+    "noMatch": "No accounts match.",
+    "searchError": "Could not search accounts.",
+    "deleted": "Deleted"
+  },
+  "table": {
+    "reference": "Reference",
+    "recipient": "Recipient",
+    "description": "Description",
+    "date": "Date",
+    "state": "State",
+    "total": "Total",
+    "empty": "No invoices yet.",
+    "noMatches": "No invoices match the current filters.",
+    "loadError": "Could not load invoices.",
+    "noAccess": "You cannot view invoices, so the list is not shown.",
+    "pageSummary_one": "Page {{page}} of {{totalPages}} ({{count}} invoice)",
+    "pageSummary_other": "Page {{page}} of {{totalPages}} ({{count}} invoices)",
+    "pageSize": "Rows per page",
+    "paginationNav": "Invoice list pages",
+    "goToPage": "Page {{page}}"
+  },
+  "drift": {
+    "title_one": "{{count}} invoice has a total that does not match",
+    "title_other": "{{count}} invoices have a total that does not match",
+    "show": "Show invoices",
+    "hide": "Hide invoices"
+  },
+  "create": {
+    "title": "New invoice"
+  },
+  "detail": {
+    "title": "Invoice"
+  }
+}

@@ -1,4 +1,5 @@
 const PAYMENT_TERM_DAYS = 30;
+const EARLIEST_DAY = '1900-01-01';
 
 const AMSTERDAM = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Europe/Amsterdam',
@@ -38,6 +39,7 @@ function utcDay(date: Date): string {
 
 export function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (value < EARLIEST_DAY) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && utcDay(date) === value;
 }

@@ -46,6 +46,13 @@ describe('invoice days', () => {
     expect(dueDay('2026-12-15T11:00:00.000Z')).toBe('2027-01-14');
   });
 
+  it('rejects the years a date input passes through while a year is typed', () => {
+    expect(isDay('1900-01-01')).toBe(true);
+    for (const value of ['0002-12-21', '0020-12-21', '0202-12-21', '1899-12-31']) {
+      expect(isDay(value)).toBe(false);
+    }
+  });
+
   it('accepts only existing calendar days', () => {
     expect(isDay('2028-02-29')).toBe(true);
     for (const value of ['2026-02-31', '2026-13-01', '2026-1-1', 'today', '', 20260101, undefined]) {
