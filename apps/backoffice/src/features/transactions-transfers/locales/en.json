@@ -1,0 +1,279 @@
+{
+  "nav": "Transactions & transfers",
+  "title": "Transactions & transfers",
+  "loading": "Loading...",
+  "pdfFailed": "Could not download the PDF. Check your connection and try again.",
+  "noAccess": {
+    "title": "No transactions or transfers access",
+    "description": "Your account does not have permission to view transactions or transfers."
+  },
+  "tabs": {
+    "transactions": "Transactions",
+    "transfers": "Transfers"
+  },
+  "actions": {
+    "newTransfer": "New transfer",
+    "clearFilters": "Clear filters",
+    "clearSelection": "Clear selection",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "saveChanges": "Save changes",
+    "saving": "Saving...",
+    "creating": "Creating...",
+    "deleting": "Deleting...",
+    "createTransfer": "Create transfer",
+    "downloadPdf": "Download PDF",
+    "downloading": "Downloading...",
+    "remove": "Remove",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "pagination": {
+    "summary": "Showing {{from}}-{{to}} of {{total}}",
+    "pageOf": "Page {{page}} of {{pages}}"
+  },
+  "pickers": {
+    "placeholder": "Search accounts...",
+    "empty": "No matching accounts.",
+    "error": "Could not load accounts.",
+    "loading": "Loading accounts..."
+  },
+  "filters": {
+    "since": "From",
+    "until": "Until",
+    "openDatePicker": "Open date picker",
+    "clearDate": "Clear dates",
+    "periodDialogTitle": "Select period",
+    "periodSelectStart": "Choose a start and end date.",
+    "periodSelectEnd": "Start {{start}}. Choose an end date.",
+    "periodSelected": "Selected: {{since}} – {{until}}",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "buyer": "Buyer",
+    "seller": "Seller",
+    "cashier": "Cashier",
+    "organ": "Organ",
+    "pointOfSale": "Point of sale",
+    "allPointsOfSale": "All points of sale",
+    "product": "Product",
+    "allProducts": "All products",
+    "transactionNumber": "Transaction number",
+    "transactionNumberPlaceholder": "Search by number",
+    "accountPlaceholder": "Search",
+    "category": "Category",
+    "allCategories": "All categories",
+    "from": "From account",
+    "to": "To account"
+  },
+  "categories": {
+    "deposit": "Deposits",
+    "payoutRequest": "Payout requests",
+    "sellerPayout": "Seller payouts",
+    "invoice": "Invoices",
+    "creditInvoice": "Credit invoices",
+    "fine": "Fines",
+    "waivedFines": "Waived fines",
+    "writeOff": "Write-offs",
+    "inactiveAdministrativeCost": "Inactive administrative costs",
+    "terminalPayment": "Terminal payments",
+    "paymentRequest": "Payment requests",
+    "manualCreation": "Manual credits",
+    "manualDeletion": "Manual debits",
+    "reversalCreation": "Reversal credits",
+    "reversalDeletion": "Reversal debits",
+    "betweenAccounts": "Between accounts"
+  },
+  "transactions": {
+    "cardBadge": "Card",
+    "shareNote": "Amounts show only the filtered seller's or product's share of each purchase.",
+    "loadError": "Could not load transactions.",
+    "emptyTitle": "No transactions found",
+    "emptyDescription": "No purchases match the current filters.",
+    "columns": {
+      "date": "Date",
+      "number": "Number",
+      "buyer": "Buyer",
+      "cashier": "Cashier",
+      "pointOfSale": "Point of sale",
+      "amount": "Amount",
+      "share": "Share"
+    }
+  },
+  "transfers": {
+    "outside": "Outside SudoSOS",
+    "loadError": "Could not load transfers.",
+    "summaryError": "Could not load the transfer summary.",
+    "emptyTitle": "No transfers found",
+    "emptyDescription": "No transfers match the current filters.",
+    "totalVolume": "Total volume",
+    "selectedVolume": "Selected volume",
+    "selectAll": "Select all transfers on this page",
+    "selectTransfer": "Select transfer #{{id}}",
+    "transferCount_one": "{{count}} transfer",
+    "transferCount_other": "{{count}} transfers",
+    "columns": {
+      "date": "Date",
+      "number": "Number",
+      "category": "Category",
+      "from": "From",
+      "to": "To",
+      "description": "Description",
+      "amount": "Amount"
+    }
+  },
+  "detail": {
+    "notFoundTitle": "Not found or not permitted",
+    "notFoundDescription": "This record does not exist or you do not have permission to view it."
+  },
+  "transactionDetail": {
+    "heading": "Transaction #{{id}}",
+    "summary": "Summary",
+    "date": "Date",
+    "buyer": "Buyer",
+    "cashier": "Cashier",
+    "pointOfSale": "Point of sale",
+    "revision": "Revision {{revision}}",
+    "total": "Total",
+    "seller": "Seller",
+    "product": "Product",
+    "quantity": "Quantity",
+    "unitPrice": "Unit price",
+    "lineTotal": "Line total",
+    "vat": "VAT",
+    "sellerSubtotal": "Seller subtotal",
+    "actions": "Actions",
+    "correct": "Correct",
+    "delete": "Delete",
+    "invoiceLink": "Invoice #{{id}}",
+    "invoices": "Invoices",
+    "invoicesLoadError": "Could not load invoices.",
+    "noInvoices": "No invoices include this purchase.",
+    "noLongerAvailable": "No longer available"
+  },
+  "transferDetail": {
+    "heading": "Transfer #{{id}}",
+    "summary": "Summary",
+    "amount": "Amount",
+    "from": "From",
+    "to": "To",
+    "date": "Date",
+    "description": "Description",
+    "vat": "VAT group",
+    "source": "Source",
+    "sourceReverses": "Reverses transfer",
+    "sourceReversedBy": "Reversed by transfer",
+    "sourceDeposit": "Deposit",
+    "sourcePaymentRequest": "Payment request",
+    "sourcePayoutRequest": "Payout request",
+    "sourceSellerPayout": "Seller payout",
+    "sourceInvoice": "Invoice",
+    "sourceCreditInvoice": "Credit invoice",
+    "sourceFine": "Fine",
+    "sourceWaivedFines": "Waived fines",
+    "sourceWriteOff": "Write-off",
+    "sourceInactiveCost": "Inactive administrative cost",
+    "sourceTerminalPayment": "Card terminal payment",
+    "paidTransaction": "paid transaction #{{id}}",
+    "handoutDate": "Handout date",
+    "delete": "Delete transfer"
+  },
+  "correction": {
+    "title": "Correct transaction #{{id}}",
+    "description": "Change quantities, products or the buyer. Prices come from the till revision of the original sale.",
+    "buyer": "Buyer",
+    "decrease": "Decrease quantity of {{product}}",
+    "increase": "Increase quantity of {{product}}",
+    "quantity": "Quantity of {{product}}",
+    "removeProduct": "Remove {{product}}",
+    "removeContainer": "Remove container",
+    "addProduct": "Add product",
+    "addProductPlaceholder": "Choose a product to add",
+    "originalTotal": "Original total",
+    "newTotal": "New total",
+    "difference": "Difference",
+    "empty": "There are no rows left. Delete the purchase instead.",
+    "unavailable": "Rows or containers that are no longer available must be removed before saving.",
+    "buyerIsSeller": "The buyer cannot be one of the sellers of this purchase."
+  },
+  "transaction": {
+    "errors": {
+      "insufficientBalance": "{{name}} does not have enough balance and cannot go into debt.",
+      "settledRows": "This purchase has rows on an invoice or in a seller payout and cannot be changed.",
+      "terminalPaid": "This purchase was paid by card and cannot be changed.",
+      "invalidTransaction": "The catalogue or the buyer changed since this purchase was loaded. Reload the page and try again.",
+      "forbidden": "You are not permitted to change this purchase.",
+      "notFound": "This purchase no longer exists.",
+      "generic": "Could not save the purchase. Check your connection and try again."
+    }
+  },
+  "deleteTransaction": {
+    "title": "Delete transaction #{{id}}?",
+    "description": "Deleting the purchase refunds the buyer and debits every seller.",
+    "buyerRefund": "{{name}} is refunded {{amount}}.",
+    "sellerDebit": "{{name}} is debited {{amount}}."
+  },
+  "newTransfer": {
+    "title": "New transfer",
+    "description": "Record a manual correction that is not a purchase and is not created by another part of SudoSOS.",
+    "direction": "Direction",
+    "credit": "Credit an account",
+    "debit": "Debit an account",
+    "between": "Between accounts",
+    "account": "Account",
+    "fromAccount": "From account",
+    "toAccount": "To account",
+    "amount": "Amount",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Why is this correction needed?",
+    "confirmCredit": "{{amount}} will be added to {{name}}'s balance.",
+    "confirmDebit": "{{amount}} will be deducted from {{name}}'s balance.",
+    "confirmBetween": "{{amount}} will be moved from {{from}} to {{to}}."
+  },
+  "transfer": {
+    "validation": {
+      "accountRequired": "Select an account.",
+      "sameParty": "Choose two different accounts.",
+      "amountInvalid": "Enter an amount greater than €0.00 (for example 5.00).",
+      "descriptionRequired": "Enter a description.",
+      "descriptionTooLong": "Description can be at most 255 characters.",
+      "generic": "Enter a valid value."
+    },
+    "errors": {
+      "same_party": "Choose two different accounts.",
+      "missing_party": "Select at least one account.",
+      "user_not_found": "One of the selected accounts does not exist or was deleted.",
+      "user_type_not_allowed": "One of the selected accounts cannot hold money.",
+      "INVALID_AMOUNT": "Enter an amount greater than €0.00.",
+      "DESCRIPTION_REQUIRED": "Enter a description.",
+      "DESCRIPTION_TOO_LONG": "Description can be at most 255 characters.",
+      "TRANSFER_REFERENCED": "This transfer was created by another part of SudoSOS and cannot be deleted here.",
+      "TRANSFER_NOT_FOUND": "This transfer no longer exists.",
+      "TRANSFER_ALREADY_REVERSED": "This transfer has already been reversed.",
+      "USER_DELETED": "This transfer belongs to an account that was deleted and cannot be reversed.",
+      "generic": "Could not save the transfer. Check your connection and try again."
+    }
+  },
+  "deleteTransfer": {
+    "title": "Delete transfer #{{id}}?",
+    "description": "The transfer stays in the history. A transfer of the same amount in the opposite direction is added.",
+    "fromBalance": "{{name}}'s balance goes up by {{amount}}.",
+    "toBalance": "{{name}}'s balance goes down by {{amount}}.",
+    "finesNote": "Fines cleared by this transfer do not come back."
+  },
+  "sellerPayoutWarning": "Seller payout #{{payoutId}} ({{reference}}) for {{seller}} covers this purchase. Delete that payout before you change the purchase.",
+  "history": {
+    "title": "History",
+    "loadError": "Could not load the history.",
+    "empty": "No changes recorded.",
+    "actions": {
+      "transaction": {
+        "update": "Updated transaction",
+        "delete": "Deleted transaction"
+      },
+      "transfer": {
+        "create": "Created transfer",
+        "delete": "Deleted transfer"
+      }
+    }
+  }
+}

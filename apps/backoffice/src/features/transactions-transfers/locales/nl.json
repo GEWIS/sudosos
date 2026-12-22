@@ -1,0 +1,279 @@
+{
+  "nav": "Transacties & overboekingen",
+  "title": "Transacties & overboekingen",
+  "loading": "Laden...",
+  "pdfFailed": "De pdf kon niet worden gedownload. Controleer je verbinding en probeer het opnieuw.",
+  "noAccess": {
+    "title": "Geen toegang tot transacties of overboekingen",
+    "description": "Je account heeft geen rechten om transacties of overboekingen te bekijken."
+  },
+  "tabs": {
+    "transactions": "Transacties",
+    "transfers": "Overboekingen"
+  },
+  "actions": {
+    "newTransfer": "Nieuwe overboeking",
+    "clearFilters": "Filters wissen",
+    "clearSelection": "Selectie wissen",
+    "retry": "Opnieuw proberen",
+    "cancel": "Annuleren",
+    "saveChanges": "Wijzigingen opslaan",
+    "saving": "Opslaan...",
+    "creating": "Aanmaken...",
+    "deleting": "Verwijderen...",
+    "createTransfer": "Overboeking aanmaken",
+    "downloadPdf": "Pdf downloaden",
+    "downloading": "Downloaden...",
+    "remove": "Verwijderen",
+    "previous": "Vorige",
+    "next": "Volgende"
+  },
+  "pagination": {
+    "summary": "{{from}}-{{to}} van {{total}} getoond",
+    "pageOf": "Pagina {{page}} van {{pages}}"
+  },
+  "pickers": {
+    "placeholder": "Zoek accounts...",
+    "empty": "Geen overeenkomende accounts.",
+    "error": "Accounts konden niet worden geladen.",
+    "loading": "Accounts laden..."
+  },
+  "filters": {
+    "since": "Vanaf",
+    "until": "Tot en met",
+    "openDatePicker": "Datumkiezer openen",
+    "clearDate": "Datums wissen",
+    "periodDialogTitle": "Kies periode",
+    "periodSelectStart": "Kies een begin- en einddatum.",
+    "periodSelectEnd": "Begin {{start}}. Kies een einddatum.",
+    "periodSelected": "Geselecteerd: {{since}} – {{until}}",
+    "previousMonth": "Vorige maand",
+    "nextMonth": "Volgende maand",
+    "buyer": "Koper",
+    "seller": "Verkoper",
+    "cashier": "Kassamedewerker",
+    "organ": "Orgaan",
+    "pointOfSale": "Kassa",
+    "allPointsOfSale": "Alle kassa's",
+    "product": "Product",
+    "allProducts": "Alle producten",
+    "transactionNumber": "Transactienummer",
+    "transactionNumberPlaceholder": "Zoek op nummer",
+    "accountPlaceholder": "Zoek",
+    "category": "Categorie",
+    "allCategories": "Alle categorieen",
+    "from": "Van account",
+    "to": "Naar account"
+  },
+  "categories": {
+    "deposit": "Stortingen",
+    "payoutRequest": "Uitbetalingsverzoeken",
+    "sellerPayout": "Verkopersuitbetalingen",
+    "invoice": "Facturen",
+    "creditInvoice": "Creditfacturen",
+    "fine": "Boetes",
+    "waivedFines": "Kwijtgescholden boetes",
+    "writeOff": "Afschrijvingen",
+    "inactiveAdministrativeCost": "Inactieve administratiekosten",
+    "terminalPayment": "Pinbetalingen",
+    "paymentRequest": "Betaalverzoeken",
+    "manualCreation": "Handmatige bijschrijvingen",
+    "manualDeletion": "Handmatige afschrijvingen",
+    "reversalCreation": "Teruggedraaid (bij)",
+    "reversalDeletion": "Teruggedraaid (af)",
+    "betweenAccounts": "Tussen accounts"
+  },
+  "transactions": {
+    "cardBadge": "Pin",
+    "shareNote": "Bedragen tonen alleen het deel van de gefilterde verkoper of het product van elke aankoop.",
+    "loadError": "Transacties konden niet worden geladen.",
+    "emptyTitle": "Geen transacties gevonden",
+    "emptyDescription": "Er zijn geen aankopen die overeenkomen met de huidige filters.",
+    "columns": {
+      "date": "Datum",
+      "number": "Nummer",
+      "buyer": "Koper",
+      "cashier": "Kassamedewerker",
+      "pointOfSale": "Kassa",
+      "amount": "Bedrag",
+      "share": "Aandeel"
+    }
+  },
+  "transfers": {
+    "outside": "Buiten SudoSOS",
+    "loadError": "Overboekingen konden niet worden geladen.",
+    "summaryError": "Het overzicht van overboekingen kon niet worden geladen.",
+    "emptyTitle": "Geen overboekingen gevonden",
+    "emptyDescription": "Er zijn geen overboekingen die overeenkomen met de huidige filters.",
+    "totalVolume": "Totaal volume",
+    "selectedVolume": "Geselecteerd volume",
+    "selectAll": "Selecteer alle overboekingen op deze pagina",
+    "selectTransfer": "Selecteer overboeking #{{id}}",
+    "transferCount_one": "{{count}} overboeking",
+    "transferCount_other": "{{count}} overboekingen",
+    "columns": {
+      "date": "Datum",
+      "number": "Nummer",
+      "category": "Categorie",
+      "from": "Van",
+      "to": "Naar",
+      "description": "Omschrijving",
+      "amount": "Bedrag"
+    }
+  },
+  "detail": {
+    "notFoundTitle": "Niet gevonden of geen toegang",
+    "notFoundDescription": "Dit record bestaat niet of je hebt geen rechten om het te bekijken."
+  },
+  "transactionDetail": {
+    "heading": "Transactie #{{id}}",
+    "summary": "Overzicht",
+    "date": "Datum",
+    "buyer": "Koper",
+    "cashier": "Kassamedewerker",
+    "pointOfSale": "Kassa",
+    "revision": "Revisie {{revision}}",
+    "total": "Totaal",
+    "seller": "Verkoper",
+    "product": "Product",
+    "quantity": "Aantal",
+    "unitPrice": "Stukprijs",
+    "lineTotal": "Regeltotaal",
+    "vat": "Btw",
+    "sellerSubtotal": "Subtotaal verkoper",
+    "actions": "Acties",
+    "correct": "Corrigeren",
+    "delete": "Verwijderen",
+    "invoiceLink": "Factuur #{{id}}",
+    "invoices": "Facturen",
+    "invoicesLoadError": "Facturen konden niet worden geladen.",
+    "noInvoices": "Geen enkele factuur bevat deze aankoop.",
+    "noLongerAvailable": "Niet meer beschikbaar"
+  },
+  "transferDetail": {
+    "heading": "Overboeking #{{id}}",
+    "summary": "Overzicht",
+    "amount": "Bedrag",
+    "from": "Van",
+    "to": "Naar",
+    "date": "Datum",
+    "description": "Omschrijving",
+    "vat": "Btw-groep",
+    "source": "Bron",
+    "sourceReverses": "Draait overboeking terug",
+    "sourceReversedBy": "Teruggedraaid door overboeking",
+    "sourceDeposit": "Storting",
+    "sourcePaymentRequest": "Betaalverzoek",
+    "sourcePayoutRequest": "Uitbetalingsverzoek",
+    "sourceSellerPayout": "Verkopersuitbetaling",
+    "sourceInvoice": "Factuur",
+    "sourceCreditInvoice": "Creditfactuur",
+    "sourceFine": "Boete",
+    "sourceWaivedFines": "Kwijtgescholden boetes",
+    "sourceWriteOff": "Afschrijving",
+    "sourceInactiveCost": "Inactieve administratiekosten",
+    "sourceTerminalPayment": "Pinbetaling bij terminal",
+    "paidTransaction": "betaalde transactie #{{id}}",
+    "handoutDate": "Uitdeeldatum",
+    "delete": "Overboeking verwijderen"
+  },
+  "correction": {
+    "title": "Transactie #{{id}} corrigeren",
+    "description": "Wijzig aantallen, producten of de koper. Prijzen komen uit de kassarevisie van de oorspronkelijke verkoop.",
+    "buyer": "Koper",
+    "decrease": "Aantal {{product}} verlagen",
+    "increase": "Aantal {{product}} verhogen",
+    "quantity": "Aantal {{product}}",
+    "removeProduct": "{{product}} verwijderen",
+    "removeContainer": "Container verwijderen",
+    "addProduct": "Product toevoegen",
+    "addProductPlaceholder": "Kies een product om toe te voegen",
+    "originalTotal": "Oorspronkelijk totaal",
+    "newTotal": "Nieuw totaal",
+    "difference": "Verschil",
+    "empty": "Er zijn geen regels meer over. Verwijder de aankoop in plaats daarvan.",
+    "unavailable": "Regels of containers die niet meer beschikbaar zijn, moeten worden verwijderd voordat je opslaat.",
+    "buyerIsSeller": "De koper kan geen van de verkopers van deze aankoop zijn."
+  },
+  "transaction": {
+    "errors": {
+      "insufficientBalance": "{{name}} heeft niet genoeg saldo en kan niet in de schulden gaan.",
+      "settledRows": "Deze aankoop heeft regels op een factuur of in een verkopersuitbetaling en kan niet worden gewijzigd.",
+      "terminalPaid": "Deze aankoop is met pin betaald en kan niet worden gewijzigd.",
+      "invalidTransaction": "De catalogus of de koper is gewijzigd sinds het laden van deze aankoop. Herlaad de pagina en probeer het opnieuw.",
+      "forbidden": "Je hebt geen rechten om deze aankoop te wijzigen.",
+      "notFound": "Deze aankoop bestaat niet meer.",
+      "generic": "De aankoop kon niet worden opgeslagen. Controleer je verbinding en probeer het opnieuw."
+    }
+  },
+  "deleteTransaction": {
+    "title": "Transactie #{{id}} verwijderen?",
+    "description": "Verwijderen maakt het bedrag over naar de koper en schrijft het af van elke verkoper.",
+    "buyerRefund": "{{name}} krijgt {{amount}} terug.",
+    "sellerDebit": "{{name}} wordt met {{amount}} belast."
+  },
+  "newTransfer": {
+    "title": "Nieuwe overboeking",
+    "description": "Registreer een handmatige correctie die geen aankoop is en niet door een ander deel van SudoSOS is aangemaakt.",
+    "direction": "Richting",
+    "credit": "Account bijschrijven",
+    "debit": "Account afschrijven",
+    "between": "Tussen accounts",
+    "account": "Account",
+    "fromAccount": "Van account",
+    "toAccount": "Naar account",
+    "amount": "Bedrag",
+    "descriptionLabel": "Omschrijving",
+    "descriptionPlaceholder": "Waarom is deze correctie nodig?",
+    "confirmCredit": "{{amount}} wordt toegevoegd aan het saldo van {{name}}.",
+    "confirmDebit": "{{amount}} wordt afgetrokken van het saldo van {{name}}.",
+    "confirmBetween": "{{amount}} wordt verplaatst van {{from}} naar {{to}}."
+  },
+  "transfer": {
+    "validation": {
+      "accountRequired": "Selecteer een account.",
+      "sameParty": "Kies twee verschillende accounts.",
+      "amountInvalid": "Vul een bedrag groter dan €0,00 in (bijvoorbeeld 5.00).",
+      "descriptionRequired": "Vul een omschrijving in.",
+      "descriptionTooLong": "De omschrijving mag maximaal 255 tekens zijn.",
+      "generic": "Vul een geldige waarde in."
+    },
+    "errors": {
+      "same_party": "Kies twee verschillende accounts.",
+      "missing_party": "Selecteer minstens een account.",
+      "user_not_found": "Een van de geselecteerde accounts bestaat niet of is verwijderd.",
+      "user_type_not_allowed": "Een van de geselecteerde accounts kan geen geld hebben.",
+      "INVALID_AMOUNT": "Vul een bedrag groter dan €0,00 in.",
+      "DESCRIPTION_REQUIRED": "Vul een omschrijving in.",
+      "DESCRIPTION_TOO_LONG": "De omschrijving mag maximaal 255 tekens zijn.",
+      "TRANSFER_REFERENCED": "Deze overboeking is door een ander deel van SudoSOS aangemaakt en kan hier niet worden verwijderd.",
+      "TRANSFER_NOT_FOUND": "Deze overboeking bestaat niet meer.",
+      "TRANSFER_ALREADY_REVERSED": "Deze overboeking is al teruggedraaid.",
+      "USER_DELETED": "Deze overboeking hoort bij een verwijderd account en kan niet worden teruggedraaid.",
+      "generic": "De overboeking kon niet worden opgeslagen. Controleer je verbinding en probeer het opnieuw."
+    }
+  },
+  "deleteTransfer": {
+    "title": "Overboeking #{{id}} verwijderen?",
+    "description": "De overboeking blijft in de geschiedenis staan. Er komt een overboeking van hetzelfde bedrag in de tegengestelde richting bij.",
+    "fromBalance": "Het saldo van {{name}} gaat met {{amount}} omhoog.",
+    "toBalance": "Het saldo van {{name}} gaat met {{amount}} omlaag.",
+    "finesNote": "Boetes die door deze overboeking zijn vervallen, komen niet terug."
+  },
+  "sellerPayoutWarning": "Verkopersuitbetaling #{{payoutId}} ({{reference}}) voor {{seller}} overlapt deze aankoop. Verwijder die uitbetaling voordat je de aankoop wijzigt.",
+  "history": {
+    "title": "Geschiedenis",
+    "loadError": "De geschiedenis kon niet worden geladen.",
+    "empty": "Geen wijzigingen vastgelegd.",
+    "actions": {
+      "transaction": {
+        "update": "Transactie gewijzigd",
+        "delete": "Transactie verwijderd"
+      },
+      "transfer": {
+        "create": "Overboeking aangemaakt",
+        "delete": "Overboeking verwijderd"
+      }
+    }
+  }
+}
