@@ -127,10 +127,7 @@
           "delete": "Afschrijving verwijderen",
           "not-possible": "Afschrijvingen kunnen niet worden verwijderd."
         },
-        "create": "Afschrijving aanmaken",
-        "downloadPdf": {
-          "not-possible": "Dit is nog niet mogelijk."
-        }
+        "create": "Afschrijving aanmaken"
       },
       "forms": {
         "payout": {

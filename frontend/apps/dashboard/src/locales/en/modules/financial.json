@@ -155,10 +155,7 @@
           "delete": "Delete write-off",
           "not-possible": "Write offs cannot be deleted."
         },
-        "create": "Create write-off",
-        "downloadPdf": {
-          "not-possible": "This is not yet possible."
-        }
+        "create": "Create write-off"
       },
       "seller": {
         "title": "Sellers",

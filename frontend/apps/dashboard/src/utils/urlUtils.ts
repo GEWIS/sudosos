@@ -33,10 +33,6 @@ export function getSellerPayoutPdfSrc(pdf: string): string {
   return `${window.location.origin}/static/sellerPayouts/${pdf}`;
 }
 
-export function getWriteOffPdfSrc(pdf: string): string {
-  return `${window.location.origin}/static/writeOffs/${pdf}`;
-}
-
 /**
  * Link to a member's profile on the GEWIS website.
  */
