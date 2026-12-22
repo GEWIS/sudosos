@@ -2274,6 +2274,12 @@ export interface CreateUserRequest {
     'type': string;
 }
 /**
+ * @type CreateWriteOff400Response
+ * @export
+ */
+export type CreateWriteOff400Response = ValidationResponse | WriteOffErrorResponse;
+
+/**
  * @type CreateWriteOff409Response
  * @export
  */
@@ -9158,7 +9164,10 @@ export const WriteOffErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     WriteOffNotFound: 'WRITE_OFF_NOT_FOUND',
     UserNotFound: 'USER_NOT_FOUND',
+    CannotWriteOffSelf: 'CANNOT_WRITE_OFF_SELF',
+    InvalidUserType: 'INVALID_USER_TYPE',
     UserHasBalance: 'USER_HAS_BALANCE',
+    VatGroupNotConfigured: 'VAT_GROUP_NOT_CONFIGURED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
 
@@ -32304,7 +32313,7 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
     return {
         /**
          * 
-         * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+         * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
          * @param {WriteOffRequest} writeOffRequest New write off
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -32344,9 +32353,47 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
+         * @summary Download a write-off pdf.
+         * @param {number} id The ID of the write-off to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadWriteOffPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadWriteOffPdf', 'id', id)
+            const localVarPath = `/write-offs/{id}/pdf/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns all write-offs in the system.
          * @param {number} [toId] Filter on Id of the debtor
-         * @param {number} [amount] Filter on the amount of the write-off
+         * @param {number} [writeOffId] Filter on the ID of the write-off
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {string} [fromDate] Start date for selected write-offs (inclusive)
@@ -32354,7 +32401,7 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllWriteOffs: async (toId?: number, amount?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllWriteOffs: async (toId?: number, writeOffId?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/write-offs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -32375,8 +32422,8 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
                 localVarQueryParameter['toId'] = toId;
             }
 
-            if (amount !== undefined) {
-                localVarQueryParameter['amount'] = amount;
+            if (writeOffId !== undefined) {
+                localVarQueryParameter['writeOffId'] = writeOffId;
             }
 
             if (take !== undefined) {
@@ -32444,44 +32491,6 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
                 options: localVarRequestOptions,
             };
         },
-        /**
-         * 
-         * @summary Get a write-off pdf
-         * @param {number} id The ID of the write-off object that should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getWriteOffPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getWriteOffPdf', 'id', id)
-            const localVarPath = `/write-offs/{id}/pdf`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
     }
 };
 
@@ -32494,7 +32503,7 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+         * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
          * @param {WriteOffRequest} writeOffRequest New write off
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -32507,9 +32516,22 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download a write-off pdf.
+         * @param {number} id The ID of the write-off to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadWriteOffPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadWriteOffPdf(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['WriteOffsApi.downloadWriteOffPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns all write-offs in the system.
          * @param {number} [toId] Filter on Id of the debtor
-         * @param {number} [amount] Filter on the amount of the write-off
+         * @param {number} [writeOffId] Filter on the ID of the write-off
          * @param {number} [take] Number of write-offs to return
          * @param {number} [skip] Number of write-offs to skip
          * @param {string} [fromDate] Start date for selected write-offs (inclusive)
@@ -32517,8 +32539,8 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllWriteOffs(toId?: number, amount?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedWriteOffResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllWriteOffs(toId, amount, take, skip, fromDate, tillDate, options);
+        async getAllWriteOffs(toId?: number, writeOffId?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedWriteOffResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllWriteOffs(toId, writeOffId, take, skip, fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['WriteOffsApi.getAllWriteOffs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -32536,19 +32558,6 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['WriteOffsApi.getSingleWriteOff']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
-        /**
-         * 
-         * @summary Get a write-off pdf
-         * @param {number} id The ID of the write-off object that should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getWriteOffPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getWriteOffPdf(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteOffsApi.getWriteOffPdf']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
     }
 };
 
@@ -32561,7 +32570,7 @@ export const WriteOffsApiFactory = function (configuration?: Configuration, base
     return {
         /**
          * 
-         * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+         * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
          * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -32571,13 +32580,23 @@ export const WriteOffsApiFactory = function (configuration?: Configuration, base
         },
         /**
          * 
+         * @summary Download a write-off pdf.
+         * @param {WriteOffsApiDownloadWriteOffPdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadWriteOffPdf(requestParameters: WriteOffsApiDownloadWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadWriteOffPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Returns all write-offs in the system.
          * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedWriteOffResponse> {
-            return localVarFp.getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllWriteOffs(requestParameters.toId, requestParameters.writeOffId, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -32588,16 +32607,6 @@ export const WriteOffsApiFactory = function (configuration?: Configuration, base
          */
         getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
             return localVarFp.getSingleWriteOff(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get a write-off pdf
-         * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getWriteOffPdf(requestParameters.id, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -32617,6 +32626,20 @@ export interface WriteOffsApiCreateWriteOffRequest {
 }
 
 /**
+ * Request parameters for downloadWriteOffPdf operation in WriteOffsApi.
+ * @export
+ * @interface WriteOffsApiDownloadWriteOffPdfRequest
+ */
+export interface WriteOffsApiDownloadWriteOffPdfRequest {
+    /**
+     * The ID of the write-off to download
+     * @type {number}
+     * @memberof WriteOffsApiDownloadWriteOffPdf
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for getAllWriteOffs operation in WriteOffsApi.
  * @export
  * @interface WriteOffsApiGetAllWriteOffsRequest
@@ -32630,11 +32653,11 @@ export interface WriteOffsApiGetAllWriteOffsRequest {
     readonly toId?: number
 
     /**
-     * Filter on the amount of the write-off
+     * Filter on the ID of the write-off
      * @type {number}
      * @memberof WriteOffsApiGetAllWriteOffs
      */
-    readonly amount?: number
+    readonly writeOffId?: number
 
     /**
      * Number of write-offs to return
@@ -32680,20 +32703,6 @@ export interface WriteOffsApiGetSingleWriteOffRequest {
 }
 
 /**
- * Request parameters for getWriteOffPdf operation in WriteOffsApi.
- * @export
- * @interface WriteOffsApiGetWriteOffPdfRequest
- */
-export interface WriteOffsApiGetWriteOffPdfRequest {
-    /**
-     * The ID of the write-off object that should be returned
-     * @type {number}
-     * @memberof WriteOffsApiGetWriteOffPdf
-     */
-    readonly id: number
-}
-
-/**
  * WriteOffsApi - object-oriented interface
  * @export
  * @class WriteOffsApi
@@ -32702,7 +32711,7 @@ export interface WriteOffsApiGetWriteOffPdfRequest {
 export class WriteOffsApi extends BaseAPI {
     /**
      * 
-     * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
+     * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
      * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -32714,6 +32723,18 @@ export class WriteOffsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download a write-off pdf.
+     * @param {WriteOffsApiDownloadWriteOffPdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof WriteOffsApi
+     */
+    public downloadWriteOffPdf(requestParameters: WriteOffsApiDownloadWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).downloadWriteOffPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns all write-offs in the system.
      * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -32721,7 +32742,7 @@ export class WriteOffsApi extends BaseAPI {
      * @memberof WriteOffsApi
      */
     public getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig) {
-        return WriteOffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
+        return WriteOffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.writeOffId, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -32734,18 +32755,6 @@ export class WriteOffsApi extends BaseAPI {
      */
     public getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig) {
         return WriteOffsApiFp(this.configuration).getSingleWriteOff(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get a write-off pdf
-     * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof WriteOffsApi
-     */
-    public getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
-        return WriteOffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
