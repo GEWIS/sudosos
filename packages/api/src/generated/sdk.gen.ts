@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcceptTosData, AcceptTosErrors, AcceptTosResponses, AddPermissionsData, AddPermissionsErrors, AddPermissionsResponses, AddUserRoleData, AddUserRoleErrors, AddUserRoleResponses, AuthenticatePointOfSaleData, AuthenticatePointOfSaleErrors, AuthenticatePointOfSaleResponses, CalculateFinesData, CalculateFinesErrors, CalculateFinesResponses, CalculateTotalBalancesData, CalculateTotalBalancesErrors, CalculateTotalBalancesResponses, CancelPaymentRequestData, CancelPaymentRequestErrors, CancelPaymentRequestResponses, CancelQrCodeData, CancelQrCodeErrors, CancelQrCodeResponses, CancelTerminalPaymentData, CancelTerminalPaymentErrors, CancelTerminalPaymentResponses, ConfirmQrCodeData, ConfirmQrCodeErrors, ConfirmQrCodeResponses, CreateContainerData, CreateContainerErrors, CreateContainerResponses, CreateData, CreateErrors, CreateFileData, CreateFileErrors, CreateFileResponses, CreateInactiveAdministrativeCostsData, CreateInactiveAdministrativeCostsErrors, CreateInactiveAdministrativeCostsResponses, CreateInvoiceData, CreateInvoiceErrors, CreateInvoiceResponses, CreatePaymentRequestData, CreatePaymentRequestErrors, CreatePaymentRequestResponses, CreatePayoutRequestData, CreatePayoutRequestErrors, CreatePayoutRequestResponses, CreatePointOfSaleData, CreatePointOfSaleErrors, CreatePointOfSaleResponses, CreateProductCategoryData, CreateProductCategoryErrors, CreateProductCategoryResponses, CreateProductData, CreateProductErrors, CreateProductResponses, CreateResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateSellerPayoutData, CreateSellerPayoutErrors, CreateSellerPayoutResponses, CreateTerminalPaymentData, CreateTerminalPaymentErrors, CreateTerminalPaymentResponses, CreateTransactionData, CreateTransactionErrors, CreateTransactionResponses, CreateTransferData, CreateTransferErrors, CreateTransferResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateVatGroupData, CreateVatGroupErrors, CreateVatGroupResponses, CreateWriteOffData, CreateWriteOffErrors, CreateWriteOffResponses, DeleteContainerData, DeleteContainerErrors, DeleteContainerResponses, DeleteData, DeleteErrors, DeleteFileData, DeleteFileErrors, DeleteFileResponses, DeleteFineData, DeleteFineErrors, DeleteFineHandoutData, DeleteFineHandoutErrors, DeleteFineHandoutResponses, DeleteFineResponses, DeleteInactiveAdministrativeCostData, DeleteInactiveAdministrativeCostErrors, DeleteInactiveAdministrativeCostResponses, DeleteInvoiceData, DeleteInvoiceErrors, DeleteInvoiceResponses, DeleteInvoiceUserData, DeleteInvoiceUserErrors, DeleteInvoiceUserResponses, DeletePermissionData, DeletePermissionErrors, DeletePermissionResponses, DeletePointOfSaleData, DeletePointOfSaleErrors, DeletePointOfSaleResponses, DeleteProductCategoryData, DeleteProductCategoryErrors, DeleteProductCategoryResponses, DeleteProductData, DeleteProductErrors, DeleteProductImageData, DeleteProductImageErrors, DeleteProductImageResponses, DeleteProductResponses, DeleteResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteSellerPayoutData, DeleteSellerPayoutErrors, DeleteSellerPayoutResponses, DeleteTransactionData, DeleteTransactionErrors, DeleteTransactionResponses, DeleteTransferData, DeleteTransferErrors, DeleteTransferResponses, DeleteUserData, DeleteUserErrors, DeleteUserKeyData, DeleteUserKeyErrors, DeleteUserKeyResponses, DeleteUserNfcData, DeleteUserNfcErrors, DeleteUserNfcResponses, DeleteUserResponses, DeleteUserRoleData, DeleteUserRoleErrors, DeleteUserRoleResponses, DepositData, DepositErrors, DepositResponses, DownloadInvoicePdfData, DownloadInvoicePdfErrors, DownloadInvoicePdfResponses, EanAuthenticationData, EanAuthenticationErrors, EanAuthenticationResponses, FindUserNfcData, FindUserNfcErrors, FindUserNfcResponses, GenerateQrCodeData, GenerateQrCodeErrors, GenerateQrCodeResponses, GetActiveData, GetActiveErrors, GetActiveResponses, GetAllAuditLogEntriesData, GetAllAuditLogEntriesErrors, GetAllAuditLogEntriesResponses, GetAllBalanceData, GetAllBalanceErrors, GetAllBalanceResponses, GetAllBannersData, GetAllBannersErrors, GetAllBannersResponses, GetAllContainersData, GetAllContainersErrors, GetAllContainersResponses, GetAllInactiveAdministrativeCostsData, GetAllInactiveAdministrativeCostsErrors, GetAllInactiveAdministrativeCostsResponses, GetAllInvoicesData, GetAllInvoicesErrors, GetAllInvoicesResponses, GetAllOpenBannersData, GetAllOpenBannersErrors, GetAllOpenBannersResponses, GetAllPaymentRequestsData, GetAllPaymentRequestsErrors, GetAllPaymentRequestsResponses, GetAllPayoutRequestsData, GetAllPayoutRequestsErrors, GetAllPayoutRequestsResponses, GetAllPointOfSaleContainersData, GetAllPointOfSaleContainersErrors, GetAllPointOfSaleContainersResponses, GetAllPointOfSaleProductsData, GetAllPointOfSaleProductsErrors, GetAllPointOfSaleProductsResponses, GetAllPointsOfSaleData, GetAllPointsOfSaleErrors, GetAllPointsOfSaleResponses, GetAllProductCategoriesData, GetAllProductCategoriesErrors, GetAllProductCategoriesResponses, GetAllProductsData, GetAllProductsErrors, GetAllProductsResponses, GetAllRolesData, GetAllRolesErrors, GetAllRolesResponses, GetAllSellerPayoutsData, GetAllSellerPayoutsErrors, GetAllSellerPayoutsResponses, GetAllTransactionsData, GetAllTransactionsErrors, GetAllTransactionsResponses, GetAllTransfersData, GetAllTransfersErrors, GetAllTransfersResponses, GetAllUserNotificationPreferencesData, GetAllUserNotificationPreferencesErrors, GetAllUserNotificationPreferencesResponses, GetAllUsersData, GetAllUsersErrors, GetAllUsersOfUserTypeData, GetAllUsersOfUserTypeErrors, GetAllUsersOfUserTypeResponses, GetAllUsersResponses, GetAllVatGroupsData, GetAllVatGroupsErrors, GetAllVatGroupsResponses, GetAllWriteOffsData, GetAllWriteOffsErrors, GetAllWriteOffsResponses, GetAuthProvidersData, GetAuthProvidersResponses, GetBalanceIdData, GetBalanceIdErrors, GetBalanceIdResponses, GetBalancesData, GetBalancesErrors, GetBalancesResponses, GetBannerData, GetBannerErrors, GetBannerResponses, GetEligibleTransactionsData, GetEligibleTransactionsErrors, GetEligibleTransactionsResponses, GetFileData, GetFileErrors, GetFileResponses, GetFineReportData, GetFineReportErrors, GetFineReportPdfData, GetFineReportPdfErrors, GetFineReportPdfResponses, GetFineReportResponses, GetGewisWebPublicData, GetGewisWebPublicResponses, GetInactiveAdministrativeCostReportData, GetInactiveAdministrativeCostReportErrors, GetInactiveAdministrativeCostReportPdfData, GetInactiveAdministrativeCostReportPdfErrors, GetInactiveAdministrativeCostReportPdfResponses, GetInactiveAdministrativeCostReportResponses, GetInactiveAdministrativeCostsData, GetInactiveAdministrativeCostsEligibleUsersData, GetInactiveAdministrativeCostsEligibleUsersErrors, GetInactiveAdministrativeCostsEligibleUsersResponses, GetInactiveAdministrativeCostsErrors, GetInactiveAdministrativeCostsResponses, GetIndividualUserData, GetIndividualUserErrors, GetIndividualUserResponses, GetInvoiceDriftData, GetInvoiceDriftErrors, GetInvoiceDriftResponses, GetInvoicePdfData, GetInvoicePdfErrors, GetInvoicePdfResponses, GetJwtPublicKeyData, GetJwtPublicKeyErrors, GetJwtPublicKeyResponses, GetLatestTermsOfServiceData, GetLatestTermsOfServiceErrors, GetLatestTermsOfServiceResponses, GetOrganMembersData, GetOrganMembersErrors, GetOrganMembersResponses, GetOrganSettingsData, GetOrganSettingsErrors, GetOrganSettingsResponses, GetPayoutRequestPdfData, GetPayoutRequestPdfErrors, GetPayoutRequestPdfResponses, GetPermissionVocabularyData, GetPermissionVocabularyResponses, GetPointOfSaleAssociatesData, GetPointOfSaleAssociatesErrors, GetPointOfSaleAssociatesResponses, GetProductsContainerData, GetProductsContainerErrors, GetProductsContainerResponses, GetPublicContainersData, GetPublicContainersErrors, GetPublicContainersResponses, GetPublicPaymentRequestData, GetPublicPaymentRequestErrors, GetPublicPaymentRequestResponses, GetQrStatusData, GetQrStatusErrors, GetQrStatusResponses, GetRecentlyChargedUsersData, GetRecentlyChargedUsersErrors, GetRecentlyChargedUsersResponses, GetRoleUsersData, GetRoleUsersErrors, GetRoleUsersResponses, GetSellerPayoutReportData, GetSellerPayoutReportErrors, GetSellerPayoutReportPdfData, GetSellerPayoutReportPdfErrors, GetSellerPayoutReportPdfResponses, GetSellerPayoutReportResponses, GetSingleContainerData, GetSingleContainerErrors, GetSingleContainerResponses, GetSingleInvoiceData, GetSingleInvoiceErrors, GetSingleInvoiceResponses, GetSingleInvoiceUserData, GetSingleInvoiceUserErrors, GetSingleInvoiceUserResponses, GetSinglePaymentRequestData, GetSinglePaymentRequestErrors, GetSinglePaymentRequestResponses, GetSinglePayoutRequestData, GetSinglePayoutRequestErrors, GetSinglePayoutRequestResponses, GetSinglePointOfSaleData, GetSinglePointOfSaleErrors, GetSinglePointOfSaleResponses, GetSinglePointOfSaleRevisionData, GetSinglePointOfSaleRevisionErrors, GetSinglePointOfSaleRevisionResponses, GetSingleProductCategoryData, GetSingleProductCategoryErrors, GetSingleProductCategoryResponses, GetSingleProductData, GetSingleProductErrors, GetSingleProductResponses, GetSingleRoleData, GetSingleRoleErrors, GetSingleRoleResponses, GetSingleSellerPayoutData, GetSingleSellerPayoutErrors, GetSingleSellerPayoutResponses, GetSingleTerminalPaymentData, GetSingleTerminalPaymentErrors, GetSingleTerminalPaymentResponses, GetSingleTransactionData, GetSingleTransactionErrors, GetSingleTransactionResponses, GetSingleTransferData, GetSingleTransferErrors, GetSingleTransferResponses, GetSingleUserNotificationPreferenceData, GetSingleUserNotificationPreferenceErrors, GetSingleUserNotificationPreferenceResponses, GetSingleVatGroupData, GetSingleVatGroupErrors, GetSingleVatGroupResponses, GetSingleWriteOffData, GetSingleWriteOffErrors, GetSingleWriteOffResponses, GetStripeDepositReceiptData, GetStripeDepositReceiptErrors, GetStripeDepositReceiptResponses, GetStripePublicKeyData, GetStripePublicKeyResponses, GetStripeTerminalsData, GetStripeTerminalsErrors, GetStripeTerminalsResponses, GetTermsOfServiceData, GetTermsOfServiceErrors, GetTermsOfServiceResponses, GetTransactionInvoicesData, GetTransactionInvoicesErrors, GetTransactionInvoicesResponses, GetTransactionPdfData, GetTransactionPdfErrors, GetTransactionPdfResponses, GetTransactionsData, GetTransactionsErrors, GetTransactionsResponses, GetTransferAggregateData, GetTransferAggregateErrors, GetTransferAggregateResponses, GetTransferPdfData, GetTransferPdfErrors, GetTransferPdfResponses, GetTransferSummaryData, GetTransferSummaryErrors, GetTransferSummaryResponses, GetUserAuthenticatorStatusData, GetUserAuthenticatorStatusErrors, GetUserAuthenticatorStatusResponses, GetUserDataExportData, GetUserDataExportErrors, GetUserDataExportResponses, GetUserRolesData, GetUserRolesErrors, GetUserRolesResponses, GetUsersContainersData, GetUsersContainersErrors, GetUsersContainersResponses, GetUserSettingsData, GetUserSettingsErrors, GetUserSettingsResponses, GetUsersFinancialMutationsData, GetUsersFinancialMutationsErrors, GetUsersFinancialMutationsResponses, GetUsersPaymentRequestsData, GetUsersPaymentRequestsErrors, GetUsersPaymentRequestsResponses, GetUsersPointsOfSaleData, GetUsersPointsOfSaleErrors, GetUsersPointsOfSaleResponses, GetUsersProcessingDepositsData, GetUsersProcessingDepositsErrors, GetUsersProcessingDepositsResponses, GetUsersProductsData, GetUsersProductsErrors, GetUsersProductsResponses, GetUsersPurchaseReportPdfData, GetUsersPurchaseReportPdfErrors, GetUsersPurchaseReportPdfResponses, GetUsersPurchasesReportData, GetUsersPurchasesReportErrors, GetUsersPurchasesReportResponses, GetUsersSalesReportData, GetUsersSalesReportErrors, GetUsersSalesReportPdfData, GetUsersSalesReportPdfErrors, GetUsersSalesReportPdfResponses, GetUsersSalesReportResponses, GetUsersTransactionsData, GetUsersTransactionsErrors, GetUsersTransactionsResponses, GetUsersTransfersData, GetUsersTransfersErrors, GetUsersTransfersResponses, GetUserSyncResultsData, GetUserSyncResultsErrors, GetUserSyncResultsResponses, GetUserTosData, GetUserTosErrors, GetUserTosResponses, GetWrappedData, GetWrappedEnabledData, GetWrappedEnabledErrors, GetWrappedEnabledResponses, GetWrappedErrors, GetWrappedResponses, GetWriteOffPdfData, GetWriteOffPdfErrors, GetWriteOffPdfResponses, GewisLdapAuthenticationData, GewisLdapAuthenticationErrors, GewisLdapAuthenticationResponses, GewisWebAuthenticationData, GewisWebAuthenticationErrors, GewisWebAuthenticationResponses, HandoutFinesData, HandoutFinesErrors, HandoutFinesResponses, HandoutInactiveAdministrativeCostsUsersData, HandoutInactiveAdministrativeCostsUsersErrors, HandoutInactiveAdministrativeCostsUsersResponses, HelloworldData, HelloworldErrors, HelloworldResponses, KeyAuthenticationData, KeyAuthenticationErrors, KeyAuthenticationResponses, LdapAuthenticationData, LdapAuthenticationErrors, LdapAuthenticationResponses, LocalAuthenticationData, LocalAuthenticationErrors, LocalAuthenticationResponses, MarkPaymentRequestFulfilledExternallyData, MarkPaymentRequestFulfilledExternallyErrors, MarkPaymentRequestFulfilledExternallyResponses, MemberPinAuthenticationData, MemberPinAuthenticationErrors, MemberPinAuthenticationResponses, MockAuthenticationData, MockAuthenticationErrors, MockAuthenticationResponses, NfcAuthenticationData, NfcAuthenticationErrors, NfcAuthenticationResponses, NotifyAboutDebtData, NotifyAboutDebtErrors, NotifyAboutDebtResponses, NotifyAboutFutureFinesData, NotifyAboutFutureFinesErrors, NotifyAboutFutureFinesResponses, NotifyInactiveAdministrativeCostsUsersData, NotifyInactiveAdministrativeCostsUsersErrors, NotifyInactiveAdministrativeCostsUsersResponses, PatchOrganSettingsData, PatchOrganSettingsErrors, PatchOrganSettingsResponses, PatchUserSettingsData, PatchUserSettingsErrors, PatchUserSettingsResponses, PatchUserTypeData, PatchUserTypeErrors, PatchUserTypeResponses, PinAuthenticationData, PinAuthenticationErrors, PinAuthenticationResponses, PingData, PingErrors, PingResponses, PreviewInvoiceData, PreviewInvoiceErrors, PreviewInvoiceResponses, PutInvoiceUserData, PutInvoiceUserErrors, PutInvoiceUserResponses, ReadyData, ReadyErrors, ReadyResponses, RefreshTokenData, RefreshTokenErrors, RefreshTokenResponses, ResetLocalData, ResetLocalErrors, ResetLocalResponses, ResetLocalWithTokenData, ResetLocalWithTokenErrors, ResetLocalWithTokenResponses, ReturnAllFineHandoutEventsData, ReturnAllFineHandoutEventsErrors, ReturnAllFineHandoutEventsResponses, ReturnSingleFineHandoutEventData, ReturnSingleFineHandoutEventErrors, ReturnSingleFineHandoutEventResponses, SetMaintenanceModeData, SetMaintenanceModeErrors, SetMaintenanceModeResponses, SetPayoutRequestStatusData, SetPayoutRequestStatusErrors, SetPayoutRequestStatusResponses, SetWrappedEnabledData, SetWrappedEnabledErrors, SetWrappedEnabledResponses, StartPaymentRequestAuthenticatedData, StartPaymentRequestAuthenticatedErrors, StartPaymentRequestAuthenticatedResponses, StartPaymentRequestPublicData, StartPaymentRequestPublicErrors, StartPaymentRequestPublicResponses, StartTerminalPaymentData, StartTerminalPaymentErrors, StartTerminalPaymentResponses, UpdateContainerData, UpdateContainerErrors, UpdateContainerResponses, UpdateData, UpdateErrors, UpdateImageData, UpdateImageErrors, UpdateImageResponses, UpdateInvoiceData, UpdateInvoiceErrors, UpdateInvoiceResponses, UpdatePointOfSaleData, UpdatePointOfSaleErrors, UpdatePointOfSaleResponses, UpdateProductCategoryData, UpdateProductCategoryErrors, UpdateProductCategoryResponses, UpdateProductData, UpdateProductErrors, UpdateProductImageData, UpdateProductImageErrors, UpdateProductImageResponses, UpdateProductResponses, UpdateResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateSellerPayoutData, UpdateSellerPayoutErrors, UpdateSellerPayoutResponses, UpdateTransactionData, UpdateTransactionErrors, UpdateTransactionResponses, UpdateUserData, UpdateUserErrors, UpdateUserKeyData, UpdateUserKeyErrors, UpdateUserKeyResponses, UpdateUserLocalPasswordData, UpdateUserLocalPasswordErrors, UpdateUserLocalPasswordResponses, UpdateUserNfcData, UpdateUserNfcErrors, UpdateUserNfcResponses, UpdateUserNotificationPreferenceData, UpdateUserNotificationPreferenceErrors, UpdateUserNotificationPreferenceResponses, UpdateUserPinData, UpdateUserPinErrors, UpdateUserPinResponses, UpdateUserResponses, UpdateVatGroupData, UpdateVatGroupErrors, UpdateVatGroupResponses, UpdateWrappedData, UpdateWrappedErrors, UpdateWrappedResponses, ValidateTransactionData, ValidateTransactionErrors, ValidateTransactionResponses, WaiveUserFinesData, WaiveUserFinesErrors, WaiveUserFinesResponses, WebhookData, WebhookErrors, WebhookResponses } from './types.gen';
+import type { AcceptTosData, AcceptTosErrors, AcceptTosResponses, AddPermissionsData, AddPermissionsErrors, AddPermissionsResponses, AddUserRoleData, AddUserRoleErrors, AddUserRoleResponses, ApprovePayoutRequestData, ApprovePayoutRequestErrors, ApprovePayoutRequestResponses, AuthenticatePointOfSaleData, AuthenticatePointOfSaleErrors, AuthenticatePointOfSaleResponses, CalculateFinesData, CalculateFinesErrors, CalculateFinesResponses, CalculateTotalBalancesData, CalculateTotalBalancesErrors, CalculateTotalBalancesResponses, CancelPaymentRequestData, CancelPaymentRequestErrors, CancelPaymentRequestResponses, CancelPayoutRequestData, CancelPayoutRequestErrors, CancelPayoutRequestResponses, CancelQrCodeData, CancelQrCodeErrors, CancelQrCodeResponses, CancelTerminalPaymentData, CancelTerminalPaymentErrors, CancelTerminalPaymentResponses, ConfirmQrCodeData, ConfirmQrCodeErrors, ConfirmQrCodeResponses, CreateContainerData, CreateContainerErrors, CreateContainerResponses, CreateData, CreateErrors, CreateFileData, CreateFileErrors, CreateFileResponses, CreateInactiveAdministrativeCostsData, CreateInactiveAdministrativeCostsErrors, CreateInactiveAdministrativeCostsResponses, CreateInvoiceData, CreateInvoiceErrors, CreateInvoiceResponses, CreatePaymentRequestData, CreatePaymentRequestErrors, CreatePaymentRequestResponses, CreatePayoutRequestData, CreatePayoutRequestErrors, CreatePayoutRequestResponses, CreatePointOfSaleData, CreatePointOfSaleErrors, CreatePointOfSaleResponses, CreateProductCategoryData, CreateProductCategoryErrors, CreateProductCategoryResponses, CreateProductData, CreateProductErrors, CreateProductResponses, CreateResponses, CreateRoleData, CreateRoleErrors, CreateRoleResponses, CreateSellerPayoutData, CreateSellerPayoutErrors, CreateSellerPayoutResponses, CreateTerminalPaymentData, CreateTerminalPaymentErrors, CreateTerminalPaymentResponses, CreateTransactionData, CreateTransactionErrors, CreateTransactionResponses, CreateTransferData, CreateTransferErrors, CreateTransferResponses, CreateUserData, CreateUserErrors, CreateUserResponses, CreateVatGroupData, CreateVatGroupErrors, CreateVatGroupResponses, CreateWriteOffData, CreateWriteOffErrors, CreateWriteOffResponses, DeleteContainerData, DeleteContainerErrors, DeleteContainerResponses, DeleteData, DeleteErrors, DeleteFileData, DeleteFileErrors, DeleteFileResponses, DeleteFineData, DeleteFineErrors, DeleteFineHandoutData, DeleteFineHandoutErrors, DeleteFineHandoutResponses, DeleteFineResponses, DeleteInactiveAdministrativeCostData, DeleteInactiveAdministrativeCostErrors, DeleteInactiveAdministrativeCostResponses, DeleteInvoiceData, DeleteInvoiceErrors, DeleteInvoiceResponses, DeleteInvoiceUserData, DeleteInvoiceUserErrors, DeleteInvoiceUserResponses, DeletePermissionData, DeletePermissionErrors, DeletePermissionResponses, DeletePointOfSaleData, DeletePointOfSaleErrors, DeletePointOfSaleResponses, DeleteProductCategoryData, DeleteProductCategoryErrors, DeleteProductCategoryResponses, DeleteProductData, DeleteProductErrors, DeleteProductImageData, DeleteProductImageErrors, DeleteProductImageResponses, DeleteProductResponses, DeleteResponses, DeleteRoleData, DeleteRoleErrors, DeleteRoleResponses, DeleteSellerPayoutData, DeleteSellerPayoutErrors, DeleteSellerPayoutResponses, DeleteTransactionData, DeleteTransactionErrors, DeleteTransactionResponses, DeleteTransferData, DeleteTransferErrors, DeleteTransferResponses, DeleteUserData, DeleteUserErrors, DeleteUserKeyData, DeleteUserKeyErrors, DeleteUserKeyResponses, DeleteUserNfcData, DeleteUserNfcErrors, DeleteUserNfcResponses, DeleteUserResponses, DeleteUserRoleData, DeleteUserRoleErrors, DeleteUserRoleResponses, DenyPayoutRequestData, DenyPayoutRequestErrors, DenyPayoutRequestResponses, DepositData, DepositErrors, DepositResponses, DownloadInvoicePdfData, DownloadInvoicePdfErrors, DownloadInvoicePdfResponses, EanAuthenticationData, EanAuthenticationErrors, EanAuthenticationResponses, FindUserNfcData, FindUserNfcErrors, FindUserNfcResponses, GenerateQrCodeData, GenerateQrCodeErrors, GenerateQrCodeResponses, GetActiveData, GetActiveErrors, GetActiveResponses, GetAllAuditLogEntriesData, GetAllAuditLogEntriesErrors, GetAllAuditLogEntriesResponses, GetAllBalanceData, GetAllBalanceErrors, GetAllBalanceResponses, GetAllBannersData, GetAllBannersErrors, GetAllBannersResponses, GetAllContainersData, GetAllContainersErrors, GetAllContainersResponses, GetAllInactiveAdministrativeCostsData, GetAllInactiveAdministrativeCostsErrors, GetAllInactiveAdministrativeCostsResponses, GetAllInvoicesData, GetAllInvoicesErrors, GetAllInvoicesResponses, GetAllOpenBannersData, GetAllOpenBannersErrors, GetAllOpenBannersResponses, GetAllPaymentRequestsData, GetAllPaymentRequestsErrors, GetAllPaymentRequestsResponses, GetAllPayoutRequestsData, GetAllPayoutRequestsErrors, GetAllPayoutRequestsResponses, GetAllPointOfSaleContainersData, GetAllPointOfSaleContainersErrors, GetAllPointOfSaleContainersResponses, GetAllPointOfSaleProductsData, GetAllPointOfSaleProductsErrors, GetAllPointOfSaleProductsResponses, GetAllPointsOfSaleData, GetAllPointsOfSaleErrors, GetAllPointsOfSaleResponses, GetAllProductCategoriesData, GetAllProductCategoriesErrors, GetAllProductCategoriesResponses, GetAllProductsData, GetAllProductsErrors, GetAllProductsResponses, GetAllRolesData, GetAllRolesErrors, GetAllRolesResponses, GetAllSellerPayoutsData, GetAllSellerPayoutsErrors, GetAllSellerPayoutsResponses, GetAllTransactionsData, GetAllTransactionsErrors, GetAllTransactionsResponses, GetAllTransfersData, GetAllTransfersErrors, GetAllTransfersResponses, GetAllUserNotificationPreferencesData, GetAllUserNotificationPreferencesErrors, GetAllUserNotificationPreferencesResponses, GetAllUsersData, GetAllUsersErrors, GetAllUsersOfUserTypeData, GetAllUsersOfUserTypeErrors, GetAllUsersOfUserTypeResponses, GetAllUsersResponses, GetAllVatGroupsData, GetAllVatGroupsErrors, GetAllVatGroupsResponses, GetAllWriteOffsData, GetAllWriteOffsErrors, GetAllWriteOffsResponses, GetAuthProvidersData, GetAuthProvidersResponses, GetBalanceIdData, GetBalanceIdErrors, GetBalanceIdResponses, GetBalancesData, GetBalancesErrors, GetBalancesResponses, GetBannerData, GetBannerErrors, GetBannerResponses, GetEligibleTransactionsData, GetEligibleTransactionsErrors, GetEligibleTransactionsResponses, GetFileData, GetFileErrors, GetFileResponses, GetFineReportData, GetFineReportErrors, GetFineReportPdfData, GetFineReportPdfErrors, GetFineReportPdfResponses, GetFineReportResponses, GetGewisWebPublicData, GetGewisWebPublicResponses, GetInactiveAdministrativeCostReportData, GetInactiveAdministrativeCostReportErrors, GetInactiveAdministrativeCostReportPdfData, GetInactiveAdministrativeCostReportPdfErrors, GetInactiveAdministrativeCostReportPdfResponses, GetInactiveAdministrativeCostReportResponses, GetInactiveAdministrativeCostsData, GetInactiveAdministrativeCostsEligibleUsersData, GetInactiveAdministrativeCostsEligibleUsersErrors, GetInactiveAdministrativeCostsEligibleUsersResponses, GetInactiveAdministrativeCostsErrors, GetInactiveAdministrativeCostsResponses, GetIndividualUserData, GetIndividualUserErrors, GetIndividualUserResponses, GetInvoiceDriftData, GetInvoiceDriftErrors, GetInvoiceDriftResponses, GetInvoicePdfData, GetInvoicePdfErrors, GetInvoicePdfResponses, GetJwtPublicKeyData, GetJwtPublicKeyErrors, GetJwtPublicKeyResponses, GetLatestTermsOfServiceData, GetLatestTermsOfServiceErrors, GetLatestTermsOfServiceResponses, GetOrganMembersData, GetOrganMembersErrors, GetOrganMembersResponses, GetOrganSettingsData, GetOrganSettingsErrors, GetOrganSettingsResponses, GetPayoutRequestPdfData, GetPayoutRequestPdfErrors, GetPayoutRequestPdfResponses, GetPermissionVocabularyData, GetPermissionVocabularyResponses, GetPointOfSaleAssociatesData, GetPointOfSaleAssociatesErrors, GetPointOfSaleAssociatesResponses, GetProductsContainerData, GetProductsContainerErrors, GetProductsContainerResponses, GetPublicContainersData, GetPublicContainersErrors, GetPublicContainersResponses, GetPublicPaymentRequestData, GetPublicPaymentRequestErrors, GetPublicPaymentRequestResponses, GetQrStatusData, GetQrStatusErrors, GetQrStatusResponses, GetRecentlyChargedUsersData, GetRecentlyChargedUsersErrors, GetRecentlyChargedUsersResponses, GetRoleUsersData, GetRoleUsersErrors, GetRoleUsersResponses, GetSellerPayoutReportData, GetSellerPayoutReportErrors, GetSellerPayoutReportPdfData, GetSellerPayoutReportPdfErrors, GetSellerPayoutReportPdfResponses, GetSellerPayoutReportResponses, GetSingleContainerData, GetSingleContainerErrors, GetSingleContainerResponses, GetSingleInvoiceData, GetSingleInvoiceErrors, GetSingleInvoiceResponses, GetSingleInvoiceUserData, GetSingleInvoiceUserErrors, GetSingleInvoiceUserResponses, GetSinglePaymentRequestData, GetSinglePaymentRequestErrors, GetSinglePaymentRequestResponses, GetSinglePayoutRequestData, GetSinglePayoutRequestErrors, GetSinglePayoutRequestResponses, GetSinglePointOfSaleData, GetSinglePointOfSaleErrors, GetSinglePointOfSaleResponses, GetSinglePointOfSaleRevisionData, GetSinglePointOfSaleRevisionErrors, GetSinglePointOfSaleRevisionResponses, GetSingleProductCategoryData, GetSingleProductCategoryErrors, GetSingleProductCategoryResponses, GetSingleProductData, GetSingleProductErrors, GetSingleProductResponses, GetSingleRoleData, GetSingleRoleErrors, GetSingleRoleResponses, GetSingleSellerPayoutData, GetSingleSellerPayoutErrors, GetSingleSellerPayoutResponses, GetSingleTerminalPaymentData, GetSingleTerminalPaymentErrors, GetSingleTerminalPaymentResponses, GetSingleTransactionData, GetSingleTransactionErrors, GetSingleTransactionResponses, GetSingleTransferData, GetSingleTransferErrors, GetSingleTransferResponses, GetSingleUserNotificationPreferenceData, GetSingleUserNotificationPreferenceErrors, GetSingleUserNotificationPreferenceResponses, GetSingleVatGroupData, GetSingleVatGroupErrors, GetSingleVatGroupResponses, GetSingleWriteOffData, GetSingleWriteOffErrors, GetSingleWriteOffResponses, GetStripeDepositReceiptData, GetStripeDepositReceiptErrors, GetStripeDepositReceiptResponses, GetStripePublicKeyData, GetStripePublicKeyResponses, GetStripeTerminalsData, GetStripeTerminalsErrors, GetStripeTerminalsResponses, GetTermsOfServiceData, GetTermsOfServiceErrors, GetTermsOfServiceResponses, GetTransactionInvoicesData, GetTransactionInvoicesErrors, GetTransactionInvoicesResponses, GetTransactionPdfData, GetTransactionPdfErrors, GetTransactionPdfResponses, GetTransactionsData, GetTransactionsErrors, GetTransactionsResponses, GetTransferAggregateData, GetTransferAggregateErrors, GetTransferAggregateResponses, GetTransferPdfData, GetTransferPdfErrors, GetTransferPdfResponses, GetTransferSummaryData, GetTransferSummaryErrors, GetTransferSummaryResponses, GetUserAuthenticatorStatusData, GetUserAuthenticatorStatusErrors, GetUserAuthenticatorStatusResponses, GetUserDataExportData, GetUserDataExportErrors, GetUserDataExportResponses, GetUserRolesData, GetUserRolesErrors, GetUserRolesResponses, GetUsersContainersData, GetUsersContainersErrors, GetUsersContainersResponses, GetUserSettingsData, GetUserSettingsErrors, GetUserSettingsResponses, GetUsersFinancialMutationsData, GetUsersFinancialMutationsErrors, GetUsersFinancialMutationsResponses, GetUsersPaymentRequestsData, GetUsersPaymentRequestsErrors, GetUsersPaymentRequestsResponses, GetUsersPointsOfSaleData, GetUsersPointsOfSaleErrors, GetUsersPointsOfSaleResponses, GetUsersProcessingDepositsData, GetUsersProcessingDepositsErrors, GetUsersProcessingDepositsResponses, GetUsersProductsData, GetUsersProductsErrors, GetUsersProductsResponses, GetUsersPurchaseReportPdfData, GetUsersPurchaseReportPdfErrors, GetUsersPurchaseReportPdfResponses, GetUsersPurchasesReportData, GetUsersPurchasesReportErrors, GetUsersPurchasesReportResponses, GetUsersSalesReportData, GetUsersSalesReportErrors, GetUsersSalesReportPdfData, GetUsersSalesReportPdfErrors, GetUsersSalesReportPdfResponses, GetUsersSalesReportResponses, GetUsersTransactionsData, GetUsersTransactionsErrors, GetUsersTransactionsResponses, GetUsersTransfersData, GetUsersTransfersErrors, GetUsersTransfersResponses, GetUserSyncResultsData, GetUserSyncResultsErrors, GetUserSyncResultsResponses, GetUserTosData, GetUserTosErrors, GetUserTosResponses, GetWrappedData, GetWrappedEnabledData, GetWrappedEnabledErrors, GetWrappedEnabledResponses, GetWrappedErrors, GetWrappedResponses, GetWriteOffPdfData, GetWriteOffPdfErrors, GetWriteOffPdfResponses, GewisLdapAuthenticationData, GewisLdapAuthenticationErrors, GewisLdapAuthenticationResponses, GewisWebAuthenticationData, GewisWebAuthenticationErrors, GewisWebAuthenticationResponses, HandoutFinesData, HandoutFinesErrors, HandoutFinesResponses, HandoutInactiveAdministrativeCostsUsersData, HandoutInactiveAdministrativeCostsUsersErrors, HandoutInactiveAdministrativeCostsUsersResponses, HelloworldData, HelloworldErrors, HelloworldResponses, KeyAuthenticationData, KeyAuthenticationErrors, KeyAuthenticationResponses, LdapAuthenticationData, LdapAuthenticationErrors, LdapAuthenticationResponses, LocalAuthenticationData, LocalAuthenticationErrors, LocalAuthenticationResponses, MarkPaymentRequestFulfilledExternallyData, MarkPaymentRequestFulfilledExternallyErrors, MarkPaymentRequestFulfilledExternallyResponses, MemberPinAuthenticationData, MemberPinAuthenticationErrors, MemberPinAuthenticationResponses, MockAuthenticationData, MockAuthenticationErrors, MockAuthenticationResponses, NfcAuthenticationData, NfcAuthenticationErrors, NfcAuthenticationResponses, NotifyAboutDebtData, NotifyAboutDebtErrors, NotifyAboutDebtResponses, NotifyAboutFutureFinesData, NotifyAboutFutureFinesErrors, NotifyAboutFutureFinesResponses, NotifyInactiveAdministrativeCostsUsersData, NotifyInactiveAdministrativeCostsUsersErrors, NotifyInactiveAdministrativeCostsUsersResponses, PatchOrganSettingsData, PatchOrganSettingsErrors, PatchOrganSettingsResponses, PatchUserSettingsData, PatchUserSettingsErrors, PatchUserSettingsResponses, PatchUserTypeData, PatchUserTypeErrors, PatchUserTypeResponses, PinAuthenticationData, PinAuthenticationErrors, PinAuthenticationResponses, PingData, PingErrors, PingResponses, PreviewInvoiceData, PreviewInvoiceErrors, PreviewInvoiceResponses, PutInvoiceUserData, PutInvoiceUserErrors, PutInvoiceUserResponses, ReadyData, ReadyErrors, ReadyResponses, RefreshTokenData, RefreshTokenErrors, RefreshTokenResponses, ResetLocalData, ResetLocalErrors, ResetLocalResponses, ResetLocalWithTokenData, ResetLocalWithTokenErrors, ResetLocalWithTokenResponses, ReturnAllFineHandoutEventsData, ReturnAllFineHandoutEventsErrors, ReturnAllFineHandoutEventsResponses, ReturnSingleFineHandoutEventData, ReturnSingleFineHandoutEventErrors, ReturnSingleFineHandoutEventResponses, SetMaintenanceModeData, SetMaintenanceModeErrors, SetMaintenanceModeResponses, SetWrappedEnabledData, SetWrappedEnabledErrors, SetWrappedEnabledResponses, StartPaymentRequestAuthenticatedData, StartPaymentRequestAuthenticatedErrors, StartPaymentRequestAuthenticatedResponses, StartPaymentRequestPublicData, StartPaymentRequestPublicErrors, StartPaymentRequestPublicResponses, StartTerminalPaymentData, StartTerminalPaymentErrors, StartTerminalPaymentResponses, UpdateContainerData, UpdateContainerErrors, UpdateContainerResponses, UpdateData, UpdateErrors, UpdateImageData, UpdateImageErrors, UpdateImageResponses, UpdateInvoiceData, UpdateInvoiceErrors, UpdateInvoiceResponses, UpdatePointOfSaleData, UpdatePointOfSaleErrors, UpdatePointOfSaleResponses, UpdateProductCategoryData, UpdateProductCategoryErrors, UpdateProductCategoryResponses, UpdateProductData, UpdateProductErrors, UpdateProductImageData, UpdateProductImageErrors, UpdateProductImageResponses, UpdateProductResponses, UpdateResponses, UpdateRoleData, UpdateRoleErrors, UpdateRoleResponses, UpdateSellerPayoutData, UpdateSellerPayoutErrors, UpdateSellerPayoutResponses, UpdateTransactionData, UpdateTransactionErrors, UpdateTransactionResponses, UpdateUserData, UpdateUserErrors, UpdateUserKeyData, UpdateUserKeyErrors, UpdateUserKeyResponses, UpdateUserLocalPasswordData, UpdateUserLocalPasswordErrors, UpdateUserLocalPasswordResponses, UpdateUserNfcData, UpdateUserNfcErrors, UpdateUserNfcResponses, UpdateUserNotificationPreferenceData, UpdateUserNotificationPreferenceErrors, UpdateUserNotificationPreferenceResponses, UpdateUserPinData, UpdateUserPinErrors, UpdateUserPinResponses, UpdateUserResponses, UpdateVatGroupData, UpdateVatGroupErrors, UpdateVatGroupResponses, UpdateWrappedData, UpdateWrappedErrors, UpdateWrappedResponses, ValidateTransactionData, ValidateTransactionErrors, ValidateTransactionResponses, WaiveUserFinesData, WaiveUserFinesErrors, WaiveUserFinesResponses, WebhookData, WebhookErrors, WebhookResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -42,7 +42,7 @@ export const getAuthProviders = <ThrowOnError extends boolean = false>(options?:
  * If user has never signed in before this also creates an account.
  */
 export const ldapAuthentication = <ThrowOnError extends boolean = false>(options: Options<LdapAuthenticationData, ThrowOnError>): RequestResult<LdapAuthenticationResponses, LdapAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<LdapAuthenticationResponses, LdapAuthenticationErrors, ThrowOnError>({
-    url: '/authentication/LDAP',
+    url: '/authentication/ldap',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -142,7 +142,7 @@ export const cancelQrCode = <ThrowOnError extends boolean = false>(options: Opti
  */
 export const refreshToken = <ThrowOnError extends boolean = false>(options?: Options<RefreshTokenData, ThrowOnError>): RequestResult<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError> => (options?.client ?? client).get<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/authentication/refreshToken',
+    url: '/authentication/refresh-token',
     ...options
 });
 
@@ -151,7 +151,7 @@ export const refreshToken = <ThrowOnError extends boolean = false>(options?: Opt
  */
 export const authenticatePointOfSale = <ThrowOnError extends boolean = false>(options: Options<AuthenticatePointOfSaleData, ThrowOnError>): RequestResult<AuthenticatePointOfSaleResponses, AuthenticatePointOfSaleErrors, ThrowOnError> => (options.client ?? client).get<AuthenticatePointOfSaleResponses, AuthenticatePointOfSaleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/authentication/pointofsale/{id}',
+    url: '/authentication/points-of-sale/{id}',
     ...options
 });
 
@@ -359,7 +359,7 @@ export const getSingleContainer = <ThrowOnError extends boolean = false>(options
 /**
  * Update an existing container.
  */
-export const updateContainer = <ThrowOnError extends boolean = false>(options: Options<UpdateContainerData, ThrowOnError>): RequestResult<UpdateContainerResponses, UpdateContainerErrors, ThrowOnError> => (options.client ?? client).patch<UpdateContainerResponses, UpdateContainerErrors, ThrowOnError>({
+export const updateContainer = <ThrowOnError extends boolean = false>(options: Options<UpdateContainerData, ThrowOnError>): RequestResult<UpdateContainerResponses, UpdateContainerErrors, ThrowOnError> => (options.client ?? client).put<UpdateContainerResponses, UpdateContainerErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/containers/{id}',
     ...options,
@@ -392,35 +392,7 @@ export const getPublicContainers = <ThrowOnError extends boolean = false>(option
  */
 export const returnAllFineHandoutEvents = <ThrowOnError extends boolean = false>(options?: Options<ReturnAllFineHandoutEventsData, ThrowOnError>): RequestResult<ReturnAllFineHandoutEventsResponses, ReturnAllFineHandoutEventsErrors, ThrowOnError> => (options?.client ?? client).get<ReturnAllFineHandoutEventsResponses, ReturnAllFineHandoutEventsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/fines',
-    ...options
-});
-
-/**
- * Get all fine handout events
- */
-export const returnSingleFineHandoutEvent = <ThrowOnError extends boolean = false>(options: Options<ReturnSingleFineHandoutEventData, ThrowOnError>): RequestResult<ReturnSingleFineHandoutEventResponses, ReturnSingleFineHandoutEventErrors, ThrowOnError> => (options.client ?? client).get<ReturnSingleFineHandoutEventResponses, ReturnSingleFineHandoutEventErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/fines/{id}',
-    ...options
-});
-
-/**
- * Delete a fine
- */
-export const deleteFine = <ThrowOnError extends boolean = false>(options: Options<DeleteFineData, ThrowOnError>): RequestResult<DeleteFineResponses, DeleteFineErrors, ThrowOnError> => (options.client ?? client).delete<DeleteFineResponses, DeleteFineErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/fines/single/{id}',
-    ...options
-});
-
-/**
- * Return all users that had at most -5 euros balance both now and on the reference date.
- * For all these users, also return their fine based on the reference date.
- */
-export const calculateFines = <ThrowOnError extends boolean = false>(options: Options<CalculateFinesData, ThrowOnError>): RequestResult<CalculateFinesResponses, CalculateFinesErrors, ThrowOnError> => (options.client ?? client).get<CalculateFinesResponses, CalculateFinesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/fines/eligible',
+    url: '/fines/handouts',
     ...options
 });
 
@@ -429,7 +401,7 @@ export const calculateFines = <ThrowOnError extends boolean = false>(options: Op
  */
 export const handoutFines = <ThrowOnError extends boolean = false>(options: Options<HandoutFinesData, ThrowOnError>): RequestResult<HandoutFinesResponses, HandoutFinesErrors, ThrowOnError> => (options.client ?? client).post<HandoutFinesResponses, HandoutFinesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/fines/handout',
+    url: '/fines/handouts',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -442,7 +414,35 @@ export const handoutFines = <ThrowOnError extends boolean = false>(options: Opti
  */
 export const deleteFineHandout = <ThrowOnError extends boolean = false>(options: Options<DeleteFineHandoutData, ThrowOnError>): RequestResult<DeleteFineHandoutResponses, DeleteFineHandoutErrors, ThrowOnError> => (options.client ?? client).delete<DeleteFineHandoutResponses, DeleteFineHandoutErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/fines/handout/{id}',
+    url: '/fines/handouts/{id}',
+    ...options
+});
+
+/**
+ * Get a fine handout event
+ */
+export const returnSingleFineHandoutEvent = <ThrowOnError extends boolean = false>(options: Options<ReturnSingleFineHandoutEventData, ThrowOnError>): RequestResult<ReturnSingleFineHandoutEventResponses, ReturnSingleFineHandoutEventErrors, ThrowOnError> => (options.client ?? client).get<ReturnSingleFineHandoutEventResponses, ReturnSingleFineHandoutEventErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/fines/handouts/{id}',
+    ...options
+});
+
+/**
+ * Delete a fine
+ */
+export const deleteFine = <ThrowOnError extends boolean = false>(options: Options<DeleteFineData, ThrowOnError>): RequestResult<DeleteFineResponses, DeleteFineErrors, ThrowOnError> => (options.client ?? client).delete<DeleteFineResponses, DeleteFineErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/fines/{id}',
+    ...options
+});
+
+/**
+ * Return all users that had at most -5 euros balance both now and on the reference date.
+ * For all these users, also return their fine based on the reference date.
+ */
+export const calculateFines = <ThrowOnError extends boolean = false>(options: Options<CalculateFinesData, ThrowOnError>): RequestResult<CalculateFinesResponses, CalculateFinesErrors, ThrowOnError> => (options.client ?? client).get<CalculateFinesResponses, CalculateFinesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/fines/eligible',
     ...options
 });
 
@@ -796,20 +796,20 @@ export const markPaymentRequestFulfilledExternally = <ThrowOnError extends boole
  * Fetch a PaymentRequest via the public share link. Returns a
  * trimmed response that omits internal audit fields.
  */
-export const getPublicPaymentRequest = <ThrowOnError extends boolean = false>(options: Options<GetPublicPaymentRequestData, ThrowOnError>): RequestResult<GetPublicPaymentRequestResponses, GetPublicPaymentRequestErrors, ThrowOnError> => (options.client ?? client).get<GetPublicPaymentRequestResponses, GetPublicPaymentRequestErrors, ThrowOnError>({ url: '/payment-requests-public/{id}', ...options });
+export const getPublicPaymentRequest = <ThrowOnError extends boolean = false>(options: Options<GetPublicPaymentRequestData, ThrowOnError>): RequestResult<GetPublicPaymentRequestResponses, GetPublicPaymentRequestErrors, ThrowOnError> => (options.client ?? client).get<GetPublicPaymentRequestResponses, GetPublicPaymentRequestErrors, ThrowOnError>({ url: '/public/payment-requests/{id}', ...options });
 
 /**
  * Start a Stripe payment session for the given PaymentRequest
  * without authentication — the share link IS the credential.
  */
-export const startPaymentRequestPublic = <ThrowOnError extends boolean = false>(options: Options<StartPaymentRequestPublicData, ThrowOnError>): RequestResult<StartPaymentRequestPublicResponses, StartPaymentRequestPublicErrors, ThrowOnError> => (options.client ?? client).post<StartPaymentRequestPublicResponses, StartPaymentRequestPublicErrors, ThrowOnError>({ url: '/payment-requests-public/{id}/start', ...options });
+export const startPaymentRequestPublic = <ThrowOnError extends boolean = false>(options: Options<StartPaymentRequestPublicData, ThrowOnError>): RequestResult<StartPaymentRequestPublicResponses, StartPaymentRequestPublicErrors, ThrowOnError> => (options.client ?? client).post<StartPaymentRequestPublicResponses, StartPaymentRequestPublicErrors, ThrowOnError>({ url: '/public/payment-requests/{id}/start', ...options });
 
 /**
  * Returns all payout requests given the filter parameters
  */
 export const getAllPayoutRequests = <ThrowOnError extends boolean = false>(options?: Options<GetAllPayoutRequestsData, ThrowOnError>): RequestResult<GetAllPayoutRequestsResponses, GetAllPayoutRequestsErrors, ThrowOnError> => (options?.client ?? client).get<GetAllPayoutRequestsResponses, GetAllPayoutRequestsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payoutrequests',
+    url: '/payout-requests',
     ...options
 });
 
@@ -818,7 +818,7 @@ export const getAllPayoutRequests = <ThrowOnError extends boolean = false>(optio
  */
 export const createPayoutRequest = <ThrowOnError extends boolean = false>(options: Options<CreatePayoutRequestData, ThrowOnError>): RequestResult<CreatePayoutRequestResponses, CreatePayoutRequestErrors, ThrowOnError> => (options.client ?? client).post<CreatePayoutRequestResponses, CreatePayoutRequestErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payoutrequests',
+    url: '/payout-requests',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -831,21 +831,35 @@ export const createPayoutRequest = <ThrowOnError extends boolean = false>(option
  */
 export const getSinglePayoutRequest = <ThrowOnError extends boolean = false>(options: Options<GetSinglePayoutRequestData, ThrowOnError>): RequestResult<GetSinglePayoutRequestResponses, GetSinglePayoutRequestErrors, ThrowOnError> => (options.client ?? client).get<GetSinglePayoutRequestResponses, GetSinglePayoutRequestErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payoutrequests/{id}',
+    url: '/payout-requests/{id}',
     ...options
 });
 
 /**
- * Create a new status for a payout request
+ * Approve a payout request
  */
-export const setPayoutRequestStatus = <ThrowOnError extends boolean = false>(options: Options<SetPayoutRequestStatusData, ThrowOnError>): RequestResult<SetPayoutRequestStatusResponses, SetPayoutRequestStatusErrors, ThrowOnError> => (options.client ?? client).post<SetPayoutRequestStatusResponses, SetPayoutRequestStatusErrors, ThrowOnError>({
+export const approvePayoutRequest = <ThrowOnError extends boolean = false>(options: Options<ApprovePayoutRequestData, ThrowOnError>): RequestResult<ApprovePayoutRequestResponses, ApprovePayoutRequestErrors, ThrowOnError> => (options.client ?? client).post<ApprovePayoutRequestResponses, ApprovePayoutRequestErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payoutrequests/{id}/status',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
+    url: '/payout-requests/{id}/approve',
+    ...options
+});
+
+/**
+ * Deny a payout request
+ */
+export const denyPayoutRequest = <ThrowOnError extends boolean = false>(options: Options<DenyPayoutRequestData, ThrowOnError>): RequestResult<DenyPayoutRequestResponses, DenyPayoutRequestErrors, ThrowOnError> => (options.client ?? client).post<DenyPayoutRequestResponses, DenyPayoutRequestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/payout-requests/{id}/deny',
+    ...options
+});
+
+/**
+ * Cancel a payout request
+ */
+export const cancelPayoutRequest = <ThrowOnError extends boolean = false>(options: Options<CancelPayoutRequestData, ThrowOnError>): RequestResult<CancelPayoutRequestResponses, CancelPayoutRequestErrors, ThrowOnError> => (options.client ?? client).post<CancelPayoutRequestResponses, CancelPayoutRequestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/payout-requests/{id}/cancel',
+    ...options
 });
 
 /**
@@ -853,7 +867,7 @@ export const setPayoutRequestStatus = <ThrowOnError extends boolean = false>(opt
  */
 export const getPayoutRequestPdf = <ThrowOnError extends boolean = false>(options: Options<GetPayoutRequestPdfData, ThrowOnError>): RequestResult<GetPayoutRequestPdfResponses, GetPayoutRequestPdfErrors, ThrowOnError> => (options.client ?? client).get<GetPayoutRequestPdfResponses, GetPayoutRequestPdfErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/payoutrequests/{id}/pdf',
+    url: '/payout-requests/{id}/pdf',
     ...options
 });
 
@@ -862,7 +876,7 @@ export const getPayoutRequestPdf = <ThrowOnError extends boolean = false>(option
  */
 export const getAllPointsOfSale = <ThrowOnError extends boolean = false>(options?: Options<GetAllPointsOfSaleData, ThrowOnError>): RequestResult<GetAllPointsOfSaleResponses, GetAllPointsOfSaleErrors, ThrowOnError> => (options?.client ?? client).get<GetAllPointsOfSaleResponses, GetAllPointsOfSaleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale',
+    url: '/points-of-sale',
     ...options
 });
 
@@ -871,7 +885,7 @@ export const getAllPointsOfSale = <ThrowOnError extends boolean = false>(options
  */
 export const createPointOfSale = <ThrowOnError extends boolean = false>(options: Options<CreatePointOfSaleData, ThrowOnError>): RequestResult<CreatePointOfSaleResponses, CreatePointOfSaleErrors, ThrowOnError> => (options.client ?? client).post<CreatePointOfSaleResponses, CreatePointOfSaleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale',
+    url: '/points-of-sale',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -884,7 +898,7 @@ export const createPointOfSale = <ThrowOnError extends boolean = false>(options:
  */
 export const deletePointOfSale = <ThrowOnError extends boolean = false>(options: Options<DeletePointOfSaleData, ThrowOnError>): RequestResult<DeletePointOfSaleResponses, DeletePointOfSaleErrors, ThrowOnError> => (options.client ?? client).delete<DeletePointOfSaleResponses, DeletePointOfSaleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}',
+    url: '/points-of-sale/{id}',
     ...options
 });
 
@@ -893,7 +907,7 @@ export const deletePointOfSale = <ThrowOnError extends boolean = false>(options:
  */
 export const getSinglePointOfSale = <ThrowOnError extends boolean = false>(options: Options<GetSinglePointOfSaleData, ThrowOnError>): RequestResult<GetSinglePointOfSaleResponses, GetSinglePointOfSaleErrors, ThrowOnError> => (options.client ?? client).get<GetSinglePointOfSaleResponses, GetSinglePointOfSaleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}',
+    url: '/points-of-sale/{id}',
     ...options
 });
 
@@ -902,7 +916,7 @@ export const getSinglePointOfSale = <ThrowOnError extends boolean = false>(optio
  */
 export const updatePointOfSale = <ThrowOnError extends boolean = false>(options: Options<UpdatePointOfSaleData, ThrowOnError>): RequestResult<UpdatePointOfSaleResponses, UpdatePointOfSaleErrors, ThrowOnError> => (options.client ?? client).patch<UpdatePointOfSaleResponses, UpdatePointOfSaleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}',
+    url: '/points-of-sale/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -915,7 +929,7 @@ export const updatePointOfSale = <ThrowOnError extends boolean = false>(options:
  */
 export const getSinglePointOfSaleRevision = <ThrowOnError extends boolean = false>(options: Options<GetSinglePointOfSaleRevisionData, ThrowOnError>): RequestResult<GetSinglePointOfSaleRevisionResponses, GetSinglePointOfSaleRevisionErrors, ThrowOnError> => (options.client ?? client).get<GetSinglePointOfSaleRevisionResponses, GetSinglePointOfSaleRevisionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}/{revision}',
+    url: '/points-of-sale/{id}/{revision}',
     ...options
 });
 
@@ -924,7 +938,7 @@ export const getSinglePointOfSaleRevision = <ThrowOnError extends boolean = fals
  */
 export const getAllPointOfSaleContainers = <ThrowOnError extends boolean = false>(options: Options<GetAllPointOfSaleContainersData, ThrowOnError>): RequestResult<GetAllPointOfSaleContainersResponses, GetAllPointOfSaleContainersErrors, ThrowOnError> => (options.client ?? client).get<GetAllPointOfSaleContainersResponses, GetAllPointOfSaleContainersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}/containers',
+    url: '/points-of-sale/{id}/containers',
     ...options
 });
 
@@ -933,7 +947,7 @@ export const getAllPointOfSaleContainers = <ThrowOnError extends boolean = false
  */
 export const getAllPointOfSaleProducts = <ThrowOnError extends boolean = false>(options: Options<GetAllPointOfSaleProductsData, ThrowOnError>): RequestResult<GetAllPointOfSaleProductsResponses, GetAllPointOfSaleProductsErrors, ThrowOnError> => (options.client ?? client).get<GetAllPointOfSaleProductsResponses, GetAllPointOfSaleProductsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}/products',
+    url: '/points-of-sale/{id}/products',
     ...options
 });
 
@@ -942,7 +956,7 @@ export const getAllPointOfSaleProducts = <ThrowOnError extends boolean = false>(
  */
 export const getTransactions = <ThrowOnError extends boolean = false>(options: Options<GetTransactionsData, ThrowOnError>): RequestResult<GetTransactionsResponses, GetTransactionsErrors, ThrowOnError> => (options.client ?? client).get<GetTransactionsResponses, GetTransactionsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}/transactions',
+    url: '/points-of-sale/{id}/transactions',
     ...options
 });
 
@@ -951,7 +965,7 @@ export const getTransactions = <ThrowOnError extends boolean = false>(options: O
  */
 export const getPointOfSaleAssociates = <ThrowOnError extends boolean = false>(options: Options<GetPointOfSaleAssociatesData, ThrowOnError>): RequestResult<GetPointOfSaleAssociatesResponses, GetPointOfSaleAssociatesErrors, ThrowOnError> => (options.client ?? client).get<GetPointOfSaleAssociatesResponses, GetPointOfSaleAssociatesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/pointsofsale/{id}/associates',
+    url: '/points-of-sale/{id}/associates',
     ...options
 });
 
@@ -960,7 +974,7 @@ export const getPointOfSaleAssociates = <ThrowOnError extends boolean = false>(o
  */
 export const getAllProductCategories = <ThrowOnError extends boolean = false>(options?: Options<GetAllProductCategoriesData, ThrowOnError>): RequestResult<GetAllProductCategoriesResponses, GetAllProductCategoriesErrors, ThrowOnError> => (options?.client ?? client).get<GetAllProductCategoriesResponses, GetAllProductCategoriesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/productcategories',
+    url: '/product-categories',
     ...options
 });
 
@@ -969,7 +983,7 @@ export const getAllProductCategories = <ThrowOnError extends boolean = false>(op
  */
 export const createProductCategory = <ThrowOnError extends boolean = false>(options: Options<CreateProductCategoryData, ThrowOnError>): RequestResult<CreateProductCategoryResponses, CreateProductCategoryErrors, ThrowOnError> => (options.client ?? client).post<CreateProductCategoryResponses, CreateProductCategoryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/productcategories',
+    url: '/product-categories',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -985,7 +999,7 @@ export const createProductCategory = <ThrowOnError extends boolean = false>(opti
  */
 export const deleteProductCategory = <ThrowOnError extends boolean = false>(options: Options<DeleteProductCategoryData, ThrowOnError>): RequestResult<DeleteProductCategoryResponses, DeleteProductCategoryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductCategoryResponses, DeleteProductCategoryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/productcategories/{id}',
+    url: '/product-categories/{id}',
     ...options
 });
 
@@ -994,7 +1008,7 @@ export const deleteProductCategory = <ThrowOnError extends boolean = false>(opti
  */
 export const getSingleProductCategory = <ThrowOnError extends boolean = false>(options: Options<GetSingleProductCategoryData, ThrowOnError>): RequestResult<GetSingleProductCategoryResponses, GetSingleProductCategoryErrors, ThrowOnError> => (options.client ?? client).get<GetSingleProductCategoryResponses, GetSingleProductCategoryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/productcategories/{id}',
+    url: '/product-categories/{id}',
     ...options
 });
 
@@ -1003,7 +1017,7 @@ export const getSingleProductCategory = <ThrowOnError extends boolean = false>(o
  */
 export const updateProductCategory = <ThrowOnError extends boolean = false>(options: Options<UpdateProductCategoryData, ThrowOnError>): RequestResult<UpdateProductCategoryResponses, UpdateProductCategoryErrors, ThrowOnError> => (options.client ?? client).patch<UpdateProductCategoryResponses, UpdateProductCategoryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/productcategories/{id}',
+    url: '/product-categories/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1139,7 +1153,7 @@ export const getSingleRole = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Update an existing role
  */
-export const updateRole = <ThrowOnError extends boolean = false>(options: Options<UpdateRoleData, ThrowOnError>): RequestResult<UpdateRoleResponses, UpdateRoleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRoleResponses, UpdateRoleErrors, ThrowOnError>({
+export const updateRole = <ThrowOnError extends boolean = false>(options: Options<UpdateRoleData, ThrowOnError>): RequestResult<UpdateRoleResponses, UpdateRoleErrors, ThrowOnError> => (options.client ?? client).put<UpdateRoleResponses, UpdateRoleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/rbac/roles/{id}',
     ...options,
@@ -1185,7 +1199,7 @@ export const deletePermission = <ThrowOnError extends boolean = false>(options: 
 /**
  * Returns all existing banners
  */
-export const getAllOpenBanners = <ThrowOnError extends boolean = false>(options?: Options<GetAllOpenBannersData, ThrowOnError>): RequestResult<GetAllOpenBannersResponses, GetAllOpenBannersErrors, ThrowOnError> => (options?.client ?? client).get<GetAllOpenBannersResponses, GetAllOpenBannersErrors, ThrowOnError>({ url: '/open/banners', ...options });
+export const getAllOpenBanners = <ThrowOnError extends boolean = false>(options?: Options<GetAllOpenBannersData, ThrowOnError>): RequestResult<GetAllOpenBannersResponses, GetAllOpenBannersErrors, ThrowOnError> => (options?.client ?? client).get<GetAllOpenBannersResponses, GetAllOpenBannersErrors, ThrowOnError>({ url: '/public/banners', ...options });
 
 /**
  * Get the current status of the backend
@@ -1354,7 +1368,7 @@ export const getStripeDepositReceipt = <ThrowOnError extends boolean = false>(op
  */
 export const deposit = <ThrowOnError extends boolean = false>(options: Options<DepositData, ThrowOnError>): RequestResult<DepositResponses, DepositErrors, ThrowOnError> => (options.client ?? client).post<DepositResponses, DepositErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/stripe/deposit',
+    url: '/stripe/deposits',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1380,7 +1394,7 @@ export const webhook = <ThrowOnError extends boolean = false>(options?: Options<
  */
 export const getUserSyncResults = <ThrowOnError extends boolean = false>(options?: Options<GetUserSyncResultsData, ThrowOnError>): RequestResult<GetUserSyncResultsResponses, GetUserSyncResultsErrors, ThrowOnError> => (options?.client ?? client).get<GetUserSyncResultsResponses, GetUserSyncResultsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/sync/user',
+    url: '/sync/users',
     ...options
 });
 
@@ -1398,15 +1412,6 @@ export const createTerminalPayment = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * Cancel a Terminal Payment that is created/processing/declined
- */
-export const cancelTerminalPayment = <ThrowOnError extends boolean = false>(options: Options<CancelTerminalPaymentData, ThrowOnError>): RequestResult<CancelTerminalPaymentResponses, CancelTerminalPaymentErrors, ThrowOnError> => (options.client ?? client).delete<CancelTerminalPaymentResponses, CancelTerminalPaymentErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/terminal-payments/{id}',
-    ...options
-});
-
-/**
  * Get single terminal payment by ID
  */
 export const getSingleTerminalPayment = <ThrowOnError extends boolean = false>(options: Options<GetSingleTerminalPaymentData, ThrowOnError>): RequestResult<GetSingleTerminalPaymentResponses, GetSingleTerminalPaymentErrors, ThrowOnError> => (options.client ?? client).get<GetSingleTerminalPaymentResponses, GetSingleTerminalPaymentErrors, ThrowOnError>({
@@ -1421,12 +1426,21 @@ export const getSingleTerminalPayment = <ThrowOnError extends boolean = false>(o
  */
 export const startTerminalPayment = <ThrowOnError extends boolean = false>(options: Options<StartTerminalPaymentData, ThrowOnError>): RequestResult<StartTerminalPaymentResponses, StartTerminalPaymentErrors, ThrowOnError> => (options.client ?? client).post<StartTerminalPaymentResponses, StartTerminalPaymentErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/terminal-payments/{id}/process',
+    url: '/terminal-payments/{id}/start',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Cancel a Terminal Payment that is created/processing/declined
+ */
+export const cancelTerminalPayment = <ThrowOnError extends boolean = false>(options: Options<CancelTerminalPaymentData, ThrowOnError>): RequestResult<CancelTerminalPaymentResponses, CancelTerminalPaymentErrors, ThrowOnError> => (options.client ?? client).post<CancelTerminalPaymentResponses, CancelTerminalPaymentErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/terminal-payments/{id}/cancel',
+    ...options
 });
 
 /**
@@ -1452,7 +1466,7 @@ export const getTermsOfService = <ThrowOnError extends boolean = false>(options:
  */
 export const helloworld = <ThrowOnError extends boolean = false>(options?: Options<HelloworldData, ThrowOnError>): RequestResult<HelloworldResponses, HelloworldErrors, ThrowOnError> => (options?.client ?? client).post<HelloworldResponses, HelloworldErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/test/helloworld',
+    url: '/test/hello-world',
     ...options
 });
 
@@ -1499,7 +1513,7 @@ export const getSingleTransaction = <ThrowOnError extends boolean = false>(optio
 /**
  * Updates the requested transaction
  */
-export const updateTransaction = <ThrowOnError extends boolean = false>(options: Options<UpdateTransactionData, ThrowOnError>): RequestResult<UpdateTransactionResponses, UpdateTransactionErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTransactionResponses, UpdateTransactionErrors, ThrowOnError>({
+export const updateTransaction = <ThrowOnError extends boolean = false>(options: Options<UpdateTransactionData, ThrowOnError>): RequestResult<UpdateTransactionResponses, UpdateTransactionErrors, ThrowOnError> => (options.client ?? client).put<UpdateTransactionResponses, UpdateTransactionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/transactions/{id}',
     ...options,
@@ -1634,7 +1648,7 @@ export const createUser = <ThrowOnError extends boolean = false>(options: Option
  */
 export const getAllUsersOfUserType = <ThrowOnError extends boolean = false>(options: Options<GetAllUsersOfUserTypeData, ThrowOnError>): RequestResult<GetAllUsersOfUserTypeResponses, GetAllUsersOfUserTypeErrors, ThrowOnError> => (options.client ?? client).get<GetAllUsersOfUserTypeResponses, GetAllUsersOfUserTypeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/usertype/{userType}',
+    url: '/users/user-type/{userType}',
     ...options
 });
 
@@ -1652,7 +1666,7 @@ export const getUserAuthenticatorStatus = <ThrowOnError extends boolean = false>
  */
 export const updateUserPin = <ThrowOnError extends boolean = false>(options: Options<UpdateUserPinData, ThrowOnError>): RequestResult<UpdateUserPinResponses, UpdateUserPinErrors, ThrowOnError> => (options.client ?? client).put<UpdateUserPinResponses, UpdateUserPinErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/authenticator/pin',
+    url: '/users/{id}/authenticators/pin',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1665,7 +1679,7 @@ export const updateUserPin = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const deleteUserNfc = <ThrowOnError extends boolean = false>(options: Options<DeleteUserNfcData, ThrowOnError>): RequestResult<DeleteUserNfcResponses, DeleteUserNfcErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserNfcResponses, DeleteUserNfcErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/authenticator/nfc',
+    url: '/users/{id}/authenticators/nfc',
     ...options
 });
 
@@ -1674,7 +1688,7 @@ export const deleteUserNfc = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const updateUserNfc = <ThrowOnError extends boolean = false>(options: Options<UpdateUserNfcData, ThrowOnError>): RequestResult<UpdateUserNfcResponses, UpdateUserNfcErrors, ThrowOnError> => (options.client ?? client).put<UpdateUserNfcResponses, UpdateUserNfcErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/authenticator/nfc',
+    url: '/users/{id}/authenticators/nfc',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1687,7 +1701,7 @@ export const updateUserNfc = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const deleteUserKey = <ThrowOnError extends boolean = false>(options: Options<DeleteUserKeyData, ThrowOnError>): RequestResult<DeleteUserKeyResponses, DeleteUserKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserKeyResponses, DeleteUserKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/authenticator/key',
+    url: '/users/{id}/authenticators/key',
     ...options
 });
 
@@ -1696,7 +1710,7 @@ export const deleteUserKey = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const updateUserKey = <ThrowOnError extends boolean = false>(options: Options<UpdateUserKeyData, ThrowOnError>): RequestResult<UpdateUserKeyResponses, UpdateUserKeyErrors, ThrowOnError> => (options.client ?? client).post<UpdateUserKeyResponses, UpdateUserKeyErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/authenticator/key',
+    url: '/users/{id}/authenticators/key',
     ...options
 });
 
@@ -1705,7 +1719,7 @@ export const updateUserKey = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const updateUserLocalPassword = <ThrowOnError extends boolean = false>(options: Options<UpdateUserLocalPasswordData, ThrowOnError>): RequestResult<UpdateUserLocalPasswordResponses, UpdateUserLocalPasswordErrors, ThrowOnError> => (options.client ?? client).put<UpdateUserLocalPasswordResponses, UpdateUserLocalPasswordErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/authenticator/local',
+    url: '/users/{id}/authenticators/local',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1767,7 +1781,7 @@ export const findUserNfc = <ThrowOnError extends boolean = false>(options: Optio
  */
 export const acceptTos = <ThrowOnError extends boolean = false>(options: Options<AcceptTosData, ThrowOnError>): RequestResult<AcceptTosResponses, AcceptTosErrors, ThrowOnError> => (options.client ?? client).post<AcceptTosResponses, AcceptTosErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/acceptTos',
+    url: '/users/accept-tos',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1816,7 +1830,7 @@ export const getUsersContainers = <ThrowOnError extends boolean = false>(options
  */
 export const getUsersPointsOfSale = <ThrowOnError extends boolean = false>(options: Options<GetUsersPointsOfSaleData, ThrowOnError>): RequestResult<GetUsersPointsOfSaleResponses, GetUsersPointsOfSaleErrors, ThrowOnError> => (options.client ?? client).get<GetUsersPointsOfSaleResponses, GetUsersPointsOfSaleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/pointsofsale',
+    url: '/users/{id}/points-of-sale',
     ...options
 });
 
@@ -1911,7 +1925,7 @@ export const addUserRole = <ThrowOnError extends boolean = false>(options: Optio
  */
 export const getUsersFinancialMutations = <ThrowOnError extends boolean = false>(options: Options<GetUsersFinancialMutationsData, ThrowOnError>): RequestResult<GetUsersFinancialMutationsResponses, GetUsersFinancialMutationsErrors, ThrowOnError> => (options.client ?? client).get<GetUsersFinancialMutationsResponses, GetUsersFinancialMutationsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/financialmutations',
+    url: '/users/{id}/financial-mutations',
     ...options
 });
 
@@ -2013,7 +2027,7 @@ export const patchOrganSettings = <ThrowOnError extends boolean = false>(options
  */
 export const patchUserType = <ThrowOnError extends boolean = false>(options: Options<PatchUserTypeData, ThrowOnError>): RequestResult<PatchUserTypeResponses, PatchUserTypeErrors, ThrowOnError> => (options.client ?? client).patch<PatchUserTypeResponses, PatchUserTypeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{id}/usertype',
+    url: '/users/{id}/user-type',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2068,7 +2082,7 @@ export const updateUserNotificationPreference = <ThrowOnError extends boolean = 
  */
 export const getAllVatGroups = <ThrowOnError extends boolean = false>(options?: Options<GetAllVatGroupsData, ThrowOnError>): RequestResult<GetAllVatGroupsResponses, GetAllVatGroupsErrors, ThrowOnError> => (options?.client ?? client).get<GetAllVatGroupsResponses, GetAllVatGroupsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vatgroups',
+    url: '/vat-groups',
     ...options
 });
 
@@ -2077,7 +2091,7 @@ export const getAllVatGroups = <ThrowOnError extends boolean = false>(options?: 
  */
 export const createVatGroup = <ThrowOnError extends boolean = false>(options: Options<CreateVatGroupData, ThrowOnError>): RequestResult<CreateVatGroupResponses, CreateVatGroupErrors, ThrowOnError> => (options.client ?? client).post<CreateVatGroupResponses, CreateVatGroupErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vatgroups',
+    url: '/vat-groups',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2090,16 +2104,16 @@ export const createVatGroup = <ThrowOnError extends boolean = false>(options: Op
  */
 export const getSingleVatGroup = <ThrowOnError extends boolean = false>(options: Options<GetSingleVatGroupData, ThrowOnError>): RequestResult<GetSingleVatGroupResponses, GetSingleVatGroupErrors, ThrowOnError> => (options.client ?? client).get<GetSingleVatGroupResponses, GetSingleVatGroupErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vatgroups/{id}',
+    url: '/vat-groups/{id}',
     ...options
 });
 
 /**
  * Create a new VAT group
  */
-export const updateVatGroup = <ThrowOnError extends boolean = false>(options: Options<UpdateVatGroupData, ThrowOnError>): RequestResult<UpdateVatGroupResponses, UpdateVatGroupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateVatGroupResponses, UpdateVatGroupErrors, ThrowOnError>({
+export const updateVatGroup = <ThrowOnError extends boolean = false>(options: Options<UpdateVatGroupData, ThrowOnError>): RequestResult<UpdateVatGroupResponses, UpdateVatGroupErrors, ThrowOnError> => (options.client ?? client).put<UpdateVatGroupResponses, UpdateVatGroupErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/vatgroups/{id}',
+    url: '/vat-groups/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2112,7 +2126,7 @@ export const updateVatGroup = <ThrowOnError extends boolean = false>(options: Op
  */
 export const getAllWriteOffs = <ThrowOnError extends boolean = false>(options?: Options<GetAllWriteOffsData, ThrowOnError>): RequestResult<GetAllWriteOffsResponses, GetAllWriteOffsErrors, ThrowOnError> => (options?.client ?? client).get<GetAllWriteOffsResponses, GetAllWriteOffsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/writeoffs',
+    url: '/write-offs',
     ...options
 });
 
@@ -2121,7 +2135,7 @@ export const getAllWriteOffs = <ThrowOnError extends boolean = false>(options?: 
  */
 export const createWriteOff = <ThrowOnError extends boolean = false>(options: Options<CreateWriteOffData, ThrowOnError>): RequestResult<CreateWriteOffResponses, CreateWriteOffErrors, ThrowOnError> => (options.client ?? client).post<CreateWriteOffResponses, CreateWriteOffErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/writeoffs',
+    url: '/write-offs',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2134,7 +2148,7 @@ export const createWriteOff = <ThrowOnError extends boolean = false>(options: Op
  */
 export const getSingleWriteOff = <ThrowOnError extends boolean = false>(options: Options<GetSingleWriteOffData, ThrowOnError>): RequestResult<GetSingleWriteOffResponses, GetSingleWriteOffErrors, ThrowOnError> => (options.client ?? client).get<GetSingleWriteOffResponses, GetSingleWriteOffErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/writeoffs/{id}',
+    url: '/write-offs/{id}',
     ...options
 });
 
@@ -2143,7 +2157,7 @@ export const getSingleWriteOff = <ThrowOnError extends boolean = false>(options:
  */
 export const getWriteOffPdf = <ThrowOnError extends boolean = false>(options: Options<GetWriteOffPdfData, ThrowOnError>): RequestResult<GetWriteOffPdfResponses, GetWriteOffPdfErrors, ThrowOnError> => (options.client ?? client).get<GetWriteOffPdfResponses, GetWriteOffPdfErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/writeoffs/{id}/pdf',
+    url: '/write-offs/{id}/pdf',
     ...options
 });
 
@@ -2171,7 +2185,7 @@ export const gewisWebAuthentication = <ThrowOnError extends boolean = false>(opt
  * If user has never signed in before this also creates an GEWIS account.
  */
 export const gewisLdapAuthentication = <ThrowOnError extends boolean = false>(options: Options<GewisLdapAuthenticationData, ThrowOnError>): RequestResult<GewisLdapAuthenticationResponses, GewisLdapAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<GewisLdapAuthenticationResponses, GewisLdapAuthenticationErrors, ThrowOnError>({
-    url: '/authentication/GEWIS/LDAP',
+    url: '/authentication/gewis/ldap',
     ...options,
     headers: {
         'Content-Type': 'application/json',

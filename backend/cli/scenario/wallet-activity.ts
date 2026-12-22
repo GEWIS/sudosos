@@ -36,7 +36,7 @@ import StripeDeposit from '../../src/entity/stripe/stripe-deposit';
 import { StripePaymentIntentState } from '../../src/entity/stripe/stripe-payment-intent-status';
 import { PayoutRequestState } from '../../src/entity/transactions/payout/payout-request-status';
 import { TransactionRequest } from '../../src/controller/request/transaction-request';
-import { DineroObjectRequest } from '../../src/controller/request/dinero-request';
+import { DineroObject } from '../../src/controller/response/dinero-object';
 import UserService, { AcceptTosResult } from '../../src/service/user-service';
 import AuthenticationService from '../../src/service/authentication-service';
 import TermsOfServiceService from '../../src/service/terms-of-service-service';
@@ -149,7 +149,7 @@ async function arrangeCatalogue(manager: EntityManager): Promise<Catalogue> {
 function purchaseRequest(
   { pos }: Catalogue, from: number, createdBy: number, lines: [Item, number][],
 ): TransactionRequest {
-  const sum = (amounts: { totalPriceInclVat: DineroObjectRequest }[]) => amounts
+  const sum = (amounts: { totalPriceInclVat: DineroObject }[]) => amounts
     .reduce((total, a) => total.add(dinero(a.totalPriceInclVat)), dinero({ amount: 0 }));
   const subTransactions = pos.containers.flatMap((container) => {
     const rows = lines.flatMap(([item, amount]) => container.products
@@ -282,7 +282,7 @@ class History {
       forId: this.account.id, byId: this.admin.id, transactionIDs: [transaction.id],
       amount: dinero({ amount: cents }).toObject(), reference, description: 'Scenario invoice',
       addressee: User.fullName(this.account), street: 'Scenario street 1', postalCode: '5600 MB',
-      city: 'Eindhoven', country: 'NL', date: this.now,
+      city: 'Eindhoven', country: 'NL', date: this.now.toISOString(),
     }, this.admin);
     await service.deleteInvoice(created.id, this.admin);
     const invoice = await this.manager.findOneOrFail(Invoice, {

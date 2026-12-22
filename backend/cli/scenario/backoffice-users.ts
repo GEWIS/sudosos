@@ -142,7 +142,7 @@ export function register(program: Command): void {
         const [refBalances] = await balanceService.getBalances({
           date: referenceDate,
           ids: [user.id],
-          allowDeleted: true,
+          includeDeleted: true,
         });
         const refBalanceCents = refBalances[0]?.amount.amount ?? 0;
         const requiredRefCents = -(fineCents * 5);

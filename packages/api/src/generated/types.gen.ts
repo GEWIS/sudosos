@@ -234,37 +234,7 @@ export type NotifyDebtRequest = {
  * this new object. See https://github.com/GEWIS/sudosos-backend/pull/344
  */
 export type WaiveFinesRequest = {
-    amount?: DineroObjectRequest;
-};
-
-export type DineroObject = {
-    /**
-     * amount
-     */
-    amount: number;
-    /**
-     * currency
-     */
-    currency: string;
-    /**
-     * precision
-     */
-    precision: number;
-};
-
-export type DineroObjectRequest = {
-    /**
-     * amount
-     */
-    amount: number;
-    /**
-     * currency
-     */
-    currency: string;
-    /**
-     * precision
-     */
-    precision: number;
+    amount?: DineroObject;
 };
 
 /**
@@ -301,7 +271,7 @@ export type InvoiceEntryRequest = {
      * Amount of item sold.
      */
     amount: number;
-    priceInclVat: DineroObjectRequest;
+    priceInclVat: DineroObject;
     /**
      * The percentage of VAT applied to this item
      */
@@ -404,7 +374,7 @@ export type CreateInvoiceRequest = {
      * Attention to use on the invoice.
      */
     attention?: string;
-    amount: DineroObjectRequest;
+    amount: DineroObject;
 };
 
 export type MemberAuthenticationPinRequest = {
@@ -432,7 +402,7 @@ export type CreatePaymentRequestRequest = {
      * The ID of the user whose balance will be credited on payment.
      */
     forId: number;
-    amount: DineroObjectRequest;
+    amount: DineroObject;
     /**
      * ISO-8601 timestamp after which the request stops accepting payments.
      */
@@ -451,7 +421,7 @@ export type MarkFulfilledExternallyRequest = {
 };
 
 export type PayoutRequestRequest = {
-    amount: DineroObjectRequest;
+    amount: DineroObject;
     /**
      * The bank account number to transfer the money to
      */
@@ -464,13 +434,6 @@ export type PayoutRequestRequest = {
      * The ID of the user who requested the payout
      */
     forId: number;
-};
-
-export type PayoutRequestStatusRequest = {
-    /**
-     * PayoutRequestState to change to.
-     */
-    state?: 'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED';
 };
 
 /**
@@ -547,7 +510,7 @@ export type CreateProductRequest = {
      * Name of the product, trimmed, at most 64 characters
      */
     name: string;
-    priceInclVat: DineroObjectRequest;
+    priceInclVat: DineroObject;
     /**
      * VAT group ID of the product
      */
@@ -586,7 +549,7 @@ export type UpdateProductRequest = {
      * Name of the product, trimmed, at most 64 characters
      */
     name: string;
-    priceInclVat: DineroObjectRequest;
+    priceInclVat: DineroObject;
     /**
      * VAT group ID of the product
      */
@@ -683,7 +646,7 @@ export type CreateSellerPayoutRequest = {
 };
 
 export type UpdateSellerPayoutRequest = {
-    amount: DineroObjectRequest;
+    amount: DineroObject;
 };
 
 export type SimpleFileRequest = {
@@ -694,14 +657,14 @@ export type SimpleFileRequest = {
 };
 
 export type StripeRequest = {
-    amount: DineroObjectRequest;
+    amount: DineroObject;
 };
 
 export type CreateTerminalPaymentRequest = {
     transaction: TransactionRequest;
 };
 
-export type ProcessTerminalPaymentRequest = {
+export type StartTerminalPaymentRequest = {
     /**
      * The ID of the Stripe
      * terminal to perform the payment with
@@ -717,13 +680,13 @@ export type TransactionRequest = {
     /**
      * createdBy user id
      */
-    createdBy?: number;
+    createdBy: number;
     /**
      * subtransactions
      */
     subTransactions: Array<SubTransactionRequest>;
     pointOfSale: RevisionRequest;
-    totalPriceInclVat: DineroObjectRequest;
+    totalPriceInclVat: DineroObject;
 };
 
 export type SubTransactionRequest = {
@@ -736,16 +699,16 @@ export type SubTransactionRequest = {
      * subtransaction rows
      */
     subTransactionRows: Array<SubTransactionRowRequest>;
-    totalPriceInclVat: DineroObjectRequest;
+    totalPriceInclVat: DineroObject;
 };
 
 export type SubTransactionRowRequest = {
-    product?: RevisionRequest;
+    product: RevisionRequest;
     /**
      * amount of this product in subtransaction
      */
-    amount?: number;
-    totalPriceInclVat: DineroObjectRequest;
+    amount: number;
+    totalPriceInclVat: DineroObject;
 };
 
 export type TransferRequest = {
@@ -759,7 +722,7 @@ export type TransferRequest = {
      * 255 characters after trimming.
      */
     description: string;
-    amount: DineroObjectRequest;
+    amount: DineroObject;
     /**
      * from which user the money is being transferred.
      */
@@ -1072,9 +1035,9 @@ export type BalanceResponse = BaseUserResponse & {
      * Date at which this user had this balance
      */
     date: string;
-    amount: DineroObjectResponse;
-    fine?: DineroObjectResponse;
-    fineWaived?: DineroObjectResponse;
+    amount: DineroObject;
+    fine?: DineroObject;
+    fineWaived?: DineroObject;
     /**
      * Timestamp of the first fine
      */
@@ -1109,8 +1072,8 @@ export type UserTypeTotalBalanceResponse = {
      * The user type
      */
     userType: string;
-    totalPositive: DineroObjectResponse;
-    totalNegative: DineroObjectResponse;
+    totalPositive: DineroObject;
+    totalNegative: DineroObject;
 };
 
 export type TotalBalanceResponse = {
@@ -1118,8 +1081,8 @@ export type TotalBalanceResponse = {
      * Date at which this total balance was calculated
      */
     date: string;
-    totalPositive: DineroObjectResponse;
-    totalNegative: DineroObjectResponse;
+    totalPositive: DineroObject;
+    totalNegative: DineroObject;
     /**
      * The total balances for the different user types
      */
@@ -1279,7 +1242,7 @@ export type UserToFineResponse = {
      * User ID
      */
     id: number;
-    fineAmount: DineroObjectResponse;
+    fineAmount: DineroObject;
     /**
      * Balances at the given reference dates
      */
@@ -1299,16 +1262,16 @@ export type FineReportResponse = {
      * Number of fines
      */
     count: number;
-    handedOut: DineroObjectResponse;
+    handedOut: DineroObject;
     /**
      * Number of fines waived
      */
     waivedCount: number;
-    waived: DineroObjectResponse;
+    waived: DineroObject;
 };
 
 export type FineResponse = BaseResponse & {
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     user: BaseUserResponse;
     /**
      * ID of the fine handout round that created this fine
@@ -1318,7 +1281,7 @@ export type FineResponse = BaseResponse & {
      * Reference date of the fine handout round
      */
     referenceDate?: string;
-    referenceBalance?: DineroObjectResponse;
+    referenceBalance?: DineroObject;
 };
 
 export type BaseFineHandoutEventResponse = BaseResponse & {
@@ -1363,22 +1326,7 @@ export type UserFineGroupResponse = {
     fines: Array<FineResponse>;
 };
 
-export type DineroObjectResponse = {
-    /**
-     * amount
-     */
-    amount: number;
-    /**
-     * currency
-     */
-    currency: string;
-    /**
-     * precision
-     */
-    precision: number;
-};
-
-export type Dinero = {
+export type DineroObject = {
     /**
      * The amount of money as integer in the given precision.
      */
@@ -1683,7 +1631,7 @@ export type BannerErrorResponse = {
     /**
      * Reason the banner operation was rejected
      */
-    code: 'INVALID_FILTER' | 'INVALID_ORDER' | 'INVALID_UPLOAD' | 'BANNER_NOT_FOUND';
+    code: 'INVALID_FILTER' | 'INVALID_UPLOAD' | 'BANNER_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -1903,7 +1851,7 @@ export type PaginatedFinancialMutationResponse = {
 
 export type BaseInactiveAdministrativeCostResponse = BaseResponse & {
     from: BaseUserResponse;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
 };
 
 export type InactiveAdministrativeCostResponse = BaseInactiveAdministrativeCostResponse & {
@@ -1937,9 +1885,9 @@ export type InactiveAdministrativeCostReportResponse = {
      * The end date of the report (ISO string)
      */
     toDate: string;
-    totalAmountInclVat: DineroObjectResponse;
-    totalAmountExclVat: DineroObjectResponse;
-    vatAmount: DineroObjectResponse;
+    totalAmountInclVat: DineroObject;
+    totalAmountExclVat: DineroObject;
+    vatAmount: DineroObject;
     /**
      * VAT percentage
      */
@@ -2035,7 +1983,7 @@ export type BaseInvoiceResponse = BaseResponse & {
      * Pdf url path linked to the invoice
      */
     pdf?: string;
-    totalInclVat: DineroObjectResponse;
+    totalInclVat: DineroObject;
 };
 
 export type InvoiceResponse = BaseInvoiceResponse & {
@@ -2062,9 +2010,9 @@ export type PaginatedInvoiceResponse = {
 
 export type InvoiceDriftResponse = {
     invoice: BaseInvoiceResponse;
-    actualAmount: DineroObjectResponse;
-    expectedAmount: DineroObjectResponse;
-    deltaAmount: DineroObjectResponse;
+    actualAmount: DineroObject;
+    expectedAmount: DineroObject;
+    deltaAmount: DineroObject;
 };
 
 export type PaginatedInvoiceDriftResponse = {
@@ -2073,13 +2021,6 @@ export type PaginatedInvoiceDriftResponse = {
      * Returned invoices with drift
      */
     records: Array<InvoiceDriftResponse>;
-};
-
-export type MessageResponse = {
-    /**
-     * The message response text.
-     */
-    message: string;
 };
 
 export type OrganSettingsResponse = {
@@ -2134,7 +2075,7 @@ export type BasePaymentRequestResponse = {
     version?: number;
     for: BaseUserResponse;
     createdBy: BaseUserResponse;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     /**
      * ISO-8601 timestamp after which payments stop being accepted.
      */
@@ -2174,7 +2115,7 @@ export type PublicPaymentRequestResponse = {
      * Recipient display name (e.g. "John D.").
      */
     forDisplayName: string;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     /**
      * ISO-8601 timestamp after which payments stop being accepted.
      */
@@ -2219,7 +2160,7 @@ export type PaginatedBasePaymentRequestResponse = {
 export type BasePayoutRequestResponse = BaseResponse & {
     requestedBy: BaseUserResponse;
     approvedBy?: BaseUserResponse;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     /**
      * The current status of the payout request
      */
@@ -2412,7 +2353,7 @@ export type BaseProductResponse = BaseResponse & {
      * The product revision ID
      */
     revision: number;
-    priceInclVat: DineroObjectResponse;
+    priceInclVat: DineroObject;
     vat: BaseVatGroupResponse;
 };
 
@@ -2422,7 +2363,7 @@ export type BaseProductResponse = BaseResponse & {
 export type ProductResponse = BaseProductResponse & {
     owner: BaseUserResponse;
     category: ProductCategoryResponse;
-    priceExclVat: DineroObjectResponse;
+    priceExclVat: DineroObject;
     /**
      * The file name of the picture representing this product, or null if it has none
      */
@@ -2457,8 +2398,8 @@ export type PaginatedProductResponse = {
 };
 
 export type ReportEntryResponse = {
-    totalExclVat: DineroObjectResponse;
-    totalInclVat: DineroObjectResponse;
+    totalExclVat: DineroObject;
+    totalInclVat: DineroObject;
 };
 
 export type ReportProductEntryResponse = ReportEntryResponse & {
@@ -2526,8 +2467,8 @@ export type ReportResponse = {
      */
     tillDate: string;
     data: ReportDataResponse;
-    totalExclVat: DineroObjectResponse;
-    totalInclVat: DineroObjectResponse;
+    totalExclVat: DineroObject;
+    totalInclVat: DineroObject;
     /**
      * transactionCount
      */
@@ -2536,7 +2477,7 @@ export type ReportResponse = {
 
 export type SellerPayoutResponse = BaseResponse & {
     requestedBy: BaseUserResponse;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     /**
      * The lower bound of the time range used for this seller payout (inclusive)
      */
@@ -2632,7 +2573,7 @@ export type StripeDepositReceiptResponse = {
      * Deposit ID returned by deposit
      */
     id: number;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     /**
      * Only POSTED confirms credit
      */
@@ -2659,7 +2600,7 @@ export type StripeDepositResponse = BaseResponse & {
      * Current status of the deposit
      */
     depositStatus: Array<StripePaymentIntentStatusResponse>;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     to: BaseUserResponse;
 };
 
@@ -2733,7 +2674,7 @@ export type TerminalPaymentResponse = BaseResponse & {
      * 'cancelled'.
      */
     state: string;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
 };
 
 export type TermsOfServiceResponse = {
@@ -2783,7 +2724,7 @@ export type BaseTransactionResponse = BaseResponse & {
     from: BaseUserResponse;
     createdBy?: BaseUserResponse;
     pointOfSale: BasePointOfSaleResponse;
-    value: Dinero;
+    value: DineroObject;
     /**
      * Whether this transaction was paid with a
      * card terminal. Such transactions cannot be edited or deleted.
@@ -2800,7 +2741,7 @@ export type TransactionResponse = BaseResponse & {
      */
     subTransactions: Array<SubTransactionResponse>;
     pointOfSale: BasePointOfSaleResponse;
-    totalPriceInclVat: DineroObjectResponse;
+    totalPriceInclVat: DineroObject;
     /**
      * Whether this transaction was paid with a
      * card terminal. Such transactions cannot be edited or deleted.
@@ -2816,7 +2757,7 @@ export type SubTransactionResponse = BaseResponse & {
      * SubTransaction
      */
     subTransactionRows: Array<SubTransactionRowResponse>;
-    totalPriceInclVat: DineroObjectResponse;
+    totalPriceInclVat: DineroObject;
 };
 
 export type SubTransactionRowResponse = BaseResponse & {
@@ -2825,7 +2766,7 @@ export type SubTransactionRowResponse = BaseResponse & {
      * The amount that has been bought
      */
     amount: number;
-    totalPriceInclVat: DineroObjectResponse;
+    totalPriceInclVat: DineroObject;
     /**
      * The invoice this row is on, or null
      */
@@ -2864,7 +2805,7 @@ export type TransferResponse = BaseResponse & {
      * Description of the transfer
      */
     description: string;
-    amountInclVat: DineroObjectResponse;
+    amountInclVat: DineroObject;
     from?: BaseUserResponse;
     to?: BaseUserResponse;
     invoice?: BaseInvoiceResponse;
@@ -2890,7 +2831,7 @@ export type PaginatedTransferResponse = {
 };
 
 export type TransferAggregateResponse = {
-    total: DineroObjectResponse;
+    total: DineroObject;
     /**
      * The number of matching transfers
      */
@@ -2957,7 +2898,7 @@ export type ExportedPaymentRequestResponse = {
      * When the payment request was created (ISO 8601)
      */
     createdAt: string;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
     /**
      * Derived lifecycle status
      */
@@ -2983,7 +2924,7 @@ export type ExportedMinimalTransactionResponse = {
      */
     createdAt: string;
     pointOfSale: BasePointOfSaleResponse;
-    totalPriceInclVat: DineroObjectResponse;
+    totalPriceInclVat: DineroObject;
 };
 
 /**
@@ -3333,9 +3274,9 @@ export type WrappedResponse = {
      */
     year: number;
     transactions: WrappedTransactions;
-    totalSpent: DineroObjectResponse;
-    previousTotalSpent: DineroObjectResponse;
-    borrelSpent: DineroObjectResponse;
+    totalSpent: DineroObject;
+    previousTotalSpent: DineroObject;
+    borrelSpent: DineroObject;
     /**
      * The top percentile of the user based on amount spent
      */
@@ -3429,7 +3370,7 @@ export type WrappedProductResponse = {
      * The number of times the user bought the product
      */
     count: number;
-    totalInclVat: DineroObjectResponse;
+    totalInclVat: DineroObject;
     /**
      * The 1-based rank of the user among the buyers of the product
      */
@@ -3445,7 +3386,7 @@ export type WrappedCategoryResponse = {
      * The name of the product category
      */
     name: string;
-    totalInclVat: DineroObjectResponse;
+    totalInclVat: DineroObject;
 };
 
 export type WrappedRoundResponse = {
@@ -3453,7 +3394,7 @@ export type WrappedRoundResponse = {
      * The number of products in the transaction
      */
     items: number;
-    totalInclVat: DineroObjectResponse;
+    totalInclVat: DineroObject;
     /**
      * The moment of the transaction
      */
@@ -3465,7 +3406,7 @@ export type WrappedCountAndTotalResponse = {
      * The number of occurrences
      */
     count: number;
-    total: DineroObjectResponse;
+    total: DineroObject;
 };
 
 export type WrappedOrganMemberResponse = {
@@ -3486,7 +3427,7 @@ export type WrappedOrganMemberResponse = {
      * The number of transactions the user rang up for the organ
      */
     transactionsCreated: number;
-    turnoverCreated: DineroObjectResponse;
+    turnoverCreated: DineroObject;
     /**
      * The number of distinct buyers in those transactions
      */
@@ -3499,7 +3440,7 @@ export type WrappedOrganMemberResponse = {
 
 export type BaseWriteOffResponse = BaseResponse & {
     to: BaseUserResponse;
-    amount: DineroObjectResponse;
+    amount: DineroObject;
 };
 
 export type WriteOffResponse = BaseWriteOffResponse & {
@@ -3568,11 +3509,7 @@ export type RelationResponse = {
     attributes: Array<string>;
 };
 
-export type RoleResponse = {
-    /**
-     * The ID of the role.
-     */
-    id: number;
+export type RoleResponse = BaseResponse & {
     /**
      * The name of the role.
      */
@@ -3719,7 +3656,7 @@ export type LdapAuthenticationData = {
     body: AuthenticationLdapRequest;
     path?: never;
     query?: never;
-    url: '/authentication/LDAP';
+    url: '/authentication/ldap';
 };
 
 export type LdapAuthenticationErrors = {
@@ -3952,7 +3889,7 @@ export type GenerateQrCodeResponses = {
     /**
      * The QR code session information
      */
-    200: QrCodeResponse;
+    201: QrCodeResponse;
 };
 
 export type GenerateQrCodeResponse = GenerateQrCodeResponses[keyof GenerateQrCodeResponses];
@@ -4029,7 +3966,7 @@ export type RefreshTokenData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/authentication/refreshToken';
+    url: '/authentication/refresh-token';
 };
 
 export type RefreshTokenErrors = {
@@ -4063,7 +4000,7 @@ export type AuthenticatePointOfSaleData = {
         id: number;
     };
     query?: never;
-    url: '/authentication/pointofsale/{id}';
+    url: '/authentication/points-of-sale/{id}';
 };
 
 export type AuthenticatePointOfSaleErrors = {
@@ -4125,8 +4062,10 @@ export type ConfirmQrCodeResponses = {
     /**
      * Successfully confirmed
      */
-    200: unknown;
+    204: void;
 };
+
+export type ConfirmQrCodeResponse = ConfirmQrCodeResponses[keyof ConfirmQrCodeResponses];
 
 export type PinAuthenticationData = {
     /**
@@ -4316,7 +4255,7 @@ export type GetAllBalanceData = {
         /**
          * Whether to include deleted users
          */
-        allowDeleted?: boolean;
+        includeDeleted?: boolean;
         /**
          * Whether to only return inactive users
          */
@@ -4400,7 +4339,7 @@ export type CalculateTotalBalancesData = {
         /**
          * Whether to include deleted users
          */
-        allowDeleted?: boolean;
+        includeDeleted?: boolean;
     };
     url: '/balances/summary';
 };
@@ -4448,9 +4387,9 @@ export type GetAllBannersData = {
          */
         expired?: boolean;
         /**
-         * Sort order by startDate (ASC or DESC, default: DESC)
+         * Sort direction by start date, defaults to DESC
          */
-        order?: string;
+        orderDirection?: 'ASC' | 'DESC';
     };
     url: '/banners';
 };
@@ -4504,7 +4443,7 @@ export type CreateResponses = {
     /**
      * The created banner entity
      */
-    200: BannerResponse;
+    201: BannerResponse;
 };
 
 export type CreateResponse = CreateResponses[keyof CreateResponses];
@@ -5002,7 +4941,7 @@ export type ReturnAllFineHandoutEventsData = {
          */
         skip?: number;
     };
-    url: '/fines';
+    url: '/fines/handouts';
 };
 
 export type ReturnAllFineHandoutEventsErrors = {
@@ -5027,6 +4966,69 @@ export type ReturnAllFineHandoutEventsResponses = {
 
 export type ReturnAllFineHandoutEventsResponse = ReturnAllFineHandoutEventsResponses[keyof ReturnAllFineHandoutEventsResponses];
 
+export type HandoutFinesData = {
+    body: HandoutFinesRequest;
+    path?: never;
+    query?: never;
+    url: '/fines/handouts';
+};
+
+export type HandoutFinesErrors = {
+    /**
+     * Validation error
+     */
+    400: ValidationResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type HandoutFinesError = HandoutFinesErrors[keyof HandoutFinesErrors];
+
+export type HandoutFinesResponses = {
+    /**
+     * Created fine handout event with corresponding fines
+     */
+    201: FineHandoutEventResponse;
+};
+
+export type HandoutFinesResponse = HandoutFinesResponses[keyof HandoutFinesResponses];
+
+export type DeleteFineHandoutData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the fine handout event which should be deleted
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/fines/handouts/{id}';
+};
+
+export type DeleteFineHandoutErrors = {
+    /**
+     * Not found error
+     */
+    404: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DeleteFineHandoutError = DeleteFineHandoutErrors[keyof DeleteFineHandoutErrors];
+
+export type DeleteFineHandoutResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type DeleteFineHandoutResponse = DeleteFineHandoutResponses[keyof DeleteFineHandoutResponses];
+
 export type ReturnSingleFineHandoutEventData = {
     body?: never;
     path: {
@@ -5036,7 +5038,7 @@ export type ReturnSingleFineHandoutEventData = {
         id: number;
     };
     query?: never;
-    url: '/fines/{id}';
+    url: '/fines/handouts/{id}';
 };
 
 export type ReturnSingleFineHandoutEventErrors = {
@@ -5070,7 +5072,7 @@ export type DeleteFineData = {
         id: number;
     };
     query?: never;
-    url: '/fines/single/{id}';
+    url: '/fines/{id}';
 };
 
 export type DeleteFineErrors = {
@@ -5142,69 +5144,6 @@ export type CalculateFinesResponses = {
 
 export type CalculateFinesResponse = CalculateFinesResponses[keyof CalculateFinesResponses];
 
-export type HandoutFinesData = {
-    body: HandoutFinesRequest;
-    path?: never;
-    query?: never;
-    url: '/fines/handout';
-};
-
-export type HandoutFinesErrors = {
-    /**
-     * Validation error
-     */
-    400: ValidationResponse;
-    /**
-     * Internal server error
-     */
-    500: InternalServerErrorResponse;
-};
-
-export type HandoutFinesError = HandoutFinesErrors[keyof HandoutFinesErrors];
-
-export type HandoutFinesResponses = {
-    /**
-     * Created fine handout event with corresponding fines
-     */
-    200: FineHandoutEventResponse;
-};
-
-export type HandoutFinesResponse = HandoutFinesResponses[keyof HandoutFinesResponses];
-
-export type DeleteFineHandoutData = {
-    body?: never;
-    path: {
-        /**
-         * The id of the fine handout event which should be deleted
-         */
-        id: number;
-    };
-    query?: never;
-    url: '/fines/handout/{id}';
-};
-
-export type DeleteFineHandoutErrors = {
-    /**
-     * Not found error
-     */
-    404: DebtorErrorResponse;
-    /**
-     * Internal server error
-     */
-    500: InternalServerErrorResponse;
-};
-
-export type DeleteFineHandoutError = DeleteFineHandoutErrors[keyof DeleteFineHandoutErrors];
-
-export type DeleteFineHandoutResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type DeleteFineHandoutResponse = DeleteFineHandoutResponses[keyof DeleteFineHandoutResponses];
-
 export type NotifyAboutFutureFinesData = {
     body: HandoutFinesRequest;
     path?: never;
@@ -5274,7 +5213,7 @@ export type GetFineReportData = {
         /**
          * The end date of the report, exclusive
          */
-        toDate?: string;
+        tillDate?: string;
     };
     url: '/fines/report';
 };
@@ -5312,7 +5251,7 @@ export type GetFineReportPdfData = {
         /**
          * The end date of the report, exclusive
          */
-        toDate: string;
+        tillDate: string;
         /**
          * The file type of the report (default PDF)
          */
@@ -5424,7 +5363,7 @@ export type CreateInactiveAdministrativeCostsResponses = {
     /**
      * The created inactive administrative cost entity
      */
-    200: InactiveAdministrativeCostResponse;
+    201: InactiveAdministrativeCostResponse;
 };
 
 export type CreateInactiveAdministrativeCostsResponse = CreateInactiveAdministrativeCostsResponses[keyof CreateInactiveAdministrativeCostsResponses];
@@ -5598,7 +5537,7 @@ export type HandoutInactiveAdministrativeCostsUsersResponses = {
     /**
      * Success
      */
-    200: Array<InactiveAdministrativeCostResponse>;
+    201: Array<InactiveAdministrativeCostResponse>;
 };
 
 export type HandoutInactiveAdministrativeCostsUsersResponse = HandoutInactiveAdministrativeCostsUsersResponses[keyof HandoutInactiveAdministrativeCostsUsersResponses];
@@ -5614,7 +5553,7 @@ export type GetInactiveAdministrativeCostReportData = {
         /**
          * The end date of the report, exclusive
          */
-        toDate?: string;
+        tillDate?: string;
     };
     url: '/inactive-administrative-costs/report';
 };
@@ -5652,7 +5591,7 @@ export type GetInactiveAdministrativeCostReportPdfData = {
         /**
          * The end date of the report, exclusive
          */
-        toDate: string;
+        tillDate: string;
     };
     url: '/inactive-administrative-costs/report/pdf';
 };
@@ -5698,7 +5637,7 @@ export type GetAllInvoicesData = {
         /**
          * Filter based on Invoice State (OR relation)
          */
-        currentState?: 'CREATED' | 'SENT' | 'PAID' | 'DELETED';
+        status?: 'CREATED' | 'SENT' | 'PAID' | 'DELETED';
         /**
          * Boolean if invoice entries should be returned
          */
@@ -6372,7 +6311,7 @@ export type CreatePaymentRequestResponses = {
     /**
      * The created payment request
      */
-    200: BasePaymentRequestResponse;
+    201: BasePaymentRequestResponse;
 };
 
 export type CreatePaymentRequestResponse = CreatePaymentRequestResponses[keyof CreatePaymentRequestResponses];
@@ -6545,7 +6484,7 @@ export type GetPublicPaymentRequestData = {
         id: string;
     };
     query?: never;
-    url: '/payment-requests-public/{id}';
+    url: '/public/payment-requests/{id}';
 };
 
 export type GetPublicPaymentRequestErrors = {
@@ -6579,7 +6518,7 @@ export type StartPaymentRequestPublicData = {
         id: string;
     };
     query?: never;
-    url: '/payment-requests-public/{id}/start';
+    url: '/public/payment-requests/{id}/start';
 };
 
 export type StartPaymentRequestPublicErrors = {
@@ -6645,7 +6584,7 @@ export type GetAllPayoutRequestsData = {
          */
         skip?: number;
     };
-    url: '/payoutrequests';
+    url: '/payout-requests';
 };
 
 export type GetAllPayoutRequestsErrors = {
@@ -6677,7 +6616,7 @@ export type CreatePayoutRequestData = {
     body: PayoutRequestRequest;
     path?: never;
     query?: never;
-    url: '/payoutrequests';
+    url: '/payout-requests';
 };
 
 export type CreatePayoutRequestErrors = {
@@ -6701,7 +6640,7 @@ export type CreatePayoutRequestResponses = {
     /**
      * The created payout request.
      */
-    200: PayoutRequestResponse;
+    201: PayoutRequestResponse;
 };
 
 export type CreatePayoutRequestResponse = CreatePayoutRequestResponses[keyof CreatePayoutRequestResponses];
@@ -6715,7 +6654,7 @@ export type GetSinglePayoutRequestData = {
         id: number;
     };
     query?: never;
-    url: '/payoutrequests/{id}';
+    url: '/payout-requests/{id}';
 };
 
 export type GetSinglePayoutRequestErrors = {
@@ -6740,30 +6679,19 @@ export type GetSinglePayoutRequestResponses = {
 
 export type GetSinglePayoutRequestResponse = GetSinglePayoutRequestResponses[keyof GetSinglePayoutRequestResponses];
 
-export type SetPayoutRequestStatusData = {
-    /**
-     * New state of payout request
-     */
-    body: PayoutRequestStatusRequest;
+export type ApprovePayoutRequestData = {
+    body?: never;
     path: {
         /**
-         * The ID of the payout request object that should be returned
+         * The ID of the payout request object that should be approved
          */
         id: number;
     };
     query?: never;
-    url: '/payoutrequests/{id}/status';
+    url: '/payout-requests/{id}/approve';
 };
 
-export type SetPayoutRequestStatusErrors = {
-    /**
-     * Validation error
-     */
-    400: ValidationResponse;
-    /**
-     * Forbidden state change
-     */
-    403: PayoutRequestErrorResponse;
+export type ApprovePayoutRequestErrors = {
     /**
      * Nonexistent payout request id
      */
@@ -6778,16 +6706,96 @@ export type SetPayoutRequestStatusErrors = {
     500: InternalServerErrorResponse;
 };
 
-export type SetPayoutRequestStatusError = SetPayoutRequestStatusErrors[keyof SetPayoutRequestStatusErrors];
+export type ApprovePayoutRequestError = ApprovePayoutRequestErrors[keyof ApprovePayoutRequestErrors];
 
-export type SetPayoutRequestStatusResponses = {
+export type ApprovePayoutRequestResponses = {
     /**
      * The updated payout request
      */
     200: PayoutRequestResponse;
 };
 
-export type SetPayoutRequestStatusResponse = SetPayoutRequestStatusResponses[keyof SetPayoutRequestStatusResponses];
+export type ApprovePayoutRequestResponse = ApprovePayoutRequestResponses[keyof ApprovePayoutRequestResponses];
+
+export type DenyPayoutRequestData = {
+    body?: never;
+    path: {
+        /**
+         * The ID of the payout request object that should be denied
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/payout-requests/{id}/deny';
+};
+
+export type DenyPayoutRequestErrors = {
+    /**
+     * Nonexistent payout request id
+     */
+    404: PayoutRequestErrorResponse;
+    /**
+     * Invalid state transition (`INVALID_STATE_TRANSITION`)
+     */
+    409: PayoutRequestErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DenyPayoutRequestError = DenyPayoutRequestErrors[keyof DenyPayoutRequestErrors];
+
+export type DenyPayoutRequestResponses = {
+    /**
+     * The updated payout request
+     */
+    200: PayoutRequestResponse;
+};
+
+export type DenyPayoutRequestResponse = DenyPayoutRequestResponses[keyof DenyPayoutRequestResponses];
+
+export type CancelPayoutRequestData = {
+    body?: never;
+    path: {
+        /**
+         * The ID of the payout request object that should be cancelled
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/payout-requests/{id}/cancel';
+};
+
+export type CancelPayoutRequestErrors = {
+    /**
+     * Forbidden state change
+     */
+    403: PayoutRequestErrorResponse;
+    /**
+     * Nonexistent payout request id
+     */
+    404: PayoutRequestErrorResponse;
+    /**
+     * Invalid state transition (`INVALID_STATE_TRANSITION`)
+     */
+    409: PayoutRequestErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type CancelPayoutRequestError = CancelPayoutRequestErrors[keyof CancelPayoutRequestErrors];
+
+export type CancelPayoutRequestResponses = {
+    /**
+     * The updated payout request
+     */
+    200: PayoutRequestResponse;
+};
+
+export type CancelPayoutRequestResponse = CancelPayoutRequestResponses[keyof CancelPayoutRequestResponses];
 
 export type GetPayoutRequestPdfData = {
     body?: never;
@@ -6803,7 +6811,7 @@ export type GetPayoutRequestPdfData = {
          */
         force?: boolean;
     };
-    url: '/payoutrequests/{id}/pdf';
+    url: '/payout-requests/{id}/pdf';
 };
 
 export type GetPayoutRequestPdfErrors = {
@@ -6857,7 +6865,7 @@ export type GetAllPointsOfSaleData = {
          */
         useAuthentication?: boolean;
     };
-    url: '/pointsofsale';
+    url: '/points-of-sale';
 };
 
 export type GetAllPointsOfSaleErrors = {
@@ -6889,7 +6897,7 @@ export type CreatePointOfSaleData = {
     body: CreatePointOfSaleRequest;
     path?: never;
     query?: never;
-    url: '/pointsofsale';
+    url: '/points-of-sale';
 };
 
 export type CreatePointOfSaleErrors = {
@@ -6927,7 +6935,7 @@ export type DeletePointOfSaleData = {
         id: number;
     };
     query?: never;
-    url: '/pointsofsale/{id}';
+    url: '/points-of-sale/{id}';
 };
 
 export type DeletePointOfSaleErrors = {
@@ -6961,7 +6969,7 @@ export type GetSinglePointOfSaleData = {
         id: number;
     };
     query?: never;
-    url: '/pointsofsale/{id}';
+    url: '/points-of-sale/{id}';
 };
 
 export type GetSinglePointOfSaleErrors = {
@@ -6998,7 +7006,7 @@ export type UpdatePointOfSaleData = {
         id: number;
     };
     query?: never;
-    url: '/pointsofsale/{id}';
+    url: '/points-of-sale/{id}';
 };
 
 export type UpdatePointOfSaleErrors = {
@@ -7040,7 +7048,7 @@ export type GetSinglePointOfSaleRevisionData = {
         revision: number;
     };
     query?: never;
-    url: '/pointsofsale/{id}/{revision}';
+    url: '/points-of-sale/{id}/{revision}';
 };
 
 export type GetSinglePointOfSaleRevisionErrors = {
@@ -7083,7 +7091,7 @@ export type GetAllPointOfSaleContainersData = {
          */
         skip?: number;
     };
-    url: '/pointsofsale/{id}/containers';
+    url: '/points-of-sale/{id}/containers';
 };
 
 export type GetAllPointOfSaleContainersErrors = {
@@ -7126,7 +7134,7 @@ export type GetAllPointOfSaleProductsData = {
          */
         skip?: number;
     };
-    url: '/pointsofsale/{id}/products';
+    url: '/points-of-sale/{id}/products';
 };
 
 export type GetAllPointOfSaleProductsErrors = {
@@ -7169,7 +7177,7 @@ export type GetTransactionsData = {
          */
         skip?: number;
     };
-    url: '/pointsofsale/{id}/transactions';
+    url: '/points-of-sale/{id}/transactions';
 };
 
 export type GetTransactionsErrors = {
@@ -7207,7 +7215,7 @@ export type GetPointOfSaleAssociatesData = {
         id: number;
     };
     query?: never;
-    url: '/pointsofsale/{id}/associates';
+    url: '/points-of-sale/{id}/associates';
 };
 
 export type GetPointOfSaleAssociatesErrors = {
@@ -7253,7 +7261,7 @@ export type GetAllProductCategoriesData = {
          */
         skip?: number;
     };
-    url: '/productcategories';
+    url: '/product-categories';
 };
 
 export type GetAllProductCategoriesErrors = {
@@ -7285,7 +7293,7 @@ export type CreateProductCategoryData = {
     body: ProductCategoryRequest;
     path?: never;
     query?: never;
-    url: '/productcategories';
+    url: '/product-categories';
 };
 
 export type CreateProductCategoryErrors = {
@@ -7319,7 +7327,7 @@ export type DeleteProductCategoryData = {
         id: number;
     };
     query?: never;
-    url: '/productcategories/{id}';
+    url: '/product-categories/{id}';
 };
 
 export type DeleteProductCategoryErrors = {
@@ -7357,7 +7365,7 @@ export type GetSingleProductCategoryData = {
         id: number;
     };
     query?: never;
-    url: '/productcategories/{id}';
+    url: '/product-categories/{id}';
 };
 
 export type GetSingleProductCategoryErrors = {
@@ -7394,7 +7402,7 @@ export type UpdateProductCategoryData = {
         id: number;
     };
     query?: never;
-    url: '/productcategories/{id}';
+    url: '/product-categories/{id}';
 };
 
 export type UpdateProductCategoryErrors = {
@@ -7789,7 +7797,7 @@ export type CreateRoleResponses = {
     /**
      * The created role
      */
-    200: RoleResponse;
+    201: RoleResponse;
 };
 
 export type CreateRoleResponse = CreateRoleResponses[keyof CreateRoleResponses];
@@ -8018,7 +8026,7 @@ export type AddPermissionsResponses = {
     /**
      * The created permissions
      */
-    200: Array<PermissionResponse>;
+    201: Array<PermissionResponse>;
 };
 
 export type AddPermissionsResponse = AddPermissionsResponses[keyof AddPermissionsResponses];
@@ -8090,7 +8098,7 @@ export type GetAllOpenBannersData = {
          */
         skip?: number;
     };
-    url: '/open/banners';
+    url: '/public/banners';
 };
 
 export type GetAllOpenBannersErrors = {
@@ -8271,7 +8279,7 @@ export type CreateSellerPayoutResponses = {
     /**
      * The created seller payout
      */
-    200: SellerPayoutResponse;
+    201: SellerPayoutResponse;
 };
 
 export type CreateSellerPayoutResponse = CreateSellerPayoutResponses[keyof CreateSellerPayoutResponses];
@@ -8592,7 +8600,7 @@ export type CreateFileResponses = {
     /**
      * The uploaded file entity
      */
-    200: SimpleFileResponse;
+    201: SimpleFileResponse;
 };
 
 export type CreateFileResponse = CreateFileResponses[keyof CreateFileResponses];
@@ -8724,7 +8732,7 @@ export type DepositData = {
     };
     path?: never;
     query?: never;
-    url: '/stripe/deposit';
+    url: '/stripe/deposits';
 };
 
 export type DepositErrors = {
@@ -8760,7 +8768,7 @@ export type DepositResponses = {
     /**
      * Payment Intent information
      */
-    200: StripePaymentIntentResponse;
+    201: StripePaymentIntentResponse;
 };
 
 export type DepositResponse = DepositResponses[keyof DepositResponses];
@@ -8819,7 +8827,7 @@ export type GetUserSyncResultsData = {
          */
         service?: Array<'LDAP' | 'GEWISDB'>;
     };
-    url: '/sync/user';
+    url: '/sync/users';
 };
 
 export type GetUserSyncResultsErrors = {
@@ -8888,48 +8896,10 @@ export type CreateTerminalPaymentResponses = {
     /**
      * Terminal Payment
      */
-    200: TerminalPaymentResponse;
+    201: TerminalPaymentResponse;
 };
 
 export type CreateTerminalPaymentResponse = CreateTerminalPaymentResponses[keyof CreateTerminalPaymentResponses];
-
-export type CancelTerminalPaymentData = {
-    body?: never;
-    path: {
-        /**
-         * The ID of the terminal payment
-         */
-        id: number;
-    };
-    query?: never;
-    url: '/terminal-payments/{id}';
-};
-
-export type CancelTerminalPaymentErrors = {
-    /**
-     * TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-     */
-    404: TerminalPaymentErrorResponse;
-    /**
-     * TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
-     */
-    409: TerminalPaymentErrorResponse;
-    /**
-     * Internal server error (`INTERNAL_SERVER_ERROR`)
-     */
-    500: InternalServerErrorResponse;
-};
-
-export type CancelTerminalPaymentError = CancelTerminalPaymentErrors[keyof CancelTerminalPaymentErrors];
-
-export type CancelTerminalPaymentResponses = {
-    /**
-     * Terminal Payment
-     */
-    200: TerminalPaymentResponse;
-};
-
-export type CancelTerminalPaymentResponse = CancelTerminalPaymentResponses[keyof CancelTerminalPaymentResponses];
 
 export type GetSingleTerminalPaymentData = {
     body?: never;
@@ -8969,7 +8939,7 @@ export type StartTerminalPaymentData = {
     /**
      * Payment options
      */
-    body: ProcessTerminalPaymentRequest;
+    body: StartTerminalPaymentRequest;
     path: {
         /**
          * The ID of the terminal payment
@@ -8977,7 +8947,7 @@ export type StartTerminalPaymentData = {
         id: number;
     };
     query?: never;
-    url: '/terminal-payments/{id}/process';
+    url: '/terminal-payments/{id}/start';
 };
 
 export type StartTerminalPaymentErrors = {
@@ -9009,6 +8979,44 @@ export type StartTerminalPaymentResponses = {
 };
 
 export type StartTerminalPaymentResponse = StartTerminalPaymentResponses[keyof StartTerminalPaymentResponses];
+
+export type CancelTerminalPaymentData = {
+    body?: never;
+    path: {
+        /**
+         * The ID of the terminal payment
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/terminal-payments/{id}/cancel';
+};
+
+export type CancelTerminalPaymentErrors = {
+    /**
+     * TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
+     */
+    404: TerminalPaymentErrorResponse;
+    /**
+     * TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+     */
+    409: TerminalPaymentErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type CancelTerminalPaymentError = CancelTerminalPaymentErrors[keyof CancelTerminalPaymentErrors];
+
+export type CancelTerminalPaymentResponses = {
+    /**
+     * Terminal Payment
+     */
+    200: TerminalPaymentResponse;
+};
+
+export type CancelTerminalPaymentResponse = CancelTerminalPaymentResponses[keyof CancelTerminalPaymentResponses];
 
 export type GetStripeTerminalsData = {
     body?: never;
@@ -9077,7 +9085,7 @@ export type HelloworldData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/test/helloworld';
+    url: '/test/hello-world';
 };
 
 export type HelloworldErrors = {
@@ -9219,7 +9227,7 @@ export type CreateTransactionResponses = {
     /**
      * The created transaction entity
      */
-    200: TransactionResponse;
+    201: TransactionResponse;
 };
 
 export type CreateTransactionResponse = CreateTransactionResponses[keyof CreateTransactionResponses];
@@ -9408,9 +9416,9 @@ export type ValidateTransactionError = ValidateTransactionErrors[keyof ValidateT
 
 export type ValidateTransactionResponses = {
     /**
-     * Transaction validated
+     * Transaction is valid
      */
-    200: boolean;
+    204: void;
 };
 
 export type ValidateTransactionResponse = ValidateTransactionResponses[keyof ValidateTransactionResponses];
@@ -9636,7 +9644,7 @@ export type CreateTransferResponses = {
     /**
      * The created transfer entity
      */
-    200: TransferResponse;
+    201: TransferResponse;
 };
 
 export type CreateTransferResponse = CreateTransferResponses[keyof CreateTransferResponses];
@@ -9879,7 +9887,7 @@ export type GetAllUsersOfUserTypeData = {
          */
         skip?: number;
     };
-    url: '/users/usertype/{userType}';
+    url: '/users/user-type/{userType}';
 };
 
 export type GetAllUsersOfUserTypeErrors = {
@@ -9954,7 +9962,7 @@ export type UpdateUserPinData = {
         id: number;
     };
     query?: never;
-    url: '/users/{id}/authenticator/pin';
+    url: '/users/{id}/authenticators/pin';
 };
 
 export type UpdateUserPinErrors = {
@@ -9992,7 +10000,7 @@ export type DeleteUserNfcData = {
         id: number;
     };
     query?: never;
-    url: '/users/{id}/authenticator/nfc';
+    url: '/users/{id}/authenticators/nfc';
 };
 
 export type DeleteUserNfcErrors = {
@@ -10033,7 +10041,7 @@ export type UpdateUserNfcData = {
         id: number;
     };
     query?: never;
-    url: '/users/{id}/authenticator/nfc';
+    url: '/users/{id}/authenticators/nfc';
 };
 
 export type UpdateUserNfcErrors = {
@@ -10071,7 +10079,7 @@ export type DeleteUserKeyData = {
         id: number;
     };
     query?: never;
-    url: '/users/{id}/authenticator/key';
+    url: '/users/{id}/authenticators/key';
 };
 
 export type DeleteUserKeyErrors = {
@@ -10105,7 +10113,7 @@ export type UpdateUserKeyData = {
         id: number;
     };
     query?: never;
-    url: '/users/{id}/authenticator/key';
+    url: '/users/{id}/authenticators/key';
 };
 
 export type UpdateUserKeyErrors = {
@@ -10125,7 +10133,7 @@ export type UpdateUserKeyResponses = {
     /**
      * The new key
      */
-    200: UpdateKeyResponse;
+    201: UpdateKeyResponse;
 };
 
 export type UpdateUserKeyResponse = UpdateUserKeyResponses[keyof UpdateUserKeyResponses];
@@ -10142,7 +10150,7 @@ export type UpdateUserLocalPasswordData = {
         id: number;
     };
     query?: never;
-    url: '/users/{id}/authenticator/local';
+    url: '/users/{id}/authenticators/local';
 };
 
 export type UpdateUserLocalPasswordErrors = {
@@ -10384,7 +10392,7 @@ export type AcceptTosData = {
     body: AcceptTosRequest;
     path?: never;
     query?: never;
-    url: '/users/acceptTos';
+    url: '/users/accept-tos';
 };
 
 export type AcceptTosErrors = {
@@ -10653,7 +10661,7 @@ export type GetUsersPointsOfSaleData = {
          */
         skip?: number;
     };
-    url: '/users/{id}/pointsofsale';
+    url: '/users/{id}/points-of-sale';
 };
 
 export type GetUsersPointsOfSaleErrors = {
@@ -11205,7 +11213,7 @@ export type GetUsersFinancialMutationsData = {
          */
         cursor?: string;
     };
-    url: '/users/{id}/financialmutations';
+    url: '/users/{id}/financial-mutations';
 };
 
 export type GetUsersFinancialMutationsErrors = {
@@ -11598,7 +11606,7 @@ export type PatchUserTypeData = {
         id: number;
     };
     query?: never;
-    url: '/users/{id}/usertype';
+    url: '/users/{id}/user-type';
 };
 
 export type PatchUserTypeErrors = {
@@ -11839,7 +11847,7 @@ export type GetAllVatGroupsData = {
          */
         skip?: number;
     };
-    url: '/vatgroups';
+    url: '/vat-groups';
 };
 
 export type GetAllVatGroupsErrors = {
@@ -11871,7 +11879,7 @@ export type CreateVatGroupData = {
     body: VatGroupRequest;
     path?: never;
     query?: never;
-    url: '/vatgroups';
+    url: '/vat-groups';
 };
 
 export type CreateVatGroupErrors = {
@@ -11905,7 +11913,7 @@ export type GetSingleVatGroupData = {
         id: number;
     };
     query?: never;
-    url: '/vatgroups/{id}';
+    url: '/vat-groups/{id}';
 };
 
 export type GetSingleVatGroupErrors = {
@@ -11942,7 +11950,7 @@ export type UpdateVatGroupData = {
         id: number;
     };
     query?: never;
-    url: '/vatgroups/{id}';
+    url: '/vat-groups/{id}';
 };
 
 export type UpdateVatGroupErrors = {
@@ -12004,7 +12012,7 @@ export type GetAllWriteOffsData = {
          */
         tillDate?: string;
     };
-    url: '/writeoffs';
+    url: '/write-offs';
 };
 
 export type GetAllWriteOffsErrors = {
@@ -12036,7 +12044,7 @@ export type CreateWriteOffData = {
     body: WriteOffRequest;
     path?: never;
     query?: never;
-    url: '/writeoffs';
+    url: '/write-offs';
 };
 
 export type CreateWriteOffErrors = {
@@ -12064,7 +12072,7 @@ export type CreateWriteOffResponses = {
     /**
      * The created write off.
      */
-    200: WriteOffResponse;
+    201: WriteOffResponse;
 };
 
 export type CreateWriteOffResponse = CreateWriteOffResponses[keyof CreateWriteOffResponses];
@@ -12078,7 +12086,7 @@ export type GetSingleWriteOffData = {
         id: number;
     };
     query?: never;
-    url: '/writeoffs/{id}';
+    url: '/write-offs/{id}';
 };
 
 export type GetSingleWriteOffErrors = {
@@ -12117,7 +12125,7 @@ export type GetWriteOffPdfData = {
          */
         force?: boolean;
     };
-    url: '/writeoffs/{id}/pdf';
+    url: '/write-offs/{id}/pdf';
 };
 
 export type GetWriteOffPdfErrors = {
@@ -12205,7 +12213,7 @@ export type GewisLdapAuthenticationData = {
     body: AuthenticationLdapRequest;
     path?: never;
     query?: never;
-    url: '/authentication/GEWIS/LDAP';
+    url: '/authentication/gewis/ldap';
 };
 
 export type GewisLdapAuthenticationErrors = {
