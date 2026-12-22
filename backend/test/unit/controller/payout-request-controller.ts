@@ -429,6 +429,19 @@ describe('PayoutRequestController', () => {
       expect(validation.valid).to.be.true;
     });
 
+    it('should return the nickname of the approver', async () => {
+      const { id, approvedBy } = ctx.payoutRequests.find((req) => req.approvedBy != null);
+      await User.update(approvedBy.id, { nickname: 'Penny' });
+
+      const res = await request(ctx.app)
+        .get(`/payout-requests/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const payoutRequest = res.body as PayoutRequestResponse;
+      expect(payoutRequest.approvedBy.id).to.equal(approvedBy.id);
+      expect(payoutRequest.approvedBy.nickname).to.equal('Penny');
+    });
+
     it('should return 403 for own payout request if user has no PayoutRequest permission', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id === ctx.localUser.id)[0];
       const res = await request(ctx.app)

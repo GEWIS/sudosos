@@ -82,13 +82,6 @@ export default class PayoutRequestService extends WithManager {
       ...this.asBasePayoutRequestResponse(req),
       bankAccountNumber: req.bankAccountNumber,
       bankAccountName: req.bankAccountName,
-      approvedBy: req.approvedBy == null ? undefined : {
-        id: req.approvedBy.id,
-        createdAt: req.approvedBy.createdAt.toISOString(),
-        updatedAt: req.approvedBy.updatedAt.toISOString(),
-        firstName: req.approvedBy.firstName,
-        lastName: req.approvedBy.lastName,
-      },
       statuses: req.payoutRequestStatus.map((status): PayoutRequestStatusResponse => ({
         id: status.id,
         createdAt: status.createdAt.toISOString(),
