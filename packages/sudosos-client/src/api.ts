@@ -2932,6 +2932,7 @@ export const InactiveAdministrativeCostErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     CostNotFound: 'COST_NOT_FOUND',
     UserDeleted: 'USER_DELETED',
+    InsufficientBalance: 'INSUFFICIENT_BALANCE',
     NotImplemented: 'NOT_IMPLEMENTED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
 } as const;
@@ -7818,12 +7819,6 @@ export interface UpdateUserRequest {
      * @memberof UpdateUserRequest
      */
     'extensiveDataProcessing'?: boolean;
-    /**
-     * 
-     * @type {boolean}
-     * @memberof UpdateUserRequest
-     */
-    'inactiveNotificationSend'?: boolean;
     /**
      * ISO date at which the account expires; pass null to clear
      * @type {string}
@@ -14817,7 +14812,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
     return {
         /**
          * 
-         * @summary Adds and inactive administrative cost to the system.
+         * @summary Charge one user by hand, without checking whether they are inactive or were warned.
          * @param {CreateInactiveAdministrativeCostRequest} createInactiveAdministrativeCostRequest The inactive administrative cost which should be created
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15080,7 +15075,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         /**
          * 
          * @summary Find all users who are eligible for notification or creation of inactive administrative cost
-         * @param {boolean} [notification] Whether to check for notification or for fine.
+         * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -15128,7 +15123,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Handout inactive administrative costs to all users who are eligible.
+         * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be fined
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15168,7 +15163,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Notify all users which will pay administrative costs within a year
+         * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be notified
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15218,7 +15213,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
     return {
         /**
          * 
-         * @summary Adds and inactive administrative cost to the system.
+         * @summary Charge one user by hand, without checking whether they are inactive or were warned.
          * @param {CreateInactiveAdministrativeCostRequest} createInactiveAdministrativeCostRequest The inactive administrative cost which should be created
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15302,7 +15297,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         /**
          * 
          * @summary Find all users who are eligible for notification or creation of inactive administrative cost
-         * @param {boolean} [notification] Whether to check for notification or for fine.
+         * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -15316,7 +15311,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Handout inactive administrative costs to all users who are eligible.
+         * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be fined
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15329,7 +15324,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Notify all users which will pay administrative costs within a year
+         * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be notified
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15352,7 +15347,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
     return {
         /**
          * 
-         * @summary Adds and inactive administrative cost to the system.
+         * @summary Charge one user by hand, without checking whether they are inactive or were warned.
          * @param {InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15422,7 +15417,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Handout inactive administrative costs to all users who are eligible.
+         * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15432,7 +15427,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Notify all users which will pay administrative costs within a year
+         * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
          * @param {InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -15569,7 +15564,7 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsReq
  */
 export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest {
     /**
-     * Whether to check for notification or for fine.
+     * If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
      * @type {boolean}
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsers
      */
@@ -15627,7 +15622,7 @@ export interface InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCosts
 export class InactiveAdministrativeCostsApi extends BaseAPI {
     /**
      * 
-     * @summary Adds and inactive administrative cost to the system.
+     * @summary Charge one user by hand, without checking whether they are inactive or were warned.
      * @param {InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -15711,7 +15706,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Handout inactive administrative costs to all users who are eligible.
+     * @summary Charge the given users. Users that are not eligible for a charge are skipped.
      * @param {InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -15723,7 +15718,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Notify all users which will pay administrative costs within a year
+     * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
      * @param {InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
