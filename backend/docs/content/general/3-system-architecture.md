@@ -88,6 +88,10 @@ the time, the action (`invoice.delete`), the kind and id of the mutated object,
 and `changes`. The id is stored as a string, so numeric ids and the uuids of
 payment requests share one filterable column.
 
+`AuditService.log` also accepts a `SystemActor`, for a change without a signed-in user. Such
+an entry has a `systemActor` and no `actor`. An entry with neither belongs to a user that has
+been removed.
+
 What `changes` holds depends on the kind of action:
 
 - **Updates** hold only the fields that differ, each as `{ before, after }`
@@ -98,6 +102,7 @@ What `changes` holds depends on the kind of action:
   also holds the id of the reversal (`reversedById`).
 - **Creates** hold the fields that identify the new object, such as its owner and
   amount.
+- **Secrets** are never stored, nor their hashes.
 
 Read them through `GET /audit-logs`, which filters on actor, action, object and a
 `createdAt` date range. The `AuditLog` permission gates it; only Super admin holds
