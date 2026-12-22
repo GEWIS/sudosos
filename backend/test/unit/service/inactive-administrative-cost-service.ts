@@ -367,6 +367,23 @@ describe('InactiveAdministrativeCostService', () => {
       expect(afterDeduction).to.be.lessThan(before);
       expect(afterRefund).to.be.closeTo(before, 1);
     });
+    it('should refund the balance when it was cached after a later transfer', async () => {
+      const user = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, 9000);
+      const cost = await new InactiveAdministrativeCostService().createInactiveAdministrativeCost({ forId: user.id }, ctx.users[0]);
+      expect(cost.amount.getAmount()).to.be.greaterThan(0);
+      await new TransferService().createTransfer({
+        amount: { amount: 1000, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency },
+        description: 'later deposit',
+        fromId: 0,
+        toId: user.id,
+      });
+      await new BalanceService().updateBalances({ ids: [user.id] });
+      expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(10000 - cost.amount.getAmount());
+
+      await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(cost.id, ctx.users[0]);
+
+      expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(10000);
+    });
   });
   
   describe('checkInactiveUsers', async (): Promise<void> => {
