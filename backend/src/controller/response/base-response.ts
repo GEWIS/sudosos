@@ -23,15 +23,12 @@
  * @module
  */
 
+import { z } from 'zod';
 import BaseResponseWithoutId from './base-response-without-id';
 
-/**
- * @typedef {object} BaseResponse
- * @property {integer} id.required - The unique id of the entity.
- * @property {string} createdAt - The creation Date of the entity.
- * @property {string} updatedAt - The last update Date of the entity.
- * @property {integer} version - The version of the entity.
- */
-export default interface BaseResponse extends BaseResponseWithoutId {
-  id: number,
-}
+const BaseResponse = BaseResponseWithoutId.extend({
+  id: z.int().meta({ description: 'The unique id of the entity.' }),
+}).meta({ id: 'BaseResponse' });
+type BaseResponse = z.infer<typeof BaseResponse>;
+
+export default BaseResponse;

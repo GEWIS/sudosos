@@ -24,6 +24,7 @@
  * @module reports
  */
 
+import { z } from 'zod';
 import { DineroObject } from './dinero-object';
 import { VatGroupResponse } from './vat-group-response';
 import { BaseProductResponse } from './product-response';
@@ -31,92 +32,55 @@ import { ProductCategoryResponse } from './product-category-response';
 import { BasePointOfSaleResponse } from './point-of-sale-response';
 import { BaseContainerResponse } from './container-response';
 
-/**
- * @typedef {object} ReportEntryResponse
- * @property {DineroObject} totalExclVat.required - totalExclVat
- * @property {DineroObject} totalInclVat.required - totalInclVat
- */
-export interface ReportEntryResponse {
-  totalExclVat: DineroObject,
-  totalInclVat: DineroObject
-}
+export const ReportEntryResponse = z.object({
+  totalExclVat: DineroObject.meta({ description: 'totalExclVat' }),
+  totalInclVat: DineroObject.meta({ description: 'totalInclVat' }),
+}).meta({ id: 'ReportEntryResponse' });
+export type ReportEntryResponse = z.infer<typeof ReportEntryResponse>;
 
-/**
- * @typedef {allOf|ReportEntryResponse} ReportProductEntryResponse
- * @property {integer} count.required - count
- * @property {BaseProductResponse} product.required - product
- * @property {string} image - image - json:{"nullable":true}
- */
-export interface ReportProductEntryResponse extends ReportEntryResponse {
-  count: number,
-  product: BaseProductResponse,
-  image?: string | null,
-}
+export const ReportProductEntryResponse = ReportEntryResponse.extend({
+  count: z.int().meta({ description: 'count' }),
+  product: BaseProductResponse.meta({ description: 'product' }),
+  image: z.string().nullable().optional().meta({ description: 'image' }),
+}).meta({ id: 'ReportProductEntryResponse' });
+export type ReportProductEntryResponse = z.infer<typeof ReportProductEntryResponse>;
 
-/**
- * @typedef {allOf|ReportEntryResponse} ReportVatEntryResponse
- * @property {VatGroupResponse} vat.required - vat
- */
-export interface ReportVatEntryResponse extends ReportEntryResponse {
-  vat: VatGroupResponse,
-}
+export const ReportVatEntryResponse = ReportEntryResponse.extend({
+  vat: VatGroupResponse.meta({ description: 'vat' }),
+}).meta({ id: 'ReportVatEntryResponse' });
+export type ReportVatEntryResponse = z.infer<typeof ReportVatEntryResponse>;
 
-/**
- * @typedef {allOf|ReportEntryResponse} ReportCategoryEntryResponse
- * @property {ProductCategoryResponse} category.required - category
- */
-export interface ReportCategoryEntryResponse extends ReportEntryResponse {
-  category: ProductCategoryResponse,
-}
+export const ReportCategoryEntryResponse = ReportEntryResponse.extend({
+  category: ProductCategoryResponse.meta({ description: 'category' }),
+}).meta({ id: 'ReportCategoryEntryResponse' });
+export type ReportCategoryEntryResponse = z.infer<typeof ReportCategoryEntryResponse>;
 
-/**
- * @typedef {allOf|ReportEntryResponse} ReportPosEntryResponse
- * @property {BasePointOfSaleResponse} pos.required - pos
- */
-export interface ReportPosEntryResponse extends ReportEntryResponse {
-  pos: BasePointOfSaleResponse,
-}
+export const ReportPosEntryResponse = ReportEntryResponse.extend({
+  pos: BasePointOfSaleResponse.meta({ description: 'pos' }),
+}).meta({ id: 'ReportPosEntryResponse' });
+export type ReportPosEntryResponse = z.infer<typeof ReportPosEntryResponse>;
 
-/**
- * @typedef {allOf|ReportEntryResponse} ReportContainerEntryResponse
- * @property {BaseContainerResponse} container.required - container
- */
-export interface ReportContainerEntryResponse extends ReportEntryResponse {
-  container: BaseContainerResponse,
-}
+export const ReportContainerEntryResponse = ReportEntryResponse.extend({
+  container: BaseContainerResponse.meta({ description: 'container' }),
+}).meta({ id: 'ReportContainerEntryResponse' });
+export type ReportContainerEntryResponse = z.infer<typeof ReportContainerEntryResponse>;
 
-/**
- * @typedef {object} ReportDataResponse
- * @property {Array<ReportProductEntryResponse>} products - products
- * @property {Array<ReportCategoryEntryResponse>} categories - categories
- * @property {Array<ReportVatEntryResponse>} vat - vat
- * @property {Array<ReportPosEntryResponse>} pos - pos
- * @property {Array<ReportContainerEntryResponse>} containers - containers
- */
-export interface ReportDataResponse {
-  products?: ReportProductEntryResponse[],
-  categories?: ReportCategoryEntryResponse[],
-  vat?: ReportVatEntryResponse[],
-  pos?: ReportPosEntryResponse[],
-  containers?: ReportContainerEntryResponse[],
-}
+export const ReportDataResponse = z.object({
+  products: z.array(ReportProductEntryResponse).optional().meta({ description: 'products' }),
+  categories: z.array(ReportCategoryEntryResponse).optional().meta({ description: 'categories' }),
+  vat: z.array(ReportVatEntryResponse).optional().meta({ description: 'vat' }),
+  pos: z.array(ReportPosEntryResponse).optional().meta({ description: 'pos' }),
+  containers: z.array(ReportContainerEntryResponse).optional().meta({ description: 'containers' }),
+}).meta({ id: 'ReportDataResponse' });
+export type ReportDataResponse = z.infer<typeof ReportDataResponse>;
 
-/**
- * @typedef {object} ReportResponse
- * @property {integer} forId.required - forId
- * @property {string} fromDate.required - fromDate
- * @property {string} tillDate.required - tillDate
- * @property {ReportDataResponse} data.required - data
- * @property {DineroObject} totalExclVat.required - totalExclVat
- * @property {DineroObject} totalInclVat.required - totalInclVat
- * @property {integer} transactionCount - transactionCount
- */
-export interface ReportResponse {
-  forId: number,
-  fromDate: string,
-  tillDate: string,
-  data: ReportDataResponse,
-  totalExclVat: DineroObject,
-  totalInclVat: DineroObject,
-  transactionCount: number,
-}
+export const ReportResponse = z.object({
+  forId: z.int().meta({ description: 'forId' }),
+  fromDate: z.string().meta({ description: 'fromDate' }),
+  tillDate: z.string().meta({ description: 'tillDate' }),
+  data: ReportDataResponse.meta({ description: 'data' }),
+  totalExclVat: DineroObject.meta({ description: 'totalExclVat' }),
+  totalInclVat: DineroObject.meta({ description: 'totalInclVat' }),
+  transactionCount: z.int().meta({ description: 'transactionCount' }),
+}).meta({ id: 'ReportResponse' });
+export type ReportResponse = z.infer<typeof ReportResponse>;

@@ -24,39 +24,25 @@
  * @module authentication
  */
 
+import { z } from 'zod';
 import { QRAuthenticatorStatus } from '../../entity/authenticator/qr-authenticator';
 
-/**
- * @typedef {object} QRCodeResponse
- * @property {string} sessionId.required - The session ID
- * @property {string} qrCodeUrl.required - The QR code URL
- * @property {string} expiresAt.required - The expiry date of the QR code
- */
-export interface QRCodeResponse {
-  sessionId: string;
-  qrCodeUrl: string;
-  expiresAt: string;
-}
+export const QRCodeResponse = z.object({
+  sessionId: z.string().meta({ description: 'The session ID' }),
+  qrCodeUrl: z.string().meta({ description: 'The QR code URL' }),
+  expiresAt: z.string().meta({ description: 'The expiry date of the QR code' }),
+}).meta({ id: 'QRCodeResponse' });
+export type QRCodeResponse = z.infer<typeof QRCodeResponse>;
 
-/**
- * The point of sale that requested a QR session, shown to the user before confirming.
- * @typedef {object} QRPointOfSaleResponse
- * @property {integer} id.required - The ID of the point of sale
- * @property {string} name.required - The current name of the point of sale
- */
-export interface QRPointOfSaleResponse {
-  id: number;
-  name: string;
-}
+export const QRPointOfSaleResponse = z.object({
+  id: z.int().meta({ description: 'The ID of the point of sale' }),
+  name: z.string().meta({ description: 'The current name of the point of sale' }),
+}).meta({ id: 'QRPointOfSaleResponse', description: 'The point of sale that requested a QR session, shown to the user before confirming.' });
+export type QRPointOfSaleResponse = z.infer<typeof QRPointOfSaleResponse>;
 
-/**
- * @typedef {object} QRStatusResponse
- * @property {string} status.required - enum:PENDING,CONFIRMED,EXPIRED,CANCELLED - The status of the QR code
- * @property {string} expiresAt.required - When the session expires
- * @property {QRPointOfSaleResponse} pointOfSale.required - The point of sale that requested the session
- */
-export interface QRStatusResponse {
-  status: QRAuthenticatorStatus;
-  expiresAt: string;
-  pointOfSale: QRPointOfSaleResponse;
-}
+export const QRStatusResponse = z.object({
+  status: z.enum(QRAuthenticatorStatus).meta({ description: 'The status of the QR code' }),
+  expiresAt: z.string().meta({ description: 'When the session expires' }),
+  pointOfSale: QRPointOfSaleResponse.meta({ description: 'The point of sale that requested the session' }),
+}).meta({ id: 'QRStatusResponse' });
+export type QRStatusResponse = z.infer<typeof QRStatusResponse>;

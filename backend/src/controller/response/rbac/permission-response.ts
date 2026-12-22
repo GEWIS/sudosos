@@ -24,15 +24,13 @@
  * @module rbac
  */
 
+import { z } from 'zod';
 import ActionResponse from './action-response';
 
-/**
- * @typedef {object} PermissionResponse -
- * The entity contains a name and a list of permissions per action.
- * @property {string} entity.required - The name of the entity for which the permissions are.
- * @property {Array<ActionResponse>} actions.required - The permissions per action.
- */
-export default interface PermissionResponse {
-  entity: string;
-  actions: ActionResponse[];
-}
+const PermissionResponse = z.object({
+  entity: z.string().meta({ description: 'The name of the entity for which the permissions are.' }),
+  actions: z.array(ActionResponse).meta({ description: 'The permissions per action.' }),
+}).meta({ id: 'PermissionResponse' });
+type PermissionResponse = z.infer<typeof PermissionResponse>;
+
+export default PermissionResponse;

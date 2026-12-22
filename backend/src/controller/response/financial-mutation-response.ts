@@ -23,37 +23,25 @@
  * @module
  */
 
+import { z } from 'zod';
 import { PaginationResult } from '../../helpers/pagination';
 import { TransferResponse } from './transfer-response';
 import { BaseTransactionResponse } from './transaction-response';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * @typedef {object} FinancialMutationResponse
- * @property {string} type.required - enum:transfer,transaction - Type of mutation ('transfer' or 'transaction')
- * @property {oneOf|TransferResponse|BaseTransactionResponse} mutation.required - Details of mutation, this can be either of type TransferResponse or BaseTransactionResponse
- */
-export interface FinancialMutationResponse {
-  type: 'transfer' | 'transaction',
-  mutation: TransferResponse | BaseTransactionResponse,
-}
+export const FinancialMutationResponse = z.object({
+  type: z.enum(['transfer', 'transaction']).meta({ description: 'Type of mutation (\'transfer\' or \'transaction\')' }),
+  mutation: z.xor([TransferResponse, BaseTransactionResponse]).meta({ description: 'Details of mutation, this can be either of type TransferResponse or BaseTransactionResponse' }),
+}).meta({ id: 'FinancialMutationResponse' });
+export type FinancialMutationResponse = z.infer<typeof FinancialMutationResponse>;
 
-/**
- * @typedef {object} FinancialMutationPaginationResult
- * @property {integer} take.required - Number of records queried
- * @property {integer} skip.required - Number of skipped records
- * @property {integer} count.required - Total number of resulting records
- * @property {string} nextCursor.required - Pass as `cursor` to get the next page; null on the last page - json:{"nullable":true}
- */
-export interface FinancialMutationPaginationResult extends PaginationResult {
-  nextCursor: string | null,
-}
+export const FinancialMutationPaginationResult = PaginationResult.extend({
+  nextCursor: nullable(z.string()).meta({ description: 'Pass as `cursor` to get the next page; null on the last page' }),
+}).meta({ id: 'FinancialMutationPaginationResult' });
+export type FinancialMutationPaginationResult = z.infer<typeof FinancialMutationPaginationResult>;
 
-/**
- * @typedef {object} PaginatedFinancialMutationResponse
- * @property {FinancialMutationPaginationResult} _pagination.required - Pagination metadata
- * @property {Array<FinancialMutationResponse>} records.required - Returned mutations
- */
-export interface PaginatedFinancialMutationResponse {
-  _pagination: FinancialMutationPaginationResult,
-  records: FinancialMutationResponse[],
-}
+export const PaginatedFinancialMutationResponse = z.object({
+  _pagination: FinancialMutationPaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(FinancialMutationResponse).meta({ description: 'Returned mutations' }),
+}).meta({ id: 'PaginatedFinancialMutationResponse' });
+export type PaginatedFinancialMutationResponse = z.infer<typeof PaginatedFinancialMutationResponse>;

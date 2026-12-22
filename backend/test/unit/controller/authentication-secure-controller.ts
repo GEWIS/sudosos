@@ -20,14 +20,12 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 
 import TokenHandler from '../../../src/authentication/token-handler';
 import AuthenticationSecureController from '../../../src/controller/authentication-secure-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -52,6 +50,7 @@ import AuthenticationEanRequest from '../../../src/controller/request/authentica
 import PinAuthenticator from '../../../src/entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import EanAuthenticator from '../../../src/entity/authenticator/ean-authenticator';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -60,7 +59,6 @@ describe('AuthenticationSecureController', () => {
     connection: DataSource,
     app: Application,
     tokenHandler: TokenHandler,
-    specification: SwaggerSpecification,
     controller: AuthenticationSecureController,
     users: User[],
     memberAuthenticators: OrganMembership[],
@@ -103,9 +101,8 @@ describe('AuthenticationSecureController', () => {
     const userToken = await signTokenFor(memberUser, tokenHandler, 'nonce', [organUser]);
 
     const app = express();
-    const specification = await Swagger.initialize(app);
     const controller = new AuthenticationSecureController(
-      { specification, roleManager }, tokenHandler,
+      { roleManager }, tokenHandler,
     );
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
@@ -115,7 +112,6 @@ describe('AuthenticationSecureController', () => {
       connection,
       app,
       tokenHandler,
-      specification,
       controller,
       users,
       adminUser,
@@ -141,12 +137,7 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
     });
 
     it('should handle refresh token request with POS token', async () => {
@@ -163,12 +154,7 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${posToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
     });
 
     it('should return a token with jwtExpiryPointOfSale for POINT_OF_SALE user without posId', async () => {
@@ -217,12 +203,7 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const body = res.body as AuthenticationResponse;
       expect(body.user.id).to.equal(pos.user.id);
@@ -242,12 +223,7 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const body = res.body as AuthenticationResponse;
       expect(body.user.id).to.equal(pos.user.id);
@@ -263,12 +239,7 @@ describe('AuthenticationSecureController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const body = res.body as AuthenticationResponse;
       expect(body.user.id).to.equal(pos.user.id);
@@ -762,12 +733,7 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const auth = res.body as AuthenticationResponse;
       expect(auth.user.id).to.equal(memberUserWithPin.id);
@@ -921,12 +887,7 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const auth = res.body as AuthenticationResponse;
       expect(auth.user.id).to.equal(memberUserWithNfc.id);
@@ -1050,12 +1011,7 @@ describe('AuthenticationSecureController', () => {
         .send(requestBody);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'AuthenticationResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(AuthenticationResponse, res.body).valid).to.be.true;
 
       const auth = res.body as AuthenticationResponse;
       expect(auth.user.id).to.equal(memberUserWithEan.id);

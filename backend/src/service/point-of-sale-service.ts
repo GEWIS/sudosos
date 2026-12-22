@@ -26,11 +26,11 @@
 
 import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
-  BasePointOfSaleInfoResponse,
   BasePointOfSaleResponse,
   PointOfSaleResponse,
   PointOfSaleWithContainersResponse,
 } from '../controller/response/point-of-sale-response';
+import { BasePointOfSaleInfoResponse } from '../controller/response/base-point-of-sale-info-response';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
@@ -42,7 +42,6 @@ import ContainerService from './container-service';
 import { PaginationParameters } from '../helpers/pagination';
 import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
 import AuthenticationService from './authentication-service';
-import { ContainerWithProductsResponse } from '../controller/response/container-response';
 import Role from '../entity/rbac/role';
 import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
@@ -159,7 +158,7 @@ export default class PointOfSaleService extends WithManager {
     if (revision.containers) {
       return {
         ...response,
-        containers: revision.containers.map((c) => ContainerService.asContainerResponse(c)) as ContainerWithProductsResponse[],
+        containers: revision.containers.map((c) => ContainerService.asContainerWithProductsResponse(c)),
       };
     }
     return response;

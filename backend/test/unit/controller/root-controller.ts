@@ -21,7 +21,7 @@
 import chai from 'chai';
 
 import RootController from '../../../src/controller/root-controller';
-import { BannerResponse } from '../../../src/controller/response/banner-response';
+import { BannerResponse, PaginatedBannerResponse } from '../../../src/controller/response/banner-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import Banner from '../../../src/entity/banner';
 import { bannerEq } from '../../helpers/banner-helpers';
@@ -37,6 +37,8 @@ import express from 'express';
 import Redis from 'ioredis';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import HealthService, { READINESS_CHECK_TIMEOUT_MS } from '../../../src/service/health-service';
+import { ReadinessResponse } from '../../../src/controller/response/server-status-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -54,7 +56,7 @@ describe('RootController', async (): Promise<void> => {
     const user: User = await (await UserFactory()).get();
     const { banners } = await new BannerSeeder().seed([user, admin]);
 
-    const controller = new RootController({ specification: ctx.specification, roleManager: ctx.roleManager });
+    const controller = new RootController({ roleManager: ctx.roleManager });
     ctx.app.use(express.json());
     ctx.app.use('', controller.getRouter());
 
@@ -79,12 +81,7 @@ describe('RootController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .get('/public/banners');
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBannerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBannerResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all banners in the database if admin', async () => {
       const res = await request(ctx.app)
@@ -198,7 +195,7 @@ describe('RootController', async (): Promise<void> => {
 
     const appWithRedis = (redis?: Redis) => {
       const app = express();
-      app.use('', new RootController({ specification: ctx.specification, roleManager: ctx.roleManager }, redis).getRouter());
+      app.use('', new RootController({ roleManager: ctx.roleManager }, redis).getRouter());
       return app;
     };
 
@@ -207,7 +204,7 @@ describe('RootController', async (): Promise<void> => {
         .get('/ready');
       expect(res.status).to.equal(200);
       expect(res.body).to.deep.equal({ ready: true, database: 'up', redis: 'disabled' });
-      expect(ctx.specification.validateModel('ReadinessResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(ReadinessResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 if the database and Redis are up', async () => {
       const redis = { status: 'ready', ping: sinon.stub().resolves('PONG') } as unknown as Redis;
@@ -224,7 +221,7 @@ describe('RootController', async (): Promise<void> => {
         .get('/ready');
       expect(res.status).to.equal(503);
       expect(res.body).to.deep.equal({ ready: false, database: 'down', redis: 'disabled' });
-      expect(ctx.specification.validateModel('ReadinessResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(ReadinessResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 503 without pinging if the Redis connection is not ready', async () => {
       const ping = sinon.stub().resolves('PONG');
@@ -264,12 +261,7 @@ describe('RootController', async (): Promise<void> => {
         .get('/terms-of-service/latest');
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'TermsOfServiceResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(TermsOfServiceResponse, res.body).valid).to.be.true;
     });
 
     it('should return 200 with the latest TOS content', async () => {

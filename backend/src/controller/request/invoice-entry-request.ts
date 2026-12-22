@@ -24,18 +24,15 @@
  * @module invoicing
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * @typedef {object} InvoiceEntryRequest
- * @property {string} description.required - The description of the entry
- * @property {integer} amount.required - Amount of item sold.
- * @property {DineroObject} priceInclVat.required - The price per item.
- * @property {number} vatPercentage.required - The percentage of VAT applied to this item
- */
-export default interface InvoiceEntryRequest {
-  description: string,
-  amount: number,
-  priceInclVat: DineroObject,
-  vatPercentage: number,
-}
+const InvoiceEntryRequest = z.object({
+  description: z.string().meta({ description: 'The description of the entry' }),
+  amount: z.int().meta({ description: 'Amount of item sold.' }),
+  priceInclVat: DineroObject.meta({ description: 'The price per item.' }),
+  vatPercentage: z.number().meta({ description: 'The percentage of VAT applied to this item' }),
+}).meta({ id: 'InvoiceEntryRequest' });
+type InvoiceEntryRequest = z.infer<typeof InvoiceEntryRequest>;
+
+export default InvoiceEntryRequest;

@@ -24,12 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} AuthenticationEanRequest
- * @property {string} eanCode.required
- * @property {number} posId.required - POS identifier
- */
-export default interface AuthenticationEanRequest {
-  eanCode: string;
-  posId: number;
-}
+import { z } from 'zod';
+
+const AuthenticationEanRequest = z.object({
+  eanCode: z.string(),
+  posId: z.number().meta({ description: 'POS identifier' }),
+}).meta({ id: 'AuthenticationEanRequest' });
+type AuthenticationEanRequest = z.infer<typeof AuthenticationEanRequest>;
+
+export default AuthenticationEanRequest;

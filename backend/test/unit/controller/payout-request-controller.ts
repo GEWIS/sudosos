@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 
 import PayoutRequestController from '../../../src/controller/payout-request-controller';
@@ -30,12 +29,8 @@ import Database from '../../../src/database/database';
 import PayoutRequestRequest from '../../../src/controller/request/payout-request-request';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
-import Swagger from '../../../src/start/swagger';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
-import {
-  BasePayoutRequestResponse,
-  PayoutRequestResponse,
-} from '../../../src/controller/response/payout-request-response';
+import { BasePayoutRequestResponse, PayoutRequestResponse, PaginatedBasePayoutRequestResponse } from '../../../src/controller/response/payout-request-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -46,6 +41,8 @@ import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import sinon from 'sinon';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
+import { validateSchema } from '../../helpers/schema-helpers';
+import { generateSpecification } from '../../../src/start/swagger';
 
 const { expect, request } = chai;
 
@@ -53,7 +50,6 @@ describe('PayoutRequestController', () => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: PayoutRequestController,
     userToken: string,
     adminToken: string,
@@ -90,7 +86,6 @@ describe('PayoutRequestController', () => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -102,7 +97,7 @@ describe('PayoutRequestController', () => {
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const userToken = await signTokenFor(localUser, tokenHandler);
 
-    const controller = new PayoutRequestController({ specification, roleManager });
+    const controller = new PayoutRequestController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payout-requests', controller.getRouter());
@@ -116,7 +111,6 @@ describe('PayoutRequestController', () => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       users,
       adminUser,
@@ -138,12 +132,7 @@ describe('PayoutRequestController', () => {
         .get('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBasePayoutRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBasePayoutRequestResponse, res.body).valid).to.be.true;
     });
     it('should return all payout requests if admin', async () => {
       const res = await request(ctx.app)
@@ -157,7 +146,7 @@ describe('PayoutRequestController', () => {
 
       expect(payoutRequests.length).to.equal(pagination.take);
       payoutRequests.forEach((req) => {
-        const validation = ctx.specification.validateModel('BasePayoutRequestResponse', req, false, true);
+        const validation = validateSchema(BasePayoutRequestResponse, req);
         expect(validation.valid).to.be.true;
       });
 
@@ -398,12 +387,7 @@ describe('PayoutRequestController', () => {
         .get(`/payout-requests/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PayoutRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PayoutRequestResponse, res.body).valid).to.be.true;
     });
 
     it('should correctly return a payout request response', async () => {
@@ -412,15 +396,10 @@ describe('PayoutRequestController', () => {
         .get(`/payout-requests/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PayoutRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PayoutRequestResponse, res.body).valid).to.be.true;
       const payoutRequest = res.body as PayoutRequestResponse;
 
-      const validation = ctx.specification.validateModel('PayoutRequestResponse', payoutRequest, false, true);
+      const validation = validateSchema(PayoutRequestResponse, payoutRequest);
       expect(validation.valid).to.be.true;
     });
 
@@ -494,16 +473,11 @@ describe('PayoutRequestController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validPayoutRequestRequest);
       expect(res.status).to.equal(201);
-      expect(ctx.specification.validateModel(
-        'PayoutRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PayoutRequestResponse, res.body).valid).to.be.true;
 
       const payoutRequest = res.body as PayoutRequestResponse;
 
-      const validation = ctx.specification.validateModel('PayoutRequestResponse', payoutRequest, false, true);
+      const validation = validateSchema(PayoutRequestResponse, payoutRequest);
       expect(validation.valid).to.be.true;
       expect(await PayoutRequest.count()).to.equal(countBefore + 1);
     });
@@ -587,7 +561,7 @@ describe('PayoutRequestController', () => {
 
       const payoutRequest = res.body as PayoutRequestResponse;
 
-      const validation = ctx.specification.validateModel('PayoutRequestResponse', payoutRequest, false, true);
+      const validation = validateSchema(PayoutRequestResponse, payoutRequest);
       expect(validation.valid).to.be.true;
       expect(payoutRequest.statuses.length).to.equal(before.payoutRequestStatus.length + 1);
       expect(payoutRequest.statuses.map((status) => status.state)).to.include(PayoutRequestState.APPROVED);
@@ -610,12 +584,7 @@ describe('PayoutRequestController', () => {
         .post(`/payout-requests/${id}/deny`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PayoutRequestResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PayoutRequestResponse, res.body).valid).to.be.true;
       const payoutRequest = res.body as PayoutRequestResponse;
       expect(payoutRequest.statuses.map((status) => status.state)).to.include(PayoutRequestState.DENIED);
     });
@@ -723,12 +692,7 @@ describe('PayoutRequestController', () => {
           .post(`/payout-requests/${payout.id}/cancel`)
           .set('Authorization', `Bearer ${ctx.userToken}`);
         expect(cancelled.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'PayoutRequestResponse',
-          cancelled.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(PayoutRequestResponse, cancelled.body).valid).to.be.true;
         const states = (cancelled.body as PayoutRequestResponse).statuses.map((status) => status.state);
         expect(states).to.have.members([PayoutRequestState.CREATED, PayoutRequestState.CANCELLED]);
       } finally {
@@ -780,8 +744,7 @@ describe('PayoutRequestController', () => {
 
   describe('Swagger', () => {
     it('should document status query param as an array of strings on GET /payout-requests', async () => {
-      const spec = await Swagger.importSpecification();
-      const params = (spec as any).paths['/payout-requests'].get.parameters as Array<{
+      const params = (generateSpecification() as any).paths['/payout-requests'].get.parameters as Array<{
         name: string;
         schema?: { type?: string; items?: { type?: string } };
       }>;

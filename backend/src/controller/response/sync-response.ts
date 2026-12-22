@@ -24,38 +24,25 @@
  * @module internal/sync
  */
 
+import { z } from 'zod';
 import { UserType } from '../../entity/user/user';
 
-/**
- * @typedef {object} UserSyncResultUser
- * @property {integer} id.required - The ID of the user
- * @property {string} firstName.required - The first name of the user
- * @property {string} lastName.required - The last name of the user
- * @property {string} type.required - enum:MEMBER,ORGAN,LOCAL_USER,LOCAL_ADMIN,INVOICE,POINT_OF_SALE,INTEGRATION - The type of the user
- */
-export interface UserSyncResultUser {
-  id: number;
-  firstName: string;
-  lastName: string;
-  type: UserType;
-}
+export const UserSyncResultUser = z.object({
+  id: z.int().meta({ description: 'The ID of the user' }),
+  firstName: z.string().meta({ description: 'The first name of the user' }),
+  lastName: z.string().meta({ description: 'The last name of the user' }),
+  type: z.enum(UserType).meta({ description: 'The type of the user' }),
+}).meta({ id: 'UserSyncResultUser' });
+export type UserSyncResultUser = z.infer<typeof UserSyncResultUser>;
 
-/**
- * @typedef {object} UserSyncUsersResponse
- * @property {Array<UserSyncResultUser>} passed.required - Users that passed the sync
- * @property {Array<UserSyncResultUser>} failed.required - Users that failed the sync
- * @property {Array<UserSyncResultUser>} skipped.required - Users that were skipped by the sync
- */
-export interface UserSyncUsersResponse {
-  passed: UserSyncResultUser[];
-  failed: UserSyncResultUser[];
-  skipped: UserSyncResultUser[];
-}
+export const UserSyncUsersResponse = z.object({
+  passed: z.array(UserSyncResultUser).meta({ description: 'Users that passed the sync' }),
+  failed: z.array(UserSyncResultUser).meta({ description: 'Users that failed the sync' }),
+  skipped: z.array(UserSyncResultUser).meta({ description: 'Users that were skipped by the sync' }),
+}).meta({ id: 'UserSyncUsersResponse' });
+export type UserSyncUsersResponse = z.infer<typeof UserSyncUsersResponse>;
 
-/**
- * @typedef {object} UserSyncResponse
- * @property {UserSyncUsersResponse} users.required - Dry-run sync results grouped by outcome
- */
-export interface UserSyncResponse {
-  users: UserSyncUsersResponse;
-}
+export const UserSyncResponse = z.object({
+  users: UserSyncUsersResponse.meta({ description: 'Dry-run sync results grouped by outcome' }),
+}).meta({ id: 'UserSyncResponse' });
+export type UserSyncResponse = z.infer<typeof UserSyncResponse>;

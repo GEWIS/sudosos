@@ -24,28 +24,16 @@
  * @module catalogue/vat
  */
 
-/**
- * API Request for updating an existing `vat group` entity. Only mutable fields; the rate itself
- * cannot change on an existing group.
- * @typedef {object} UpdateVatGroupRequest
- * @property {string} name.required - Name of the VAT group
- * @property {boolean} deleted.required - Whether this group should be hidden
- * in the financial overviews when its value is zero
- * @property {boolean} hidden.required - Whether this group should
- * be hidden from transactions
- */
-export interface UpdateVatGroupRequest {
-  name: string,
-  deleted: boolean,
-  hidden: boolean,
-}
+import { z } from 'zod';
 
-/**
- * API Request for creating a new `vat group` entity. Adds the immutable `percentage` on top of
- * the mutable fields in {@link UpdateVatGroupRequest}.
- * @typedef {allOf|UpdateVatGroupRequest} VatGroupRequest
- * @property {number} percentage.required - VAT percentage
- */
-export interface VatGroupRequest extends UpdateVatGroupRequest {
-  percentage: number,
-}
+export const UpdateVatGroupRequest = z.object({
+  name: z.string().meta({ description: 'Name of the VAT group' }),
+  deleted: z.boolean().meta({ description: 'Whether this group should be hidden in the financial overviews when its value is zero' }),
+  hidden: z.boolean().meta({ description: 'Whether this group should be hidden from transactions' }),
+}).meta({ id: 'UpdateVatGroupRequest', description: 'API Request for updating an existing `vat group` entity. Only mutable fields; the rate itself cannot change on an existing group.' });
+export type UpdateVatGroupRequest = z.infer<typeof UpdateVatGroupRequest>;
+
+export const VatGroupRequest = UpdateVatGroupRequest.extend({
+  percentage: z.number().meta({ description: 'VAT percentage' }),
+}).meta({ id: 'VatGroupRequest', description: 'API Request for creating a new `vat group` entity. Adds the immutable `percentage` on top of the mutable fields in {@link UpdateVatGroupRequest}.' });
+export type VatGroupRequest = z.infer<typeof VatGroupRequest>;

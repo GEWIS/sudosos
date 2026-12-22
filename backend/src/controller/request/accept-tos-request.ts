@@ -23,13 +23,10 @@
  * @module users
  */
 
-/**
- * @typedef {object} AcceptTosRequest
- * @property {boolean} extensiveDataProcessing.required - Whether data about this
- * user can be used (non-anonymously) for more data science!
- * @property {string} version.required - The TOS version being accepted.
- */
-export interface AcceptTosRequest {
-  extensiveDataProcessing: boolean;
-  version: string;
-}
+import { z } from 'zod';
+
+export const AcceptTosRequest = z.object({
+  extensiveDataProcessing: z.boolean().meta({ description: 'Whether data about this user can be used (non-anonymously) for more data science!' }),
+  version: z.string().meta({ description: 'The TOS version being accepted.' }),
+}).meta({ id: 'AcceptTosRequest' });
+export type AcceptTosRequest = z.infer<typeof AcceptTosRequest>;

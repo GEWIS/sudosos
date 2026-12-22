@@ -30,7 +30,6 @@ import * as http from 'http';
 import * as util from 'util';
 import * as crypto from 'crypto';
 import { promises as fs } from 'fs';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import dinero, { Currency } from 'dinero.js';
 import express from 'express';
 import log4js, { Logger } from 'log4js';
@@ -38,7 +37,7 @@ import { DataSource } from 'typeorm';
 import cron from 'node-cron';
 import fileUpload from 'express-fileupload';
 import Database from './database/database';
-import Swagger from './start/swagger';
+import serveSpecification from './start/swagger';
 import TokenHandler from './authentication/token-handler';
 import TokenMiddleware from './middleware/token-middleware';
 import RequestContextMiddleware from './middleware/request-context-middleware';
@@ -103,7 +102,6 @@ import AuditController from './controller/audit-controller';
 export class Application {
   app: express.Express;
 
-  specification: SwaggerSpecification;
 
   roleManager: RoleManager;
 
@@ -174,7 +172,6 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
   // Define authentication controller and bind before middleware.
   const controller = new AuthenticationController(
     {
-      specification: application.specification,
       roleManager: application.roleManager,
     },
     tokenHandler,
@@ -184,7 +181,6 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
   // Define GEWIS authentication controller and bind before middleware.
   const gewisController = new GewisAuthenticationController(
     {
-      specification: application.specification,
       roleManager: application.roleManager,
     },
     tokenHandler,
@@ -255,7 +251,7 @@ export default async function createApp(): Promise<Application> {
       ? { directives: { upgradeInsecureRequests: null } }
       : undefined,
   }));
-  application.specification = await Swagger.initialize(application.app);
+  serveSpecification(application.app);
   // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
   // here is skipped by the general JSON parser below.
   application.app.use('/v1/stripe/webhook', express.json({ verify: extractRawBody }));
@@ -287,7 +283,6 @@ export default async function createApp(): Promise<Application> {
   application.roleManager = await new RoleManager().initialize();
 
   const options: BaseControllerOptions = {
-    specification: application.specification,
     roleManager: application.roleManager,
   };
 

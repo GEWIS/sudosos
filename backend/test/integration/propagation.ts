@@ -34,7 +34,6 @@ import {
 import Database from '../../src/database/database';
 import TokenHandler from '../../src/authentication/token-handler';
 import RoleManager from '../../src/rbac/role-manager';
-import Swagger from '../../src/start/swagger';
 import TokenMiddleware from '../../src/middleware/token-middleware';
 import chai from 'chai';
 
@@ -90,7 +89,6 @@ describe('Propagation between products, containers, POSs', () => {
     const vatGroups = await new VatGroupSeeder().seed();
 
     const app = express();
-    const specification = await Swagger.initialize(app);
     const all = { all: new Set<string>(['*']) };
 
     const roles = await new RbacSeeder().seed([{
@@ -128,9 +126,9 @@ describe('Propagation between products, containers, POSs', () => {
     });
     const token = await tokenHandler.signToken(await new RbacSeeder().getToken(user, roles), 'nonce admin');
 
-    const productController = new ProductController({ specification, roleManager });
-    const containerController = new ContainerController({ specification, roleManager });
-    const posController = new PointOfSaleController({ specification, roleManager });
+    const productController = new ProductController({ roleManager });
+    const containerController = new ContainerController({ roleManager });
+    const posController = new PointOfSaleController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/products', productController.getRouter());

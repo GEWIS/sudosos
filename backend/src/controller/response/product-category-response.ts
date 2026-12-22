@@ -24,31 +24,20 @@
  * @module catalogue/product-categories
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
 
-/**
- * API Response for the `product category` entity. Includes a nested `parent` so the full
- * ancestor chain can be walked client-side.
- * @typedef {allOf|BaseResponse} ProductCategoryResponse
- * @property {string} name.required - The name of the productCategory.
- * @property {ProductCategoryResponse} parent - The parent category, or omitted for root categories.
- * @property {string} deletedAt - When the category was deleted, or omitted if it is not deleted.
- * Deleted categories still show up through old product revisions and reports.
- */
-export interface ProductCategoryResponse extends BaseResponse {
-  name: string,
-  parent?: ProductCategoryResponse,
-  deletedAt?: string,
-}
+export const ProductCategoryResponse = BaseResponse.extend({
+  name: z.string().meta({ description: 'The name of the productCategory.' }),
+  parent: z.lazy((): z.ZodType<ProductCategoryResponse> => ProductCategoryResponse).optional().meta({ description: 'The parent category, or omitted for root categories.' }),
+  deletedAt: z.string().optional().meta({ description: 'When the category was deleted, or omitted if it is not deleted. Deleted categories still show up through old product revisions and reports.' }),
+}).meta({ id: 'ProductCategoryResponse', description: 'API Response for the `product category` entity. Includes a nested `parent` so the full ancestor chain can be walked client-side.' });
+// An interface, because a type alias cannot refer to itself through the schema.
+export interface ProductCategoryResponse extends z.infer<typeof ProductCategoryResponse> {}
 
-/**
- * Paginated API Response for the `product category` entity.
- * @typedef {object} PaginatedProductCategoryResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<ProductCategoryResponse>} records.required - Returned product categories
- */
-export interface PaginatedProductCategoryResponse {
-  _pagination: PaginationResult,
-  records: ProductCategoryResponse[],
-}
+export const PaginatedProductCategoryResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(ProductCategoryResponse).meta({ description: 'Returned product categories' }),
+}).meta({ id: 'PaginatedProductCategoryResponse', description: 'Paginated API Response for the `product category` entity.' });
+export type PaginatedProductCategoryResponse = z.infer<typeof PaginatedProductCategoryResponse>;

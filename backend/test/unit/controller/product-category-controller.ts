@@ -20,17 +20,15 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 import dinero from 'dinero.js';
 
 import ProductCategoryRequest from '../../../src/controller/request/product-category-request';
 import ProductCategoryController from '../../../src/controller/product-category-controller';
-import { ProductCategoryResponse } from '../../../src/controller/response/product-category-response';
+import { ProductCategoryResponse, PaginatedProductCategoryResponse } from '../../../src/controller/response/product-category-response';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import ProductCategory from '../../../src/entity/product/product-category';
@@ -43,6 +41,8 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { ProductCategorySeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { ProductCategoryErrorResponse } from '../../../src/controller/response/error-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -57,7 +57,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: ProductCategoryController,
     adminUser: User,
     localUser: User,
@@ -122,7 +121,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -135,7 +133,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
     const token = await signTokenFor(localUser, tokenHandler);
     const sellerToken = await signTokenFor(localUser, tokenHandler, 'nonce seller', [organ]);
 
-    const controller = new ProductCategoryController({ specification, roleManager });
+    const controller = new ProductCategoryController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/product-categories', controller.getRouter());
@@ -144,7 +142,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -171,12 +168,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .get('/product-categories/')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedProductCategoryResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedProductCategoryResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all existing productcategories in the database if admin', async () => {
       const res = await request(ctx.app)
@@ -289,12 +281,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .get('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'ProductCategoryResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ProductCategoryResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the productcategory with given id if admin', async () => {
       const res = await request(ctx.app)
@@ -356,12 +343,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .send(ctx.validRequest);
 
       expect(res.status).to.equal(201);
-      expect(ctx.specification.validateModel(
-        'ProductCategoryResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ProductCategoryResponse, res.body).valid).to.be.true;
 
       const response = res.body as ProductCategoryResponse;
 
@@ -413,12 +395,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       expect(res.status).to.equal(201);
       const validation =
-      ctx.specification.validateModel(
-        'ProductCategoryResponse',
-        res.body,
-        false,
-        true,
-      );
+      validateSchema(ProductCategoryResponse, res.body);
       expect(validation.valid).to.be.true;
 
       const response = res.body as ProductCategoryResponse;
@@ -541,12 +518,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
       // and name column must have unique entries.
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'ProductCategoryResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ProductCategoryResponse, res.body).valid).to.be.true;
 
       expect(ctx.validRequest2.name).to.equal(res.body.name);
       const databaseEntry = await ProductCategory.findOne({
@@ -626,12 +598,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: '  CtrlCraftBeer  ' });
         expect(renameRes.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'ProductCategoryResponse',
-          renameRes.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(ProductCategoryResponse, renameRes.body).valid).to.be.true;
         expect(renameRes.body.name).to.equal('CtrlCraftBeer');
         expect(renameRes.body.parent?.id).to.equal(alcoholRes.body.id);
 
@@ -641,12 +608,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: 'CtrlCraftBeer', parentCategoryId: snacksRes.body.id });
         expect(reparentRes.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'ProductCategoryResponse',
-          reparentRes.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(ProductCategoryResponse, reparentRes.body).valid).to.be.true;
         expect(reparentRes.body.name).to.equal('CtrlCraftBeer');
         expect(reparentRes.body.parent?.id).to.equal(snacksRes.body.id);
 
@@ -656,12 +618,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ name: 'CtrlCraftBeer', parentCategoryId: null });
         expect(rootRes.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'ProductCategoryResponse',
-          rootRes.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(ProductCategoryResponse, rootRes.body).valid).to.be.true;
         expect(rootRes.body.name).to.equal('CtrlCraftBeer');
         expect(rootRes.body.parent).to.be.undefined;
 
@@ -794,7 +751,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('PRODUCT_CATEGORY_HAS_CHILDREN');
-      expect(ctx.specification.validateModel('ProductCategoryErrorResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(ProductCategoryErrorResponse, res.body).valid).to.be.true;
     });
     it('should return 409 when the category is still used by a product', async () => {
       const category = await createCategory();
@@ -820,7 +777,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('PRODUCT_CATEGORY_IN_USE');
-      expect(ctx.specification.validateModel('ProductCategoryErrorResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(ProductCategoryErrorResponse, res.body).valid).to.be.true;
     });
     it('should return 403 without permission to delete categories', async () => {
       const category = await createCategory();

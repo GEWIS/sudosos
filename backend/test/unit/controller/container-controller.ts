@@ -25,12 +25,10 @@ import express, { Application } from 'express';
 import chai from 'chai';
 
 const { request, expect } = chai;
-import { SwaggerSpecification } from 'swagger-model-validator';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import ContainerController from '../../../src/controller/container-controller';
@@ -40,7 +38,7 @@ import {
   ContainerWithProductsResponse,
   PaginatedContainerResponse,
 } from '../../../src/controller/response/container-response';
-import { ProductResponse } from '../../../src/controller/response/product-response';
+import { ProductResponse, PaginatedProductResponse } from '../../../src/controller/response/product-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { BaseContainerParams, CreateContainerRequest, UpdateContainerRequest } from '../../../src/controller/request/container-request';
 import { INVALID_ORGAN_ID, INVALID_PRODUCT_ID } from '../../../src/controller/request/validators/validation-errors';
@@ -54,6 +52,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
 import sinon from 'sinon';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 chai.use(deepEqualInAnyOrder);
 
@@ -83,7 +82,6 @@ describe('ContainerController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: ContainerController,
     adminUser: User,
     localUser: User,
@@ -168,7 +166,6 @@ describe('ContainerController', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -178,7 +175,7 @@ describe('ContainerController', async (): Promise<void> => {
     const organMemberToken = await signTokenFor(localUser, tokenHandler, 'nonce organ', [organ]);
     const selfServiceOrganMemberToken = await signTokenFor(localUser, tokenHandler, 'nonce self-service organ', [selfServiceOrgan]);
 
-    const controller = new ContainerController({ specification, roleManager });
+    const controller = new ContainerController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/containers', controller.getRouter());
@@ -189,7 +186,6 @@ describe('ContainerController', async (): Promise<void> => {
       selfServiceOrgan,
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -217,12 +213,7 @@ describe('ContainerController', async (): Promise<void> => {
         .get('/containers')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedContainerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedContainerResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all existing containers in the database if admin', async () => {
       const res = await request(ctx.app)
@@ -371,12 +362,7 @@ describe('ContainerController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       expect(res.body).to.not.be.empty;
       asRequested(container, res.body);
-      const valid = (ctx.specification.validateModel(
-        'ContainerWithProductsResponse',
-        res.body,
-        false,
-        true,
-      ));
+      const valid = (validateSchema(ContainerWithProductsResponse, res.body));
       expect(valid.valid).to.be.true;
     }
     it('should return an HTTP 200 and the container with the given id if admin', async () => {
@@ -468,12 +454,7 @@ describe('ContainerController', async (): Promise<void> => {
         .get('/containers/1/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedProductResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all the products in the container if admin', async () => {
       const res = await request(ctx.app)
@@ -741,12 +722,7 @@ describe('ContainerController', async (): Promise<void> => {
         .send(ctx.validContainerUpdate);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'ContainerWithProductsResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ContainerWithProductsResponse, res.body).valid).to.be.true;
 
       const body = res.body as ContainerWithProductsResponse;
       containerProductsEq(ctx.validContainerReq, res.body as ContainerWithProductsResponse);
@@ -889,12 +865,7 @@ describe('ContainerController', async (): Promise<void> => {
         .get('/containers/public')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedContainerResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedContainerResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and only public containers', async () => {
       const activePublicCount = await Container.count({

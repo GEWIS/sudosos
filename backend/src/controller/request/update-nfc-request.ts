@@ -24,10 +24,11 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} UpdateNfcRequest
- * @property {string} nfcCode.required - The NFC code to set
- */
-export default interface UpdateNfcRequest {
-  nfcCode: string,
-}
+import { z } from 'zod';
+
+const UpdateNfcRequest = z.object({
+  nfcCode: z.string().meta({ description: 'The NFC code to set' }),
+}).meta({ id: 'UpdateNfcRequest' });
+type UpdateNfcRequest = z.infer<typeof UpdateNfcRequest>;
+
+export default UpdateNfcRequest;

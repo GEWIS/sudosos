@@ -25,7 +25,7 @@ import User, { UserType } from '../../../src/entity/user/user';
 import { ADMIN_USER, ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import chai from 'chai';
 
-import { WriteOffResponse } from '../../../src/controller/response/write-off-response';
+import { WriteOffResponse, PaginatedWriteOffResponse } from '../../../src/controller/response/write-off-response';
 import WriteOffController from '../../../src/controller/write-off-controller';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import BalanceService from '../../../src/service/balance-service';
@@ -43,6 +43,7 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import { StripeFactory } from '../../../src/service/stripe-service';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
 import fs from 'fs';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -75,7 +76,7 @@ describe('WriteOffController', () => {
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
     c.app.use(express.json());
     c.app.use(tokenMiddleware);
-    const controller = new WriteOffController({ specification: c.specification, roleManager: c.roleManager });
+    const controller = new WriteOffController({ roleManager: c.roleManager });
     c.app.use('/write-offs', controller.getRouter());
 
     const vg = await (VatGroup.create({ percentage: 21, deleted: false, hidden: false, name: 'High VAT' })).save();
@@ -96,12 +97,7 @@ describe('WriteOffController', () => {
         .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      const validator = ctx.specification.validateModel(
-        'PaginatedWriteOffResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validator = validateSchema(PaginatedWriteOffResponse, res.body);
       expect(validator.valid).to.be.true;
     });
     it('should return an HTTP 200 and all write-offs in the database if admin', async () => {
@@ -189,8 +185,7 @@ describe('WriteOffController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification
-        .validateModel('WriteOffResponse', res.body, false, true);
+      const validation = validateSchema(WriteOffResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should return single write-off', async () => {

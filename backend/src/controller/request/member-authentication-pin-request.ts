@@ -24,14 +24,13 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} MemberAuthenticationPinRequest
- * @property {number} memberId.required
- * @property {string} pin.required
- * @property {number} posId.required - POS identifier
- */
-export default interface MemberAuthenticationPinRequest {
-  memberId: number,
-  pin: string,
-  posId: number,
-}
+import { z } from 'zod';
+
+const MemberAuthenticationPinRequest = z.object({
+  memberId: z.number(),
+  pin: z.string(),
+  posId: z.number().meta({ description: 'POS identifier' }),
+}).meta({ id: 'MemberAuthenticationPinRequest' });
+type MemberAuthenticationPinRequest = z.infer<typeof MemberAuthenticationPinRequest>;
+
+export default MemberAuthenticationPinRequest;

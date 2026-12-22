@@ -27,6 +27,7 @@
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import { UploadedFile } from 'express-fileupload';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -34,6 +35,31 @@ import FileService from '../service/file-service';
 import SimpleFileRequest from './request/simple-file-request';
 import { InternalServerErrorResponse, SimpleFileErrorResponse, sendError } from './response/error-response';
 import putFileInResponse from '../files/response';
+import { SimpleFileResponse } from './response/simple-file-response';
+import type BaseFile from '../entity/file/base-file';
+import { Operation } from '../openapi/operation';
+
+const FileUploadSchema = z.object({
+  name: z.string().meta({ description: 'The name of the file' }),
+  file: z.string().meta({ description: 'The file to upload', format: 'binary' }),
+}).meta({ id: 'FileUpload' });
+
+/**
+ * Converts a stored file entity to its API response, serializing dates like JSON does.
+ */
+function asSimpleFileResponse(file: BaseFile): SimpleFileResponse {
+  return {
+    ...file,
+    createdAt: file.createdAt?.toISOString(),
+    updatedAt: file.updatedAt?.toISOString(),
+    createdBy: file.createdBy && {
+      ...file.createdBy,
+      createdAt: file.createdBy.createdAt?.toISOString(),
+      updatedAt: file.createdBy.updatedAt?.toISOString(),
+      expiryDate: file.createdBy.expiryDate ? file.createdBy.expiryDate.toISOString() : null,
+    },
+  };
+}
 
 /**
  * This is a mock-controller since there is no actual use for this controller in sudoSOS.
@@ -64,7 +90,7 @@ export default class SimpleFileController extends BaseController {
     return {
       '/': {
         POST: {
-          body: { modelName: 'SimpleFileRequest' },
+          body: { schema: SimpleFileRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'SimpleFile', ['*']),
           handler: this.uploadFile.bind(this),
         },
@@ -82,26 +108,20 @@ export default class SimpleFileController extends BaseController {
     };
   }
 
-
-  /**
-   * @typedef {object} FileUpload
-   * @property {string} name.required - The name of the file
-   * @property {string} file.required - The file to upload - binary
-   */
-
-  /**
-   * POST /files
-   * @summary Upload a file with the given name.
-   * @operationId createFile
-   * @tags files - Operations of the simple file controller
-   * @consumes multipart/form-data
-   * @param {FileUpload} request.body.required - simple file - multipart/form-data
-   * @security JWT
-   * @return {SimpleFileResponse} 201 - The uploaded file entity
-   * @return {SimpleFileErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async uploadFile(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/files',
+    operationId: 'createFile',
+    summary: 'Upload a file with the given name.',
+    tag: 'files',
+    body: { schema: FileUploadSchema, description: 'simple file', contentType: 'multipart/form-data' },
+    responses: {
+      201: [SimpleFileResponse, 'The uploaded file entity'],
+      400: [SimpleFileErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async uploadFile(req: RequestWithToken, res: Response<SimpleFileResponse>): Promise<void> {
     this.logger.trace('simple_file.upload');
     const { body, files } = req;
 
@@ -116,27 +136,32 @@ export default class SimpleFileController extends BaseController {
 
     // handle request
     try {
-      res.status(201).json(await this.fileService.uploadSimpleFile(
+      const file = await this.fileService.uploadSimpleFile(
         req.token.user, files.file as UploadedFile, body as SimpleFileRequest,
-      ));
+      );
+      res.status(201).json(asSimpleFileResponse(file));
     } catch (error) {
       this.logger.error('simple_file.upload.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
-  /**
-   * GET /files/{id}
-   * @summary Download a file with the given id.
-   * @operationId getFile
-   * @tags files - Operations of the simple file controller
-   * @param {integer} id.path.required - The id of the file which should be downloaded
-   * @security JWT
-   * @return {string} 200 - The requested file
-   * @return {SimpleFileErrorResponse} 404 - File not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async downloadFile(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/files/{id}',
+    operationId: 'getFile',
+    summary: 'Download a file with the given id.',
+    tag: 'files',
+    params: {
+      id: z.int().meta({ description: 'The id of the file which should be downloaded' }),
+    },
+    responses: {
+      200: [z.string(), 'The requested file'],
+      404: [SimpleFileErrorResponse, 'File not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async downloadFile(req: RequestWithToken, res: Response<string>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('simple_file.download', { id });
 
@@ -155,17 +180,21 @@ export default class SimpleFileController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /files/{id}
-   * @summary Delete the file with the given id.
-   * @operationId deleteFile
-   * @tags files - Operations of the simple file controller
-   * @param {integer} id.path.required - The id of the file which should be deleted
-   * @security JWT
-   * @return 204 - Success
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteFile(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/files/{id}',
+    operationId: 'deleteFile',
+    summary: 'Delete the file with the given id.',
+    tag: 'files',
+    params: {
+      id: z.int().meta({ description: 'The id of the file which should be deleted' }),
+    },
+    responses: {
+      204: 'Success',
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteFile(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('simple_file.delete', { id });
 

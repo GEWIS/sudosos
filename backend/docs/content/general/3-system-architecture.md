@@ -27,7 +27,7 @@ Most endpoints follow the same shape:
 
 1. `RequestContextMiddleware` assigns a request id, which every log line of the request carries.
 2. `TokenMiddleware` authenticates the request and attaches a token. It rejects tokens of deleted users.
-3. `RequestValidatorMiddleware` validates the request body structure against the Swagger spec.
+3. `RequestValidatorMiddleware` validates the request body against the Zod schema in the policy of the route.
 4. `PolicyMiddleware` checks RBAC. `RestrictionMiddleware` then enforces maintenance mode, lesser (point-of-sale) tokens and Terms of Service acceptance.
 5. `AsyncValidatorMiddleware` runs registered business-rule specs (which may include async/DB checks). Runs after authorization so unauthorized requests never trigger DB-hitting validation.
 6. **Controller handler** translates HTTP to typed input/output.

@@ -24,127 +24,78 @@
  * @module invoicing
  */
 
+import { z } from 'zod';
 import { DineroObject } from './dinero-object';
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { TransferResponse } from './transfer-response';
 import { PaginationResult } from '../../helpers/pagination';
-import { InvoiceState } from '../../entity/invoices/invoice-status';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * @typedef {object} InvoiceStatusResponse
- * @property {string} createdAt.required - When the invoice entered this state (ISO 8601).
- * @property {BaseUserResponse} changedBy.required - The user that changed the invoice status.
- * @property {string} state.required - enum:CREATED,SENT,PAID,DELETED - The state of the invoice
- */
-export interface InvoiceStatusResponse {
-  createdAt: string,
-  changedBy: BaseUserResponse,
-  state: keyof typeof InvoiceState,
-}
+export const InvoiceStatusResponse = z.object({
+  createdAt: z.string().meta({ description: 'When the invoice entered this state (ISO 8601).' }),
+  changedBy: BaseUserResponse.meta({ description: 'The user that changed the invoice status.' }),
+  state: z.enum(['CREATED', 'SENT', 'PAID', 'DELETED']).meta({ description: 'The state of the invoice' }),
+}).meta({ id: 'InvoiceStatusResponse' });
+export type InvoiceStatusResponse = z.infer<typeof InvoiceStatusResponse>;
 
-/**
- * @typedef {object} InvoiceEntryResponse
- * @property {string} description.required - The description of the entry
- * @property {integer} amount.required - Amount of products sold.
- * @property {DineroObject} priceInclVat.required - The price per product.
- * @property {number} vatPercentage.required - The percentage of VAT applied to this entry
- * @property {boolean} custom.required - If the entry is a custom entry or not.
- * @property {integer} transactionId.required - The transaction this entry was invoiced from, or null for an older deleted entry whose row is gone - json:{"nullable":true}
- */
-export interface InvoiceEntryResponse {
-  description: string,
-  amount: number,
-  priceInclVat: DineroObject
-  vatPercentage: number;
-  custom: boolean;
-  transactionId: number | null;
-}
+export const InvoiceEntryResponse = z.object({
+  description: z.string().meta({ description: 'The description of the entry' }),
+  amount: z.int().meta({ description: 'Amount of products sold.' }),
+  priceInclVat: DineroObject.meta({ description: 'The price per product.' }),
+  vatPercentage: z.number().meta({ description: 'The percentage of VAT applied to this entry' }),
+  custom: z.boolean().meta({ description: 'If the entry is a custom entry or not.' }),
+  transactionId: nullable(z.int()).meta({ description: 'The transaction this entry was invoiced from, or null for an older deleted entry whose row is gone' }),
+}).meta({ id: 'InvoiceEntryResponse' });
+export type InvoiceEntryResponse = z.infer<typeof InvoiceEntryResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} BaseInvoiceResponse
- * @property {BaseUserResponse} to.required - The person who was invoiced.
- * @property {string} addressee.required - Name of the addressed.
- * @property {string} reference.required - Reference of the invoice.
- * @property {string} attention.required - Special attention to the addressee
- * @property {string} description.required - Description of the invoice.
- * @property {InvoiceStatusResponse} currentState.required - The current state of the invoice.
- * @property {Array<InvoiceStatusResponse>} history.required - All states of the invoice in chronological order.
- * @property {string} street.required - Street of the invoice.
- * @property {string} postalCode.required - Postal code of the invoice.
- * @property {string} city.required -  City of the invoice.
- * @property {string} country.required -  Country of the invoice.
- * @property {string} date.required - Date of the invoice
- * @property {TransferResponse} transfer - Transfer linked to the invoice.
- * @property {TransferResponse} creditTransfer - Credit transfer created when the invoice was deleted.
- * @property {string} pdf - Pdf url path linked to the invoice
- * @property {DineroObject} totalInclVat.required - Total amount of the invoice, including custom entries.
- */
-export interface BaseInvoiceResponse extends BaseResponse {
-  to: BaseUserResponse,
-  addressee: string,
-  reference: string,
-  attention: string,
-  description: string,
-  currentState: InvoiceStatusResponse,
-  history: InvoiceStatusResponse[],
-  street: string;
-  postalCode: string;
-  city: string;
-  country: string;
-  date: string;
-  transfer?: TransferResponse,
-  creditTransfer?: TransferResponse,
-  pdf?: string,
-  totalInclVat: DineroObject,
-}
+export const BaseInvoiceResponse = BaseResponse.extend({
+  to: BaseUserResponse.meta({ description: 'The person who was invoiced.' }),
+  addressee: z.string().meta({ description: 'Name of the addressed.' }),
+  reference: z.string().meta({ description: 'Reference of the invoice.' }),
+  attention: z.string().meta({ description: 'Special attention to the addressee' }),
+  description: z.string().meta({ description: 'Description of the invoice.' }),
+  currentState: InvoiceStatusResponse.meta({ description: 'The current state of the invoice.' }),
+  history: z.array(InvoiceStatusResponse).meta({ description: 'All states of the invoice in chronological order.' }),
+  street: z.string().meta({ description: 'Street of the invoice.' }),
+  postalCode: z.string().meta({ description: 'Postal code of the invoice.' }),
+  city: z.string().meta({ description: 'City of the invoice.' }),
+  country: z.string().meta({ description: 'Country of the invoice.' }),
+  date: z.string().meta({ description: 'Date of the invoice' }),
+  transfer: z.lazy((): z.ZodType<TransferResponse> => TransferResponse).optional().meta({ description: 'Transfer linked to the invoice.' }),
+  creditTransfer: z.lazy((): z.ZodType<TransferResponse> => TransferResponse).optional().meta({ description: 'Credit transfer created when the invoice was deleted.' }),
+  pdf: z.string().optional().meta({ description: 'Pdf url path linked to the invoice' }),
+  totalInclVat: DineroObject.meta({ description: 'Total amount of the invoice, including custom entries.' }),
+}).meta({ id: 'BaseInvoiceResponse' });
+// An interface, because a type alias cannot refer to itself through the schema.
+export interface BaseInvoiceResponse extends z.infer<typeof BaseInvoiceResponse> {}
 
-/**
- * @typedef {allOf|BaseInvoiceResponse} InvoiceResponse
- * @property {Array<InvoiceEntryResponse>} invoiceEntries.required - The entries of the invoice
- */
-export interface InvoiceResponse extends BaseInvoiceResponse {
-  invoiceEntries: InvoiceEntryResponse[],
-}
+export const InvoiceResponse = BaseInvoiceResponse.extend({
+  invoiceEntries: z.array(InvoiceEntryResponse).meta({ description: 'The entries of the invoice' }),
+}).meta({ id: 'InvoiceResponse' });
+export type InvoiceResponse = z.infer<typeof InvoiceResponse>;
 
-/**
- * @typedef {allOf|BaseInvoiceResponse} InvoiceResponseTypes
- * @property {Array<InvoiceEntryResponse>} invoiceEntries - The entries of the invoice
- */
-export interface InvoiceResponseTypes extends BaseInvoiceResponse {
-  invoiceEntries?: InvoiceEntryResponse[],
-}
+export const InvoiceResponseTypes = BaseInvoiceResponse.extend({
+  invoiceEntries: z.array(InvoiceEntryResponse).optional().meta({ description: 'The entries of the invoice' }),
+}).meta({ id: 'InvoiceResponseTypes' });
+export type InvoiceResponseTypes = z.infer<typeof InvoiceResponseTypes>;
 
-/**
- * @typedef {object} PaginatedInvoiceResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<InvoiceResponseTypes>} records.required - Returned Invoices
- */
-export interface PaginatedInvoiceResponse {
-  _pagination: PaginationResult,
-  records: InvoiceResponseTypes[],
-}
+export const PaginatedInvoiceResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(InvoiceResponseTypes).meta({ description: 'Returned Invoices' }),
+}).meta({ id: 'PaginatedInvoiceResponse' });
+export type PaginatedInvoiceResponse = z.infer<typeof PaginatedInvoiceResponse>;
 
-/**
- * @typedef {object} InvoiceDriftResponse
- * @property {BaseInvoiceResponse} invoice.required - The invoice whose transfer amount has drifted.
- * @property {DineroObject} actualAmount.required - The transfer amount currently recorded.
- * @property {DineroObject} expectedAmount.required - For non-deleted invoices: sum of sub-transaction row totals. For deleted invoices: the credit transfer amount, or 0 when no credit transfer exists.
- * @property {DineroObject} deltaAmount.required - The difference between actual and expected (actual − expected).
- */
-export interface InvoiceDriftResponse {
-  invoice: BaseInvoiceResponse;
-  actualAmount: DineroObject;
-  expectedAmount: DineroObject;
-  deltaAmount: DineroObject;
-}
+export const InvoiceDriftResponse = z.object({
+  invoice: BaseInvoiceResponse.meta({ description: 'The invoice whose transfer amount has drifted.' }),
+  actualAmount: DineroObject.meta({ description: 'The transfer amount currently recorded.' }),
+  expectedAmount: DineroObject.meta({ description: 'For non-deleted invoices: sum of sub-transaction row totals. For deleted invoices: the credit transfer amount, or 0 when no credit transfer exists.' }),
+  deltaAmount: DineroObject.meta({ description: 'The difference between actual and expected (actual − expected).' }),
+}).meta({ id: 'InvoiceDriftResponse' });
+export type InvoiceDriftResponse = z.infer<typeof InvoiceDriftResponse>;
 
-/**
- * @typedef {object} PaginatedInvoiceDriftResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<InvoiceDriftResponse>} records.required - Returned invoices with drift
- */
-export interface PaginatedInvoiceDriftResponse {
-  _pagination: PaginationResult,
-  records: InvoiceDriftResponse[],
-}
+export const PaginatedInvoiceDriftResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(InvoiceDriftResponse).meta({ description: 'Returned invoices with drift' }),
+}).meta({ id: 'PaginatedInvoiceDriftResponse' });
+export type PaginatedInvoiceDriftResponse = z.infer<typeof PaginatedInvoiceDriftResponse>;

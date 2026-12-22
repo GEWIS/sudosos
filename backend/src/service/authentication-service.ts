@@ -279,7 +279,7 @@ export default class AuthenticationService extends WithManager {
       organBranding: (organBranding ?? []).map((b) => OrganSettingsStore.asOrganBrandingResponse(b)),
       token,
       acceptedToS,
-      rolesWithPermissions: roles.map((r) => RBACService.asRoleResponse(r)),
+      rolesWithPermissions: roles.map((r) => RBACService.asRoleWithPermissionsResponse(r)),
     };
   }
 

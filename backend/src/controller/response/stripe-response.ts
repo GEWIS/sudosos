@@ -24,84 +24,52 @@
  * @module stripe
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { DineroObject } from './dinero-object';
 import { StripePaymentIntentState } from '../../entity/stripe/stripe-payment-intent-status';
 import { BaseUserResponse } from './user-response';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * @typedef {object} StripePublicKeyResponse
- * @property {string} publicKey.required - Stripe public key
- * @property {string} returnUrl.required - Redirect url after payment
- * @property {integer} minTopupAmount.required - Minimum top-up amount in euro cents
- * @property {integer} maxBalanceAmount.required - Maximum balance allowed after a top-up in euro cents
- */
-export interface StripePublicKeyResponse {
-  publicKey: string;
-  returnUrl: string;
-  minTopupAmount: number;
-  maxBalanceAmount: number;
-}
+export const StripePublicKeyResponse = z.object({
+  publicKey: z.string().meta({ description: 'Stripe public key' }),
+  returnUrl: z.string().meta({ description: 'Redirect url after payment' }),
+  minTopupAmount: z.int().meta({ description: 'Minimum top-up amount in euro cents' }),
+  maxBalanceAmount: z.int().meta({ description: 'Maximum balance allowed after a top-up in euro cents' }),
+}).meta({ id: 'StripePublicKeyResponse' });
+export type StripePublicKeyResponse = z.infer<typeof StripePublicKeyResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} StripePaymentIntentResponse
- * @property {string} stripeId.required - ID of the intent in Stripe.
- * @property {string} clientSecret.required - The client secret of the created Payment Intent.
- */
-export interface StripePaymentIntentResponse extends BaseResponse {
-  stripeId: string;
-  clientSecret: string;
-}
+export const StripePaymentIntentResponse = BaseResponse.extend({
+  stripeId: z.string().meta({ description: 'ID of the intent in Stripe.' }),
+  clientSecret: z.string().meta({ description: 'The client secret of the created Payment Intent.' }),
+}).meta({ id: 'StripePaymentIntentResponse' });
+export type StripePaymentIntentResponse = z.infer<typeof StripePaymentIntentResponse>;
 
-/**
- * @typedef {object} StripeDepositReceiptResponse
- * @property {integer} id.required - Deposit ID returned by deposit
- * @property {DineroObject} amount.required - Requested deposit amount
- * @property {string} status.required - enum:PENDING,PROCESSING,POSTED,FAILED,CANCELLED - Only POSTED confirms credit
- * @property {integer} transferId.required - Verified credit ID, null unless POSTED - json:{"nullable":true}
- */
-export interface StripeDepositReceiptResponse {
-  id: number;
-  amount: DineroObject;
-  status: 'PENDING' | 'PROCESSING' | 'POSTED' | 'FAILED' | 'CANCELLED';
-  transferId: number | null;
-}
+export const StripeDepositReceiptResponse = z.object({
+  id: z.int().meta({ description: 'Deposit ID returned by deposit' }),
+  amount: DineroObject.meta({ description: 'Requested deposit amount' }),
+  status: z.enum(['PENDING', 'PROCESSING', 'POSTED', 'FAILED', 'CANCELLED']).meta({ description: 'Only POSTED confirms credit' }),
+  transferId: nullable(z.int()).meta({ description: 'Verified credit ID, null unless POSTED' }),
+}).meta({ id: 'StripeDepositReceiptResponse' });
+export type StripeDepositReceiptResponse = z.infer<typeof StripeDepositReceiptResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} StripePaymentIntentStatusResponse
- * @property {integer} state.required - State of the Stripe deposit: 1 (CREATED), 2 (PROCESSING), 3 (SUCCEEDED), 4 (FAILED), 5 (CANCELLED) - json:{"enum":[1,2,3,4,5],"x-enum-varnames":["CREATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED"]}
- */
-export interface StripePaymentIntentStatusResponse extends BaseResponse {
-  state: StripePaymentIntentState;
-}
+export const StripePaymentIntentStatusResponse = BaseResponse.extend({
+  state: z.enum(StripePaymentIntentState).meta({ type: 'integer', 'x-enum-varnames': Object.keys(StripePaymentIntentState).filter((key) => Number.isNaN(Number(key))), description: 'State of the Stripe deposit: 1 (CREATED), 2 (PROCESSING), 3 (SUCCEEDED), 4 (FAILED), 5 (CANCELLED)' }),
+}).meta({ id: 'StripePaymentIntentStatusResponse' });
+export type StripePaymentIntentStatusResponse = z.infer<typeof StripePaymentIntentStatusResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} StripeDepositResponse
- * @property {string} stripeId.required - The ID of the payment intent in Stripe
- * @property {Array<StripePaymentIntentStatusResponse>} depositStatus.required - Current status of the deposit
- * @property {DineroObject} amount.required - The amount deposited
- * @property {BaseUserResponse} to.required - User that deposited money
- */
-export interface StripeDepositResponse extends BaseResponse {
-  stripeId: string;
-  depositStatus: StripePaymentIntentStatusResponse[];
-  amount: DineroObject;
-  to: BaseUserResponse;
-}
+export const StripeDepositResponse = BaseResponse.extend({
+  stripeId: z.string().meta({ description: 'The ID of the payment intent in Stripe' }),
+  depositStatus: z.array(StripePaymentIntentStatusResponse).meta({ description: 'Current status of the deposit' }),
+  amount: DineroObject.meta({ description: 'The amount deposited' }),
+  to: BaseUserResponse.meta({ description: 'User that deposited money' }),
+}).meta({ id: 'StripeDepositResponse' });
+export type StripeDepositResponse = z.infer<typeof StripeDepositResponse>;
 
-/**
- * @typedef {object} StripePaymentTerminalResponse
- * @property {string} id.required - The ID of the payment terminal
- * @property {string} name.required - The name of the payment terminal
- * @property {string} lastSeenAt.required - When the terminal was last seen. If
- * more than 1 minute ago, the terminal might be offline. If more than 5
- * minutes ago, it is definitely offline.
- * @property {boolean} available.required - Whether the terminal is available
- * to start processing a payment
- */
-export interface StripePaymentTerminalResponse {
-  id: string;
-  name: string;
-  lastSeenAt: string;
-  available: boolean;
-}
+export const StripePaymentTerminalResponse = z.object({
+  id: z.string().meta({ description: 'The ID of the payment terminal' }),
+  name: z.string().meta({ description: 'The name of the payment terminal' }),
+  lastSeenAt: z.string().meta({ description: 'When the terminal was last seen. If more than 1 minute ago, the terminal might be offline. If more than 5 minutes ago, it is definitely offline.' }),
+  available: z.boolean().meta({ description: 'Whether the terminal is available to start processing a payment' }),
+}).meta({ id: 'StripePaymentTerminalResponse' });
+export type StripePaymentTerminalResponse = z.infer<typeof StripePaymentTerminalResponse>;

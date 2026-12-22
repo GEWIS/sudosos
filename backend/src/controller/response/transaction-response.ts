@@ -24,6 +24,7 @@
  * @module transactions
  */
 
+import { z } from 'zod';
 import { DineroObject } from './dinero-object';
 import BaseResponse from './base-response';
 import { BasePointOfSaleResponse } from './point-of-sale-response';
@@ -31,99 +32,51 @@ import { BaseContainerResponse } from './container-response';
 import { BaseProductResponse } from './product-response';
 import { BaseUserResponse } from './user-response';
 import { PaginationResult } from '../../helpers/pagination';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * @typedef {allOf|BaseResponse} BaseTransactionResponse
- * @property {BaseUserResponse} from.required - The account from which the transaction
- * is subtracted.
- * @property {BaseUserResponse} createdBy - The user that created the transaction, if not
- * same as 'from'..
- * @property {BasePointOfSaleResponse} pointOfSale.required - The POS at which this transaction
- * has been created
- * @property {DineroObject} value.required - Total sum of subtransactions
- * @property {boolean} paidByTerminal.required - Whether this transaction was paid with a
- * card terminal. Such transactions cannot be edited or deleted.
- */
-export interface BaseTransactionResponse extends BaseResponse {
-  from: BaseUserResponse,
-  createdBy?: BaseUserResponse,
-  pointOfSale: BasePointOfSaleResponse,
-  value: DineroObject,
-  paidByTerminal: boolean,
-}
+export const BaseTransactionResponse = BaseResponse.extend({
+  from: BaseUserResponse.meta({ description: 'The account from which the transaction is subtracted.' }),
+  createdBy: BaseUserResponse.optional().meta({ description: 'The user that created the transaction, if not same as \'from\'..' }),
+  pointOfSale: BasePointOfSaleResponse.meta({ description: 'The POS at which this transaction has been created' }),
+  value: DineroObject.meta({ description: 'Total sum of subtransactions' }),
+  paidByTerminal: z.boolean().meta({ description: 'Whether this transaction was paid with a card terminal. Such transactions cannot be edited or deleted.' }),
+}).meta({ id: 'BaseTransactionResponse' });
+export type BaseTransactionResponse = z.infer<typeof BaseTransactionResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} TransactionResponse
- * @property {BaseUserResponse} from.required - The account from which the transaction
- * is subtracted.
- * @property {BaseUserResponse} createdBy - The user that created the transaction, if not
- * same as 'from'.
- * @property {Array<SubTransactionResponse>} subTransactions.required - The subtransactions
- * belonging to this transaction.
- * @property {BasePointOfSaleResponse} pointOfSale.required - The POS at which this transaction
- * has been created
- * @property {DineroObject} totalPriceInclVat.required - The total cost of the
- * transaction
- * @property {boolean} paidByTerminal.required - Whether this transaction was paid with a
- * card terminal. Such transactions cannot be edited or deleted.
- */
-export interface TransactionResponse extends BaseResponse {
-  from: BaseUserResponse,
-  createdBy?: BaseUserResponse,
-  subTransactions: SubTransactionResponse[],
-  pointOfSale: BasePointOfSaleResponse,
-  totalPriceInclVat: DineroObject,
-  paidByTerminal: boolean,
-}
+export const SubTransactionRowResponse = BaseResponse.extend({
+  product: BaseProductResponse.meta({ description: 'The product that has been bought' }),
+  amount: z.number().meta({ description: 'The amount that has been bought' }),
+  totalPriceInclVat: DineroObject.meta({ description: 'The cost of the sub transaction row' }),
+  invoiceId: nullable(z.int()).meta({ description: 'The invoice this row is on, or null' }),
+}).meta({ id: 'SubTransactionRowResponse' });
+export type SubTransactionRowResponse = z.infer<typeof SubTransactionRowResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} SubTransactionResponse
- * @property {BaseUserResponse} to.required - The account that the transaction is added to.
- * @property {BaseContainerResponse} container.required - The container from which all
- * products in the SubTransactionRows are bought
- * @property {Array<SubTransactionRowResponse>} subTransactionRows.required - The rows of this
- *     SubTransaction
- * @property {DineroObject} totalPriceInclVat.required - The total cost of the sub
- *     transaction
- */
-export interface SubTransactionResponse extends BaseResponse {
-  to: BaseUserResponse,
-  container: BaseContainerResponse,
-  subTransactionRows: SubTransactionRowResponse[],
-  totalPriceInclVat: DineroObject,
-}
+export const SubTransactionResponse = BaseResponse.extend({
+  to: BaseUserResponse.meta({ description: 'The account that the transaction is added to.' }),
+  container: BaseContainerResponse.meta({ description: 'The container from which all products in the SubTransactionRows are bought' }),
+  subTransactionRows: z.array(SubTransactionRowResponse).meta({ description: 'The rows of this SubTransaction' }),
+  totalPriceInclVat: DineroObject.meta({ description: 'The total cost of the sub transaction' }),
+}).meta({ id: 'SubTransactionResponse' });
+export type SubTransactionResponse = z.infer<typeof SubTransactionResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} SubTransactionRowResponse
- * @property {BaseProductResponse} product.required - The product that has been bought
- * @property {number} amount.required - The amount that has been bought
- * @property {DineroObject} totalPriceInclVat.required - The cost of the
- *     sub transaction row
- * @property {integer} invoiceId.required - The invoice this row is on, or null - json:{"nullable":true}
- */
-export interface SubTransactionRowResponse extends BaseResponse {
-  product: BaseProductResponse,
-  amount: number,
-  totalPriceInclVat: DineroObject,
-  invoiceId: number | null,
-}
+export const TransactionResponse = BaseResponse.extend({
+  from: BaseUserResponse.meta({ description: 'The account from which the transaction is subtracted.' }),
+  createdBy: BaseUserResponse.optional().meta({ description: 'The user that created the transaction, if not same as \'from\'.' }),
+  subTransactions: z.array(SubTransactionResponse).meta({ description: 'The subtransactions belonging to this transaction.' }),
+  pointOfSale: BasePointOfSaleResponse.meta({ description: 'The POS at which this transaction has been created' }),
+  totalPriceInclVat: DineroObject.meta({ description: 'The total cost of the transaction' }),
+  paidByTerminal: z.boolean().meta({ description: 'Whether this transaction was paid with a card terminal. Such transactions cannot be edited or deleted.' }),
+}).meta({ id: 'TransactionResponse' });
+export type TransactionResponse = z.infer<typeof TransactionResponse>;
 
-/**
- * @typedef {object} PaginatedBaseTransactionResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<BaseTransactionResponse>} records.required - Returned banners
- */
-export interface PaginatedBaseTransactionResponse {
-  _pagination: PaginationResult,
-  records: BaseTransactionResponse[],
-}
+export const PaginatedBaseTransactionResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(BaseTransactionResponse).meta({ description: 'Returned banners' }),
+}).meta({ id: 'PaginatedBaseTransactionResponse' });
+export type PaginatedBaseTransactionResponse = z.infer<typeof PaginatedBaseTransactionResponse>;
 
-/**
- * @typedef {object} PaginatedTransactionResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<TransactionResponse>} records.required - Returned transactions
- */
-export interface PaginatedTransactionResponse {
-  _pagination: PaginationResult,
-  records: TransactionResponse[],
-}
+export const PaginatedTransactionResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(TransactionResponse).meta({ description: 'Returned transactions' }),
+}).meta({ id: 'PaginatedTransactionResponse' });
+export type PaginatedTransactionResponse = z.infer<typeof PaginatedTransactionResponse>;

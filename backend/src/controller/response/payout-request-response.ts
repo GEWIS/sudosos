@@ -24,55 +24,36 @@
  * @module payout-requests
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { DineroObject } from './dinero-object';
 import { PayoutRequestState } from '../../entity/transactions/payout/payout-request-status';
 import { PaginationResult } from '../../helpers/pagination';
 
-/**
- * @typedef {allOf|BaseResponse} BasePayoutRequestResponse
- * @property {BaseUserResponse} requestedBy.required - The user that requested a payout
- * @property {BaseUserResponse} approvedBy - The user that potentially approved the payout request
- * @property {DineroObject} amount.required - The amount requested to be paid out
- * @property {string} status - enum:CREATED,APPROVED,DENIED,CANCELLED - The current status of the payout request
- * @property {string} pdf - The PDF of the payout request
- */
-export interface BasePayoutRequestResponse extends BaseResponse {
-  requestedBy: BaseUserResponse,
-  approvedBy?: BaseUserResponse,
-  amount: DineroObject,
-  status?: PayoutRequestState,
-  pdf?: string,
-}
+export const BasePayoutRequestResponse = BaseResponse.extend({
+  requestedBy: BaseUserResponse.meta({ description: 'The user that requested a payout' }),
+  approvedBy: BaseUserResponse.optional().meta({ description: 'The user that potentially approved the payout request' }),
+  amount: DineroObject.meta({ description: 'The amount requested to be paid out' }),
+  status: z.enum(PayoutRequestState).optional().meta({ description: 'The current status of the payout request' }),
+  pdf: z.string().optional().meta({ description: 'The PDF of the payout request' }),
+}).meta({ id: 'BasePayoutRequestResponse' });
+export type BasePayoutRequestResponse = z.infer<typeof BasePayoutRequestResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} PayoutRequestStatusResponse
- * @property {string} state.required - The state of this status change
- */
-export interface PayoutRequestStatusResponse extends BaseResponse {
-  state: PayoutRequestState
-}
+export const PayoutRequestStatusResponse = BaseResponse.extend({
+  state: z.enum(PayoutRequestState).meta({ description: 'The state of this status change' }),
+}).meta({ id: 'PayoutRequestStatusResponse' });
+export type PayoutRequestStatusResponse = z.infer<typeof PayoutRequestStatusResponse>;
 
-/**
- * @typedef {allOf|BasePayoutRequestResponse} PayoutRequestResponse
- * @property {Array<PayoutRequestStatusResponse>} statuses.required - Statuses of this
- * payout response over time
- * @property {string} bankAccountNumber.required - Bank account number
- * @property {string} bankAccountName.required - Name of the account owner
- */
-export interface PayoutRequestResponse extends BasePayoutRequestResponse {
-  statuses: PayoutRequestStatusResponse[],
-  bankAccountNumber: string,
-  bankAccountName: string,
-}
+export const PayoutRequestResponse = BasePayoutRequestResponse.extend({
+  statuses: z.array(PayoutRequestStatusResponse).meta({ description: 'Statuses of this payout response over time' }),
+  bankAccountNumber: z.string().meta({ description: 'Bank account number' }),
+  bankAccountName: z.string().meta({ description: 'Name of the account owner' }),
+}).meta({ id: 'PayoutRequestResponse' });
+export type PayoutRequestResponse = z.infer<typeof PayoutRequestResponse>;
 
-/**
- * @typedef {object} PaginatedBasePayoutRequestResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<BasePayoutRequestResponse>} records.required - Returned payout requests
- */
-export interface PaginatedBasePayoutRequestResponse {
-  _pagination: PaginationResult,
-  records: BasePayoutRequestResponse[],
-}
+export const PaginatedBasePayoutRequestResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(BasePayoutRequestResponse).meta({ description: 'Returned payout requests' }),
+}).meta({ id: 'PaginatedBasePayoutRequestResponse' });
+export type PaginatedBasePayoutRequestResponse = z.infer<typeof PaginatedBasePayoutRequestResponse>;

@@ -26,6 +26,7 @@
 
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -51,6 +52,7 @@ import {
   PointOfSaleAssociateResponse,
   PointOfSaleAssociateUsersResponse,
   PointOfSaleWithContainersResponse,
+  PaginatedPointOfSaleResponse,
 } from './response/point-of-sale-response';
 import UserService from '../service/user-service';
 import ProductService from '../service/product-service';
@@ -59,6 +61,11 @@ import { getRequestBody } from '../helpers/request-body';
 import { NotFoundError } from '../errors';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import User from '../entity/user/user';
+import { PaginatedContainerResponse } from './response/container-response';
+import { PaginatedProductResponse } from './response/product-response';
+import { PaginatedBaseTransactionResponse } from './response/transaction-response';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for managing all routes related to the `point of sale` entity.
@@ -74,11 +81,11 @@ export default class PointOfSaleController extends BaseController {
     super(options);
     this.configureLogger(this.logger);
     globalAsyncValidatorRegistry.register(
-      'CreatePointOfSaleRequest',
+      CreatePointOfSaleRequest,
       createPointOfSaleRequestSpecFactory,
     );
     globalAsyncValidatorRegistry.register(
-      'UpdatePointOfSaleRequest',
+      UpdatePointOfSaleRequest,
       updatePointOfSaleRequestSpecFactory,
       (req) => ({
         ...(req.body as UpdatePointOfSaleRequest),
@@ -100,7 +107,7 @@ export default class PointOfSaleController extends BaseController {
           restrictions: { lesser: true },
         },
         POST: {
-          body: { modelName: 'CreatePointOfSaleRequest' },
+          body: { schema: CreatePointOfSaleRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', PointOfSaleController.postRelation(req), 'PointOfSale', ['*']),
           handler: this.createPointOfSale.bind(this),
         },
@@ -111,7 +118,7 @@ export default class PointOfSaleController extends BaseController {
           handler: this.returnSinglePointOfSale.bind(this),
         },
         PATCH: {
-          body: { modelName: 'UpdatePointOfSaleRequest' },
+          body: { schema: UpdatePointOfSaleRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PointOfSaleController.mutateRelation(req), 'PointOfSale', ['*']),
           handler: this.updatePointOfSale.bind(this),
         },
@@ -161,20 +168,21 @@ export default class PointOfSaleController extends BaseController {
     return PointOfSaleService.asPointOfSaleResponse(revision, details.get(revision)) as PointOfSaleWithContainersResponse;
   }
 
-  /**
-   * POST /points-of-sale
-   * @summary Create a new Point of Sale.
-   * @operationId createPointOfSale
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {CreatePointOfSaleRequest} request.body.required -
-   * The point of sale which should be created
-   * @security JWT
-   * @return {PointOfSaleWithContainersResponse} 201 - The created point of sale entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {PointOfSaleErrorResponse} 404 - Owner not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createPointOfSale(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/points-of-sale',
+    operationId: 'createPointOfSale',
+    summary: 'Create a new Point of Sale.',
+    tag: 'pointsOfSale',
+    body: { schema: CreatePointOfSaleRequest, description: 'The point of sale which should be created' },
+    responses: {
+      201: [PointOfSaleWithContainersResponse, 'The created point of sale entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [PointOfSaleErrorResponse, 'Owner not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createPointOfSale(req: RequestWithToken, res: Response<PointOfSaleWithContainersResponse>): Promise<void> {
     const body = req.body as CreatePointOfSaleRequest;
     this.logger.trace('point_of_sale.create', { request: body });
 
@@ -193,22 +201,26 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * GET /points-of-sale
-   * @summary Returns all existing Point of Sales, sorted by name
-   * @operationId getAllPointsOfSale
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @security JWT
-   * @param {integer} take.query - How many points of sale the endpoint should return
-   * @param {integer} skip.query - How many points of sale should be skipped (for pagination)
-   * @param {string} name.query - Filter by partial match on point of sale name
-   * @param {integer} ownerId.query - Filter by point of sale owner ID
-   * @param {boolean} useAuthentication.query - Filter by whether buyers have to authenticate themselves
-   * @return {PaginatedPointOfSaleResponse} 200 - All existing point of sales
-   * @return {PointOfSaleErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllPointsOfSale(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/points-of-sale',
+    operationId: 'getAllPointsOfSale',
+    summary: 'Returns all existing Point of Sales, sorted by name',
+    tag: 'pointsOfSale',
+    query: {
+      take: z.int().optional().meta({ description: 'How many points of sale the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many points of sale should be skipped (for pagination)' }),
+      name: z.string().optional().meta({ description: 'Filter by partial match on point of sale name' }),
+      ownerId: z.int().optional().meta({ description: 'Filter by point of sale owner ID' }),
+      useAuthentication: z.boolean().optional().meta({ description: 'Filter by whether buyers have to authenticate themselves' }),
+    },
+    responses: {
+      200: [PaginatedPointOfSaleResponse, 'All existing point of sales'],
+      400: [PointOfSaleErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllPointsOfSale(req: RequestWithToken, res: Response<PaginatedPointOfSaleResponse>): Promise<void> {
     let filters: PointOfSaleParameters;
     let take;
     let skip;
@@ -237,18 +249,22 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * GET /points-of-sale/{id}
-   * @summary Returns the requested Point of Sale
-   * @operationId getSinglePointOfSale
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the Point of Sale which should be returned
-   * @security JWT
-   * @return {PointOfSaleWithContainersResponse} 200 - The requested point of sale entity
-   * @return {PointOfSaleErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSinglePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/points-of-sale/{id}',
+    operationId: 'getSinglePointOfSale',
+    summary: 'Returns the requested Point of Sale',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the Point of Sale which should be returned' }),
+    },
+    responses: {
+      200: [PointOfSaleWithContainersResponse, 'The requested point of sale entity'],
+      404: [PointOfSaleErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSinglePointOfSale(req: RequestWithToken, res: Response<PointOfSaleWithContainersResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get', { id });
 
@@ -268,19 +284,23 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * GET /points-of-sale/{id}/{revision}
-   * @summary Returns a specific revision of the requested Point of Sale
-   * @operationId getSinglePointOfSaleRevision
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the Point of Sale which should be returned
-   * @param {integer} revision.path.required - The revision number of the Point of Sale
-   * @security JWT
-   * @return {PointOfSaleWithContainersResponse} 200 - The requested point of sale revision
-   * @return {PointOfSaleErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSinglePointOfSaleRevision(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/points-of-sale/{id}/{revision}',
+    operationId: 'getSinglePointOfSaleRevision',
+    summary: 'Returns a specific revision of the requested Point of Sale',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the Point of Sale which should be returned' }),
+      revision: z.int().meta({ description: 'The revision number of the Point of Sale' }),
+    },
+    responses: {
+      200: [PointOfSaleWithContainersResponse, 'The requested point of sale revision'],
+      404: [PointOfSaleErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSinglePointOfSaleRevision(req: RequestWithToken, res: Response<PointOfSaleWithContainersResponse>): Promise<void> {
     const { id, revision } = req.params;
     this.logger.trace('point_of_sale.get_revision', { id, revision });
 
@@ -314,21 +334,24 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /points-of-sale/{id}
-   * @summary Update an existing Point of Sale.
-   * @operationId updatePointOfSale
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the Point of Sale which should be updated
-   * @param {UpdatePointOfSaleRequest} request.body.required -
-   *    The Point of Sale which should be updated
-   * @security JWT
-   * @return {PointOfSaleWithContainersResponse} 200 - The updated Point of Sale entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {PointOfSaleErrorResponse} 404 - Point of Sale not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updatePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/points-of-sale/{id}',
+    operationId: 'updatePointOfSale',
+    summary: 'Update an existing Point of Sale.',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the Point of Sale which should be updated' }),
+    },
+    body: { schema: UpdatePointOfSaleRequest, description: 'The Point of Sale which should be updated' },
+    responses: {
+      200: [PointOfSaleWithContainersResponse, 'The updated Point of Sale entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [PointOfSaleErrorResponse, 'Point of Sale not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updatePointOfSale(req: RequestWithToken, res: Response<PointOfSaleWithContainersResponse>): Promise<void> {
     const body = req.body as UpdatePointOfSaleRequest;
     const { id } = req.params;
     const pointOfSaleId = Number.parseInt(id, 10);
@@ -354,20 +377,26 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * GET /points-of-sale/{id}/containers
-   * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
-   * @operationId getAllPointOfSaleContainers
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the point of sale
-   * @param {integer} take.query - How many containers the endpoint should return
-   * @param {integer} skip.query - How many containers should be skipped (for pagination)
-   * @return {PaginatedContainerResponse} 200 - All containers of the requested Point of Sale
-   * @return {PointOfSaleErrorResponse} 400 - Validation error (`INVALID_FILTER`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllPointOfSaleContainers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/points-of-sale/{id}/containers',
+    operationId: 'getAllPointOfSaleContainers',
+    summary: 'Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the point of sale' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many containers the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many containers should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedContainerResponse, 'All containers of the requested Point of Sale'],
+      400: [PointOfSaleErrorResponse, 'Validation error (`INVALID_FILTER`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllPointOfSaleContainers(req: RequestWithToken, res: Response<PaginatedContainerResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get_containers', { id });
 
@@ -395,20 +424,26 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * GET /points-of-sale/{id}/products
-   * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
-   * @operationId getAllPointOfSaleProducts
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the point of sale
-   * @param {integer} take.query - How many products the endpoint should return
-   * @param {integer} skip.query - How many products should be skipped (for pagination)
-   * @return {PaginatedProductResponse} 200 - All products of the requested Point of Sale
-   * @return {PointOfSaleErrorResponse} 400 - Validation error (`INVALID_FILTER`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllPointOfSaleProducts(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/points-of-sale/{id}/products',
+    operationId: 'getAllPointOfSaleProducts',
+    summary: 'Returns the products of the requested Point of Sale, empty list if POS does not exist',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the point of sale' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many products the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many products should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedProductResponse, 'All products of the requested Point of Sale'],
+      400: [PointOfSaleErrorResponse, 'Validation error (`INVALID_FILTER`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllPointOfSaleProducts(req: RequestWithToken, res: Response<PaginatedProductResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get_products', { id });
 
@@ -435,21 +470,27 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * GET /points-of-sale/{id}/transactions
-   * @summary Returns a Point of Sale transactions
-   * @operationId getTransactions
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the Point of Sale of which to get the transactions.
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
-   * @security JWT
-   * @return {PaginatedBaseTransactionResponse} 200 - The requested Point of Sale transactions
-   * @return {PointOfSaleErrorResponse} 400 - Validation error
-   * @return {PointOfSaleErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnPointOfSaleTransactions(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/points-of-sale/{id}/transactions',
+    operationId: 'getTransactions',
+    summary: 'Returns a Point of Sale transactions',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the Point of Sale of which to get the transactions.' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many transactions the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transactions should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedBaseTransactionResponse, 'The requested Point of Sale transactions'],
+      400: [PointOfSaleErrorResponse, 'Validation error'],
+      404: [PointOfSaleErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnPointOfSaleTransactions(req: RequestWithToken, res: Response<PaginatedBaseTransactionResponse>): Promise<void> {
     const { id } = req.params;
     const pointOfSaleId = parseInt(id, 10);
     this.logger.trace('point_of_sale.get_transactions', { id });
@@ -484,18 +525,22 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * GET /points-of-sale/{id}/associates
-   * @summary Returns a Point of Sale's associate users
-   * @operationId getPointOfSaleAssociates
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the Point of Sale of which to get the associate users.
-   * @security JWT
-   * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, owner members and cashiers of the Point of Sale
-   * @return {PointOfSaleErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnPointOfSaleAssociates(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/points-of-sale/{id}/associates',
+    operationId: 'getPointOfSaleAssociates',
+    summary: 'Returns a Point of Sale\'s associate users',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the Point of Sale of which to get the associate users.' }),
+    },
+    responses: {
+      200: [PointOfSaleAssociateUsersResponse, 'The owner, owner members and cashiers of the Point of Sale'],
+      404: [PointOfSaleErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnPointOfSaleAssociates(req: RequestWithToken, res: Response<PointOfSaleAssociateUsersResponse>): Promise<void> {
     const { id } = req.params;
     const pointOfSaleId = parseInt(id, 10);
     this.logger.trace('point_of_sale.get_associates', { id });
@@ -534,18 +579,22 @@ export default class PointOfSaleController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /points-of-sale/{id}
-   * @summary (Soft) delete the given point of sale. Cannot be undone.
-   * @operationId deletePointOfSale
-   * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the point of sale which should be deleted
-   * @security JWT
-   * @return 204 - Success
-   * @return {PointOfSaleErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deletePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/points-of-sale/{id}',
+    operationId: 'deletePointOfSale',
+    summary: '(Soft) delete the given point of sale. Cannot be undone.',
+    tag: 'pointsOfSale',
+    params: {
+      id: z.int().meta({ description: 'The id of the point of sale which should be deleted' }),
+    },
+    responses: {
+      204: 'Success',
+      404: [PointOfSaleErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deletePointOfSale(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('point_of_sale.delete', { id });
 

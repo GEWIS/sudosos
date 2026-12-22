@@ -24,36 +24,26 @@
  * @module write-offs
  */
 
+import { z } from 'zod';
 import { BaseUserResponse } from './user-response';
 import { DineroObject } from './dinero-object';
 import { TransferResponse } from './transfer-response';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
 
-/**
- * @typedef {allOf|BaseResponse} BaseWriteOffResponse
- * @property {BaseUserResponse} to.required - The person who has write-off
- * @property {DineroObject} amount.required - The amount of the write-off
- */
-export interface BaseWriteOffResponse extends BaseResponse {
-  to: BaseUserResponse
-  amount: DineroObject
-}
+export const BaseWriteOffResponse = BaseResponse.extend({
+  to: BaseUserResponse.meta({ description: 'The person who has write-off' }),
+  amount: DineroObject.meta({ description: 'The amount of the write-off' }),
+}).meta({ id: 'BaseWriteOffResponse' });
+export type BaseWriteOffResponse = z.infer<typeof BaseWriteOffResponse>;
 
-/**
- * @typedef {allOf|BaseWriteOffResponse} WriteOffResponse
- * @property {TransferResponse} transfer.required - The transfer linked to the write-off
- */
-export interface WriteOffResponse extends BaseWriteOffResponse {
-  transfer: TransferResponse
-}
+export const WriteOffResponse = BaseWriteOffResponse.extend({
+  transfer: z.lazy((): z.ZodType<TransferResponse> => TransferResponse).meta({ description: 'The transfer linked to the write-off' }),
+}).meta({ id: 'WriteOffResponse' });
+export type WriteOffResponse = z.infer<typeof WriteOffResponse>;
 
-/**
- * @typedef {object} PaginatedWriteOffResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<WriteOffResponse>} records.required - Returned write-offs
- */
-export interface PaginatedWriteOffResponse {
-  _pagination: PaginationResult,
-  records: WriteOffResponse[],
-}
+export const PaginatedWriteOffResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(WriteOffResponse).meta({ description: 'Returned write-offs' }),
+}).meta({ id: 'PaginatedWriteOffResponse' });
+export type PaginatedWriteOffResponse = z.infer<typeof PaginatedWriteOffResponse>;

@@ -83,7 +83,7 @@ the repo root (see the root [command reference](../README.md#-command-reference)
 | `pnpm test-file <path>`  | Run a single test file                            |
 | `pnpm coverage`          | Run tests with a coverage report                  |
 | `pnpm lint` / `lint-fix` | ESLint, check or autofix                          |
-| `pnpm swagger`           | Regenerate `out/swagger.json` from JSDoc comments |
+| `pnpm swagger`           | Write the OpenAPI spec to `out/swagger.json`       |
 | `pnpm cron`              | Start the cron job scheduler                      |
 
 ## API documentation

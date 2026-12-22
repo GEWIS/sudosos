@@ -26,6 +26,7 @@
 
 import { Request, Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import AuthenticationMockRequest from './request/authentication-mock-request';
@@ -51,6 +52,9 @@ import {
   InternalServerErrorResponse,
   sendError,
 } from './response/error-response';
+import AuthenticationResponse from './response/authentication-response';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * The authentication controller is responsible for verifying user authentications and handing out json web tokens.
@@ -79,7 +83,7 @@ export default class AuthenticationController extends BaseController {
     this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
     globalAsyncValidatorRegistry.register(
-      'AuthenticationResetTokenRequest',
+      AuthenticationResetTokenRequest,
       authenticationResetTokenRequestSpecFactory,
     );
   }
@@ -97,14 +101,14 @@ export default class AuthenticationController extends BaseController {
       },
       '/mock': {
         POST: {
-          body: { modelName: 'AuthenticationMockRequest' },
+          body: { schema: AuthenticationMockRequest },
           policy: AuthenticationController.canPerformMock.bind(this),
           handler: this.mockLogin.bind(this),
         },
       },
       '/ldap': {
         POST: {
-          body: { modelName: 'AuthenticationLDAPRequest' },
+          body: { schema: AuthenticationLDAPRequest },
           policy: async () => true,
           handler: this.LDAPLogin.bind(this),
         },
@@ -118,27 +122,27 @@ export default class AuthenticationController extends BaseController {
       },
       '/key': {
         POST: {
-          body: { modelName: 'AuthenticationKeyRequest' },
+          body: { schema: AuthenticationKeyRequest },
           policy: async () => true,
           handler: this.keyLogin.bind(this),
         },
       },
       '/local': {
         POST: {
-          body: { modelName: 'AuthenticationLocalRequest' },
+          body: { schema: AuthenticationLocalRequest },
           policy: async () => true,
           handler: this.LocalLogin.bind(this),
           restrictions: { availableDuringMaintenance: true },
         },
         PUT: {
-          body: { modelName: 'AuthenticationResetTokenRequest' },
+          body: { schema: AuthenticationResetTokenRequest },
           policy: async () => true,
           handler: this.resetLocalUsingToken.bind(this),
         },
       },
       '/local/reset': {
         POST: {
-          body: { modelName: 'ResetLocalRequest' },
+          body: { schema: ResetLocalRequest },
           policy: async () => true,
           handler: this.createResetToken.bind(this),
         },
@@ -163,20 +167,24 @@ export default class AuthenticationController extends BaseController {
     return true;
   }
 
-  /**
-   * GET /authentication/public
-   * @summary Get the JWT public key used by SudoSOS
-   * @operationId getJWTPublicKey
-   * @tags authenticate - Operations of the authentication controller
-   * @returns {string} 200 - Public key
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async getJWTPublicKey(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/authentication/public',
+    operationId: 'getJWTPublicKey',
+    summary: 'Get the JWT public key used by SudoSOS',
+    tag: 'authenticate',
+    public: true,
+    responses: {
+      200: [z.string(), 'Public key'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async getJWTPublicKey(req: Request, res: Response<string>): Promise<void> {
     this.logger.trace('authentication.get_jwt_public_key');
 
     try {
       const publicKey = this.tokenHandler.getOptions().publicKey;
-      res.json(publicKey);
+      res.json(typeof publicKey === 'string' ? publicKey : publicKey.toString());
     } catch (error) {
       this.logger.error('authentication.get_jwt_public_key.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -224,14 +232,18 @@ export default class AuthenticationController extends BaseController {
     };
   }
 
-  /**
-   * GET /authentication/providers
-   * @summary Get which optional authentication providers are enabled
-   * @operationId getAuthProviders
-   * @tags authenticate - Operations of the authentication controller
-   * @return {AuthProvidersResponse} 200 - Enabled authentication providers
-   */
-  public async getProviders(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/authentication/providers',
+    operationId: 'getAuthProviders',
+    summary: 'Get which optional authentication providers are enabled',
+    tag: 'authenticate',
+    public: true,
+    responses: {
+      200: [AuthProvidersResponse, 'Enabled authentication providers'],
+    },
+  })
+  public async getProviders(req: Request, res: Response<AuthProvidersResponse>): Promise<void> {
     this.logger.trace('authentication.providers');
     const response: AuthProvidersResponse = {
       ldap: Config.get().ldap.enabled,
@@ -239,20 +251,23 @@ export default class AuthenticationController extends BaseController {
     res.status(200).json(response);
   }
 
-  /**
-   * POST /authentication/ldap
-   * @summary LDAP login and hand out token
-   * If user has never signed in before this also creates an account.
-   * @operationId ldapAuthentication
-   * @tags authenticate - Operations of the authentication controller
-   * @param {AuthenticationLDAPRequest} request.body.required - The LDAP login.
-   * @return {AuthenticationResponse} 200 - The created json web token.
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-   * @return {AuthErrorResponse} 503 - LDAP authentication is disabled (`LDAP_DISABLED`).
-   */
-  public async LDAPLogin(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/ldap',
+    operationId: 'ldapAuthentication',
+    summary: 'LDAP login and hand out token If user has never signed in before this also creates an account.',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: AuthenticationLDAPRequest, description: 'The LDAP login.' },
+    responses: {
+      200: [AuthenticationResponse, 'The created json web token.'],
+      400: [ValidationResponse, 'Validation error.'],
+      401: [AuthErrorResponse, 'Authentication error (`INVALID_CREDENTIALS`).'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`).'],
+      503: [AuthErrorResponse, 'LDAP authentication is disabled (`LDAP_DISABLED`).'],
+    },
+  })
+  public async LDAPLogin(req: Request, res: Response<AuthenticationResponse>): Promise<void> {
     this.logger.trace('authentication.ldap_login');
 
     if (!Config.get().ldap.enabled) {
@@ -277,18 +292,22 @@ export default class AuthenticationController extends BaseController {
     }
   }
 
-  /**
-   * POST /authentication/local
-   * @summary Local login and hand out token
-   * @operationId localAuthentication
-   * @tags authenticate - Operations of the authentication controller
-   * @param {AuthenticationLocalRequest} request.body.required - The local login.
-   * @return {AuthenticationResponse} 200 - The created json web token.
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-   */
-  public async LocalLogin(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/local',
+    operationId: 'localAuthentication',
+    summary: 'Local login and hand out token',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: AuthenticationLocalRequest, description: 'The local login.' },
+    responses: {
+      200: [AuthenticationResponse, 'The created json web token.'],
+      400: [ValidationResponse, 'Validation error.'],
+      401: [AuthErrorResponse, 'Authentication error (`INVALID_CREDENTIALS`).'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`).'],
+    },
+  })
+  public async LocalLogin(req: Request, res: Response<AuthenticationResponse>): Promise<void> {
     const body = req.body as AuthenticationLocalRequest;
     this.logger.trace('authentication.local_login');
 
@@ -327,18 +346,22 @@ export default class AuthenticationController extends BaseController {
     }
   }
 
-  /**
-   * PUT /authentication/local
-   * @summary Reset local authentication using the provided token
-   * @operationId resetLocalWithToken
-   * @tags authenticate - Operations of the authentication controller
-   * @param {AuthenticationResetTokenRequest} request.body.required - The reset token.
-   * @return 204 - Successfully reset
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_RESET_TOKEN`, `RESET_TOKEN_EXPIRED`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-   */
-  public async resetLocalUsingToken(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/authentication/local',
+    operationId: 'resetLocalWithToken',
+    summary: 'Reset local authentication using the provided token',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: AuthenticationResetTokenRequest, description: 'The reset token.' },
+    responses: {
+      204: 'Successfully reset',
+      400: [ValidationResponse, 'Validation error.'],
+      401: [AuthErrorResponse, 'Authentication error (`INVALID_RESET_TOKEN`, `RESET_TOKEN_EXPIRED`).'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`).'],
+    },
+  })
+  public async resetLocalUsingToken(req: Request, res: Response<never>): Promise<void> {
     const body = req.body as AuthenticationResetTokenRequest;
     this.logger.trace('authentication.reset_local');
 
@@ -364,17 +387,21 @@ export default class AuthenticationController extends BaseController {
     }
   }
 
-  /**
-   * POST /authentication/local/reset
-   * @summary Creates a reset token for the local authentication
-   * @operationId resetLocal
-   * @tags authenticate - Operations of the authentication controller
-   * @param {ResetLocalRequest} request.body.required - The reset info.
-   * @return 204 - Creation success
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async createResetToken(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/local/reset',
+    operationId: 'resetLocal',
+    summary: 'Creates a reset token for the local authentication',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: ResetLocalRequest, description: 'The reset info.' },
+    responses: {
+      204: 'Creation success',
+      400: [ValidationResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async createResetToken(req: Request, res: Response<never>): Promise<void> {
     const body = req.body as ResetLocalRequest;
     this.logger.trace('authentication.request_reset');
     try {
@@ -409,18 +436,22 @@ export default class AuthenticationController extends BaseController {
     }
   }
 
-  /**
-   * POST /authentication/key
-   * @summary Key login and hand out token.
-   * @operationId keyAuthentication
-   * @tags authenticate - Operations of the authentication controller
-   * @param {AuthenticationKeyRequest} request.body.required - The key login.
-   * @return {AuthenticationResponse} 200 - The created json web token.
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-   */
-  public async keyLogin(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/key',
+    operationId: 'keyAuthentication',
+    summary: 'Key login and hand out token.',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: AuthenticationKeyRequest, description: 'The key login.' },
+    responses: {
+      200: [AuthenticationResponse, 'The created json web token.'],
+      400: [ValidationResponse, 'Validation error.'],
+      401: [AuthErrorResponse, 'Authentication error (`INVALID_CREDENTIALS`).'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`).'],
+    },
+  })
+  public async keyLogin(req: Request, res: Response<AuthenticationResponse>): Promise<void> {
     const body = req.body as AuthenticationKeyRequest;
     this.logger.trace('authentication.key_login', { userId: body.userId });
 
@@ -458,18 +489,22 @@ export default class AuthenticationController extends BaseController {
     }
   }
 
-  /**
-   * POST /authentication/mock
-   * @summary Mock login and hand out token.
-   * @operationId mockAuthentication
-   * @tags authenticate - Operations of the authentication controller
-   * @param {AuthenticationMockRequest} request.body.required - The mock login.
-   * @return {AuthenticationResponse} 200 - The created json web token.
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 404 - User not found (`USER_NOT_FOUND`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-   */
-  public async mockLogin(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/mock',
+    operationId: 'mockAuthentication',
+    summary: 'Mock login and hand out token.',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: AuthenticationMockRequest, description: 'The mock login.' },
+    responses: {
+      200: [AuthenticationResponse, 'The created json web token.'],
+      400: [ValidationResponse, 'Validation error.'],
+      404: [AuthErrorResponse, 'User not found (`USER_NOT_FOUND`).'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`).'],
+    },
+  })
+  public async mockLogin(req: Request, res: Response<AuthenticationResponse>): Promise<void> {
     const body = req.body as AuthenticationMockRequest;
     this.logger.trace('authentication.mock_login', { userId: body.userId });
 

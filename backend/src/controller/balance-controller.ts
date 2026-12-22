@@ -24,6 +24,7 @@
 
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -38,6 +39,10 @@ import {
   InternalServerErrorResponse,
   sendError,
 } from './response/error-response';
+import { PaginatedBalanceResponse, TotalBalanceResponse } from './response/balance-response';
+import BalanceResponse from './response/balance-response';
+import { UserTypeSchema } from './response/user-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for the `balance` module. All endpoints are reads -- you cannot mutate a balance
@@ -91,16 +96,18 @@ export default class BalanceController extends BaseController {
     };
   }
 
-  /**
-   * GET /balances
-   * @summary Get balance of the current user
-   * @operationId getBalances
-   * @tags balance - Operations of the balance controller
-   * @security JWT
-   * @return {BalanceResponse} 200 - The requested user's balance
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async getOwnBalance(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/balances',
+    operationId: 'getBalances',
+    summary: 'Get balance of the current user',
+    tag: 'balance',
+    responses: {
+      200: [BalanceResponse, 'The requested user\'s balance'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async getOwnBalance(req: RequestWithToken, res: Response<BalanceResponse>): Promise<void> {
     try {
       res.json(await new BalanceService().getBalance(req.token.user.id));
     } catch (error) {
@@ -109,30 +116,34 @@ export default class BalanceController extends BaseController {
     }
   }
 
-  /**
-   * GET /balances/all
-   * @summary Get balance of all users
-   * @operationId getAllBalance
-   * @tags balance - Operations of the balance controller
-   * @security JWT
-   * @param {string} date.query - Timestamp to get balances for
-   * @param {integer} minBalance.query - Minimum balance
-   * @param {integer} maxBalance.query - Maximum balance
-   * @param {boolean} hasFine.query - Only users with(out) fines
-   * @param {integer} minFine.query - Minimum fine
-   * @param {integer} maxFine.query - Maximum fine
-   * @param {Array<UserType>} userTypes.query - Filter based on user type.
-   * @param {string} orderBy.query - Column to order balance by - eg: id,amount
-   * @param {string} orderDirection.query - enum:ASC,DESC - Order direction
-   * @param {boolean} includeDeleted.query - Whether to include deleted users
-   * @param {boolean} inactive.query - Whether to only return inactive users
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
-   * @return {PaginatedBalanceResponse} 200 - The requested user's balance
-   * @return {BalanceErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async getAllBalances(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/balances/all',
+    operationId: 'getAllBalance',
+    summary: 'Get balance of all users',
+    tag: 'balance',
+    query: {
+      date: z.string().optional().meta({ description: 'Timestamp to get balances for' }),
+      minBalance: z.int().optional().meta({ description: 'Minimum balance' }),
+      maxBalance: z.int().optional().meta({ description: 'Maximum balance' }),
+      hasFine: z.boolean().optional().meta({ description: 'Only users with(out) fines' }),
+      minFine: z.int().optional().meta({ description: 'Minimum fine' }),
+      maxFine: z.int().optional().meta({ description: 'Maximum fine' }),
+      userTypes: z.array(UserTypeSchema).optional().meta({ description: 'Filter based on user type.' }),
+      orderBy: z.string().optional().meta({ description: 'Column to order balance by - eg: id,amount' }),
+      orderDirection: z.enum(['ASC', 'DESC']).optional().meta({ description: 'Order direction' }),
+      includeDeleted: z.boolean().optional().meta({ description: 'Whether to include deleted users' }),
+      inactive: z.boolean().optional().meta({ description: 'Whether to only return inactive users' }),
+      take: z.int().optional().meta({ description: 'How many transactions the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transactions should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedBalanceResponse, 'The requested user\'s balance'],
+      400: [BalanceErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async getAllBalances(req: RequestWithToken, res: Response<PaginatedBalanceResponse>): Promise<void> {
     this.logger.trace('balance.list');
 
     let params: GetBalanceParameters;
@@ -169,18 +180,22 @@ export default class BalanceController extends BaseController {
     }
   }
 
-  /**
-   * GET /balances/{id}
-   * @summary Retrieves the requested balance
-   * @operationId getBalanceId
-   * @tags balance - Operations of the balance controller
-   * @param {integer} id.path.required - The id of the user for which the saldo is requested
-   * @security JWT
-   * @return {BalanceResponse} 200 - The requested user's balance
-   * @return {BalanceErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async getBalance(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/balances/{id}',
+    operationId: 'getBalanceId',
+    summary: 'Retrieves the requested balance',
+    tag: 'balance',
+    params: {
+      id: z.int().meta({ description: 'The id of the user for which the saldo is requested' }),
+    },
+    responses: {
+      200: [BalanceResponse, 'The requested user\'s balance'],
+      404: [BalanceErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async getBalance(req: RequestWithToken, res: Response<BalanceResponse>): Promise<void> {
     try {
       const userId = Number.parseInt(req.params.id, 10);
       // Include deleted users so admins can audit closed accounts
@@ -200,19 +215,23 @@ export default class BalanceController extends BaseController {
     }
   }
 
-  /**
-   * GET /balances/summary
-   * @summary Get the calculated total balances in SudoSOS
-   * @operationId calculateTotalBalances
-   * @tags balance - Operations of the balance controller
-   * @security JWT
-   * @param {string} date.query.required - The date for which to calculate the balance.
-   * @param {boolean} includeDeleted.query - Whether to include deleted users
-   * @return {TotalBalanceResponse} 200 - The requested user's balance
-   * @return {BalanceErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  private async calculateTotalBalances(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/balances/summary',
+    operationId: 'calculateTotalBalances',
+    summary: 'Get the calculated total balances in SudoSOS',
+    tag: 'balance',
+    query: {
+      date: z.string().meta({ description: 'The date for which to calculate the balance.' }),
+      includeDeleted: z.boolean().optional().meta({ description: 'Whether to include deleted users' }),
+    },
+    responses: {
+      200: [TotalBalanceResponse, 'The requested user\'s balance'],
+      400: [BalanceErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  private async calculateTotalBalances(req: RequestWithToken, res: Response<TotalBalanceResponse>): Promise<void> {
     let date: Date | undefined;
     try {
       date = asDate(req.query.date);

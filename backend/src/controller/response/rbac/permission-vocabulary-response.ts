@@ -24,19 +24,14 @@
  * @module rbac
  */
 
-/**
- * @typedef {object} PermissionVocabularyResponse -
- * A resource and action pair that the server checks permissions for.
- * @property {string} entity.required - The name of the entity the permission is about.
- * @property {string} action.required - The action on the entity.
- * @property {Array<string>} relations.required - Every relation a check can pass for this pair.
- *    Always contains 'all'.
- * @property {Array<string>} attributes.required - The named attributes a check asks for, besides '*'.
- *    Empty when every check asks for all attributes, so only '*' grants access.
- */
-export default interface PermissionVocabularyResponse {
-  entity: string;
-  action: string;
-  relations: string[];
-  attributes: string[];
-}
+import { z } from 'zod';
+
+const PermissionVocabularyResponse = z.object({
+  entity: z.string().meta({ description: 'The name of the entity the permission is about.' }),
+  action: z.string().meta({ description: 'The action on the entity.' }),
+  relations: z.array(z.string()).meta({ description: 'Every relation a check can pass for this pair. Always contains \'all\'.' }),
+  attributes: z.array(z.string()).meta({ description: 'The named attributes a check asks for, besides \'*\'. Empty when every check asks for all attributes, so only \'*\' grants access.' }),
+}).meta({ id: 'PermissionVocabularyResponse' });
+type PermissionVocabularyResponse = z.infer<typeof PermissionVocabularyResponse>;
+
+export default PermissionVocabularyResponse;

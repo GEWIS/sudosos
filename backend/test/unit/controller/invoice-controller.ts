@@ -20,7 +20,6 @@
 
 import { DataSource, In, Not } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 import sinon from 'sinon';
 
@@ -29,11 +28,15 @@ import InvoiceController from '../../../src/controller/invoice-controller';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
-import { BaseInvoiceResponse, InvoiceResponse } from '../../../src/controller/response/invoice-response';
+import {
+  BaseInvoiceResponse,
+  InvoiceResponse,
+  PaginatedInvoiceDriftResponse,
+  PaginatedInvoiceResponse,
+} from '../../../src/controller/response/invoice-response';
 import Invoice from '../../../src/entity/invoices/invoice';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import {
@@ -57,7 +60,7 @@ import {
   ZERO_LENGTH_STRING,
 } from '../../../src/controller/request/validators/validation-errors';
 import { acceptCurrentTos, inUserContext, INTEGRATION_USER, INVOICE_USER, ORGAN_USER, UserFactory } from '../../helpers/user-factory';
-import { TransactionResponse } from '../../../src/controller/response/transaction-response';
+import { TransactionResponse, PaginatedTransactionResponse } from '../../../src/controller/response/transaction-response';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
 import BalanceService from '../../../src/service/balance-service';
 import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
@@ -76,6 +79,8 @@ import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import FileService from '../../../src/service/file-service';
 import { ConflictError, InvalidInputError, NotFoundError, PdfError } from '../../../src/errors';
+import { InvoiceUserResponse } from '../../../src/controller/response/user-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -83,7 +88,6 @@ describe('InvoiceController', async () => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: InvoiceController,
     adminUser: User,
     localUser: User,
@@ -156,7 +160,6 @@ describe('InvoiceController', async () => {
     const { invoices } = await new InvoiceSeeder().seed([invoiceUser, invoiceUser2, invoiceUser3, invoiceUser4], transactions);
 
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -170,7 +173,7 @@ describe('InvoiceController', async () => {
     const token = await signTokenFor(localUser, tokenHandler);
     const invoiceToken = await signTokenFor(invoiceUser, tokenHandler);
 
-    const controller = new InvoiceController({ specification, roleManager });
+    const controller = new InvoiceController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/invoices', controller.getRouter());
@@ -197,7 +200,6 @@ describe('InvoiceController', async () => {
       connection,
       app,
       validInvoiceRequest,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -219,12 +221,7 @@ describe('InvoiceController', async () => {
         .get('/invoices')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedInvoiceResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedInvoiceResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all existing invoices if admin', async () => {
       const res = await request(ctx.app)
@@ -904,12 +901,7 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(200);
-        expect(ctx.specification.validateModel(
-          'PaginatedTransactionResponse',
-          res.body,
-          false,
-          true,
-        ).valid).to.be.true;
+        expect(validateSchema(PaginatedTransactionResponse, res.body).valid).to.be.true;
         expect(res.body.records).to.have.lengthOf(1);
         expect(res.body.records[0].id).to.equal(transactions[1].tId);
         expect(res.body._pagination).to.deep.equal({
@@ -976,12 +968,7 @@ describe('InvoiceController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'InvoiceResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(InvoiceResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should return an HTTP 200 and the requested invoice if exists and admin', async () => {
@@ -1108,12 +1095,7 @@ describe('InvoiceController', async () => {
         .send(updateRequest);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel(
-        'BaseInvoiceResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validation = validateSchema(BaseInvoiceResponse, res.body);
       expect(validation.valid).to.be.true;
 
       expect(res.status).to.equal(200);
@@ -1723,9 +1705,7 @@ describe('InvoiceController', async () => {
             .set('Authorization', `Bearer ${ctx.adminToken}`);
 
           expect(res.status).to.equal(200);
-          expect(ctx.specification.validateModel(
-            'PaginatedInvoiceDriftResponse', res.body, false, true,
-          ).valid).to.be.true;
+          expect(validateSchema(PaginatedInvoiceDriftResponse, res.body).valid).to.be.true;
           // eslint-disable-next-line no-underscore-dangle
           const pagination = res.body._pagination as PaginationResult;
           expect(pagination.take).to.equal(1);
@@ -1927,12 +1907,7 @@ describe('InvoiceController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
 
         expect(res.status).to.equal(200);
-        const validation = ctx.specification.validateModel(
-          'InvoiceUserResponse',
-          res.body,
-          false,
-          true,
-        );
+        const validation = validateSchema(InvoiceUserResponse, res.body);
         expect(validation.valid).to.be.true;
       });
       it('should return an HTTP 404 if user is not found', async () => {
@@ -1981,12 +1956,7 @@ describe('InvoiceController', async () => {
               .set('Authorization', `Bearer ${ctx.adminToken}`);
 
             expect(res.status).to.equal(200);
-            expect(ctx.specification.validateModel(
-              'InvoiceUserResponse',
-              res.body,
-              false,
-              true,
-            ).valid).to.be.true;
+            expect(validateSchema(InvoiceUserResponse, res.body).valid).to.be.true;
           });
       });
       it('should return an HTTP 400 if user is not of type INVOICE or ORGAN', async () => {
@@ -2161,12 +2131,7 @@ describe('InvoiceController', async () => {
           .send(update);
 
         expect(res.status).to.equal(200);
-        const validation = ctx.specification.validateModel(
-          'InvoiceUserResponse',
-          res.body,
-          false,
-          true,
-        );
+        const validation = validateSchema(InvoiceUserResponse, res.body);
         expect(validation.valid).to.be.true;
 
         for (let updateKey in update) {
@@ -2212,12 +2177,7 @@ describe('InvoiceController', async () => {
               .send(update);
 
             expect(res.status).to.equal(200);
-            const validation = ctx.specification.validateModel(
-              'InvoiceUserResponse',
-              res.body,
-              false,
-              true,
-            );
+            const validation = validateSchema(InvoiceUserResponse, res.body);
             expect(validation.valid).to.be.true;
 
             invoiceUser = await InvoiceUser.findOne({ where: { userId: user.id } });

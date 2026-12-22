@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application, json } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import User, { UserType } from '../../../src/entity/user/user';
 import UserNotificationPreference, {
   NotificationChannels,
@@ -30,7 +29,6 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { UserSeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import UserNotificationSeeder from '../../seed/ledger/user-notification-seeder';
-import Swagger from '../../../src/start/swagger';
 import { finishTestDB } from '../../helpers/test-helpers';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -44,9 +42,9 @@ import { NotificationTypes } from '../../../src/notifications/notification-types
 import chai from 'chai';
 
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
-import {
-  BaseUserNotificationPreferenceResponse,
-} from '../../../src/controller/response/user-notification-preference-response';
+import { BaseUserNotificationPreferenceResponse, PaginatedUserNotificationPreferenceResponse } from '../../../src/controller/response/user-notification-preference-response';
+import { validateSchema } from '../../helpers/schema-helpers';
+import { generateSpecification } from '../../../src/start/swagger';
 
 const { expect, request } = chai;
 
@@ -54,7 +52,6 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: UserNotificationController,
     adminUser: User,
     localUser: User,
@@ -95,7 +92,6 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -107,7 +103,7 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, tokenHandler);
 
-    const controller = new UserNotificationController({ specification, roleManager });
+    const controller = new UserNotificationController({ roleManager });
     app.use(json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/user-notification-preferences', controller.getRouter());
@@ -126,7 +122,6 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -149,12 +144,7 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      expect(ctx.specification.validateModel(
-        'PaginatedUserNotificationPreferenceResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedUserNotificationPreferenceResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all existing user notification preferences if admin', async () => {
       const res = await request(ctx.app)
@@ -226,12 +216,7 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'BaseUserNotificationPreferenceResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(BaseUserNotificationPreferenceResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the requested preference exists and admin', async () => {
       const preference = (await UserNotificationPreference.find())[0];
@@ -283,12 +268,7 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
         .send(ctx.updateRequest);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'BaseUserNotificationPreferenceResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(BaseUserNotificationPreferenceResponse, res.body).valid).to.be.true;
     });
     it('return an HTTP 200 and update the requested preference if admin', async () => {
       const preference = await UserNotificationPreference.findOneByOrFail({ type: NotificationTypes.TransactionNotificationSelf });
@@ -370,8 +350,7 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
 
   describe('Swagger', () => {
     it('should document take and skip query params on GET /user-notification-preferences', async () => {
-      const spec = await Swagger.importSpecification();
-      const params = (spec as any).paths['/user-notification-preferences'].get.parameters as Array<{
+      const params = (generateSpecification() as any).paths['/user-notification-preferences'].get.parameters as Array<{
         name: string;
       }>;
       expect(params.map((p) => p.name)).to.include.members(['take', 'skip']);

@@ -20,14 +20,12 @@
 
 import { DataSource, In } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Invoice from '../../../src/entity/invoices/invoice';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import Swagger from '../../../src/start/swagger';
 import {
   BaseInvoiceResponse,
   InvoiceResponse,
@@ -79,7 +77,6 @@ describe('InvoiceService', () => {
   let ctx: {
     connection: DataSource;
     app: Application;
-    specification: SwaggerSpecification;
     users: User[];
     invoices: Invoice[];
   };
@@ -94,14 +91,12 @@ describe('InvoiceService', () => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     // initialize context
     ctx = {
       connection,
       app,
-      specification,
       users,
       invoices,
     };

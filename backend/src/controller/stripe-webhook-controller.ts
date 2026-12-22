@@ -40,6 +40,7 @@ import {
   sendError,
   StripeWebhookErrorResponse,
 } from './response/error-response';
+import { Operation } from '../openapi/operation';
 
 export default class StripeWebhookController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeWebhookController');
@@ -74,14 +75,18 @@ export default class StripeWebhookController extends BaseController {
     };
   }
 
-  /**
-   * GET /stripe/public
-   * @operationId getStripePublicKey
-   * @summary Get the Stripe public key
-   * @tags stripe - Operations of the Stripe controller
-   * @return {StripePublicKeyResponse} 200 - Public key and return URL
-   */
-  public async getStripePublicKey(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/stripe/public',
+    operationId: 'getStripePublicKey',
+    summary: 'Get the Stripe public key',
+    tag: 'stripe',
+    public: true,
+    responses: {
+      200: [StripePublicKeyResponse, 'Public key and return URL'],
+    },
+  })
+  public async getStripePublicKey(req: Request, res: Response<StripePublicKeyResponse>): Promise<void> {
     this.logger.trace('stripe.get_public_key');
     const config = Config.get();
 
@@ -95,17 +100,20 @@ export default class StripeWebhookController extends BaseController {
     res.json(response);
   }
 
-  /**
-   * POST /stripe/webhook
-   *
-   * @summary Webhook for Stripe event updates
-   * @operationId webhook
-   * @tags stripe - Operations of the Stripe controller
-   * @return 204 - Success
-   * @return {StripeWebhookErrorResponse} 400 - Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Settling the payment failed, retry delivery (`INTERNAL_SERVER_ERROR`)
-   */
-  public async handleWebhookEvent(req: RequestWithRawBody, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/stripe/webhook',
+    operationId: 'webhook',
+    summary: 'Webhook for Stripe event updates',
+    tag: 'stripe',
+    public: true,
+    responses: {
+      204: 'Success',
+      400: [StripeWebhookErrorResponse, 'Event invalid error (`INVALID_WEBHOOK_SIGNATURE`, `PAYMENT_INTENT_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Settling the payment failed, retry delivery (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async handleWebhookEvent(req: RequestWithRawBody, res: Response<never>): Promise<void> {
     this.logger.trace('stripe_webhook.receive', { id: req.body?.id, type: req.body?.type });
     const config = Config.get();
     const { rawBody } = req;

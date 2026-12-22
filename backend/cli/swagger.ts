@@ -19,13 +19,17 @@
  */
 
 /**
- * This is the module page of the express-swaggerize-ui.
- *
- * @module internal/swagger
+ * Writes the OpenAPI specification to `out/swagger.json`, from which the API clients are generated.
  */
 
-declare module 'express-swaggerize-ui' {
-  import { RequestHandler } from 'express';
+import { promises as fs } from 'fs';
+// Loads all controllers, which register their operations.
+import '../src';
+import { generateSpecification } from '../src/start/swagger';
 
-  export default function swaggerUi(): RequestHandler;
+async function main() {
+  await fs.mkdir('out', { recursive: true });
+  await fs.writeFile('out/swagger.json', JSON.stringify(generateSpecification()));
 }
+
+void main();

@@ -20,7 +20,6 @@
 
 import chai from 'chai';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
 import sinon from 'sinon';
 import Stripe from 'stripe';
@@ -38,13 +37,14 @@ import User, { UserType } from '../../../src/entity/user/user';
 import Config from '../../../src/config';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
-import Swagger from '../../../src/start/swagger';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { stubStripeClient } from '../../helpers/stripe-helpers';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import TerminalPaymentSeeder from '../../seed/ledger/terminal-payment-seeder';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
+import { TerminalPaymentResponse } from '../../../src/controller/response/terminal-payment-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -80,7 +80,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: TerminalPaymentController,
     adminUser: User,
     localUser: User,
@@ -209,7 +208,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     });
 
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -219,7 +217,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     const barPosToken = await signTokenFor(pointOfSale.barPosUser, tokenHandler);
     const selfServiceToken = await signTokenFor(selfServicePos!.user, tokenHandler);
 
-    const controller = new TerminalPaymentController({ specification, roleManager });
+    const controller = new TerminalPaymentController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/terminal-payments', controller.getRouter());
@@ -236,7 +234,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -314,7 +311,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ transaction: ctx.validTransactionRequest });
 
       expect(res.status).to.equal(201);
-      const validation = ctx.specification.validateModel('TerminalPaymentResponse', res.body, false, true);
+      const validation = validateSchema(TerminalPaymentResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
 
@@ -673,7 +670,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel('TerminalPaymentResponse', res.body, false, true);
+      const validation = validateSchema(TerminalPaymentResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.id).to.equal(terminalPayment!.id);
       expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
@@ -686,7 +683,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posToken}`);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel('TerminalPaymentResponse', res.body, false, true);
+      const validation = validateSchema(TerminalPaymentResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.id).to.equal(ctx.posTerminalPayment.id);
     });
@@ -1025,7 +1022,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel('TerminalPaymentResponse', res.body, false, true);
+      const validation = validateSchema(TerminalPaymentResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.id).to.equal(terminalPayment!.id);
       expect(res.body.state).to.equal(TerminalPaymentState.CANCELLED);
@@ -1066,7 +1063,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.posToken}`);
 
       expect(res.status).to.equal(200);
-      const validation = ctx.specification.validateModel('TerminalPaymentResponse', res.body, false, true);
+      const validation = validateSchema(TerminalPaymentResponse, res.body);
       expect(validation.valid).to.be.true;
       expect(res.body.id).to.equal(ctx.posTerminalPayment.id);
       expect(res.body.state).to.equal(TerminalPaymentState.CANCELLED);

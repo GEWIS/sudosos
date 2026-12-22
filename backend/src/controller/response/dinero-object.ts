@@ -24,12 +24,12 @@
  * @module helpers/dinero
  */
 
-import { DineroObject as DineroJsObject } from 'dinero.js';
+import type { Currency } from 'dinero.js';
+import { z } from 'zod';
 
-/**
- * @typedef {object} DineroObject
- * @property {integer} amount.required - The amount of money as integer in the given precision.
- * @property {integer} precision.required - The precision of the amount, in decimal places.
- * @property {string} currency.required - The ISO 4217 currency code.
- */
-export interface DineroObject extends DineroJsObject {}
+export const DineroObject = z.object({
+  amount: z.int().meta({ description: 'The amount of money as integer in the given precision.' }),
+  precision: z.int().meta({ description: 'The precision of the amount, in decimal places.' }),
+  currency: z.string().meta({ description: 'The ISO 4217 currency code.' }) as z.ZodType<Currency>,
+}).meta({ id: 'DineroObject' });
+export type DineroObject = z.infer<typeof DineroObject>;

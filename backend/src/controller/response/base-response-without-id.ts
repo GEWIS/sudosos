@@ -23,21 +23,13 @@
  * @module
  */
 
-/**
- * Standard timestamp/version fields every response shares, without an `id`.
- * Responses that key on a UUID (or any non-integer identifier) extend this
- * and add their own `id` field. Responses keyed on an integer id extend
- * `BaseResponse` instead, which adds `id: number`.
- *
- * Parallel to `BaseEntityWithoutId` on the entity side.
- *
- * @typedef {object} BaseResponseWithoutId
- * @property {string} createdAt - The creation Date of the entity.
- * @property {string} updatedAt - The last update Date of the entity.
- * @property {integer} version - The version of the entity.
- */
-export default interface BaseResponseWithoutId {
-  createdAt?: string,
-  updatedAt?: string,
-  version?: number,
-}
+import { z } from 'zod';
+
+const BaseResponseWithoutId = z.object({
+  createdAt: z.string().optional().meta({ description: 'The creation Date of the entity.' }),
+  updatedAt: z.string().optional().meta({ description: 'The last update Date of the entity.' }),
+  version: z.int().optional().meta({ description: 'The version of the entity.' }),
+}).meta({ id: 'BaseResponseWithoutId', description: 'Standard timestamp/version fields every response shares, without an `id`. Responses that key on a UUID (or any non-integer identifier) extend this and add their own `id` field. Responses keyed on an integer id extend `BaseResponse` instead, which adds `id: number`. Parallel to `BaseEntityWithoutId` on the entity side.' });
+type BaseResponseWithoutId = z.infer<typeof BaseResponseWithoutId>;
+
+export default BaseResponseWithoutId;

@@ -20,14 +20,12 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import sinon from 'sinon';
 import chai, { expect } from 'chai';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
-import Swagger from '../../../src/start/swagger';
 import ADService from '../../../src/service/ad-service';
 import LDAPAuthenticator from '../../../src/entity/authenticator/ldap-authenticator';
 import { LDAPGroup, LDAPUser } from '../../../src/helpers/ad';
@@ -46,7 +44,6 @@ describe('AD Service', (): void => {
     connection: DataSource,
     app: Application,
     users: User[],
-    spec: SwaggerSpecification,
   };
 
   const validADUser = (mNumber: number): LDAPUser => ({
@@ -112,7 +109,6 @@ describe('AD Service', (): void => {
       connection,
       app,
       users,
-      spec: await Swagger.importSpecification(),
     };
   });
 

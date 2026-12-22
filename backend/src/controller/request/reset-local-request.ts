@@ -24,10 +24,11 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} ResetLocalRequest
- * @property {string} accountMail.required - The mail of the user
- */
-export default interface ResetLocalRequest {
-  accountMail: string,
-}
+import { z } from 'zod';
+
+const ResetLocalRequest = z.object({
+  accountMail: z.string().meta({ description: 'The mail of the user' }),
+}).meta({ id: 'ResetLocalRequest' });
+type ResetLocalRequest = z.infer<typeof ResetLocalRequest>;
+
+export default ResetLocalRequest;

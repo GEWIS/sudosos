@@ -24,10 +24,9 @@
  * @module internal/files
  */
 
-/**
- * Multipart body for image uploads. The file goes in the `file` form field.
- * `format: binary` is how OpenAPI 3 describes a file in multipart/form-data.
- *
- * @typedef {object} FileRequest
- * @property {string} file.required - The file to upload - binary
- */
+import { z } from 'zod';
+
+export const FileRequest = z.object({
+  file: z.string().meta({ description: 'The file to upload', format: 'binary' }),
+}).meta({ id: 'FileRequest', description: 'Multipart body for image uploads. The file goes in the `file` form field. `format: binary` is how OpenAPI 3 describes a file in multipart/form-data.' });
+export type FileRequest = z.infer<typeof FileRequest>;

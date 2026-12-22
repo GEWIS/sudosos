@@ -51,6 +51,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { SELLER_PAYOUT_PDF_LOCATION } from '../../../src/files/storage';
 import fs from 'fs';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -86,7 +87,7 @@ describe('SellerPayoutController', () => {
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
     c.app.use(express.json());
     c.app.use(tokenMiddleware);
-    const controller = new SellerPayoutController({ specification: c.specification, roleManager: c.roleManager });
+    const controller = new SellerPayoutController({ roleManager: c.roleManager });
     c.app.use('/seller-payouts', controller.getRouter());
 
     ctx = {
@@ -117,7 +118,7 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification.validateModel('PaginatedSellerPayoutResponse', res.body, false, true);
+      const validation = validateSchema(PaginatedSellerPayoutResponse, res.body);
       expect(validation.valid).to.be.true;
 
       const sellerPayouts = res.body as PaginatedSellerPayoutResponse;
@@ -219,7 +220,7 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification.validateModel('SellerPayoutResponse', res.body, false, true);
+      const validation = validateSchema(SellerPayoutResponse, res.body);
       expect(validation.valid).to.be.true;
 
       const body = res.body as SellerPayoutResponse;
@@ -260,7 +261,7 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification.validateModel('ReportResponse', res.body, false, true);
+      const validation = validateSchema(ReportResponse, res.body);
       expect(validation.valid).to.be.true;
 
       const body = res.body as ReportResponse;
@@ -460,7 +461,7 @@ describe('SellerPayoutController', () => {
         .send(req);
       expect(res.status).to.equal(201);
 
-      const validation = ctx.specification.validateModel('SellerPayoutResponse', res.body, false, true);
+      const validation = validateSchema(SellerPayoutResponse, res.body);
       expect(validation.valid).to.be.true;
 
       expect(await SellerPayout.count()).to.equal(ctx.sellerPayouts.length + 1);
@@ -626,7 +627,7 @@ describe('SellerPayoutController', () => {
         .send(req);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification.validateModel('SellerPayoutResponse', res.body, false, true);
+      const validation = validateSchema(SellerPayoutResponse, res.body);
       expect(validation.valid).to.equal(true);
 
       const body = res.body as SellerPayoutResponse;

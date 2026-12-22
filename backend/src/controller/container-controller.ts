@@ -26,6 +26,7 @@
 
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -43,10 +44,14 @@ import {
 } from './request/container-request';
 import userTokenInOrgan from '../helpers/token-helper';
 import { getRequestBody } from '../helpers/request-body';
-import { ContainerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
+import { ContainerErrorResponse, InternalServerErrorResponse, sendError, PolicyErrorResponse } from './response/error-response';
 import UserService from '../service/user-service';
 import ProductService from '../service/product-service';
 import { NotFoundError } from '../errors';
+import { ContainerWithProductsResponse, PaginatedContainerResponse } from './response/container-response';
+import { PaginatedProductResponse } from './response/product-response';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for managing all routes related to the `container` entity.
@@ -61,8 +66,8 @@ export default class ContainerController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    globalAsyncValidatorRegistry.register('CreateContainerRequest', createContainerRequestSpec);
-    globalAsyncValidatorRegistry.register('UpdateContainerRequest', baseContainerRequestSpec);
+    globalAsyncValidatorRegistry.register(CreateContainerRequest, createContainerRequestSpec);
+    globalAsyncValidatorRegistry.register(UpdateContainerRequest, baseContainerRequestSpec);
   }
 
   /**
@@ -76,7 +81,7 @@ export default class ContainerController extends BaseController {
           handler: this.getAllContainers.bind(this),
         },
         POST: {
-          body: { modelName: 'CreateContainerRequest' },
+          body: { schema: CreateContainerRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await ContainerController.postRelation(req), 'Container', ['*']),
           handler: this.createContainer.bind(this),
         },
@@ -87,7 +92,7 @@ export default class ContainerController extends BaseController {
           handler: this.getSingleContainer.bind(this),
         },
         PUT: {
-          body: { modelName: 'UpdateContainerRequest' },
+          body: { schema: UpdateContainerRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await ContainerController.mutateRelation(req), 'Container', ['*']),
           handler: this.updateContainer.bind(this),
         },
@@ -111,22 +116,26 @@ export default class ContainerController extends BaseController {
     };
   }
 
-  /**
-   * GET /containers
-   * @summary Returns all existing containers
-   * @operationId getAllContainers
-   * @tags containers - Operations of the container controller
-   * @security JWT
-   * @param {integer} take.query - How many containers the endpoint should return
-   * @param {integer} skip.query - How many containers should be skipped (for pagination)
-   * @param {integer} ownerId.query - Filter by container owner ID
-   * @param {string} containerName.query - Filter by partial match on container name
-   * @param {boolean} public.query - Filter by public visibility
-   * @return {PaginatedContainerResponse} 200 - All existing containers
-   * @return {ContainerErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getAllContainers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/containers',
+    operationId: 'getAllContainers',
+    summary: 'Returns all existing containers',
+    tag: 'containers',
+    query: {
+      take: z.int().optional().meta({ description: 'How many containers the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many containers should be skipped (for pagination)' }),
+      ownerId: z.int().optional().meta({ description: 'Filter by container owner ID' }),
+      containerName: z.string().optional().meta({ description: 'Filter by partial match on container name' }),
+      public: z.boolean().optional().meta({ description: 'Filter by public visibility' }),
+    },
+    responses: {
+      200: [PaginatedContainerResponse, 'All existing containers'],
+      400: [ContainerErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getAllContainers(req: RequestWithToken, res: Response<PaginatedContainerResponse>): Promise<void> {
     let filters;
     let take;
     let skip;
@@ -155,19 +164,23 @@ export default class ContainerController extends BaseController {
     }
   }
 
-  /**
-   * GET /containers/{id}
-   * @summary Returns the requested container
-   * @operationId getSingleContainer
-   * @tags containers - Operations of the container controller
-   * @param {integer} id.path.required - The id of the container which should be returned
-   * @security JWT
-   * @return {ContainerWithProductsResponse} 200 - The requested container
-   * @return {ContainerErrorResponse} 404 - Not found error
-   * @return {PolicyErrorResponse} 403 - Incorrect permissions
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getSingleContainer(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/containers/{id}',
+    operationId: 'getSingleContainer',
+    summary: 'Returns the requested container',
+    tag: 'containers',
+    params: {
+      id: z.int().meta({ description: 'The id of the container which should be returned' }),
+    },
+    responses: {
+      200: [ContainerWithProductsResponse, 'The requested container'],
+      403: [PolicyErrorResponse, 'Incorrect permissions'],
+      404: [ContainerErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getSingleContainer(req: RequestWithToken, res: Response<ContainerWithProductsResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('container.get', { id });
 
@@ -181,28 +194,34 @@ export default class ContainerController extends BaseController {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
         return;
       }
-      res.json(ContainerService.asContainerResponse(revisions[0]));
+      res.json(ContainerService.asContainerWithProductsResponse(revisions[0]));
     } catch (error) {
       this.logger.error('container.get.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
-  /**
-   * GET /containers/{id}/products
-   * @summary Returns all the products in the container
-   * @operationId getProductsContainer
-   * @tags containers - Operations of the container controller
-   * @param {integer} id.path.required - The id of the container which should be returned
-   * @param {integer} take.query - How many products the endpoint should return
-   * @param {integer} skip.query - How many products should be skipped (for pagination)
-   * @security JWT
-   * @return {PaginatedProductResponse} 200 - All products in the container
-   * @return {ContainerErrorResponse} 400 - Validation error (`INVALID_FILTER`)
-   * @return {ContainerErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getProductsContainer(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/containers/{id}/products',
+    operationId: 'getProductsContainer',
+    summary: 'Returns all the products in the container',
+    tag: 'containers',
+    params: {
+      id: z.int().meta({ description: 'The id of the container which should be returned' }),
+    },
+    query: {
+      take: z.int().optional().meta({ description: 'How many products the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many products should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedProductResponse, 'All products in the container'],
+      400: [ContainerErrorResponse, 'Validation error (`INVALID_FILTER`)'],
+      404: [ContainerErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getProductsContainer(req: RequestWithToken, res: Response<PaginatedProductResponse>): Promise<void> {
     const { id } = req.params;
     const containerId = parseInt(id, 10);
 
@@ -234,20 +253,21 @@ export default class ContainerController extends BaseController {
     }
   }
 
-  /**
-   * POST /containers
-   * @summary Create a new container.
-   * @operationId createContainer
-   * @tags containers - Operations of the container controller
-   * @param {CreateContainerRequest} request.body.required -
-   *    The container which should be created
-   * @security JWT
-   * @return {ContainerWithProductsResponse} 201 - The created container entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {ContainerErrorResponse} 404 - Owner not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createContainer(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/containers',
+    operationId: 'createContainer',
+    summary: 'Create a new container.',
+    tag: 'containers',
+    body: { schema: CreateContainerRequest, description: 'The container which should be created' },
+    responses: {
+      201: [ContainerWithProductsResponse, 'The created container entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [ContainerErrorResponse, 'Owner not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createContainer(req: RequestWithToken, res: Response<ContainerWithProductsResponse>): Promise<void> {
     const body = req.body as CreateContainerRequest;
     this.logger.trace('container.create', { request: body });
 
@@ -264,28 +284,32 @@ export default class ContainerController extends BaseController {
         sendError<ContainerErrorResponse>(res, 404, 'OWNER_NOT_FOUND', 'Container owner not found.');
         return;
       }
-      res.status(201).json(ContainerService.asContainerResponse(revision));
+      res.status(201).json(ContainerService.asContainerWithProductsResponse(revision));
     } catch (error) {
       this.logger.error('container.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
-  /**
-   * GET /containers/public
-   * @summary Returns all public container
-   * @operationId getPublicContainers
-   * @tags containers - Operations of the container controller
-   * @security JWT
-   * @param {integer} take.query - How many containers the endpoint should return
-   * @param {integer} skip.query - How many containers should be skipped (for pagination)
-   * @param {integer} ownerId.query - Filter by container owner ID
-   * @param {string} containerName.query - Filter by partial match on container name
-   * @return {PaginatedContainerResponse} 200 - All existing public containers
-   * @return {ContainerErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getPublicContainers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/containers/public',
+    operationId: 'getPublicContainers',
+    summary: 'Returns all public container',
+    tag: 'containers',
+    query: {
+      take: z.int().optional().meta({ description: 'How many containers the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many containers should be skipped (for pagination)' }),
+      ownerId: z.int().optional().meta({ description: 'Filter by container owner ID' }),
+      containerName: z.string().optional().meta({ description: 'Filter by partial match on container name' }),
+    },
+    responses: {
+      200: [PaginatedContainerResponse, 'All existing public containers'],
+      400: [ContainerErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getPublicContainers(req: RequestWithToken, res: Response<PaginatedContainerResponse>): Promise<void> {
     let filters;
     let take;
     let skip;
@@ -317,21 +341,24 @@ export default class ContainerController extends BaseController {
     }
   }
 
-  /**
-   * PUT /containers/{id}
-   * @summary Update an existing container.
-   * @operationId updateContainer
-   * @tags containers - Operations of the container controller
-   * @param {integer} id.path.required - The id of the container which should be updated
-   * @param {UpdateContainerRequest} request.body.required -
-   *    The container which should be updated
-   * @security JWT
-   * @return {ContainerWithProductsResponse} 200 - The created container entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {ContainerErrorResponse} 404 - Container not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async updateContainer(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/containers/{id}',
+    operationId: 'updateContainer',
+    summary: 'Update an existing container.',
+    tag: 'containers',
+    params: {
+      id: z.int().meta({ description: 'The id of the container which should be updated' }),
+    },
+    body: { schema: UpdateContainerRequest, description: 'The container which should be updated' },
+    responses: {
+      200: [ContainerWithProductsResponse, 'The created container entity'],
+      400: [ValidationResponse, 'Validation error'],
+      404: [ContainerErrorResponse, 'Container not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async updateContainer(req: RequestWithToken, res: Response<ContainerWithProductsResponse>): Promise<void> {
     const body = req.body as UpdateContainerRequest;
     const { id } = req.params;
     const containerId = Number.parseInt(id, 10);
@@ -346,7 +373,7 @@ export default class ContainerController extends BaseController {
       };
 
       const revision = await new ContainerService().updateContainer(request, req.token.user);
-      res.json(ContainerService.asContainerResponse(revision));
+      res.json(ContainerService.asContainerWithProductsResponse(revision));
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<ContainerErrorResponse>(res, 404, 'CONTAINER_NOT_FOUND', 'Container not found.');
@@ -357,18 +384,22 @@ export default class ContainerController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /containers/{id}
-   * @summary (Soft) delete the given container. Cannot be undone.
-   * @operationId deleteContainer
-   * @tags containers - Operations of the container controller
-   * @param {integer} id.path.required - The id of the container which should be deleted
-   * @security JWT
-   * @return 204 - Success
-   * @return {ContainerErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async deleteContainer(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/containers/{id}',
+    operationId: 'deleteContainer',
+    summary: '(Soft) delete the given container. Cannot be undone.',
+    tag: 'containers',
+    params: {
+      id: z.int().meta({ description: 'The id of the container which should be deleted' }),
+    },
+    responses: {
+      204: 'Success',
+      404: [ContainerErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteContainer(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('container.delete', { id });
 

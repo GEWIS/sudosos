@@ -24,13 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} AuthenticationNfcRequest
- * @property {string} nfcCode.required
- * @property {number} posId.required - POS identifier
- */
-export default interface AuthenticationNfcRequest {
-  nfcCode: string;
-  posId: number;
-}
+import { z } from 'zod';
 
+const AuthenticationNfcRequest = z.object({
+  nfcCode: z.string(),
+  posId: z.number().meta({ description: 'POS identifier' }),
+}).meta({ id: 'AuthenticationNfcRequest' });
+type AuthenticationNfcRequest = z.infer<typeof AuthenticationNfcRequest>;
+
+export default AuthenticationNfcRequest;

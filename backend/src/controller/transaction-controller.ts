@@ -26,6 +26,7 @@
 
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -49,7 +50,11 @@ import {
   InternalServerErrorResponse,
   sendError,
   TransactionErrorResponse,
+  RestrictionErrorResponse,
 } from './response/error-response';
+import { BaseInvoiceResponse } from './response/invoice-response';
+import { PaginatedBaseTransactionResponse, TransactionResponse } from './response/transaction-response';
+import { FileContents, Operation } from '../openapi/operation';
 
 /**
  * Maps a {@link TransactionVerificationFailureReason} to the error message returned with HTTP 403.
@@ -72,7 +77,6 @@ function verificationFailureMessage(reason: TransactionVerificationFailureReason
 export default class TransactionController extends BaseController {
   private logger: Logger = log4js.getLogger('TransactionController');
 
-
   /**
    * Creates a new transaction controller instance.
    * @param options - The options passed to the base controller.
@@ -93,7 +97,7 @@ export default class TransactionController extends BaseController {
           handler: this.getAllTransactions.bind(this),
         },
         POST: {
-          body: { modelName: 'TransactionRequest' },
+          body: { schema: TransactionRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.createTransaction.bind(this),
           // Kiosk purchases are made with the buyer's lesser (posId) token, which
@@ -108,7 +112,7 @@ export default class TransactionController extends BaseController {
           restrictions: { lesser: true },
         },
         PUT: {
-          body: { modelName: 'TransactionRequest' },
+          body: { schema: TransactionRequest },
           // The caller must be allowed to edit both the existing transaction and the transaction it becomes.
           policy: async (req) => (
             await this.roleManager.can(req.token.roles, 'update', await TransactionController.getRelation(req), 'Transaction', ['*'])
@@ -135,7 +139,7 @@ export default class TransactionController extends BaseController {
       },
       '/validate': {
         POST: {
-          body: { modelName: 'TransactionRequest' },
+          body: { schema: TransactionRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', await TransactionController.postRelation(req), 'Transaction', ['*']),
           handler: this.validateTransaction.bind(this),
         },
@@ -143,31 +147,35 @@ export default class TransactionController extends BaseController {
     };
   }
 
-  /**
-   * GET /transactions
-   * @summary Get a list of all transactions
-   * @operationId getAllTransactions
-   * @tags transactions - Operations of the transaction controller
-   * @security JWT
-   * @param {integer} fromId.query - From-user for selected transactions
-   * @param {integer} createdById.query - User that created selected transaction
-   * @param {integer} toId.query - To-user for selected transactions
-   * @param {integer} excludeById.query - Created by user to exclude from transactions
-   * @param {integer} excludeFromId.query - From user to exclude from transactions
-   * @param {integer} pointOfSaleId.query - Point of sale ID for selected transactions
-   * @param {integer} productId.query - Product ID for selected transactions
-   * @param {integer} productRevision.query - Product Revision for selected transactions. Requires ProductID
-   * @param {integer} invoiceId.query - Only return transactions with rows on this invoice
-   * @param {string} fromDate.query - Start date for selected transactions (inclusive)
-   * @param {string} tillDate.query - End date for selected transactions (exclusive)
-   * @param {integer} take.query - How many transactions the endpoint should return
-   * @param {integer} skip.query - How many transactions should be skipped (for pagination)
-   * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
-   * @return {PaginatedBaseTransactionResponse} 200 - A list of all transactions
-   * @return {TransactionErrorResponse} 400 - Invalid filter or pagination parameter (`INVALID_FILTER`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async getAllTransactions(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transactions',
+    operationId: 'getAllTransactions',
+    summary: 'Get a list of all transactions',
+    tag: 'transactions',
+    query: {
+      fromId: z.int().optional().meta({ description: 'From-user for selected transactions' }),
+      createdById: z.int().optional().meta({ description: 'User that created selected transaction' }),
+      toId: z.int().optional().meta({ description: 'To-user for selected transactions' }),
+      excludeById: z.int().optional().meta({ description: 'Created by user to exclude from transactions' }),
+      excludeFromId: z.int().optional().meta({ description: 'From user to exclude from transactions' }),
+      pointOfSaleId: z.int().optional().meta({ description: 'Point of sale ID for selected transactions' }),
+      productId: z.int().optional().meta({ description: 'Product ID for selected transactions' }),
+      productRevision: z.int().optional().meta({ description: 'Product Revision for selected transactions. Requires ProductID' }),
+      invoiceId: z.int().optional().meta({ description: 'Only return transactions with rows on this invoice' }),
+      fromDate: z.string().optional().meta({ description: 'Start date for selected transactions (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transactions (exclusive)' }),
+      take: z.int().optional().meta({ description: 'How many transactions the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transactions should be skipped (for pagination)' }),
+      transactionId: z.xor([z.int(), z.array(z.int())]).optional().meta({ description: 'Transaction ID(s) for selected transactions' }),
+    },
+    responses: {
+      200: [PaginatedBaseTransactionResponse, 'A list of all transactions'],
+      400: [TransactionErrorResponse, 'Invalid filter or pagination parameter (`INVALID_FILTER`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async getAllTransactions(req: RequestWithToken, res: Response<PaginatedBaseTransactionResponse>): Promise<void> {
     this.logger.trace('transaction.list');
 
     // Parse the filters given in the query parameters. If there are any issues,
@@ -195,21 +203,22 @@ export default class TransactionController extends BaseController {
     }
   }
 
-  /**
-   * POST /transactions
-   * @summary Creates a new transaction
-   * @operationId createTransaction
-   * @tags transactions - Operations of the transaction controller
-   * @param {TransactionRequest} request.body.required -
-   * The transaction which should be created
-   * @security JWT
-   * @return {TransactionResponse} 201 - The created transaction entity
-   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
-   * @return {TransactionErrorResponse} 403 - Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
-   * @return {TransactionErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async createTransaction(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/transactions',
+    operationId: 'createTransaction',
+    summary: 'Creates a new transaction',
+    tag: 'transactions',
+    body: { schema: TransactionRequest, description: 'The transaction which should be created' },
+    responses: {
+      201: [TransactionResponse, 'The created transaction entity'],
+      400: [TransactionErrorResponse, 'Validation error (`INVALID_TRANSACTION`)'],
+      403: [TransactionErrorResponse, 'Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)'],
+      409: [TransactionErrorResponse, 'Insufficient balance (`INSUFFICIENT_BALANCE`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async createTransaction(req: RequestWithToken, res: Response<TransactionResponse>): Promise<void> {
     const body = req.body as TransactionRequest;
     this.logger.trace('transaction.create', { request: body });
 
@@ -243,18 +252,22 @@ export default class TransactionController extends BaseController {
     }
   }
 
-  /**
-   * GET /transactions/{id}
-   * @summary Get a single transaction
-   * @operationId getSingleTransaction
-   * @tags transactions - Operations of the transaction controller
-   * @param {integer} id.path.required - The id of the transaction which should be returned
-   * @security JWT
-   * @return {TransactionResponse} 200 - Single transaction with given id
-   * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async getTransaction(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transactions/{id}',
+    operationId: 'getSingleTransaction',
+    summary: 'Get a single transaction',
+    tag: 'transactions',
+    params: {
+      id: z.int().meta({ description: 'The id of the transaction which should be returned' }),
+    },
+    responses: {
+      200: [TransactionResponse, 'Single transaction with given id'],
+      404: [TransactionErrorResponse, 'Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async getTransaction(req: RequestWithToken, res: Response<TransactionResponse>): Promise<void> {
     const parameters = req.params;
     this.logger.trace('transaction.get', { id: parameters.id });
 
@@ -278,23 +291,26 @@ export default class TransactionController extends BaseController {
     }
   }
 
-  /**
-   * PUT /transactions/{id}
-   * @summary Updates the requested transaction
-   * @operationId updateTransaction
-   * @tags transactions - Operations of the transaction controller
-   * @param {integer} id.path.required - The id of the transaction which should be updated
-   * @param {TransactionRequest} request.body.required -
-   * The updated transaction
-   * @security JWT
-   * @return {TransactionResponse} 200 - The requested transaction entity
-   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
-   * @return {RestrictionErrorResponse} 403 - Lesser tokens cannot update transactions (`LESSER_TOKEN_FORBIDDEN`)
-   * @return {TransactionErrorResponse} 404 - Not found error (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows, insufficient balance, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`, `TERMINAL_PAID_TRANSACTION`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async updateTransaction(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'put',
+    path: '/transactions/{id}',
+    operationId: 'updateTransaction',
+    summary: 'Updates the requested transaction',
+    tag: 'transactions',
+    params: {
+      id: z.int().meta({ description: 'The id of the transaction which should be updated' }),
+    },
+    body: { schema: TransactionRequest, description: 'The updated transaction' },
+    responses: {
+      200: [TransactionResponse, 'The requested transaction entity'],
+      400: [TransactionErrorResponse, 'Validation error (`INVALID_TRANSACTION`)'],
+      403: [RestrictionErrorResponse, 'Lesser tokens cannot update transactions (`LESSER_TOKEN_FORBIDDEN`)'],
+      404: [TransactionErrorResponse, 'Not found error (`TRANSACTION_NOT_FOUND`)'],
+      409: [TransactionErrorResponse, 'Transaction has invoiced rows, insufficient balance, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`, `TERMINAL_PAID_TRANSACTION`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async updateTransaction(req: RequestWithToken, res: Response<TransactionResponse>): Promise<void> {
     const body = req.body as TransactionRequest;
     const { id } = req.params;
     this.logger.trace('transaction.update', { id, request: body });
@@ -335,19 +351,23 @@ export default class TransactionController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /transactions/{id}
-   * @summary Deletes a transaction
-   * @operationId deleteTransaction
-   * @tags transactions - Operations of the transaction controller
-   * @param {integer} id.path.required - The id of the transaction which should be deleted
-   * @security JWT
-   * @return 204 - No content
-   * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async deleteTransaction(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/transactions/{id}',
+    operationId: 'deleteTransaction',
+    summary: 'Deletes a transaction',
+    tag: 'transactions',
+    params: {
+      id: z.int().meta({ description: 'The id of the transaction which should be deleted' }),
+    },
+    responses: {
+      204: 'No content',
+      404: [TransactionErrorResponse, 'Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)'],
+      409: [TransactionErrorResponse, 'Transaction has invoiced rows or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async deleteTransaction(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transaction.delete', { id });
 
@@ -378,18 +398,22 @@ export default class TransactionController extends BaseController {
     }
   }
 
-  /**
-   * GET /transactions/{id}/invoices
-   * @summary Get all invoices containing subtransaction rows from this transaction
-   * @operationId getTransactionInvoices
-   * @tags transactions - Operations of the transaction controller
-   * @param {integer} id.path.required - The transaction ID
-   * @security JWT
-   * @return {Array<BaseInvoiceResponse>} 200 - List of invoices
-   * @return {TransactionErrorResponse} 404 - Transaction not found (`TRANSACTION_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async getTransactionInvoices(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transactions/{id}/invoices',
+    operationId: 'getTransactionInvoices',
+    summary: 'Get all invoices containing subtransaction rows from this transaction',
+    tag: 'transactions',
+    params: {
+      id: z.int().meta({ description: 'The transaction ID' }),
+    },
+    responses: {
+      200: [z.array(BaseInvoiceResponse), 'List of invoices'],
+      404: [TransactionErrorResponse, 'Transaction not found (`TRANSACTION_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async getTransactionInvoices(req: RequestWithToken, res: Response<BaseInvoiceResponse[]>): Promise<void> {
     const { id } = req.params;
     const transactionId = parseInt(id, 10);
     this.logger.trace('transaction.list_invoices', { id });
@@ -409,21 +433,21 @@ export default class TransactionController extends BaseController {
     }
   }
 
-  /**
-   * POST /transactions/validate
-   * @summary Function to validate the transaction before creating it
-   * @operationId validateTransaction
-   * @tags transactions - Operations of the transaction controller
-   * @param {TransactionRequest} request.body.required -
-   * The transaction which should be validated
-   * @return 204 - Transaction is valid
-   * @security JWT
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
-   * @return {TransactionErrorResponse} 403 - Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async validateTransaction(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/transactions/validate',
+    operationId: 'validateTransaction',
+    summary: 'Function to validate the transaction before creating it',
+    tag: 'transactions',
+    body: { schema: TransactionRequest, description: 'The transaction which should be validated' },
+    responses: {
+      204: 'Transaction is valid',
+      400: [TransactionErrorResponse, 'Validation error (`INVALID_TRANSACTION`)'],
+      403: [TransactionErrorResponse, 'Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async validateTransaction(req: RequestWithToken, res: Response<never>): Promise<void> {
     const body = req.body as TransactionRequest;
     this.logger.trace('transaction.validate', { request: body });
 
@@ -456,19 +480,23 @@ export default class TransactionController extends BaseController {
     }
   }
 
-  /**
-   * GET /transactions/{id}/pdf
-   * @summary Get the PDF of the transaction
-   * @operationId getTransactionPdf
-   * @tags transactions - Operations of the transaction controller
-   * @param {integer} id.path.required - The transaction ID
-   * @security JWT
-   * @returns {string} 200 - The requested pdf of the transaction - application/pdf
-   * @return {TransactionErrorResponse} 404 - Transaction not found (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   */
-  public async getTransactionPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transactions/{id}/pdf',
+    operationId: 'getTransactionPdf',
+    summary: 'Get the PDF of the transaction',
+    tag: 'transactions',
+    params: {
+      id: z.int().meta({ description: 'The transaction ID' }),
+    },
+    responses: {
+      200: [FileContents, 'The requested pdf of the transaction', 'application/pdf'],
+      404: [TransactionErrorResponse, 'Transaction not found (`TRANSACTION_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+      502: [TransactionErrorResponse, 'PDF Generator service failed (`PDF_SERVICE_FAILED`)'],
+    },
+  })
+  public async getTransactionPdf(req: RequestWithToken, res: Response<Buffer>): Promise<void> {
     const { id } = req.params;
     const transactionId = parseInt(id, 10);
     this.logger.trace('transaction.get_pdf', { id });

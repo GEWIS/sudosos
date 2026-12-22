@@ -24,12 +24,10 @@
  * @module stripe
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * @typedef {object} StripeRequest
- * @property {DineroObject} amount.required - Safe integer minor units in the server currency and precision
- */
-export interface StripeRequest {
-  amount: DineroObject;
-}
+export const StripeRequest = z.object({
+  amount: DineroObject.meta({ description: 'Safe integer minor units in the server currency and precision' }),
+}).meta({ id: 'StripeRequest' });
+export type StripeRequest = z.infer<typeof StripeRequest>;

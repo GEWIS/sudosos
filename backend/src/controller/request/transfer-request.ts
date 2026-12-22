@@ -24,24 +24,17 @@
  * @module transfers
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * @typedef {object} TransferRequest
- * @property {string} createdAt - Date on which the transfer should be created. Must not be in the future;
- * defaults to now.
- * @property {string} description.required - Description of the transfer. Must not be blank; at most
- * 255 characters after trimming.
- * @property {DineroObject} amount.required - Amount of money being transferred.
- * @property {integer} fromId - from which user the money is being transferred.
- * @property {integer} toId - to which user the money is being transferred.
- * @property {integer} vatId - The vat group id for the transfer.
- */
-export default interface TransferRequest {
-  createdAt?: string;
-  amount: DineroObject;
-  description: string;
-  fromId: number;
-  toId: number;
-  vatId?: number;
-}
+const TransferRequest = z.object({
+  createdAt: z.string().optional().meta({ description: 'Date on which the transfer should be created. Must not be in the future; defaults to now.' }),
+  description: z.string().meta({ description: 'Description of the transfer. Must not be blank; at most 255 characters after trimming.' }),
+  amount: DineroObject.meta({ description: 'Amount of money being transferred.' }),
+  fromId: z.int().nullable().optional().meta({ description: 'from which user the money is being transferred.' }),
+  toId: z.int().nullable().optional().meta({ description: 'to which user the money is being transferred.' }),
+  vatId: z.int().optional().meta({ description: 'The vat group id for the transfer.' }),
+}).meta({ id: 'TransferRequest' });
+type TransferRequest = z.infer<typeof TransferRequest>;
+
+export default TransferRequest;

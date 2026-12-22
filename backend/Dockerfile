@@ -9,8 +9,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY backend/package.json backend/
 RUN HUSKY=0 pnpm install --frozen-lockfile --filter sudosos-backend
 COPY backend/ backend/
-RUN pnpm --filter sudosos-backend build \
- && pnpm --filter sudosos-backend swagger
+RUN pnpm --filter sudosos-backend build
 # Isolated production node_modules (workspace symlinks don't survive COPY)
 RUN HUSKY=0 pnpm deploy --filter sudosos-backend --prod /deploy
 
@@ -26,6 +25,5 @@ COPY --from=build --chown=node /repo/backend/init_scripts /app/init_scripts
 RUN chmod +x /app/init_scripts/*.sh
 
 COPY --from=build --chown=node /repo/backend/out/src /app/out/src
-COPY --from=build --chown=node /repo/backend/out/swagger.json /app/out/swagger.json
 COPY --from=build --chown=node /repo/backend/static /app/out/static
 CMD ["/app/init_scripts/start.sh"]

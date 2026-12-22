@@ -24,93 +24,48 @@
  * @module stripe/payment-request
  */
 
+import { z } from 'zod';
 import BaseResponseWithoutId from './base-response-without-id';
 import { BaseUserResponse } from './user-response';
 import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
 import { PaymentRequestStatus } from '../../entity/payment-request/payment-request-status';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on
- * other responses is the numeric DB id), the UUID is exposed under a
- * semantically named field, mirroring how `QRAuthenticator` exposes its UUID
- * as `sessionId`. The response therefore extends `BaseResponseWithoutId`
- * (timestamps + version, no `id`) and declares a `uuid` of its own.
- *
- * @typedef {object} BasePaymentRequestResponse
- * @property {string} uuid.required - UUID v4 identifier (also the public share-link id).
- * @property {string} createdAt - ISO-8601 creation timestamp.
- * @property {string} updatedAt - ISO-8601 last update timestamp.
- * @property {integer} version - Optimistic-locking version.
- * @property {BaseUserResponse} for.required - The user whose balance will be credited on payment.
- * @property {BaseUserResponse} createdBy.required - The user that issued this request.
- * @property {DineroObject} amount.required - Fixed, immutable amount.
- * @property {string} expiresAt.required - ISO-8601 timestamp after which payments stop being accepted.
- * @property {string} paidAt - ISO-8601 timestamp the request was marked paid (null if not paid). - json:{"nullable":true}
- * @property {string} cancelledAt - ISO-8601 timestamp the request was cancelled (null if not cancelled). - json:{"nullable":true}
- * @property {BaseUserResponse} cancelledBy - The user that cancelled the request (null if not cancelled). - json:{"nullable":true}
- * @property {BaseUserResponse} fulfilledBy - The admin that marked the request paid out-of-band (null for Stripe-settled or unpaid requests). - json:{"nullable":true}
- * @property {string} description - Optional human-readable description. - json:{"nullable":true}
- * @property {string} status.required - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived lifecycle status.
- */
-export interface BasePaymentRequestResponse extends BaseResponseWithoutId {
-  uuid: string;
-  for: BaseUserResponse;
-  createdBy: BaseUserResponse;
-  amount: DineroObject;
-  expiresAt: string;
-  paidAt: string | null;
-  cancelledAt: string | null;
-  cancelledBy: BaseUserResponse | null;
-  fulfilledBy: BaseUserResponse | null;
-  description: string | null;
-  status: PaymentRequestStatus;
-}
+export const BasePaymentRequestResponse = BaseResponseWithoutId.extend({
+  uuid: z.string().meta({ description: 'UUID v4 identifier (also the public share-link id).' }),
+  for: BaseUserResponse.meta({ description: 'The user whose balance will be credited on payment.' }),
+  createdBy: BaseUserResponse.meta({ description: 'The user that issued this request.' }),
+  amount: DineroObject.meta({ description: 'Fixed, immutable amount.' }),
+  expiresAt: z.string().meta({ description: 'ISO-8601 timestamp after which payments stop being accepted.' }),
+  paidAt: nullable(z.string()).meta({ description: 'ISO-8601 timestamp the request was marked paid (null if not paid).' }),
+  cancelledAt: nullable(z.string()).meta({ description: 'ISO-8601 timestamp the request was cancelled (null if not cancelled).' }),
+  cancelledBy: nullable(BaseUserResponse).meta({ description: 'The user that cancelled the request (null if not cancelled).' }),
+  fulfilledBy: nullable(BaseUserResponse).meta({ description: 'The admin that marked the request paid out-of-band (null for Stripe-settled or unpaid requests).' }),
+  description: nullable(z.string()).meta({ description: 'Optional human-readable description.' }),
+  status: z.enum(PaymentRequestStatus).meta({ description: 'Derived lifecycle status.' }),
+}).meta({ id: 'BasePaymentRequestResponse', description: 'PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on other responses is the numeric DB id), the UUID is exposed under a semantically named field, mirroring how `QRAuthenticator` exposes its UUID as `sessionId`. The response therefore extends `BaseResponseWithoutId` (timestamps + version, no `id`) and declares a `uuid` of its own.' });
+export type BasePaymentRequestResponse = z.infer<typeof BasePaymentRequestResponse>;
 
-/**
- * Minimal response returned to unauthenticated callers of the public share
- * link endpoint. It deliberately omits `createdBy`, `cancelledBy`, and other
- * internal audit fields — anyone with the link can see it, so we leak as
- * little user info as possible.
- *
- * @typedef {object} PublicPaymentRequestResponse
- * @property {string} uuid.required - UUID v4 identifier.
- * @property {string} forDisplayName.required - Recipient display name (e.g. "John D.").
- * @property {DineroObject} amount.required - Fixed amount to be paid.
- * @property {string} expiresAt.required - ISO-8601 timestamp after which payments stop being accepted.
- * @property {string} description - Optional human-readable description. - json:{"nullable":true}
- * @property {string} status.required - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived lifecycle status.
- */
-export interface PublicPaymentRequestResponse {
-  uuid: string;
-  forDisplayName: string;
-  amount: DineroObject;
-  expiresAt: string;
-  description: string | null;
-  status: PaymentRequestStatus;
-}
+export const PublicPaymentRequestResponse = z.object({
+  uuid: z.string().meta({ description: 'UUID v4 identifier.' }),
+  forDisplayName: z.string().meta({ description: 'Recipient display name (e.g. "John D.").' }),
+  amount: DineroObject.meta({ description: 'Fixed amount to be paid.' }),
+  expiresAt: z.string().meta({ description: 'ISO-8601 timestamp after which payments stop being accepted.' }),
+  description: nullable(z.string()).meta({ description: 'Optional human-readable description.' }),
+  status: z.enum(PaymentRequestStatus).meta({ description: 'Derived lifecycle status.' }),
+}).meta({ id: 'PublicPaymentRequestResponse', description: 'Minimal response returned to unauthenticated callers of the public share link endpoint. It deliberately omits `createdBy`, `cancelledBy`, and other internal audit fields — anyone with the link can see it, so we leak as little user info as possible.' });
+export type PublicPaymentRequestResponse = z.infer<typeof PublicPaymentRequestResponse>;
 
-/**
- * Response returned from the "start payment" endpoint. Contains just enough
- * to let the browser redirect into the Stripe Payment Element.
- *
- * @typedef {object} PaymentRequestStartResponse
- * @property {string} paymentRequestId.required - The PaymentRequest id the intent is linked to.
- * @property {string} stripeId.required - Stripe payment intent id.
- * @property {string} clientSecret.required - Stripe client secret for the intent.
- */
-export interface PaymentRequestStartResponse {
-  paymentRequestId: string;
-  stripeId: string;
-  clientSecret: string;
-}
+export const PaymentRequestStartResponse = z.object({
+  paymentRequestId: z.string().meta({ description: 'The PaymentRequest id the intent is linked to.' }),
+  stripeId: z.string().meta({ description: 'Stripe payment intent id.' }),
+  clientSecret: z.string().meta({ description: 'Stripe client secret for the intent.' }),
+}).meta({ id: 'PaymentRequestStartResponse', description: 'Response returned from the "start payment" endpoint. Contains just enough to let the browser redirect into the Stripe Payment Element.' });
+export type PaymentRequestStartResponse = z.infer<typeof PaymentRequestStartResponse>;
 
-/**
- * @typedef {object} PaginatedBasePaymentRequestResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<BasePaymentRequestResponse>} records.required - Returned payment requests
- */
-export interface PaginatedBasePaymentRequestResponse {
-  _pagination: PaginationResult;
-  records: BasePaymentRequestResponse[];
-}
+export const PaginatedBasePaymentRequestResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(BasePaymentRequestResponse).meta({ description: 'Returned payment requests' }),
+}).meta({ id: 'PaginatedBasePaymentRequestResponse' });
+export type PaginatedBasePaymentRequestResponse = z.infer<typeof PaginatedBasePaymentRequestResponse>;

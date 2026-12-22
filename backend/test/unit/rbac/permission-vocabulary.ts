@@ -24,7 +24,6 @@ import ts from 'typescript';
 import chai, { expect } from 'chai';
 import express, { Application } from 'express';
 import { DataSource } from 'typeorm';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import {
   findUnknownPermissionReason,
   findVocabularyEntry,
@@ -34,7 +33,6 @@ import {
 import RbacController from '../../../src/controller/rbac-controller';
 import PermissionVocabularyResponse from '../../../src/controller/response/rbac/permission-vocabulary-response';
 import RoleManager from '../../../src/rbac/role-manager';
-import Swagger from '../../../src/start/swagger';
 import database from '../../../src/database/database';
 import { finishTestDB } from '../../helpers/test-helpers';
 import DefaultRoles from '../../../src/rbac/default-roles';
@@ -43,6 +41,7 @@ import User, { UserType } from '../../../src/entity/user/user';
 import TokenHandler from '../../../src/authentication/token-handler';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { signTokenFor } from '../../helpers/user-factory';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const SRC_DIR = path.join(process.cwd(), 'src');
 
@@ -274,7 +273,6 @@ describe('PermissionVocabulary', () => {
     let ctx: {
       connection: DataSource,
       app: Application,
-      specification: SwaggerSpecification,
       userToken: string,
       adminToken: string,
     };
@@ -282,7 +280,6 @@ describe('PermissionVocabulary', () => {
     beforeAll(async () => {
       const connection = await database.initialize();
       const app = express();
-      const specification = await Swagger.initialize(app);
 
       const [user, admin] = await User.save([{
         firstName: 'User',
@@ -305,12 +302,12 @@ describe('PermissionVocabulary', () => {
       const userToken = await signTokenFor(user, tokenHandler);
       const adminToken = await signTokenFor(admin, tokenHandler, 'nonce admin');
 
-      const controller = new RbacController({ specification, roleManager });
+      const controller = new RbacController({ roleManager });
       app.use(express.json());
       app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
       app.use('/rbac', controller.getRouter());
 
-      ctx = { connection, app, specification, userToken, adminToken };
+      ctx = { connection, app, userToken, adminToken };
     });
 
     afterAll(async () => {
@@ -324,9 +321,7 @@ describe('PermissionVocabulary', () => {
 
       expect(res.status).to.equal(200);
       const vocabulary = res.body as PermissionVocabularyResponse[];
-      expect(vocabulary.every((entry) => ctx.specification.validateModel(
-        'PermissionVocabularyResponse', entry, false, true,
-      ).valid)).to.be.true;
+      expect(vocabulary.every((entry) => validateSchema(PermissionVocabularyResponse, entry).valid)).to.be.true;
       expect(vocabulary).to.deep.equal(PERMISSION_VOCABULARY);
     });
 

@@ -62,7 +62,7 @@ describe('SyncController', () => {
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
     c.app.use(express.json());
     c.app.use(tokenMiddleware);
-    const controller = new SyncController({ specification: c.specification, roleManager: c.roleManager });
+    const controller = new SyncController({ roleManager: c.roleManager });
     c.app.use('/sync', controller.getRouter());
 
     ctx = { ...c, adminToken, userToken };

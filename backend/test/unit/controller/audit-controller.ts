@@ -28,7 +28,8 @@ import TokenMiddleware from '../../../src/middleware/token-middleware';
 import AuditController from '../../../src/controller/audit-controller';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-import { AuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
+import { AuditLogEntryResponse, PaginatedAuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -55,7 +56,7 @@ describe('AuditController', () => {
     c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     c.app.use('/audit-logs', new AuditController({
-      specification: c.specification, roleManager: c.roleManager,
+      roleManager: c.roleManager,
     }).getRouter());
 
     ctx = { ...c, admin, localUser, adminToken, token };
@@ -88,43 +89,6 @@ describe('AuditController', () => {
     await finishTestDB(ctx.connection);
   });
 
-  // The enum values are repeated in the JSDoc of the response and the endpoint,
-  // which is what puts them in the Swagger spec and therefore in the generated
-  // client. These guard against that copy drifting from the enum it mirrors.
-  describe('specification', () => {
-    function schemaOf(model: string): { properties: Record<string, { enum?: string[] }> } {
-      return (ctx.specification as unknown as {
-        components: { schemas: Record<string, { properties: Record<string, { enum?: string[] }> }> },
-      }).components.schemas[model];
-    }
-
-    it('should offer every action as an enum value', () => {
-      const { properties } = schemaOf('AuditLogEntryResponse');
-      expect(properties.action.enum).to.have.members(Object.values(AuditAction));
-    });
-
-    it('should offer every entity type as an enum value', () => {
-      const { properties } = schemaOf('AuditLogEntryResponse');
-      expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
-    });
-
-    it('should offer every action and entity type on ExportedAuditLogEntryResponse', () => {
-      const { properties } = schemaOf('ExportedAuditLogEntryResponse');
-      expect(properties.action.enum).to.have.members(Object.values(AuditAction));
-      expect(properties.entityType.enum).to.have.members(Object.values(AuditEntityType));
-    });
-
-    it('should offer the same values as query parameters', () => {
-      const parameters = (ctx.specification as unknown as {
-        paths: Record<string, { get: { parameters: { name: string, schema?: { enum?: string[] } }[] } }>,
-      }).paths['/audit-logs'].get.parameters;
-      const enumOf = (name: string) => parameters.find((p) => p.name === name)?.schema?.enum;
-
-      expect(enumOf('action')).to.have.members(Object.values(AuditAction));
-      expect(enumOf('entityType')).to.have.members(Object.values(AuditEntityType));
-    });
-  });
-
   describe('GET /audit-logs', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
@@ -132,12 +96,7 @@ describe('AuditController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      const validator = ctx.specification.validateModel(
-        'PaginatedAuditLogEntryResponse',
-        res.body,
-        false,
-        true,
-      );
+      const validator = validateSchema(PaginatedAuditLogEntryResponse, res.body);
       expect(validator.valid).to.be.true;
     });
 

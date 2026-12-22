@@ -36,6 +36,10 @@ import { InternalServerErrorResponse, RootErrorResponse, sendError } from './res
 import TermsOfServiceService from '../service/terms-of-service-service';
 import HealthService from '../service/health-service';
 import Redis from 'ioredis';
+import { z } from 'zod';
+import { PaginatedBannerResponse } from './response/banner-response';
+import { TermsOfServiceResponse } from './response/terms-of-service-response';
+import { Operation } from '../openapi/operation';
 
 export default class RootController extends BaseController {
   /**
@@ -91,18 +95,24 @@ export default class RootController extends BaseController {
     };
   }
 
-  /**
-   * GET /public/banners
-   * @summary Returns all existing banners
-   * @operationId getAllOpenBanners
-   * @tags banners - Operations of the banner controller
-   * @param {integer} take.query - How many banners the endpoint should return
-   * @param {integer} skip.query - How many banners should be skipped (for pagination)
-   * @return {PaginatedBannerResponse} 200 - All existing banners
-   * @return {RootErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllBanners(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/public/banners',
+    operationId: 'getAllOpenBanners',
+    summary: 'Returns all existing banners',
+    tag: 'banners',
+    public: true,
+    query: {
+      take: z.int().optional().meta({ description: 'How many banners the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many banners should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedBannerResponse, 'All existing banners'],
+      400: [RootErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllBanners(req: Request, res: Response<PaginatedBannerResponse>): Promise<void> {
     this.logger.trace('banner.list_public');
 
     let take;
@@ -132,15 +142,19 @@ export default class RootController extends BaseController {
 
   // Answers from memory so a database outage does not fail the liveness probe.
   // `maintenanceMode` can lag behind a change made through another instance.
-  /**
-   * GET /ping
-   * @summary Get the current status of the backend
-   * @operationId ping
-   * @tags root - Operations of the root controller
-   * @return {ServerStatusResponse} 200 - Success
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async ping(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/ping',
+    operationId: 'ping',
+    summary: 'Get the current status of the backend',
+    tag: 'root',
+    public: true,
+    responses: {
+      200: [ServerStatusResponse, 'Success'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async ping(req: Request, res: Response<ServerStatusResponse>): Promise<void> {
     this.logger.trace('root.ping');
 
     try {
@@ -154,15 +168,19 @@ export default class RootController extends BaseController {
     }
   }
 
-  /**
-   * GET /ready
-   * @summary Check whether the backend can handle requests
-   * @operationId ready
-   * @tags root - Operations of the root controller
-   * @return {ReadinessResponse} 200 - The database and Redis are reachable
-   * @return {ReadinessResponse} 503 - The database or Redis is unreachable
-   */
-  public async ready(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/ready',
+    operationId: 'ready',
+    summary: 'Check whether the backend can handle requests',
+    tag: 'root',
+    public: true,
+    responses: {
+      200: [ReadinessResponse, 'The database and Redis are reachable'],
+      503: [ReadinessResponse, 'The database or Redis is unreachable'],
+    },
+  })
+  public async ready(req: Request, res: Response<ReadinessResponse>): Promise<void> {
     this.logger.trace('root.ready', { ip: req.ip });
 
     const readiness = await HealthService.getReadiness(this.redisConnection);
@@ -172,15 +190,19 @@ export default class RootController extends BaseController {
     res.status(readiness.ready ? 200 : 503).json(readiness as ReadinessResponse);
   }
 
-  /**
-   * GET /terms-of-service/latest
-   * @summary Get the latest terms of service version
-   * @operationId getLatestTermsOfService
-   * @tags termsOfService - Operations of the terms of service controller
-   * @return {TermsOfServiceResponse} 200 - The requested terms of service version
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getLatestTOS(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/terms-of-service/latest',
+    operationId: 'getLatestTermsOfService',
+    summary: 'Get the latest terms of service version',
+    tag: 'termsOfService',
+    public: true,
+    responses: {
+      200: [TermsOfServiceResponse, 'The requested terms of service version'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async getLatestTOS(req: Request, res: Response<TermsOfServiceResponse>): Promise<void> {
     try {
       const tos = await TermsOfServiceService.getLatestTermsOfService();
       res.json(TermsOfServiceService.asTermsOfServiceResponse(tos));

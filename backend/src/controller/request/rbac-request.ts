@@ -24,24 +24,19 @@
  * @module rbac
  */
 
-import Role from '../../entity/rbac/role';
-import Permission from '../../entity/rbac/permission';
+import { z } from 'zod';
 
-/**
- * @typedef {object} UpdateRoleRequest
- * @property {string} name.required - Name of the role
- */
-export interface UpdateRoleRequest extends Pick<Role, 'name'> {}
+export const UpdateRoleRequest = z.object({
+  name: z.string().meta({ description: 'Name of the role' }),
+}).meta({ id: 'UpdateRoleRequest' });
+export type UpdateRoleRequest = z.infer<typeof UpdateRoleRequest>;
 
-/**
- * @typedef {object} CreatePermissionParams
- * @property {string} entity.required - Entity
- * @property {string} action.required - Action
- * @property {string} relation.required - Relation
- * @property {Array<string>} attributes.required - Attributes
- */
+export const CreatePermissionParams = z.object({
+  entity: z.string().meta({ description: 'Entity' }),
+  action: z.string().meta({ description: 'Action' }),
+  relation: z.string().meta({ description: 'Relation' }),
+  attributes: z.array(z.string()).meta({ description: 'Attributes' }),
+}).meta({ id: 'CreatePermissionParams' });
+export type CreatePermissionParams = z.infer<typeof CreatePermissionParams>;
 
-/**
- * @typedef {Array<CreatePermissionParams>} CreatePermissionsRequest
- */
-export interface CreatePermissionParams extends Pick<Permission, 'entity' | 'action' | 'relation' | 'attributes'> {}
+export const CreatePermissionsRequest = z.array(CreatePermissionParams);

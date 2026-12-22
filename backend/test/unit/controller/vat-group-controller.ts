@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 
 import VatGroupController from '../../../src/controller/vat-group-controller';
@@ -30,7 +29,6 @@ import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity
 import { UpdateVatGroupRequest, VatGroupRequest } from '../../../src/controller/request/vat-group-request';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
@@ -42,6 +40,8 @@ import {
   VatGroupSeeder,
 } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { PaginatedVatGroupResponse, VatGroupResponse } from '../../../src/controller/response/vat-group-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -49,7 +49,6 @@ describe('VatGroupController', () => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: VatGroupController,
     user: User,
     token: string,
@@ -85,7 +84,6 @@ describe('VatGroupController', () => {
     };
 
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -96,7 +94,7 @@ describe('VatGroupController', () => {
     });
     const token = await signTokenFor(user, tokenHandler, 'nonce admin');
 
-    const controller = new VatGroupController({ specification, roleManager });
+    const controller = new VatGroupController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/vat-groups', controller.getRouter());
@@ -104,7 +102,6 @@ describe('VatGroupController', () => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       user,
       token,
@@ -126,7 +123,7 @@ describe('VatGroupController', () => {
 
       expect(res.status).to.equal(200);
 
-      const validation1 = ctx.specification.validateModel('PaginatedVatGroupResponse', res.body, false, true);
+      const validation1 = validateSchema(PaginatedVatGroupResponse, res.body);
       expect(validation1.valid).to.be.true;
 
       const vatGroups = res.body.records as VatGroup[];
@@ -135,7 +132,7 @@ describe('VatGroupController', () => {
 
       expect(vatGroups.length).to.equal(ctx.vatGroups.length);
       vatGroups.forEach((vatGroup) => {
-        const validation2 = ctx.specification.validateModel('VatGroup', vatGroup, false, true);
+        const validation2 = validateSchema(VatGroupResponse, vatGroup);
         expect(validation2.valid).to.be.true;
       });
 
@@ -246,7 +243,7 @@ describe('VatGroupController', () => {
       expect(res.status).to.equal(201);
       expect(await VatGroup.count()).to.equal(count + 1);
 
-      const validation = ctx.specification.validateModel('VatGroup', res.body, false, true);
+      const validation = validateSchema(VatGroupResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should record the calling user as the actor of the audit entry', async () => {
@@ -342,7 +339,7 @@ describe('VatGroupController', () => {
 
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification.validateModel('VatGroup', res.body, false, true);
+      const validation = validateSchema(VatGroupResponse, res.body);
       expect(validation.valid).to.be.true;
     });
     it('should return an HTTP 404 if VAT group does not exist', async () => {

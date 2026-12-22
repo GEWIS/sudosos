@@ -25,6 +25,8 @@
  */
 
 import { RequestHandler } from 'express';
+import type { z } from 'zod';
+import type { ValidationOptions } from '../openapi/validation';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { TokenRestrictions } from '../middleware/restriction-middleware';
 
@@ -34,22 +36,13 @@ import { TokenRestrictions } from '../middleware/restriction-middleware';
 export type Method = 'POST' | 'GET' | 'PATCH' | 'DELETE' | 'PUT';
 
 /**
- * The BodyValidator interface represents the Swagger model validation that is performed on the
- * HTTP request body.
+ * The BodyValidator interface represents the validation that is performed on the HTTP request body.
  */
-export interface BodyValidator {
+export interface BodyValidator extends ValidationOptions {
   /**
-   * The name of the Swagger model against which validation will happen.
+   * The schema against which the body is validated.
    */
-  modelName: string,
-  /**
-   * Whether or not an empty body should pass the validation.
-   */
-  allowBlankTarget?: boolean,
-  /**
-   * Whether or not properties not defined in the original model are allowed in the body.
-   */
-  allowExtraProperties?: boolean,
+  schema: z.ZodType,
 }
 
 /**

@@ -22,7 +22,6 @@ import { DataSource, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import log4js, { Logger } from 'log4js';
 import sinon from 'sinon';
 import TransactionController from '../../../src/controller/transaction-controller';
@@ -30,11 +29,10 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import Database from '../../../src/database/database';
 import seedDatabase from '../../seed';
-import Swagger from '../../../src/start/swagger';
 import TokenHandler from '../../../src/authentication/token-handler';
 import User, { UserType } from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
-import { BaseTransactionResponse } from '../../../src/controller/response/transaction-response';
+import { BaseTransactionResponse, PaginatedBaseTransactionResponse, TransactionResponse } from '../../../src/controller/response/transaction-response';
 import { verifyBaseTransactionEntity } from '../validators';
 import RoleManager from '../../../src/rbac/role-manager';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
@@ -61,6 +59,7 @@ import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { createValidTransactionRequestPOS, getPOSOwnedBy } from '../../helpers/transaction-factory';
 import { PointOfSaleWithContainersResponse } from '../../../src/controller/response/point-of-sale-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -68,7 +67,6 @@ describe('TransactionController', (): void => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: TransactionController,
     userToken: string,
     adminToken: string,
@@ -78,7 +76,6 @@ describe('TransactionController', (): void => {
     users: User[],
     transactions: Transaction[],
     validTransReq: TransactionRequest,
-    swaggerspec: SwaggerSpecification,
     logger: Logger,
     tokenHandler: TokenHandler,
   };
@@ -135,8 +132,6 @@ describe('TransactionController', (): void => {
       connection,
       app,
       organ: undefined,
-      swaggerspec: undefined,
-      specification: undefined,
       controller: undefined,
       userToken: undefined,
       adminToken: undefined,
@@ -160,11 +155,7 @@ describe('TransactionController', (): void => {
     ctx.userToken = await signTokenFor(ctx.users[0], ctx.tokenHandler);
     ctx.adminToken = await signTokenFor(ctx.users[6], ctx.tokenHandler, 'nonce admin');
     ctx.organMemberToken = await signTokenFor(ctx.users[1], ctx.tokenHandler, 'nonce organ', [ctx.users[0]]);
-
-    ctx.specification = await Swagger.initialize(ctx.app);
-    ctx.swaggerspec = await Swagger.importSpecification();
     ctx.controller = new TransactionController({
-      specification: ctx.specification,
       roleManager,
     });
 
@@ -211,12 +202,7 @@ describe('TransactionController', (): void => {
         .get('/transactions')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedBaseTransactionResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedBaseTransactionResponse, res.body).valid).to.be.true;
     });
 
     it('should only return transactions on the given invoice', async () => {
@@ -245,7 +231,7 @@ describe('TransactionController', (): void => {
 
       expect(transactions.length).to.equal(pagination.take);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(ctx.swaggerspec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
 
       expect(pagination.take).to.equal(defaultPagination());
@@ -274,10 +260,9 @@ describe('TransactionController', (): void => {
       );
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(actualTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
         expect(transaction.from.id).to.equal(fromId);
       });
     });
@@ -332,10 +317,9 @@ describe('TransactionController', (): void => {
       );
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(actualTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
         expect(transaction.createdBy.id).to.equal(createdById);
       });
     });
@@ -362,10 +346,9 @@ describe('TransactionController', (): void => {
           .some((subTransaction) => subTransaction.to.id === toId));
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(actualTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
     });
 
@@ -386,11 +369,10 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       let transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       const pagination = defaultPagination();
       expect(transactions.length).to.equal(pagination);
       transactions.forEach((t) => {
-        verifyBaseTransactionEntity(spec, t);
+        verifyBaseTransactionEntity(t);
         expect(new Date(t.createdAt)).to.be.greaterThan(fromDate);
       });
 
@@ -422,11 +404,10 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       let transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       const pagination = defaultPagination();
       expect(transactions.length).to.equal(pagination);
       transactions.map((t: BaseTransactionResponse): undefined => {
-        verifyBaseTransactionEntity(spec, t);
+        verifyBaseTransactionEntity(t);
         expect(new Date(t.createdAt)).to.be.lessThan(tillDate);
         return undefined;
       });
@@ -465,10 +446,9 @@ describe('TransactionController', (): void => {
             .some((subTransactionRow) => subTransactionRow.product.product.id === productId)));
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(actualTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
     });
 
@@ -489,10 +469,9 @@ describe('TransactionController', (): void => {
               && subTransactionRow.product.revision === productRevision)));
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(actualTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
     });
 
@@ -531,10 +510,9 @@ describe('TransactionController', (): void => {
       const transactions = res.body.records as BaseTransactionResponse[];
       // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(take);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
 
       expect(pagination.take).to.equal(take);
@@ -561,10 +539,9 @@ describe('TransactionController', (): void => {
       const transactions = res.body.records as BaseTransactionResponse[];
       // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
-      const spec = await Swagger.importSpecification();
 
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
 
       expect(pagination.take).to.equal(defaultPagination());
@@ -592,11 +569,9 @@ describe('TransactionController', (): void => {
       const actualTransactions = ctx.transactions.filter(
         (transaction) => transaction.from.id !== excludeFromId,
       );
-
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(actualTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
     });
 
@@ -621,7 +596,7 @@ describe('TransactionController', (): void => {
 
       expect(transactions.length).to.equal(databaseTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(ctx.swaggerspec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
     });
 
@@ -639,10 +614,9 @@ describe('TransactionController', (): void => {
         .filter((transactions) => transactions.createdBy.id != excludeById);
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(actualTransactions.length);
       transactions.forEach((transaction: BaseTransactionResponse) => {
-        verifyBaseTransactionEntity(spec, transaction);
+        verifyBaseTransactionEntity(transaction);
       });
     });
 
@@ -803,11 +777,7 @@ describe('TransactionController', (): void => {
         .get(`/transactions/${trans.id}`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
       expect(res.status).to.equal(200);
-      const valid = ctx.specification.validateModel(
-        'TransactionResponse',
-        res.body,
-        false,
-        true);
+      const valid = validateSchema(TransactionResponse, res.body);
       expect(valid.valid).to.be.true;
       expect(res.body.id).to.equal(trans.id);
       expect(res.body.paidByTerminal).to.be.false;
@@ -962,12 +932,7 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validTransReq);
       expect(res.status).to.equal(201);
-      expect(ctx.specification.validateModel(
-        'TransactionResponse',
-        res.body,
-        false,
-        false,
-      ).valid).to.be.true;
+      expect(validateSchema(TransactionResponse, res.body, { allowExtraProperties: true }).valid).to.be.true;
     });
     it('should return an HTTP 403 if user is not connected to createdBy via organ', async () => {
       await inUserContext(await (await UserFactory()).clone(2),
@@ -1454,12 +1419,7 @@ describe('TransactionController', (): void => {
         .put(`/transactions/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(withOneMoreOfFirstRow(ctx.validTransReq));
-      expect(ctx.specification.validateModel(
-        'TransactionResponse',
-        res.body,
-        false,
-        false,
-      ).valid).to.be.true;
+      expect(validateSchema(TransactionResponse, res.body, { allowExtraProperties: true }).valid).to.be.true;
 
       expect(res.body).to.not.eql(toUpdate);
       expect(res.status).to.equal(200);

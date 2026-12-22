@@ -24,41 +24,21 @@
  * @module debtors
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * @typedef {object} HandoutFinesRequest
- * @property {Array<integer>} userIds.required - Users to fine. If a user is not eligible for a fine, a fine of 0,00 will be handed out.
- * @property {string} referenceDate.required - Reference date to calculate the balance and thus the height of the fine for.
- */
-export interface HandoutFinesRequest {
-  userIds: number[];
-  referenceDate: string;
-}
+export const HandoutFinesRequest = z.object({
+  userIds: z.array(z.int()).meta({ description: 'Users to fine. If a user is not eligible for a fine, a fine of 0,00 will be handed out.' }),
+  referenceDate: z.string().meta({ description: 'Reference date to calculate the balance and thus the height of the fine for.' }),
+}).meta({ id: 'HandoutFinesRequest' });
+export type HandoutFinesRequest = z.infer<typeof HandoutFinesRequest>;
 
-/**
- * @typedef {object} NotifyDebtRequest
- * @property {Array<integer>} userIds.required - Users to remind of their negative balance.
- * Users who are no longer in debt are skipped.
- */
-export interface NotifyDebtRequest {
-  userIds: number[];
-}
+export const NotifyDebtRequest = z.object({
+  userIds: z.array(z.int()).meta({ description: 'Users to remind of their negative balance. Users who are no longer in debt are skipped.' }),
+}).meta({ id: 'NotifyDebtRequest' });
+export type NotifyDebtRequest = z.infer<typeof NotifyDebtRequest>;
 
-/**
- * The total request and all its fields are optional for backwards compatibility's sake.
- * If this request object is extended, it is probably best to make everything required
- * and remove the backwards compatibility, as the frontend will (and should) already use
- * this new object. See https://github.com/GEWIS/sudosos-backend/pull/344
- *
- * @typedef {object} WaiveFinesRequest
- * @property {DineroObject} amount - The amount of fines that have to be
- * waived. Cannot be negative or more than the total amount of unpaid fines.
- */
-export interface WaiveFinesRequest {
-  /**
-   * The amount of fines that have to be waived. Cannot be
-   * negative or more than the total amount of unpaid fines.
-   */
-  amount?: DineroObject;
-}
+export const WaiveFinesRequest = z.object({
+  amount: DineroObject.optional().meta({ description: 'The amount of fines that have to be waived. Cannot be negative or more than the total amount of unpaid fines.' }),
+}).meta({ id: 'WaiveFinesRequest', description: 'The total request and all its fields are optional for backwards compatibility\'s sake. If this request object is extended, it is probably best to make everything required and remove the backwards compatibility, as the frontend will (and should) already use this new object. See https://github.com/GEWIS/sudosos-backend/pull/344' });
+export type WaiveFinesRequest = z.infer<typeof WaiveFinesRequest>;

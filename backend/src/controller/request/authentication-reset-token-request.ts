@@ -24,14 +24,13 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} AuthenticationResetTokenRequest
- * @property {string} accountMail.required - The mail of the user
- * @property {string} token.required - The reset token passcode
- * @property {string} password.required - The new password to set
- */
-export default interface AuthenticationResetTokenRequest {
-  accountMail: string,
-  token: string,
-  password: string,
-}
+import { z } from 'zod';
+
+const AuthenticationResetTokenRequest = z.object({
+  accountMail: z.string().meta({ description: 'The mail of the user' }),
+  token: z.string().meta({ description: 'The reset token passcode' }),
+  password: z.string().meta({ description: 'The new password to set' }),
+}).meta({ id: 'AuthenticationResetTokenRequest' });
+type AuthenticationResetTokenRequest = z.infer<typeof AuthenticationResetTokenRequest>;
+
+export default AuthenticationResetTokenRequest;

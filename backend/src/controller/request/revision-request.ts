@@ -23,12 +23,12 @@
  * @module
  */
 
-/**
- * @typedef {object} RevisionRequest
- * @property {integer} id.required - revision id
- * @property {integer} revision.required - revision number
- */
-export default interface RevisionRequest {
-  id: number,
-  revision: number,
-}
+import { z } from 'zod';
+
+const RevisionRequest = z.object({
+  id: z.int().meta({ description: 'revision id' }),
+  revision: z.int().meta({ description: 'revision number' }),
+}).meta({ id: 'RevisionRequest' });
+type RevisionRequest = z.infer<typeof RevisionRequest>;
+
+export default RevisionRequest;

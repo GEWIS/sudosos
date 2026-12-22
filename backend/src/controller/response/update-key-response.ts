@@ -24,13 +24,11 @@
  * @module authentication
  */
 
-import BaseResponse from './base-response';
+import { z } from 'zod';
 
-/**
- * @typedef {object} UpdateKeyResponse
- * @property {string} key.required - The key to return
- */
-export default interface UpdateKeyResponse extends BaseResponse {
-  key: string,
-}
+const UpdateKeyResponse = z.object({
+  key: z.string().meta({ description: 'The key to return' }),
+}).meta({ id: 'UpdateKeyResponse' });
+type UpdateKeyResponse = z.infer<typeof UpdateKeyResponse>;
 
+export default UpdateKeyResponse;

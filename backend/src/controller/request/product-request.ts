@@ -24,6 +24,7 @@
  * @module catalogue/products
  */
 
+import { z } from 'zod';
 import { DineroObject } from '../response/dinero-object';
 
 /**
@@ -59,33 +60,27 @@ export interface UpdateProductParams extends BaseProductParams {
  */
 export type ProductRequest = UpdateProductParams | CreateProductParams;
 
-/**
- * API Request for creating a `product` entity.
- * @typedef {object} CreateProductRequest
- * @property {string} name.required - Name of the product, trimmed, at most 64 characters
- * @property {DineroObject} priceInclVat.required - Price of the product
- * @property {number} vat.required - VAT group ID of the product
- * @property {number} category.required  - Category of the product
- * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals, between 0 and 100
- * @property {boolean} featured - If product is featured
- * @property {boolean} preferred - If product is preferred
- * @property {boolean} priceList - If product is shown on narrowcasting screens
- * @property {number} ownerId.required - ID of the owner
- */
-export interface CreateProductRequest extends BaseProductParams {
-  ownerId: number,
-}
+export const CreateProductRequest = z.object({
+  name: z.string().meta({ description: 'Name of the product, trimmed, at most 64 characters' }),
+  priceInclVat: DineroObject.meta({ description: 'Price of the product' }),
+  vat: z.number().meta({ description: 'VAT group ID of the product' }),
+  category: z.number().meta({ description: 'Category of the product' }),
+  alcoholPercentage: z.number().meta({ description: 'Alcohol percentage of the product in 2 decimals, between 0 and 100' }),
+  featured: z.boolean().optional().meta({ description: 'If product is featured' }),
+  preferred: z.boolean().optional().meta({ description: 'If product is preferred' }),
+  priceList: z.boolean().optional().meta({ description: 'If product is shown on narrowcasting screens' }),
+  ownerId: z.number().meta({ description: 'ID of the owner' }),
+}).meta({ id: 'CreateProductRequest', description: 'API Request for creating a `product` entity.' });
+export type CreateProductRequest = z.infer<typeof CreateProductRequest>;
 
-/**
- * API Request for updating a `product` entity.
- * @typedef {object} UpdateProductRequest
- * @property {string} name.required - Name of the product, trimmed, at most 64 characters
- * @property {DineroObject} priceInclVat.required - Price of the product
- * @property {number} vat.required - VAT group ID of the product
- * @property {number} category.required  - Category of the product
- * @property {number} alcoholPercentage.required  - Alcohol percentage of the product in 2 decimals, between 0 and 100
- * @property {boolean} featured - If product is featured. Omit to keep the current value.
- * @property {boolean} preferred - If product is preferred. Omit to keep the current value.
- * @property {boolean} priceList - If product should be shown on narrowcasting screens. Omit to keep the current value.
- */
-export type UpdateProductRequest = BaseProductParams;
+export const UpdateProductRequest = z.object({
+  name: z.string().meta({ description: 'Name of the product, trimmed, at most 64 characters' }),
+  priceInclVat: DineroObject.meta({ description: 'Price of the product' }),
+  vat: z.number().meta({ description: 'VAT group ID of the product' }),
+  category: z.number().meta({ description: 'Category of the product' }),
+  alcoholPercentage: z.number().meta({ description: 'Alcohol percentage of the product in 2 decimals, between 0 and 100' }),
+  featured: z.boolean().optional().meta({ description: 'If product is featured. Omit to keep the current value.' }),
+  preferred: z.boolean().optional().meta({ description: 'If product is preferred. Omit to keep the current value.' }),
+  priceList: z.boolean().optional().meta({ description: 'If product should be shown on narrowcasting screens. Omit to keep the current value.' }),
+}).meta({ id: 'UpdateProductRequest', description: 'API Request for updating a `product` entity.' });
+export type UpdateProductRequest = z.infer<typeof UpdateProductRequest>;

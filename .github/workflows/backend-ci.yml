@@ -45,7 +45,6 @@ jobs:
         with: { node-version: '24', cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm run backend:build
-      - run: pnpm run backend:swagger
       - name: Copy static assets into out/
         run: mkdir -p backend/out/static && cp -r backend/static/. backend/out/static/
       - name: Compress out folder

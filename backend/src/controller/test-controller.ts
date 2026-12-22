@@ -32,6 +32,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import Notifier, { HelloWorldOptions } from '../notifications';
 import { InternalServerErrorResponse, sendError } from './response/error-response';
 import { NotificationTypes } from '../notifications/notification-types';
+import { Operation } from '../openapi/operation';
 
 export default class TestController extends BaseController {
   /**
@@ -62,16 +63,18 @@ export default class TestController extends BaseController {
     };
   }
 
-  /**
-   * POST /test/hello-world
-   * @summary Get a beautiful Hello World email to your inbox
-   * @operationId helloworld
-   * @tags test - Operations of the test controller
-   * @security JWT
-   * @return 204 - Success
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async helloWorld(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/test/hello-world',
+    operationId: 'helloworld',
+    summary: 'Get a beautiful Hello World email to your inbox',
+    tag: 'test',
+    responses: {
+      204: 'Success',
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async helloWorld(req: RequestWithToken, res: Response<never>): Promise<void> {
     this.logger.trace('test.hello_world');
 
     try {

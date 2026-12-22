@@ -24,22 +24,15 @@
  * @module stripe/terminal-payment
  */
 
+import { z } from 'zod';
 import { TransactionRequest } from './transaction-request';
 
-/**
- * @typedef {object} CreateTerminalPaymentRequest
- * @property {TransactionRequest} transaction.required - The transaction to
- * be created/paid by terminal payment
- */
-export interface CreateTerminalPaymentRequest {
-  transaction: TransactionRequest;
-}
+export const CreateTerminalPaymentRequest = z.object({
+  transaction: TransactionRequest.meta({ description: 'The transaction to be created/paid by terminal payment' }),
+}).meta({ id: 'CreateTerminalPaymentRequest' });
+export type CreateTerminalPaymentRequest = z.infer<typeof CreateTerminalPaymentRequest>;
 
-/**
- * @typedef {object} StartTerminalPaymentRequest
- * @property {string} stripeTerminalId.required - The ID of the Stripe
- * terminal to perform the payment with
- */
-export interface StartTerminalPaymentRequest {
-  stripeTerminalId: string;
-}
+export const StartTerminalPaymentRequest = z.object({
+  stripeTerminalId: z.string().meta({ description: 'The ID of the Stripe terminal to perform the payment with' }),
+}).meta({ id: 'StartTerminalPaymentRequest' });
+export type StartTerminalPaymentRequest = z.infer<typeof StartTerminalPaymentRequest>;

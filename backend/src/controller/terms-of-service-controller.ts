@@ -26,6 +26,7 @@
 
 import { Request, Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import TermsOfServiceService from '../service/terms-of-service-service';
@@ -35,6 +36,8 @@ import {
   TermsOfServiceErrorResponse,
 } from './response/error-response';
 import { NotFoundError } from '../errors';
+import { TermsOfServiceResponse } from './response/terms-of-service-response';
+import { Operation } from '../openapi/operation';
 
 export default class TermsOfServiceController extends BaseController {
   /**
@@ -65,19 +68,23 @@ export default class TermsOfServiceController extends BaseController {
     };
   }
 
-  /**
-     * GET /terms-of-service
-     * @summary Get a terms of service version by version number
-     * @operationId getTermsOfService
-     * @tags termsOfService - Operations of the terms of service controller
-     * @security JWT
-     * @param {string} version.query.required - The version of the terms of service to retrieve (e.g. "1.0")
-     * @return {TermsOfServiceResponse} 200 - The requested terms of service version
-     * @return {TermsOfServiceErrorResponse} 400 - Version query parameter is required (`MISSING_VERSION`)
-     * @return {TermsOfServiceErrorResponse} 404 - Terms of service version not found (`TOS_NOT_FOUND`)
-     * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-     */
-  public async getTOS(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/terms-of-service',
+    operationId: 'getTermsOfService',
+    summary: 'Get a terms of service version by version number',
+    tag: 'termsOfService',
+    query: {
+      version: z.string().meta({ description: 'The version of the terms of service to retrieve (e.g. "1.0")' }),
+    },
+    responses: {
+      200: [TermsOfServiceResponse, 'The requested terms of service version'],
+      400: [TermsOfServiceErrorResponse, 'Version query parameter is required (`MISSING_VERSION`)'],
+      404: [TermsOfServiceErrorResponse, 'Terms of service version not found (`TOS_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+    },
+  })
+  public async getTOS(req: Request, res: Response<TermsOfServiceResponse>): Promise<void> {
     const { version } = req.query;
     if (!version) {
       sendError<TermsOfServiceErrorResponse>(res, 400, 'MISSING_VERSION', 'The version query parameter is required.');

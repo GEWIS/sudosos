@@ -24,6 +24,7 @@
  * @module transfers
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { DineroObject } from './dinero-object';
 import { BaseUserResponse } from './user-response';
@@ -37,105 +38,61 @@ import { BaseWriteOffResponse } from './write-off-response';
 import { BaseInactiveAdministrativeCostResponse } from './inactive-administrative-cost-response';
 import { SellerPayoutResponse } from './seller-payout-response';
 import { BasePaymentRequestResponse } from './payment-request-response';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * @typedef {object} TransferTerminalPaymentResponse
- * @property {integer} id.required - ID of the terminal payment
- * @property {integer} transactionId - ID of the transaction that was paid, if any - json:{"nullable":true}
- */
-export interface TransferTerminalPaymentResponse {
-  id: number;
-  transactionId: number | null;
-}
+export const TransferTerminalPaymentResponse = z.object({
+  id: z.int().meta({ description: 'ID of the terminal payment' }),
+  transactionId: nullable(z.int()).meta({ description: 'ID of the transaction that was paid, if any' }),
+}).meta({ id: 'TransferTerminalPaymentResponse' });
+export type TransferTerminalPaymentResponse = z.infer<typeof TransferTerminalPaymentResponse>;
 
-/**
- * @typedef {allOf|BaseResponse} TransferResponse
- * @property {string} description.required - Description of the transfer
- * @property {DineroObject} amountInclVat.required - Amount of money being transferred
- * @property {BaseUserResponse} from - from which user the money is being transferred
- * @property {BaseUserResponse} to - to which user the money is being transferred.
- * @property {BaseInvoiceResponse} invoice - invoice belonging to this transfer - json:{"nullable":true}
- * @property {StripeDepositResponse} deposit - deposit belonging to this transfer - json:{"nullable":true}
- * @property {BasePayoutRequestResponse} payoutRequest - payout request belonging to this transfer - json:{"nullable":true}
- * @property {FineResponse} fine - fine belonging to this transfer - json:{"nullable":true}
- * @property {VatGroupResponse} vat - vat group belonging to this transfer - json:{"nullable":true}
- * @property {BaseWriteOffResponse} writeOff - write-off belonging to this transfer - json:{"nullable":true}
- * @property {UserFineGroupResponse} waivedFines - fines that have been waived by this transfer - json:{"nullable":true}
- * @property {BaseInactiveAdministrativeCostResponse} inactiveAdministrativeCost - inactive administrative cost that belongs to this transfer - json:{"nullable":true}
- * @property {SellerPayoutResponse} sellerPayout - seller payout belonging to this transfer - json:{"nullable":true}
- * @property {BaseInvoiceResponse} creditInvoice - invoice that this transfer reverses (credit note or deletion) - json:{"nullable":true}
- * @property {TransferTerminalPaymentResponse} terminalPayment - card terminal payment that this transfer credits - json:{"nullable":true}
- * @property {BasePaymentRequestResponse} paymentRequest - payment request that this transfer settles - json:{"nullable":true}
- */
-export interface TransferResponse extends BaseResponse {
-  amountInclVat: DineroObject;
-  description: string;
-  from: BaseUserResponse;
-  to: BaseUserResponse;
-  invoice?: BaseInvoiceResponse | null;
-  deposit?: StripeDepositResponse | null;
-  payoutRequest?: BasePayoutRequestResponse | null;
-  fine?: FineResponse | null;
-  vat?: BaseVatGroupResponse | null;
-  writeOff?: BaseWriteOffResponse | null;
-  waivedFines?: UserFineGroupResponse | null;
-  inactiveAdministrativeCost?: BaseInactiveAdministrativeCostResponse | null;
-  sellerPayout?: SellerPayoutResponse | null;
-  creditInvoice?: BaseInvoiceResponse | null;
-  terminalPayment?: TransferTerminalPaymentResponse | null;
-  paymentRequest?: BasePaymentRequestResponse | null;
-}
+export const TransferResponse = BaseResponse.extend({
+  description: z.string().meta({ description: 'Description of the transfer' }),
+  amountInclVat: DineroObject.meta({ description: 'Amount of money being transferred' }),
+  from: BaseUserResponse.optional().meta({ description: 'from which user the money is being transferred' }),
+  to: BaseUserResponse.optional().meta({ description: 'to which user the money is being transferred.' }),
+  invoice: z.lazy((): z.ZodType<BaseInvoiceResponse> => BaseInvoiceResponse).nullable().optional().meta({ description: 'invoice belonging to this transfer' }),
+  deposit: StripeDepositResponse.nullable().optional().meta({ description: 'deposit belonging to this transfer' }),
+  payoutRequest: BasePayoutRequestResponse.nullable().optional().meta({ description: 'payout request belonging to this transfer' }),
+  fine: FineResponse.nullable().optional().meta({ description: 'fine belonging to this transfer' }),
+  vat: BaseVatGroupResponse.nullable().optional().meta({ description: 'vat group belonging to this transfer' }),
+  writeOff: z.lazy((): z.ZodType<BaseWriteOffResponse> => BaseWriteOffResponse).nullable().optional().meta({ description: 'write-off belonging to this transfer' }),
+  waivedFines: UserFineGroupResponse.nullable().optional().meta({ description: 'fines that have been waived by this transfer' }),
+  inactiveAdministrativeCost: z.lazy((): z.ZodType<BaseInactiveAdministrativeCostResponse> => BaseInactiveAdministrativeCostResponse).nullable().optional().meta({ description: 'inactive administrative cost that belongs to this transfer' }),
+  sellerPayout: SellerPayoutResponse.nullable().optional().meta({ description: 'seller payout belonging to this transfer' }),
+  creditInvoice: z.lazy((): z.ZodType<BaseInvoiceResponse> => BaseInvoiceResponse).nullable().optional().meta({ description: 'invoice that this transfer reverses (credit note or deletion)' }),
+  terminalPayment: TransferTerminalPaymentResponse.nullable().optional().meta({ description: 'card terminal payment that this transfer credits' }),
+  paymentRequest: BasePaymentRequestResponse.nullable().optional().meta({ description: 'payment request that this transfer settles' }),
+}).meta({ id: 'TransferResponse' });
+// An interface, because a type alias cannot refer to itself through the schema.
+export interface TransferResponse extends z.infer<typeof TransferResponse> {}
 
-/**
- * @typedef {object} PaginatedTransferResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<TransferResponse>} records.required - Returned transfers
- */
-export interface PaginatedTransferResponse {
-  _pagination: PaginationResult,
-  records: TransferResponse[],
-}
+export const PaginatedTransferResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(TransferResponse).meta({ description: 'Returned transfers' }),
+}).meta({ id: 'PaginatedTransferResponse' });
+export type PaginatedTransferResponse = z.infer<typeof PaginatedTransferResponse>;
 
-/**
- * @typedef {object} TransferAggregateResponse
- * @property {DineroObject} total.required - The sum of the amountInclVat of all matching transfers
- * @property {integer} count.required - The number of matching transfers
- */
-export interface TransferAggregateResponse {
-  total: DineroObject;
-  count: number;
-}
+export const TransferAggregateResponse = z.object({
+  total: DineroObject.meta({ description: 'The sum of the amountInclVat of all matching transfers' }),
+  count: z.int().meta({ description: 'The number of matching transfers' }),
+}).meta({ id: 'TransferAggregateResponse' });
+export type TransferAggregateResponse = z.infer<typeof TransferAggregateResponse>;
 
-/**
- * @typedef {object} TransferSummaryResponse
- * @property {TransferAggregateResponse} total.required - Aggregate over all transfers
- * @property {TransferAggregateResponse} deposits.required - Aggregate over deposit transfers
- * @property {TransferAggregateResponse} payoutRequests.required - Aggregate over payout-request transfers
- * @property {TransferAggregateResponse} sellerPayouts.required - Aggregate over seller-payout transfers
- * @property {TransferAggregateResponse} invoices.required - Aggregate over invoice transfers (excluding credited/deleted invoices)
- * @property {TransferAggregateResponse} creditInvoices.required - Aggregate over credit-invoice (reversal) transfers
- * @property {TransferAggregateResponse} fines.required - Aggregate over fine transfers
- * @property {TransferAggregateResponse} waivedFines.required - Aggregate over waived-fines transfers
- * @property {TransferAggregateResponse} writeOffs.required - Aggregate over write-off transfers
- * @property {TransferAggregateResponse} inactiveAdministrativeCosts.required - Aggregate over inactive-administrative-cost transfers
- * @property {TransferAggregateResponse} terminalPayments.required - Aggregate over card-terminal credits
- * @property {TransferAggregateResponse} paymentRequests.required - Aggregate over credits for payment requests
- * @property {TransferAggregateResponse} manualCreations.required - Aggregate over orphaned transfers where fromId is null (money entering the system without a linked entity)
- * @property {TransferAggregateResponse} manualDeletions.required - Aggregate over orphaned transfers where toId is null (money leaving the system without a linked entity)
- */
-export interface TransferSummaryResponse {
-  total: TransferAggregateResponse;
-  deposits: TransferAggregateResponse;
-  payoutRequests: TransferAggregateResponse;
-  sellerPayouts: TransferAggregateResponse;
-  invoices: TransferAggregateResponse;
-  creditInvoices: TransferAggregateResponse;
-  fines: TransferAggregateResponse;
-  waivedFines: TransferAggregateResponse;
-  writeOffs: TransferAggregateResponse;
-  inactiveAdministrativeCosts: TransferAggregateResponse;
-  terminalPayments: TransferAggregateResponse;
-  paymentRequests: TransferAggregateResponse;
-  manualCreations: TransferAggregateResponse;
-  manualDeletions: TransferAggregateResponse;
-}
+export const TransferSummaryResponse = z.object({
+  total: TransferAggregateResponse.meta({ description: 'Aggregate over all transfers' }),
+  deposits: TransferAggregateResponse.meta({ description: 'Aggregate over deposit transfers' }),
+  payoutRequests: TransferAggregateResponse.meta({ description: 'Aggregate over payout-request transfers' }),
+  sellerPayouts: TransferAggregateResponse.meta({ description: 'Aggregate over seller-payout transfers' }),
+  invoices: TransferAggregateResponse.meta({ description: 'Aggregate over invoice transfers (excluding credited/deleted invoices)' }),
+  creditInvoices: TransferAggregateResponse.meta({ description: 'Aggregate over credit-invoice (reversal) transfers' }),
+  fines: TransferAggregateResponse.meta({ description: 'Aggregate over fine transfers' }),
+  waivedFines: TransferAggregateResponse.meta({ description: 'Aggregate over waived-fines transfers' }),
+  writeOffs: TransferAggregateResponse.meta({ description: 'Aggregate over write-off transfers' }),
+  inactiveAdministrativeCosts: TransferAggregateResponse.meta({ description: 'Aggregate over inactive-administrative-cost transfers' }),
+  terminalPayments: TransferAggregateResponse.meta({ description: 'Aggregate over card-terminal credits' }),
+  paymentRequests: TransferAggregateResponse.meta({ description: 'Aggregate over credits for payment requests' }),
+  manualCreations: TransferAggregateResponse.meta({ description: 'Aggregate over orphaned transfers where fromId is null (money entering the system without a linked entity)' }),
+  manualDeletions: TransferAggregateResponse.meta({ description: 'Aggregate over orphaned transfers where toId is null (money leaving the system without a linked entity)' }),
+}).meta({ id: 'TransferSummaryResponse' });
+export type TransferSummaryResponse = z.infer<typeof TransferSummaryResponse>;

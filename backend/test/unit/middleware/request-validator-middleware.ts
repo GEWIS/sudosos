@@ -21,9 +21,8 @@
 import express, { Application, Response } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import RequestValidatorMiddleware from '../../../src/middleware/request-validator-middleware';
-import { getSpecification, TestModel } from '../entity/transformer/test-model';
+import { TestModel } from '../entity/transformer/test-model';
 
 const { expect, request } = chai;
 
@@ -31,43 +30,30 @@ describe('RequestValidatorMiddleware', (): void => {
   let ctx: {
     app: Application,
     value: TestModel,
-    specification: SwaggerSpecification,
   };
 
   beforeAll(async () => {
     // Initialize context
     ctx = {
       app: express(),
-      specification: undefined,
       value: {
         name: 'Test Model',
         value: 123,
       },
     };
-    ctx.specification = await getSpecification(ctx.app);
 
     ctx.app.use(express.json());
     ctx.app.post('/test', new RequestValidatorMiddleware(
-      ctx.specification, { modelName: 'TestModel' },
+      { schema: TestModel },
     ).getMiddleware());
     ctx.app.post('/test-extra', new RequestValidatorMiddleware(
-      ctx.specification, { modelName: 'TestModel', allowExtraProperties: true },
+      { schema: TestModel, allowExtraProperties: true },
     ).getMiddleware());
     ctx.app.post('/test-blank', new RequestValidatorMiddleware(
-      ctx.specification, { modelName: 'TestModel', allowBlankTarget: true },
+      { schema: TestModel, allowBlank: true },
     ).getMiddleware());
     ctx.app.use((req: any, res: Response) => {
       res.end('Success');
-    });
-  });
-
-  describe('#constructor', () => {
-    it('should not be able to create when model is not defined', async () => {
-      const f = () => new RequestValidatorMiddleware(
-        ctx.specification,
-        { modelName: 'TestModel2' },
-      );
-      expect(f).to.throw("Model 'TestModel2' not defined.");
     });
   });
 
@@ -88,11 +74,19 @@ describe('RequestValidatorMiddleware', (): void => {
         .send(value);
 
       expect(res.status).to.equal(400);
+      expect(res.body.errors).to.deep.equal(['value2: Unknown property']);
+    });
+    it('should give an HTTP 400 when an optional property is null', async () => {
+      const res = await request(ctx.app)
+        .post('/test')
+        .send({ ...ctx.value, note: null });
+
+      expect(res.status).to.equal(400);
     });
     it('should give an HTTP 200 when model has extra property when allowed', async () => {
       const value = { ...ctx.value, value2: 1234 };
       const res = await request(ctx.app)
-        .post('/test-additional')
+        .post('/test-extra')
         .send(value);
 
       expect(res.status).to.equal(200);
@@ -106,7 +100,7 @@ describe('RequestValidatorMiddleware', (): void => {
     });
     it('should give an HTTP 200 when blank model allowed', async () => {
       const res = await request(ctx.app)
-        .post('/test-additional')
+        .post('/test-blank')
         .send({});
 
       expect(res.status).to.equal(200);

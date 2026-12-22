@@ -22,19 +22,15 @@
  * @module banners
  */
 
-/**
- * API Request for creating a `banner` entity.
- * @typedef {object} BannerRequest
- * @property {string} name.required - Name/label of the banner
- * @property {integer} duration.required - How long the banner should be shown (in seconds)
- * @property {boolean} active - Whether the banner is active. Overrides start and end date
- * @property {string} startDate.required - The starting date from which the advertisement should be shown
- * @property {string} endDate.required - The end date from which the banner should no longer be shown
- */
-export default interface BannerRequest {
-  name: string,
-  duration: number,
-  active?: boolean,
-  startDate: string,
-  endDate: string,
-}
+import { z } from 'zod';
+
+const BannerRequest = z.object({
+  name: z.string().meta({ description: 'Name/label of the banner' }),
+  duration: z.int().meta({ description: 'How long the banner should be shown (in seconds)' }),
+  active: z.boolean().optional().meta({ description: 'Whether the banner is active. Overrides start and end date' }),
+  startDate: z.string().meta({ description: 'The starting date from which the advertisement should be shown' }),
+  endDate: z.string().meta({ description: 'The end date from which the banner should no longer be shown' }),
+}).meta({ id: 'BannerRequest', description: 'API Request for creating a `banner` entity.' });
+type BannerRequest = z.infer<typeof BannerRequest>;
+
+export default BannerRequest;

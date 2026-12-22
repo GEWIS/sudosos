@@ -22,7 +22,6 @@ import chai from 'chai';
 import express, { Application } from 'express';
 import fileUpload from 'express-fileupload';
 import sinon from 'sinon';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import SimpleFileController from '../../../src/controller/simple-file-controller';
 import { TermsOfServiceStatus } from '../../../src/entity/user/user';
 import FileService from '../../../src/service/file-service';
@@ -37,14 +36,6 @@ describe('SimpleFileController', () => {
 
   beforeAll(() => {
     app = express();
-    const specification = {
-      components: {
-        schemas: {
-          SimpleFileRequest: {},
-        },
-      },
-      validateModel: () => ({ valid: true }),
-    } as unknown as SwaggerSpecification;
     const roleManager = { can: async () => true } as unknown as RoleManager;
 
     app.use(fileUpload());
@@ -58,7 +49,6 @@ describe('SimpleFileController', () => {
     });
     app.use('/files', new SimpleFileController({
       roleManager,
-      specification,
     }).getRouter());
   });
 

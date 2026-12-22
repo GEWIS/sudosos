@@ -24,14 +24,12 @@
  * @module catalogue/product-categories
  */
 
-import ProductCategory from '../../entity/product/product-category';
+import { z } from 'zod';
 
-/**
- * API Request for creating or updating a `product category` entity.
- * @typedef {object} ProductCategoryRequest
- * @property {string} name.required - Name/label of the productCategory
- * @property {integer} parentCategoryId - ID of the parent product category; pass null to make it a root category - json:{"nullable":true}
- */
-export default interface ProductCategoryRequest extends Pick<ProductCategory, 'name'> {
-  parentCategoryId?: number | null,
-}
+const ProductCategoryRequest = z.object({
+  name: z.string().meta({ description: 'Name/label of the productCategory' }),
+  parentCategoryId: z.int().nullable().optional().meta({ description: 'ID of the parent product category; pass null to make it a root category' }),
+}).meta({ id: 'ProductCategoryRequest', description: 'API Request for creating or updating a `product category` entity.' });
+type ProductCategoryRequest = z.infer<typeof ProductCategoryRequest>;
+
+export default ProductCategoryRequest;

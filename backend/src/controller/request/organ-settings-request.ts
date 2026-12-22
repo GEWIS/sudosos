@@ -24,14 +24,11 @@
  * @module internal/organ-settings
  */
 
-import { ThemeTier } from '../../entity/organ-setting';
+import { z } from 'zod';
+import { THEME_TIERS } from '../../entity/organ-setting';
 
-/**
- * @typedef {object} PatchOrganSettingsRequest
- * @property {string} theme - Key of the organ's theme, like grolsch-green. Null removes the theme. - json:{"nullable":true}
- * @property {string} themeTier - enum:fraternity,committee - How strongly the theme is preferred. Null resets it to committee. - json:{"nullable":true}
- */
-export interface PatchOrganSettingsRequest {
-  theme?: string | null;
-  themeTier?: ThemeTier | null;
-}
+export const PatchOrganSettingsRequest = z.object({
+  theme: z.string().nullable().optional().meta({ description: 'Key of the organ\'s theme, like grolsch-green. Null removes the theme.' }),
+  themeTier: z.enum(THEME_TIERS).nullable().optional().meta({ description: 'How strongly the theme is preferred. Null resets it to committee.' }),
+}).meta({ id: 'PatchOrganSettingsRequest' });
+export type PatchOrganSettingsRequest = z.infer<typeof PatchOrganSettingsRequest>;

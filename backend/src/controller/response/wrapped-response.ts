@@ -18,143 +18,84 @@
  *  @license
  */
 
+import { z } from 'zod';
 import { DineroObject } from './dinero-object';
 import { BaseUserResponse } from './user-response';
 
-/**
- * @typedef {object} WrappedResponse
- * @property {integer} userId.required - The ID of the user
- * @property {integer} year.required - The year the statistics are about
- * @property {WrappedTransactions} transactions.required - The wrapped transactions info of the user
- * @property {DineroObject} totalSpent.required - The amount of money the user spent
- * @property {DineroObject} previousTotalSpent.required - The amount of money the user spent in the year before
- * @property {DineroObject} borrelSpent.required - The part of totalSpent spent at points of sale without authentication
- * @property {number} spentPercentile.required - The top percentile of the user based on amount spent
- * @property {integer} itemCount.required - The number of products the user bought
- * @property {integer} alcoholicItemCount.required - The number of alcoholic products the user bought
- * @property {integer} distinctProducts.required - The number of different products the user bought
- * @property {Array<WrappedProductResponse>} topProducts.required - The most bought products, most bought first
- * @property {Array<WrappedCategoryResponse>} categories.required - The money spent per product category, highest first
- * @property {WrappedRoundResponse} biggestRound - The transaction with the most products, omitted without transactions
- * @property {WrappedCountAndTotalResponse} topUps.required - The Stripe deposits of the user
- * @property {WrappedCountAndTotalResponse} fines.required - The fines handed out to the user
- * @property {string} syncedFrom.required - The starting date from which the data was considered
- * @property {string} syncedTo.required - The last time the data was synced
- * @property {Array<WrappedOrganMemberResponse>} organs.required - Organ member statistics for the user
- */
-export default interface WrappedResponse {
-  userId: number;
-  year: number;
-  transactions: WrappedTransactions;
-  totalSpent: DineroObject;
-  previousTotalSpent: DineroObject;
-  borrelSpent: DineroObject;
-  spentPercentile: number;
-  itemCount: number;
-  alcoholicItemCount: number;
-  distinctProducts: number;
-  topProducts: WrappedProductResponse[];
-  categories: WrappedCategoryResponse[];
-  biggestRound?: WrappedRoundResponse;
-  topUps: WrappedCountAndTotalResponse;
-  fines: WrappedCountAndTotalResponse;
-  syncedFrom: string;
-  syncedTo: string;
-  organs: WrappedOrganMemberResponse[];
-}
+export const WrappedTransactions = z.object({
+  transactionCount: z.int().meta({ description: 'The total number of transaction in the past year' }),
+  previousTransactionCount: z.int().meta({ description: 'The total number of transactions in the year before' }),
+  transactionPercentile: z.number().meta({ description: 'The top percentile of the user based on the amount of transactions' }),
+  transactionMaxDate: z.string().optional().meta({ description: 'The day on which the user made the most transactions, omitted without transactions' }),
+  transactionMaxAmount: z.number().meta({ description: 'The highest amount of transactions made by the user on a single day' }),
+  transactionHeatmap: z.array(z.int()).meta({ description: 'Heatmap data representing transaction activity over the year' }),
+  hourHistogram: z.array(z.int()).meta({ description: 'The number of transactions per hour of the day, 24 entries' }),
+  daytimeTransactionCount: z.int().meta({ description: 'The number of transactions between 06:00 and 16:30' }),
+}).meta({ id: 'WrappedTransactions' });
+export type WrappedTransactions = z.infer<typeof WrappedTransactions>;
 
-/**
- * @typedef {object} WrappedTransactions
- * @property {integer} transactionCount.required - The total number of transaction in the past year
- * @property {integer} previousTransactionCount.required - The total number of transactions in the year before
- * @property {number} transactionPercentile.required - The top percentile of the user based on the amount of transactions
- * @property {string} transactionMaxDate - The day on which the user made the most transactions, omitted without transactions
- * @property {number} transactionMaxAmount.required - The highest amount of transactions made by the user on a single day
- * @property {Array<integer>} transactionHeatmap.required - Heatmap data representing transaction activity over the year
- * @property {Array<integer>} hourHistogram.required - The number of transactions per hour of the day, 24 entries
- * @property {integer} daytimeTransactionCount.required - The number of transactions between 06:00 and 16:30
- */
-export interface WrappedTransactions {
-  transactionCount: number;
-  previousTransactionCount: number;
-  transactionPercentile: number;
-  transactionMaxDate?: string;
-  transactionMaxAmount: number;
-  transactionHeatmap: number[];
-  hourHistogram: number[];
-  daytimeTransactionCount: number;
-}
+export const WrappedProductResponse = z.object({
+  id: z.int().meta({ description: 'The ID of the product' }),
+  name: z.string().meta({ description: 'The current name of the product' }),
+  image: z.string().optional().meta({ description: 'The download name of the image of the product' }),
+  count: z.int().meta({ description: 'The number of times the user bought the product' }),
+  totalInclVat: DineroObject.meta({ description: 'The amount of money the user spent on the product' }),
+  rank: z.int().meta({ description: 'The 1-based rank of the user among the buyers of the product' }),
+}).meta({ id: 'WrappedProductResponse' });
+export type WrappedProductResponse = z.infer<typeof WrappedProductResponse>;
 
-/**
- * @typedef {object} WrappedProductResponse
- * @property {integer} id.required - The ID of the product
- * @property {string} name.required - The current name of the product
- * @property {string} image - The download name of the image of the product
- * @property {integer} count.required - The number of times the user bought the product
- * @property {DineroObject} totalInclVat.required - The amount of money the user spent on the product
- * @property {integer} rank.required - The 1-based rank of the user among the buyers of the product
- */
-export interface WrappedProductResponse {
-  id: number;
-  name: string;
-  image?: string;
-  count: number;
-  totalInclVat: DineroObject;
-  rank: number;
-}
+export const WrappedCategoryResponse = z.object({
+  id: z.int().meta({ description: 'The ID of the product category' }),
+  name: z.string().meta({ description: 'The name of the product category' }),
+  totalInclVat: DineroObject.meta({ description: 'The amount of money the user spent in the category' }),
+}).meta({ id: 'WrappedCategoryResponse' });
+export type WrappedCategoryResponse = z.infer<typeof WrappedCategoryResponse>;
 
-/**
- * @typedef {object} WrappedCategoryResponse
- * @property {integer} id.required - The ID of the product category
- * @property {string} name.required - The name of the product category
- * @property {DineroObject} totalInclVat.required - The amount of money the user spent in the category
- */
-export interface WrappedCategoryResponse {
-  id: number;
-  name: string;
-  totalInclVat: DineroObject;
-}
+export const WrappedRoundResponse = z.object({
+  items: z.int().meta({ description: 'The number of products in the transaction' }),
+  totalInclVat: DineroObject.meta({ description: 'The price of the transaction' }),
+  date: z.string().meta({ description: 'The moment of the transaction' }),
+}).meta({ id: 'WrappedRoundResponse' });
+export type WrappedRoundResponse = z.infer<typeof WrappedRoundResponse>;
 
-/**
- * @typedef {object} WrappedRoundResponse
- * @property {integer} items.required - The number of products in the transaction
- * @property {DineroObject} totalInclVat.required - The price of the transaction
- * @property {string} date.required - The moment of the transaction
- */
-export interface WrappedRoundResponse {
-  items: number;
-  totalInclVat: DineroObject;
-  date: string;
-}
+export const WrappedCountAndTotalResponse = z.object({
+  count: z.int().meta({ description: 'The number of occurrences' }),
+  total: DineroObject.meta({ description: 'The sum of their amounts' }),
+}).meta({ id: 'WrappedCountAndTotalResponse' });
+export type WrappedCountAndTotalResponse = z.infer<typeof WrappedCountAndTotalResponse>;
 
-/**
- * @typedef {object} WrappedCountAndTotalResponse
- * @property {integer} count.required - The number of occurrences
- * @property {DineroObject} total.required - The sum of their amounts
- */
-export interface WrappedCountAndTotalResponse {
-  count: number;
-  total: DineroObject;
-}
+export const WrappedOrganMemberResponse = z.object({
+  organId: z.int().meta({ description: 'The ID of the organ' }),
+  organ: BaseUserResponse.meta({ description: 'The organ' }),
+  ordinalTransactionCreated: z.int().meta({ description: '0-based ranking for transaction count created' }),
+  ordinalTurnoverCreated: z.int().meta({ description: '0-based ranking for turnover amount created' }),
+  transactionsCreated: z.int().meta({ description: 'The number of transactions the user rang up for the organ' }),
+  turnoverCreated: DineroObject.meta({ description: 'The turnover of those transactions' }),
+  customersServed: z.int().meta({ description: 'The number of distinct buyers in those transactions' }),
+  sellerCount: z.int().meta({ description: 'The number of sellers the user is ranked among' }),
+}).meta({ id: 'WrappedOrganMemberResponse' });
+export type WrappedOrganMemberResponse = z.infer<typeof WrappedOrganMemberResponse>;
 
-/**
- * @typedef {object} WrappedOrganMemberResponse
- * @property {integer} organId.required - The ID of the organ
- * @property {BaseUserResponse} organ.required - The organ
- * @property {integer} ordinalTransactionCreated.required - 0-based ranking for transaction count created
- * @property {integer} ordinalTurnoverCreated.required - 0-based ranking for turnover amount created
- * @property {integer} transactionsCreated.required - The number of transactions the user rang up for the organ
- * @property {DineroObject} turnoverCreated.required - The turnover of those transactions
- * @property {integer} customersServed.required - The number of distinct buyers in those transactions
- * @property {integer} sellerCount.required - The number of sellers the user is ranked among
- */
-export interface WrappedOrganMemberResponse {
-  organId: number;
-  organ: BaseUserResponse;
-  ordinalTransactionCreated: number;
-  ordinalTurnoverCreated: number;
-  transactionsCreated: number;
-  turnoverCreated: DineroObject;
-  customersServed: number;
-  sellerCount: number;
-}
+const WrappedResponse = z.object({
+  userId: z.int().meta({ description: 'The ID of the user' }),
+  year: z.int().meta({ description: 'The year the statistics are about' }),
+  transactions: WrappedTransactions.meta({ description: 'The wrapped transactions info of the user' }),
+  totalSpent: DineroObject.meta({ description: 'The amount of money the user spent' }),
+  previousTotalSpent: DineroObject.meta({ description: 'The amount of money the user spent in the year before' }),
+  borrelSpent: DineroObject.meta({ description: 'The part of totalSpent spent at points of sale without authentication' }),
+  spentPercentile: z.number().meta({ description: 'The top percentile of the user based on amount spent' }),
+  itemCount: z.int().meta({ description: 'The number of products the user bought' }),
+  alcoholicItemCount: z.int().meta({ description: 'The number of alcoholic products the user bought' }),
+  distinctProducts: z.int().meta({ description: 'The number of different products the user bought' }),
+  topProducts: z.array(WrappedProductResponse).meta({ description: 'The most bought products, most bought first' }),
+  categories: z.array(WrappedCategoryResponse).meta({ description: 'The money spent per product category, highest first' }),
+  biggestRound: WrappedRoundResponse.optional().meta({ description: 'The transaction with the most products, omitted without transactions' }),
+  topUps: WrappedCountAndTotalResponse.meta({ description: 'The Stripe deposits of the user' }),
+  fines: WrappedCountAndTotalResponse.meta({ description: 'The fines handed out to the user' }),
+  syncedFrom: z.string().meta({ description: 'The starting date from which the data was considered' }),
+  syncedTo: z.string().meta({ description: 'The last time the data was synced' }),
+  organs: z.array(WrappedOrganMemberResponse).meta({ description: 'Organ member statistics for the user' }),
+}).meta({ id: 'WrappedResponse' });
+type WrappedResponse = z.infer<typeof WrappedResponse>;
+
+export default WrappedResponse;

@@ -18,45 +18,11 @@
  *  @license
  */
 
-import * as express from 'express';
-import Validator, { SwaggerSpecification } from 'swagger-model-validator';
-import Swagger from '../../../../src/start/swagger';
+import { z } from 'zod';
 
-/**
- * @typedef {object} TestModel
- * @property {string} name.required - The name of the model.
- * @property {number} value.required - A test value.
- */
-export class TestModel {
-  name: string;
-
-  value: number;
-}
-
-export async function getSpecification(app: express.Application): Promise<SwaggerSpecification> {
-  // Under compiled JS, there are no .ts source files for express-jsdoc-swagger to scan,
-  // and the JSDoc @typedef comments are stripped during compilation. Build the spec inline.
-  if (__filename.endsWith('.js')) {
-    const spec: any = {
-      openapi: '3.0.0',
-      info: { title: 'Test', version: '1.0.0', description: 'Test' },
-      paths: {},
-      components: {
-        schemas: {
-          TestModel: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              value: { type: 'number' },
-            },
-            required: ['name', 'value'],
-          },
-        },
-      },
-    };
-    new Validator(spec);
-    app.use('/api-docs.json', (_: express.Request, res: express.Response) => res.json(spec));
-    return spec as SwaggerSpecification;
-  }
-  return Swagger.generateSpecification(app, ['../../test/unit/entity/transformer/test-model.ts']);
-}
+export const TestModel = z.object({
+  name: z.string(),
+  value: z.number(),
+  note: z.string().optional(),
+});
+export type TestModel = z.infer<typeof TestModel>;

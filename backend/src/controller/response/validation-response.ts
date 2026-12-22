@@ -24,22 +24,15 @@
  */
 
 import { Response } from 'express';
+import { z } from 'zod';
 
-/**
- * A request body that failed validation. Carries the same `code` and `message`
- * as an `ErrorResponse`, so clients can match every 400 on `code`.
- * @typedef {object} ValidationResponse
- * @property {string} code.required - enum:VALIDATION_ERROR - Machine-readable error code
- * @property {string} message.required - Human-readable error message
- * @property {boolean} valid.required - Whether the request passed validation.
- * @property {Array<string>} errors.required - List of validation error messages.
- */
-export interface ValidationResponse {
-  code: 'VALIDATION_ERROR';
-  message: string;
-  valid: boolean;
-  errors: string[];
-}
+export const ValidationResponse = z.object({
+  code: z.enum(['VALIDATION_ERROR']).meta({ description: 'Machine-readable error code' }),
+  message: z.string().meta({ description: 'Human-readable error message' }),
+  valid: z.boolean().meta({ description: 'Whether the request passed validation.' }),
+  errors: z.array(z.string()).meta({ description: 'List of validation error messages.' }),
+}).meta({ id: 'ValidationResponse', description: 'A request body that failed validation. Carries the same `code` and `message` as an `ErrorResponse`, so clients can match every 400 on `code`.' });
+export type ValidationResponse = z.infer<typeof ValidationResponse>;
 
 /**
  * Send a 400 {@link ValidationResponse} for the given error messages.

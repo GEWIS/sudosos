@@ -24,26 +24,19 @@
  * @module internal/organ-settings
  */
 
-import { ThemeTier } from '../../entity/organ-setting';
+import { z } from 'zod';
+import { THEME_TIERS } from '../../entity/organ-setting';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * @typedef {object} OrganSettingsResponse
- * @property {string} theme.required - Key of the organ's theme, like grolsch-green, or null for none - json:{"nullable":true}
- * @property {string} themeTier.required - enum:fraternity,committee - How strongly the theme is preferred
- */
-export interface OrganSettingsResponse {
-  theme: string | null;
-  themeTier: ThemeTier;
-}
+export const OrganSettingsResponse = z.object({
+  theme: nullable(z.string()).meta({ description: 'Key of the organ\'s theme, like grolsch-green, or null for none' }),
+  themeTier: z.enum(THEME_TIERS).meta({ description: 'How strongly the theme is preferred' }),
+}).meta({ id: 'OrganSettingsResponse' });
+export type OrganSettingsResponse = z.infer<typeof OrganSettingsResponse>;
 
-/**
- * @typedef {object} OrganBrandingResponse
- * @property {integer} organId.required - The ID of the organ
- * @property {string} theme.required - Key of the organ's theme, like grolsch-green
- * @property {string} themeTier.required - enum:fraternity,committee - A fraternity theme wins over a committee theme
- */
-export interface OrganBrandingResponse {
-  organId: number;
-  theme: string;
-  themeTier: ThemeTier;
-}
+export const OrganBrandingResponse = z.object({
+  organId: z.int().meta({ description: 'The ID of the organ' }),
+  theme: z.string().meta({ description: 'Key of the organ\'s theme, like grolsch-green' }),
+  themeTier: z.enum(THEME_TIERS).meta({ description: 'A fraternity theme wins over a committee theme' }),
+}).meta({ id: 'OrganBrandingResponse' });
+export type OrganBrandingResponse = z.infer<typeof OrganBrandingResponse>;

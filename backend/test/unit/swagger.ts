@@ -20,9 +20,7 @@
 
 import chai from 'chai';
 
-import express from 'express';
 import createApp, { Application } from '../../src';
-import Swagger from '../../src/start/swagger';
 
 const { expect, request } = chai;
 
@@ -45,34 +43,6 @@ describe('Swagger', (): void => {
     expect(ctx.app.webSocketService.server.listening).to.be.false;
   });
 
-  it('should be able to generate specification in development environment', async (): Promise<void> => {
-    const env = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'development';
-
-    const app = express();
-    const specification = await Swagger.initialize(app);
-    expect(specification.components.schemas).to.exist;
-    const res = await request(app)
-      .get('/api-docs.json');
-    expect(res.status).to.equal(200);
-
-    process.env.NODE_ENV = env;
-  });
-
-  it('should be able to import specification in production environment', async (): Promise<void> => {
-    const env = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-
-    const app = express();
-    const specification = await Swagger.initialize(app);
-    expect(specification.components.schemas).to.exist;
-    const res = await request(app)
-      .get('/api-docs.json');
-    expect(res.status).to.equal(200);
-
-    process.env.NODE_ENV = env;
-  });
-
   it('should serve JSON spec', async (): Promise<void> => {
     const res = await request(ctx.app.app)
       .get('/api-docs.json');
@@ -85,12 +55,17 @@ describe('Swagger', (): void => {
     expect(res).to.be.html;
   });
 
-  it('should serve the correct specification', async (): Promise<void> => {
-    const res = await request(ctx.app.app)
+  it('should document every operation with a unique id and only existing schemas', async (): Promise<void> => {
+    const { body: specification } = await request(ctx.app.app)
       .get('/api-docs.json');
 
-    // Re-parse specification to get rid of all non-stringifyable functions like 'validateModel'.
-    const parsed = JSON.parse(JSON.stringify(ctx.app.specification));
-    expect(res.body).to.deep.equal(parsed);
+    const operationIds = Object.values<Record<string, { operationId: string }>>(specification.paths)
+      .flatMap((methods) => Object.values(methods).map(({ operationId }) => operationId));
+    expect(operationIds).to.not.be.empty;
+    expect(new Set(operationIds).size).to.equal(operationIds.length);
+
+    const references = JSON.stringify(specification).match(/#\/components\/schemas\/\w+/g);
+    const schemas = Object.keys(specification.components.schemas);
+    expect(schemas).to.include.members(references.map((reference) => reference.split('/').pop()));
   });
 });

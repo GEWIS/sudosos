@@ -27,20 +27,25 @@
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import Dinero from 'dinero.js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import StripeService from '../service/stripe-service';
 import { StripeRequest } from './request/stripe-request';
-import { StripePaymentIntentResponse } from './response/stripe-response';
-import { sendValidationError } from './response/validation-response';
+import { StripePaymentIntentResponse, StripeDepositReceiptResponse } from './response/stripe-response';
+import { sendValidationError, ValidationResponse } from './response/validation-response';
 import {
   IdempotencyKeyErrorResponse,
   InternalServerErrorResponse,
   sendError,
   StripeDepositLimitResponse,
   StripeErrorResponse,
+  PolicyErrorResponse,
+  RestrictionErrorResponse,
+  TokenErrorResponse,
 } from './response/error-response';
+import { Operation } from '../openapi/operation';
 
 /** Visible ASCII, as Stripe accepts for its own idempotency keys. */
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
@@ -79,28 +84,32 @@ export default class StripeController extends BaseController {
             req.token.roles, 'create', 'all', 'StripeDeposit', ['*'],
           ),
           handler: this.createStripeDeposit.bind(this),
-          body: { modelName: 'StripeRequest' },
+          body: { schema: StripeRequest },
         },
       },
     };
   }
 
-  /**
-   * GET /stripe/deposits/{depositId}
-   * @summary Get a deposit receipt for the authenticated recipient
-   * @operationId getStripeDepositReceipt
-   * @tags stripe - Operations of the Stripe controller
-   * @param {integer} depositId.path.required - Deposit ID returned by deposit
-   * @return {StripeDepositReceiptResponse} 200 - Deposit receipt
-   * @return {StripeErrorResponse} 400 - Invalid deposit ID (`INVALID_DEPOSIT_ID`)
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
-   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
-   * @return {StripeErrorResponse} 404 - Deposit not found for this recipient (`DEPOSIT_NOT_FOUND`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`)
-   * @security JWT
-   */
-  public async getStripeDepositReceipt(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/stripe/deposits/{depositId}',
+    operationId: 'getStripeDepositReceipt',
+    summary: 'Get a deposit receipt for the authenticated recipient',
+    tag: 'stripe',
+    params: {
+      depositId: z.int().meta({ description: 'Deposit ID returned by deposit' }),
+    },
+    responses: {
+      200: [StripeDepositReceiptResponse, 'Deposit receipt'],
+      400: [StripeErrorResponse, 'Invalid deposit ID (`INVALID_DEPOSIT_ID`)'],
+      401: [TokenErrorResponse, 'Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)'],
+      403: [PolicyErrorResponse, 'Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)'],
+      404: [StripeErrorResponse, 'Deposit not found for this recipient (`DEPOSIT_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+      503: [RestrictionErrorResponse, 'Maintenance mode (`MAINTENANCE_MODE`)'],
+    },
+  })
+  public async getStripeDepositReceipt(req: RequestWithToken, res: Response<StripeDepositReceiptResponse>): Promise<void> {
     const id = Number(req.params.depositId);
     if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== req.params.depositId) {
       sendError<StripeErrorResponse>(res, 400, 'INVALID_DEPOSIT_ID', 'Invalid deposit ID.');
@@ -120,23 +129,27 @@ export default class StripeController extends BaseController {
     }
   }
 
-  /**
-   * POST /stripe/deposits
-   * @summary Start the stripe deposit flow
-   * @operationId deposit
-   * @tags stripe - Operations of the Stripe controller
-   * @param {StripeRequest} request.body.required - The deposit that should be created
-   * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.
-   * @return {StripePaymentIntentResponse} 201 - Payment Intent information
-   * @return {ValidationResponse|StripeDepositLimitResponse} 400 - Invalid amount/currency/precision/Idempotency-Key, or below the minimum / above the balance cap (`AMOUNT_TOO_LOW`, `AMOUNT_TOO_HIGH`)
-   * @return {TokenErrorResponse} 401 - Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)
-   * @return {PolicyErrorResponse} 403 - Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)
-   * @return {IdempotencyKeyErrorResponse} 409 - The Idempotency-Key was already used with another amount
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-   * @return {RestrictionErrorResponse} 503 - Maintenance mode (`MAINTENANCE_MODE`)
-   * @security JWT
-   */
-  public async createStripeDeposit(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/stripe/deposits',
+    operationId: 'deposit',
+    summary: 'Start the stripe deposit flow',
+    tag: 'stripe',
+    headers: {
+      'Idempotency-Key': z.string().optional().meta({ description: 'Optional key, 1 to 255 visible ASCII characters, unique per top-up. A repeat with the same key and amount returns the same deposit and client secret.' }),
+    },
+    body: { schema: StripeRequest, description: 'The deposit that should be created' },
+    responses: {
+      201: [StripePaymentIntentResponse, 'Payment Intent information'],
+      400: [z.xor([ValidationResponse, StripeDepositLimitResponse]), 'Invalid amount/currency/precision/Idempotency-Key, or below the minimum / above the balance cap (`AMOUNT_TOO_LOW`, `AMOUNT_TOO_HIGH`)'],
+      401: [TokenErrorResponse, 'Authentication required (`MISSING_TOKEN`, `INVALID_TOKEN`)'],
+      403: [PolicyErrorResponse, 'Insufficient permissions (`INSUFFICIENT_PERMISSIONS`)'],
+      409: [IdempotencyKeyErrorResponse, 'The Idempotency-Key was already used with another amount'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`)'],
+      503: [RestrictionErrorResponse, 'Maintenance mode (`MAINTENANCE_MODE`)'],
+    },
+  })
+  public async createStripeDeposit(req: RequestWithToken, res: Response<StripePaymentIntentResponse>): Promise<void> {
     this.logger.trace('stripe.create_deposit');
     const request: StripeRequest = req.body;
     if (!Number.isSafeInteger(request.amount?.amount) || request.amount.currency !== Dinero.defaultCurrency

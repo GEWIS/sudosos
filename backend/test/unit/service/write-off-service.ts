@@ -22,7 +22,6 @@ import { defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { DataSource } from 'typeorm';
 import { Express } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
 import WriteOff from '../../../src/entity/transactions/write-off';
@@ -41,7 +40,6 @@ chai.use(deepEqualInAnyOrder);
 describe('WriteOffService', () => {
   let ctx: {
     app: Express;
-    specification: SwaggerSpecification;
     roleManager: RoleManager;
     connection: DataSource;
     tokenHandler: TokenHandler;

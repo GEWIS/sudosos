@@ -24,10 +24,12 @@
  * @module users
  */
 
+import { z } from 'zod';
 import {
   AuthenticatorStatusResponse, BaseUserResponse, UserResponse, UserSettingsResponse,
 } from './user-response';
 import { UserTosResponse } from './terms-of-service-response';
+import { nullable } from '../../openapi/nullable';
 import { BaseUserNotificationPreferenceResponse } from './user-notification-preference-response';
 import { TransactionResponse } from './transaction-response';
 import { TransferResponse } from './transfer-response';
@@ -43,122 +45,59 @@ import { StripeDepositResponse } from './stripe-response';
 import { NotificationTypes } from '../../notifications/notification-types';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 
-/**
- * Minimal record of an audit log entry performed by the exported user.
- * Omits `changes` and `actor` to avoid exposing other people's data.
- *
- * @typedef {object} ExportedAuditLogEntryResponse
- * @property {string} action.required - enum:invoice.create,invoice.update,invoice.delete,invoice_user.update,invoice_user.delete,seller_payout.create,seller_payout.update,seller_payout.delete,payout_request.create,payout_request.update_status,write_off.create,transaction.update,transaction.delete,transfer.create,transfer.delete,product.create,product.update,product.delete,product_category.create,product_category.update,product_category.delete,container.create,container.update,container.delete,vat_group.create,vat_group.update,point_of_sale.create,point_of_sale.update,point_of_sale.delete,fine.handout,fine.delete,fine.delete_handout,fine.waive,payment_request.create,payment_request.cancel,payment_request.mark_fulfilled,inactive_administrative_cost.create,inactive_administrative_cost.delete,role.create,role.update,role.delete,role.add_permissions,role.delete_permission,role.assign,role.unassign - The recorded mutation
- * @property {string} entityType.required - enum:Invoice,InvoiceUser,SellerPayout,PayoutRequest,WriteOff,Transaction,Transfer,Product,ProductCategory,Container,VatGroup,PointOfSale,Fine,FineHandoutEvent,UserFineGroup,PaymentRequest,InactiveAdministrativeCost,Role - The kind of object that was mutated
- * @property {string} entityId - The id of the object that was mutated
- * @property {string} createdAt.required - When the mutation was recorded (ISO 8601)
- */
-export interface ExportedAuditLogEntryResponse {
-  action: AuditAction;
-  entityType: AuditEntityType;
-  entityId?: string;
-  createdAt: string;
-}
+export const ExportedAuditLogEntryResponse = z.object({
+  action: z.enum(AuditAction).meta({ description: 'The recorded mutation' }),
+  entityType: z.enum(AuditEntityType).meta({ description: 'The kind of object that was mutated' }),
+  entityId: z.string().optional().meta({ description: 'The id of the object that was mutated' }),
+  createdAt: z.string().meta({ description: 'When the mutation was recorded (ISO 8601)' }),
+}).meta({ id: 'ExportedAuditLogEntryResponse', description: 'Minimal record of an audit log entry performed by the exported user. Omits `changes` and `actor` to avoid exposing other people\'s data.' });
+export type ExportedAuditLogEntryResponse = z.infer<typeof ExportedAuditLogEntryResponse>;
 
-/**
- * Payment request issued by the exported user for another account.
- * The `for` reference is redacted when it is a natural person.
- *
- * @typedef {object} ExportedPaymentRequestResponse
- * @property {string} uuid.required - UUID v4 identifier of the payment request
- * @property {string} createdAt.required - When the payment request was created (ISO 8601)
- * @property {DineroObject} amount.required - Fixed amount of the request
- * @property {string} status.required - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived lifecycle status
- * @property {string} description - Description entered by the creator (may mention the recipient) - json:{"nullable":true}
- * @property {BaseUserResponse} for.required - Account credited on payment (redacted if a natural person)
- */
-export interface ExportedPaymentRequestResponse {
-  uuid: string;
-  createdAt: string;
-  amount: DineroObject;
-  status: PaymentRequestStatus;
-  description: string | null;
-  for: BaseUserResponse;
-}
+export const ExportedPaymentRequestResponse = z.object({
+  uuid: z.string().meta({ description: 'UUID v4 identifier of the payment request' }),
+  createdAt: z.string().meta({ description: 'When the payment request was created (ISO 8601)' }),
+  amount: DineroObject.meta({ description: 'Fixed amount of the request' }),
+  status: z.enum(PaymentRequestStatus).meta({ description: 'Derived lifecycle status' }),
+  description: nullable(z.string()).meta({ description: 'Description entered by the creator (may mention the recipient)' }),
+  for: BaseUserResponse.meta({ description: 'Account credited on payment (redacted if a natural person)' }),
+}).meta({ id: 'ExportedPaymentRequestResponse', description: 'Payment request issued by the exported user for another account. The `for` reference is redacted when it is a natural person.' });
+export type ExportedPaymentRequestResponse = z.infer<typeof ExportedPaymentRequestResponse>;
 
-/**
- * Minimal record of a transaction or sub-transaction involving the user as cashier
- * or seller. Omits buyer identity and product rows to protect other people's privacy.
- *
- * @typedef {object} ExportedMinimalTransactionResponse
- * @property {integer} id.required - ID of the transaction or sub-transaction
- * @property {string} createdAt.required - When the transaction was created (ISO 8601)
- * @property {BasePointOfSaleResponse} pointOfSale.required - Point of sale where it took place
- * @property {DineroObject} totalPriceInclVat.required - Total amount including VAT
- */
-export interface ExportedMinimalTransactionResponse {
-  id: number;
-  createdAt: string;
-  pointOfSale: BasePointOfSaleResponse;
-  totalPriceInclVat: DineroObject;
-}
+export const ExportedMinimalTransactionResponse = z.object({
+  id: z.int().meta({ description: 'ID of the transaction or sub-transaction' }),
+  createdAt: z.string().meta({ description: 'When the transaction was created (ISO 8601)' }),
+  pointOfSale: BasePointOfSaleResponse.meta({ description: 'Point of sale where it took place' }),
+  totalPriceInclVat: DineroObject.meta({ description: 'Total amount including VAT' }),
+}).meta({ id: 'ExportedMinimalTransactionResponse', description: 'Minimal record of a transaction or sub-transaction involving the user as cashier or seller. Omits buyer identity and product rows to protect other people\'s privacy.' });
+export type ExportedMinimalTransactionResponse = z.infer<typeof ExportedMinimalTransactionResponse>;
 
-/**
- * Record of a notification SudoSOS sent to the exported user. Only says which
- * notification was sent and when, since the message itself is not stored.
- *
- * @typedef {object} ExportedNotificationLogResponse
- * @property {string} type.required - The kind of notification that was sent
- * @property {string} handler - enum:EMAIL - The channel it was sent through
- * @property {string} createdAt.required - When the notification was sent (ISO 8601)
- */
-export interface ExportedNotificationLogResponse {
-  type: NotificationTypes;
-  handler?: NotificationChannels;
-  createdAt: string;
-}
+export const ExportedNotificationLogResponse = z.object({
+  type: z.enum(NotificationTypes).meta({ description: 'The kind of notification that was sent' }),
+  handler: z.enum(NotificationChannels).optional().meta({ description: 'The channel it was sent through' }),
+  createdAt: z.string().meta({ description: 'When the notification was sent (ISO 8601)' }),
+}).meta({ id: 'ExportedNotificationLogResponse', description: 'Record of a notification SudoSOS sent to the exported user. Only says which notification was sent and when, since the message itself is not stored.' });
+export type ExportedNotificationLogResponse = z.infer<typeof ExportedNotificationLogResponse>;
 
-/**
- * All personal data SudoSOS holds about one user, for a GDPR access request.
- * Secrets (passwords, PINs, NFC codes, keys) are never included: only whether
- * each authentication method is configured.
- *
- * @typedef {object} UserDataExportResponse
- * @property {string} exportedAt.required - When this export was generated (ISO 8601)
- * @property {UserResponse} user.required - The user's profile
- * @property {AuthenticatorStatusResponse} authenticators.required - Which authentication methods are configured
- * @property {Array<string>} roles.required - Names of the roles the user has
- * @property {Array<BaseUserResponse>} organs.required - Organs the user is a member of
- * @property {UserSettingsResponse} settings.required - The user's settings
- * @property {Array<BaseUserNotificationPreferenceResponse>} notificationPreferences.required - Notification preferences
- * @property {UserTosResponse} termsOfService.required - Terms of service status and acceptance history
- * @property {BalanceResponse} balance.required - The user's current balance
- * @property {Array<TransactionResponse>} transactions.required - All purchases made by the user, newest first
- * @property {Array<ExportedMinimalTransactionResponse>} createdTransactions.required - Transactions the user charged for someone else, newest first (no buyer or products)
- * @property {Array<ExportedMinimalTransactionResponse>} sales.required - Sub-transactions credited to the user as container owner from someone else's purchase, newest first (no buyer or products)
- * @property {Array<TransferResponse>} transfers.required - All transfers from or to the user, newest first. Free text typed by someone else is replaced by `Redacted`: manual transfer descriptions, the reason of a payment request someone else marked as paid, invoice `attention` and `description`, seller payout `reference`, and the reference suffix of seller payout transfer descriptions
- * @property {Array<PayoutRequestResponse>} payoutRequests.required - All payout requests made by the user
- * @property {Array<StripeDepositResponse>} deposits.required - All online deposits started by the user, including ones that never completed, newest first
- * @property {Array<BasePaymentRequestResponse>} paymentRequests.required - All payment requests for the user (including pending, expired, and cancelled), newest first. The description is replaced by `Redacted` when someone else created the request
- * @property {Array<ExportedAuditLogEntryResponse>} auditLog.required - Financial mutations performed by the user, newest first (without `changes`)
- * @property {Array<ExportedPaymentRequestResponse>} createdPaymentRequests.required - Payment requests created by the user for someone else, newest first
- * @property {Array<WrappedResponse>} wrapped.required - The user's Wrapped of every year, newest first
- * @property {Array<ExportedNotificationLogResponse>} notifications.required - Notifications sent to the user, newest first
- */
-export interface UserDataExportResponse {
-  exportedAt: string;
-  user: UserResponse;
-  authenticators: AuthenticatorStatusResponse;
-  roles: string[];
-  organs: BaseUserResponse[];
-  settings: UserSettingsResponse;
-  notificationPreferences: BaseUserNotificationPreferenceResponse[];
-  termsOfService: UserTosResponse;
-  balance: BalanceResponse;
-  transactions: TransactionResponse[];
-  createdTransactions: ExportedMinimalTransactionResponse[];
-  sales: ExportedMinimalTransactionResponse[];
-  transfers: TransferResponse[];
-  payoutRequests: PayoutRequestResponse[];
-  deposits: StripeDepositResponse[];
-  paymentRequests: BasePaymentRequestResponse[];
-  auditLog: ExportedAuditLogEntryResponse[];
-  createdPaymentRequests: ExportedPaymentRequestResponse[];
-  wrapped: WrappedResponse[];
-  notifications: ExportedNotificationLogResponse[];
-}
+export const UserDataExportResponse = z.object({
+  exportedAt: z.string().meta({ description: 'When this export was generated (ISO 8601)' }),
+  user: UserResponse.meta({ description: 'The user\'s profile' }),
+  authenticators: AuthenticatorStatusResponse.meta({ description: 'Which authentication methods are configured' }),
+  roles: z.array(z.string()).meta({ description: 'Names of the roles the user has' }),
+  organs: z.array(BaseUserResponse).meta({ description: 'Organs the user is a member of' }),
+  settings: UserSettingsResponse.meta({ description: 'The user\'s settings' }),
+  notificationPreferences: z.array(BaseUserNotificationPreferenceResponse).meta({ description: 'Notification preferences' }),
+  termsOfService: UserTosResponse.meta({ description: 'Terms of service status and acceptance history' }),
+  balance: BalanceResponse.meta({ description: 'The user\'s current balance' }),
+  transactions: z.array(TransactionResponse).meta({ description: 'All purchases made by the user, newest first' }),
+  createdTransactions: z.array(ExportedMinimalTransactionResponse).meta({ description: 'Transactions the user charged for someone else, newest first (no buyer or products)' }),
+  sales: z.array(ExportedMinimalTransactionResponse).meta({ description: 'Sub-transactions credited to the user as container owner from someone else\'s purchase, newest first (no buyer or products)' }),
+  transfers: z.array(TransferResponse).meta({ description: 'All transfers from or to the user, newest first. Free text typed by someone else is replaced by `Redacted`: manual transfer descriptions, the reason of a payment request someone else marked as paid, invoice `attention` and `description`, seller payout `reference`, and the reference suffix of seller payout transfer descriptions' }),
+  payoutRequests: z.array(PayoutRequestResponse).meta({ description: 'All payout requests made by the user' }),
+  deposits: z.array(StripeDepositResponse).meta({ description: 'All online deposits started by the user, including ones that never completed, newest first' }),
+  paymentRequests: z.array(BasePaymentRequestResponse).meta({ description: 'All payment requests for the user (including pending, expired, and cancelled), newest first. The description is replaced by `Redacted` when someone else created the request' }),
+  auditLog: z.array(ExportedAuditLogEntryResponse).meta({ description: 'Financial mutations performed by the user, newest first (without `changes`)' }),
+  createdPaymentRequests: z.array(ExportedPaymentRequestResponse).meta({ description: 'Payment requests created by the user for someone else, newest first' }),
+  wrapped: z.array(WrappedResponse).meta({ description: 'The user\'s Wrapped of every year, newest first' }),
+  notifications: z.array(ExportedNotificationLogResponse).meta({ description: 'Notifications sent to the user, newest first' }),
+}).meta({ id: 'UserDataExportResponse', description: 'All personal data SudoSOS holds about one user, for a GDPR access request. Secrets (passwords, PINs, NFC codes, keys) are never included: only whether each authentication method is configured.' });
+export type UserDataExportResponse = z.infer<typeof UserDataExportResponse>;

@@ -25,6 +25,7 @@
 import BaseController, { BaseControllerOptions } from './base-controller';
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
@@ -38,6 +39,10 @@ import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
 import { InternalServerErrorResponse, SellerPayoutErrorResponse, sendError } from './response/error-response';
 import { asBoolean } from '../helpers/validators';
+import { ReportResponse } from './response/report-response';
+import { PaginatedSellerPayoutResponse, SellerPayoutResponse } from './response/seller-payout-response';
+import { ValidationResponse } from './response/validation-response';
+import { Operation } from '../openapi/operation';
 
 /**
  * Controller for the `/seller-payouts` endpoints in the
@@ -67,7 +72,7 @@ export default class SellerPayoutController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'SellerPayout', ['*']),
           handler: this.createSellerPayout.bind(this),
-          body: { modelName: 'CreateSellerPayoutRequest' },
+          body: { schema: CreateSellerPayoutRequest },
         },
       },
       '/:id(\\d+)': {
@@ -78,7 +83,7 @@ export default class SellerPayoutController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'SellerPayout', ['*']),
           handler: this.updateSellerPayout.bind(this),
-          body: { modelName: 'UpdateSellerPayoutRequest' },
+          body: { schema: UpdateSellerPayoutRequest },
         },
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'SellerPayout', ['*']),
@@ -102,22 +107,26 @@ export default class SellerPayoutController extends BaseController {
     };
   }
 
-  /**
-   * GET /seller-payouts
-   * @summary Return all seller payouts
-   * @operationId getAllSellerPayouts
-   * @tags sellerPayouts - Operations of the seller payout controller
-   * @security JWT
-   * @param {integer} requestedById.query - Requested by user ID
-   * @param {string} fromDate.query - Only return seller payouts whose endDate is after this date (exclusive)
-   * @param {string} tillDate.query - Only return seller payouts whose startDate is before this date (exclusive)
-   * @param {integer} take.query - Number of write-offs to return
-   * @param {integer} skip.query - Number of write-offs to skip
-   * @return {PaginatedSellerPayoutResponse} 200 - Requested seller payouts
-   * @return {SellerPayoutErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllSellerPayouts(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/seller-payouts',
+    operationId: 'getAllSellerPayouts',
+    summary: 'Return all seller payouts',
+    tag: 'sellerPayouts',
+    query: {
+      requestedById: z.int().optional().meta({ description: 'Requested by user ID' }),
+      fromDate: z.string().optional().meta({ description: 'Only return seller payouts whose endDate is after this date (exclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'Only return seller payouts whose startDate is before this date (exclusive)' }),
+      take: z.int().optional().meta({ description: 'Number of write-offs to return' }),
+      skip: z.int().optional().meta({ description: 'Number of write-offs to skip' }),
+    },
+    responses: {
+      200: [PaginatedSellerPayoutResponse, 'Requested seller payouts'],
+      400: [SellerPayoutErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllSellerPayouts(req: RequestWithToken, res: Response<PaginatedSellerPayoutResponse>): Promise<void> {
     this.logger.trace('seller_payout.list');
 
     let take;
@@ -143,18 +152,22 @@ export default class SellerPayoutController extends BaseController {
     }
   }
 
-  /**
-   * GET /seller-payouts/{id}
-   * @summary Get a single seller payout
-   * @operationId getSingleSellerPayout
-   * @tags sellerPayouts - Operations of the seller payout controller
-   * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be returned
-   * @return {SellerPayoutResponse} 200 - Single seller payout with given ID
-   * @return {SellerPayoutErrorResponse} 404 - Seller payout not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSingleSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/seller-payouts/{id}',
+    operationId: 'getSingleSellerPayout',
+    summary: 'Get a single seller payout',
+    tag: 'sellerPayouts',
+    params: {
+      id: z.int().meta({ description: 'ID of the seller payout that should be returned' }),
+    },
+    responses: {
+      200: [SellerPayoutResponse, 'Single seller payout with given ID'],
+      404: [SellerPayoutErrorResponse, 'Seller payout not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSingleSellerPayout(req: RequestWithToken, res: Response<SellerPayoutResponse>): Promise<void> {
     this.logger.trace('seller_payout.get', { id: req.params.id });
 
     try {
@@ -173,18 +186,22 @@ export default class SellerPayoutController extends BaseController {
     }
   }
 
-  /**
-   * GET /seller-payouts/{id}/report
-   * @summary Get a single seller payout's sales report
-   * @operationId getSellerPayoutReport
-   * @tags sellerPayouts - Operations of the seller payout controller
-   * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be returned
-   * @return {ReportResponse} 200 - The sales report that belongs to the given seller payout
-   * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   */
-  public async getSellerPayoutReport(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/seller-payouts/{id}/report',
+    operationId: 'getSellerPayoutReport',
+    summary: 'Get a single seller payout\'s sales report',
+    tag: 'sellerPayouts',
+    params: {
+      id: z.int().meta({ description: 'ID of the seller payout that should be returned' }),
+    },
+    responses: {
+      200: [ReportResponse, 'The sales report that belongs to the given seller payout'],
+      404: [SellerPayoutErrorResponse, 'SellerPayout not found.'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+    },
+  })
+  public async getSellerPayoutReport(req: RequestWithToken, res: Response<ReportResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('seller_payout.get_report', { id });
 
@@ -209,20 +226,26 @@ export default class SellerPayoutController extends BaseController {
     }
   }
 
-  /**
-   * GET /seller-payouts/{id}/report/pdf
-   * @summary Get a single seller payout's sales report as PDF
-   * @operationId getSellerPayoutReportPdf
-   * @tags sellerPayouts - Operations of the seller payout controller
-   * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be returned
-   * @param {boolean} force.query - Force the generation of the PDF
-   * @return {PdfUrlResponse} 200 - The requested report
-   * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   * @return {SellerPayoutErrorResponse} 502 - PDF generation failed.
-   */
-  public async getSellerPayoutReportPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/seller-payouts/{id}/report/pdf',
+    operationId: 'getSellerPayoutReportPdf',
+    summary: 'Get a single seller payout\'s sales report as PDF',
+    tag: 'sellerPayouts',
+    params: {
+      id: z.int().meta({ description: 'ID of the seller payout that should be returned' }),
+    },
+    query: {
+      force: z.boolean().optional().meta({ description: 'Force the generation of the PDF' }),
+    },
+    responses: {
+      200: [PdfUrlResponse, 'The requested report'],
+      404: [SellerPayoutErrorResponse, 'SellerPayout not found.'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+      502: [SellerPayoutErrorResponse, 'PDF generation failed.'],
+    },
+  })
+  public async getSellerPayoutReportPdf(req: RequestWithToken, res: Response<PdfUrlResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('seller_payout.get_report_pdf', { id });
 
@@ -237,7 +260,7 @@ export default class SellerPayoutController extends BaseController {
       }
 
       const pdf = await new SellerPayoutPdfService().getOrCreate(sellerPayout, force);
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
+      res.status(200).json({ pdf: pdf.downloadName });
     } catch (error) {
       this.logger.error('seller_payout.get_report_pdf.failed', error);
       if (error instanceof PdfError) {
@@ -248,19 +271,21 @@ export default class SellerPayoutController extends BaseController {
     }
   }
 
-  /**
-   * POST /seller-payouts
-   * @summary Create a new seller payout
-   * @operationId createSellerPayout
-   * @tags sellerPayouts - Operations of the seller payout controller
-   * @security JWT
-   * @param {CreateSellerPayoutRequest} request.body.required - New seller payout
-   * @return {SellerPayoutResponse} 201 - The created seller payout
-   * @return {SellerPayoutErrorResponse} 400 - Validation error.
-   * @return {SellerPayoutErrorResponse} 409 - The time window overlaps an existing seller payout (`OVERLAPPING_WINDOW`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   */
-  public async createSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/seller-payouts',
+    operationId: 'createSellerPayout',
+    summary: 'Create a new seller payout',
+    tag: 'sellerPayouts',
+    body: { schema: CreateSellerPayoutRequest, description: 'New seller payout' },
+    responses: {
+      201: [SellerPayoutResponse, 'The created seller payout'],
+      400: [SellerPayoutErrorResponse, 'Validation error.'],
+      409: [SellerPayoutErrorResponse, 'The time window overlaps an existing seller payout (`OVERLAPPING_WINDOW`)'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+    },
+  })
+  public async createSellerPayout(req: RequestWithToken, res: Response<SellerPayoutResponse>): Promise<void> {
     const body = req.body as CreateSellerPayoutRequest;
     this.logger.trace('seller_payout.create', { request: body });
 
@@ -310,20 +335,24 @@ export default class SellerPayoutController extends BaseController {
     }
   }
 
-  /**
-   * PATCH /seller-payouts/{id}
-   * @summary Update an existing seller payout
-   * @operationId updateSellerPayout
-   * @tags sellerPayouts - Operations of the seller payout controller
-   * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be updated
-   * @param {UpdateSellerPayoutRequest} request.body.required - Updated seller payout
-   * @return {SellerPayoutResponse} 200 - The updated seller payout
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   */
-  public async updateSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'patch',
+    path: '/seller-payouts/{id}',
+    operationId: 'updateSellerPayout',
+    summary: 'Update an existing seller payout',
+    tag: 'sellerPayouts',
+    params: {
+      id: z.int().meta({ description: 'ID of the seller payout that should be updated' }),
+    },
+    body: { schema: UpdateSellerPayoutRequest, description: 'Updated seller payout' },
+    responses: {
+      200: [SellerPayoutResponse, 'The updated seller payout'],
+      400: [ValidationResponse, 'Validation error.'],
+      404: [SellerPayoutErrorResponse, 'Seller payout not found.'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+    },
+  })
+  public async updateSellerPayout(req: RequestWithToken, res: Response<SellerPayoutResponse>): Promise<void> {
     const body = req.body as UpdateSellerPayoutRequest;
     const { id } = req.params;
     this.logger.trace('seller_payout.update', { id, request: body });
@@ -341,18 +370,22 @@ export default class SellerPayoutController extends BaseController {
     }
   }
 
-  /**
-   * DELETE /seller-payouts/{id}
-   * @summary Delete an existing seller payout
-   * @operationId deleteSellerPayout
-   * @tags sellerPayouts - Operations of the seller payout controller
-   * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be updated
-   * @return 204 - Success
-   * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
-   * @return {InternalServerErrorResponse} 500 - Internal server error.
-   */
-  public async deleteSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/seller-payouts/{id}',
+    operationId: 'deleteSellerPayout',
+    summary: 'Delete an existing seller payout',
+    tag: 'sellerPayouts',
+    params: {
+      id: z.int().meta({ description: 'ID of the seller payout that should be updated' }),
+    },
+    responses: {
+      204: 'Success',
+      404: [SellerPayoutErrorResponse, 'Seller payout not found.'],
+      500: [InternalServerErrorResponse, 'Internal server error.'],
+    },
+  })
+  public async deleteSellerPayout(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('seller_payout.delete', { id });
 

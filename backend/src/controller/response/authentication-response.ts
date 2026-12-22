@@ -24,35 +24,25 @@
  * @module authentication
  */
 
+import { z } from 'zod';
 import { UserResponse } from './user-response';
-import { TermsOfServiceStatus } from '../../entity/user/user';
-import RoleResponse from './rbac/role-response';
+import { TermsOfServiceStatusSchema } from './terms-of-service-response';
 import { OrganBrandingResponse } from './organ-settings-response';
+import { RoleWithPermissionsResponse } from './rbac/role-response';
 
-/**
- * @typedef {object} AuthProvidersResponse
- * @property {boolean} ldap.required - Whether LDAP authentication is enabled.
- */
-export interface AuthProvidersResponse {
-  ldap: boolean;
-}
+export const AuthProvidersResponse = z.object({
+  ldap: z.boolean().meta({ description: 'Whether LDAP authentication is enabled.' }),
+}).meta({ id: 'AuthProvidersResponse' });
+export type AuthProvidersResponse = z.infer<typeof AuthProvidersResponse>;
 
-/**
-  * @typedef {object} AuthenticationResponse
-  * @property {UserResponse} user.required - The user that has authenticated.
-  * @property {Array<UserResponse>} organs.required - The organs that the user is a member of.
-  * @property {Array<OrganBrandingResponse>} organBranding.required - The theme of each of the user's organs
-  * that has one. Organs without a theme are left out.
-  * @property {string} token.required - The JWT token that can be used as Bearer token for authentication.
- *  @property {string} acceptedToS.required - Whether the related user has accepted the Terms of Service
- *  or is not required to.
- *  @property {Array<RoleWithPermissionsResponse>} rolesWithPermissions.required - All unique RBAC permissions the user has
-  */
-export default interface AuthenticationResponse {
-  user: UserResponse,
-  organs: UserResponse[],
-  organBranding: OrganBrandingResponse[],
-  token: string,
-  acceptedToS: TermsOfServiceStatus;
-  rolesWithPermissions: RoleResponse[],
-}
+const AuthenticationResponse = z.object({
+  user: UserResponse.meta({ description: 'The user that has authenticated.' }),
+  organs: z.array(UserResponse).meta({ description: 'The organs that the user is a member of.' }),
+  organBranding: z.array(OrganBrandingResponse).meta({ description: 'The theme of each of the user\'s organs that has one. Organs without a theme are left out.' }),
+  token: z.string().meta({ description: 'The JWT token that can be used as Bearer token for authentication.' }),
+  acceptedToS: TermsOfServiceStatusSchema.meta({ description: 'Whether the related user has accepted the Terms of Service or is not required to.' }),
+  rolesWithPermissions: z.array(RoleWithPermissionsResponse).meta({ description: 'All unique RBAC permissions the user has' }),
+}).meta({ id: 'AuthenticationResponse' });
+type AuthenticationResponse = z.infer<typeof AuthenticationResponse>;
+
+export default AuthenticationResponse;

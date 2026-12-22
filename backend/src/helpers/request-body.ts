@@ -31,7 +31,7 @@ import { Request } from 'express';
  * body is missing or not a plain JSON object (e.g. `null`, an array, or a string).
  *
  * Policies run before the handler and may see bodies that have not been
- * validated (routes without a `body` schema, or `allowBlankTarget`). Use this
+ * validated (routes without a `body` schema, or `allowBlank`). Use this
  * helper there instead of casting `req.body` directly.
  * @param req - The incoming request.
  */

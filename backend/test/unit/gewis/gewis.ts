@@ -23,12 +23,10 @@ import sinon from 'sinon';
 import { Client } from 'ldapts';
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import AuthenticationService from '../../../src/service/authentication-service';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import seedDatabase from '../../seed';
-import Swagger from '../../../src/start/swagger';
 import userIsAsExpected from '../../helpers/authentication-helpers';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import MemberUser from '../../../src/entity/user/member-user';
@@ -47,7 +45,6 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
     connection: DataSource,
     app: Application,
     users: User[],
-    spec: SwaggerSpecification,
     validADUser: any,
     adminToken: string,
   };
@@ -133,10 +130,7 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
     const adminToken = await tokenHandler.signToken(await new RbacSeeder().getToken(users[6], roles), '1');
-
-    const spec = await Swagger.initialize(app);
     const controller = new UserController({
-      specification: spec,
       roleManager,
     }, tokenHandler);
 
@@ -149,7 +143,6 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
       app,
       users,
       validADUser,
-      spec,
       adminToken,
     };
   });

@@ -24,10 +24,11 @@
  * @module write-offs
  */
 
-/**
- * @typedef {object} WriteOffRequest
- * @property {integer} toId.required - The user who is the receiver of the write-off
- */
-export default interface WriteOffRequest {
-  toId: number,
-}
+import { z } from 'zod';
+
+const WriteOffRequest = z.object({
+  toId: z.int().meta({ description: 'The user who is the receiver of the write-off' }),
+}).meta({ id: 'WriteOffRequest' });
+type WriteOffRequest = z.infer<typeof WriteOffRequest>;
+
+export default WriteOffRequest;

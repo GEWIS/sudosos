@@ -20,7 +20,6 @@
 
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
 import sinon from 'sinon';
 import Stripe from 'stripe';
@@ -30,7 +29,6 @@ import User, { UserType } from '../../../src/entity/user/user';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
@@ -38,18 +36,19 @@ import StripePaymentIntentStatus, { StripePaymentIntentState as State } from '..
 import Transfer from '../../../src/entity/transactions/transfer';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
-import { StripePaymentIntentResponse } from '../../../src/controller/response/stripe-response';
+import { StripePaymentIntentResponse, StripeDepositReceiptResponse } from '../../../src/controller/response/stripe-response';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import StripeService, { DEPOSIT_RESERVATION_WINDOW_MS, StripeFactory } from '../../../src/service/stripe-service';
 import { ensureProductionRoles, signTokenFor, tokenFor } from '../../helpers/user-factory';
+import { IdempotencyKeyErrorResponse, StripeDepositLimitResponse } from '../../../src/controller/response/error-response';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 const money = (amount: number) => DineroTransformer.Instance.from(amount);
 
 describe('Stripe deposit contract', () => {
   let connection: DataSource;
-  let specification: SwaggerSpecification;
   let localUser: User;
   let adminUser: User;
   let userToken: string;
@@ -67,7 +66,6 @@ describe('Stripe deposit contract', () => {
     connection = await Database.initialize();
     await truncateAllTables(connection);
     adminUser = await User.save({ firstName: 'Admin', type: UserType.LOCAL_ADMIN, active: true });
-    specification = await Swagger.initialize(app);
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
     adminToken = await signTokenFor(adminUser, tokenHandler);
@@ -75,7 +73,7 @@ describe('Stripe deposit contract', () => {
     sinon.stub(StripeFactory, 'create').returns({
       paymentIntents: { create: createIntent, retrieve: retrieveIntent, cancel: cancelIntent },
     } as unknown as Stripe);
-    const controller = new StripeController({ specification, roleManager });
+    const controller = new StripeController({ roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/stripe', controller.getRouter());
@@ -104,7 +102,7 @@ describe('Stripe deposit contract', () => {
     it('creates an intent for the JWT user and returns its secret and deposit ID', async () => {
       const res = await post({ amount });
       expect(res.status).to.equal(201);
-      expect(specification.validateModel('StripePaymentIntentResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(StripePaymentIntentResponse, res.body).valid).to.be.true;
       const paymentIntent: StripePaymentIntentResponse = res.body;
       expect(paymentIntent.clientSecret).to.equal('secret_test');
       expect(paymentIntent.stripeId).to.equal('pi_test');
@@ -179,7 +177,7 @@ describe('Stripe deposit contract', () => {
       const res = await post({ amount: money(value).toObject() });
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({ code, message });
-      expect(specification.validateModel('StripeDepositLimitResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(StripeDepositLimitResponse, res.body).valid).to.be.true;
       expect(createIntent).not.to.have.been.called;
     });
 
@@ -285,7 +283,7 @@ describe('Stripe deposit contract', () => {
       const res = await post(2000, 'reused');
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('IDEMPOTENCY_KEY_REUSED');
-      expect(specification.validateModel('IdempotencyKeyErrorResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(IdempotencyKeyErrorResponse, res.body).valid).to.be.true;
       expect(createIntent).to.have.been.calledOnce;
     });
 
@@ -437,7 +435,7 @@ describe('Stripe deposit contract', () => {
       for (let i = 0; i < 5; i++) await credit();
       const res = await get(id);
       expect(res.body).to.deep.equal({ id, amount, status: 'POSTED', transferId: transfer.id });
-      expect(specification.validateModel('StripeDepositReceiptResponse', res.body, false, true).valid).to.be.true;
+      expect(validateSchema(StripeDepositReceiptResponse, res.body).valid).to.be.true;
     });
 
     it('counts repeated success as one outcome when the credit matches', async () => {

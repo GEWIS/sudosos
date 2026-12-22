@@ -22,10 +22,8 @@ import sinon, { SinonStub } from 'sinon';
 import chai, { expect } from 'chai';
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import User from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
-import Swagger from '../../../src/start/swagger';
 import FileService from '../../../src/service/file-service';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -43,7 +41,6 @@ describe('PayoutRequestPdfService', async () => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     users: User[],
     payoutRequests: PayoutRequest[],
     pdfParams: any,
@@ -59,7 +56,6 @@ describe('PayoutRequestPdfService', async () => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     const pdfParams = {
@@ -75,7 +71,6 @@ describe('PayoutRequestPdfService', async () => {
     ctx = {
       connection,
       app,
-      specification,
       users,
       payoutRequests,
       pdfParams,

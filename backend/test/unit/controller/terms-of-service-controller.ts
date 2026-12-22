@@ -30,6 +30,7 @@ import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import { NotFoundError } from '../../../src/errors';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -57,7 +58,7 @@ describe('TermsOfServiceController', () => {
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
     c.app.use(express.json());
     c.app.use(tokenMiddleware);
-    const controller = new TermsOfServiceController({ specification: c.specification, roleManager: c.roleManager });
+    const controller = new TermsOfServiceController({ roleManager: c.roleManager });
     c.app.use('/terms-of-service', controller.getRouter());
 
     ctx = { ...c, controller, adminToken, userToken };
@@ -84,12 +85,7 @@ describe('TermsOfServiceController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'TermsOfServiceResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(TermsOfServiceResponse, res.body).valid).to.be.true;
     });
 
     it('should return 200 with the correct TOS content when a valid version is requested', async () => {

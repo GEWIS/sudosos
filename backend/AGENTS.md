@@ -54,7 +54,8 @@ backend/
 │   ├── user-settings/        # Per-user settings
 │   ├── files/                # File storage handling
 │   ├── errors/                # Shared error types
-│   ├── start/                 # Swagger/OpenAPI generation entry point
+│   ├── openapi/              # Zod helpers, @Operation and OpenAPI generation
+│   ├── start/                # Serves the OpenAPI spec and Swagger UI
 │   └── gewis/                # GEWIS-specific integration (LDAP, JWTs, MemberUser)
 ├── test/
 │   ├── unit/{controller,service}/
@@ -62,7 +63,7 @@ backend/
 │   ├── helpers/              # Shared test utilities
 │   ├── setup.ts              # Global test setup
 │   └── seed/                 # Test fixtures & seeders (NOT production code)
-├── cli/                      # CLI entry points (seed, maintenance)
+├── cli/                      # CLI entry points (seed, OpenAPI spec)
 └── Dockerfile
 ```
 
@@ -207,15 +208,27 @@ public createdBy: User;
 
 The compiler does not check the string: keep it equal to the property's type. Elsewhere, use a string target only when loading an entity crashes without one (as for `StripePaymentIntent.terminalPayment`).
 
-### JSDoc & Swagger
+### Zod & OpenAPI
 
-**`@typedef` JSDoc blocks are load-bearing for Swagger spec generation — never remove them.** Extra prose goes above the `@typedef` line, not as a replacement.
+Requests and responses are Zod schemas in `src/controller/{request,response}/`. The TypeScript type, the body validation and the OpenAPI spec all come from that one schema.
 
+```typescript
+export const BannerRequest = z.object({
+  name: z.string().meta({ description: 'Name of the banner' }),
+}).meta({ id: 'BannerRequest' });
+export type BannerRequest = z.infer<typeof BannerRequest>;
+```
+
+- `.meta({ id })` names the schema in the spec and in the generated clients. Renaming it is an API change.
+- `body: { schema }` in the policy validates the request body. Unknown properties and `null` for a field that is not nullable give a 400.
+- A field that is always present but may be null uses `nullable()` from `src/openapi/nullable.ts`. With `strict` off, Zod infers `.nullable()` fields as optional, so forgetting one would compile. Use `.nullable().optional()` when it may also be absent.
+- `@Operation` above the handler documents the endpoint. The handler types its response as `Response<Body>`, and does not compile when that body is not documented.
+- Use `z.xor()` for "one of these schemas". `z.union()` becomes `anyOf`, which the generator of the legacy client merges into one type.
+- Schemas are values, so response files that import each other in a circle crash on load. For a recursive field, use `z.lazy()` as in `transfer-response.ts`.
 - Money fields use `DineroObject` in requests and responses.
 - Dates use ISO 8601 strings.
 - A response for one stored entity with an integer id extends `BaseResponse`.
-- Write arrays as `Array<T>`.
-- Tags are camelCase with one fixed description per tag.
+- Tags are listed in `src/openapi/tags.ts`.
 
 ---
 
@@ -274,5 +287,5 @@ What stops each rule from being broken. **Prose** means that only you and the re
 | Log messages are dot keys without personal data | Prose |
 | Raw SQL binds its values | Prose |
 | Controllers hold no business rules | Prose |
-| `@typedef` JSDoc blocks stay in place | Prose |
+| Response bodies match their documentation | TypeScript (`@Operation`) |
 | Financial records and audit entries are not hard-deleted by new code | Prose |

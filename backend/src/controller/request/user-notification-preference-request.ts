@@ -24,20 +24,18 @@
  * @module notifications
  */
 
+import { z } from 'zod';
+
 export interface UserNotificationPreferenceUpdateParams {
   userNotificationPreferenceId: number;
   enabled: boolean;
 }
 
-/**
- * @typedef {object} UserNotificationPreferenceUpdateRequest
- * @property {integer} userNotificationPreferenceId - Optional for older clients. Must match the id in the path.
- * @property {boolean} enabled.required - Whether the preference should be enabled or not
- */
-export interface UserNotificationPreferenceUpdateRequest {
-  userNotificationPreferenceId?: number;
-  enabled: boolean;
-}
+export const UserNotificationPreferenceUpdateRequest = z.object({
+  userNotificationPreferenceId: z.int().optional().meta({ description: 'Optional for older clients. Must match the id in the path.' }),
+  enabled: z.boolean().meta({ description: 'Whether the preference should be enabled or not' }),
+}).meta({ id: 'UserNotificationPreferenceUpdateRequest' });
+export type UserNotificationPreferenceUpdateRequest = z.infer<typeof UserNotificationPreferenceUpdateRequest>;
 
 export interface UserNotificationPreferenceRequestParams {
   userId: number;
@@ -46,16 +44,10 @@ export interface UserNotificationPreferenceRequestParams {
   enabled?: boolean;
 }
 
-/**
- * @typedef {object} UserNotificationPreferenceRequest
- * @property {integer} userId.required - The user
- * @property {string} type.required - The notification type code
- * @property {string} channel.required - The notification channel
- * @property {boolean} enabled - Whether the preference is enabled
- */
-export interface UserNotificationPreferenceRequest {
-  userId: number;
-  type: string;
-  channel: string;
-  enabled?: boolean;
-}
+export const UserNotificationPreferenceRequest = z.object({
+  userId: z.int().meta({ description: 'The user' }),
+  type: z.string().meta({ description: 'The notification type code' }),
+  channel: z.string().meta({ description: 'The notification channel' }),
+  enabled: z.boolean().optional().meta({ description: 'Whether the preference is enabled' }),
+}).meta({ id: 'UserNotificationPreferenceRequest' });
+export type UserNotificationPreferenceRequest = z.infer<typeof UserNotificationPreferenceRequest>;

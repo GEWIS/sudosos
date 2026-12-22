@@ -24,12 +24,12 @@
  * @module authentication
  */
 
-/**
- * @typedef {object} GewiswebAuthenticationRequest
- * @property {string} token.required The gewisweb JWT token.
- * @property {string} nonce.required The nonce passed to GEWIS Web when starting the login. Must equal the token's `nonce` claim; also salts the SudoSOS token.
- */
-export default interface GewiswebAuthenticationRequest {
-  token: string,
-  nonce: string,
-}
+import { z } from 'zod';
+
+const GewiswebAuthenticationRequest = z.object({
+  token: z.string().meta({ description: 'The gewisweb JWT token.' }),
+  nonce: z.string().meta({ description: 'The nonce passed to GEWIS Web when starting the login. Must equal the token\'s `nonce` claim; also salts the SudoSOS token.' }),
+}).meta({ id: 'GewiswebAuthenticationRequest' });
+type GewiswebAuthenticationRequest = z.infer<typeof GewiswebAuthenticationRequest>;
+
+export default GewiswebAuthenticationRequest;

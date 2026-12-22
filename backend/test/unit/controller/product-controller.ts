@@ -24,7 +24,6 @@ import {
 import express, { Application } from 'express';
 import chai from 'chai';
 
-import { SwaggerSpecification } from 'swagger-model-validator';
 import fileUpload from 'express-fileupload';
 import * as fs from 'fs';
 import path from 'path';
@@ -32,7 +31,6 @@ import sinon from 'sinon';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import {
@@ -40,7 +38,7 @@ import {
   UpdateProductRequest,
 } from '../../../src/controller/request/product-request';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
-import { ProductResponse } from '../../../src/controller/response/product-response';
+import { ProductResponse, PaginatedProductResponse } from '../../../src/controller/response/product-response';
 import Product from '../../../src/entity/product/product';
 import ProductCategory from '../../../src/entity/product/product-category';
 import ProductController from '../../../src/controller/product-controller';
@@ -58,6 +56,7 @@ import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -84,7 +83,6 @@ describe('ProductController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: ProductController,
     adminUser: User,
     localUser: User,
@@ -183,7 +181,6 @@ describe('ProductController', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     await new RbacSeeder().seed([
@@ -224,7 +221,7 @@ describe('ProductController', async (): Promise<void> => {
     const tokenNoRoles = await tokenHandler.signToken({ user: localUser, roles: [], organs: [] }, 'nonce');
     const roleManager = await new RoleManager().initialize();
 
-    const controller = new ProductController({ specification, roleManager });
+    const controller = new ProductController({ roleManager });
     app.use(express.json());
     app.use(fileUpload({
       limits: {
@@ -238,7 +235,6 @@ describe('ProductController', async (): Promise<void> => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -277,12 +273,7 @@ describe('ProductController', async (): Promise<void> => {
         .get('/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'PaginatedProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(PaginatedProductResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and all existing products in the database if admin', async () => {
       const res = await request(ctx.app)
@@ -552,12 +543,7 @@ describe('ProductController', async (): Promise<void> => {
       expect(databaseProduct).to.exist;
 
       expect(res.status).to.equal(201);
-      expect(ctx.specification.validateModel(
-        'ProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ProductResponse, res.body).valid).to.be.true;
 
       const product = res.body as ProductResponse;
 
@@ -677,12 +663,7 @@ describe('ProductController', async (): Promise<void> => {
         .get('/products/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-      expect(ctx.specification.validateModel(
-        'ProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ProductResponse, res.body).valid).to.be.true;
     });
     it('should return an HTTP 200 and the product with given id if admin', async () => {
       const res = await request(ctx.app)
@@ -701,12 +682,7 @@ describe('ProductController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .get(`/products/${product.id}`)
         .set('Authorization', `Bearer ${ctx.organMemberToken}`);
-      expect(ctx.specification.validateModel(
-        'ProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ProductResponse, res.body).valid).to.be.true;
       expect((res.body as ProductResponse).id).to.equal(product.id);
       expect(res.status).to.equal(200);
 
@@ -764,12 +740,7 @@ describe('ProductController', async (): Promise<void> => {
       });
       expect(databaseProduct).to.exist;
 
-      expect(ctx.specification.validateModel(
-        'ProductResponse',
-        res.body,
-        false,
-        true,
-      ).valid).to.be.true;
+      expect(validateSchema(ProductResponse, res.body).valid).to.be.true;
     });
     it('should store a trimmed name', async () => {
       const res = await request(ctx.app)

@@ -24,6 +24,7 @@
  * @module stripe/terminal-payment
  */
 
+import { z } from 'zod';
 import { TerminalPaymentState } from '../../entity/transactions/terminal/terminal-payment';
 import BaseResponse from './base-response';
 import { DineroObject } from './dinero-object';
@@ -31,24 +32,11 @@ import { TransactionResponse } from './transaction-response';
 import { TransferResponse } from './transfer-response';
 import { BaseUserResponse } from './user-response';
 
-/**
- * @typedef {allOf|BaseResponse} TerminalPaymentResponse
- * @property {TransactionResponse} transaction - The created
- * transaction when the payment is done. Undefined if cancelled.
- * @property {TransferResponse} transfer - The transfer belonging to this
- * terminal payment. Undefined if not paid yet.
- * @property {BaseUserResponse} createdBy.required - The user who created this
- * terminal payment.
- * @property {string} state.required - The state of the terminal
- * payment. One of 'created', 'processing', 'declined', 'paid' or
- * 'cancelled'.
- * @property {DineroObject} amount.required - The total amount to be
- * paid
- */
-export interface TerminalPaymentResponse extends BaseResponse {
-  transaction?: TransactionResponse;
-  transfer?: TransferResponse;
-  createdBy: BaseUserResponse;
-  state: TerminalPaymentState;
-  amount: DineroObject
-}
+export const TerminalPaymentResponse = BaseResponse.extend({
+  transaction: TransactionResponse.optional().meta({ description: 'The created transaction when the payment is done. Undefined if cancelled.' }),
+  transfer: TransferResponse.optional().meta({ description: 'The transfer belonging to this terminal payment. Undefined if not paid yet.' }),
+  createdBy: BaseUserResponse.meta({ description: 'The user who created this terminal payment.' }),
+  state: z.enum(TerminalPaymentState).meta({ description: 'The state of the terminal payment. One of \'created\', \'processing\', \'declined\', \'paid\' or \'cancelled\'.' }),
+  amount: DineroObject.meta({ description: 'The total amount to be paid' }),
+}).meta({ id: 'TerminalPaymentResponse' });
+export type TerminalPaymentResponse = z.infer<typeof TerminalPaymentResponse>;

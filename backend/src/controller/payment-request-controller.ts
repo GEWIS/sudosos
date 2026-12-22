@@ -31,6 +31,7 @@
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
 import Dinero from 'dinero.js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -41,7 +42,11 @@ import { parseGetPaymentRequestsFilters } from './request/filters/payment-reques
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import UserService from '../service/user-service';
-import { PaymentRequestStartResponse } from './response/payment-request-response';
+import {
+  PaymentRequestStartResponse,
+  BasePaymentRequestResponse,
+  PaginatedBasePaymentRequestResponse,
+} from './response/payment-request-response';
 import {
   CreatePaymentRequestRequest,
   MarkFulfilledExternallyRequest,
@@ -52,6 +57,7 @@ import {
   sendError,
 } from './response/error-response';
 import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError } from '../errors';
+import { Operation } from '../openapi/operation';
 
 export default class PaymentRequestController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestController');
@@ -80,7 +86,7 @@ export default class PaymentRequestController extends BaseController {
             'PaymentRequest', ['*'],
           ),
           handler: this.createPaymentRequest.bind(this),
-          body: { modelName: 'CreatePaymentRequestRequest' },
+          body: { schema: CreatePaymentRequestRequest },
         },
       },
       '/:id': {
@@ -119,7 +125,7 @@ export default class PaymentRequestController extends BaseController {
             req.token.roles, 'update', 'all', 'PaymentRequest', ['*'],
           ),
           handler: this.markFulfilledExternally.bind(this),
-          body: { modelName: 'MarkFulfilledExternallyRequest' },
+          body: { schema: MarkFulfilledExternallyRequest },
         },
       },
     };
@@ -169,24 +175,28 @@ export default class PaymentRequestController extends BaseController {
     return (request != null && request.for.id === req.token.user.id) ? 'own' : 'all';
   }
 
-  /**
-   * GET /payment-requests
-   * @summary List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)
-   * @operationId getAllPaymentRequests
-   * @tags paymentRequests - Operations of the payment request controller
-   * @security JWT
-   * @param {integer} forId.query - Filter by beneficiary user id.
-   * @param {integer} createdById.query - Filter by creator user id.
-   * @param {string} status.query - enum:PENDING,PAID,EXPIRED,CANCELLED - Comma-separated list of derived statuses.
-   * @param {string} fromDate.query - Filter requests created on or after this ISO date (inclusive).
-   * @param {string} tillDate.query - Filter requests created strictly before this ISO date (exclusive).
-   * @param {integer} take.query - How many rows the endpoint should return
-   * @param {integer} skip.query - How many rows to skip (for pagination)
-   * @return {PaginatedBasePaymentRequestResponse} 200 - All existing payment requests
-   * @return {PaymentRequestErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllPaymentRequests(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/payment-requests',
+    operationId: 'getAllPaymentRequests',
+    summary: 'List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)',
+    tag: 'paymentRequests',
+    query: {
+      forId: z.int().optional().meta({ description: 'Filter by beneficiary user id.' }),
+      createdById: z.int().optional().meta({ description: 'Filter by creator user id.' }),
+      status: z.enum(['PENDING', 'PAID', 'EXPIRED', 'CANCELLED']).optional().meta({ description: 'Comma-separated list of derived statuses.' }),
+      fromDate: z.string().optional().meta({ description: 'Filter requests created on or after this ISO date (inclusive).' }),
+      tillDate: z.string().optional().meta({ description: 'Filter requests created strictly before this ISO date (exclusive).' }),
+      take: z.int().optional().meta({ description: 'How many rows the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many rows to skip (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedBasePaymentRequestResponse, 'All existing payment requests'],
+      400: [PaymentRequestErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllPaymentRequests(req: RequestWithToken, res: Response<PaginatedBasePaymentRequestResponse>): Promise<void> {
     this.logger.trace('payment_request.list', { query: req.query });
 
     let filters;
@@ -210,18 +220,22 @@ export default class PaymentRequestController extends BaseController {
     }
   }
 
-  /**
-   * GET /payment-requests/{id}
-   * @summary Fetch a single PaymentRequest by id.
-   * @operationId getSinglePaymentRequest
-   * @tags paymentRequests - Operations of the payment request controller
-   * @param {string} id.path.required - UUID v4 of the payment request.
-   * @security JWT
-   * @return {BasePaymentRequestResponse} 200 - Single payment request
-   * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnSinglePaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/payment-requests/{id}',
+    operationId: 'getSinglePaymentRequest',
+    summary: 'Fetch a single PaymentRequest by id.',
+    tag: 'paymentRequests',
+    params: {
+      id: z.string().meta({ description: 'UUID v4 of the payment request.' }),
+    },
+    responses: {
+      200: [BasePaymentRequestResponse, 'Single payment request'],
+      404: [PaymentRequestErrorResponse, 'Unknown id'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnSinglePaymentRequest(req: RequestWithToken, res: Response<BasePaymentRequestResponse>): Promise<void> {
     this.logger.trace('payment_request.get', { id: req.params.id });
 
     try {
@@ -239,19 +253,21 @@ export default class PaymentRequestController extends BaseController {
     }
   }
 
-  /**
-   * POST /payment-requests
-   * @summary Create a new PaymentRequest.
-   * @operationId createPaymentRequest
-   * @tags paymentRequests - Operations of the payment request controller
-   * @param {CreatePaymentRequestRequest} request.body.required - The request to create
-   * @security JWT
-   * @return {BasePaymentRequestResponse} 201 - The created payment request
-   * @return {PaymentRequestErrorResponse} 400 - Validation error
-   * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async createPaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payment-requests',
+    operationId: 'createPaymentRequest',
+    summary: 'Create a new PaymentRequest.',
+    tag: 'paymentRequests',
+    body: { schema: CreatePaymentRequestRequest, description: 'The request to create' },
+    responses: {
+      201: [BasePaymentRequestResponse, 'The created payment request'],
+      400: [PaymentRequestErrorResponse, 'Validation error'],
+      404: [PaymentRequestErrorResponse, 'Beneficiary user not found'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async createPaymentRequest(req: RequestWithToken, res: Response<BasePaymentRequestResponse>): Promise<void> {
     this.logger.trace('payment_request.create', { request: req.body });
     const body = req.body as CreatePaymentRequestRequest;
 
@@ -291,19 +307,23 @@ export default class PaymentRequestController extends BaseController {
     }
   }
 
-  /**
-   * POST /payment-requests/{id}/cancel
-   * @summary Cancel a PENDING PaymentRequest.
-   * @operationId cancelPaymentRequest
-   * @tags paymentRequests - Operations of the payment request controller
-   * @param {string} id.path.required - UUID v4 of the payment request.
-   * @security JWT
-   * @return {BasePaymentRequestResponse} 200 - The cancelled payment request
-   * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async cancelPaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payment-requests/{id}/cancel',
+    operationId: 'cancelPaymentRequest',
+    summary: 'Cancel a PENDING PaymentRequest.',
+    tag: 'paymentRequests',
+    params: {
+      id: z.string().meta({ description: 'UUID v4 of the payment request.' }),
+    },
+    responses: {
+      200: [BasePaymentRequestResponse, 'The cancelled payment request'],
+      404: [PaymentRequestErrorResponse, 'Unknown id'],
+      409: [PaymentRequestErrorResponse, 'Request is not in PENDING state'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async cancelPaymentRequest(req: RequestWithToken, res: Response<BasePaymentRequestResponse>): Promise<void> {
     this.logger.trace('payment_request.cancel', { id: req.params.id });
 
     try {
@@ -326,20 +346,24 @@ export default class PaymentRequestController extends BaseController {
     }
   }
 
-  /**
-   * POST /payment-requests/{id}/start
-   * @summary Start a Stripe payment session for the given PaymentRequest while authenticated.
-   * @operationId startPaymentRequestAuthenticated
-   * @tags paymentRequests - Operations of the payment request controller
-   * @param {string} id.path.required - UUID v4 of the payment request.
-   * @security JWT
-   * @return {PaymentRequestStartResponse} 200 - Stripe client secret
-   * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
-   * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async startPaymentAuthenticated(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payment-requests/{id}/start',
+    operationId: 'startPaymentRequestAuthenticated',
+    summary: 'Start a Stripe payment session for the given PaymentRequest while authenticated.',
+    tag: 'paymentRequests',
+    params: {
+      id: z.string().meta({ description: 'UUID v4 of the payment request.' }),
+    },
+    responses: {
+      200: [PaymentRequestStartResponse, 'Stripe client secret'],
+      400: [PaymentRequestErrorResponse, 'Invalid beneficiary'],
+      404: [PaymentRequestErrorResponse, 'Unknown id'],
+      409: [PaymentRequestErrorResponse, 'Request is not in PENDING state'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async startPaymentAuthenticated(req: RequestWithToken, res: Response<PaymentRequestStartResponse>): Promise<void> {
     this.logger.trace('payment_request.start_payment', { id: req.params.id });
 
     try {
@@ -372,22 +396,25 @@ export default class PaymentRequestController extends BaseController {
     }
   }
 
-  /**
-   * POST /payment-requests/{id}/mark-fulfilled
-   * @summary Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer).
-   *   Creates a void->user credit Transfer manually.
-   * @operationId markPaymentRequestFulfilledExternally
-   * @tags paymentRequests - Operations of the payment request controller
-   * @param {string} id.path.required - UUID v4 of the payment request.
-   * @param {MarkFulfilledExternallyRequest} request.body.required - The audit reason
-   * @security JWT
-   * @return {BasePaymentRequestResponse} 200 - The marked-paid payment request
-   * @return {PaymentRequestErrorResponse} 400 - Validation error
-   * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async markFulfilledExternally(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/payment-requests/{id}/mark-fulfilled',
+    operationId: 'markPaymentRequestFulfilledExternally',
+    summary: 'Admin escape hatch: mark a PaymentRequest paid out-of-band (e.g. bank transfer). Creates a void->user credit Transfer manually.',
+    tag: 'paymentRequests',
+    params: {
+      id: z.string().meta({ description: 'UUID v4 of the payment request.' }),
+    },
+    body: { schema: MarkFulfilledExternallyRequest, description: 'The audit reason' },
+    responses: {
+      200: [BasePaymentRequestResponse, 'The marked-paid payment request'],
+      400: [PaymentRequestErrorResponse, 'Validation error'],
+      404: [PaymentRequestErrorResponse, 'Unknown id'],
+      409: [PaymentRequestErrorResponse, 'Request is not in PENDING state'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async markFulfilledExternally(req: RequestWithToken, res: Response<BasePaymentRequestResponse>): Promise<void> {
     this.logger.trace('payment_request.mark_fulfilled_externally', { id: req.params.id });
     const body = req.body as MarkFulfilledExternallyRequest;
 

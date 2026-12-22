@@ -34,10 +34,10 @@ import { isFail, validateSpecification } from '../helpers/specification-validati
 /**
  * Middleware that runs async (potentially DB-hitting) validation specs against the
  * request body before passing to the handler. Runs after RequestValidatorMiddleware
- * (structural Swagger check) and returns the same { valid, errors[] } shape on failure,
+ * (structural schema check) and returns the same { valid, errors[] } shape on failure,
  * ensuring a consistent 400 response regardless of which layer caught the error.
  *
- * If no spec is registered in the registry for the given model name, the middleware
+ * If no spec is registered in the registry for the given schema, the middleware
  * is a no-op and calls next() immediately.
  */
 export default class AsyncValidatorMiddleware {
@@ -48,7 +48,7 @@ export default class AsyncValidatorMiddleware {
   /**
    * Creates a new async validator middleware instance.
    * @param registry - The registry to look up specs from.
-   * @param validator - The BodyValidator containing the model name to look up.
+   * @param validator - The BodyValidator containing the schema to look up.
    */
   public constructor(registry: AsyncValidatorRegistry, validator: BodyValidator) {
     this.registry = registry;
@@ -56,7 +56,7 @@ export default class AsyncValidatorMiddleware {
   }
 
   /**
-   * Middleware handler. Looks up the spec for the model name and validates the
+   * Middleware handler. Looks up the spec for the schema and validates the
    * request. When a `buildTarget` is registered, it constructs the validation
    * target from the full request (params, token, body); otherwise `req.body`
    * is validated directly.
@@ -65,7 +65,7 @@ export default class AsyncValidatorMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
-    const entry = this.registry.get(this.validator.modelName);
+    const entry = this.registry.get(this.validator.schema);
     if (!entry) {
       next();
       return;
@@ -75,7 +75,7 @@ export default class AsyncValidatorMiddleware {
     // body and the incoming body is empty/undefined, skip async validation — but
     // only when no buildTarget is registered, since buildTarget may construct a
     // valid target from route params or token data even with an empty body.
-    if (this.validator.allowBlankTarget && !entry.buildTarget) {
+    if (this.validator.allowBlank && !entry.buildTarget) {
       const body = req.body;
       const isUndefinedOrNull = body === undefined || body === null;
       const isEmptyObject =

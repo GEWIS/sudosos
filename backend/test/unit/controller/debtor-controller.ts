@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import DebtorController from '../../../src/controller/debtor-controller';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
@@ -29,7 +28,6 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
 import Fine from '../../../src/entity/fine/fine';
 import TokenHandler from '../../../src/authentication/token-handler';
-import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import fileUpload from 'express-fileupload';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -38,8 +36,10 @@ import chai from 'chai';
 import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import {
   BaseFineHandoutEventResponse,
-  FineHandoutEventResponse, FineReportResponse,
+  FineHandoutEventResponse,
+  FineReportResponse,
   UserToFineResponse,
+  FineResponse,
 } from '../../../src/controller/response/debtor-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { calculateBalance, calculateFine } from '../../helpers/balance';
@@ -55,6 +55,7 @@ import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
+import { validateSchema } from '../../helpers/schema-helpers';
 
 const { expect, request } = chai;
 
@@ -62,7 +63,6 @@ describe('DebtorController', () => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     controller: DebtorController,
     adminUser: User,
     localUser: User,
@@ -114,7 +114,6 @@ describe('DebtorController', () => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
@@ -126,7 +125,7 @@ describe('DebtorController', () => {
     const adminToken = await signTokenFor(adminUser, tokenHandler, 'nonce admin');
     const userToken = await signTokenFor(localUser, tokenHandler);
 
-    const controller = new DebtorController({ specification, roleManager });
+    const controller = new DebtorController({ roleManager });
     app.use(express.json());
     app.use(fileUpload());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
@@ -135,7 +134,6 @@ describe('DebtorController', () => {
     ctx = {
       connection,
       app,
-      specification,
       controller,
       adminUser,
       localUser,
@@ -186,7 +184,7 @@ describe('DebtorController', () => {
 
       expect(events.length).to.equal(ctx.fineHandoutEvents.length);
       events.forEach((event) => {
-        const validation = ctx.specification.validateModel('BaseFineHandoutResponse', event, false, true);
+        const validation = validateSchema(BaseFineHandoutEventResponse, event);
         expect(validation.valid).to.be.true;
       });
 
@@ -226,7 +224,7 @@ describe('DebtorController', () => {
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
 
-      const validation = ctx.specification.validateModel('FineHandoutResponse', fineHandoutEventResponse, false, true);
+      const validation = validateSchema(FineHandoutEventResponse, fineHandoutEventResponse);
       expect(validation.valid).to.be.true;
     });
     it('should include all fines', async () => {
@@ -240,7 +238,7 @@ describe('DebtorController', () => {
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
       expect(fineHandoutEventResponse.fines.length).to.equal(fines.length);
       fineHandoutEventResponse.fines.forEach((fine) => {
-        const validation = ctx.specification.validateModel('FineResponse', fine, false, true);
+        const validation = validateSchema(FineResponse, fine);
         expect(validation.valid).to.be.true;
       });
     });
@@ -558,7 +556,7 @@ describe('DebtorController', () => {
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
 
-      const validation = ctx.specification.validateModel('FineHandoutResponse', fineHandoutEventResponse, false, true);
+      const validation = validateSchema(FineHandoutEventResponse, fineHandoutEventResponse);
       expect(validation.valid).to.be.true;
       expect(fineHandoutEventResponse.createdBy.id).to.equal(ctx.adminUser.id);
     });
@@ -809,7 +807,7 @@ describe('DebtorController', () => {
       expect(res.status).to.equal(200);
 
       const report = res.body as FineReportResponse;
-      const validation = ctx.specification.validateModel('FineReportResponse', report, false, true);
+      const validation = validateSchema(FineReportResponse, report);
       expect(validation.valid).to.be.true;
     });
 

@@ -24,61 +24,37 @@
  * @module catalogue/products
  */
 
+import { z } from 'zod';
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { ProductCategoryResponse } from './product-category-response';
 import { PaginationResult } from '../../helpers/pagination';
 import { DineroObject } from './dinero-object';
 import { BaseVatGroupResponse } from './vat-group-response';
+import { nullable } from '../../openapi/nullable';
 
-/**
- * Base API Response for the `product` entity.
- * @typedef {allOf|BaseResponse} BaseProductResponse
- * @property {string} name.required - The name of the product.
- * @property {integer} revision.required - The product revision ID
- * @property {DineroObject} priceInclVat.required - The price of the product.
- * @property {BaseVatGroupResponse} vat.required - The VAT percentage
- */
-export interface BaseProductResponse extends BaseResponse {
-  name: string,
-  revision: number,
-  priceInclVat: DineroObject,
-  vat: BaseVatGroupResponse,
-}
+export const BaseProductResponse = BaseResponse.extend({
+  name: z.string().meta({ description: 'The name of the product.' }),
+  revision: z.int().meta({ description: 'The product revision ID' }),
+  priceInclVat: DineroObject.meta({ description: 'The price of the product.' }),
+  vat: BaseVatGroupResponse.meta({ description: 'The VAT percentage' }),
+}).meta({ id: 'BaseProductResponse', description: 'Base API Response for the `product` entity.' });
+export type BaseProductResponse = z.infer<typeof BaseProductResponse>;
 
-/**
- * API Response for the `product` entity.
- * @typedef {allOf|BaseProductResponse} ProductResponse
- * @property {BaseUserResponse} owner.required - The owner of the product.
- * @property {ProductCategoryResponse} category.required -
- *           The category the product belongs to.
- * @property {DineroObject} priceExclVat.required - The price of the product
- *           excluding VAT
- * @property {string} image.required - The file name of the picture representing this product, or null if it has none - json:{"nullable":true}
- * @property {number} alcoholPercentage.required - The percentage of alcohol in this product.
- * @property {boolean} featured.required - If product is featured
- * @property {boolean} preferred.required - If product is preferred
- * @property {boolean} priceList.required - If product is shown on narrow casting screens
- */
-export interface ProductResponse extends BaseProductResponse {
-  revision: number,
-  owner: BaseUserResponse,
-  priceExclVat: DineroObject,
-  category: ProductCategoryResponse,
-  image: string | null,
-  alcoholPercentage: number,
-  featured: boolean,
-  preferred: boolean,
-  priceList: boolean,
-}
+export const ProductResponse = BaseProductResponse.extend({
+  owner: BaseUserResponse.meta({ description: 'The owner of the product.' }),
+  category: ProductCategoryResponse.meta({ description: 'The category the product belongs to.' }),
+  priceExclVat: DineroObject.meta({ description: 'The price of the product excluding VAT' }),
+  image: nullable(z.string()).meta({ description: 'The file name of the picture representing this product, or null if it has none' }),
+  alcoholPercentage: z.number().meta({ description: 'The percentage of alcohol in this product.' }),
+  featured: z.boolean().meta({ description: 'If product is featured' }),
+  preferred: z.boolean().meta({ description: 'If product is preferred' }),
+  priceList: z.boolean().meta({ description: 'If product is shown on narrow casting screens' }),
+}).meta({ id: 'ProductResponse', description: 'API Response for the `product` entity.' });
+export type ProductResponse = z.infer<typeof ProductResponse>;
 
-/**
- * Paginated API Response for the `product` entity.
- * @typedef {object} PaginatedProductResponse
- * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array<ProductResponse>} records.required - Returned products
- */
-export interface PaginatedProductResponse {
-  _pagination: PaginationResult,
-  records: ProductResponse[],
-}
+export const PaginatedProductResponse = z.object({
+  _pagination: PaginationResult.meta({ description: 'Pagination metadata' }),
+  records: z.array(ProductResponse).meta({ description: 'Returned products' }),
+}).meta({ id: 'PaginatedProductResponse', description: 'Paginated API Response for the `product` entity.' });
+export type PaginatedProductResponse = z.infer<typeof PaginatedProductResponse>;

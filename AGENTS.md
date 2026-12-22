@@ -220,7 +220,6 @@ When editing docs in `backend/docs/content/`:
 - Write short sentences. Prefer concrete nouns (name the controller/service/entity).
 - Use the same domain terms everywhere: "transaction", "transfer", "balance", "revision", "point of sale", "container".
 - Tie claims to something verifiable: an endpoint, an entity, a file path.
-- **`@typedef` JSDoc blocks are load-bearing for Swagger generation** — never remove them from entity files.
 
 ---
 
@@ -231,7 +230,7 @@ See **[backend/CLAUDE.md](./backend/CLAUDE.md)** for:
 - Domain model recap (with links to full docs)
 - Architecture conventions (service layer, controller layer, entity access, RBAC)
 - Testing patterns (env vars, seeding, known failures)
-- JSDoc & Swagger conventions
+- Zod & OpenAPI conventions
 - CLI entry points and the `src/` → `test/` import rule
 - Redis/ioredis patterns
 - Dockerfile best practices

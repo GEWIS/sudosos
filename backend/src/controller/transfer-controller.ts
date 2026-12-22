@@ -26,6 +26,7 @@
 
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -44,6 +45,13 @@ import userTokenInOrgan from '../helpers/token-helper';
 import { ConflictError, DecoratedTransferError, NotFoundError, PdfError } from '../errors';
 import TransferPdfService from '../service/pdf/transfer-pdf-service';
 import { InternalServerErrorResponse, TransferErrorResponse, sendError } from './response/error-response';
+import {
+  PaginatedTransferResponse,
+  TransferAggregateResponse,
+  TransferResponse,
+  TransferSummaryResponse,
+} from './response/transfer-response';
+import { FileContents, Operation } from '../openapi/operation';
 
 /**
  * Maps a {@link TransferVerificationFailureReason} to the error message returned with HTTP 400.
@@ -110,7 +118,7 @@ export default class TransferController extends BaseController {
           handler: this.returnAllTransfers.bind(this),
         },
         POST: {
-          body: { modelName: 'TransferRequest' },
+          body: { schema: TransferRequest },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Transfer', ['*']),
           handler: this.postTransfer.bind(this),
         },
@@ -156,22 +164,26 @@ export default class TransferController extends BaseController {
     return 'all';
   }
 
-  /**
-   * GET /transfers/aggregate
-   * @summary Returns the aggregate (sum and count) of transfers matching the given filters
-   * @operationId getTransferAggregate
-   * @tags transfers - Operations of the transfer controller
-   * @security JWT
-   * @param {string} fromDate.query - Start date for selected transfers (inclusive)
-   * @param {string} tillDate.query - End date for selected transfers (exclusive)
-   * @param {integer} fromId.query - Filter transfers from this user ID
-   * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost
-   * @return {TransferAggregateResponse} 200 - Aggregate sum and count of matching transfers
-   * @return {TransferErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnTransferAggregate(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transfers/aggregate',
+    operationId: 'getTransferAggregate',
+    summary: 'Returns the aggregate (sum and count) of transfers matching the given filters',
+    tag: 'transfers',
+    query: {
+      fromDate: z.string().optional().meta({ description: 'Start date for selected transfers (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transfers (exclusive)' }),
+      fromId: z.int().optional().meta({ description: 'Filter transfers from this user ID' }),
+      toId: z.int().optional().meta({ description: 'Filter transfers to this user ID' }),
+      category: z.string().optional().meta({ description: 'Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost' }),
+    },
+    responses: {
+      200: [TransferAggregateResponse, 'Aggregate sum and count of matching transfers'],
+      400: [TransferErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnTransferAggregate(req: RequestWithToken, res: Response<TransferAggregateResponse>): Promise<void> {
     this.logger.trace('transfer.get_aggregate');
 
     let filters;
@@ -191,21 +203,25 @@ export default class TransferController extends BaseController {
     }
   }
 
-  /**
-   * GET /transfers/summary
-   * @summary Returns an aggregate breakdown of transfers for every category plus an overall total
-   * @operationId getTransferSummary
-   * @tags transfers - Operations of the transfer controller
-   * @security JWT
-   * @param {string} fromDate.query - Start date for selected transfers (inclusive)
-   * @param {string} tillDate.query - End date for selected transfers (exclusive)
-   * @param {integer} fromId.query - Filter transfers from this user ID
-   * @param {integer} toId.query - Filter transfers to this user ID
-   * @return {TransferSummaryResponse} 200 - Per-category aggregate sums and counts
-   * @return {TransferErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnTransferSummary(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transfers/summary',
+    operationId: 'getTransferSummary',
+    summary: 'Returns an aggregate breakdown of transfers for every category plus an overall total',
+    tag: 'transfers',
+    query: {
+      fromDate: z.string().optional().meta({ description: 'Start date for selected transfers (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transfers (exclusive)' }),
+      fromId: z.int().optional().meta({ description: 'Filter transfers from this user ID' }),
+      toId: z.int().optional().meta({ description: 'Filter transfers to this user ID' }),
+    },
+    responses: {
+      200: [TransferSummaryResponse, 'Per-category aggregate sums and counts'],
+      400: [TransferErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnTransferSummary(req: RequestWithToken, res: Response<TransferSummaryResponse>): Promise<void> {
     this.logger.trace('transfer.get_summary');
 
     let filters;
@@ -240,24 +256,28 @@ export default class TransferController extends BaseController {
     }
   }
 
-  /**
-   * GET /transfers
-   * @summary Returns all existing transfers
-   * @operationId getAllTransfers
-   * @tags transfers - Operations of the transfer controller
-   * @security JWT
-   * @param {string} fromDate.query - Start date for selected transfers (inclusive)
-   * @param {string} tillDate.query - End date for selected transfers (exclusive)
-   * @param {integer} fromId.query - Filter transfers from this user ID
-   * @param {integer} toId.query - Filter transfers to this user ID
-   * @param {string} category.query - Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion
-   * @param {integer} take.query - How many transfers the endpoint should return
-   * @param {integer} skip.query - How many transfers should be skipped (for pagination)
-   * @return {PaginatedTransferResponse} 200 - All existing transfers
-   * @return {TransferErrorResponse} 400 - Validation error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnAllTransfers(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transfers',
+    operationId: 'getAllTransfers',
+    summary: 'Returns all existing transfers',
+    tag: 'transfers',
+    query: {
+      fromDate: z.string().optional().meta({ description: 'Start date for selected transfers (inclusive)' }),
+      tillDate: z.string().optional().meta({ description: 'End date for selected transfers (exclusive)' }),
+      fromId: z.int().optional().meta({ description: 'Filter transfers from this user ID' }),
+      toId: z.int().optional().meta({ description: 'Filter transfers to this user ID' }),
+      category: z.string().optional().meta({ description: 'Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion' }),
+      take: z.int().optional().meta({ description: 'How many transfers the endpoint should return' }),
+      skip: z.int().optional().meta({ description: 'How many transfers should be skipped (for pagination)' }),
+    },
+    responses: {
+      200: [PaginatedTransferResponse, 'All existing transfers'],
+      400: [TransferErrorResponse, 'Validation error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnAllTransfers(req: RequestWithToken, res: Response<PaginatedTransferResponse>): Promise<void> {
     const { body } = req;
     this.logger.trace('transfer.list', { filters: body });
 
@@ -284,18 +304,22 @@ export default class TransferController extends BaseController {
     }
   }
 
-  /**
-   * GET /transfers/{id}
-   * @summary Returns the requested transfer
-   * @operationId getSingleTransfer
-   * @tags transfers - Operations of the transfer controller
-   * @param {integer} id.path.required - The id of the transfer which should be returned
-   * @security JWT
-   * @return {TransferResponse} 200 - The requested transfer entity
-   * @return {TransferErrorResponse} 404 - Not found error
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async returnTransfer(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transfers/{id}',
+    operationId: 'getSingleTransfer',
+    summary: 'Returns the requested transfer',
+    tag: 'transfers',
+    params: {
+      id: z.int().meta({ description: 'The id of the transfer which should be returned' }),
+    },
+    responses: {
+      200: [TransferResponse, 'The requested transfer entity'],
+      404: [TransferErrorResponse, 'Not found error'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async returnTransfer(req: RequestWithToken, res: Response<TransferResponse>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transfer.get', { id });
     try {
@@ -312,21 +336,20 @@ export default class TransferController extends BaseController {
     }
   }
 
-  /**
-   * POST /transfers
-   * @summary Post a new transfer.
-   * @operationId createTransfer
-   * @tags transfers - Operations of the transfer controller
-   * @param {TransferRequest} request.body.required
-   * - The transfer which should be created
-   * @security JWT
-   * @return {TransferResponse} 201 - The created transfer entity
-   * @return {TransferErrorResponse} 400 - Validation error. A manual transfer needs at least one side,
-   * two different sides, members, organs, local users or invoice accounts as sides, a non-blank description
-   * and a `createdAt` that is not in the future.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async postTransfer(req: RequestWithToken, res: Response) : Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/transfers',
+    operationId: 'createTransfer',
+    summary: 'Post a new transfer.',
+    tag: 'transfers',
+    body: { schema: TransferRequest, description: 'The transfer which should be created' },
+    responses: {
+      201: [TransferResponse, 'The created transfer entity'],
+      400: [TransferErrorResponse, 'Validation error. A manual transfer needs at least one side, two different sides, members, organs, local users or invoice accounts as sides, a non-blank description and a `createdAt` that is not in the future.'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async postTransfer(req: RequestWithToken, res: Response<TransferResponse>) : Promise<void> {
     const request = req.body as TransferRequest;
     this.logger.trace('transfer.create', { request });
 
@@ -346,19 +369,23 @@ export default class TransferController extends BaseController {
     }
   }
 
-  /**
-     * DELETE /transfers/{id}
-     * @summary Deletes a transfer.
-     * @operationId deleteTransfer
-     * @tags transfers - Operations of the transfer controller
-     * @param {integer} id.path.required - The id of the transfer which should be deleted
-     * @security JWT
-     * @return 204 - Transfer successfully deleted
-     * @return {TransferErrorResponse} 404 - Not found error
-     * @return {TransferErrorResponse} 409 - Cannot delete transfer because it is referenced by another entity (`TRANSFER_REFERENCED`)
-     * @return {InternalServerErrorResponse} 500 - Internal server error
-     */
-  public async deleteTransfer(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'delete',
+    path: '/transfers/{id}',
+    operationId: 'deleteTransfer',
+    summary: 'Deletes a transfer.',
+    tag: 'transfers',
+    params: {
+      id: z.int().meta({ description: 'The id of the transfer which should be deleted' }),
+    },
+    responses: {
+      204: 'Transfer successfully deleted',
+      404: [TransferErrorResponse, 'Not found error'],
+      409: [TransferErrorResponse, 'Cannot delete transfer because it is referenced by another entity (`TRANSFER_REFERENCED`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+    },
+  })
+  public async deleteTransfer(req: RequestWithToken, res: Response<never>): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transfer.delete', { id });
 
@@ -379,20 +406,24 @@ export default class TransferController extends BaseController {
     }
   }
 
-  /**
-   * GET /transfers/{id}/pdf
-   * @summary Get the PDF of the transfer
-   * @operationId getTransferPdf
-   * @tags transfers - Operations of the transfer controller
-   * @param {integer} id.path.required - The transfer ID
-   * @security JWT
-   * @returns {string} 200 - The requested pdf of the transfer - application/pdf
-   * @return {TransferErrorResponse} 400 - Transfer is decorated and has its own PDF service (`DECORATED_TRANSFER`)
-   * @return {TransferErrorResponse} 404 - Transfer not found (`TRANSFER_NOT_FOUND`)
-   * @return {TransferErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   */
-  public async getTransferPdf(req: RequestWithToken, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/transfers/{id}/pdf',
+    operationId: 'getTransferPdf',
+    summary: 'Get the PDF of the transfer',
+    tag: 'transfers',
+    params: {
+      id: z.int().meta({ description: 'The transfer ID' }),
+    },
+    responses: {
+      200: [FileContents, 'The requested pdf of the transfer', 'application/pdf'],
+      400: [TransferErrorResponse, 'Transfer is decorated and has its own PDF service (`DECORATED_TRANSFER`)'],
+      404: [TransferErrorResponse, 'Transfer not found (`TRANSFER_NOT_FOUND`)'],
+      500: [InternalServerErrorResponse, 'Internal server error'],
+      502: [TransferErrorResponse, 'PDF Generator service failed (`PDF_SERVICE_FAILED`)'],
+    },
+  })
+  public async getTransferPdf(req: RequestWithToken, res: Response<Buffer>): Promise<void> {
     const { id } = req.params;
     const transferId = parseInt(id, 10);
     this.logger.trace('transfer.get_pdf', { id });

@@ -28,6 +28,7 @@ import { Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
 import log4js, { Logger } from 'log4js';
 import * as util from 'util';
+import { z } from 'zod';
 import BaseController, { BaseControllerOptions } from '../../controller/base-controller';
 import Policy from '../../controller/policy';
 import TokenHandler from '../../authentication/token-handler';
@@ -42,6 +43,9 @@ import {
   InternalServerErrorResponse,
   sendError,
 } from '../../controller/response/error-response';
+import AuthenticationResponse from '../../controller/response/authentication-response';
+import { ValidationResponse } from '../../controller/response/validation-response';
+import { Operation } from '../../openapi/operation';
 
 /**
   * The GEWIS authentication controller is responsible for:
@@ -92,14 +96,14 @@ export default class GewisAuthenticationController extends BaseController {
           handler: this.getGEWISWebPublic.bind(this),
         },
         POST: {
-          body: { modelName: 'GewiswebAuthenticationRequest' },
+          body: { schema: GewiswebAuthenticationRequest },
           policy: async () => true,
           handler: this.gewiswebLogin.bind(this),
         },
       },
       '/gewis/ldap': {
         POST: {
-          body: { modelName: 'AuthenticationLDAPRequest' },
+          body: { schema: AuthenticationLDAPRequest },
           policy: async () => true,
           handler: this.ldapLogin.bind(this),
           restrictions: { availableDuringMaintenance: true },
@@ -108,33 +112,39 @@ export default class GewisAuthenticationController extends BaseController {
     };
   }
 
-  /**
-   * GET /authentication/gewisweb
-   * @summary Get the GEWISWeb public token used by SudoSOS
-   * @operationId getGEWISWebPublic
-   * @tags authenticate - Operations of the authentication controller
-   * @returns {string} 200 - Public key
-   */
-  public async getGEWISWebPublic(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'get',
+    path: '/authentication/gewisweb',
+    operationId: 'getGEWISWebPublic',
+    summary: 'Get the GEWISWeb public token used by SudoSOS',
+    tag: 'authenticate',
+    public: true,
+    responses: {
+      200: [z.string(), 'Public key'],
+    },
+  })
+  public async getGEWISWebPublic(req: Request, res: Response<string>): Promise<void> {
     this.logger.trace('authentication.get_gewisweb_public_key');
 
     res.json(Config.get().gewis.gewiswebPublicToken);
   }
 
-  /**
-    * POST /authentication/gewisweb
-    * @summary GEWIS login verification based on gewisweb JWT tokens.
-    * This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS
-    * token if the GEWIS token is valid.
-    * @operationId gewisWebAuthentication
-    * @tags authenticate - Operations of the authentication controller
-    * @param {GewiswebAuthenticationRequest} request.body.required - The mock login.
-    * @return {AuthenticationResponse} 200 - The created json web token.
-    * @return {ValidationResponse} 400 - Validation error.
-    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_GEWISWEB_TOKEN`, `INVALID_CREDENTIALS`).
-    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-    */
-  public async gewiswebLogin(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/gewisweb',
+    operationId: 'gewisWebAuthentication',
+    summary: 'GEWIS login verification based on gewisweb JWT tokens. This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS token if the GEWIS token is valid.',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: GewiswebAuthenticationRequest, description: 'The mock login.' },
+    responses: {
+      200: [AuthenticationResponse, 'The created json web token.'],
+      400: [ValidationResponse, 'Validation error.'],
+      401: [AuthErrorResponse, 'Authentication error (`INVALID_GEWISWEB_TOKEN`, `INVALID_CREDENTIALS`).'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`).'],
+    },
+  })
+  public async gewiswebLogin(req: Request, res: Response<AuthenticationResponse>): Promise<void> {
     const body = req.body as GewiswebAuthenticationRequest;
 
     try {
@@ -177,20 +187,23 @@ export default class GewisAuthenticationController extends BaseController {
     }
   }
 
-  /**
-   * POST /authentication/gewis/ldap
-   * @summary LDAP login and hand out token
-   *    If user has never signed in before this also creates an GEWIS account.
-   * @operationId gewisLDAPAuthentication
-   * @tags authenticate - Operations of the authentication controller
-   * @param {AuthenticationLDAPRequest} request.body.required - The LDAP login.
-   * @return {AuthenticationResponse} 200 - The created json web token.
-   * @return {ValidationResponse} 400 - Validation error.
-   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
-   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-   * @return {AuthErrorResponse} 503 - LDAP authentication is disabled (`LDAP_DISABLED`).
-   */
-  public async ldapLogin(req: Request, res: Response): Promise<void> {
+  @Operation({
+    method: 'post',
+    path: '/authentication/gewis/ldap',
+    operationId: 'gewisLDAPAuthentication',
+    summary: 'LDAP login and hand out token If user has never signed in before this also creates an GEWIS account.',
+    tag: 'authenticate',
+    public: true,
+    body: { schema: AuthenticationLDAPRequest, description: 'The LDAP login.' },
+    responses: {
+      200: [AuthenticationResponse, 'The created json web token.'],
+      400: [ValidationResponse, 'Validation error.'],
+      401: [AuthErrorResponse, 'Authentication error (`INVALID_CREDENTIALS`).'],
+      500: [InternalServerErrorResponse, 'Internal server error (`INTERNAL_SERVER_ERROR`).'],
+      503: [AuthErrorResponse, 'LDAP authentication is disabled (`LDAP_DISABLED`).'],
+    },
+  })
+  public async ldapLogin(req: Request, res: Response<AuthenticationResponse>): Promise<void> {
     this.logger.trace('authentication.gewis_ldap_login');
 
     if (!Config.get().ldap.enabled) {

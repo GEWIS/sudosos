@@ -22,7 +22,6 @@ import express, { Application } from 'express';
 import chai, { expect } from 'chai';
 import sinon from 'sinon';
 import { DataSource, Not } from 'typeorm';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import log4js, { Logger } from 'log4js';
 import dinero from 'dinero.js';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
@@ -39,7 +38,6 @@ import InvoiceService from '../../../src/service/invoice-service';
 import BalanceService from '../../../src/service/balance-service';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import { verifyBaseTransactionEntity } from '../validators';
-import Swagger from '../../../src/start/swagger';
 import {
   SubTransactionRequest,
   SubTransactionRowRequest,
@@ -70,11 +68,11 @@ import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 
 chai.use(deepEqualInAnyOrder);
 
-function verifyTransactionWithValue(spec: SwaggerSpecification, transaction: TransactionWithValue): void {
+function verifyTransactionWithValue(transaction: TransactionWithValue): void {
   expect(transaction).to.be.instanceOf(Transaction);
   // The model describes the JSON that clients receive, which drops undefined keys.
   const response = JSON.parse(JSON.stringify(TransactionService.asBaseTransactionResponse(transaction)));
-  verifyBaseTransactionEntity(spec, response);
+  verifyBaseTransactionEntity(response);
 }
 
 describe('TransactionService', (): void => {
@@ -87,7 +85,6 @@ describe('TransactionService', (): void => {
     pointsOfSale: PointOfSaleRevision[],
     containers: ContainerRevision[],
     products: ProductRevision[],
-    spec: SwaggerSpecification,
     logger: Logger,
   };
 
@@ -154,7 +151,6 @@ describe('TransactionService', (): void => {
       pointsOfSale: pointOfSaleRevisions,
       containers: containerRevisions,
       products: productRevisions,
-      spec: await Swagger.importSpecification(),
       logger,
     };
   });
@@ -653,7 +649,7 @@ describe('TransactionService', (): void => {
       const [records, count] = await new TransactionService().getTransactions({});
 
       expect(records.length).to.equal(ctx.transactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
 
       expect(count).to.equal(ctx.transactions.length);
     });
@@ -700,7 +696,7 @@ describe('TransactionService', (): void => {
       );
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(t.from.id).to.be.equal(fromId));
     });
 
@@ -715,7 +711,7 @@ describe('TransactionService', (): void => {
       );
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(t.createdBy.id).to.be.equal(createdById));
     });
 
@@ -736,7 +732,7 @@ describe('TransactionService', (): void => {
           .some((subTransaction) => subTransaction.to.id === toId));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(transactionIds).to.include(t.id));
     });
 
@@ -794,7 +790,7 @@ describe('TransactionService', (): void => {
         .filter((transaction) => transaction.pointOfSale.pointOfSale.id === pointOfSale.id);
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(t.pointOfSale.pointOfSale.id).to.be.equal(pointOfSale.id));
     });
 
@@ -810,7 +806,7 @@ describe('TransactionService', (): void => {
           && transaction.pointOfSale.revision === pointOfSale.revision);
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(t.pointOfSale.pointOfSale.id).to.be.equal(pointOfSale.id));
     });
 
@@ -825,7 +821,7 @@ describe('TransactionService', (): void => {
           .some((subTransaction) => subTransaction.container.container.id === container.id));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -842,7 +838,7 @@ describe('TransactionService', (): void => {
             && subTransaction.container.revision === container.revision));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -858,7 +854,7 @@ describe('TransactionService', (): void => {
             .some((subTransactionRow) => subTransactionRow.product.product.id === product.id)));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -876,7 +872,7 @@ describe('TransactionService', (): void => {
               && subTransactionRow.product.revision === product.revision)));
 
       expect(records.length).to.equal(actualTransactions.length);
-      records.map((t) => verifyTransactionWithValue(ctx.spec, t));
+      records.map((t) => verifyTransactionWithValue(t));
       records.map((t) => expect(actualTransactions.map((at) => at.id)).to.include(t.id));
     });
 
@@ -893,7 +889,7 @@ describe('TransactionService', (): void => {
 
       expect(records.length).to.equal(nrOfTransactions);
       records.forEach((t) => {
-        verifyTransactionWithValue(ctx.spec, t);
+        verifyTransactionWithValue(t);
         expect(t.createdAt).to.be.greaterThan(fromDate);
       });
 
@@ -918,7 +914,7 @@ describe('TransactionService', (): void => {
 
       expect(records.length).to.equal(nrOfTransactions);
       records.forEach((t) => {
-        verifyTransactionWithValue(ctx.spec, t);
+        verifyTransactionWithValue(t);
         expect(t.createdAt).to.be.lessThan(tillDate);
       });
 

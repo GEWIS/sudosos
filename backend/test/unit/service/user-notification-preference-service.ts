@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
-import { SwaggerSpecification } from 'swagger-model-validator';
 import User, { UserType } from '../../../src/entity/user/user';
 import UserNotificationPreference, {
   NotificationChannels,
@@ -29,7 +28,6 @@ import Database from '../../../src/database/database';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { UserSeeder } from '../../seed';
 import UserNotificationSeeder from '../../seed/ledger/user-notification-seeder';
-import Swagger from '../../../src/start/swagger';
 import { finishTestDB } from '../../helpers/test-helpers';
 import UserNotificationPreferenceService from '../../../src/service/user-notification-preference-service';
 import { expect } from 'chai';
@@ -40,7 +38,6 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
     app: Application,
-    specification: SwaggerSpecification,
     users: User[],
     userNotificationPreferences: UserNotificationPreference[],
   };
@@ -54,14 +51,12 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
 
     // start app
     const app = express();
-    const specification = await Swagger.initialize(app);
     app.use(express.json());
 
     // initialize context
     ctx = {
       connection,
       app,
-      specification,
       users,
       userNotificationPreferences,
     };
