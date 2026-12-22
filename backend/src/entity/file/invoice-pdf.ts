@@ -24,11 +24,15 @@
  * @module invoicing
  */
 
-import { Entity } from 'typeorm';
+import { Entity, ManyToOne } from 'typeorm';
 import Pdf from './pdf-file';
+import Invoice from '../invoices/invoice';
 
 /**
  * @typedef {Pdf} InvoicePdf
  */
 @Entity()
-export default class InvoicePdf extends Pdf {}
+export default class InvoicePdf extends Pdf {
+  @ManyToOne(() => Invoice, (invoice) => invoice.pdfs, { nullable: true, onDelete: 'RESTRICT' })
+  public invoice?: Invoice;
+}

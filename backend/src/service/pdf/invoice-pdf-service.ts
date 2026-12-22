@@ -46,7 +46,13 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
 
   readonly pdfConstructor = InvoicePdf;
 
+  readonly documentRelation = 'invoice';
+
   render = createInvoicePdf;
+
+  isIssued(invoice: Invoice): boolean {
+    return !InvoiceService.isState(invoice, InvoiceState.CREATED);
+  }
 
   getOwner(invoice: Invoice): User {
     return invoice.to;

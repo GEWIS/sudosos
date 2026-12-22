@@ -39,12 +39,14 @@ import User from '../entity/user/user';
 import UserService from './user-service';
 import { SellerPayoutResponse } from '../controller/response/seller-payout-response';
 import { SalesReportService } from './report-service';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager from '../database/with-manager';
 import SellerPayoutPdf from '../entity/file/seller-payout-pdf';
-import { ConflictError, NotFoundError } from '../errors';
+import SubTransaction from '../entity/transactions/sub-transaction';
+import { ConflictError, InvariantViolationError, NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
-import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import { lockRows, runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import { toMySQLString } from '../helpers/timestamps';
 
 export interface SellerPayoutFilterParameters {
   sellerPayoutId?: number;
@@ -151,21 +153,62 @@ export default class SellerPayoutService extends WithManager {
       amount,
       transfer,
     });
-
+    await this.linkSales(payout);
 
     const [[dbPayout]] = await this.getSellerPayouts({ sellerPayoutId: payout.id, returnTransfer: true });
     return dbPayout;
   }
 
   /**
-   * Update an existing seller payout, together with the audit entry for it.
+   * Link the sales in the window of the payout that were not paid out yet. The seller has to
+   * be locked, so no sale is corrected meanwhile.
+   *
+   * The sales are linked by id, because the ids come from the same snapshot as the amount: a
+   * purchase that commits meanwhile ends up in neither.
+   * @param payout - The payout, with `requestedBy` loaded.
+   */
+  private async linkSales(payout: SellerPayout): Promise<void> {
+    const rows = await this.manager.createQueryBuilder(SubTransaction, 'subTransaction')
+      .innerJoin('subTransaction.transaction', 'transaction')
+      .select('subTransaction.id', 'id')
+      .where('subTransaction.toId = :toId', { toId: payout.requestedBy.id })
+      .andWhere('subTransaction.sellerPayoutId IS NULL')
+      .andWhere('transaction.createdAt >= :fromDate', { fromDate: toMySQLString(payout.startDate) })
+      .andWhere('transaction.createdAt < :tillDate', { tillDate: toMySQLString(payout.endDate) })
+      .getRawMany<{ id: number }>();
+    const ids = rows.map((row) => Number(row.id));
+
+    let affected = 0;
+    for (let i = 0; i < ids.length; i += 1000) {
+      const chunk = ids.slice(i, i + 1000);
+      const result = await this.manager.createQueryBuilder()
+        .update(SubTransaction)
+        .set({ sellerPayoutId: payout.id })
+        .where('id IN (:...ids)', { ids: chunk })
+        .execute();
+      affected += result.affected ?? 0;
+    }
+    if (affected !== ids.length) {
+      throw new InvariantViolationError(
+        `Linked ${affected} sales to seller payout "${payout.id}", expected ${ids.length}.`,
+      );
+    }
+  }
+
+  /**
+   * Update an existing seller payout, together with the audit entry for it. The new amount
+   * settles the whole window, so sales in it that were not paid out yet are linked too.
    * @param id
    * @param params
    * @param actor - The user updating the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
    */
   public async updateSellerPayout(id: number, params: UpdateSellerPayoutRequest, actor: User): Promise<SellerPayout> {
-    return runInTransaction(this.manager, (manager) => new SellerPayoutService(manager).updateInTransaction(id, params, actor));
+    const [[existing]] = await this.getSellerPayouts({ sellerPayoutId: id });
+    if (!existing) throw new NotFoundError(`Payout with ID "${id}" not found.`);
+
+    return runInTransactionWithLockedUsers(this.manager, [existing.requestedBy.id],
+      (manager) => new SellerPayoutService(manager).updateInTransaction(id, params, actor));
   }
 
   private async updateInTransaction(id: number, params: UpdateSellerPayoutRequest, actor: User): Promise<SellerPayout> {
@@ -186,8 +229,7 @@ export default class SellerPayoutService extends WithManager {
     transfer.amountInclVat = amount;
     await this.manager.save(transfer);
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
-    // The stored PDF is frozen, so mark it stale to re-render it from the reconciled data on the next request.
-    if (payout.pdfId) await this.manager.update(SellerPayoutPdf, { id: payout.pdfId }, { hash: '' });
+    await this.linkSales(payout);
 
     [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
     await new AuditService(this.manager).log(actor, {
@@ -201,17 +243,30 @@ export default class SellerPayoutService extends WithManager {
 
   /**
    * Delete an existing seller payout (with its corresponding transfer), together with
-   * the audit entry for it.
+   * the audit entry for it. Its sales are unlinked, so they can then be corrected and
+   * paid out again; the stored PDFs are kept.
    * @param id
    * @param actor - The user deleting the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
    */
   public async deleteSellerPayout(id: number, actor: User): Promise<void> {
-    await runInTransaction(this.manager, async (manager) => {
+    const [[existing]] = await this.getSellerPayouts({ sellerPayoutId: id });
+    if (!existing) {
+      throw new NotFoundError(`Payout with ID "${id}" not found.`);
+    }
+
+    await runInTransactionWithLockedUsers(this.manager, [existing.requestedBy.id], async (manager) => {
+      await lockRows(manager, SellerPayout, [id]);
       const [[payout]] = await new SellerPayoutService(manager).getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
       if (!payout) {
         throw new NotFoundError(`Payout with ID "${id}" not found.`);
       }
+
+      const pdfs = await manager.find(SellerPayoutPdf, {
+        where: { sellerPayout: { id } },
+        order: { documentVersion: 'ASC' },
+      });
+      await manager.update(SubTransaction, { sellerPayoutId: id }, { sellerPayoutId: null });
 
       const { amount, reference, transfer } = payout;
       await manager.remove(payout);
@@ -221,7 +276,11 @@ export default class SellerPayoutService extends WithManager {
         action: AuditAction.SELLER_PAYOUT_DELETE,
         entityType: AuditEntityType.SELLER_PAYOUT,
         entityId: id,
-        changes: { amount: amount.toObject(), reference },
+        changes: {
+          amount: amount.toObject(),
+          reference,
+          ...(pdfs.length > 0 ? { pdfs: pdfs.map((pdf) => pdf.downloadName) } : {}),
+        },
       });
     });
   }

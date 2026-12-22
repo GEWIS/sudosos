@@ -50,7 +50,6 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import ProductRevision from '../../../src/entity/product/product-revision';
-import InvoicePdf from '../../../src/entity/file/invoice-pdf';
 import { InvalidInputError, InvalidStateTransitionError } from '../../../src/errors';
 import { toMySQLString } from '../../../src/helpers/timestamps';
 import { getLatestStatus } from '../../../src/helpers/latest-status';
@@ -635,39 +634,52 @@ describe('InvoiceService', () => {
         },
       );
     });
-    it('should mark the stored PDF stale when a printed field changes, but not on a state change', async () => {
+    it('should not change the invoice version on a state-only update', async () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
           const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
-          const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
-            downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: creditor, hash: 'issued',
-          }));
-          await Invoice.update(invoice.id, { pdfId: pdf.id });
+          const before = await Invoice.findOne({ where: { id: invoice.id } });
 
-          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+          const updated = await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
             .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, state: InvoiceState.SENT }, ctx.users[0]));
-          expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('issued');
+          expect(InvoiceService.isState(updated, InvoiceState.SENT)).to.be.true;
 
-          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
-            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, reference: 'Changed' }, ctx.users[0]));
-          expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
+          const after = await Invoice.findOne({ where: { id: invoice.id } });
+          expect(after.version).to.equal(before.version);
         },
       );
     });
-    it('should mark the stored PDF stale when the invoice is deleted', async () => {
+    it('should accept a printed field change on a sent invoice and increase its version', async () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
           const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
-          const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
-            downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: creditor, hash: 'issued',
-          }));
-          await Invoice.update(invoice.id, { pdfId: pdf.id });
+          await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, state: InvoiceState.SENT }, ctx.users[0]));
+          const before = await Invoice.findOne({ where: { id: invoice.id } });
+
+          const updated = await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
+            .updateInvoice({ byId: creditor.id, invoiceId: invoice.id, reference: 'Changed' }, ctx.users[0]));
+          expect(updated.reference).to.equal('Changed');
+
+          const after = await Invoice.findOne({ where: { id: invoice.id } });
+          expect(after.version).to.equal(before.version + 1);
+        },
+      );
+    });
+    it('should increase the invoice version when the invoice is deleted', async () => {
+      await inUserContext(
+        await (await UserFactory()).clone(2),
+        async (debtor: User, creditor: User) => {
+          const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+          const before = await Invoice.findOne({ where: { id: invoice.id } });
 
           await AppDataSource.manager.transaction((manager) => new InvoiceService(manager)
             .deleteInvoice(invoice.id, creditor));
-          expect((await InvoicePdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
+
+          const after = await Invoice.findOne({ where: { id: invoice.id } });
+          expect(after.version).to.be.greaterThan(before.version);
         },
       );
     });

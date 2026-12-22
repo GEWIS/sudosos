@@ -32,6 +32,7 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import TransactionService, {
   InvalidTransactionError,
   InvoicedTransactionError,
+  PaidOutTransactionError,
   TransactionVerificationFailureReason,
 } from '../service/transaction-service';
 import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
@@ -291,7 +292,7 @@ export default class TransactionController extends BaseController {
    * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
    * @return {RestrictionErrorResponse} 403 - Lesser tokens cannot update transactions (`LESSER_TOKEN_FORBIDDEN`)
    * @return {TransactionErrorResponse} 404 - Not found error (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows, insufficient balance, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`, `TERMINAL_PAID_TRANSACTION`)
+   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows, is part of a seller payout, insufficient balance, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `INSUFFICIENT_BALANCE`, `TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async updateTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -326,6 +327,13 @@ export default class TransactionController extends BaseController {
         );
         return;
       }
+      if (error instanceof PaidOutTransactionError) {
+        sendError<TransactionErrorResponse>(
+          res, 409, 'TRANSACTION_UPDATE_FAILED',
+          'Transaction is part of a seller payout. Delete the payout first.',
+        );
+        return;
+      }
       if (error instanceof InsufficientBalanceError) {
         sendError<TransactionErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
@@ -344,7 +352,7 @@ export default class TransactionController extends BaseController {
    * @security JWT
    * @return 204 - No content
    * @return {TransactionErrorResponse} 404 - Nonexistent transaction id (`TRANSACTION_NOT_FOUND`)
-   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
+   * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows, is part of a seller payout, or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async deleteTransaction(req: RequestWithToken, res: Response): Promise<void> {
@@ -370,6 +378,13 @@ export default class TransactionController extends BaseController {
       if (error instanceof InvoicedTransactionError) {
         sendError<TransactionErrorResponse>(
           res, 409, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
+        );
+        return;
+      }
+      if (error instanceof PaidOutTransactionError) {
+        sendError<TransactionErrorResponse>(
+          res, 409, 'TRANSACTION_UPDATE_FAILED',
+          'Transaction is part of a seller payout. Delete the payout first.',
         );
         return;
       }

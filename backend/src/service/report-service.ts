@@ -24,7 +24,7 @@
  * @module internal/reports
  */
 
-import { SelectQueryBuilder } from 'typeorm';
+import { EntityManager, SelectQueryBuilder } from 'typeorm';
 import ProductRevision from '../entity/product/product-revision';
 import Dinero from 'dinero.js';
 import VatGroup from '../entity/vat-group';
@@ -414,5 +414,21 @@ export class BuyerReportService extends ReportService {
   async getReport(parameters: ReportParameters): Promise<BuyerReport> {
     const report = await super.fetchReportData(parameters);
     return new BuyerReport(report);
+  }
+}
+
+/** The sales that a seller payout paid out, whatever its window shows today. */
+export class SellerPayoutReportService extends ReportService {
+  public constructor(private readonly sellerPayoutId: number, manager?: EntityManager) {
+    super(manager);
+  }
+
+  protected addSubTransactionRowFilter<T>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> {
+    return query.where('subTransaction.sellerPayoutId = :sellerPayoutId', { sellerPayoutId: this.sellerPayoutId });
+  }
+
+  async getReport(parameters: ReportParameters): Promise<SalesReport> {
+    const report = await super.fetchReportData(parameters);
+    return new SalesReport(report);
   }
 }

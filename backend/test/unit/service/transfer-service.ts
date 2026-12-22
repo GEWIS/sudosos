@@ -989,16 +989,17 @@ describe('TransferService', async (): Promise<void> => {
     it('getTransfers returns creditInvoice for an invoice reversal', async () => {
       const invoice = await Invoice.findOne({
         where: { creditTransfer: IsNull() },
-        relations: { to: true, transfer: true, invoiceStatus: true, pdf: true },
+        relations: { to: true, transfer: true, invoiceStatus: true, pdfs: true },
       });
       if (!invoice || InvoiceService.isState(invoice, InvoiceState.DELETED)) throw new Error('no usable invoice');
-      const pdf = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
+      await InvoicePdf.save(Object.assign(new InvoicePdf(), {
         downloadName: 'embedded-invoice.pdf',
         location: 'embedded-invoice.pdf',
         createdBy: invoice.to,
         hash: 'issued',
+        invoice,
+        documentVersion: invoice.version,
       }));
-      await Invoice.update(invoice.id, { pdfId: pdf.id });
       const deleted = await AppDataSource.manager.transaction(async (manager) => {
         return new InvoiceService(manager).deleteInvoice(invoice.id, invoice.to);
       });

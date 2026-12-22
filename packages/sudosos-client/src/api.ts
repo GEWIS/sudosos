@@ -3187,7 +3187,8 @@ export const InvoiceErrorResponseCodeEnum = {
     UserNotFound: 'USER_NOT_FOUND',
     InvoiceUserNotFound: 'INVOICE_USER_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
 
 export type InvoiceErrorResponseCodeEnum = typeof InvoiceErrorResponseCodeEnum[keyof typeof InvoiceErrorResponseCodeEnum];
@@ -4541,6 +4542,25 @@ export interface PdfUrlResponse {
 /**
  * 
  * @export
+ * @interface PdfVersionResponse
+ */
+export interface PdfVersionResponse {
+    /**
+     * The id of this version of the PDF
+     * @type {number}
+     * @memberof PdfVersionResponse
+     */
+    'id': number;
+    /**
+     * When this version was stored
+     * @type {string}
+     * @memberof PdfVersionResponse
+     */
+    'createdAt': string;
+}
+/**
+ * 
+ * @export
  * @interface PermissionResponse
  */
 export interface PermissionResponse {
@@ -5848,7 +5868,8 @@ export const SellerPayoutErrorResponseCodeEnum = {
     InvalidDate: 'INVALID_DATE',
     InvalidDateRange: 'INVALID_DATE_RANGE',
     OverlappingWindow: 'OVERLAPPING_WINDOW',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
 
 export type SellerPayoutErrorResponseCodeEnum = typeof SellerPayoutErrorResponseCodeEnum[keyof typeof SellerPayoutErrorResponseCodeEnum];
@@ -15791,13 +15812,12 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
-         * @summary Download an invoice pdf.
+         * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
          * @param {number} id The id of the invoice to download
-         * @param {boolean} [force] Force creation of pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        downloadInvoicePdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        downloadInvoicePdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('downloadInvoicePdf', 'id', id)
             const localVarPath = `/invoices/{id}/pdf/download`
@@ -15817,9 +15837,47 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an invoice.
+         * @param {number} id The id of the invoice
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadInvoicePdfVersion: async (id: number, pdfId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadInvoicePdfVersion', 'id', id)
+            // verify required parameter 'pdfId' is not null or undefined
+            assertParamExists('downloadInvoicePdfVersion', 'pdfId', pdfId)
+            const localVarPath = `/invoices/{id}/pdfs/{pdfId}/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)))
+                .replace(`{${"pdfId"}}`, encodeURIComponent(String(pdfId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
             }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -16025,16 +16083,15 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
         },
         /**
          * 
-         * @summary Get an invoice pdf.
-         * @param {number} id The id of the invoice to return
-         * @param {boolean} [force] Force creation of pdf
+         * @summary List the stored pdf versions of an invoice, newest first.
+         * @param {number} id The id of the invoice to list the pdfs of
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInvoicePdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInvoicePdfs: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
-            assertParamExists('getInvoicePdf', 'id', id)
-            const localVarPath = `/invoices/{id}/pdf`
+            assertParamExists('getInvoicePdfs', 'id', id)
+            const localVarPath = `/invoices/{id}/pdfs`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -16050,10 +16107,6 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
-            }
 
 
     
@@ -16331,16 +16384,29 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Download an invoice pdf.
+         * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
          * @param {number} id The id of the invoice to download
-         * @param {boolean} [force] Force creation of pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async downloadInvoicePdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadInvoicePdf(id, force, options);
+        async downloadInvoicePdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadInvoicePdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.downloadInvoicePdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an invoice.
+         * @param {number} id The id of the invoice
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadInvoicePdfVersion(id: number, pdfId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadInvoicePdfVersion(id, pdfId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InvoicesApi.downloadInvoicePdfVersion']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -16398,16 +16464,15 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get an invoice pdf.
-         * @param {number} id The id of the invoice to return
-         * @param {boolean} [force] Force creation of pdf
+         * @summary List the stored pdf versions of an invoice, newest first.
+         * @param {number} id The id of the invoice to list the pdfs of
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInvoicePdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInvoicePdf(id, force, options);
+        async getInvoicePdfs(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PdfVersionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInvoicePdfs(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['InvoicesApi.getInvoicePdf']?.[index]?.url;
+            const operationBasePath = operationServerMap['InvoicesApi.getInvoicePdfs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -16521,13 +16586,23 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
         },
         /**
          * 
-         * @summary Download an invoice pdf.
+         * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
          * @param {InvoicesApiDownloadInvoicePdfRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         downloadInvoicePdf(requestParameters: InvoicesApiDownloadInvoicePdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.downloadInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+            return localVarFp.downloadInvoicePdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an invoice.
+         * @param {InvoicesApiDownloadInvoicePdfVersionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadInvoicePdfVersion(requestParameters: InvoicesApiDownloadInvoicePdfVersionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadInvoicePdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16561,13 +16636,13 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
         },
         /**
          * 
-         * @summary Get an invoice pdf.
-         * @param {InvoicesApiGetInvoicePdfRequest} requestParameters Request parameters.
+         * @summary List the stored pdf versions of an invoice, newest first.
+         * @param {InvoicesApiGetInvoicePdfsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInvoicePdf(requestParameters: InvoicesApiGetInvoicePdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+        getInvoicePdfs(requestParameters: InvoicesApiGetInvoicePdfsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<PdfVersionResponse>> {
+            return localVarFp.getInvoicePdfs(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16676,13 +16751,27 @@ export interface InvoicesApiDownloadInvoicePdfRequest {
      * @memberof InvoicesApiDownloadInvoicePdf
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for downloadInvoicePdfVersion operation in InvoicesApi.
+ * @export
+ * @interface InvoicesApiDownloadInvoicePdfVersionRequest
+ */
+export interface InvoicesApiDownloadInvoicePdfVersionRequest {
+    /**
+     * The id of the invoice
+     * @type {number}
+     * @memberof InvoicesApiDownloadInvoicePdfVersion
+     */
+    readonly id: number
 
     /**
-     * Force creation of pdf
-     * @type {boolean}
-     * @memberof InvoicesApiDownloadInvoicePdf
+     * The id of the stored pdf version
+     * @type {number}
+     * @memberof InvoicesApiDownloadInvoicePdfVersion
      */
-    readonly force?: boolean
+    readonly pdfId: number
 }
 
 /**
@@ -16826,24 +16915,17 @@ export interface InvoicesApiGetInvoiceDriftRequest {
 }
 
 /**
- * Request parameters for getInvoicePdf operation in InvoicesApi.
+ * Request parameters for getInvoicePdfs operation in InvoicesApi.
  * @export
- * @interface InvoicesApiGetInvoicePdfRequest
+ * @interface InvoicesApiGetInvoicePdfsRequest
  */
-export interface InvoicesApiGetInvoicePdfRequest {
+export interface InvoicesApiGetInvoicePdfsRequest {
     /**
-     * The id of the invoice to return
+     * The id of the invoice to list the pdfs of
      * @type {number}
-     * @memberof InvoicesApiGetInvoicePdf
+     * @memberof InvoicesApiGetInvoicePdfs
      */
     readonly id: number
-
-    /**
-     * Force creation of pdf
-     * @type {boolean}
-     * @memberof InvoicesApiGetInvoicePdf
-     */
-    readonly force?: boolean
 }
 
 /**
@@ -16989,14 +17071,26 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
-     * @summary Download an invoice pdf.
+     * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
      * @param {InvoicesApiDownloadInvoicePdfRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof InvoicesApi
      */
     public downloadInvoicePdf(requestParameters: InvoicesApiDownloadInvoicePdfRequest, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).downloadInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+        return InvoicesApiFp(this.configuration).downloadInvoicePdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Download a stored pdf version of an invoice.
+     * @param {InvoicesApiDownloadInvoicePdfVersionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InvoicesApi
+     */
+    public downloadInvoicePdfVersion(requestParameters: InvoicesApiDownloadInvoicePdfVersionRequest, options?: RawAxiosRequestConfig) {
+        return InvoicesApiFp(this.configuration).downloadInvoicePdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -17037,14 +17131,14 @@ export class InvoicesApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get an invoice pdf.
-     * @param {InvoicesApiGetInvoicePdfRequest} requestParameters Request parameters.
+     * @summary List the stored pdf versions of an invoice, newest first.
+     * @param {InvoicesApiGetInvoicePdfsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof InvoicesApi
      */
-    public getInvoicePdf(requestParameters: InvoicesApiGetInvoicePdfRequest, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).getInvoicePdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+    public getInvoicePdfs(requestParameters: InvoicesApiGetInvoicePdfsRequest, options?: RawAxiosRequestConfig) {
+        return InvoicesApiFp(this.configuration).getInvoicePdfs(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18226,11 +18320,10 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * 
          * @summary Get a payout request pdf
          * @param {number} id The ID of the payout request object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getPayoutRequestPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getPayoutRequestPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getPayoutRequestPdf', 'id', id)
             const localVarPath = `/payout-requests/{id}/pdf`
@@ -18249,10 +18342,6 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
-            }
 
 
     
@@ -18388,12 +18477,11 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a payout request pdf
          * @param {number} id The ID of the payout request object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getPayoutRequestPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getPayoutRequestPdf(id, force, options);
+        async getPayoutRequestPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getPayoutRequestPdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getPayoutRequestPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -18479,7 +18567,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
          * @throws {RequiredError}
          */
         getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getPayoutRequestPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+            return localVarFp.getPayoutRequestPdf(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -18618,13 +18706,6 @@ export interface PayoutRequestsApiGetPayoutRequestPdfRequest {
      * @memberof PayoutRequestsApiGetPayoutRequestPdf
      */
     readonly id: number
-
-    /**
-     * Whether to force regeneration of the pdf
-     * @type {boolean}
-     * @memberof PayoutRequestsApiGetPayoutRequestPdf
-     */
-    readonly force?: boolean
 }
 
 /**
@@ -18717,7 +18798,7 @@ export class PayoutRequestsApi extends BaseAPI {
      * @memberof PayoutRequestsApi
      */
     public getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).getPayoutRequestPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+        return PayoutRequestsApiFp(this.configuration).getPayoutRequestPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -22320,6 +22401,48 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
+         * @summary Download a stored pdf version of a seller payout report.
+         * @param {number} id The id of the seller payout
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadSellerPayoutReportPdfVersion: async (id: number, pdfId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadSellerPayoutReportPdfVersion', 'id', id)
+            // verify required parameter 'pdfId' is not null or undefined
+            assertParamExists('downloadSellerPayoutReportPdfVersion', 'pdfId', pdfId)
+            const localVarPath = `/seller-payouts/{id}/report/pdfs/{pdfId}/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)))
+                .replace(`{${"pdfId"}}`, encodeURIComponent(String(pdfId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
@@ -22419,11 +22542,10 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * 
          * @summary Get a single seller payout\'s sales report as PDF
          * @param {number} id ID of the seller payout that should be returned
-         * @param {boolean} [force] Force the generation of the PDF
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSellerPayoutReportPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getSellerPayoutReportPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSellerPayoutReportPdf', 'id', id)
             const localVarPath = `/seller-payouts/{id}/report/pdf`
@@ -22443,9 +22565,43 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a seller payout report, newest first.
+         * @param {number} id The id of the seller payout to list the pdfs of
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getSellerPayoutReportPdfs: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getSellerPayoutReportPdfs', 'id', id)
+            const localVarPath = `/seller-payouts/{id}/report/pdfs`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
             }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -22578,6 +22734,20 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download a stored pdf version of a seller payout report.
+         * @param {number} id The id of the seller payout
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadSellerPayoutReportPdfVersion(id: number, pdfId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadSellerPayoutReportPdfVersion(id, pdfId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['SellerPayoutsApi.downloadSellerPayoutReportPdfVersion']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Return all seller payouts
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
@@ -22610,14 +22780,26 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a single seller payout\'s sales report as PDF
          * @param {number} id ID of the seller payout that should be returned
-         * @param {boolean} [force] Force the generation of the PDF
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getSellerPayoutReportPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReportPdf(id, force, options);
+        async getSellerPayoutReportPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReportPdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReportPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a seller payout report, newest first.
+         * @param {number} id The id of the seller payout to list the pdfs of
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getSellerPayoutReportPdfs(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PdfVersionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReportPdfs(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReportPdfs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -22679,6 +22861,16 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
+         * @summary Download a stored pdf version of a seller payout report.
+         * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadSellerPayoutReportPdfVersion(requestParameters: SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadSellerPayoutReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Return all seller payouts
          * @param {SellerPayoutsApiGetAllSellerPayoutsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -22705,7 +22897,17 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          * @throws {RequiredError}
          */
         getSellerPayoutReportPdf(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getSellerPayoutReportPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+            return localVarFp.getSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a seller payout report, newest first.
+         * @param {SellerPayoutsApiGetSellerPayoutReportPdfsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getSellerPayoutReportPdfs(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<PdfVersionResponse>> {
+            return localVarFp.getSellerPayoutReportPdfs(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -22756,6 +22958,27 @@ export interface SellerPayoutsApiDeleteSellerPayoutRequest {
      * @memberof SellerPayoutsApiDeleteSellerPayout
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for downloadSellerPayoutReportPdfVersion operation in SellerPayoutsApi.
+ * @export
+ * @interface SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest
+ */
+export interface SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest {
+    /**
+     * The id of the seller payout
+     * @type {number}
+     * @memberof SellerPayoutsApiDownloadSellerPayoutReportPdfVersion
+     */
+    readonly id: number
+
+    /**
+     * The id of the stored pdf version
+     * @type {number}
+     * @memberof SellerPayoutsApiDownloadSellerPayoutReportPdfVersion
+     */
+    readonly pdfId: number
 }
 
 /**
@@ -22826,13 +23049,20 @@ export interface SellerPayoutsApiGetSellerPayoutReportPdfRequest {
      * @memberof SellerPayoutsApiGetSellerPayoutReportPdf
      */
     readonly id: number
+}
 
+/**
+ * Request parameters for getSellerPayoutReportPdfs operation in SellerPayoutsApi.
+ * @export
+ * @interface SellerPayoutsApiGetSellerPayoutReportPdfsRequest
+ */
+export interface SellerPayoutsApiGetSellerPayoutReportPdfsRequest {
     /**
-     * Force the generation of the PDF
-     * @type {boolean}
-     * @memberof SellerPayoutsApiGetSellerPayoutReportPdf
+     * The id of the seller payout to list the pdfs of
+     * @type {number}
+     * @memberof SellerPayoutsApiGetSellerPayoutReportPdfs
      */
-    readonly force?: boolean
+    readonly id: number
 }
 
 /**
@@ -22903,6 +23133,18 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download a stored pdf version of a seller payout report.
+     * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SellerPayoutsApi
+     */
+    public downloadSellerPayoutReportPdfVersion(requestParameters: SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest, options?: RawAxiosRequestConfig) {
+        return SellerPayoutsApiFp(this.configuration).downloadSellerPayoutReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Return all seller payouts
      * @param {SellerPayoutsApiGetAllSellerPayoutsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -22934,7 +23176,19 @@ export class SellerPayoutsApi extends BaseAPI {
      * @memberof SellerPayoutsApi
      */
     public getSellerPayoutReportPdf(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return SellerPayoutsApiFp(this.configuration).getSellerPayoutReportPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+        return SellerPayoutsApiFp(this.configuration).getSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary List the stored pdf versions of a seller payout report, newest first.
+     * @param {SellerPayoutsApiGetSellerPayoutReportPdfsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SellerPayoutsApi
+     */
+    public getSellerPayoutReportPdfs(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfsRequest, options?: RawAxiosRequestConfig) {
+        return SellerPayoutsApiFp(this.configuration).getSellerPayoutReportPdfs(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -32148,11 +32402,10 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
          * 
          * @summary Get a write-off pdf
          * @param {number} id The ID of the write-off object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getWriteOffPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getWriteOffPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getWriteOffPdf', 'id', id)
             const localVarPath = `/write-offs/{id}/pdf`
@@ -32171,10 +32424,6 @@ export const WriteOffsApiAxiosParamCreator = function (configuration?: Configura
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (force !== undefined) {
-                localVarQueryParameter['force'] = force;
-            }
 
 
     
@@ -32245,12 +32494,11 @@ export const WriteOffsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a write-off pdf
          * @param {number} id The ID of the write-off object that should be returned
-         * @param {boolean} [force] Whether to force regeneration of the pdf
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getWriteOffPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getWriteOffPdf(id, force, options);
+        async getWriteOffPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getWriteOffPdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['WriteOffsApi.getWriteOffPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -32303,7 +32551,7 @@ export const WriteOffsApiFactory = function (configuration?: Configuration, base
          * @throws {RequiredError}
          */
         getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
+            return localVarFp.getWriteOffPdf(requestParameters.id, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -32397,13 +32645,6 @@ export interface WriteOffsApiGetWriteOffPdfRequest {
      * @memberof WriteOffsApiGetWriteOffPdf
      */
     readonly id: number
-
-    /**
-     * Whether to force regeneration of the pdf
-     * @type {boolean}
-     * @memberof WriteOffsApiGetWriteOffPdf
-     */
-    readonly force?: boolean
 }
 
 /**
@@ -32458,7 +32699,7 @@ export class WriteOffsApi extends BaseAPI {
      * @memberof WriteOffsApi
      */
     public getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
-        return WriteOffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+        return WriteOffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

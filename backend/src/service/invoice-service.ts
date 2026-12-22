@@ -69,7 +69,7 @@ import Transfer from '../entity/transactions/transfer';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import { Dinero } from 'dinero.js';
-import InvoicePdf from '../entity/file/invoice-pdf';
+import { currentPdf } from '../helpers/pdf';
 import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
@@ -190,7 +190,7 @@ export default class InvoiceService extends WithManager {
       transfer: invoice.transfer ? TransferService.asTransferResponse(invoice.transfer) : undefined,
       creditTransfer: latestStatus.state === InvoiceState.DELETED && invoice.creditTransfer ? TransferService.asTransferResponse(invoice.creditTransfer) : undefined,
       description: invoice.description,
-      pdf: invoice.pdf ? invoice.pdf.downloadName : undefined,
+      pdf: currentPdf(invoice.pdfs)?.downloadName,
       currentState: InvoiceService.asInvoiceStatusResponse(latestStatus),
       history: history.map(InvoiceService.asInvoiceStatusResponse),
       city: invoice.city,
@@ -378,9 +378,6 @@ export default class InvoiceService extends WithManager {
       await this.manager.save(InvoiceStatus, invoiceStatus);
     });
 
-    // A deleted invoice gets a cancellation watermark, so its stored PDF is stale.
-    if (invoice.pdf) await this.manager.update(InvoicePdf, { id: invoice.pdf.id }, { hash: '' });
-
     const options = InvoiceService.getOptions({ invoiceId: invoice.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
   }
@@ -470,19 +467,18 @@ export default class InvoiceService extends WithManager {
         state,
       });
 
-      // Add it to the invoice and save it.
-      await this.manager.save(Invoice, base);
-      base.invoiceStatus.push(invoiceStatus);
       await this.manager.save(InvoiceStatus, invoiceStatus);
     }
 
-    await this.manager.update(
-      Invoice,
-      { id: base.id },
-      { ...props, date: props.date ? InvoiceService.parseDate(props.date) : undefined },
-    );
-    // The stored PDF is frozen and every prop is printed on it, so mark it stale to re-render it on the next request.
-    if (base.pdf && Object.keys(props).length > 0) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
+    // Writing the invoice raises its version, which makes the stored PDF outdated.
+    // The state is not printed, so an update of only the state must not write it.
+    if (Object.values(props).some((value) => value !== undefined)) {
+      await this.manager.update(
+        Invoice,
+        { id: base.id },
+        { ...props, date: props.date ? InvoiceService.parseDate(props.date) : undefined },
+      );
+    }
     // Return the newly updated Invoice.
 
     const options = InvoiceService.getOptions({ invoiceId: base.id, returnInvoiceEntries: true });
@@ -926,7 +922,7 @@ export default class InvoiceService extends WithManager {
       invoiceStatus: true,
       transfer: { to: true, from: true },
       creditTransfer: { to: true, from: true },
-      pdf: true,
+      pdfs: true,
     };
 
     if (params.returnInvoiceEntries) {
@@ -986,7 +982,7 @@ export default class InvoiceService extends WithManager {
               invoiceStatus: { changedBy: true },
               transfer: { to: true, from: true },
               creditTransfer: { to: true, from: true },
-              pdf: true,
+              pdfs: true,
             },
           },
         },
@@ -1067,7 +1063,7 @@ export default class InvoiceService extends WithManager {
         invoiceStatus: true,
         transfer: { to: true, from: true },
         creditTransfer: { to: true, from: true },
-        pdf: true,
+        pdfs: true,
       },
     });
     const byId = new Map(invoices.map((invoice) => [invoice.id, invoice]));

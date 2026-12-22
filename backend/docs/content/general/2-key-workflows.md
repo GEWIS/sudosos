@@ -66,9 +66,13 @@ flowchart TD
 - `POST /invoices` (create)
 - `GET /invoices/:id` and `GET /invoices` (read)
 - `POST /invoices/preview` (stateless draft PDF or HTML)
-- `GET /invoices/:id/pdf` (render/store a PDF) and `GET /invoices/:id/pdf/download` (authenticated PDF download)
+- `GET /invoices/:id/pdfs` (list stored PDF versions, newest first)
+- `GET /invoices/:id/pdfs/:pdfId/download` (download one stored PDF version)
+- `GET /invoices/:id/pdf/download` (download the current PDF)
 - `PATCH /invoices/:id` (addressing updates and forward state changes `CREATED` -> `SENT` -> `PAID`; it cannot delete)
 - `DELETE /invoices/:id` (delete/cancel invoice; needs `delete:all:Invoice`)
+
+A `CREATED` invoice is rendered live and never stored. Sending, changing or deleting an invoice stores a PDF. Stored PDFs are never overwritten.
 
 **Entities touched**
 - `Invoice` (and invoice entries)
@@ -79,6 +83,7 @@ flowchart TD
 - which rows are eligible (and for which user)
 - linking/unlinking rows is consistent (no row belongs to multiple invoices)
 - states only move forward; a `PAID` or `DELETED` invoice cannot be updated
+- details printed on an invoice can be corrected until it is `PAID`; the audit log records the change and the invoice gets a new PDF version
 - a `PAID` invoice, or one whose recipient is soft-deleted, cannot be deleted (`DELETE` answers 409)
 
 **VAT note**

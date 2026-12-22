@@ -83,7 +83,6 @@
         "creditNoteWarning": "Dit zal geen creditnota aanmaken.",
         "unrecoverable": "Dit verwijdert de factuur en kan niet ongedaan worden gemaakt.",
         "table": "Tabel",
-        "recompile": "Opnieuw samenstellen",
         "reload": "Opnieuw laden",
         "missingPdf": "PDF ontbreekt of genereren is mislukt",
         "deleted": "Factuur is verwijderd.",

@@ -24,6 +24,8 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import Transfer from '../../../src/entity/transactions/transfer';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
+import SellerPayoutPdf from '../../../src/entity/file/seller-payout-pdf';
+import { IsNull, Not } from 'typeorm';
 import chai from 'chai';
 
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -39,6 +41,8 @@ import {
   UpdateSellerPayoutRequest,
 } from '../../../src/controller/request/seller-payout-request';
 import { ReportResponse } from '../../../src/controller/response/report-response';
+import { PdfVersionResponse } from '../../../src/controller/response/simple-file-response';
+import SellerPayoutService from '../../../src/service/seller-payout-service';
 import dinero from 'dinero.js';
 import sinon from 'sinon';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
@@ -323,15 +327,79 @@ describe('SellerPayoutController', () => {
       expect(res.status).to.equal(403);
     });
     it('should return HTTP 502 if pdf generation fails', async () => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
       compileStub = sinon.stub(PdfCompiler, 'compile').rejects(new PdfError('Failed to generate PDF'));
-      const sellerPayout = await SellerPayout.findOne({ where: { id: 1 }, relations: {
-        requestedBy: true,
-      } });
+      const sellerPayout = ctx.sellerPayouts[1];
       const res = await request(ctx.app)
         .get(`/seller-payouts/${sellerPayout.id}/report/pdf`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ force: true });
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(502);
+    });
+  });
+
+  describe('GET /seller-payouts/{id}/report/pdfs', () => {
+    let compileStub: sinon.SinonStub;
+
+    beforeEach(() => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
+      compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+    });
+
+    afterEach(() => {
+      compileStub.restore();
+    });
+
+    it('should return HTTP 200 with the stored pdf versions', async () => {
+      const sellerPayout = ctx.sellerPayouts[0];
+      await request(ctx.app)
+        .get(`/seller-payouts/${sellerPayout.id}/report/pdf`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${sellerPayout.id}/report/pdfs`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+
+      const versions = res.body as PdfVersionResponse[];
+      expect(versions.length).to.be.at.least(1);
+      versions.forEach((version) => {
+        expect(version.id).to.be.a('number');
+        expect(version.createdAt).to.be.a('string');
+      });
+    });
+    it('should return HTTP 404 if seller payout does not exist', async () => {
+      const res = await request(ctx.app)
+        .get('/seller-payouts/99999/report/pdfs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'SELLER_PAYOUT_NOT_FOUND',
+        message: 'Seller Payout not found.',
+      });
+    });
+    it('should return HTTP 404 PDF_NOT_FOUND for a pdf of another payout', async () => {
+      const first = ctx.sellerPayouts[0];
+      const second = ctx.sellerPayouts[1];
+      await request(ctx.app)
+        .get(`/seller-payouts/${first.id}/report/pdf`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const list = await request(ctx.app)
+        .get(`/seller-payouts/${first.id}/report/pdfs`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const [version] = list.body as PdfVersionResponse[];
+
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${second.id}/report/pdfs/${version.id}/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PDF_NOT_FOUND');
+    });
+    it('should return HTTP 403 if not admin', async () => {
+      const sellerPayout = ctx.sellerPayouts[0];
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${sellerPayout.id}/report/pdfs`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
     });
   });
 
@@ -409,10 +477,47 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${memberToken}`);
       expect(res.status).to.equal(200);
     });
-    it('should return HTTP 403 when forcing a PDF re-render', async () => {
+    it('should return HTTP 200 when listing the PDFs of the organ\'s seller payout', async () => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
+      sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      const payout = ctx.sellerPayouts[0];
+      await request(ctx.app)
+        .get(`/seller-payouts/${payout.id}/report/pdf`)
+        .set('Authorization', `Bearer ${memberToken}`);
       const res = await request(ctx.app)
-        .get(`/seller-payouts/${ctx.sellerPayouts[0].id}/report/pdf`)
-        .query({ force: true })
+        .get(`/seller-payouts/${payout.id}/report/pdfs`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as PdfVersionResponse[]).length).to.be.at.least(1);
+    });
+    it('should return HTTP 200 when downloading a PDF of the organ\'s seller payout', async () => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
+      sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      const payout = ctx.sellerPayouts[0];
+      await request(ctx.app)
+        .get(`/seller-payouts/${payout.id}/report/pdf`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      const list = await request(ctx.app)
+        .get(`/seller-payouts/${payout.id}/report/pdfs`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      const [version] = list.body as PdfVersionResponse[];
+
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${payout.id}/report/pdfs/${version.id}/download`)
+        .set('Authorization', `Bearer ${memberToken}`)
+        .buffer(true);
+      expect(res.status).to.equal(200);
+      expect(res.header['content-type']).to.equal('application/pdf');
+    });
+    it('should return HTTP 403 when listing the PDFs of another organ\'s seller payout', async () => {
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[1].id}/report/pdfs`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 403 when downloading a PDF of another organ\'s seller payout', async () => {
+      const res = await request(ctx.app)
+        .get(`/seller-payouts/${ctx.sellerPayouts[1].id}/report/pdfs/1/download`)
         .set('Authorization', `Bearer ${memberToken}`);
       expect(res.status).to.equal(403);
     });
@@ -434,6 +539,7 @@ describe('SellerPayoutController', () => {
   describe('POST /seller-payouts', () => {
     let organ: User;
     let req: CreateSellerPayoutRequest;
+    let compileStub: sinon.SinonStub;
 
     beforeAll(() => {
       organ = ctx.users.find((u) => u.type === UserType.ORGAN
@@ -451,6 +557,15 @@ describe('SellerPayoutController', () => {
         endDate: endDate.toISOString(),
         reference: 'TEST CASE',
       };
+    });
+
+    beforeEach(() => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
+      compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+    });
+
+    afterEach(() => {
+      compileStub.restore();
     });
 
     it('should return HTTP 200 and new seller payout', async () => {
@@ -478,9 +593,18 @@ describe('SellerPayoutController', () => {
       expect(body.amount.amount).to.equal(sellerPayoutValue.getAmount());
 
       // Cleanup
-      const dbSellerPayout = await SellerPayout.findOne({ where: { id: body.id }, relations: { transfer: true } });
-      await SellerPayout.remove(dbSellerPayout);
-      await Transfer.remove(dbSellerPayout.transfer);
+      await new SellerPayoutService().deleteSellerPayout(body.id, ctx.admin);
+    });
+    it('should return HTTP 201 when storing the PDF fails', async () => {
+      compileStub.rejects(new PdfError('Failed to generate PDF'));
+      const res = await request(ctx.app)
+        .post('/seller-payouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(req);
+      expect(res.status).to.equal(201);
+
+      const body = res.body as SellerPayoutResponse;
+      await new SellerPayoutService().deleteSellerPayout(body.id, ctx.admin);
     });
     it('should record the creation in the audit log', async () => {
       const res = await request(ctx.app)
@@ -500,9 +624,7 @@ describe('SellerPayoutController', () => {
       expect(entry.changes).to.deep.equal({ requestedById: organ.id, amount: body.amount });
 
       // Cleanup
-      const dbSellerPayout = await SellerPayout.findOne({ where: { id: body.id }, relations: { transfer: true } });
-      await SellerPayout.remove(dbSellerPayout);
-      await Transfer.remove(dbSellerPayout.transfer);
+      await new SellerPayoutService().deleteSellerPayout(body.id, ctx.admin);
     });
     it('should return HTTP 400 if user does not exist', async () => {
       const invalidReq: CreateSellerPayoutRequest = {
@@ -617,6 +739,16 @@ describe('SellerPayoutController', () => {
         currency: 'EUR',
       },
     };
+    let compileStub: sinon.SinonStub;
+
+    beforeEach(() => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
+      compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+    });
+
+    afterEach(() => {
+      compileStub.restore();
+    });
 
     it('should return HTTP 200 and update the seller payout', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
@@ -683,6 +815,83 @@ describe('SellerPayoutController', () => {
     });
   });
 
+  describe('PDF versions after PATCH', () => {
+    it('should list two versions newest first and keep the older bytes downloadable', async () => {
+      fs.mkdirSync(SELLER_PAYOUT_PDF_LOCATION, { recursive: true });
+      const original = Buffer.from('original PDF');
+      const updated = Buffer.from('updated PDF');
+      const compileStub = sinon.stub(PdfCompiler, 'compile');
+      compileStub.onFirstCall().resolves(original);
+      compileStub.onSecondCall().resolves(updated);
+      compileStub.resolves(updated);
+
+      const organ = ctx.users.find((u) => u.type === UserType.ORGAN
+        && calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfers).amount.getAmount() > 0);
+      const endDate = new Date();
+      endDate.setMilliseconds(0);
+      const createReq: CreateSellerPayoutRequest = {
+        requestedById: organ.id,
+        startDate: new Date(0).toISOString(),
+        endDate: endDate.toISOString(),
+        reference: 'PDF VERSION TEST',
+      };
+
+      const movedSale = await SubTransaction.findOneOrFail({
+        where: { to: { id: Not(organ.id) }, sellerPayoutId: IsNull() }, relations: { to: true },
+      });
+
+      let payoutId: number | undefined;
+      try {
+        const created = await request(ctx.app)
+          .post('/seller-payouts')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(createReq);
+        expect(created.status).to.equal(201);
+        payoutId = (created.body as SellerPayoutResponse).id;
+
+        const firstList = await request(ctx.app)
+          .get(`/seller-payouts/${payoutId}/report/pdfs`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(firstList.status).to.equal(200);
+        const firstVersions = firstList.body as PdfVersionResponse[];
+        expect(firstVersions).to.have.lengthOf(1);
+        const originalVersion = firstVersions[0];
+
+        // A sale that is moved to this seller after the payout is not paid out yet.
+        await SubTransaction.update(movedSale.id, { to: organ });
+
+        const patched = await request(ctx.app)
+          .patch(`/seller-payouts/${payoutId}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ amount: { amount: 1234, precision: 2, currency: 'EUR' } });
+        expect(patched.status).to.equal(200);
+
+        const list = await request(ctx.app)
+          .get(`/seller-payouts/${payoutId}/report/pdfs`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(list.status).to.equal(200);
+        const versions = list.body as PdfVersionResponse[];
+        expect(versions).to.have.lengthOf(2);
+        expect(versions[0].id).to.not.equal(originalVersion.id);
+        expect(versions[1].id).to.equal(originalVersion.id);
+
+        const older = await request(ctx.app)
+          .get(`/seller-payouts/${payoutId}/report/pdfs/${originalVersion.id}/download`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .buffer(true);
+        expect(older.status).to.equal(200);
+        expect(Buffer.isBuffer(older.body) ? older.body : Buffer.from(older.text)).to.deep.equal(original);
+        expect((await SubTransaction.findOneByOrFail({ id: movedSale.id })).sellerPayoutId).to.equal(payoutId);
+      } finally {
+        await SubTransaction.update(movedSale.id, { to: movedSale.to });
+        compileStub.restore();
+        if (payoutId !== undefined) {
+          await new SellerPayoutService().deleteSellerPayout(payoutId, ctx.admin);
+        }
+      }
+    });
+  });
+
   describe('DELETE /seller-payouts/{id}', () => {
     it('should return HTTP 204 and delete the seller payout', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
@@ -717,6 +926,10 @@ describe('SellerPayoutController', () => {
     });
     it('should record the deletion in the audit log', async () => {
       const sellerPayout = ctx.sellerPayouts[1];
+      const pdfs = await SellerPayoutPdf.find({
+        where: { sellerPayout: { id: sellerPayout.id } }, order: { documentVersion: 'ASC' },
+      });
+      expect(pdfs).to.not.be.empty;
       const res = await request(ctx.app)
         .delete(`/seller-payouts/${sellerPayout.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -732,6 +945,7 @@ describe('SellerPayoutController', () => {
       expect(entry.changes).to.deep.equal({
         amount: sellerPayout.amount.toObject(),
         reference: sellerPayout.reference,
+        pdfs: pdfs.map((pdf) => pdf.downloadName),
       });
     });
   });

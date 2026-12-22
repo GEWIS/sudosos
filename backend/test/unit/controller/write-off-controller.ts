@@ -378,13 +378,10 @@ describe('WriteOffController', () => {
     });
     it('should return HTTP 502 if pdf generation fails', async () => {
       compileStub.rejects(new PdfError('Failed to generate PDF'));
-      const writeOff = await WriteOff.findOne({ where: { id: 1 }, relations: {
-        to: true,
-      } });
+      const writeOff = ctx.writeOffs[1];
       const res = await request(ctx.app)
         .get(`/write-offs/${writeOff.id}/pdf`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ force: true });
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(502);
     });
   });

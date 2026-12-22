@@ -91,7 +91,7 @@ An **invoice** is best understood as a **top-up with a paper trail**.
 
 - The invoice creates a transfer that increases the user’s balance (think: “top-up by bank transfer”, instead of Stripe).
 - The invoice entries (purchase rows) are the **reason** for the top-up amount.
-- Those entries are not a self-updating truth source: if the underlying purchases change, the invoice must be updated to stay consistent.
+- Transactions on an invoice cannot be updated or deleted.
 
 **VAT note**: the invoice transfer itself is **not** VAT-applicable. VAT is handled by the underlying transactions and shows up in the relevant seller payouts.
 
@@ -113,7 +113,12 @@ A **seller payout** is a payout transfer for a seller over a time range:
 
 - pick a seller (`requestedById`) and a date range (`startDate` → `endDate`)
 - take all sales in that range for that seller (across all transactions)
+- link those sales to the payout (`SubTransaction.sellerPayoutId`)
 - create a **User → void** transfer for the total amount (`description: Seller payout: <reference>`)
+
+The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, and `GET /seller-payouts/:id/report` is the live report over the window.
+
+A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version. To refund or correct a paid out sale, delete the seller payout, change the transaction, and create a new seller payout for the same range. The new seller payout gets a new number and PDF; the stored PDFs of the deleted seller payout are kept, and its audit log entry names the files.
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
 

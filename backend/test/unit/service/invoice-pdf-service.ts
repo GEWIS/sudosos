@@ -21,7 +21,7 @@
 import fs from 'fs';
 import chai, { expect } from 'chai';
 import sinon, { SinonStub } from 'sinon';
-import { DataSource, IsNull } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
@@ -46,8 +46,32 @@ import { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import { BAC } from '../../../src/files/templates/bac-letterhead';
 import Transfer from '../../../src/entity/transactions/transfer';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { INVOICE_PDF_LOCATION } from '../../../src/files/storage';
+import DiskStorage from '../../../src/files/storage/disk-storage';
 
 chai.use(deepEqualInAnyOrder);
+
+async function reloadInvoice(id: number): Promise<Invoice> {
+  return Invoice.findOne({
+    ...InvoiceService.getOptions({ invoiceId: id, returnInvoiceEntries: true }),
+  });
+}
+
+async function createSentInvoice(debtor: User, creditor: User): Promise<Invoice> {
+  const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+  return new InvoiceService().updateInvoice({
+    invoiceId: invoice.id,
+    byId: creditor.id,
+    state: InvoiceState.SENT,
+  }, creditor);
+}
+
+async function removeInvoicePdfFiles(invoiceId: number): Promise<void> {
+  const pdfs = await InvoicePdf.find({ where: { invoice: { id: invoiceId } } });
+  pdfs.forEach((pdf) => {
+    if (pdf.location && fs.existsSync(pdf.location)) fs.rmSync(pdf.location);
+  });
+}
 
 describe('InvoicePdfService', async (): Promise<void> => {
   let ctx: {
@@ -56,8 +80,6 @@ describe('InvoicePdfService', async (): Promise<void> => {
     specification: SwaggerSpecification;
     users: User[];
     invoices: Invoice[];
-    pdfParams: any;
-    fileService: FileService;
   };
 
   // Built after Database.initialize, which replaces AppDataSource and so its manager.
@@ -68,6 +90,8 @@ describe('InvoicePdfService', async (): Promise<void> => {
     await truncateAllTables(connection);
     pdfService = new InvoicePdfService();
 
+    fs.mkdirSync(INVOICE_PDF_LOCATION, { recursive: true });
+
     const users = await new UserSeeder().seed();
     const { transactions } = await new TransactionSeeder().seed(users);
     const { invoices } = await new InvoiceSeeder().seed(users, transactions);
@@ -76,23 +100,12 @@ describe('InvoicePdfService', async (): Promise<void> => {
     const specification = await Swagger.initialize(app);
     app.use(express.json());
 
-    const pdfParams = {
-      hash: 'default hash',
-      downloadName: 'test name',
-      location: 'location',
-      createdBy: users[0],
-    };
-
-    const fileService: FileService = new FileService('./data/simple', 'disk');
-
     ctx = {
       connection,
       app,
       specification,
       users,
       invoices,
-      pdfParams,
-      fileService,
     };
   });
 
@@ -103,44 +116,282 @@ describe('InvoicePdfService', async (): Promise<void> => {
   let compileStub: SinonStub;
   let uploadPdfStub: SinonStub;
 
-
   beforeEach(function () {
     compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
     uploadPdfStub = sinon.stub(FileService.prototype, 'uploadPdf');
   });
 
   afterEach(function () {
-    compileStub.restore();
-    uploadPdfStub.restore();
+    sinon.restore();
   });
 
   describe('getOrCreate', () => {
-    it('should return the stored PDF even if the invoice changed', async () => {
-      const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.PAID));
-      const pdf = Object.assign(new InvoicePdf(), ctx.pdfParams);
-      invoice.pdf = pdf;
+    it('should return the stored PDF of an issued invoice without compiling', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        const params = await pdfService.getParameters(invoice);
+        const stored = await InvoicePdf.save(Object.assign(new InvoicePdf(), {
+          invoice,
+          documentVersion: invoice.version,
+          hash: hashJSON(params),
+          downloadName: 'stored-document',
+          location: 'stored-location',
+          createdBy: creditor,
+        }));
+        const loaded = await reloadInvoice(invoice.id);
 
-      expect(await pdfService.getOrCreate(invoice)).to.eq(pdf);
-      expect(compileStub).to.not.have.been.called;
-      expect(uploadPdfStub).to.not.have.been.called;
+        const pdf = await pdfService.getOrCreate(loaded);
+
+        expect(pdf.id).to.eq(stored.id);
+        expect(compileStub).to.not.have.been.called;
+        expect(uploadPdfStub).to.not.have.been.called;
+      });
     });
-    it('should regenerate the stored PDF if it was marked stale', async () => {
-      const invoice = ctx.invoices.find((i) => InvoiceService.isState(i, InvoiceState.CREATED));
-      invoice.pdf = Object.assign(new InvoicePdf(), ctx.pdfParams, { hash: '' });
 
-      await pdfService.getOrCreate(invoice);
+    it('should store a new version linked to the invoice', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        uploadPdfStub.restore();
+        let pdf: InvoicePdf | undefined;
+        try {
+          const loaded = await reloadInvoice(invoice.id);
+          const params = await pdfService.getParameters(loaded);
 
-      expect(compileStub).to.have.been.calledOnce;
-      expect(uploadPdfStub).to.have.been.calledOnce;
+          pdf = await pdfService.getOrCreate(loaded);
+
+          expect(pdf.documentVersion).to.eq(loaded.version);
+          expect(pdf.hash).to.eq(hashJSON(params));
+          expect(fs.existsSync(pdf.location)).to.be.true;
+          const row = await InvoicePdf.findOne({ where: { id: pdf.id }, relations: { invoice: true } });
+          expect(row?.invoice?.id).to.eq(loaded.id);
+          const versions = await pdfService.getVersions(loaded.id);
+          expect(versions.map((version) => version.id)).to.deep.equal([pdf.id]);
+        } finally {
+          if (pdf && fs.existsSync(pdf.location)) fs.rmSync(pdf.location);
+        }
+      });
     });
-    it('should regenerate the stored PDF if force is true', async () => {
-      const invoice = ctx.invoices[0];
-      invoice.pdf = Object.assign(new InvoicePdf(), ctx.pdfParams);
 
-      await pdfService.getOrCreate(invoice, true);
+    it('should store only one version when two getOrCreate calls run concurrently', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        uploadPdfStub.restore();
+        try {
+          const loaded = await reloadInvoice(invoice.id);
+          const [first, second] = await Promise.all([
+            pdfService.getOrCreate(loaded),
+            pdfService.getOrCreate(loaded),
+          ]);
 
-      expect(compileStub).to.have.been.calledOnce;
-      expect(uploadPdfStub).to.have.been.calledOnce;
+          expect(first.id).to.eq(second.id);
+          const versions = await pdfService.getVersions(loaded.id);
+          expect(versions).to.have.length(1);
+          expect(versions[0].id).to.eq(first.id);
+          expect(fs.existsSync(first.location)).to.be.true;
+        } finally {
+          await removeInvoicePdfFiles(invoice.id);
+        }
+      });
+    });
+
+    it('should throw an error if PDF generation fails', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        compileStub.rejects(new Error('Failed to generate PDF'));
+
+        await expect(pdfService.getOrCreate(await reloadInvoice(invoice.id)))
+          .to.be.rejectedWith('Failed to generate PDF');
+        expect(uploadPdfStub).to.not.have.been.called;
+      });
+    });
+  });
+
+  describe('download', () => {
+    it('should return the live bytes and store nothing for a CREATED invoice', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
+        expect(InvoiceService.isState(invoice, InvoiceState.CREATED)).to.be.true;
+        compileStub.resolves(Buffer.from('live bytes'));
+
+        const data = await pdfService.download(invoice);
+
+        expect(data).to.deep.equal(Buffer.from('live bytes'));
+        expect(compileStub).to.have.been.calledOnce;
+        expect(uploadPdfStub).to.not.have.been.called;
+        expect(await pdfService.getVersions(invoice.id)).to.deep.equal([]);
+        expect(await InvoicePdf.count({ where: { invoice: { id: invoice.id } } })).to.equal(0);
+      });
+    });
+  });
+
+  describe('versions', () => {
+    it('should add a second version when the reference of a sent invoice changes', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        uploadPdfStub.restore();
+        try {
+          compileStub.onFirstCall().resolves(Buffer.from('first version'));
+          compileStub.onSecondCall().resolves(Buffer.from('second version'));
+
+          const first = await pdfService.getOrCreate(await reloadInvoice(invoice.id));
+          const firstBefore = await InvoicePdf.findOneByOrFail({ id: first.id });
+          const firstBytes = fs.readFileSync(first.location);
+
+          const updated = await new InvoiceService().updateInvoice({
+            invoiceId: invoice.id,
+            byId: creditor.id,
+            reference: 'Changed reference',
+          }, creditor);
+          const second = await pdfService.getOrCreate(updated);
+
+          const rows = await InvoicePdf.find({ where: { invoice: { id: invoice.id } } });
+          expect(rows).to.have.length(2);
+          expect(second.id).to.not.eq(first.id);
+          expect(second.location).to.not.eq(first.location);
+          expect(second.documentVersion).to.eq(updated.version);
+          expect(second.documentVersion).to.be.greaterThan(first.documentVersion);
+          expect(second.hash).to.eq(hashJSON(await pdfService.getParameters(updated)));
+
+          expect(fs.existsSync(first.location)).to.be.true;
+          expect(fs.existsSync(second.location)).to.be.true;
+          expect(fs.readFileSync(first.location)).to.deep.equal(firstBytes);
+          expect(firstBytes).to.deep.equal(Buffer.from('first version'));
+          expect(fs.readFileSync(second.location)).to.deep.equal(Buffer.from('second version'));
+
+          const firstAfter = await InvoicePdf.findOneByOrFail({ id: first.id });
+          expect(firstAfter.location).to.eq(firstBefore.location);
+          expect(firstAfter.hash).to.eq(firstBefore.hash);
+          expect(firstAfter.downloadName).to.eq(firstBefore.downloadName);
+          expect(firstAfter.documentVersion).to.eq(firstBefore.documentVersion);
+
+          const versions = await pdfService.getVersions(invoice.id);
+          expect(versions.map((version) => version.id)).to.deep.equal([second.id, first.id]);
+        } finally {
+          await removeInvoicePdfFiles(invoice.id);
+        }
+      });
+    });
+
+    it('should keep the same PDF when a sent invoice only moves to PAID', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        uploadPdfStub.restore();
+        try {
+          const first = await pdfService.getOrCreate(await reloadInvoice(invoice.id));
+          const paramsBefore = await pdfService.getParameters(invoice);
+          compileStub.resetHistory();
+
+          const paid = await new InvoiceService().updateInvoice({
+            invoiceId: invoice.id,
+            byId: creditor.id,
+            state: InvoiceState.PAID,
+          }, creditor);
+          expect(InvoiceService.isState(paid, InvoiceState.PAID)).to.be.true;
+
+          const second = await pdfService.getOrCreate(paid);
+
+          expect(second.id).to.eq(first.id);
+          expect(compileStub).to.not.have.been.called;
+          expect(await pdfService.getVersions(invoice.id)).to.have.length(1);
+          expect(hashJSON(await pdfService.getParameters(paid))).to.eq(hashJSON(paramsBefore));
+          expect(fs.existsSync(first.location)).to.be.true;
+        } finally {
+          await removeInvoicePdfFiles(invoice.id);
+        }
+      });
+    });
+
+    it('should add a CANCELLED version when a sent invoice is deleted and keep the earlier one', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        uploadPdfStub.restore();
+        try {
+          compileStub.resolves(Buffer.from('original version'));
+          const first = await pdfService.getOrCreate(await reloadInvoice(invoice.id));
+          const firstBefore = await InvoicePdf.findOneByOrFail({ id: first.id });
+
+          compileStub.resetHistory();
+          compileStub.resolves(Buffer.from('cancelled version'));
+          const deleted = await AppDataSource.manager.transaction((manager) =>
+            new InvoiceService(manager).deleteInvoice(invoice.id, creditor));
+          const second = await pdfService.getOrCreate(deleted);
+
+          const params = await pdfService.getParameters(deleted);
+          expect(params.watermark).to.eq('CANCELLED');
+          expect(second.id).to.not.eq(first.id);
+          expect(second.hash).to.eq(hashJSON(params));
+          expect(second.documentVersion).to.eq(deleted.version);
+
+          const rows = await InvoicePdf.find({ where: { invoice: { id: invoice.id } } });
+          expect(rows).to.have.length(2);
+          const versions = await pdfService.getVersions(invoice.id);
+          expect(versions.map((version) => version.id)).to.deep.equal([second.id, first.id]);
+
+          expect(fs.existsSync(first.location)).to.be.true;
+          expect(fs.existsSync(second.location)).to.be.true;
+          expect(fs.readFileSync(first.location)).to.deep.equal(Buffer.from('original version'));
+          const firstAfter = await InvoicePdf.findOneByOrFail({ id: first.id });
+          expect(firstAfter.location).to.eq(firstBefore.location);
+          expect(firstAfter.hash).to.eq(firstBefore.hash);
+        } finally {
+          await removeInvoicePdfFiles(invoice.id);
+        }
+      });
+    });
+  });
+
+  describe('failing save', () => {
+    it('should rethrow, keep the earlier version and its file, and leave no extra file', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
+        const invoice = await createSentInvoice(debtor, creditor);
+        uploadPdfStub.restore();
+        const savedLocations: string[] = [];
+        try {
+          compileStub.resolves(Buffer.from('first version'));
+          const first = await pdfService.getOrCreate(await reloadInvoice(invoice.id));
+          const firstBytes = fs.readFileSync(first.location);
+
+          const updated = await new InvoiceService().updateInvoice({
+            invoiceId: invoice.id,
+            byId: creditor.id,
+            reference: 'Changed reference',
+          }, creditor);
+
+          const originalSaveFile = DiskStorage.prototype.saveFile;
+          const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').callsFake(
+            async function (this: DiskStorage, name: string, data: Buffer) {
+              const location = await originalSaveFile.call(this, name, data);
+              savedLocations.push(location);
+              return location;
+            },
+          );
+          const saveStub = sinon.stub(EntityManager.prototype, 'save')
+            .rejects(new Error('save failed'));
+
+          try {
+            compileStub.resetHistory();
+            compileStub.resolves(Buffer.from('second version'));
+            await expect(pdfService.getOrCreate(updated)).to.be.rejectedWith('save failed');
+          } finally {
+            saveStub.restore();
+            saveFileStub.restore();
+          }
+
+          expect(savedLocations).to.have.length(1);
+          expect(fs.existsSync(savedLocations[0])).to.be.false;
+          expect(fs.existsSync(first.location)).to.be.true;
+          expect(fs.readFileSync(first.location)).to.deep.equal(firstBytes);
+
+          const rows = await InvoicePdf.find({ where: { invoice: { id: invoice.id } } });
+          expect(rows).to.have.length(1);
+          expect(rows[0].id).to.eq(first.id);
+          expect(rows[0].location).to.eq(first.location);
+          expect(rows[0].hash).to.eq(first.hash);
+          expect(rows[0].documentVersion).to.eq(first.documentVersion);
+        } finally {
+          await removeInvoicePdfFiles(invoice.id);
+        }
+      });
     });
   });
 
@@ -228,83 +479,6 @@ describe('InvoicePdfService', async (): Promise<void> => {
       const params = await pdfService.getParameters(invoice);
 
       expect(params.totalIncl).to.be.closeTo(driftedCents / 100, 0.001);
-    });
-  });
-
-  describe('getOrCreate without a stored PDF', () => {
-    it('should generate and upload a new PDF with the parameter hash', async () => {
-      const options = InvoiceService.getOptions({ returnInvoiceEntries: true });
-      const invoice = await Invoice.findOne({ ...options, where: { pdf: IsNull() } });
-
-      uploadPdfStub.restore();
-      const invoicePdf = await pdfService.getOrCreate(invoice);
-
-      try {
-        expect(invoicePdf).to.not.be.undefined;
-        expect(invoicePdf.hash).to.eq(hashJSON(await pdfService.getParameters(invoice)));
-        expect((await Invoice.findOne({ where: { id: invoice.id } })).pdfId).to.eq(invoicePdf.id);
-      } finally {
-        fs.rmSync(invoicePdf.location, { force: true });
-      }
-    });
-    it('should throw an error if PDF generation fails', async () => {
-      compileStub.rejects(new Error('Failed to generate PDF'));
-      const options = InvoiceService.getOptions({ returnInvoiceEntries: true });
-      const invoice = await Invoice.findOne({ ...options, where: { pdf: IsNull() } });
-      await expect(pdfService.getOrCreate(invoice)).to.be.rejectedWith();
-    });
-  });
-
-  describe('getOrCreate with force and a stored PDF', () => {
-    it('should replace the stored file and update the hash', async () => {
-      uploadPdfStub.restore();
-      const options = InvoiceService.getOptions({ returnInvoiceEntries: true });
-      const invoice = await Invoice.findOne({ ...options, where: { pdf: IsNull() } });
-
-      compileStub.resolves(Buffer.from('first'));
-      const first = await pdfService.getOrCreate(invoice);
-      const firstLocation = first.location;
-
-      invoice.reference = 'Changed reference';
-      compileStub.resolves(Buffer.from('second'));
-      const second = await pdfService.getOrCreate(invoice, true);
-
-      try {
-        expect(second.id).to.eq(first.id);
-        expect(second.location).to.not.eq(firstLocation);
-        expect(fs.existsSync(firstLocation)).to.be.false;
-        expect(fs.readFileSync(second.location).toString()).to.eq('second');
-
-        const expectedHash = hashJSON(await pdfService.getParameters(invoice));
-        expect(second.hash).to.eq(expectedHash);
-        expect((await InvoicePdf.findOne({ where: { id: second.id } })).hash).to.eq(expectedHash);
-      } finally {
-        fs.rmSync(second.location, { force: true });
-      }
-    });
-  });
-
-  describe('getOrCreate with a failing save', () => {
-    it('should keep the stored PDF and its file', async () => {
-      uploadPdfStub.restore();
-      const options = InvoiceService.getOptions({ returnInvoiceEntries: true });
-      const invoice = await Invoice.findOne({ ...options, where: { pdf: IsNull() } });
-
-      compileStub.resolves(Buffer.from('first'));
-      const first = await pdfService.getOrCreate(invoice);
-      const firstLocation = first.location;
-
-      const saveStub = sinon.stub(AppDataSource.manager, 'transaction').rejects(new Error('save failed'));
-      compileStub.resolves(Buffer.from('second'));
-      try {
-        await expect(pdfService.getOrCreate(invoice, true)).to.be.rejectedWith('save failed');
-        expect(invoice.pdf.location).to.eq(firstLocation);
-        expect(fs.readFileSync(firstLocation).toString()).to.eq('first');
-        expect((await InvoicePdf.findOne({ where: { id: first.id } })).location).to.eq(firstLocation);
-      } finally {
-        saveStub.restore();
-        fs.rmSync(firstLocation, { force: true });
-      }
     });
   });
 

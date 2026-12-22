@@ -34,7 +34,6 @@ import { parseWriteOffFilterParameters } from './request/filters/write-off-filte
 import WriteOffRequest from './request/write-off-request';
 import { ConflictError, OpenDepositsError, PdfError } from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
-import { asBoolean } from '../helpers/validators';
 import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
 import {
   InternalServerErrorResponse,
@@ -205,7 +204,6 @@ export default class WriteOffController extends BaseController {
    * @tags writeOffs - Operations of the write-off controller
    * @security JWT
    * @param {integer} id.path.required - The ID of the write-off object that should be returned
-   * @param {boolean} force.query - Whether to force regeneration of the pdf
    * @return {PdfUrlResponse} 200 - The pdf location information.
    * @return {WriteOffErrorResponse} 404 - Nonexistent write off id
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -217,14 +215,13 @@ export default class WriteOffController extends BaseController {
     this.logger.trace('write_off.get_pdf', { id });
 
     try {
-      const force = !!asBoolean(req.query.force);
       const writeOff = await new WriteOffService().getSingleWriteOff(writeOffId);
       if (!writeOff) {
         sendError<WriteOffErrorResponse>(res, 404, 'WRITE_OFF_NOT_FOUND', 'Write Off not found.');
         return;
       }
 
-      const pdf = await new WriteOffPdfService().getOrCreate(writeOff, force);
+      const pdf = await new WriteOffPdfService().getOrCreate(writeOff);
 
       res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
     } catch (error) {
