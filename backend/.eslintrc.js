@@ -5,7 +5,7 @@ const srcFromTest = {
     + 'production build. Move the shared code into src/, or put the script that needs test code in cli/.',
 };
 
-// Services must not depend on the HTTP layer (decision D6 in BACKEND_CONSISTENCY_PLAN.md).
+// Services must not depend on the HTTP layer (see 'Services and layers' in docs/decisions.md).
 // Only the request/response DTO types are allowed, because services own the `as<Entity>Response` mappers.
 // Keep in sync with `isHttpLayerImport` in cli/metric-ratchet.ts.
 const serviceToHttp = [{
