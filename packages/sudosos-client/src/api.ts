@@ -2095,6 +2095,12 @@ export interface CreatePaymentRequestRequest {
     'description'?: string;
 }
 /**
+ * @type CreatePayoutRequest400Response
+ * @export
+ */
+export type CreatePayoutRequest400Response = PayoutRequestErrorResponse | ValidationResponse;
+
+/**
  * 
  * @export
  * @interface CreatePermissionParams
@@ -4719,8 +4725,18 @@ export interface PayoutRequestStatusResponse {
      * @type {string}
      * @memberof PayoutRequestStatusResponse
      */
-    'state': string;
+    'state': PayoutRequestStatusResponseStateEnum;
 }
+
+export const PayoutRequestStatusResponseStateEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type PayoutRequestStatusResponseStateEnum = typeof PayoutRequestStatusResponseStateEnum[keyof typeof PayoutRequestStatusResponseStateEnum];
+
 /**
  * 
  * @export
@@ -18559,15 +18575,15 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * @summary Returns all payout requests given the filter parameters
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
-         * @param {string} [fromDate] Start date for selected transactions (inclusive)
-         * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {Array<string>} [status] Status of the payout requests (OR relation)
+         * @param {string} [fromDate] Start of the creation date range of the payout requests (inclusive)
+         * @param {string} [tillDate] End of the creation date range of the payout requests (exclusive)
+         * @param {Array<GetAllPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<GetAllPayoutRequestsStatusEnum>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payout-requests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18745,15 +18761,15 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
          * @summary Returns all payout requests given the filter parameters
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
-         * @param {string} [fromDate] Start date for selected transactions (inclusive)
-         * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {Array<string>} [status] Status of the payout requests (OR relation)
+         * @param {string} [fromDate] Start of the creation date range of the payout requests (inclusive)
+         * @param {string} [tillDate] End of the creation date range of the payout requests (exclusive)
+         * @param {Array<GetAllPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<GetAllPayoutRequestsStatusEnum>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPayoutRequests(requestedById, approvedById, fromDate, tillDate, status, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getAllPayoutRequests']?.[index]?.url;
@@ -18946,25 +18962,25 @@ export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
     readonly approvedById?: GetAllPayoutRequestsRequestedByIdParameter
 
     /**
-     * Start date for selected transactions (inclusive)
+     * Start of the creation date range of the payout requests (inclusive)
      * @type {string}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
     readonly fromDate?: string
 
     /**
-     * End date for selected transactions (exclusive)
+     * End of the creation date range of the payout requests (exclusive)
      * @type {string}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
     readonly tillDate?: string
 
     /**
-     * Status of the payout requests (OR relation)
-     * @type {Array<string>}
+     * Current status of the payout requests (OR relation)
+     * @type {Array<'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED'>}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
-    readonly status?: Array<string>
+    readonly status?: Array<GetAllPayoutRequestsStatusEnum>
 
     /**
      * How many payout requests the endpoint should return
@@ -19087,6 +19103,16 @@ export class PayoutRequestsApi extends BaseAPI {
     }
 }
 
+/**
+ * @export
+ */
+export const GetAllPayoutRequestsStatusEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+export type GetAllPayoutRequestsStatusEnum = typeof GetAllPayoutRequestsStatusEnum[keyof typeof GetAllPayoutRequestsStatusEnum];
 
 
 /**
