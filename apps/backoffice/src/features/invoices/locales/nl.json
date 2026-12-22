@@ -1,0 +1,62 @@
+{
+  "nav": "Facturen",
+  "title": "Facturen",
+  "actions": {
+    "newInvoice": "Nieuwe factuur",
+    "clearFilters": "Filters wissen",
+    "retry": "Opnieuw proberen",
+    "previous": "Vorige",
+    "next": "Volgende"
+  },
+  "states": {
+    "CREATED": "Aangemaakt",
+    "SENT": "Verstuurd",
+    "PAID": "Betaald",
+    "DELETED": "Verwijderd"
+  },
+  "filters": {
+    "searchLabel": "Zoeken",
+    "searchPlaceholder": "Kenmerk of omschrijving",
+    "stateLabel": "Status",
+    "stateAll": "Alle statussen",
+    "fromLabel": "Vanaf",
+    "tillLabel": "Tot en met"
+  },
+  "recipient": {
+    "label": "Ontvanger",
+    "placeholder": "Iedereen",
+    "searching": "Zoeken...",
+    "noMatch": "Geen accounts gevonden.",
+    "searchError": "Accounts zoeken is mislukt.",
+    "deleted": "Verwijderd"
+  },
+  "table": {
+    "reference": "Kenmerk",
+    "recipient": "Ontvanger",
+    "description": "Omschrijving",
+    "date": "Datum",
+    "state": "Status",
+    "total": "Totaal",
+    "empty": "Er zijn nog geen facturen.",
+    "noMatches": "Geen facturen passen bij deze filters.",
+    "loadError": "Facturen laden is mislukt.",
+    "noAccess": "Je mag geen facturen bekijken, dus de lijst wordt niet getoond.",
+    "pageSummary_one": "Pagina {{page}} van {{totalPages}} ({{count}} factuur)",
+    "pageSummary_other": "Pagina {{page}} van {{totalPages}} ({{count}} facturen)",
+    "pageSize": "Rijen per pagina",
+    "paginationNav": "Pagina's van de facturenlijst",
+    "goToPage": "Pagina {{page}}"
+  },
+  "drift": {
+    "title_one": "{{count}} factuur heeft een totaal dat niet klopt",
+    "title_other": "{{count}} facturen hebben een totaal dat niet klopt",
+    "show": "Facturen tonen",
+    "hide": "Facturen verbergen"
+  },
+  "create": {
+    "title": "Nieuwe factuur"
+  },
+  "detail": {
+    "title": "Factuur"
+  }
+}
