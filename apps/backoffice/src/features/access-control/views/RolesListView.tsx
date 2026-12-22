@@ -41,7 +41,7 @@ export function RolesListContent({
   const id = useId();
 
   return (
-    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1" data-viewport-fit="">
       <PageHeader
         actions={
           canCreate ? (
@@ -51,10 +51,11 @@ export function RolesListContent({
             </Button>
           ) : undefined
         }
+        className="shrink-0"
         title={t('title')}
       />
 
-      <Card data-testid="roles-filter-card">
+      <Card className="shrink-0" data-testid="roles-filter-card">
         <CardContent className="flex flex-col gap-1.5 p-4">
           <Label htmlFor={`${id}-filter`}>{t('list.filterLabel')}</Label>
           <div className="relative max-w-md">

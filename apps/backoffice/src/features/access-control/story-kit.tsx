@@ -4,6 +4,7 @@ import type {
   RoleWithPermissionsResponse,
   UserResponse,
 } from '@sudosos/api';
+import { authLocales } from '@sudosos/auth';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import {
   createMemoryHistory,
@@ -21,7 +22,10 @@ const backofficeLocales = import.meta.glob<{ default: LocaleTree }>(
   { eager: true, base: '../../' },
 );
 
-export const accessControlStoryI18n = createSudososI18n(collectFeatureLocales(backofficeLocales));
+export const accessControlStoryI18n = createSudososI18n(
+  authLocales,
+  collectFeatureLocales(backofficeLocales),
+);
 
 export function AccessControlStoryFrame({
   children,
