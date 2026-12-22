@@ -79,6 +79,13 @@ describe('selfLockout', () => {
     expect(lockout({ kind: 'delete' }, twice)).toEqual({ what: [manageRoles] });
   });
 
+  it('loses the same grants by removing yourself as by deleting the role', () => {
+    const twice = [...onlyThroughAdmins, entry(removePermissions)];
+    expect(lockout({ kind: 'remove-person', personIsSelf: true }, twice)).toEqual(
+      lockout({ kind: 'delete' }, twice),
+    );
+  });
+
   it('counts a wider scope elsewhere as keeping the grant', () => {
     const ownScoped: PermissionRow = { ...removePermissions, relation: 'own' };
     const result = selfLockout({
