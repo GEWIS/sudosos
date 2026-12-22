@@ -22,6 +22,7 @@ import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import chai from 'chai';
+import sinon from 'sinon';
 
 const { expect, request } = chai;
 import PaymentRequestController from '../../../src/controller/payment-request-controller';
@@ -41,6 +42,7 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { CreatePaymentRequestRequest } from '../../../src/controller/request/payment-request-request';
 import { BasePaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import UserService from '../../../src/service/user-service';
 
 describe('PaymentRequestController', (): void => {
   let ctx: {
@@ -330,6 +332,25 @@ describe('PaymentRequestController', (): void => {
         false,
         true,
       ).valid).to.be.true;
+    });
+
+    it('should return HTTP 500 when looking up the beneficiary fails', async () => {
+      const lookup = sinon.stub(UserService.prototype, 'getSingleUser').rejects(new Error('Connection lost'));
+      try {
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.userToken}`)
+          .send({
+            forId: ctx.localUser.id,
+            amount: { amount: 1250, precision: 2, currency: 'EUR' },
+            expiresAt: futureDate(),
+          });
+        expect(lookup.calledOnce).to.be.true;
+        expect(res.status).to.equal(500);
+        expect(res.body.code).to.equal('INTERNAL_SERVER_ERROR');
+      } finally {
+        lookup.restore();
+      }
     });
 
     it('should record the payment request id on the audit entry', async () => {

@@ -605,6 +605,18 @@ describe('WebSocketService', () => {
       }
     });
 
+    it('should report an error when looking up the session fails', async () => {
+      sinon.stub(QRService.prototype, 'get').rejects(new Error('Connection lost'));
+      const client = await connectAs(posUserId);
+      try {
+        const error = new Promise<any>((resolve) => client.once('error', resolve));
+        client.emit('subscribe-qr-session', 'session-failing');
+        expect((await error).message).to.equal('Failed to subscribe to the QR session.');
+      } finally {
+        client.disconnect();
+      }
+    });
+
     it('should reject a subscription for an unknown session', async () => {
       sinon.stub(QRService.prototype, 'get').resolves(null);
       const client = await connectAs(posUserId);
