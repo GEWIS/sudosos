@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { buildInfoPlugin } from '../../scripts/build-info.mjs';
 import { safeEmailAddress } from './src/lib/contact-addresses.pure.ts';
 
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
@@ -13,7 +14,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: '/backoffice/',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), buildInfoPlugin()],
     define: {
       'import.meta.env.BACKOFFICE_FINANCIAL_RESPONSIBLE': JSON.stringify(financialEmail ?? ''),
     },

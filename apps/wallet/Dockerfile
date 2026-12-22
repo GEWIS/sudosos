@@ -15,6 +15,8 @@ COPY . .
 ARG VITE_APP_TREASURER_EMAIL
 ARG VITE_APP_SECRETARY_EMAIL
 ARG VITE_APP_PRIVACY_EMAIL
+ARG GIT_COMMIT_BRANCH
+ARG GIT_COMMIT_SHA
 RUN test -n "$VITE_APP_TREASURER_EMAIL" && test -n "$VITE_APP_SECRETARY_EMAIL" && test -n "$VITE_APP_PRIVACY_EMAIL" && VITE_WALLET_TRIAL=true pnpm --filter @sudosos/wallet exec vite build --base=/wallet-trial-assets/
 
 RUN VITE_WALLET_TRIAL=true VITE_APP_TREASURER_EMAIL="$VITE_APP_TREASURER_EMAIL" pnpm --filter @sudosos/backoffice exec vite build --base=/wallet-trial-assets/backoffice/

@@ -20,6 +20,8 @@
 !packages/ledger/**
 !packages/ui
 !packages/ui/**
+!scripts
+!scripts/build-info.mjs
 **/node_modules
 **/dist
 **/.env*
