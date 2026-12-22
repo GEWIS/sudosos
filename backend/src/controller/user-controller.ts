@@ -1116,7 +1116,7 @@ export default class UserController extends BaseController {
         return;
       }
     }
-    if (body.nickname !== undefined && body.nickname.length > 64) {
+    if (body.nickname?.length > 64) {
       sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The nickname field is too long.');
       return;
     }

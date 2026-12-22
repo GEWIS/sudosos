@@ -1092,6 +1092,20 @@ describe('UserController', (): void => {
         .send({ nickname: 'ThisIsAStringThatIsMuchTooLongToFitInASixtyFourCharacterStringBox' });
       expect(res.status).to.equal(400);
     });
+    it('should correctly remove nickname if set to null', async () => {
+      const user = ctx.users.find((u) => u.nickname != null);
+      const { nickname } = user;
+
+      const res = await request(ctx.app)
+        .patch(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ nickname: null });
+      expect(res.status).to.equal(200);
+      expect((res.body as UserResponse).nickname).to.be.null;
+
+      // Cleanup
+      await User.update(user.id, { nickname });
+    });
     it('should correctly remove nickname if set to empty string', async () => {
       const user = ctx.users.find((u) => u.nickname != null);
 
