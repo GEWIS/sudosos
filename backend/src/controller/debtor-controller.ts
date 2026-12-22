@@ -29,7 +29,8 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import DebtorService from '../service/debtor-service';
-import { asArrayOfDates, asArrayOfUserTypes, asFromAndTillDate, asReturnFileType } from '../helpers/validators';
+import { FineableUserTypes } from '../entity/user/user';
+import { asArrayOfDates, asArrayOfUserTypes, asBoolean, asFromAndTillDate, asReturnFileType } from '../helpers/validators';
 import { HandoutFinesRequest, NotifyDebtRequest } from './request/debtor-request';
 import { handoutFinesRequestSpec, notifyDebtRequestSpec } from './request/validators/debtor-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
@@ -229,7 +230,8 @@ export default class DebtorController extends BaseController {
    * @tags debtors - Operations of the debtor controller
    * @operationId calculateFines
    * @security JWT
-   * @param {Array<string>} userTypes.query - List of all user types fines should be calculated for (MEMBER, ORGAN, VOUCHER, LOCAL_USER, LOCAL_ADMIN, INVOICE, AUTOMATIC_INVOICE).
+   * @param {Array<UserType>} userTypes.query - User types to calculate fines for. MEMBER and LOCAL_USER if omitted. POINT_OF_SALE users are never returned.
+   * @param {boolean} active.query - Only active (true) or inactive (false) users. Both if omitted
    * @param {Array<string>} referenceDates.query.required - Dates to base the fines on. Every returned user has at
    *    least five euros debt on every reference date. The height of the fine is based on the first date in the array.
    * @param {integer} take.query - How many fines the endpoint should return
@@ -247,11 +249,13 @@ export default class DebtorController extends BaseController {
       if (req.query.referenceDates === undefined) throw new InvalidInputError('referenceDates is required');
       const referenceDates = asArrayOfDates(req.query.referenceDates);
       if (referenceDates === undefined) throw new InvalidInputError('referenceDates is not a valid array');
+      const userTypes = asArrayOfUserTypes(req.query.userTypes);
+      if (userTypes === undefined && req.query.userTypes !== undefined) throw new InvalidInputError('userTypes is not a valid array of UserTypes');
       params = {
-        userTypes: asArrayOfUserTypes(req.query.userTypes),
+        userTypes: userTypes ?? FineableUserTypes,
+        active: asBoolean(req.query.active),
         referenceDates,
       };
-      if (params.userTypes === undefined && req.query.userTypes !== undefined) throw new InvalidInputError('userTypes is not a valid array of UserTypes');
       pagination = parseRequestPagination(req);
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);

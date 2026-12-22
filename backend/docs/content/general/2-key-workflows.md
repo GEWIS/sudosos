@@ -206,6 +206,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - The admin picks a **measurement date** (usually now) and the **previous measurement date** (defaults to when the last `FineHandoutEvent` was created).
 - `A`: users at or below -5 EUR on the measurement date (`GET /fines/eligible` with one reference date).
 - `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with the previous measurement date first, then the measurement date). These users are fined.
+- `GET /fines/eligible` covers `MEMBER` and `LOCAL_USER` accounts, unless `userTypes` says otherwise. It includes inactive accounts; `active=true` leaves them out.
 - `GET /fines/eligible` is paged. Fetch all pages of both lists before handing out fines, otherwise the later users are skipped.
 - `W = A \ F`: users in debt now, but not at the previous measurement. These users only get a warning.
 - The dashboard first calls `POST /fines/handouts` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.

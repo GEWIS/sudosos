@@ -56,6 +56,7 @@ import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
+import DebtorService from '../../../src/service/debtor-service';
 
 describe('DebtorController', () => {
   let ctx: {
@@ -291,7 +292,7 @@ describe('DebtorController', () => {
 
       const fines = res.body.records as UserToFineResponse[];
       expect(res.body._pagination.count).to.equal(fines.length);
-      const actualUsers = ctx.users.filter((u) => referenceDates.every((date) =>
+      const actualUsers = ctx.users.filter((u) => [UserType.MEMBER, UserType.LOCAL_USER].includes(u.type) && referenceDates.every((date) =>
         calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfers, date).amount.getAmount() < -500));
       expect(fines.length).to.equal(actualUsers.length);
       expect(fines.map((f) => f.id)).to.deep.equalInAnyOrder(actualUsers.map((u) => u.id));
@@ -338,6 +339,40 @@ describe('DebtorController', () => {
         expect(f.fineAmount.amount).to.equal(calculateFine(balance));
         expect(userTypes).to.include(user.type);
       });
+    });
+    it('should only return members and local users when userTypes is omitted', async () => {
+      const referenceDates = [new Date('2021-02-12')];
+      const res = await request(ctx.app)
+        .get('/fines/eligible')
+        .query({ referenceDates, take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+
+      const debtors = await new DebtorService().calculateFinesOnDate({ referenceDates });
+      const fineable = debtors.filter((d) => [UserType.MEMBER, UserType.LOCAL_USER].includes(d.balances[0].type));
+      expect(fineable.length).to.be.greaterThan(0).and.lessThan(debtors.length);
+      expect(res.body.records.map((f: UserToFineResponse) => f.id)).to.deep.equal(fineable.map((d) => d.id));
+    });
+    it('should filter eligible fines on active and inactive users', async () => {
+      const referenceDates = [new Date('2021-02-12')];
+      const getEligible = async (query: object) => {
+        const res = await request(ctx.app)
+          .get('/fines/eligible')
+          .query({ referenceDates, take: 500, ...query })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        return res.body.records as UserToFineResponse[];
+      };
+
+      const all = await getEligible({});
+      const active = await getEligible({ active: true });
+      const inactive = await getEligible({ active: false });
+
+      expect(active.length).to.be.greaterThan(0);
+      expect(inactive.length).to.be.greaterThan(0);
+      active.forEach((f) => expect(f.balances[0].active).to.be.true);
+      inactive.forEach((f) => expect(f.balances[0].active).to.be.false);
+      expect([...active, ...inactive].map((f) => f.id)).to.deep.equalInAnyOrder(all.map((f) => f.id));
     });
     it('should paginate eligible fines and return the full count', async () => {
       const referenceDates = [new Date('2021-02-12')];
