@@ -119,31 +119,34 @@ describe('toUpdateInvoiceRequest', () => {
     expect(unchanged).toEqual({ ...values, attention: 'Treasurer' });
   });
 
-  it('returns null when nothing changed, keeping the stored time of day', () => {
-    expect(toUpdateInvoiceRequest(unchanged, invoice)).toBeNull();
+  it('returns null when no field was edited', () => {
+    expect(toUpdateInvoiceRequest(unchanged, [])).toBeNull();
   });
 
-  it('ignores stored surrounding whitespace and missing optional text', () => {
+  it('sends exactly the edited fields, with cleared optional text as empty', () => {
+    expect(
+      toUpdateInvoiceRequest(
+        { ...unchanged, attention: '', city: 'Tilburg', date: '2026-12-16' },
+        ['attention', 'city', 'date'],
+      ),
+    ).toEqual({
+      attention: '',
+      city: 'Tilburg',
+      date: '2026-12-16T11:00:00.000Z',
+    });
+  });
+
+  it('reads stored surrounding whitespace and missing optional text as trimmed', () => {
     const stored = {
       ...invoice,
       reference: 'BAC-1 ',
       attention: null,
       description: null,
     } as unknown as InvoiceResponse;
-    expect(toUpdateInvoiceRequest({ ...values, description: '' }, stored)).toBeNull();
-  });
-
-  it('sends only changed fields, with cleared optional text as empty', () => {
-    expect(
-      toUpdateInvoiceRequest(
-        { ...unchanged, attention: '', description: '', city: 'Tilburg', date: '2026-12-16' },
-        invoice,
-      ),
-    ).toEqual({
+    expect(toInvoiceFormValues(stored)).toMatchObject({
+      reference: values.reference,
       attention: '',
       description: '',
-      city: 'Tilburg',
-      date: '2026-12-16T11:00:00.000Z',
     });
   });
 });

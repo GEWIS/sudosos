@@ -57,6 +57,112 @@
     "title": "New invoice"
   },
   "detail": {
-    "title": "Invoice"
+    "title": "Invoice",
+    "notFoundTitle": "Invoice not found",
+    "notFoundBody": "This invoice does not exist.",
+    "backToInvoices": "Back to invoices",
+    "loadError": "Could not load this invoice.",
+    "noAccess": "You cannot view invoices, so this invoice is not shown.",
+    "tabs": {
+      "overview": "Overview",
+      "entries": "Entries"
+    },
+    "actions": {
+      "download": "Download PDF",
+      "regenerate": "Regenerate PDF",
+      "regenerateHint": "Makes a new PDF and replaces the stored one",
+      "mark": {
+        "SENT": "Mark as sent",
+        "PAID": "Mark as paid"
+      },
+      "cancel": "Cancel invoice",
+      "saveFirst": "Save or undo your changes first."
+    },
+    "pdf": {
+      "download": "Preparing the PDF...",
+      "regenerate": "Making a new PDF, which replaces the stored copy...",
+      "errors": {
+        "service": "The PDF service could not make this invoice. Try again in a moment.",
+        "other": "Could not download the PDF. Try again."
+      }
+    },
+    "errors": {
+      "conflict": "This invoice is already paid or cancelled, or the recipient account is deleted.",
+      "notFound": "This invoice no longer exists.",
+      "refused": "The server refused this change. The invoice has been reloaded, so check it and try again.",
+      "general": "Something went wrong. Try again."
+    },
+    "cancelDialog": {
+      "title": "Cancel this invoice?",
+      "description": "This takes {{amount}} off the balance of {{name}} and releases the transactions, so they can be invoiced again. Fines this invoice settled do not come back. You cannot undo this.",
+      "keep": "Keep invoice",
+      "confirm": "Cancel the invoice",
+      "close": "Close"
+    },
+    "readOnly": {
+      "SENT": "This invoice has been sent, so its details can no longer be changed.",
+      "PAID": "This invoice is paid, so its details can no longer be changed.",
+      "DELETED": "This invoice is cancelled, so its details can no longer be changed.",
+      "permission": "You can view this invoice, but not change it."
+    },
+    "form": {
+      "title": "Details",
+      "reference": "Reference",
+      "date": "Invoice date",
+      "description": "Description",
+      "addressee": "Addressee",
+      "attention": "Attention (optional)",
+      "street": "Street",
+      "postalCode": "Postal code",
+      "city": "City",
+      "country": "Country",
+      "save": "Save changes",
+      "undo": "Undo changes"
+    },
+    "summary": {
+      "title": "Summary",
+      "customerNumber": "Customer number",
+      "sequenceNumber": "Sequence number",
+      "issueDate": "Issue date",
+      "dueDate": "Due date",
+      "status": "Status",
+      "changedBy": "Changed by",
+      "transfer": "Credited",
+      "reversal": "Reversal",
+      "drift_higher": "The total is {{difference}} more than the lines add up to.",
+      "drift_lower": "The total is {{difference}} less than the lines add up to."
+    },
+    "entries": {
+      "title": "Lines",
+      "description": "Description",
+      "quantity": "Qty",
+      "vat": "VAT",
+      "unitPrice": "Unit price",
+      "total": "Total",
+      "empty": "This invoice has no lines.",
+      "snapshot": "This invoice was cancelled. These lines were saved when the invoice was cancelled, and the original transactions can be invoiced again."
+    },
+    "sources": {
+      "title": "Source transactions",
+      "date": "Date",
+      "transaction": "Transaction",
+      "pointOfSale": "Point of sale",
+      "value": "Amount",
+      "empty": "No transactions are linked to this invoice.",
+      "loadError": "Could not load the transactions."
+    },
+    "unsavedDropped": "Your unsaved changes were dropped. This invoice can no longer be changed."
+  },
+  "validation": {
+    "required": "Fill in this field.",
+    "tooLong": "Use at most 255 characters."
+  },
+  "vat": {
+    "title": "VAT summary",
+    "rate": "VAT rate",
+    "excl": "Excl. VAT",
+    "vat": "VAT",
+    "incl": "Incl. VAT",
+    "total": "Total"
   }
 }

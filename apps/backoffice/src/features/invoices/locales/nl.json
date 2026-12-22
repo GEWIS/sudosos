@@ -57,6 +57,112 @@
     "title": "Nieuwe factuur"
   },
   "detail": {
-    "title": "Factuur"
+    "title": "Factuur",
+    "notFoundTitle": "Factuur niet gevonden",
+    "notFoundBody": "Deze factuur bestaat niet.",
+    "backToInvoices": "Terug naar facturen",
+    "loadError": "Deze factuur kon niet worden geladen.",
+    "noAccess": "Je mag geen facturen bekijken, dus deze factuur wordt niet getoond.",
+    "tabs": {
+      "overview": "Overzicht",
+      "entries": "Regels"
+    },
+    "actions": {
+      "download": "PDF downloaden",
+      "regenerate": "PDF opnieuw maken",
+      "regenerateHint": "Maakt een nieuwe PDF en vervangt de opgeslagen versie",
+      "mark": {
+        "SENT": "Markeer als verzonden",
+        "PAID": "Markeer als betaald"
+      },
+      "cancel": "Factuur annuleren",
+      "saveFirst": "Sla je wijzigingen eerst op of maak ze ongedaan."
+    },
+    "pdf": {
+      "download": "PDF wordt klaargezet...",
+      "regenerate": "Nieuwe PDF wordt gemaakt en vervangt de opgeslagen versie...",
+      "errors": {
+        "service": "De PDF-service kon deze factuur niet maken. Probeer het zo opnieuw.",
+        "other": "De PDF kon niet worden gedownload. Probeer het opnieuw."
+      }
+    },
+    "errors": {
+      "conflict": "Deze factuur is al betaald of geannuleerd, of het account van de ontvanger is verwijderd.",
+      "notFound": "Deze factuur bestaat niet meer.",
+      "refused": "De server heeft deze wijziging geweigerd. De factuur is opnieuw geladen, dus controleer die en probeer het nog eens.",
+      "general": "Er ging iets mis. Probeer het opnieuw."
+    },
+    "cancelDialog": {
+      "title": "Deze factuur annuleren?",
+      "description": "Hiermee gaat {{amount}} van het saldo van {{name}} af en komen de transacties vrij, zodat ze opnieuw gefactureerd kunnen worden. Boetes die door deze factuur zijn voldaan, komen niet terug. Dit kun je niet ongedaan maken.",
+      "keep": "Factuur behouden",
+      "confirm": "De factuur annuleren",
+      "close": "Sluiten"
+    },
+    "readOnly": {
+      "SENT": "Deze factuur is verzonden, dus de gegevens kunnen niet meer worden gewijzigd.",
+      "PAID": "Deze factuur is betaald, dus de gegevens kunnen niet meer worden gewijzigd.",
+      "DELETED": "Deze factuur is geannuleerd, dus de gegevens kunnen niet meer worden gewijzigd.",
+      "permission": "Je mag deze factuur bekijken, maar niet wijzigen."
+    },
+    "form": {
+      "title": "Gegevens",
+      "reference": "Referentie",
+      "date": "Factuurdatum",
+      "description": "Omschrijving",
+      "addressee": "Geadresseerde",
+      "attention": "Ter attentie van (optioneel)",
+      "street": "Straat",
+      "postalCode": "Postcode",
+      "city": "Plaats",
+      "country": "Land",
+      "save": "Wijzigingen opslaan",
+      "undo": "Wijzigingen ongedaan maken"
+    },
+    "summary": {
+      "title": "Samenvatting",
+      "customerNumber": "Klantnummer",
+      "sequenceNumber": "Volgnummer",
+      "issueDate": "Factuurdatum",
+      "dueDate": "Vervaldatum",
+      "status": "Status",
+      "changedBy": "Gewijzigd door",
+      "transfer": "Bijgeschreven",
+      "reversal": "Terugboeking",
+      "drift_higher": "Het totaal is {{difference}} hoger dan de som van de regels.",
+      "drift_lower": "Het totaal is {{difference}} lager dan de som van de regels."
+    },
+    "entries": {
+      "title": "Regels",
+      "description": "Omschrijving",
+      "quantity": "Aantal",
+      "vat": "Btw",
+      "unitPrice": "Stukprijs",
+      "total": "Totaal",
+      "empty": "Deze factuur heeft geen regels.",
+      "snapshot": "Deze factuur is geannuleerd. Deze regels zijn bij het annuleren bewaard, en de oorspronkelijke transacties kunnen opnieuw worden gefactureerd."
+    },
+    "sources": {
+      "title": "Brontransacties",
+      "date": "Datum",
+      "transaction": "Transactie",
+      "pointOfSale": "Verkooppunt",
+      "value": "Bedrag",
+      "empty": "Aan deze factuur zijn geen transacties gekoppeld.",
+      "loadError": "De transacties konden niet worden geladen."
+    },
+    "unsavedDropped": "Je niet-opgeslagen wijzigingen zijn vervallen. Deze factuur kan niet meer worden gewijzigd."
+  },
+  "validation": {
+    "required": "Vul dit veld in.",
+    "tooLong": "Gebruik maximaal 255 tekens."
+  },
+  "vat": {
+    "title": "Btw-overzicht",
+    "rate": "Btw-tarief",
+    "excl": "Excl. btw",
+    "vat": "Btw",
+    "incl": "Incl. btw",
+    "total": "Totaal"
   }
 }

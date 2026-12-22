@@ -62,13 +62,11 @@ export function toInvoiceFormValues(invoice: InvoiceResponse): EditInvoiceFormVa
 
 export function toUpdateInvoiceRequest(
   values: EditInvoiceFormValues,
-  invoice: InvoiceResponse,
+  editedFields: readonly (keyof EditInvoiceFormValues)[],
 ): UpdateInvoiceRequest | null {
-  const initial = toInvoiceFormValues(invoice);
   const patch: UpdateInvoiceRequest = {};
-  for (const key of Object.keys(initial) as (keyof EditInvoiceFormValues)[]) {
-    if (values[key] === initial[key]) continue;
+  for (const key of editedFields) {
     patch[key] = key === 'date' ? invoiceDateToIso(values.date) : values[key];
   }
-  return Object.keys(patch).length > 0 ? patch : null;
+  return editedFields.length > 0 ? patch : null;
 }
