@@ -95,8 +95,26 @@
       "amount": "Amount",
       "selectAll": "Select all purchases",
       "select": "Select purchase #{{id}}",
-      "selected": "{{selected}} of {{total}} selected",
+      "summaryAll_one": "{{count}} purchase",
+      "summaryAll_other": "{{count}} purchases",
+      "summaryPartial": "{{selected}} of {{total}} purchases ({{excluded}} excluded)",
+      "summaryNone": "0 of {{total}} purchases included",
+      "showDetails": "Dates & purchases ({{count}})",
+      "hideDetails": "Hide dates & purchases",
+      "includeAll": "Include all",
+      "clearSelection": "Clear selection",
+      "noneIncluded": "No purchases included.",
+      "itemFilter": "Showing purchases with {{product}} ({{count}})",
+      "showAllPurchases": "Show all purchases",
       "quickPickTitle": "Invoice accounts with a negative balance"
+    },
+    "lines": {
+      "hint": "Click an item to inspect its purchases.",
+      "item": "Item",
+      "quantity": "Qty",
+      "vat": "VAT",
+      "unitPrice": "Unit price",
+      "total": "Total"
     },
     "presets": {
       "all": "All uninvoiced",
@@ -104,6 +122,7 @@
       "thisMonth": "This month",
       "lastMonth": "Last month",
       "last90": "Last 90 days",
+      "custom": "Custom dates",
       "lastInvoice": "Last invoice: {{reference}} ({{date}})"
     },
     "heatmap": {

@@ -26,7 +26,11 @@ import { BackofficeBreadcrumb, useBackofficeBreadcrumbTrail } from '../../../lay
 import { extendBreadcrumbTrail } from '../../../layouts/breadcrumb.pure';
 import { UnsavedChangesGuard } from '../../../layouts/UnsavedChangesGuard';
 import { BillingDetailsForm } from '../components/create/BillingDetailsForm';
-import { EligibleTransactionsCard, type EligibleState } from '../components/create/EligibleTransactionsCard';
+import {
+  EligibleTransactionsCard,
+  type EligibleState,
+  type ItemDrilldownFilter,
+} from '../components/create/EligibleTransactionsCard';
 import { InvoiceTotalsCard, type CreateProblem } from '../components/create/InvoiceTotalsCard';
 import { PdfPreviewDialog } from '../components/create/PdfPreviewDialog';
 import { RecipientPicker } from '../components/create/RecipientPicker';
@@ -40,7 +44,14 @@ import {
   tillDayToExclusiveIso,
 } from '../hooks/days.pure';
 import { createInvoiceSchema, toCreateInvoiceRequest, type CreateInvoiceFormValues } from '../hooks/forms.pure';
-import { defaultRangeForRecipient, presetRange, type DatePreset } from '../hooks/heatmap.pure';
+import {
+  ALL_UNINVOICED_FROM,
+  defaultRangeForRecipient,
+  displayedPeriodRange,
+  matchedPurchaseSpan,
+  presetRange,
+  type DatePreset,
+} from '../hooks/heatmap.pure';
 import { recipientName } from '../hooks/recipient.pure';
 import { parseInvoiceCreateSearch } from '../hooks/search.pure';
 import { linesFromTransactions, vatTotals } from '../hooks/vat.pure';
@@ -57,6 +68,9 @@ const LOOKUP_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
 const ADDRESS_FIELDS = ['street', 'postalCode', 'city', 'country'] as const;
 
 const RECIPIENT_FIELDS = ['addressee', 'attention', ...ADDRESS_FIELDS] as const;
+
+const EMPTY_TRANSACTIONS: readonly TransactionResponse[] = [];
+const EMPTY_EXCLUDED: ReadonlySet<number> = new Set();
 
 export interface InvoicePeriod {
   from: string;
@@ -156,35 +170,95 @@ export function InvoiceCreateFrame({
   const values = useWatch({ control: form.control });
 
   const scope = `${recipient?.id ?? ''}|${period.from}|${period.till}`;
-  const [selection, setSelection] = useState({ scope, ids: new Set<number>() as ReadonlySet<number> });
+  const [exclusions, setExclusions] = useState<{ scope: string; ids: ReadonlySet<number> }>({
+    scope,
+    ids: new Set(),
+  });
+  const [expanded, setExpanded] = useState(false);
+  const [itemFilter, setItemFilter] = useState<ItemDrilldownFilter | null>(null);
   const [saveFor, setSaveFor] = useState<number | null>(null);
   const [problem, setProblem] = useState<CreateProblem | null>(null);
   const [preview, setPreview] = useState<Blob | null>(null);
   const [busy, setBusy] = useState<'create' | 'preview' | null>(null);
-  const [submitted, setSubmitted] = useState<readonly TransactionResponse[] | null>(null);
+  const [submitted, setSubmitted] = useState<{
+    transactions: readonly TransactionResponse[];
+    selected: ReadonlySet<number>;
+  } | null>(null);
   const busyRef = useRef(false);
 
-  const selectAll = useCallback((ids: ReadonlySet<number>) => setSelection((current) => ({ ...current, ids })), []);
+  const shown: EligibleState = submitted
+    ? { state: 'loaded', transactions: submitted.transactions, checking: false, refreshFailed: false }
+    : eligible;
+  const listed = shown.state === 'loaded' ? shown.transactions : null;
+  const activeTransactions = listed ?? EMPTY_TRANSACTIONS;
+
+  const excluded = exclusions.scope === scope ? exclusions.ids : EMPTY_EXCLUDED;
+  if (exclusions.scope !== scope) {
+    setExclusions({ scope, ids: new Set() });
+    if (itemFilter !== null) setItemFilter(null);
+    if (problem !== null) setProblem(null);
+  } else if (listed && exclusions.ids.size > 0) {
+    const listedIds = new Set(listed.map((transaction) => transaction.id));
+    if ([...exclusions.ids].some((txId) => !listedIds.has(txId))) {
+      setExclusions({
+        scope,
+        ids: new Set([...exclusions.ids].filter((txId) => listedIds.has(txId))),
+      });
+    }
+  }
+  if (
+    itemFilter !== null &&
+    listed !== null &&
+    !listed.some((transaction) => itemFilter.transactionIds.includes(transaction.id))
+  ) {
+    setItemFilter(null);
+  }
+
+  const selected = useMemo<ReadonlySet<number>>(
+    () =>
+      submitted
+        ? submitted.selected
+        : new Set(
+            activeTransactions
+              .filter((transaction) => !excluded.has(transaction.id))
+              .map((transaction) => transaction.id),
+          ),
+    [submitted, activeTransactions, excluded],
+  );
+  const chosen = useMemo(
+    () => activeTransactions.filter((transaction) => selected.has(transaction.id)),
+    [activeTransactions, selected],
+  );
+
+  const matchedSpan = useMemo(() => (listed ? matchedPurchaseSpan(listed) : null), [listed]);
+  const displayedPeriod = useMemo(
+    () => displayedPeriodRange(period, activePreset, matchedSpan),
+    [period, activePreset, matchedSpan],
+  );
+
+  const selectIds = useCallback(
+    (nextSelected: ReadonlySet<number>) => {
+      if (busyRef.current) return;
+      setExclusions((current) => ({
+        ...current,
+        ids: new Set(
+          activeTransactions
+            .filter((transaction) => !nextSelected.has(transaction.id))
+            .map((transaction) => transaction.id),
+        ),
+      }));
+    },
+    [activeTransactions],
+  );
+
   const toggle = useCallback((purchaseId: number) => {
     if (busyRef.current) return;
-    setSelection((current) => {
+    setExclusions((current) => {
       const ids = new Set(current.ids);
       if (!ids.delete(purchaseId)) ids.add(purchaseId);
       return { ...current, ids };
     });
   }, []);
-
-  const shown: EligibleState = submitted
-    ? { state: 'loaded', transactions: submitted, checking: false, refreshFailed: false }
-    : eligible;
-  const listed = shown.state === 'loaded' ? shown.transactions : null;
-  const chosen = listed?.filter((transaction) => selection.ids.has(transaction.id)) ?? [];
-  if (selection.scope !== scope) {
-    setSelection({ scope, ids: new Set() });
-    setProblem(null);
-  } else if (listed && chosen.length !== selection.ids.size) {
-    setSelection({ scope, ids: new Set(chosen.map((transaction) => transaction.id)) });
-  }
 
   const parsed = createInvoiceSchema.safeParse(values);
   const missing = chosen.length === 0 ? 'selection' : parsed.success ? null : 'fields';
@@ -199,11 +273,15 @@ export function InvoiceCreateFrame({
 
   function changeRecipient(next: UserResponse | null) {
     resetRecipientFields();
+    setExpanded(false);
+    setItemFilter(null);
     onRecipientChange(next);
   }
 
   function handleQuickPick(userId: number) {
     resetRecipientFields();
+    setExpanded(false);
+    setItemFilter(null);
     onQuickPick?.(userId);
   }
 
@@ -216,7 +294,9 @@ export function InvoiceCreateFrame({
     busyRef.current = true;
     setBusy(action);
     setProblem(null);
-    if (action === 'create') setSubmitted(listed);
+    if (action === 'create' && listed) {
+      setSubmitted({ transactions: listed, selected: new Set(selected) });
+    }
     const request = toCreateInvoiceRequest(parsed.data, recipient.id, chosen);
     try {
       if (action === 'preview') {
@@ -247,24 +327,7 @@ export function InvoiceCreateFrame({
         <EligibleTransactionsCard
           controls={
             <div className="space-y-2.5">
-              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_11rem]">
-                <div className="sm:col-span-2 lg:col-span-1">
-                  <RecipientPicker disabled={busy !== null} onChange={changeRecipient} recipient={recipient} />
-                </div>
-                <DayInput
-                  id={`${id}-from`}
-                  label={t('invoices.filters.fromLabel')}
-                  onCommit={(from) => onPeriodChange({ ...period, from })}
-                  required
-                  value={period.from}
-                />
-                <DayInput
-                  id={`${id}-till`}
-                  label={t('invoices.filters.tillLabel')}
-                  onCommit={(till) => onPeriodChange({ ...period, till })}
-                  value={period.till}
-                />
-              </div>
+              <RecipientPicker disabled={busy !== null} onChange={changeRecipient} recipient={recipient} />
               <div className="flex flex-wrap items-center justify-between gap-2" data-testid="date-presets">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {presets.map((preset) => {
@@ -287,6 +350,20 @@ export function InvoiceCreateFrame({
                       </Button>
                     );
                   })}
+                  <Button
+                    aria-pressed={activePreset === null}
+                    className={cn(
+                      activePreset === null &&
+                        'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
+                    )}
+                    disabled={busy !== null}
+                    onClick={() => setExpanded(true)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {t('invoices.create.presets.custom')}
+                  </Button>
                 </div>
                 {latestRecipientInvoice ? (
                   <span className="text-xs text-muted-foreground" data-testid="last-invoice-hint">
@@ -299,14 +376,39 @@ export function InvoiceCreateFrame({
               </div>
             </div>
           }
+          dateControls={
+            <div className="grid items-start gap-3 sm:grid-cols-2 lg:max-w-md">
+              <DayInput
+                id={`${id}-from`}
+                label={t('invoices.filters.fromLabel')}
+                onCommit={(from) => onPeriodChange({ from, till: displayedPeriod.till })}
+                required={displayedPeriod.from !== ''}
+                value={displayedPeriod.from}
+              />
+              <DayInput
+                id={`${id}-till`}
+                label={t('invoices.filters.tillLabel')}
+                onCommit={(till) =>
+                  onPeriodChange({ from: displayedPeriod.from || period.from, till })
+                }
+                value={displayedPeriod.till}
+              />
+            </div>
+          }
           disabled={busy !== null}
           eligible={shown}
+          expanded={expanded}
+          itemFilter={itemFilter}
+          onExpandedChange={setExpanded}
+          onItemFilterChange={setItemFilter}
           onQuickPick={onQuickPick ? handleQuickPick : undefined}
           onRefresh={onRefresh}
-          onSelect={selectAll}
+          onSelect={selectIds}
           onToggle={toggle}
-          periodReversed={period.till !== '' && period.till < period.from}
-          selected={selection.ids}
+          periodReversed={
+            period.till !== '' && period.from !== ALL_UNINVOICED_FROM && period.till < period.from
+          }
+          selected={selected}
           todoAccounts={todoAccounts}
         />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">

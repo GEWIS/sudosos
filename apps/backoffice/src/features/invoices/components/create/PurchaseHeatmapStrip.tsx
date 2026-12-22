@@ -1,4 +1,5 @@
 import { cn, Money } from '@sudosos/ui';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   PurchaseHeatmap,
@@ -11,6 +12,7 @@ export interface PurchaseHeatmapStripProps {
   heatmap: PurchaseHeatmap;
   selected: ReadonlySet<number>;
   disabled?: boolean;
+  actions?: ReactNode;
   onSelect: (ids: ReadonlySet<number>) => void;
 }
 
@@ -44,6 +46,7 @@ export function PurchaseHeatmapStrip({
   heatmap,
   selected,
   disabled = false,
+  actions,
   onSelect,
 }: PurchaseHeatmapStripProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'invoices.create.heatmap' });
@@ -63,9 +66,12 @@ export function PurchaseHeatmapStrip({
 
   return (
     <div className="shrink-0 space-y-1.5" data-testid="purchase-heatmap">
-      <p className="text-xs text-muted-foreground">
-        {t(heatmap.granularity === 'month' ? 'hintMonth' : 'hintDay')}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {t(heatmap.granularity === 'month' ? 'hintMonth' : 'hintDay')}
+        </p>
+        {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
+      </div>
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {heatmap.buckets.map((bucket) => {
           const selectedCount = bucket.ids.filter((id) => selected.has(id)).length;

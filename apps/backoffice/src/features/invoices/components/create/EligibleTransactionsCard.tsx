@@ -6,18 +6,27 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
+  cn,
+  Collapse,
   DataTable,
   Money,
   Skeleton,
   type ColumnDef,
 } from '@sudosos/ui';
-import { createContext, memo, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { createContext, memo, useCallback, useContext, useId, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { itemsSummary, purchaseSource } from '../../hooks/create.pure';
-import { formatDate } from '../../hooks/days.pure';
-import { buildPurchaseHeatmap } from '../../hooks/heatmap.pure';
+import {
+  aggregatePurchaseLines,
+  itemsSummary,
+  purchaseSource,
+  type AggregatedPurchaseLine,
+} from '../../hooks/create.pure';
+import { formatDate, formatDay } from '../../hooks/days.pure';
+import { buildPurchaseHeatmap, matchedPurchaseSpan } from '../../hooks/heatmap.pure';
 import { recipientName } from '../../hooks/recipient.pure';
 import { linesFromTransactions, vatTotals } from '../../hooks/vat.pure';
+import { AggregatedLinesPreview } from './AggregatedLinesPreview';
 import { PurchaseHeatmapStrip } from './PurchaseHeatmapStrip';
 
 export type EligibleState =
@@ -31,10 +40,21 @@ export type EligibleState =
       refreshFailed: boolean;
     };
 
+export interface ItemDrilldownFilter {
+  key: string;
+  productName: string;
+  transactionIds: readonly number[];
+}
+
 export interface EligibleTransactionsCardProps {
   controls: ReactNode;
+  dateControls: ReactNode;
   eligible: EligibleState;
   selected: ReadonlySet<number>;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  itemFilter: ItemDrilldownFilter | null;
+  onItemFilterChange: (filter: ItemDrilldownFilter | null) => void;
   periodReversed: boolean;
   disabled?: boolean;
   todoAccounts?: readonly BalanceResponse[];
@@ -44,12 +64,13 @@ export interface EligibleTransactionsCardProps {
   onRefresh: () => void;
 }
 
-const LIST_CLASS = 'h-96';
+const LEVEL_ONE_CLASS = 'h-80';
 const MAX_QUICK_PICK = 6;
 const EMPTY_TRANSACTIONS: readonly TransactionResponse[] = [];
 
 interface Selection {
   selected: ReadonlySet<number>;
+  visibleSelectedCount: number;
   total: number;
   toggle: (id: number) => void;
   toggleAll: () => void;
@@ -57,6 +78,7 @@ interface Selection {
 
 const SelectionContext = createContext<Selection>({
   selected: new Set(),
+  visibleSelectedCount: 0,
   total: 0,
   toggle: () => {},
   toggleAll: () => {},
@@ -64,11 +86,17 @@ const SelectionContext = createContext<Selection>({
 
 function SelectAllCheckbox() {
   const { t } = useTranslation();
-  const { selected, total, toggleAll } = useContext(SelectionContext);
+  const { visibleSelectedCount, total, toggleAll } = useContext(SelectionContext);
   return (
     <Checkbox
       aria-label={t('invoices.create.purchases.selectAll')}
-      checked={selected.size === total ? true : selected.size > 0 ? 'indeterminate' : false}
+      checked={
+        total > 0 && visibleSelectedCount === total
+          ? true
+          : visibleSelectedCount > 0
+            ? 'indeterminate'
+            : false
+      }
       onCheckedChange={toggleAll}
     />
   );
@@ -89,7 +117,7 @@ function PurchaseCheckbox({ id }: { id: number }) {
 function Notice({ children }: { children: ReactNode }) {
   return (
     <div
-      className={`${LIST_CLASS} flex flex-col items-center justify-center gap-3 rounded-md border border-border p-4 text-center text-sm text-muted-foreground`}
+      className={`${LEVEL_ONE_CLASS} flex flex-col items-center justify-center gap-3 rounded-md border border-border p-4 text-center text-sm text-muted-foreground`}
     >
       {children}
     </div>
@@ -186,18 +214,24 @@ function PurchaseList({
   onToggle: (id: number) => void;
   onSelect: (ids: ReadonlySet<number>) => void;
 }) {
-  const selection = useMemo<Selection>(
-    () => ({
+  const selection = useMemo<Selection>(() => {
+    const visibleSelectedCount = transactions.filter((tx) => selected.has(tx.id)).length;
+    return {
       selected,
+      visibleSelectedCount,
       total: transactions.length,
       toggle: onToggle,
-      toggleAll: () =>
-        onSelect(
-          new Set(selected.size === transactions.length ? [] : transactions.map((transaction) => transaction.id)),
-        ),
-    }),
-    [selected, transactions, onToggle, onSelect],
-  );
+      toggleAll: () => {
+        const next = new Set(selected);
+        const allVisibleSelected = visibleSelectedCount === transactions.length;
+        for (const tx of transactions) {
+          if (allVisibleSelected) next.delete(tx.id);
+          else next.add(tx.id);
+        }
+        onSelect(next);
+      },
+    };
+  }, [selected, transactions, onToggle, onSelect]);
   const toggleRow = useCallback((transaction: TransactionResponse) => onToggle(transaction.id), [onToggle]);
 
   return (
@@ -209,8 +243,13 @@ function PurchaseList({
 
 export function EligibleTransactionsCard({
   controls,
+  dateControls,
   eligible,
   selected,
+  expanded,
+  onExpandedChange,
+  itemFilter,
+  onItemFilterChange,
   periodReversed,
   disabled = false,
   todoAccounts = [],
@@ -219,26 +258,79 @@ export function EligibleTransactionsCard({
   onSelect,
   onRefresh,
 }: EligibleTransactionsCardProps) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'invoices.create.purchases' });
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'invoices.create.purchases' });
   const { t: tRoot } = useTranslation();
+  const panelId = useId();
   const transactions = eligible.state === 'loaded' ? eligible.transactions : EMPTY_TRANSACTIONS;
+  const selectedTransactions = useMemo(
+    () => transactions.filter((transaction) => selected.has(transaction.id)),
+    [transactions, selected],
+  );
+  const allLines = useMemo(() => aggregatePurchaseLines(transactions), [transactions]);
+  const selectedLines = useMemo(
+    () => aggregatePurchaseLines(selectedTransactions),
+    [selectedTransactions],
+  );
   const heatmap = useMemo(() => buildPurchaseHeatmap(transactions), [transactions]);
+  const includedSpan = useMemo(
+    () => matchedPurchaseSpan(selectedTransactions),
+    [selectedTransactions],
+  );
   const quickPick = todoAccounts.slice(0, MAX_QUICK_PICK);
-  const total = vatTotals(
-    linesFromTransactions(transactions.filter((transaction) => selected.has(transaction.id))),
-  ).inclCents;
+  const total = vatTotals(linesFromTransactions(selectedTransactions)).inclCents;
+
+  const spanLabel = includedSpan
+    ? includedSpan.firstDay === includedSpan.lastDay
+      ? formatDay(includedSpan.firstDay, i18n.language)
+      : `${formatDay(includedSpan.firstDay, i18n.language)} - ${formatDay(includedSpan.lastDay, i18n.language)}`
+    : null;
+
+  const summaryCount =
+    selected.size === 0
+      ? t('summaryNone', { total: transactions.length })
+      : selected.size === transactions.length
+        ? t('summaryAll', { count: transactions.length })
+        : t('summaryPartial', {
+            selected: selected.size,
+            total: transactions.length,
+            excluded: transactions.length - selected.size,
+          });
+
+  const displayedTransactions = useMemo(() => {
+    if (!itemFilter) return transactions;
+    const allowed = new Set(itemFilter.transactionIds);
+    return transactions.filter((tx) => allowed.has(tx.id));
+  }, [transactions, itemFilter]);
+
+  function handleSelectLine(line: AggregatedPurchaseLine) {
+    const fullIds = allLines.find((entry) => entry.key === line.key)?.transactionIds ?? line.transactionIds;
+    onItemFilterChange({
+      key: line.key,
+      productName: line.productName,
+      transactionIds: fullIds,
+    });
+    onExpandedChange(true);
+  }
+
+  function handleIncludeAll() {
+    onSelect(new Set(transactions.map((tx) => tx.id)));
+  }
+
+  function handleClearSelection() {
+    onSelect(new Set());
+  }
 
   return (
     <Card data-testid="eligible-card">
       <CardHeader className="pb-3">
         <CardTitle>{t('title')}</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3 pb-5">
+      <CardContent className="flex flex-col gap-3 pb-5">
         {controls}
         {eligible.state === 'idle' ? (
           quickPick.length > 0 && onQuickPick ? (
             <div
-              className={`${LIST_CLASS} flex flex-col justify-center gap-4 overflow-auto rounded-md border border-border p-4`}
+              className={`${LEVEL_ONE_CLASS} flex flex-col justify-center gap-4 overflow-auto rounded-md border border-border p-4`}
               data-testid="quick-pick-panel"
             >
               <p className="text-center text-sm text-muted-foreground">{t('idle')}</p>
@@ -272,12 +364,19 @@ export function EligibleTransactionsCard({
         ) : eligible.state === 'loading' ? (
           <div
             aria-busy="true"
-            className={`${LIST_CLASS} space-y-2 overflow-hidden rounded-md border border-border p-3`}
+            className={`${LEVEL_ONE_CLASS} flex flex-col gap-2.5 overflow-hidden`}
             data-testid="eligible-skeleton"
           >
-            {Array.from({ length: 7 }, (_, index) => (
-              <Skeleton className="h-10 w-full" key={index} />
-            ))}
+            <div className="flex shrink-0 items-center justify-between gap-3">
+              <Skeleton className="h-5 w-48" />
+              <Skeleton className="h-8 w-40" />
+            </div>
+            <div className="min-h-0 flex-1 space-y-2 overflow-hidden rounded-md border border-border p-3">
+              {Array.from({ length: 5 }, (_, index) => (
+                <Skeleton className="h-9 w-full" key={index} />
+              ))}
+            </div>
+            <Skeleton className="h-4 w-52 shrink-0" />
           </div>
         ) : eligible.state === 'failed' ? (
           <Notice>
@@ -289,42 +388,136 @@ export function EligibleTransactionsCard({
         ) : eligible.transactions.length === 0 ? (
           <Notice>{periodReversed ? t('period') : t('empty')}</Notice>
         ) : (
-          <div className={`${LIST_CLASS} flex flex-col gap-2`}>
-            <PurchaseHeatmapStrip
+          <div className={`${LEVEL_ONE_CLASS} flex flex-col gap-2.5`}>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" role="status">
+                  <span className="font-medium text-foreground">{summaryCount}</span>
+                  {spanLabel ? (
+                    <span className="tabular-nums text-muted-foreground" data-testid="matched-span">
+                      {spanLabel}
+                    </span>
+                  ) : null}
+                  {eligible.checking ? (
+                    <span className="text-muted-foreground">{t('checking')}</span>
+                  ) : null}
+                </span>
+                {eligible.refreshFailed ? (
+                  <span className="flex items-center gap-2 text-destructive">
+                    {t('refreshError')}
+                    <Button onClick={onRefresh} size="sm" type="button" variant="outline">
+                      {tRoot('invoices.actions.retry')}
+                    </Button>
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className="text-sm font-semibold tabular-nums">
+                  <Money cents={total} />
+                </span>
+                <Button
+                  aria-controls={expanded ? panelId : undefined}
+                  aria-expanded={expanded}
+                  disabled={disabled}
+                  onClick={() => onExpandedChange(!expanded)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {expanded ? t('hideDetails') : t('showDetails', { count: transactions.length })}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      'size-4 transition-transform motion-reduce:transition-none',
+                      expanded && 'rotate-180',
+                    )}
+                  />
+                </Button>
+              </div>
+            </div>
+            <AggregatedLinesPreview
+              activeKey={itemFilter?.key ?? null}
               disabled={disabled}
-              heatmap={heatmap}
-              onSelect={onSelect}
-              selected={selected}
-            />
-            <PurchaseList
-              onSelect={onSelect}
-              onToggle={onToggle}
-              selected={selected}
-              transactions={eligible.transactions}
+              lines={selectedLines}
+              onIncludeAll={handleIncludeAll}
+              onSelectLine={handleSelectLine}
             />
           </div>
         )}
-        <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 text-sm">
-          {eligible.state === 'loaded' ? (
-            <>
-              <span className="text-muted-foreground" role="status">
-                {t('selected', { selected: selected.size, total: transactions.length })}
-                {eligible.checking ? ` · ${t('checking')}` : ''}
-              </span>
-              {eligible.refreshFailed ? (
-                <span className="flex items-center gap-2 text-destructive">
-                  {t('refreshError')}
-                  <Button onClick={onRefresh} size="sm" variant="outline">
-                    {tRoot('invoices.actions.retry')}
-                  </Button>
-                </span>
-              ) : null}
-              <span className="font-semibold tabular-nums">
-                <Money cents={total} />
-              </span>
-            </>
-          ) : null}
-        </div>
+        <Collapse id={panelId} open={expanded}>
+          <div
+            className="space-y-3 border-t border-border pt-3"
+            data-testid="dates-and-purchases-panel"
+          >
+            {dateControls}
+            {transactions.length > 0 ? (
+              <>
+                <PurchaseHeatmapStrip
+                  actions={
+                    <>
+                      {selected.size > 0 ? (
+                        <Button
+                          disabled={disabled}
+                          onClick={handleClearSelection}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          {t('clearSelection')}
+                        </Button>
+                      ) : null}
+                      {selected.size < transactions.length ? (
+                        <Button
+                          disabled={disabled}
+                          onClick={handleIncludeAll}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          {t('includeAll')}
+                        </Button>
+                      ) : null}
+                    </>
+                  }
+                  disabled={disabled}
+                  heatmap={heatmap}
+                  onSelect={onSelect}
+                  selected={selected}
+                />
+                {itemFilter ? (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
+                    data-testid="item-filter-bar"
+                  >
+                    <span>
+                      {t('itemFilter', {
+                        product: itemFilter.productName,
+                        count: displayedTransactions.length,
+                      })}
+                    </span>
+                    <Button
+                      disabled={disabled}
+                      onClick={() => onItemFilterChange(null)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {t('showAllPurchases')}
+                    </Button>
+                  </div>
+                ) : null}
+                <div className="flex max-h-80 flex-col">
+                  <PurchaseList
+                    onSelect={onSelect}
+                    onToggle={onToggle}
+                    selected={selected}
+                    transactions={displayedTransactions}
+                  />
+                </div>
+              </>
+            ) : null}
+          </div>
+        </Collapse>
       </CardContent>
     </Card>
   );

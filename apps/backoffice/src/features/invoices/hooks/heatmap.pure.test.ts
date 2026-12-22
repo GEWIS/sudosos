@@ -4,6 +4,8 @@ import {
   ALL_UNINVOICED_FROM,
   buildPurchaseHeatmap,
   defaultRangeForRecipient,
+  displayedPeriodRange,
+  matchedPurchaseSpan,
   presetRange,
 } from './heatmap.pure';
 
@@ -117,5 +119,77 @@ describe('buildPurchaseHeatmap', () => {
       { key: '2026-01', count: 1, totalCents: 250, ids: [1], intensity: 2 },
       { key: '2026-03', count: 1, totalCents: 500, ids: [2], intensity: 4 },
     ]);
+  });
+});
+
+describe('matchedPurchaseSpan', () => {
+  it('returns null when there are no valid dated transactions', () => {
+    expect(matchedPurchaseSpan([])).toBeNull();
+    expect(matchedPurchaseSpan([tx(1, '', 100), tx(2, 'not-a-date', 200)])).toBeNull();
+  });
+
+  it('returns earliest and latest Europe/Amsterdam calendar days', () => {
+    expect(
+      matchedPurchaseSpan([
+        tx(1, '2026-12-22T12:00:00.000Z', 100),
+        tx(2, '2026-11-28T23:30:00.000Z', 200),
+        tx(3, '2026-12-05T10:00:00.000Z', 300),
+      ]),
+    ).toEqual({ firstDay: '2026-11-29', lastDay: '2026-12-22' });
+  });
+
+  it('returns the same day for firstDay and lastDay on a single-day span', () => {
+    expect(
+      matchedPurchaseSpan([
+        tx(1, '2026-12-10T18:00:00.000Z', 100),
+        tx(2, '2026-12-10T21:00:00.000Z', 200),
+      ]),
+    ).toEqual({ firstDay: '2026-12-10', lastDay: '2026-12-10' });
+  });
+});
+
+describe('displayedPeriodRange', () => {
+  it('shows the matched span for any active preset when purchases are loaded', () => {
+    const span = { firstDay: '2026-11-28', lastDay: '2026-12-22' };
+    expect(displayedPeriodRange({ from: ALL_UNINVOICED_FROM, till: '' }, 'all', span)).toEqual({
+      from: '2026-11-28',
+      till: '2026-12-22',
+    });
+    expect(displayedPeriodRange({ from: '2026-12-01', till: '' }, 'thisMonth', span)).toEqual({
+      from: '2026-11-28',
+      till: '2026-12-22',
+    });
+  });
+
+  it('never exposes 2000-01-01 when all uninvoiced has no matched purchases', () => {
+    expect(displayedPeriodRange({ from: ALL_UNINVOICED_FROM, till: '' }, 'all', null)).toEqual({
+      from: '',
+      till: '',
+    });
+    expect(
+      displayedPeriodRange({ from: ALL_UNINVOICED_FROM, till: '2026-12-10' }, null, null),
+    ).toEqual({
+      from: '',
+      till: '2026-12-10',
+    });
+  });
+
+  it('shows the preset bounds when empty for bounded presets, and keeps custom dates', () => {
+    expect(
+      displayedPeriodRange({ from: '2026-11-01', till: '2026-11-30' }, 'lastMonth', null),
+    ).toEqual({
+      from: '2026-11-01',
+      till: '2026-11-30',
+    });
+    expect(
+      displayedPeriodRange(
+        { from: '2026-12-01', till: '2026-12-15' },
+        null,
+        { firstDay: '2026-12-04', lastDay: '2026-12-10' },
+      ),
+    ).toEqual({
+      from: '2026-12-01',
+      till: '2026-12-15',
+    });
   });
 });
