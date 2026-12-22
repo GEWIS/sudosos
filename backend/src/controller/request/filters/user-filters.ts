@@ -27,6 +27,7 @@
 import { RequestWithToken } from '../../../middleware/token-middleware';
 import { asBoolean, asDate, asNumber, asUserType } from '../../../helpers/validators';
 import { InvalidInputError } from '../../../errors';
+import { UserType } from '../../../entity/user/user';
 import {
   FINANCIAL_MUTATION_KINDS,
   FinancialMutationKind,
@@ -37,8 +38,9 @@ import {
 /**
  * Extracts UserFilterParameters from the RequestWithToken
  * @param req - Request to parse
+ * @param type - Filter on this user type, instead of the type in the query
  */
-export function parseGetUsersFilters(req: RequestWithToken): UserFilterParameters {
+export function parseGetUsersFilters(req: RequestWithToken, type?: UserType): UserFilterParameters {
   let assignedRoleIds: number[];
   if (req.query.assignedRoleIds && Array.isArray(req.query.assignedRoleIds)) {
     assignedRoleIds = req.query.assignedRoleIds.map((r) => Number(r));
@@ -54,7 +56,7 @@ export function parseGetUsersFilters(req: RequestWithToken): UserFilterParameter
     assignedRoleIds,
     organId: asNumber(req.query.organ),
     deleted: req.query.deleted !== undefined && req.query.deleted !== '' ? asBoolean(req.query.deleted) : false,
-    type: asUserType(req.query.type),
+    type: type ?? asUserType(req.query.type),
   };
 }
 

@@ -65,6 +65,7 @@ export default class AsyncValidatorMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   public async handle(req: RequestWithToken, res: Response, next: Function): Promise<void> {
+    req.body ??= {};
     const entry = this.registry.get(this.validator.modelName);
     if (!entry) {
       next();

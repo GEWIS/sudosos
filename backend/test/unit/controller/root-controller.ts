@@ -169,7 +169,7 @@ describe('RootController', async (): Promise<void> => {
     it('should return an HTTP 500 if something is wrong', async function () {
       // This is how to stub live routes...
       let stub;
-      ctx.app._router.stack.forEach((s: any) => {
+      ctx.app.router.stack.forEach((s: any) => {
         if (s.name === 'router') {
           stub = sinon.stub(s.handle.stack[0], 'handle').callsFake(async (req: any, res: any) => {
             const err = new Error('Internal server error.');
