@@ -221,7 +221,7 @@ Proof screenshots at 1440 px: the role list, a system role, a custom role's perm
 - [x] Unit tests cover every `*.pure.ts`, and the domain contract test covers every mutation.
 - [x] `Combobox` and every data view have Storybook stories per state, with the same-size test.
 - [x] `pnpm check`, `pnpm build:apps` and `pnpm verify backoffice/access-control` pass, with the proof screenshots published on PRs #556, #563 and #580.
-- [ ] Board card moved to `In Review`.
+- [x] Board card moved to `Verified`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
@@ -269,21 +269,27 @@ Open, found by the 2026-12-21 audit and confirmed in code. All are Hardening; no
 - **D8.** A session without the grant sees "page not found", not a forbidden page, through a `BackofficeNotFoundContent` extracted from the shell. This matches how the shell treats unknown paths, and it gives later slices one shared state.
 - **D9.** The add dialog leaves out the `public` scope, which the vocabulary lists for `Container` `get` only (`rbac/permission-vocabulary.ts:74`). A role that needs public containers can only be given `all`, which reads every container. There is no copy for the scope yet.
 
-## 10. Proposed board cards (SudoSOS v2)
+## 10. Board cards (SudoSOS v2)
 
-Not created; the maintainer creates them.
+The slice card `backoffice/access-control` is `Verified`. The board is the only status source; this list says which cards belong to the slice.
 
-**Backend (`develop`)**
+**Backend (`develop`)**, open hardening from section 8, none of it blocking:
 
-None. Every backend card this slice proposed has shipped (section 8).
+| Card | Scope |
+|---|---|
+| `BE-rbac-ldap-marker-stale` | Clear `ldapGroup` when the role sync is off or returns nothing (N12) |
+| `BE-rbac-ldap-sync-lockout` | Run the lockout check in the LDAP sync (N12, N15) |
+| `BE-rbac-lockout-inactive-holders` | Count inactive holders in the lockout check |
+| `BE-rbac-ldap-case-sensitive` | Match AD groups to role names ignoring case |
+| `BE-rbac-system-unassign` | Refuse unassigning a system role by hand |
 
-**Backoffice and packages (`next`)**
+**Backoffice and packages (`next`)**, all shipped:
 
-| Card | Scope | Depends on |
+| Card | Scope | Shipped in |
 |---|---|---|
-| Match the client permission check and token rotation to the backend (shipped, PR #425) | `packages/api/src/rbac.ts` exact semantics; N10 rotation refresh; unit tests; `docs/frontend-decisions.md` | none |
-| Add a Combobox to the UI kit (shipped, PR #508) | `@sudosos/ui` `Combobox` + stories | none |
-| Browse roles and permissions | S1, S2, S11, S13; `BackofficeNotFoundContent`; `canOpenAccessControl` change; cashier lines (N11); Scenario CLI | none |
-| Create, rename and delete custom roles; remove permissions | S3, S8, S9, S12, S17 | browse card |
-| Add permissions | S4, S5, S14; only grants the session holds (N13) | previous card |
-| Assign people to roles | S6, S7, S10, S15, S16; escalation-disabled "Assign person" (N13) | browse card, Combobox |
+| Match the client permission check and token rotation to the backend | `packages/api/src/rbac.ts` exact semantics; N10 rotation refresh | PR #425 |
+| Add a Combobox to the UI kit | `@sudosos/ui` `Combobox` + stories | PR #508 |
+| Browse roles and permissions | S1, S2, S11, S13; cashier lines (N11) | PR #556, #580 |
+| Create, rename and delete custom roles, and remove permissions | S3, S8, S9, S12, S17 | PR #556, #580 |
+| Add permissions to custom roles | S4, S5, S14; only grants the session holds (N13) | PR #563, #580 |
+| Assign people to roles | S6, S7, S10, S15, S16; removing yourself in S12 (N4) | PR #563, #580 |
