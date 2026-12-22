@@ -32,9 +32,16 @@ import { StripeFactory } from '../../../src/service/stripe-service';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
+import Transfer from '../../../src/entity/transactions/transfer';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/errors';
+import {
+  IllegalPaymentRequestTransitionError,
+  InvalidInputError,
+  InvalidPaymentRequestBeneficiaryError,
+  PaymentInProgressError,
+} from '../../../src/errors';
 
 describe('PaymentRequestCheckoutService', async (): Promise<void> => {
   let ctx: {
@@ -49,6 +56,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
   let createStripeFactoryStub: sinon.SinonStub;
   let paymentIntentsCreateStub: sinon.SinonStub;
   let paymentIntentsCancelStub: sinon.SinonStub;
+  let paymentIntentsRetrieveStub: sinon.SinonStub;
 
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -88,13 +96,18 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
     // `StripeService` builds its client via `StripeFactory.create()` in its
     // constructor, so stubbing the factory is enough to keep `startPayment`
     // from ever reaching Stripe's real API.
-    paymentIntentsCreateStub = sinon.stub().resolves({
+    paymentIntentsCreateStub = sinon.stub().callsFake(async () => ({
       id: `pi_${Math.random().toString(36).slice(2)}`,
       client_secret: 'secret_test',
-    });
+    }));
     paymentIntentsCancelStub = sinon.stub().resolves({ status: 'canceled' });
+    paymentIntentsRetrieveStub = sinon.stub().resolves({ status: 'requires_payment_method' });
     createStripeFactoryStub = sinon.stub(StripeFactory, 'create').returns({
-      paymentIntents: { create: paymentIntentsCreateStub, cancel: paymentIntentsCancelStub },
+      paymentIntents: {
+        create: paymentIntentsCreateStub,
+        cancel: paymentIntentsCancelStub,
+        retrieve: paymentIntentsRetrieveStub,
+      },
     } as any);
   });
 
@@ -176,11 +189,30 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(500),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await ctx.service.cancelPaymentRequest(request, ctx.admin);
+      const cancelled = await ctx.service.cancelPaymentRequest(request, ctx.admin);
+
+      await expect(ctx.checkoutService.startPayment(cancelled, ctx.member))
+        .to.be.rejectedWith(IllegalPaymentRequestTransitionError);
+      expect(paymentIntentsCreateStub.called).to.equal(false);
+    });
+
+    it('leaves nothing to pay when the request is cancelled while Stripe creates the intent', async () => {
+      const request = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      paymentIntentsCreateStub.callsFake(async () => {
+        await ctx.service.cancelPaymentRequest(request, ctx.admin);
+        return { id: 'pi_too_late', client_secret: 'secret_test' };
+      });
 
       await expect(ctx.checkoutService.startPayment(request, ctx.member))
         .to.be.rejectedWith(IllegalPaymentRequestTransitionError);
-      expect(paymentIntentsCreateStub.called).to.equal(false);
+
+      expect(paymentIntentsCancelStub).to.have.been.calledOnceWith('pi_too_late');
+      expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(0);
     });
 
     it('rejects a request whose beneficiary is no longer payable', async () => {
@@ -198,5 +230,101 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
         .to.be.rejectedWith(InvalidPaymentRequestBeneficiaryError);
       expect(paymentIntentsCreateStub.called).to.equal(false);
     });
+  });
+
+  [
+    {
+      name: 'cancelPaymentRequest',
+      close: (request: PaymentRequest) => ctx.checkoutService.cancelPaymentRequest(request, ctx.admin),
+      closed: PaymentRequestStatus.CANCELLED,
+      credits: 0,
+    },
+    {
+      name: 'markFulfilledExternally',
+      close: (request: PaymentRequest) => ctx.checkoutService.markFulfilledExternally(request, 'Bank transfer', ctx.admin),
+      closed: PaymentRequestStatus.PAID,
+      credits: 1,
+    },
+  ].forEach(({ name, close, closed, credits }) => describe(name, () => {
+    const createRequest = () => ctx.service.createPaymentRequest({
+      for: ctx.member,
+      createdBy: ctx.admin,
+      amount: DineroTransformer.Instance.from(1500),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+
+    async function expectStillPending(request: PaymentRequest) {
+      expect((await ctx.service.getPaymentRequest(request.id))!.status).to.equal(PaymentRequestStatus.PENDING);
+      expect(await Transfer.countBy({ paymentRequest: { id: request.id } })).to.equal(0);
+    }
+
+    it('cancels every open checkout at Stripe, then closes the request', async () => {
+      const request = await createRequest();
+      const first = await ctx.checkoutService.startPayment(request, ctx.member);
+      const second = await ctx.checkoutService.startPayment(request, ctx.member);
+
+      expect((await close(request)).status).to.equal(closed);
+
+      expect(paymentIntentsCancelStub.args.flat()).to.have.members([first.intentId, second.intentId]);
+      expect(await ctx.service.getOpenPaymentIntents(request.id)).to.be.empty;
+      expect(await Transfer.countBy({ paymentRequest: { id: request.id } })).to.equal(credits);
+    });
+
+    ['processing', 'succeeded'].forEach((status) => {
+      it(`changes nothing while a payment is ${status} at Stripe`, async () => {
+        const request = await createRequest();
+        await ctx.checkoutService.startPayment(request, ctx.member);
+        const { intentId } = await ctx.checkoutService.startPayment(request, ctx.member);
+        paymentIntentsRetrieveStub.withArgs(intentId).resolves({ status });
+
+        await expect(close(request)).to.be.rejectedWith(PaymentInProgressError);
+
+        expect(paymentIntentsCancelStub.called).to.equal(false);
+        await expectStillPending(request);
+      });
+    });
+
+    it('refuses when the payer pays between the check and the cancellation', async () => {
+      const request = await createRequest();
+      await ctx.checkoutService.startPayment(request, ctx.member);
+      paymentIntentsCancelStub.rejects(Object.assign(new Error('unexpected state'), {
+        code: 'payment_intent_unexpected_state', payment_intent: { status: 'processing' },
+      }));
+
+      await expect(close(request)).to.be.rejectedWith(PaymentInProgressError);
+      await expectStillPending(request);
+    });
+
+    it('refuses when another checkout starts while Stripe is called', async () => {
+      const request = await createRequest();
+      await ctx.checkoutService.startPayment(request, ctx.member);
+      paymentIntentsCancelStub.callsFake(async () => {
+        await ctx.checkoutService.startPayment(request, ctx.member);
+      });
+
+      await expect(close(request)).to.be.rejectedWith(PaymentInProgressError);
+      await expectStillPending(request);
+    });
+
+    it('does not need Stripe when no checkout was started', async () => {
+      const request = await createRequest();
+      createStripeFactoryStub.throws(new Error('Stripe is not configured'));
+
+      expect((await close(request)).status).to.equal(closed);
+    });
+  }));
+
+  it('keeps the checkout open when the fulfilment reason is refused', async () => {
+    const request = await ctx.service.createPaymentRequest({
+      for: ctx.member,
+      createdBy: ctx.admin,
+      amount: DineroTransformer.Instance.from(1500),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    await ctx.checkoutService.startPayment(request, ctx.member);
+
+    await expect(ctx.checkoutService.markFulfilledExternally(request, 'x'.repeat(255), ctx.admin))
+      .to.be.rejectedWith(InvalidInputError);
+    expect(paymentIntentsCancelStub.called).to.equal(false);
   });
 });

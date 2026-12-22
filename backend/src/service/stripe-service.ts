@@ -44,7 +44,7 @@ import { EntityManager, FindOptionsRelations, IsNull } from 'typeorm';
 import BalanceResponse from '../controller/response/balance-response';
 import { StripeRequest } from '../controller/request/stripe-request';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
 import { AppDataSource } from '../database/app-data-source';
@@ -428,20 +428,26 @@ export default class StripeService extends WithManager {
    * @param metadata Optional extra metadata to attach to the payment intent
    * @param link Optional work that saves the records the intent belongs to, run with the
    * transaction's manager right after the intent is saved
+   * @param beforeSave Optional work run at the start of the save transaction, before any read or
+   * insert (e.g. taking a row lock on MariaDB without hitting `ER_CHECKREAD`). Uses
+   * {@link runInSerialTransaction} when provided.
    * @returns The saved {@link StripePaymentIntent}, the Stripe client secret
    * (nullable for terminal payments), and what `link` returned.
    */
   public async createStripePaymentIntent<T = undefined>(
     user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
     link?: (manager: EntityManager, stripePaymentIntent: StripePaymentIntent) => Promise<T>,
+    beforeSave?: (manager: EntityManager) => Promise<void>,
   ): Promise<{
     stripePaymentIntent: StripePaymentIntent,
     clientSecret: string | null,
     linked: T | undefined,
   }> {
     const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
+    const run = beforeSave ? runInSerialTransaction : runInTransaction;
     try {
-      const saved = await runInTransaction(this.manager, async (manager) => {
+      const saved = await run(this.manager, async (manager) => {
+        if (beforeSave) await beforeSave(manager);
         const stripePaymentIntent = await StripeService.savePaymentIntent(manager, paymentIntent.id, amount);
         const linked = link ? await link(manager, stripePaymentIntent) : undefined;
         return { stripePaymentIntent, linked };

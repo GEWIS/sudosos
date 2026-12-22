@@ -36,7 +36,9 @@ import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../entity/payment-request/payment-request-status';
 import User, { UserType } from '../entity/user/user';
+import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
+import { StripePaymentIntentState } from '../entity/stripe/stripe-payment-intent-status';
 import TransferService from './transfer-service';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import AuditService from './audit-service';
@@ -52,7 +54,14 @@ import {
   BasePaymentRequestResponse,
   PublicPaymentRequestResponse,
 } from '../controller/response/payment-request-response';
-import { IllegalPaymentRequestTransitionError, InvalidInputError, InvalidPaymentRequestBeneficiaryError, InvariantViolationError } from '../errors';
+import {
+  IllegalPaymentRequestTransitionError,
+  InvalidInputError,
+  InvalidPaymentRequestBeneficiaryError,
+  InvariantViolationError,
+  NotFoundError,
+  PaymentInProgressError,
+} from '../errors';
 
 /**
  * User types allowed to be the beneficiary of a PaymentRequest. Anything not
@@ -137,6 +146,9 @@ export interface PaymentRequestFilterParameters {
  * hook) without forming a cycle.
  *
  * ## State transitions
+ *
+ * Cancelling and marking fulfilled refuse a request with an open payment intent.
+ * Go through `PaymentRequestCheckoutService`, which cancels those at Stripe first.
  *
  * - `cancelPaymentRequest` moves PENDING → CANCELLED (rejects all other source states).
  * - `markFulfilledExternally` is the admin escape hatch when a user paid
@@ -412,28 +424,85 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
+   * Payment intents of the request that the payer may still complete: not succeeded and
+   * not cancelled. A failed intent stays payable at Stripe, so it counts as open.
+   */
+  public async getOpenPaymentIntents(requestId: string): Promise<StripePaymentIntent[]> {
+    const attempts = await this.manager.find(PaymentRequestAttempt, {
+      where: { paymentRequestUuid: requestId },
+      relations: { paymentIntent: { paymentIntentStatuses: true } },
+    });
+    return attempts.map((attempt) => attempt.paymentIntent).filter((intent) => !intent.cancelledWithAPI
+      && !intent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED
+        || s.state === StripePaymentIntentState.CANCELLED));
+  }
+
+  /**
+   * @param request - The request to check.
+   * @param action - What the caller wants to do, for the error message.
+   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
+   */
+  public static assertPending(request: PaymentRequest, action: string): void {
+    if (request.status !== PaymentRequestStatus.PENDING) {
+      throw new IllegalPaymentRequestTransitionError(`cannot ${action} request in state ${request.status}`);
+    }
+  }
+
+  /**
+   * Lock a request for the rest of the open transaction and check that it is still PENDING.
+   * @param id - The id of the request.
+   * @param action - What the caller wants to do, for the error message.
+   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
+   */
+  public async lockPendingRequest(id: string, action: string): Promise<PaymentRequest> {
+    const request = await this.findForUpdate(id);
+    if (!request) throw new NotFoundError(`PaymentRequest ${id} not found.`);
+    PaymentRequestService.assertPending(request, action);
+    return request;
+  }
+
+  /**
+   * Refuse to close a request that can still be paid. Call it while holding the lock of
+   * {@link lockPendingRequest}, which starting a payment takes too.
+   * @param requestId - The id of the locked request.
+   * @param resolvedIntentIds - Intents already known to be cancelled at Stripe.
+   * @throws {PaymentInProgressError} if any other intent is open.
+   */
+  private async assertNoOpenIntents(requestId: string, resolvedIntentIds: number[]): Promise<void> {
+    const open = await this.getOpenPaymentIntents(requestId);
+    if (open.some((intent) => !resolvedIntentIds.includes(intent.id))) {
+      throw new PaymentInProgressError(requestId);
+    }
+  }
+
+  /**
    * Cancel a PENDING request. Rejects any other source state (PAID, already
    * CANCELLED, EXPIRED). Records `cancelledAt` and `cancelledBy` for audit.
+   *
+   * @param request - The request to cancel. Its state is read again under a lock.
+   * @param cancelledBy - The user that cancels the request.
+   * @param resolvedIntentIds - Open intents that were already cancelled at Stripe.
+   * @throws {PaymentInProgressError} if any other intent of the request is open.
    */
   public async cancelPaymentRequest(
     request: PaymentRequest,
     cancelledBy: User,
+    resolvedIntentIds: number[] = [],
   ): Promise<PaymentRequest> {
-    if (request.status !== PaymentRequestStatus.PENDING) {
-      throw new IllegalPaymentRequestTransitionError(
-        `cannot cancel request in state ${request.status}`,
-      );
-    }
-    request.cancelledAt = new Date();
-    request.cancelledBy = cancelledBy;
-    return runInTransaction(this.manager, async (manager) => {
-      const cancelled = await manager.save(PaymentRequest, request);
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const service = new PaymentRequestService(manager);
+      const current = await service.lockPendingRequest(request.id, 'cancel');
+      await service.assertNoOpenIntents(current.id, resolvedIntentIds);
+      current.cancelledAt = new Date();
+      current.cancelledBy = cancelledBy;
+      await manager.save(PaymentRequest, current);
       await new AuditService(manager).log(cancelledBy, {
         action: AuditAction.PAYMENT_REQUEST_CANCEL,
         entityType: AuditEntityType.PAYMENT_REQUEST,
-        entityId: cancelled.id,
+        entityId: current.id,
       });
-      return cancelled;
+      // The locking read skips the user relations that the response needs.
+      return (await service.getPaymentRequest(current.id))!;
     });
   }
 
@@ -449,16 +518,19 @@ export default class PaymentRequestService extends WithManager {
    * @param reason - Non-empty audit reason (included in the Transfer description).
    * @param actor - The admin performing the escape hatch. Persisted as
    *   `fulfilledBy` so the audit trail shows who flipped the request.
+   * @param resolvedIntentIds - Open intents that were already cancelled at Stripe.
+   * @throws {PaymentInProgressError} if any other intent of the request is open.
    */
   public async markFulfilledExternally(
     request: PaymentRequest,
     reason: string,
     actor: User,
+    resolvedIntentIds: number[] = [],
   ): Promise<PaymentRequest> {
     return runInSerialTransaction(this.manager, async (manager) => {
       const service = new PaymentRequestService(manager);
-      const current = await service.findForUpdate(request.id);
-      if (!current) throw new Error(`PaymentRequest ${request.id} not found.`);
+      const current = await service.lockPendingRequest(request.id, 'mark-fulfilled');
+      await service.assertNoOpenIntents(current.id, resolvedIntentIds);
       const fulfilled = await service.fulfillExternally(current, reason, actor);
       await new AuditService(manager).log(actor, {
         action: AuditAction.PAYMENT_REQUEST_MARK_FULFILLED,
@@ -483,16 +555,11 @@ export default class PaymentRequestService extends WithManager {
     });
   }
 
-  private async fulfillExternally(
-    request: PaymentRequest,
-    reason: string,
-    actor: User,
-  ): Promise<PaymentRequest> {
-    if (request.status !== PaymentRequestStatus.PENDING) {
-      throw new IllegalPaymentRequestTransitionError(
-        `cannot mark-fulfilled request in state ${request.status}`,
-      );
-    }
+  /**
+   * Description of the credit transfer for an external fulfilment.
+   * @throws {InvalidInputError} if the reason is empty, does not fit, or there is no actor.
+   */
+  public static describeExternalFulfilment(request: PaymentRequest, reason: string, actor: User): string {
     const trimmedReason = reason?.trim();
     if (!trimmedReason) {
       throw new InvalidInputError('markFulfilledExternally requires a non-empty reason for audit.');
@@ -517,11 +584,18 @@ export default class PaymentRequestService extends WithManager {
         `markFulfilledExternally reason must be at most ${maxReasonLength} characters to fit within the transfer description limit.`,
       );
     }
+    return `${descriptionPrefix}${trimmedReason}`;
+  }
 
+  private async fulfillExternally(
+    request: PaymentRequest,
+    reason: string,
+    actor: User,
+  ): Promise<PaymentRequest> {
     await new TransferService(this.manager).createTransfer({
       amount: request.amount.toObject(),
       toId: request.for.id,
-      description: `${descriptionPrefix}${trimmedReason}`,
+      description: PaymentRequestService.describeExternalFulfilment(request, reason, actor),
       fromId: undefined,
     }, request);
 

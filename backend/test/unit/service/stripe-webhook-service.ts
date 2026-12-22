@@ -631,7 +631,8 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
 
       it('keeps the credit when the request was cancelled before the payment succeeded', async () => {
         const { admin, request, intentId } = await startPaymentRequest();
-        await new PaymentRequestService().cancelPaymentRequest(request, admin);
+        const { id } = await StripePaymentIntent.findOneByOrFail({ stripeId: intentId });
+        await new PaymentRequestService().cancelPaymentRequest(request, admin, [id]);
 
         await expect(handleWebhookEvent(succeeded(intentId))).to.eventually.be.fulfilled;
 

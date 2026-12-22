@@ -323,8 +323,8 @@ describe('PaymentRequestService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(500),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await ctx.service.cancelPaymentRequest(r, ctx.admin);
-      await expect(ctx.service.markPaid(r))
+      const cancelled = await ctx.service.cancelPaymentRequest(r, ctx.admin);
+      await expect(ctx.service.markPaid(cancelled))
         .to.be.rejectedWith(IllegalPaymentRequestTransitionError);
     });
 
@@ -509,7 +509,8 @@ describe('PaymentRequestService', async (): Promise<void> => {
       const request = await create();
       const intent = await startAttempt(request);
       await ctx.connection.manager.transaction(
-        (manager) => new PaymentRequestService(manager).markFulfilledExternally(request, 'Bank transfer', ctx.admin),
+        (manager) => new PaymentRequestService(manager)
+          .markFulfilledExternally(request, 'Bank transfer', ctx.admin, [intent.id]),
       );
       await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
       const linked = await credits(request);
@@ -545,7 +546,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
     it('links a successful Stripe credit even after the request was cancelled', async () => {
       const request = await create();
       const intent = await startAttempt(request);
-      await ctx.service.cancelPaymentRequest(request, ctx.admin);
+      await ctx.service.cancelPaymentRequest(request, ctx.admin, [intent.id]);
       await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
       const linked = await credits(request);
       expect(linked).to.have.length(1);
