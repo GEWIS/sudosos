@@ -134,6 +134,9 @@ All keys live under the `access-control` namespace (`features/access-control/loc
 | Cashier role line (N11) | "Used as a cashier role at: {pointsOfSale}." |
 | Empty custom role | "This role has no permissions." |
 | People tab note | "Only people given this role directly are listed." |
+| People tab states | Loading "Loading people". Failure "The people could not be loaded." with "Try again". Empty "Nobody has been given this role directly." Page line "Page {page} of {totalPages} ({count} people)" with "Previous" / "Next". |
+| Add permission dialog states | Loading "Loading permissions". Failure "The permissions could not be loaded." with "Try again". Placeholders "Choose a resource" / "Choose an action". Nothing to offer: the escalation line below. |
+| Assign search states | "Searching people" / "Nobody matches this search." / "The search failed." with "Try again". Someone the session may not assign: "You cannot assign this person". |
 | Assign dialog | Title "Assign {role}". Field "Search by name or member number". Already has it: "Has this role". Button "Assign". |
 | Full-control confirm (S16) | "{role} can manage roles and permissions. {name} could give themselves any access in SudoSOS. Assign anyway?" Buttons "Assign" / "Cancel". |
 | Remove person | Confirm: "Remove {role} from {name}? They lose it within 30 minutes." Buttons "Remove" / "Cancel". |
@@ -206,6 +209,7 @@ Proof screenshots at 1440 px: the role list, a system role, a custom role's perm
 - **Scenario CLI (`backend/cli/scenario/backoffice-access-control.ts`, on `next` as the one backend exception in `apps/AGENTS.md:8`; every `backend/src/` fix in section 8 is a PR to `develop`; auto-registered by `cli/scenario.ts:43-50`, guarded by `requireTest()` like `backoffice-shell.ts:41-45`):**
   - Reuse `arrange-custom-role --email --role-name [--permission action:relation:entity:attrs]…` (`backoffice-shell.ts:154-215`) for every role someone holds, `arrange-organ-member` for committee members, `arrange-user` and `profile-member` for accounts.
   - New `access-role --name <n> [--permission action:relation:entity:attrs]…`: a role with nobody assigned (S1, S3), through `RBACService`, with the same permission format as `arrange-custom-role`.
+    `--ldap-group <cn>` marks it as managed by that AD group (S15).
   - New `inspect-role --name <n>`: JSON with the permissions and assigned user ids, or `null`.
 
 ## 7. Verification Checklist (Stage B Definition of Done)
@@ -263,6 +267,7 @@ Open, found by the 2026-12-21 audit and confirmed in code. All are Hardening; no
 - **D6.** Name clashes are caught against the loaded roles list, ignoring case, before sending, so no round trip is needed. The server now refuses a taken name with 400 `DUPLICATE_ROLE_NAME`, case-insensitive on every database (`service/rbac-service.ts:307-313`), and a system role's name with `RESERVED_ROLE_NAME`; the client maps both codes to the same line.
 - **D7.** The copy says "within 30 minutes": half the default `jwtExpiryDefault`. No admin-facing endpoint exposes the setting, and it is read once at start-up. If production changes it, the copy changes with it.
 - **D8.** A session without the grant sees "page not found", not a forbidden page, through a `BackofficeNotFoundContent` extracted from the shell. This matches how the shell treats unknown paths, and it gives later slices one shared state.
+- **D9.** The add dialog leaves out the `public` scope, which the vocabulary lists for `Container` `get` only (`rbac/permission-vocabulary.ts:74`). A role that needs public containers can only be given `all`, which reads every container. There is no copy for the scope yet.
 
 ## 10. Proposed board cards (SudoSOS v2)
 
