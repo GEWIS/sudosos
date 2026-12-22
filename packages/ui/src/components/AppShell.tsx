@@ -2,6 +2,7 @@ import { Slot } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { GewisCrest } from './BrandMarks';
+import { CopyrightNotice } from './CopyrightNotice';
 
 export interface BrandLockupProps extends ComponentProps<'div'> {
   label?: string;
@@ -90,7 +91,7 @@ export interface AppFooterProps extends ComponentProps<'footer'> {
 }
 
 export function AppFooter({
-  brand = `\u00A9 ${new Date().getFullYear()} GEWIS`,
+  brand = <CopyrightNotice />,
   links,
   navLabel = 'Footer',
   containerClassName,
