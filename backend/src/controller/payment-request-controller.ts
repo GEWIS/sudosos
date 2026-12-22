@@ -351,7 +351,7 @@ export default class PaymentRequestController extends BaseController {
         return;
       }
       const checkout = new PaymentRequestCheckoutService();
-      const { intentId, clientSecret } = await checkout.startPayment(request);
+      const { intentId, clientSecret } = await checkout.startPayment(request, req.token.user);
       const response: PaymentRequestStartResponse = {
         paymentRequestId: request.id,
         stripeId: intentId,

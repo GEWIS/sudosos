@@ -41,7 +41,7 @@ import TransferService from './transfer-service';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import AuditService from './audit-service';
 import UserService from './user-service';
-import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString } from '../helpers/timestamps';
 import {
@@ -545,25 +545,39 @@ export default class PaymentRequestService extends WithManager {
     if (!paymentIntent.paymentRequestAttempt) return undefined;
     const request = paymentIntent.paymentRequestAttempt.paymentRequest;
 
-    await new TransferService(this.manager).createTransfer({
-      amount: paymentIntent.amount.toObject(),
-      toId: request.for.id,
-      description: paymentIntent.stripeId,
-      fromId: undefined,
-    }, request);
+    return runInTransaction(this.manager, async (manager) => {
+      const transfer = await new TransferService(manager).createTransfer({
+        amount: paymentIntent.amount.toObject(),
+        toId: request.for.id,
+        description: paymentIntent.stripeId,
+        fromId: undefined,
+      }, request);
 
-    try {
-      return await this.markPaid(request);
-    } catch (error) {
-      // The money was received, so keep the credit even when the request was
-      // cancelled in the meantime; only its state stays out of sync.
-      if (!(error instanceof IllegalPaymentRequestTransitionError)) throw error;
-      log4js.getLogger('PaymentRequestService').error(
-        'payment_request.settle.illegal_transition',
-        { paymentRequestId: request.id, stripeId: paymentIntent.stripeId },
-        error,
-      );
-      return request;
-    }
+      let settled = request;
+      try {
+        settled = await new PaymentRequestService(manager).markPaid(request);
+      } catch (error) {
+        // The money was received, so keep the credit even when the request was
+        // cancelled in the meantime; only its state stays out of sync.
+        if (!(error instanceof IllegalPaymentRequestTransitionError)) throw error;
+        log4js.getLogger('PaymentRequestService').error(
+          'payment_request.settle.illegal_transition',
+          { paymentRequestId: request.id, stripeId: paymentIntent.stripeId },
+          error,
+        );
+      }
+
+      await new AuditService(manager).log(SystemActor.STRIPE, {
+        action: AuditAction.PAYMENT_REQUEST_SETTLE,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: request.id,
+        changes: {
+          forId: request.for.id,
+          amount: paymentIntent.amount.toObject(),
+          transferId: transfer.id,
+        },
+      });
+      return settled;
+    });
   }
 }

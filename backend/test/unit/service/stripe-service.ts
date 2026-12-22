@@ -20,10 +20,14 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
-import User from '../../../src/entity/user/user';
+import sinon from 'sinon';
+import Stripe from 'stripe';
+import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
-import StripeService from '../../../src/service/stripe-service';
+import StripeService, { StripeFactory } from '../../../src/service/stripe-service';
+import AuditService from '../../../src/service/audit-service';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
@@ -295,6 +299,124 @@ describe('validateStripeRequestMinimumAmount', async () => {
     };
     const res = StripeService.validateStripeRequestMinimumAmount(balance, request);
     expect(res).to.be.true;
+  });
+});
+
+describe('startStripeDeposit', async (): Promise<void> => {
+  let ctx: {
+    connection: DataSource,
+    user: User,
+  };
+  let factoryStub: sinon.SinonStub;
+  let paymentIntentsCreateStub: sinon.SinonStub;
+  let paymentIntentsRetrieveStub: sinon.SinonStub;
+  let paymentIntentsCancelStub: sinon.SinonStub;
+
+  beforeAll(async () => {
+    const connection = await Database.initialize();
+    await truncateAllTables(connection);
+    const user = await User.save({
+      firstName: 'Depositor', lastName: 'Test', type: UserType.MEMBER, active: true,
+    });
+    ctx = { connection, user };
+  });
+
+  afterAll(async () => {
+    await finishTestDB(ctx.connection);
+  });
+
+  beforeEach(() => {
+    paymentIntentsCreateStub = sinon.stub().resolves({ id: 'pi_deposit_audit', client_secret: 'secret_test' });
+    paymentIntentsRetrieveStub = sinon.stub().resolves({ id: 'pi_deposit_audit', client_secret: 'secret_test' });
+    paymentIntentsCancelStub = sinon.stub().resolves({ status: 'canceled' });
+    // Only the payment intent methods used by the deposit flow are needed.
+    const stripeClient = {
+      paymentIntents: {
+        create: paymentIntentsCreateStub,
+        retrieve: paymentIntentsRetrieveStub,
+        cancel: paymentIntentsCancelStub,
+      },
+    } as unknown as Stripe;
+    factoryStub = sinon.stub(StripeFactory, 'create').returns(stripeClient);
+  });
+
+  afterEach(() => {
+    factoryStub.restore();
+  });
+
+  it('records a new deposit once with the user as actor, also on replay', async () => {
+    const service = new StripeService();
+    const amount = DineroTransformer.Instance.from(1000);
+
+    const first = await service.startStripeDeposit(ctx.user, amount, 'deposit-key-1');
+    if (!('deposit' in first)) expect.fail('Expected the deposit start to succeed');
+    const second = await service.startStripeDeposit(ctx.user, amount, 'deposit-key-1');
+    expect('deposit' in second).to.be.true;
+
+    const deposit = first.deposit;
+    const entries = await AuditLogEntry.find({
+      where: { action: AuditAction.STRIPE_DEPOSIT_CREATE, entityId: String(deposit.id) },
+    });
+    expect(entries).to.have.length(1);
+    expect(entries[0].entityType).to.equal(AuditEntityType.STRIPE_DEPOSIT);
+    expect(entries[0].entityId).to.equal(String(deposit.id));
+    expect(entries[0].actor.id).to.equal(ctx.user.id);
+    expect(entries[0].systemActor).to.be.null;
+    expect(entries[0].changes).to.deep.equal({
+      toId: ctx.user.id,
+      amount: amount.toObject(),
+    });
+    expect(JSON.stringify(entries[0])).to.not.include('secret_test');
+    expect(paymentIntentsCreateStub).to.have.been.calledOnce;
+    expect(paymentIntentsRetrieveStub).to.have.been.calledOnce;
+  });
+
+  it('writes no audit entry when a deposit start is refused', async () => {
+    const service = new StripeService();
+    const before = await AuditLogEntry.count({ where: { action: AuditAction.STRIPE_DEPOSIT_CREATE } });
+    const result = await service.startStripeDeposit(
+      ctx.user, DineroTransformer.Instance.from(500), 'deposit-key-refused',
+    );
+
+    expect(result).to.deep.equal({ error: 'AMOUNT_TOO_LOW' });
+    expect(await AuditLogEntry.count({ where: { action: AuditAction.STRIPE_DEPOSIT_CREATE } })).to.equal(before);
+    expect(paymentIntentsCreateStub).to.not.have.been.called;
+  });
+
+  it('cancels the new intent when the audit entry cannot be written', async () => {
+    const service = new StripeService();
+    const auditStub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
+    paymentIntentsCreateStub.resolves({ id: 'pi_deposit_audit_failed', client_secret: 'secret_test' });
+    try {
+      await expect(service.startStripeDeposit(
+        ctx.user, DineroTransformer.Instance.from(1000), 'deposit-key-failed',
+      )).to.eventually.be.rejectedWith('audit failed');
+    } finally {
+      auditStub.restore();
+    }
+
+    expect(paymentIntentsCancelStub).to.have.been.calledOnceWith('pi_deposit_audit_failed');
+    expect(await StripePaymentIntent.countBy({ stripeId: 'pi_deposit_audit_failed' })).to.equal(0);
+  });
+
+  it('records a deposit created via createStripeDeposit in the audit log', async () => {
+    const service = new StripeService();
+    const amount = DineroTransformer.Instance.from(1200);
+    paymentIntentsCreateStub.resolves({ id: 'pi_direct_deposit_audit', client_secret: 'secret_direct' });
+
+    const { deposit } = await service.createStripeDeposit(ctx.user, amount);
+
+    const entry = await AuditLogEntry.findOne({
+      where: { action: AuditAction.STRIPE_DEPOSIT_CREATE, entityId: String(deposit.id) },
+    });
+    expect(entry).to.not.be.null;
+    expect(entry.entityType).to.equal(AuditEntityType.STRIPE_DEPOSIT);
+    expect(entry.actor.id).to.equal(ctx.user.id);
+    expect(entry.systemActor).to.be.null;
+    expect(entry.changes).to.deep.equal({
+      toId: ctx.user.id,
+      amount: amount.toObject(),
+    });
   });
 });
 
