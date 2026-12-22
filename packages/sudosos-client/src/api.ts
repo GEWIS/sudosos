@@ -4491,29 +4491,6 @@ export type PayoutRequestResponseStatusEnum = typeof PayoutRequestResponseStatus
 /**
  * 
  * @export
- * @interface PayoutRequestStatusRequest
- */
-export interface PayoutRequestStatusRequest {
-    /**
-     * PayoutRequestState to change to.
-     * @type {string}
-     * @memberof PayoutRequestStatusRequest
-     */
-    'state'?: PayoutRequestStatusRequestStateEnum;
-}
-
-export const PayoutRequestStatusRequestStateEnum = {
-    Created: 'CREATED',
-    Approved: 'APPROVED',
-    Denied: 'DENIED',
-    Cancelled: 'CANCELLED'
-} as const;
-
-export type PayoutRequestStatusRequestStateEnum = typeof PayoutRequestStatusRequestStateEnum[keyof typeof PayoutRequestStatusRequestStateEnum];
-
-/**
- * 
- * @export
  * @interface PayoutRequestStatusResponse
  */
 export interface PayoutRequestStatusResponse {
@@ -4855,19 +4832,6 @@ export const PolicyErrorResponseCodeEnum = {
 
 export type PolicyErrorResponseCodeEnum = typeof PolicyErrorResponseCodeEnum[keyof typeof PolicyErrorResponseCodeEnum];
 
-/**
- * 
- * @export
- * @interface ProcessTerminalPaymentRequest
- */
-export interface ProcessTerminalPaymentRequest {
-    /**
-     * The ID of the Stripe terminal to perform the payment with
-     * @type {string}
-     * @memberof ProcessTerminalPaymentRequest
-     */
-    'stripeTerminalId': string;
-}
 /**
  * 
  * @export
@@ -6000,6 +5964,19 @@ export interface SimpleFileResponse {
 /**
  * 
  * @export
+ * @interface StartTerminalPaymentRequest
+ */
+export interface StartTerminalPaymentRequest {
+    /**
+     * The ID of the Stripe terminal to perform the payment with
+     * @type {string}
+     * @memberof StartTerminalPaymentRequest
+     */
+    'stripeTerminalId': string;
+}
+/**
+ * 
+ * @export
  * @interface StripeDepositLimitResponse
  */
 export interface StripeDepositLimitResponse {
@@ -6438,13 +6415,13 @@ export interface SubTransactionRowRequest {
      * @type {RevisionRequest}
      * @memberof SubTransactionRowRequest
      */
-    'product'?: RevisionRequest;
+    'product': RevisionRequest;
     /**
      * amount of this product in subtransaction
      * @type {number}
      * @memberof SubTransactionRowRequest
      */
-    'amount'?: number;
+    'amount': number;
     /**
      * 
      * @type {DineroObject}
@@ -6891,7 +6868,7 @@ export interface TransactionRequest {
      * @type {number}
      * @memberof TransactionRequest
      */
-    'createdBy'?: number;
+    'createdBy': number;
     /**
      * subtransactions
      * @type {Array<SubTransactionRequest>}
@@ -12958,7 +12935,7 @@ export const ContainersApiAxiosParamCreator = function (configuration?: Configur
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -18039,6 +18016,82 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
     return {
         /**
          * 
+         * @summary Approve a payout request
+         * @param {number} id The ID of the payout request object that should be approved
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        approvePayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('approvePayoutRequest', 'id', id)
+            const localVarPath = `/payoutrequests/{id}/approve`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Cancel a payout request
+         * @param {number} id The ID of the payout request object that should be cancelled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        cancelPayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('cancelPayoutRequest', 'id', id)
+            const localVarPath = `/payoutrequests/{id}/cancel`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Create a new payout request
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
@@ -18071,6 +18124,44 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(payoutRequestRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Deny a payout request
+         * @param {number} id The ID of the payout request object that should be denied
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        denyPayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('denyPayoutRequest', 'id', id)
+            const localVarPath = `/payoutrequests/{id}/deny`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -18231,50 +18322,6 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
                 options: localVarRequestOptions,
             };
         },
-        /**
-         * 
-         * @summary Create a new status for a payout request
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {PayoutRequestStatusRequest} payoutRequestStatusRequest New state of payout request
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        setPayoutRequestStatus: async (id: number, payoutRequestStatusRequest: PayoutRequestStatusRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('setPayoutRequestStatus', 'id', id)
-            // verify required parameter 'payoutRequestStatusRequest' is not null or undefined
-            assertParamExists('setPayoutRequestStatus', 'payoutRequestStatusRequest', payoutRequestStatusRequest)
-            const localVarPath = `/payoutrequests/{id}/status`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(payoutRequestStatusRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
     }
 };
 
@@ -18287,6 +18334,32 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
+         * @summary Approve a payout request
+         * @param {number} id The ID of the payout request object that should be approved
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async approvePayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.approvePayoutRequest(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.approvePayoutRequest']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Cancel a payout request
+         * @param {number} id The ID of the payout request object that should be cancelled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async cancelPayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.cancelPayoutRequest(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.cancelPayoutRequest']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Create a new payout request
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
@@ -18296,6 +18369,19 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createPayoutRequest(payoutRequestRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.createPayoutRequest']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Deny a payout request
+         * @param {number} id The ID of the payout request object that should be denied
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async denyPayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.denyPayoutRequest(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.denyPayoutRequest']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -18344,20 +18430,6 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['PayoutRequestsApi.getSinglePayoutRequest']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
-        /**
-         * 
-         * @summary Create a new status for a payout request
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {PayoutRequestStatusRequest} payoutRequestStatusRequest New state of payout request
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async setPayoutRequestStatus(id: number, payoutRequestStatusRequest: PayoutRequestStatusRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.setPayoutRequestStatus(id, payoutRequestStatusRequest, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PayoutRequestsApi.setPayoutRequestStatus']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
     }
 };
 
@@ -18370,6 +18442,26 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
     return {
         /**
          * 
+         * @summary Approve a payout request
+         * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
+            return localVarFp.approvePayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Cancel a payout request
+         * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        cancelPayoutRequest(requestParameters: PayoutRequestsApiCancelPayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
+            return localVarFp.cancelPayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Create a new payout request
          * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -18377,6 +18469,16 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
          */
         createPayoutRequest(requestParameters: PayoutRequestsApiCreatePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
             return localVarFp.createPayoutRequest(requestParameters.payoutRequestRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Deny a payout request
+         * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        denyPayoutRequest(requestParameters: PayoutRequestsApiDenyPayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
+            return localVarFp.denyPayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -18408,18 +18510,36 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         getSinglePayoutRequest(requestParameters: PayoutRequestsApiGetSinglePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
             return localVarFp.getSinglePayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
         },
-        /**
-         * 
-         * @summary Create a new status for a payout request
-         * @param {PayoutRequestsApiSetPayoutRequestStatusRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        setPayoutRequestStatus(requestParameters: PayoutRequestsApiSetPayoutRequestStatusRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
-            return localVarFp.setPayoutRequestStatus(requestParameters.id, requestParameters.payoutRequestStatusRequest, options).then((request) => request(axios, basePath));
-        },
     };
 };
+
+/**
+ * Request parameters for approvePayoutRequest operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiApprovePayoutRequestRequest
+ */
+export interface PayoutRequestsApiApprovePayoutRequestRequest {
+    /**
+     * The ID of the payout request object that should be approved
+     * @type {number}
+     * @memberof PayoutRequestsApiApprovePayoutRequest
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for cancelPayoutRequest operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiCancelPayoutRequestRequest
+ */
+export interface PayoutRequestsApiCancelPayoutRequestRequest {
+    /**
+     * The ID of the payout request object that should be cancelled
+     * @type {number}
+     * @memberof PayoutRequestsApiCancelPayoutRequest
+     */
+    readonly id: number
+}
 
 /**
  * Request parameters for createPayoutRequest operation in PayoutRequestsApi.
@@ -18433,6 +18553,20 @@ export interface PayoutRequestsApiCreatePayoutRequestRequest {
      * @memberof PayoutRequestsApiCreatePayoutRequest
      */
     readonly payoutRequestRequest: PayoutRequestRequest
+}
+
+/**
+ * Request parameters for denyPayoutRequest operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiDenyPayoutRequestRequest
+ */
+export interface PayoutRequestsApiDenyPayoutRequestRequest {
+    /**
+     * The ID of the payout request object that should be denied
+     * @type {number}
+     * @memberof PayoutRequestsApiDenyPayoutRequest
+     */
+    readonly id: number
 }
 
 /**
@@ -18527,33 +18661,36 @@ export interface PayoutRequestsApiGetSinglePayoutRequestRequest {
 }
 
 /**
- * Request parameters for setPayoutRequestStatus operation in PayoutRequestsApi.
- * @export
- * @interface PayoutRequestsApiSetPayoutRequestStatusRequest
- */
-export interface PayoutRequestsApiSetPayoutRequestStatusRequest {
-    /**
-     * The ID of the payout request object that should be returned
-     * @type {number}
-     * @memberof PayoutRequestsApiSetPayoutRequestStatus
-     */
-    readonly id: number
-
-    /**
-     * New state of payout request
-     * @type {PayoutRequestStatusRequest}
-     * @memberof PayoutRequestsApiSetPayoutRequestStatus
-     */
-    readonly payoutRequestStatusRequest: PayoutRequestStatusRequest
-}
-
-/**
  * PayoutRequestsApi - object-oriented interface
  * @export
  * @class PayoutRequestsApi
  * @extends {BaseAPI}
  */
 export class PayoutRequestsApi extends BaseAPI {
+    /**
+     * 
+     * @summary Approve a payout request
+     * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).approvePayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Cancel a payout request
+     * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public cancelPayoutRequest(requestParameters: PayoutRequestsApiCancelPayoutRequestRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).cancelPayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
     /**
      * 
      * @summary Create a new payout request
@@ -18564,6 +18701,18 @@ export class PayoutRequestsApi extends BaseAPI {
      */
     public createPayoutRequest(requestParameters: PayoutRequestsApiCreatePayoutRequestRequest, options?: RawAxiosRequestConfig) {
         return PayoutRequestsApiFp(this.configuration).createPayoutRequest(requestParameters.payoutRequestRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Deny a payout request
+     * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public denyPayoutRequest(requestParameters: PayoutRequestsApiDenyPayoutRequestRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).denyPayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18600,18 +18749,6 @@ export class PayoutRequestsApi extends BaseAPI {
      */
     public getSinglePayoutRequest(requestParameters: PayoutRequestsApiGetSinglePayoutRequestRequest, options?: RawAxiosRequestConfig) {
         return PayoutRequestsApiFp(this.configuration).getSinglePayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Create a new status for a payout request
-     * @param {PayoutRequestsApiSetPayoutRequestStatusRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof PayoutRequestsApi
-     */
-    public setPayoutRequestStatus(requestParameters: PayoutRequestsApiSetPayoutRequestStatusRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).setPayoutRequestStatus(requestParameters.id, requestParameters.payoutRequestStatusRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -21435,7 +21572,7 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -23632,7 +23769,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
         cancelTerminalPayment: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('cancelTerminalPayment', 'id', id)
-            const localVarPath = `/terminal-payments/{id}`
+            const localVarPath = `/terminal-payments/{id}/cancel`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23641,7 +23778,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -23776,16 +23913,16 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
          * 
          * @summary Start the payment process on the terminal for the TerminalPayment with the given ID
          * @param {number} id The ID of the terminal payment
-         * @param {ProcessTerminalPaymentRequest} processTerminalPaymentRequest Payment options
+         * @param {StartTerminalPaymentRequest} startTerminalPaymentRequest Payment options
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        startTerminalPayment: async (id: number, processTerminalPaymentRequest: ProcessTerminalPaymentRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        startTerminalPayment: async (id: number, startTerminalPaymentRequest: StartTerminalPaymentRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('startTerminalPayment', 'id', id)
-            // verify required parameter 'processTerminalPaymentRequest' is not null or undefined
-            assertParamExists('startTerminalPayment', 'processTerminalPaymentRequest', processTerminalPaymentRequest)
-            const localVarPath = `/terminal-payments/{id}/process`
+            // verify required parameter 'startTerminalPaymentRequest' is not null or undefined
+            assertParamExists('startTerminalPayment', 'startTerminalPaymentRequest', startTerminalPaymentRequest)
+            const localVarPath = `/terminal-payments/{id}/start`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23809,7 +23946,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(processTerminalPaymentRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(startTerminalPaymentRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -23881,12 +24018,12 @@ export const TerminalPaymentsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Start the payment process on the terminal for the TerminalPayment with the given ID
          * @param {number} id The ID of the terminal payment
-         * @param {ProcessTerminalPaymentRequest} processTerminalPaymentRequest Payment options
+         * @param {StartTerminalPaymentRequest} startTerminalPaymentRequest Payment options
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async startTerminalPayment(id: number, processTerminalPaymentRequest: ProcessTerminalPaymentRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.startTerminalPayment(id, processTerminalPaymentRequest, options);
+        async startTerminalPayment(id: number, startTerminalPaymentRequest: StartTerminalPaymentRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.startTerminalPayment(id, startTerminalPaymentRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TerminalPaymentsApi.startTerminalPayment']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -23948,7 +24085,7 @@ export const TerminalPaymentsApiFactory = function (configuration?: Configuratio
          * @throws {RequiredError}
          */
         startTerminalPayment(requestParameters: TerminalPaymentsApiStartTerminalPaymentRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.startTerminalPayment(requestParameters.id, requestParameters.processTerminalPaymentRequest, options).then((request) => request(axios, basePath));
+            return localVarFp.startTerminalPayment(requestParameters.id, requestParameters.startTerminalPaymentRequest, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -24010,10 +24147,10 @@ export interface TerminalPaymentsApiStartTerminalPaymentRequest {
 
     /**
      * Payment options
-     * @type {ProcessTerminalPaymentRequest}
+     * @type {StartTerminalPaymentRequest}
      * @memberof TerminalPaymentsApiStartTerminalPayment
      */
-    readonly processTerminalPaymentRequest: ProcessTerminalPaymentRequest
+    readonly startTerminalPaymentRequest: StartTerminalPaymentRequest
 }
 
 /**
@@ -24079,7 +24216,7 @@ export class TerminalPaymentsApi extends BaseAPI {
      * @memberof TerminalPaymentsApi
      */
     public startTerminalPayment(requestParameters: TerminalPaymentsApiStartTerminalPaymentRequest, options?: RawAxiosRequestConfig) {
-        return TerminalPaymentsApiFp(this.configuration).startTerminalPayment(requestParameters.id, requestParameters.processTerminalPaymentRequest, options).then((request) => request(this.axios, this.basePath));
+        return TerminalPaymentsApiFp(this.configuration).startTerminalPayment(requestParameters.id, requestParameters.startTerminalPaymentRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -24707,7 +24844,7 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -31571,7 +31708,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
