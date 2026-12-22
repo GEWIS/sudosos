@@ -83,7 +83,6 @@
         "creditNoteWarning": "This will not create a credit note.",
         "unrecoverable": "This deletes the invoice and cannot be undone.",
         "table": "Table",
-        "recompile": "Recompile",
         "reload": "Reload",
         "missingPdf": "PDF is missing or generation failed",
         "deleted": "Invoice has been deleted.",
