@@ -118,7 +118,6 @@ import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
 import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
-import { In } from 'typeorm';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
@@ -469,7 +468,10 @@ export default class DebtorService extends WithManager {
    */
   public async clearSettledFines(userIds: number[]): Promise<void> {
     if (userIds.length === 0) return;
-    const users = await this.manager.find(User, { where: { id: In(userIds) }, relations: { currentFines: true } });
+    const users = await this.manager.find(User, {
+      ...UserService.getOptions({ id: userIds, allowDeleted: true, allowPos: true }),
+      relations: { currentFines: true },
+    });
     const balanceService = new BalanceService(this.manager);
     for (const user of users.filter((u) => u.currentFines != null)) {
       const balance = await balanceService.getBalance(user.id);
