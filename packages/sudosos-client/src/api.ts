@@ -737,7 +737,6 @@ export interface BannerErrorResponse {
 
 export const BannerErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
-    InvalidOrder: 'INVALID_ORDER',
     InvalidUpload: 'INVALID_UPLOAD',
     BannerNotFound: 'BANNER_NOT_FOUND'
 } as const;
@@ -2884,14 +2883,14 @@ export interface FineResponse {
  * @enum {string}
  */
 
-export const GetAllInvoicesCurrentStateParameterInner = {
+export const GetAllInvoicesStatusParameterInner = {
     Created: 'CREATED',
     Sent: 'SENT',
     Paid: 'PAID',
     Deleted: 'DELETED'
 } as const;
 
-export type GetAllInvoicesCurrentStateParameterInner = typeof GetAllInvoicesCurrentStateParameterInner[keyof typeof GetAllInvoicesCurrentStateParameterInner];
+export type GetAllInvoicesStatusParameterInner = typeof GetAllInvoicesStatusParameterInner[keyof typeof GetAllInvoicesStatusParameterInner];
 
 
 /**
@@ -11314,11 +11313,11 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Get the calculated total balances in SudoSOS
          * @param {string} date The date for which to calculate the balance.
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calculateTotalBalances: async (date: string, allowDeleted?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        calculateTotalBalances: async (date: string, includeDeleted?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'date' is not null or undefined
             assertParamExists('calculateTotalBalances', 'date', date)
             const localVarPath = `/balances/summary`;
@@ -11341,8 +11340,8 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['date'] = date;
             }
 
-            if (allowDeleted !== undefined) {
-                localVarQueryParameter['allowDeleted'] = allowDeleted;
+            if (includeDeleted !== undefined) {
+                localVarQueryParameter['includeDeleted'] = includeDeleted;
             }
 
 
@@ -11368,14 +11367,14 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
          * @param {Array<UserType>} [userTypes] Filter based on user type.
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {boolean} [inactive] Whether to only return inactive users
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, allowDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/balances/all`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -11428,8 +11427,8 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['orderDirection'] = orderDirection;
             }
 
-            if (allowDeleted !== undefined) {
-                localVarQueryParameter['allowDeleted'] = allowDeleted;
+            if (includeDeleted !== undefined) {
+                localVarQueryParameter['includeDeleted'] = includeDeleted;
             }
 
             if (inactive !== undefined) {
@@ -11541,12 +11540,12 @@ export const BalanceApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get the calculated total balances in SudoSOS
          * @param {string} date The date for which to calculate the balance.
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async calculateTotalBalances(date: string, allowDeleted?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TotalBalanceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateTotalBalances(date, allowDeleted, options);
+        async calculateTotalBalances(date: string, includeDeleted?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TotalBalanceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateTotalBalances(date, includeDeleted, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BalanceApi.calculateTotalBalances']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -11563,15 +11562,15 @@ export const BalanceApiFp = function(configuration?: Configuration) {
          * @param {Array<UserType>} [userTypes] Filter based on user type.
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {boolean} [inactive] Whether to only return inactive users
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, allowDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, allowDeleted, inactive, take, skip, options);
+        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, includeDeleted, inactive, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BalanceApi.getAllBalance']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -11619,7 +11618,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         calculateTotalBalances(requestParameters: BalanceApiCalculateTotalBalancesRequest, options?: RawAxiosRequestConfig): AxiosPromise<TotalBalanceResponse> {
-            return localVarFp.calculateTotalBalances(requestParameters.date, requestParameters.allowDeleted, options).then((request) => request(axios, basePath));
+            return localVarFp.calculateTotalBalances(requestParameters.date, requestParameters.includeDeleted, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -11629,7 +11628,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBalanceResponse> {
-            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.allowDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -11671,7 +11670,7 @@ export interface BalanceApiCalculateTotalBalancesRequest {
      * @type {boolean}
      * @memberof BalanceApiCalculateTotalBalances
      */
-    readonly allowDeleted?: boolean
+    readonly includeDeleted?: boolean
 }
 
 /**
@@ -11748,7 +11747,7 @@ export interface BalanceApiGetAllBalanceRequest {
      * @type {boolean}
      * @memberof BalanceApiGetAllBalance
      */
-    readonly allowDeleted?: boolean
+    readonly includeDeleted?: boolean
 
     /**
      * Whether to only return inactive users
@@ -11802,7 +11801,7 @@ export class BalanceApi extends BaseAPI {
      * @memberof BalanceApi
      */
     public calculateTotalBalances(requestParameters: BalanceApiCalculateTotalBalancesRequest, options?: RawAxiosRequestConfig) {
-        return BalanceApiFp(this.configuration).calculateTotalBalances(requestParameters.date, requestParameters.allowDeleted, options).then((request) => request(this.axios, this.basePath));
+        return BalanceApiFp(this.configuration).calculateTotalBalances(requestParameters.date, requestParameters.includeDeleted, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -11814,7 +11813,7 @@ export class BalanceApi extends BaseAPI {
      * @memberof BalanceApi
      */
     public getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig) {
-        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.allowDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -11986,11 +11985,11 @@ export const BannersApiAxiosParamCreator = function (configuration?: Configurati
          * @param {number} [skip] How many banners should be skipped (for pagination)
          * @param {boolean} [active] Filter by active status
          * @param {boolean} [expired] Filter by expired status (endDate &lt;&#x3D; now)
-         * @param {string} [order] Sort order by startDate (ASC or DESC, default: DESC)
+         * @param {GetAllBannersOrderDirectionEnum} [orderDirection] Sort direction by start date, defaults to DESC
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllBanners: async (take?: number, skip?: number, active?: boolean, expired?: boolean, order?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllBanners: async (take?: number, skip?: number, active?: boolean, expired?: boolean, orderDirection?: GetAllBannersOrderDirectionEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/banners`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -12023,8 +12022,8 @@ export const BannersApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['expired'] = expired;
             }
 
-            if (order !== undefined) {
-                localVarQueryParameter['order'] = order;
+            if (orderDirection !== undefined) {
+                localVarQueryParameter['orderDirection'] = orderDirection;
             }
 
 
@@ -12266,12 +12265,12 @@ export const BannersApiFp = function(configuration?: Configuration) {
          * @param {number} [skip] How many banners should be skipped (for pagination)
          * @param {boolean} [active] Filter by active status
          * @param {boolean} [expired] Filter by expired status (endDate &lt;&#x3D; now)
-         * @param {string} [order] Sort order by startDate (ASC or DESC, default: DESC)
+         * @param {GetAllBannersOrderDirectionEnum} [orderDirection] Sort direction by start date, defaults to DESC
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllBanners(take?: number, skip?: number, active?: boolean, expired?: boolean, order?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBannerResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBanners(take, skip, active, expired, order, options);
+        async getAllBanners(take?: number, skip?: number, active?: boolean, expired?: boolean, orderDirection?: GetAllBannersOrderDirectionEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBannerResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBanners(take, skip, active, expired, orderDirection, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BannersApi.getAllBanners']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -12379,7 +12378,7 @@ export const BannersApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getAllBanners(requestParameters: BannersApiGetAllBannersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBannerResponse> {
-            return localVarFp.getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.order, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.orderDirection, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -12508,11 +12507,11 @@ export interface BannersApiGetAllBannersRequest {
     readonly expired?: boolean
 
     /**
-     * Sort order by startDate (ASC or DESC, default: DESC)
-     * @type {string}
+     * Sort direction by start date, defaults to DESC
+     * @type {'ASC' | 'DESC'}
      * @memberof BannersApiGetAllBanners
      */
-    readonly order?: string
+    readonly orderDirection?: GetAllBannersOrderDirectionEnum
 }
 
 /**
@@ -12644,7 +12643,7 @@ export class BannersApi extends BaseAPI {
      * @memberof BannersApi
      */
     public getAllBanners(requestParameters: BannersApiGetAllBannersRequest = {}, options?: RawAxiosRequestConfig) {
-        return BannersApiFp(this.configuration).getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.order, options).then((request) => request(this.axios, this.basePath));
+        return BannersApiFp(this.configuration).getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.orderDirection, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -12696,6 +12695,14 @@ export class BannersApi extends BaseAPI {
     }
 }
 
+/**
+ * @export
+ */
+export const GetAllBannersOrderDirectionEnum = {
+    Asc: 'ASC',
+    Desc: 'DESC'
+} as const;
+export type GetAllBannersOrderDirectionEnum = typeof GetAllBannersOrderDirectionEnum[keyof typeof GetAllBannersOrderDirectionEnum];
 
 
 /**
@@ -13623,11 +13630,11 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Get a report of all fines
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReport: async (fromDate?: string, toDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getFineReport: async (fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/fines/report`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13648,8 +13655,8 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
 
@@ -13667,16 +13674,16 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Get a report of all fines in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {GetFineReportPdfFileTypeEnum} [fileType] The file type of the report (default PDF)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReportPdf: async (fromDate: string, toDate: string, fileType?: GetFineReportPdfFileTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getFineReportPdf: async (fromDate: string, tillDate: string, fileType?: GetFineReportPdfFileTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'fromDate' is not null or undefined
             assertParamExists('getFineReportPdf', 'fromDate', fromDate)
-            // verify required parameter 'toDate' is not null or undefined
-            assertParamExists('getFineReportPdf', 'toDate', toDate)
+            // verify required parameter 'tillDate' is not null or undefined
+            assertParamExists('getFineReportPdf', 'tillDate', tillDate)
             const localVarPath = `/fines/report/pdf`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13697,8 +13704,8 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
             if (fileType !== undefined) {
@@ -13974,12 +13981,12 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a report of all fines
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFineReport(fromDate?: string, toDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReport(fromDate, toDate, options);
+        async getFineReport(fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReport(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.getFineReport']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -13988,13 +13995,13 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a report of all fines in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {GetFineReportPdfFileTypeEnum} [fileType] The file type of the report (default PDF)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFineReportPdf(fromDate: string, toDate: string, fileType?: GetFineReportPdfFileTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReportPdf(fromDate, toDate, fileType, options);
+        async getFineReportPdf(fromDate: string, tillDate: string, fileType?: GetFineReportPdfFileTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReportPdf(fromDate, tillDate, fileType, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.getFineReportPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -14113,7 +14120,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getFineReport(requestParameters: DebtorsApiGetFineReportRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<FineReportResponse> {
-            return localVarFp.getFineReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getFineReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14123,7 +14130,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getFineReportPdf(requestParameters: DebtorsApiGetFineReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.getFineReportPdf(requestParameters.fromDate, requestParameters.toDate, requestParameters.fileType, options).then((request) => request(axios, basePath));
+            return localVarFp.getFineReportPdf(requestParameters.fromDate, requestParameters.tillDate, requestParameters.fileType, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14259,7 +14266,7 @@ export interface DebtorsApiGetFineReportRequest {
      * @type {string}
      * @memberof DebtorsApiGetFineReport
      */
-    readonly toDate?: string
+    readonly tillDate?: string
 }
 
 /**
@@ -14280,7 +14287,7 @@ export interface DebtorsApiGetFineReportPdfRequest {
      * @type {string}
      * @memberof DebtorsApiGetFineReportPdf
      */
-    readonly toDate: string
+    readonly tillDate: string
 
     /**
      * The file type of the report (default PDF)
@@ -14419,7 +14426,7 @@ export class DebtorsApi extends BaseAPI {
      * @memberof DebtorsApi
      */
     public getFineReport(requestParameters: DebtorsApiGetFineReportRequest = {}, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).getFineReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(this.axios, this.basePath));
+        return DebtorsApiFp(this.configuration).getFineReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14431,7 +14438,7 @@ export class DebtorsApi extends BaseAPI {
      * @memberof DebtorsApi
      */
     public getFineReportPdf(requestParameters: DebtorsApiGetFineReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).getFineReportPdf(requestParameters.fromDate, requestParameters.toDate, requestParameters.fileType, options).then((request) => request(this.axios, this.basePath));
+        return DebtorsApiFp(this.configuration).getFineReportPdf(requestParameters.fromDate, requestParameters.tillDate, requestParameters.fileType, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14969,11 +14976,11 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
          * 
          * @summary Get a report of all inactive administrative costs
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostReport: async (fromDate?: string, toDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInactiveAdministrativeCostReport: async (fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/inactive-administrative-costs/report`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -14994,8 +15001,8 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
 
@@ -15013,15 +15020,15 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
          * 
          * @summary Get a report of all inactive administrative costs in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostReportPdf: async (fromDate: string, toDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInactiveAdministrativeCostReportPdf: async (fromDate: string, tillDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'fromDate' is not null or undefined
             assertParamExists('getInactiveAdministrativeCostReportPdf', 'fromDate', fromDate)
-            // verify required parameter 'toDate' is not null or undefined
-            assertParamExists('getInactiveAdministrativeCostReportPdf', 'toDate', toDate)
+            // verify required parameter 'tillDate' is not null or undefined
+            assertParamExists('getInactiveAdministrativeCostReportPdf', 'tillDate', tillDate)
             const localVarPath = `/inactive-administrative-costs/report/pdf`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15042,8 +15049,8 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
 
@@ -15280,12 +15287,12 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
          * 
          * @summary Get a report of all inactive administrative costs
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInactiveAdministrativeCostReport(fromDate?: string, toDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReport(fromDate, toDate, options);
+        async getInactiveAdministrativeCostReport(fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReport(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostReport']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -15294,12 +15301,12 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
          * 
          * @summary Get a report of all inactive administrative costs in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInactiveAdministrativeCostReportPdf(fromDate: string, toDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReportPdf(fromDate, toDate, options);
+        async getInactiveAdministrativeCostReportPdf(fromDate: string, tillDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReportPdf(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostReportPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -15406,7 +15413,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<InactiveAdministrativeCostReportResponse> {
-            return localVarFp.getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15416,7 +15423,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15542,7 +15549,7 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostRepo
      * @type {string}
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReport
      */
-    readonly toDate?: string
+    readonly tillDate?: string
 }
 
 /**
@@ -15563,7 +15570,7 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostRepo
      * @type {string}
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdf
      */
-    readonly toDate: string
+    readonly tillDate: string
 }
 
 /**
@@ -15688,7 +15695,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @memberof InactiveAdministrativeCostsApi
      */
     public getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest = {}, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(this.axios, this.basePath));
+        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15700,7 +15707,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @memberof InactiveAdministrativeCostsApi
      */
     public getInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(this.axios, this.basePath));
+        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15924,7 +15931,7 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State (OR relation)
+         * @param {Array<GetAllInvoicesStatusParameterInner>} [status] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
          * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
          * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
@@ -15935,7 +15942,7 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllInvoices: async (toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllInvoices: async (toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/invoices`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15960,8 +15967,8 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
                 localVarQueryParameter['invoiceId'] = invoiceId;
             }
 
-            if (currentState) {
-                localVarQueryParameter['currentState'] = currentState;
+            if (status) {
+                localVarQueryParameter['status'] = status;
             }
 
             if (returnEntries !== undefined) {
@@ -16435,7 +16442,7 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State (OR relation)
+         * @param {Array<GetAllInvoicesStatusParameterInner>} [status] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
          * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
          * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
@@ -16446,8 +16453,8 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllInvoices(toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInvoices(toId, invoiceId, currentState, returnEntries, fromDate, tillDate, description, search, take, skip, options);
+        async getAllInvoices(toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInvoices(toId, invoiceId, status, returnEntries, fromDate, tillDate, description, search, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.getAllInvoices']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -16624,7 +16631,7 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
          * @throws {RequiredError}
          */
         getAllInvoices(requestParameters: InvoicesApiGetAllInvoicesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedInvoiceResponse> {
-            return localVarFp.getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.status, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16794,10 +16801,10 @@ export interface InvoicesApiGetAllInvoicesRequest {
 
     /**
      * Filter based on Invoice State (OR relation)
-     * @type {Array<GetAllInvoicesCurrentStateParameterInner>}
+     * @type {Array<GetAllInvoicesStatusParameterInner>}
      * @memberof InvoicesApiGetAllInvoices
      */
-    readonly currentState?: Array<GetAllInvoicesCurrentStateParameterInner>
+    readonly status?: Array<GetAllInvoicesStatusParameterInner>
 
     /**
      * Boolean if invoice entries should be returned
@@ -17095,7 +17102,7 @@ export class InvoicesApi extends BaseAPI {
      * @memberof InvoicesApi
      */
     public getAllInvoices(requestParameters: InvoicesApiGetAllInvoicesRequest = {}, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return InvoicesApiFp(this.configuration).getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.status, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
