@@ -494,7 +494,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
     const relations: FindOptionsRelations<InactiveAdministrativeCost> = {
       from: true,
-      transfer: { to: true },
+      transfer: { from: true, to: true },
     };
 
     const options: FindManyOptions<InactiveAdministrativeCost> = {
