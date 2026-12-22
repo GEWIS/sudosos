@@ -76,26 +76,34 @@ anything it needs to record it must pass explicitly.
 
 ## Audit log
 
-Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
-who changed what: invoices, seller payouts, payout requests, write-offs, products,
-product categories, containers, VAT groups, points of sale, transfers, changed or deleted
-transactions, fine handouts and deletions, fine waivers, payment requests (creation,
-cancellation, marking fulfilled externally) and inactive administrative costs. Changes
-to roles and role assignments are recorded too. `AuditService.log` writes the entry and
-emits the matching log
+Mutations are recorded in `audit_log_entry`, so it stays answerable who changed what.
+`AuditService.log` writes the entry and emits the matching log
 line at the `AUDIT` level. Each entry holds the actor, the name that actor had at
 the time, the action (`invoice.delete`), the kind and id of the mutated object,
-and `changes`. The id is stored as a string, so numeric ids and the uuids of
-payment requests share one filterable column.
+and `changes`. The id is stored as a string, so numeric ids, the uuids of
+payment requests and the keys of server settings share one filterable column.
 
-`AuditService.log` also accepts a `SystemActor`, for a change without a signed-in user. Such
-an entry has a `systemActor` and no `actor`. An entry with neither belongs to a user that has
-been removed.
+The actor is usually the signed-in user. A login (which can create or update the account)
+and setting a new password with a reset token have no session yet: there the account owner is
+the actor. Everything else without a user has a `systemActor`:
+
+| `systemActor` | Who made the change |
+|---|---|
+| `LDAP_SYNC` | The LDAP sync (`LdapSyncService`, `ADService`) |
+| `GEWISDB_SYNC` | The GEWISDB sync (`GewisDBSyncService`) |
+| `USER_EXPIRY` | The cron job for expired accounts (`UserExpiryService`) |
+| `STRIPE` | A Stripe webhook event (`StripeWebhookService`) |
+| `PAYMENT_LINK` | Someone who opened the public link of a payment request |
+| `PASSWORD_RESET_REQUEST` | Someone who asked for a password reset, which only takes the email address of the account |
+
+An entry with neither an `actor` nor a `systemActor` belongs to a user that has been removed.
 
 What `changes` holds depends on the kind of action:
 
 - **Updates** hold only the fields that differ, each as `{ before, after }`
-  (`AuditService.diff`). An update that changed nothing stores no `changes`.
+  (`AuditService.diff`). An update that changed nothing stores no `changes`. For users,
+  settings, banners, organ members and automated changes it writes no entry at all, because
+  logins and syncs repeat the same data all day.
 - **Deletes** hold what the deleted object was (amount, users involved), because
   the row itself is gone afterwards. A deleted transfer or seller payout is kept, so
   its entry also holds the id of the reversal (`reversedById`).
@@ -186,6 +194,10 @@ would bury the handful of monthly invoice and payout changes that the log exists
 to surface. `Transaction` is recorded only when one is changed or deleted. The `created`,
 `processing` and `failed` events of a Stripe payment are left out too, because
 `stripe_payment_intent_status` already keeps each of them.
+
+A few other writes are left out because nobody decides them: the last login time, a PIN
+hash that is encoded again, default notification preferences, the balance cache and the
+nightly Wrapped.
 
 ## Where correctness is enforced
 
