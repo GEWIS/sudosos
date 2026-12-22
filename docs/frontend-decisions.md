@@ -174,6 +174,13 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A save sends the dirty fields and resets only those** (`resetField`). The mutation resolves after the refetch, so resetting the whole form with the submitted values would put old values back and the next save would revert someone else's change. A field typed back to its first value after the server's value changed is dirty, so it is sent (`views/InvoiceDetailView.tsx`, `hooks/forms.pure.ts`).
 - **A refetch keeps dirty fields** (`keepDirtyValues`). Undo passes `REPLACE_EDITS`, because `reset` otherwise inherits that option and `keepFieldsRef` is what writes the new values into the inputs (`components/detail/InvoiceEditForm.tsx`).
 - **PDFs come from the authenticated download.** The last `blob:` URL is revoked on the next download, as in the wallet's data export. Regenerate stays available on a cancelled invoice, so its stored copy can be rebuilt (`hooks/useInvoicePdf.ts`).
+- **A new invoice never carries one customer's details to the next.** Changing the recipient clears addressee, attention and the address, whether typed, filled or edited, and then applies the new recipient's prefill. A defaults answer that arrives late leaves what was typed for that recipient. Reference, description and date stay (`views/InvoiceCreateView.tsx`).
+- **Saving default billing details waits for the current ones.** Until they are read, or when the last read failed, the checkbox is disabled, because saving would otherwise switch off `automatic` invoicing. A failed save never repeats the create; the detail page says the address was not saved (`views/InvoiceCreateView.tsx`).
+- **A create without an answer is not retried.** A network error or a 5xx may have created the invoice, so the page says so, links to the list and refreshes the purchases, which drops any that were invoiced out of the selection (`hooks/create.pure.ts`).
+- **The list and totals stay as submitted while a create runs**, because the refetch drops the billed purchases before the redirect (`views/InvoiceCreateView.tsx`).
+- **Create does not submit on Enter**, because it moves money (`components/create/BillingDetailsForm.tsx`).
+- **The recipient search asks once per account type.** `GET /v1/users` takes a single `type`, and filtering a mixed page in the browser could hide a match behind points of sale or organs (`hooks/useRecipientSearch.ts`).
+- **The purchase table is memoised and its checkboxes read a context.** `DataTable` renders cell functions as components, so new column definitions would remount every checkbox and drop keyboard focus, and hundreds of rows must not re-render on each keystroke (`components/create/EligibleTransactionsCard.tsx`).
 
 ## Access control (`apps/backoffice`)
 

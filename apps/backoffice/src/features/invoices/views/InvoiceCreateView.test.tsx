@@ -1,0 +1,818 @@
+// @vitest-environment happy-dom
+import { ApiError, type TransactionResponse, type UserResponse } from '@sudosos/api';
+import { createSudososI18n } from '@sudosos/i18n';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { act, useSyncExternalStore } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { amsterdamToday, dayStartIso, startOfMonth, tillDayToExclusiveIso } from '../hooks/days.pure';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+import { InvoiceCreateView } from './InvoiceCreateView';
+
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  users: vi.fn(),
+  eligible: vi.fn(),
+  defaults: vi.fn(),
+  create: vi.fn(),
+  upsert: vi.fn(),
+  preview: vi.fn(),
+  refetch: vi.fn(),
+}));
+
+vi.mock('@sudosos/api', async (original) => ({
+  ...(await original<typeof import('@sudosos/api')>()),
+  useSession: mocks.session,
+  useUsersList: (params: unknown, enabled?: boolean) => mocks.users(params, enabled),
+  useEligibleInvoiceTransactions: (params: unknown, enabled?: boolean) => mocks.eligible(params, enabled),
+  useInvoiceUserDefaults: (id: number, enabled?: boolean) => mocks.defaults(id, enabled),
+  useCreateInvoice: () => ({ mutateAsync: mocks.create }),
+  useUpsertInvoiceUserDefaults: () => ({ mutateAsync: mocks.upsert }),
+  usePreviewInvoicePdf: () => ({ mutateAsync: mocks.preview }),
+}));
+
+const i18n = createSudososI18n({ en: { invoices: en }, nl: { invoices: nl } });
+
+const money = (amount: number) => ({ amount, currency: 'EUR', precision: 2 });
+
+function account(id: number, type: string, firstName: string, active = true): UserResponse {
+  return { id, type, firstName, lastName: 'Jansen', active, deleted: false } as UserResponse;
+}
+
+const MEMBER = account(40, 'MEMBER', 'Ada', false);
+const COMPANY = account(50, 'INVOICE', 'Acme');
+const OTHER_COMPANY = account(51, 'INVOICE', 'Globex');
+const EVERYONE = [MEMBER, COMPANY, OTHER_COMPANY];
+
+function purchase(id: number, priceCents: number, vat: number): TransactionResponse {
+  return {
+    id,
+    createdAt: `2026-12-0${id}T20:00:00.000Z`,
+    pointOfSale: { id: 1, name: 'BAC Borrel' },
+    totalPriceInclVat: money(priceCents * 2),
+    subTransactions: [
+      {
+        to: { firstName: 'BAC', lastName: '' },
+        subTransactionRows: [
+          {
+            amount: 2,
+            product: { name: 'Grolsch', priceInclVat: money(priceCents), vat: { percentage: vat } },
+          },
+        ],
+      },
+    ],
+  } as unknown as TransactionResponse;
+}
+
+const PURCHASES = [purchase(1, 121, 21), purchase(2, 109, 9)];
+
+interface DefaultsState {
+  data?: unknown;
+  isError?: boolean;
+}
+
+let host: HTMLDivElement;
+let root: Root;
+let permissions: Set<string>;
+let purchases: TransactionResponse[];
+let moreMatches: boolean;
+let defaults: Record<number, DefaultsState>;
+let version = 0;
+const listeners = new Set<() => void>();
+let router: ReturnType<typeof makeRouter>;
+
+function refresh() {
+  version += 1;
+  act(() => {
+    listeners.forEach((listener) => listener());
+  });
+}
+
+function Page() {
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => version,
+  );
+  return <InvoiceCreateView />;
+}
+
+function makeRouter() {
+  const rootRoute = createRootRoute({ component: Outlet });
+  const list = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/invoices',
+    component: () => <div data-testid="list-page">List</div>,
+  });
+  const create = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/invoices/new',
+    component: Page,
+  });
+  const detail = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/invoices/$invoiceId',
+    component: () => <div data-testid="detail-page" />,
+  });
+  const user = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/users/$userId',
+    component: () => <div />,
+  });
+  return createRouter({
+    routeTree: rootRoute.addChildren([list, create, detail, user]),
+    history: createMemoryHistory({ initialEntries: ['/invoices/new'] }),
+  });
+}
+
+async function mount() {
+  router = makeRouter();
+  await router.load();
+  await act(async () => {
+    root.render(
+      <I18nextProvider i18n={i18n}>
+        <RouterProvider router={router} />
+      </I18nextProvider>,
+    );
+  });
+}
+
+const text = () => document.body.textContent ?? '';
+const totals = () => host.querySelector('[data-testid="invoice-totals-card"]')!.textContent!.replace(/\s/g, ' ');
+
+function button(name: string): HTMLButtonElement {
+  const found = [...document.body.querySelectorAll('button')].find(
+    (candidate) => candidate.getAttribute('aria-label') === name || candidate.textContent?.trim() === name,
+  );
+  if (!found) throw new Error(`Button "${name}" not found`);
+  return found;
+}
+
+async function press(name: string) {
+  await act(async () => {
+    button(name).click();
+  });
+}
+
+function field(label: string): HTMLInputElement {
+  const found = [...host.querySelectorAll('label')].find((candidate) => candidate.textContent?.trim() === label);
+  const input = host.querySelector<HTMLInputElement>(`[id="${found?.getAttribute('for')}"]`);
+  if (!input) throw new Error(`Field "${label}" not found`);
+  return input;
+}
+
+async function type(label: string, value: string) {
+  const input = field(label);
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  await act(async () => {
+    setter?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function choose(user: UserResponse) {
+  await type('Recipient', user.firstName);
+  const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find((candidate) =>
+    candidate.textContent?.includes(user.firstName),
+  );
+  if (!option) throw new Error(`Option "${user.firstName}" not found`);
+  await act(async () => {
+    option.click();
+  });
+}
+
+async function fillRest() {
+  await type('Reference', 'BAC-9');
+  await type('Description', 'Gala drinks');
+}
+
+async function fillAddress() {
+  await type('Addressee', 'Ada Jansen');
+  await type('Street', 'Den Dolech 2');
+  await type('Postal code', '5612 AZ');
+  await type('City', 'Eindhoven');
+  await type('Country', 'Netherlands');
+}
+
+async function ready() {
+  await choose(MEMBER);
+  await press('Select all purchases');
+  await fillRest();
+  await fillAddress();
+}
+
+const saved = (id: number, street: string, automatic = false) => ({
+  data: {
+    user: { id },
+    street,
+    postalCode: `${id} AA`,
+    city: `City ${id}`,
+    country: `Country ${id}`,
+    automatic,
+  },
+});
+
+const saveBox = () =>
+  [...host.querySelectorAll('label')].find((label) => label.textContent?.includes('as default billing address'));
+
+function saveCheckbox(): HTMLButtonElement {
+  return host.querySelector<HTMLButtonElement>(`[id="${saveBox()!.getAttribute('for')}"]`)!;
+}
+
+async function tickSave() {
+  await act(async () => {
+    saveCheckbox().click();
+  });
+}
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const { happyDOM } = window as unknown as {
+    happyDOM: { settings: { enableIframePageLoading: boolean } };
+  };
+  happyDOM.settings.enableIframePageLoading = true;
+  vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set').mockImplementation(function (
+    this: HTMLIFrameElement,
+    url: string,
+  ) {
+    this.dataset.src = url;
+  });
+  await i18n.changeLanguage('en');
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  permissions = new Set(['create:Invoice', 'get:Invoice', 'update:Invoice', 'get:User']);
+  purchases = PURCHASES;
+  moreMatches = false;
+  defaults = { 50: saved(50, 'Acme Street'), 51: { data: null } };
+  mocks.session.mockImplementation(() => ({
+    can: (action: string, _relation: string, resource: string) => permissions.has(`${action}:${resource}`),
+  }));
+  mocks.users.mockImplementation((params: { type: string; search: string }, enabled?: boolean) => {
+    const records = EVERYONE.filter((user) => user.type === params.type && user.firstName.startsWith(params.search));
+    const count = moreMatches && params.type === 'MEMBER' ? 11 : records.length;
+    return {
+      data: enabled ? { records, _pagination: { take: 10, skip: 0, count } } : undefined,
+      isFetching: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
+  });
+  mocks.eligible.mockImplementation((_params: unknown, enabled?: boolean) => ({
+    data: enabled ? purchases : undefined,
+    isError: false,
+    isFetching: false,
+    refetch: mocks.refetch,
+  }));
+  mocks.defaults.mockImplementation((id: number, enabled?: boolean) => ({
+    data: enabled ? defaults[id]?.data : undefined,
+    isError: enabled ? Boolean(defaults[id]?.isError) : false,
+    refetch: vi.fn(),
+  }));
+  mocks.create.mockResolvedValue({ id: 7 });
+  mocks.upsert.mockResolvedValue({});
+  mocks.preview.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  document.body.innerHTML = '';
+  listeners.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('InvoiceCreateView recipient and purchases', () => {
+  it('searches only the invoicable account types, including inactive accounts', async () => {
+    await mount();
+    await type('Recipient', 'A');
+
+    const asked = mocks.users.mock.calls.filter(([, enabled]) => enabled).map(([params]) => params);
+    expect([...new Set(asked.map((params) => params.type))].sort()).toEqual([
+      'INVOICE',
+      'LOCAL_ADMIN',
+      'LOCAL_USER',
+      'MEMBER',
+    ]);
+    for (const params of asked) {
+      expect(params).not.toHaveProperty('active');
+      expect(params.deleted).toBe(false);
+    }
+    const options = [...document.body.querySelectorAll('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Acme Jansen'),
+      expect.stringContaining('Ada Jansen'),
+    ]);
+    expect(options[1]!.textContent).toContain('Inactive');
+  });
+
+  it('announces in a status region when a type has more matches than are listed', async () => {
+    moreMatches = true;
+    await mount();
+    await type('Recipient', 'A');
+
+    const options = [...document.body.querySelectorAll('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Acme Jansen'),
+      expect.stringContaining('Ada Jansen'),
+    ]);
+    for (const option of options) {
+      expect(option.getAttribute('aria-disabled')).toBeNull();
+    }
+
+    const status = [...host.querySelectorAll('[role="status"]')].find((node) =>
+      node.textContent?.includes('Not all matches are shown'),
+    );
+    expect(status).toBeDefined();
+    expect(status!.textContent).toContain('Type more');
+
+    moreMatches = false;
+    await type('Recipient', 'Ad');
+    expect(text()).not.toContain('Not all matches are shown');
+
+    moreMatches = true;
+    await type('Recipient', 'A');
+    expect(status!.textContent).toContain('Not all matches are shown');
+
+    await choose(MEMBER);
+    expect(text()).not.toContain('Not all matches are shown');
+  });
+
+  it('asks for the purchases since the first of this month, with no end', async () => {
+    await mount();
+    await choose(MEMBER);
+
+    const from = startOfMonth(amsterdamToday());
+    expect(field('From').value).toBe(from);
+    expect(field('Till').value).toBe('');
+    expect(mocks.eligible).toHaveBeenLastCalledWith(
+      { forId: 40, fromDate: dayStartIso(from), tillDate: undefined },
+      true,
+    );
+
+    await type('Till', from);
+    expect(mocks.eligible).toHaveBeenLastCalledWith(
+      { forId: 40, fromDate: dayStartIso(from), tillDate: tillDayToExclusiveIso(from) },
+      true,
+    );
+  });
+
+  it('names the point of sale and seller under the date, where a narrow screen shows it', async () => {
+    await mount();
+    await choose(MEMBER);
+
+    const dateCell = host.querySelector('tbody tr td:nth-child(2)')!;
+    expect(dateCell.textContent).toContain('BAC Borrel · BAC');
+    expect(dateCell.querySelector('[title="BAC Borrel · BAC"]')).not.toBeNull();
+  });
+
+  it('adds up VAT and the total as purchases are ticked', async () => {
+    await mount();
+    await choose(MEMBER);
+    expect(totals()).not.toContain('21%');
+
+    await press('Select purchase #1');
+    expect(totals()).toContain('21%');
+    expect(totals()).toContain('€ 2,42');
+    expect(totals()).not.toContain('9%');
+
+    await press('Select purchase #2');
+    expect(totals()).toContain('9%');
+    expect(totals()).toContain('€ 4,60');
+  });
+
+  it('ticks every listed purchase with select all, and clears them again', async () => {
+    await mount();
+    await choose(MEMBER);
+
+    await press('Select all purchases');
+    expect(button('Select purchase #1').getAttribute('aria-checked')).toBe('true');
+    expect(button('Select purchase #2').getAttribute('aria-checked')).toBe('true');
+    expect(text()).toContain('2 of 2 selected');
+
+    await press('Select all purchases');
+    expect(text()).toContain('0 of 2 selected');
+  });
+
+  it('keeps the same checkbox in place when it is ticked, so keyboard focus stays', async () => {
+    await mount();
+    await choose(MEMBER);
+    const box = button('Select purchase #1');
+    box.focus();
+
+    await press('Select purchase #1');
+
+    expect(box.isConnected).toBe(true);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('clears the selection when the recipient or the period changes', async () => {
+    await mount();
+    await choose(MEMBER);
+    await press('Select all purchases');
+
+    await choose(COMPANY);
+    expect(text()).toContain('0 of 2 selected');
+
+    await press('Select all purchases');
+    await type('Till', amsterdamToday());
+    expect(text()).toContain('0 of 2 selected');
+  });
+
+  it('drops a selected purchase that is no longer listed, for good', async () => {
+    await mount();
+    await choose(MEMBER);
+    await press('Select all purchases');
+
+    purchases = [PURCHASES[1]!];
+    refresh();
+    expect(text()).toContain('1 of 1 selected');
+    expect(totals()).not.toContain('21%');
+
+    purchases = PURCHASES;
+    refresh();
+    expect(text()).toContain('1 of 2 selected');
+  });
+});
+
+describe('InvoiceCreateView billing details', () => {
+  it('fills the saved address and the addressee of an invoice account', async () => {
+    await mount();
+    await choose(COMPANY);
+
+    expect(field('Addressee').value).toBe('Acme Jansen');
+    expect(field('Street').value).toBe('Acme Street');
+    expect(field('City').value).toBe('City 50');
+  });
+
+  it('keeps what the admin typed when the saved address arrives late', async () => {
+    defaults[50] = {};
+    await mount();
+    await choose(COMPANY);
+    await type('Street', 'Typed Street');
+
+    defaults[50] = saved(50, 'Acme Street');
+    refresh();
+
+    expect(field('Street').value).toBe('Typed Street');
+    expect(field('City').value).toBe('City 50');
+  });
+
+  it('never carries one customer over to the next, typed, filled or edited', async () => {
+    await mount();
+    await choose(COMPANY);
+    await type('Addressee', 'Acme BV');
+    await type('Street', 'Acme Street 2');
+    await type('Attention (optional)', 'Kim');
+    await fillRest();
+    await type('Invoice date', '2026-11-30');
+
+    await choose(OTHER_COMPANY);
+    expect(field('Addressee').value).toBe('Globex Jansen');
+    for (const label of ['Attention (optional)', 'Street', 'Postal code', 'City', 'Country']) {
+      expect(field(label).value).toBe('');
+    }
+    expect(field('Reference').value).toBe('BAC-9');
+    expect(field('Description').value).toBe('Gala drinks');
+    expect(field('Invoice date').value).toBe('2026-11-30');
+  });
+
+  it('clears an address typed by hand when another recipient is chosen', async () => {
+    await mount();
+    await choose(MEMBER);
+    await fillAddress();
+
+    await choose(COMPANY);
+    expect(field('Addressee').value).toBe('Acme Jansen');
+    expect(field('Street').value).toBe('Acme Street');
+
+    await choose(MEMBER);
+    for (const label of ['Addressee', 'Street', 'Postal code', 'City', 'Country']) {
+      expect(field(label).value).toBe('');
+    }
+  });
+
+  it('keeps what was typed for the next recipient when its saved address arrives late', async () => {
+    defaults[51] = {};
+    await mount();
+    await choose(COMPANY);
+    await choose(OTHER_COMPANY);
+    await type('Street', 'Typed Street');
+
+    defaults[51] = saved(51, 'Globex Street');
+    refresh();
+
+    expect(field('Street').value).toBe('Typed Street');
+    expect(field('City').value).toBe('City 51');
+  });
+
+  it('offers to save defaults only for invoice accounts to someone who may update', async () => {
+    await mount();
+    await choose(MEMBER);
+    expect(saveBox()).toBeUndefined();
+
+    await choose(COMPANY);
+    expect(saveBox()).toBeDefined();
+
+    permissions.delete('update:Invoice');
+    refresh();
+    expect(saveBox()).toBeUndefined();
+  });
+
+  it('shows a failed address load without the save box to someone who may not update', async () => {
+    permissions.delete('update:Invoice');
+    defaults[50] = { isError: true };
+    await mount();
+    await choose(COMPANY);
+
+    expect(text()).toContain('Could not load the saved address');
+    expect(saveBox()).toBeUndefined();
+  });
+
+  it('cannot save defaults while the saved ones are unknown', async () => {
+    defaults[50] = { isError: true };
+    await mount();
+    await choose(COMPANY);
+
+    expect(saveCheckbox().disabled).toBe(true);
+    expect(text()).toContain('Could not load the saved address');
+  });
+
+  it('does not save the address when the box is not ticked', async () => {
+    await mount();
+    await choose(COMPANY);
+    await press('Select all purchases');
+    await fillRest();
+    await press('Create invoice');
+
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it('unticks the save box when the recipient changes', async () => {
+    await mount();
+    await choose(COMPANY);
+    await tickSave();
+    expect(saveCheckbox().getAttribute('aria-checked')).toBe('true');
+
+    await choose(OTHER_COMPANY);
+    expect(saveCheckbox().getAttribute('aria-checked')).toBe('false');
+    await choose(COMPANY);
+    expect(saveCheckbox().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('writes nothing once reading the saved address has failed, also with an older answer', async () => {
+    defaults[50] = saved(50, 'Acme Street', true);
+    await mount();
+    await choose(COMPANY);
+    await press('Select all purchases');
+    await fillRest();
+    await tickSave();
+
+    defaults[50] = { ...saved(50, 'Acme Street', true), isError: true };
+    refresh();
+    expect(saveCheckbox().disabled).toBe(true);
+    expect(saveCheckbox().getAttribute('aria-checked')).toBe('false');
+    expect(text()).toContain('Could not load the saved address');
+
+    await press('Create invoice');
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it('saves the address after the invoice and keeps automatic invoicing as it was', async () => {
+    defaults[50] = saved(50, 'Acme Street', true);
+    await mount();
+    await choose(COMPANY);
+    await press('Select all purchases');
+    await fillRest();
+    await tickSave();
+    await press('Create invoice');
+
+    expect(mocks.upsert).toHaveBeenCalledWith({
+      path: { id: 50 },
+      body: {
+        street: 'Acme Street',
+        postalCode: '50 AA',
+        city: 'City 50',
+        country: 'Country 50',
+        automatic: true,
+      },
+    });
+    expect(mocks.create.mock.invocationCallOrder[0]).toBeLessThan(mocks.upsert.mock.invocationCallOrder[0]!);
+  });
+});
+
+describe('InvoiceCreateView submitting', () => {
+  it('disables preview and create until something is selected and the form is valid', async () => {
+    await mount();
+    await choose(MEMBER);
+    await fillRest();
+    await fillAddress();
+    expect(button('Create invoice').disabled).toBe(true);
+    expect(button('Preview PDF').disabled).toBe(true);
+
+    await press('Select purchase #1');
+    expect(button('Create invoice').disabled).toBe(false);
+    expect(button('Preview PDF').disabled).toBe(false);
+
+    await type('City', '  ');
+    expect(button('Create invoice').disabled).toBe(true);
+    expect(button('Preview PDF').disabled).toBe(true);
+  });
+
+  it('previews the body it would create in a titled frame and revokes the URL on close', async () => {
+    await mount();
+    await ready();
+    await press('Preview PDF');
+
+    const frame = document.body.querySelector('iframe')!;
+    expect(frame.title).toBe('Invoice preview PDF');
+    expect(frame.dataset.src).toBe('blob:preview');
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    await press('Close');
+    expect(document.body.querySelector('iframe')).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+
+    await press('Create invoice');
+    expect(mocks.create.mock.calls[0]![0].body).toEqual(mocks.preview.mock.calls[0]![0]);
+  });
+
+  it('revokes the preview URL when the page is left', async () => {
+    await mount();
+    await ready();
+    await press('Preview PDF');
+
+    act(() => root.unmount());
+
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    root = createRoot(host);
+  });
+
+  it('keeps the form when the PDF service fails', async () => {
+    mocks.preview.mockRejectedValue(new ApiError(502, 'x', { code: 'PDF_SERVICE_FAILED' }));
+    await mount();
+    await ready();
+    await press('Preview PDF');
+
+    expect(text()).toContain('The PDF service could not make this invoice');
+    expect(field('Reference').value).toBe('BAC-9');
+    expect(text()).toContain('2 of 2 selected');
+    expect(document.body.querySelector('iframe')).toBeNull();
+  });
+
+  it('does not change the selection while the invoice is being created', async () => {
+    mocks.create.mockImplementation(() => new Promise(() => {}));
+    await mount();
+    await ready();
+    await press('Create invoice');
+
+    await act(async () => {
+      host.querySelector<HTMLElement>('tbody tr')!.click();
+    });
+
+    expect(text()).toContain('2 of 2 selected');
+  });
+
+  it('keeps the list and totals as submitted while the create runs', async () => {
+    mocks.create.mockImplementation(() => {
+      purchases = [];
+      return new Promise(() => {});
+    });
+    await mount();
+    await ready();
+    await press('Create invoice');
+    refresh();
+
+    expect(text()).toContain('2 of 2 selected');
+    expect(totals()).toContain('€ 4,60');
+    expect(button('Select purchase #1').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows the refreshed list again when the create is refused', async () => {
+    mocks.create.mockImplementation(async () => {
+      purchases = [PURCHASES[1]!];
+      throw new ApiError(400, 'x');
+    });
+    await mount();
+    await ready();
+    await press('Create invoice');
+    refresh();
+
+    expect(text()).toContain('1 of 1 selected');
+    expect(totals()).toContain('€ 2,18');
+  });
+
+  it('creates once and opens the new invoice without asking to leave', async () => {
+    let resolve = (_value: { id: number }) => {};
+    mocks.create.mockImplementation(() => new Promise((done) => (resolve = done)));
+    await mount();
+    await ready();
+
+    await act(async () => {
+      button('Create invoice').click();
+      button('Create invoice').click();
+    });
+    await act(async () => resolve({ id: 7 }));
+    await act(async () => {});
+
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.create).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        forId: 40,
+        transactionIDs: [1, 2],
+        amount: money(460),
+        reference: 'BAC-9',
+      }),
+    });
+    expect(router.state.location.pathname).toBe('/invoices/7');
+    expect(router.state.location.state.invoiceDefaultsFailed).toBeUndefined();
+    expect(text()).not.toContain('Leave without saving?');
+  });
+
+  it('still opens the invoice, flagged, when saving the defaults fails', async () => {
+    mocks.upsert.mockRejectedValue(new ApiError(500, 'x'));
+    await mount();
+    await choose(COMPANY);
+    await press('Select all purchases');
+    await fillRest();
+    await tickSave();
+    await press('Create invoice');
+
+    expect(router.state.location.pathname).toBe('/invoices/7');
+    expect(router.state.location.state.invoiceDefaultsFailed).toBe(true);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [400, 'The server refused this invoice'],
+    [409, 'These purchases changed while you were working'],
+  ])('keeps the input and refreshes the purchases after a %s', async (status, sentence) => {
+    mocks.create.mockRejectedValue(new ApiError(status, 'x'));
+    await mount();
+    await ready();
+    await press('Create invoice');
+
+    expect(text()).toContain(sentence);
+    expect(text()).not.toContain('invoiced or paid');
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    expect(field('Reference').value).toBe('BAC-9');
+    expect(text()).toContain('2 of 2 selected');
+    expect(button('Create invoice').disabled).toBe(false);
+  });
+
+  it('warns that the invoice may exist when the answer is lost, without retrying', async () => {
+    mocks.create.mockRejectedValue(new TypeError('Failed to fetch'));
+    await mount();
+    await ready();
+    await press('Create invoice');
+
+    expect(text()).toContain('The invoice may have been created');
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    const link = [...host.querySelectorAll('a')].find((anchor) => anchor.textContent === 'Check the invoices list');
+    expect(link?.getAttribute('href')).toBe('/invoices');
+  });
+
+  it('asks before leaving once a recipient is chosen', async () => {
+    await mount();
+    await choose(MEMBER);
+    await act(async () => {
+      void router.navigate({ to: '/invoices' });
+    });
+
+    expect(text()).toContain('Leave without saving?');
+    expect(router.state.location.pathname).toBe('/invoices/new');
+  });
+});
+
+describe('InvoiceCreateView access', () => {
+  it.each([
+    ['create:Invoice', 'You cannot create invoices'],
+    ['get:Invoice', 'You cannot view unpaid purchases'],
+    ['get:User', 'You cannot look up accounts'],
+  ])('explains why the page cannot be used without %s', async (permission, sentence) => {
+    permissions.delete(permission);
+    await mount();
+
+    expect(text()).toContain(sentence);
+    expect(host.querySelector('input')).toBeNull();
+  });
+});

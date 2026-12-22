@@ -28,7 +28,16 @@
     "searching": "Zoeken...",
     "noMatch": "Geen accounts gevonden.",
     "searchError": "Accounts zoeken is mislukt.",
-    "deleted": "Verwijderd"
+    "deleted": "Verwijderd",
+    "types": {
+      "MEMBER": "Lid",
+      "LOCAL_USER": "Lokale gebruiker",
+      "LOCAL_ADMIN": "Lokale beheerder",
+      "INVOICE": "Factuuraccount"
+    },
+    "inactive": "Inactief",
+    "search": "Naam van het account",
+    "more": "Niet alle treffers worden getoond. Typ meer."
   },
   "table": {
     "reference": "Kenmerk",
@@ -54,7 +63,62 @@
     "hide": "Facturen verbergen"
   },
   "create": {
-    "title": "Nieuwe factuur"
+    "title": "Nieuwe factuur",
+    "noCreate": "Je kunt geen facturen aanmaken.",
+    "noPurchases": "Je kunt openstaande aankopen niet bekijken, dus er kan geen factuur worden gemaakt.",
+    "noLookup": "Je kunt geen accounts opzoeken, dus er kan geen ontvanger worden gekozen.",
+    "purchases": {
+      "title": "Te factureren aankopen",
+      "idle": "Kies een ontvanger om de openstaande aankopen te zien.",
+      "empty": "Geen openstaande aankopen in deze periode.",
+      "period": "De einddatum ligt voor de begindatum.",
+      "loadError": "De aankopen konden niet worden geladen.",
+      "refreshError": "Deze lijst kon niet worden vernieuwd.",
+      "checking": "Controleren...",
+      "date": "Datum",
+      "items": "Verkoper en producten",
+      "amount": "Bedrag",
+      "selectAll": "Alle aankopen selecteren",
+      "select": "Aankoop #{{id}} selecteren",
+      "selected": "{{selected}} van {{total}} geselecteerd"
+    },
+    "details": {
+      "title": "Factuurgegevens",
+      "saveDefaults": "Opslaan als standaard factuuradres",
+      "saveHint": "Bewaart straat, postcode, plaats en land voor dit account.",
+      "defaultsError": "Het opgeslagen adres van dit account kon niet worden geladen. Controleer de adresvelden zelf.",
+      "settings": "Factuurinstellingen van dit account"
+    },
+    "totals": {
+      "title": "Totaal",
+      "toPay": "Totaal incl. btw",
+      "selectFirst": "Selecteer minstens één aankoop.",
+      "fillFirst": "Vul de factuurgegevens in.",
+      "preview": "PDF-voorbeeld",
+      "create": "Factuur aanmaken",
+      "creating": "Factuur wordt aangemaakt...",
+      "previewing": "Voorbeeld wordt gemaakt..."
+    },
+    "preview": {
+      "title": "Factuurvoorbeeld",
+      "frame": "PDF-voorbeeld van de factuur",
+      "description": "Er is nog niets aangemaakt.",
+      "close": "Sluiten"
+    },
+    "errors": {
+      "create": {
+        "refused": "De server heeft deze factuur geweigerd. De lijst met aankopen is vernieuwd, dus controleer je selectie en de factuurgegevens en probeer het opnieuw.",
+        "conflict": "Deze aankopen zijn intussen veranderd. De lijst is vernieuwd, dus controleer je selectie en probeer het opnieuw.",
+        "general": "De factuur is niet aangemaakt. Probeer het opnieuw.",
+        "unknown": "We kregen geen antwoord. De factuur is misschien wel aangemaakt, dus controleer de facturenlijst voordat je het opnieuw probeert.",
+        "list": "Bekijk de facturenlijst"
+      },
+      "preview": {
+        "service": "De PDF-dienst kon deze factuur niet maken. Probeer het zo opnieuw.",
+        "refused": "De server heeft dit voorbeeld geweigerd. De lijst is vernieuwd, dus controleer je selectie en probeer het opnieuw.",
+        "other": "Het voorbeeld kon niet worden gemaakt. Probeer het opnieuw."
+      }
+    }
   },
   "detail": {
     "title": "Factuur",
@@ -151,7 +215,8 @@
       "empty": "Aan deze factuur zijn geen transacties gekoppeld.",
       "loadError": "De transacties konden niet worden geladen."
     },
-    "unsavedDropped": "Je niet-opgeslagen wijzigingen zijn vervallen. Deze factuur kan niet meer worden gewijzigd."
+    "unsavedDropped": "Je niet-opgeslagen wijzigingen zijn vervallen. Deze factuur kan niet meer worden gewijzigd.",
+    "defaultsNotSaved": "De factuur is aangemaakt, maar het standaard factuuradres is niet opgeslagen."
   },
   "validation": {
     "required": "Vul dit veld in.",

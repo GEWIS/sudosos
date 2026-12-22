@@ -28,7 +28,16 @@
     "searching": "Searching...",
     "noMatch": "No accounts match.",
     "searchError": "Could not search accounts.",
-    "deleted": "Deleted"
+    "deleted": "Deleted",
+    "types": {
+      "MEMBER": "Member",
+      "LOCAL_USER": "Local user",
+      "LOCAL_ADMIN": "Local admin",
+      "INVOICE": "Invoice account"
+    },
+    "inactive": "Inactive",
+    "search": "Name of the account",
+    "more": "Not all matches are shown. Type more."
   },
   "table": {
     "reference": "Reference",
@@ -54,7 +63,62 @@
     "hide": "Hide invoices"
   },
   "create": {
-    "title": "New invoice"
+    "title": "New invoice",
+    "noCreate": "You cannot create invoices.",
+    "noPurchases": "You cannot view unpaid purchases, so an invoice cannot be made.",
+    "noLookup": "You cannot look up accounts, so no recipient can be chosen.",
+    "purchases": {
+      "title": "Purchases to invoice",
+      "idle": "Choose a recipient to see their unpaid purchases.",
+      "empty": "No unpaid purchases in this period.",
+      "period": "The end date is before the start date.",
+      "loadError": "Could not load the purchases.",
+      "refreshError": "Could not refresh this list.",
+      "checking": "Checking...",
+      "date": "Date",
+      "items": "Seller and items",
+      "amount": "Amount",
+      "selectAll": "Select all purchases",
+      "select": "Select purchase #{{id}}",
+      "selected": "{{selected}} of {{total}} selected"
+    },
+    "details": {
+      "title": "Billing details",
+      "saveDefaults": "Save as default billing address",
+      "saveHint": "Saves street, postal code, city and country for this account.",
+      "defaultsError": "Could not load the saved address of this account. Check the address fields yourself.",
+      "settings": "Invoicing settings of this account"
+    },
+    "totals": {
+      "title": "Total",
+      "toPay": "Total incl. VAT",
+      "selectFirst": "Select at least one purchase.",
+      "fillFirst": "Fill in the billing details.",
+      "preview": "Preview PDF",
+      "create": "Create invoice",
+      "creating": "Creating the invoice...",
+      "previewing": "Preparing the preview..."
+    },
+    "preview": {
+      "title": "Invoice preview",
+      "frame": "Invoice preview PDF",
+      "description": "Nothing has been created yet.",
+      "close": "Close"
+    },
+    "errors": {
+      "create": {
+        "refused": "The server refused this invoice. The list of purchases has been refreshed, so check your selection and the billing details, then try again.",
+        "conflict": "These purchases changed while you were working. The list has been refreshed, so check your selection and try again.",
+        "general": "The invoice was not created. Try again.",
+        "unknown": "We got no answer. The invoice may have been created, so check the invoices list before trying again.",
+        "list": "Check the invoices list"
+      },
+      "preview": {
+        "service": "The PDF service could not make this invoice. Try again in a moment.",
+        "refused": "The server refused this preview. The list has been refreshed, so check your selection and try again.",
+        "other": "Could not make the preview. Try again."
+      }
+    }
   },
   "detail": {
     "title": "Invoice",
@@ -151,7 +215,8 @@
       "empty": "No transactions are linked to this invoice.",
       "loadError": "Could not load the transactions."
     },
-    "unsavedDropped": "Your unsaved changes were dropped. This invoice can no longer be changed."
+    "unsavedDropped": "Your unsaved changes were dropped. This invoice can no longer be changed.",
+    "defaultsNotSaved": "The invoice was created, but the default billing address was not saved."
   },
   "validation": {
     "required": "Fill in this field.",

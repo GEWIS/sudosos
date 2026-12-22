@@ -24,9 +24,10 @@ import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
 import { PaginationFooter } from '../../../../lib/PaginationFooter';
-import { isDay } from '../../hooks/days.pure';
+import { formatDate } from '../../hooks/days.pure';
 import { recipientName } from '../../hooks/recipient.pure';
 import { hasActiveInvoiceFilters, type InvoicesSearch } from '../../hooks/search.pure';
+import { DayInput } from '../DayInput';
 import { InvoiceStateBadge } from '../InvoiceStateBadge';
 
 export type InvoicesDirectoryState = 'loading' | 'error' | 'loaded';
@@ -51,52 +52,6 @@ export interface InvoicesDirectoryContentProps {
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const STATES: readonly InvoiceState[] = ['CREATED', 'SENT', 'PAID', 'DELETED'];
 const PAGE_SIZES: readonly InvoicesSearch['pageSize'][] = [20, 50, 100];
-
-function formatDate(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'Europe/Amsterdam',
-  }).format(new Date(iso));
-}
-
-interface DayFilterProps {
-  id: string;
-  label: string;
-  value: string;
-  onCommit: (day: string) => void;
-}
-
-function DayFilter({ id, label, value, onCommit }: DayFilterProps) {
-  const [draft, setDraft] = useState({ text: value, source: value });
-  if (draft.source !== value) setDraft({ text: value, source: value });
-
-  function commit(input: HTMLInputElement): boolean {
-    const day = input.value;
-    const complete = day === '' ? !input.validity.badInput : isDay(day);
-    if (complete && day !== value) onCommit(day);
-    return complete;
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        onBlur={(event) => {
-          if (!commit(event.target)) setDraft({ text: value, source: value });
-        }}
-        onChange={(event) => {
-          setDraft({ text: event.target.value, source: value });
-          commit(event.target);
-        }}
-        type="date"
-        value={draft.text}
-      />
-    </div>
-  );
-}
 
 export function InvoicesDirectoryContent({
   state,
@@ -279,14 +234,14 @@ export function InvoicesDirectoryContent({
                   </div>
                 ) : null}
 
-                <DayFilter
+                <DayInput
                   id={`${id}-from`}
                   key={`from-${clearCount}`}
                   label={t('invoices.filters.fromLabel')}
                   onCommit={(from) => onSearchChange({ from, page: 1 })}
                   value={search.from}
                 />
-                <DayFilter
+                <DayInput
                   id={`${id}-till`}
                   key={`till-${clearCount}`}
                   label={t('invoices.filters.tillLabel')}
