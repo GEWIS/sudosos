@@ -127,6 +127,7 @@ import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface CalculateFinesParams {
   userTypes?: UserType[];
+  active?: boolean;
   userIds?: number[];
   referenceDates: Date[];
 }
@@ -249,17 +250,18 @@ export default class DebtorService extends WithManager {
   /**
    * Return all users that had at most -5 euros balance both now and on the reference date
    * For all these users, also return their fine based on the reference date.
-   * @param params - the filter fields (see {@link CalculateFinesParams}): `userTypes` and `userIds`
+   * @param params - the filter fields (see {@link CalculateFinesParams}): `userTypes`, `active` and `userIds`
    * narrow which users are considered; `referenceDates` lists the dates on which the user must
    * have a negative balance (the first date determines the size of the fine).
    */
-  public async calculateFinesOnDate({ userTypes, userIds, referenceDates }: CalculateFinesParams): Promise<UserToFineResponse[]> {
+  public async calculateFinesOnDate({ userTypes, active, userIds, referenceDates }: CalculateFinesParams): Promise<UserToFineResponse[]> {
     if (referenceDates.length === 0) throw new InvalidInputError('No reference dates given.');
 
     const balances = await Promise.all(referenceDates.map((date) => new BalanceService().getBalances({
       maxBalance: DineroTransformer.Instance.from(-500),
       date,
       userTypes,
+      active,
       ids: userIds,
     })));
 

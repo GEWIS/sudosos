@@ -125,7 +125,7 @@ export default class BalanceController extends BaseController {
    * @param {string} orderBy.query - Column to order balance by - eg: id,amount
    * @param {string} orderDirection.query - enum:ASC,DESC - Order direction
    * @param {boolean} includeDeleted.query - Whether to include deleted users
-   * @param {boolean} inactive.query - Whether to only return inactive users
+   * @param {boolean} active.query - Only active (true) or inactive (false) users. Both if omitted
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
    * @return {PaginatedBalanceResponse} 200 - The requested user's balance
@@ -150,7 +150,7 @@ export default class BalanceController extends BaseController {
         orderBy: asBalanceOrderColumn(req.query.orderBy),
         orderDirection: asOrderingDirection(req.query.orderDirection),
         includeDeleted: asBoolean(req.query.includeDeleted),
-        inactive: asBoolean(req.query.inactive),
+        active: asBoolean(req.query.active),
       };
       const pagination = parseRequestPagination(req);
       take = pagination.take;
