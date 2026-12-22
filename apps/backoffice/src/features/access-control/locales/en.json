@@ -151,6 +151,11 @@
     "fullControl": "{{role}} can manage roles and permissions. {{name}} could give themselves any access in SudoSOS. Assign anyway?",
     "submit": "Assign"
   },
+  "removePerson": {
+    "title": "Remove person",
+    "body": "Remove {{role}} from {{name}}? They lose it within 30 minutes.",
+    "submit": "Remove"
+  },
   "selfLockout": {
     "body": "This removes your own access to {{what}} right away. You may not be able to undo it. Continue?",
     "whatMany_one": "{{count}} permission of {{role}}",

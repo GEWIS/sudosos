@@ -151,6 +151,11 @@
     "fullControl": "{{role}} kan rollen en rechten beheren. {{name}} kan zichzelf daarmee elke toegang in SudoSOS geven. Toch toekennen?",
     "submit": "Toekennen"
   },
+  "removePerson": {
+    "title": "Persoon weghalen",
+    "body": "{{role}} weghalen bij {{name}}? Diegene verliest de rol binnen 30 minuten.",
+    "submit": "Weghalen"
+  },
   "selfLockout": {
     "body": "Hiermee haal je je eigen toegang tot {{what}} meteen weg. Misschien kun je dat niet meer terugdraaien. Doorgaan?",
     "whatMany_one": "{{count}} recht van {{role}}",
