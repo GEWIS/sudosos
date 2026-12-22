@@ -50,7 +50,7 @@ const HTTP_PATHS = /^(middleware|gewis\/controller|controller(?!\/(request|respo
 const DESCRIPTIONS: Record<Metric, string> = {
   genericErrorThrows: '`throw new Error(...)` instead of a typed error',
   rawUserLookups: 'User lookups that bypass `UserService.getOptions()`',
-  serviceHttpImports: 'src/service/ imports of the HTTP layer other than request/response DTOs (D6 boundary)',
+  serviceHttpImports: 'src/service/ imports of the HTTP layer other than request/response DTOs (see docs/decisions.md)',
 };
 
 const USER_QUERY_METHODS = new Set([

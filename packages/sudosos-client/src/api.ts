@@ -4589,17 +4589,72 @@ export interface PermissionVocabularyResponse {
     'attributes': Array<string>;
 }
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles). The `email` of each user is only included if the caller may read the email of all users.
+ * 
+ * @export
+ * @interface PointOfSaleAssociateResponse
+ */
+export interface PointOfSaleAssociateResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'nickname'?: string;
+    /**
+     * The email of the user. Only included if the caller may read the email of all users
+     * @type {string}
+     * @memberof PointOfSaleAssociateResponse
+     */
+    'email'?: string;
+}
+/**
+ * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles).
  * @export
  * @interface PointOfSaleAssociateUsersResponse
  */
 export interface PointOfSaleAssociateUsersResponse {
     /**
      * 
-     * @type {UserResponse}
+     * @type {PointOfSaleAssociateResponse}
      * @memberof PointOfSaleAssociateUsersResponse
      */
-    'owner': UserResponse;
+    'owner': PointOfSaleAssociateResponse;
     /**
      * Members that belong to the owner with stable indices
      * @type {Array<UserWithIndex>}
@@ -4608,10 +4663,10 @@ export interface PointOfSaleAssociateUsersResponse {
     'ownerMembers': Array<UserWithIndex>;
     /**
      * Users that belong to at least one cashier role of this point of sale
-     * @type {Array<UserResponse>}
+     * @type {Array<PointOfSaleAssociateResponse>}
      * @memberof PointOfSaleAssociateUsersResponse
      */
-    'cashiers': Array<UserResponse>;
+    'cashiers': Array<PointOfSaleAssociateResponse>;
 }
 /**
  * 
@@ -8498,83 +8553,11 @@ export interface UserWithIndex {
      */
     'nickname'?: string;
     /**
-     * Whether the user activated
-     * @type {boolean}
-     * @memberof UserWithIndex
-     */
-    'active': boolean;
-    /**
-     * Whether the user is deleted
-     * @type {boolean}
-     * @memberof UserWithIndex
-     */
-    'deleted': boolean;
-    /**
-     * The type of user
-     * @type {string}
-     * @memberof UserWithIndex
-     */
-    'type': string;
-    /**
-     * If local user, the e-mail of the user
+     * The email of the user. Only included if the caller may read the email of all users
      * @type {string}
      * @memberof UserWithIndex
      */
     'email'?: string;
-    /**
-     * Whether this user is required to accept the TOS
-     * @type {boolean}
-     * @memberof UserWithIndex
-     */
-    'tosRequired'?: boolean;
-    /**
-     * 
-     * @type {TermsOfServiceStatus}
-     * @memberof UserWithIndex
-     */
-    'acceptedToS'?: TermsOfServiceStatus;
-    /**
-     * Whether data about this user can be used (non-anonymously) for more data science!
-     * @type {boolean}
-     * @memberof UserWithIndex
-     */
-    'extensiveDataProcessing'?: boolean;
-    /**
-     * Whether someone is old enough to drink beer
-     * @type {boolean}
-     * @memberof UserWithIndex
-     */
-    'ofAge'?: boolean;
-    /**
-     * Whether this user can get a negative balance
-     * @type {boolean}
-     * @memberof UserWithIndex
-     */
-    'canGoIntoDebt': boolean;
-    /**
-     * The external id of the user (e.g., GEWIS member ID)
-     * @type {number}
-     * @memberof UserWithIndex
-     */
-    'memberId'?: number;
-    /**
-     * 
-     * @type {BasePointOfSaleInfoResponse}
-     * @memberof UserWithIndex
-     */
-    'pos'?: BasePointOfSaleInfoResponse;
-    /**
-     * ISO date at which the account expires (null for accounts without expiry)
-     * @type {string}
-     * @memberof UserWithIndex
-     */
-    'expiryDate'?: string | null;
-    /**
-     * Whether organ members can manage this organ\'s products and containers
-     * @type {boolean}
-     * @memberof UserWithIndex
-     */
-    'productSelfService'?: boolean;
     /**
      * Stable position index for sorting
      * @type {number}
@@ -8582,8 +8565,6 @@ export interface UserWithIndex {
      */
     'index': number;
 }
-
-
 /**
  * A request body that failed validation. Carries the same `code` and `message` as an `ErrorResponse`, so clients can match every 400 on `code`.
  * @export

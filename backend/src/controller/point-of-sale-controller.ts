@@ -47,13 +47,18 @@ import { parseGetPointOfSaleFilters } from './request/filters/point-of-sale-filt
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import userTokenInOrgan from '../helpers/token-helper';
 import TransactionService from '../service/transaction-service';
-import { PointOfSaleWithContainersResponse } from './response/point-of-sale-response';
+import {
+  PointOfSaleAssociateResponse,
+  PointOfSaleAssociateUsersResponse,
+  PointOfSaleWithContainersResponse,
+} from './response/point-of-sale-response';
 import UserService from '../service/user-service';
 import ProductService from '../service/product-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { getRequestBody } from '../helpers/request-body';
 import { NotFoundError } from '../errors';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
+import User from '../entity/user/user';
 
 /**
  * Controller for managing all routes related to the `point of sale` entity.
@@ -510,26 +515,17 @@ export default class PointOfSaleController extends BaseController {
       const [cashierUsers] = await new UserService().getUsers({
         assignedRoleIds: pos.cashierRoles.map((r) => r.id),
       });
-      const cashierRecords = cashierUsers.map((u) => UserService.asUserResponse(u, true));
-
-      // Map organ members to response format with indices
-      const ownerMembers = organMemberships.map(om => ({
-        ...UserService.asUserResponse(om.user, true),
-        index: om.index,
-      }));
 
       const canSeeEmail = await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email']);
-      const ownerResponse = UserService.asUserResponse(owner, true);
-      if (!canSeeEmail) {
-        ownerResponse.email = undefined;
-        ownerMembers.forEach((m) => { m.email = undefined; });
-        cashierRecords.forEach((u) => { u.email = undefined; });
-      }
+      const asAssociate = (user: User): PointOfSaleAssociateResponse => ({
+        ...UserService.asBaseUserResponse(user, false),
+        email: canSeeEmail ? user.email : undefined,
+      });
 
-      const response = {
-        owner: ownerResponse,
-        ownerMembers,
-        cashiers: cashierRecords,
+      const response: PointOfSaleAssociateUsersResponse = {
+        owner: asAssociate(owner),
+        ownerMembers: organMemberships.map((om) => ({ ...asAssociate(om.user), index: om.index })),
+        cashiers: cashierUsers.map(asAssociate),
       };
       res.json(response);
     } catch (error) {
