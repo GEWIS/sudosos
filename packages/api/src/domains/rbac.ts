@@ -10,6 +10,7 @@ import {
 import {
   getAllRolesOptions,
   getAllRolesQueryKey,
+  getPermissionVocabularyOptions,
   getRoleUsersOptions,
   getSingleRoleOptions,
   getSingleRoleQueryKey,
@@ -142,6 +143,10 @@ export function roleCashierPointsOfSaleOptions(roleId: number) {
     select: (pointsOfSale: PointOfSaleResponse[]) =>
       pointsOfSale.filter((pointOfSale) => pointOfSale.cashierRoles.some((role) => role.id === roleId)),
   });
+}
+
+export function useRbacVocabulary(options: { enabled: boolean }) {
+  return useQuery({ ...getPermissionVocabularyOptions(), enabled: options.enabled });
 }
 
 export function useRoles(options: { enabled: boolean }) {

@@ -26,6 +26,7 @@ import {
   rolePeopleOptions,
   rolesListKey,
   sessionHoldsRole,
+  useRbacVocabulary,
   useRole,
   useRoleCashierPointsOfSale,
   useRolePeople,
@@ -376,11 +377,39 @@ describe('rbac domain queries', () => {
     expect(calls).not.toContain('GET /rbac/roles/3');
   });
 
+  it('reads the permission vocabulary', async () => {
+    const vocabulary = [{ entity: 'Invoice', action: 'get', relations: ['own', 'all'], attributes: [] }];
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        calls.push(`${input.method} ${new URL(input.url).pathname}`);
+        return Response.json(vocabulary);
+      }),
+    );
+
+    function Probe() {
+      return <output>{JSON.stringify(useRbacVocabulary({ enabled: true }).data)}</output>;
+    }
+
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={createSudososQueryClient()}>
+          <Probe />
+        </SudososApiProvider>,
+      );
+    });
+
+    await vi.waitFor(() => expect(host.textContent).toBe(JSON.stringify(vocabulary)));
+    expect(calls).toContain('GET /rbac/vocabulary');
+  });
+
   it('sends no request when the hooks are disabled', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
     function Probe() {
+      useRbacVocabulary({ enabled: false });
       useRoles({ enabled: false });
       useRole(3, { enabled: false });
       useRolePeople(3, 1, { enabled: false });
