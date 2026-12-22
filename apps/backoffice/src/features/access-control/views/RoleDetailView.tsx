@@ -206,6 +206,12 @@ export function RoleDetailFrame({
             ) : null}
           </header>
 
+          {role.ldapGroup ? (
+            <Alert role="note" variant="info">
+              {t('detail.ldapNotice', { name: role.ldapGroup })}
+            </Alert>
+          ) : null}
+
           {cashierPointsOfSale.length > 0 ? (
             <p className="text-sm text-muted-foreground">
               {t('detail.cashierLine', { pointsOfSale: joinNames(cashierPointsOfSale) })}

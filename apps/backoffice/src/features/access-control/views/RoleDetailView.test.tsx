@@ -24,6 +24,7 @@ import {
   accessControlStoryI18n,
   ALL_ROLES,
   ANNA,
+  LDAP_ROLE,
   POINT_OF_SALE_ROLE,
   RBAC_VOCABULARY,
   TREASURER_ROLE,
@@ -312,6 +313,15 @@ describe('RoleDetailView role contents', () => {
     expect(selectedTab()).toBe('People');
     expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading people');
+  });
+
+  it('says which AD group decides who has the role', async () => {
+    handlers[`GET /rbac/roles/${LDAP_ROLE.id}`] = roleJson(LDAP_ROLE);
+    await renderAt(`/access-control/roles/${LDAP_ROLE.id}`);
+
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(`The AD group ${LDAP_ROLE.ldapGroup} decides who has this role.`),
+    );
   });
 
   it('names the points of sale that use the role as a cashier role, only with the point of sale grant', async () => {

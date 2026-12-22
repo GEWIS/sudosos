@@ -33,7 +33,8 @@
       "permissions": "Rechten",
       "people": "Mensen"
     },
-    "cashierLine": "Gebruikt als kassarol bij: {{pointsOfSale}}."
+    "cashierLine": "Gebruikt als kassarol bij: {{pointsOfSale}}.",
+    "ldapNotice": "De AD-groep {{name}} bepaalt wie deze rol heeft. De synchronisatie overschrijft wijzigingen op deze pagina elke 15 minuten."
   },
   "permissions": {
     "columns": {

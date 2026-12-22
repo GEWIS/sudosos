@@ -6,6 +6,7 @@ import {
   accessControlStoryI18n,
   AccessControlStoryFrame,
   EMPTY_CUSTOM_ROLE,
+  LDAP_ROLE,
   POINT_OF_SALE_ROLE,
   TREASURER_ROLE,
 } from '../story-kit';
@@ -153,6 +154,15 @@ export const CashierRole: Story = {
     await expect(
       within(canvasElement).getByText('Used as a cashier role at: BAC bar and Gewis kiosk.'),
     ).toBeVisible();
+  },
+};
+
+export const LdapManagedRole: Story = {
+  args: { role: LDAP_ROLE },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('note')).toHaveTextContent(
+      `The AD group ${LDAP_ROLE.ldapGroup} decides who has this role. The sync replaces changes made here every 15 minutes.`,
+    );
   },
 };
 
