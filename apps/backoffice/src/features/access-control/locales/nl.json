@@ -9,6 +9,7 @@
     "rename": "Hernoemen",
     "delete": "Verwijderen",
     "addPermission": "Recht toevoegen",
+    "assignPerson": "Persoon toevoegen",
     "remove": "Weghalen",
     "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
@@ -42,6 +43,32 @@
     "allFields": "Alle velden",
     "empty": "Deze rol heeft geen rechten.",
     "removeLabel": "{{permission}} weghalen"
+  },
+  "people": {
+    "note": "Hier staan alleen mensen die deze rol direct hebben gekregen.",
+    "loading": "Mensen laden",
+    "loadError": "De mensen konden niet worden geladen.",
+    "empty": "Niemand heeft deze rol direct gekregen.",
+    "columns": {
+      "name": "Naam",
+      "type": "Accounttype",
+      "number": "Lidnummer"
+    },
+    "types": {
+      "MEMBER": "Lid",
+      "ORGAN": "Orgaan",
+      "LOCAL_USER": "Lokale gebruiker",
+      "LOCAL_ADMIN": "Lokale beheerder",
+      "INVOICE": "Factuuraccount",
+      "INTEGRATION": "Integratie",
+      "VOUCHER": "Voucher (verouderd)"
+    },
+    "inactive": "Inactief",
+    "removeLabel": "{{name}} weghalen",
+    "pageSummary_one": "Pagina {{page}} van {{totalPages}} ({{count}} persoon)",
+    "pageSummary_other": "Pagina {{page}} van {{totalPages}} ({{count}} mensen)",
+    "previous": "Vorige",
+    "next": "Volgende"
   },
   "scopes": {
     "own": "Van henzelf",

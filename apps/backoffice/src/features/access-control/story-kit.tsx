@@ -2,6 +2,7 @@ import type {
   PermissionVocabularyResponse,
   RoleResponse,
   RoleWithPermissionsResponse,
+  UserResponse,
 } from '@sudosos/api';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import {
@@ -31,7 +32,7 @@ export function AccessControlStoryFrame({
 }) {
   const [router] = useState(() => {
     const root = createRootRoute({ component: Outlet });
-    const paths = ['/', '/access-control', '/access-control/roles/$roleId'];
+    const paths = ['/', '/access-control', '/access-control/roles/$roleId', '/users/$userId'];
     const routes = paths.map((path) =>
       createRoute({ getParentRoute: () => root, path, component: () => children }),
     );
@@ -155,4 +156,69 @@ export const EMPTY_CUSTOM_ROLE: RoleWithPermissionsResponse = {
   systemDefault: false,
   userTypes: [],
   permissions: [],
+};
+
+export const LDAP_ROLE: RoleWithPermissionsResponse = {
+  id: 23,
+  name: 'Network admins',
+  systemDefault: false,
+  userTypes: [],
+  ldapGroup: 'Network admins',
+  permissions: [],
+};
+
+export const ADMINS_ROLE: RoleWithPermissionsResponse = {
+  id: 24,
+  name: 'Admins',
+  systemDefault: false,
+  userTypes: [],
+  permissions: [
+    {
+      entity: 'Role',
+      actions: [
+        { action: 'get', relations: [{ relation: 'all', attributes: ['*'] }] },
+        { action: 'update', relations: [{ relation: 'all', attributes: ['*'] }] },
+      ],
+    },
+    {
+      entity: 'Roles',
+      actions: [
+        { action: 'create', relations: [{ relation: 'all', attributes: ['*'] }] },
+        { action: 'delete', relations: [{ relation: 'all', attributes: ['*'] }] },
+      ],
+    },
+  ],
+};
+
+export const ANNA: UserResponse = {
+  id: 31,
+  firstName: 'Anna',
+  lastName: 'de Vries',
+  type: 'MEMBER',
+  memberId: 7001,
+  active: true,
+  deleted: false,
+  canGoIntoDebt: true,
+};
+
+export const BRAM: UserResponse = {
+  id: 32,
+  firstName: 'Bram',
+  lastName: 'Jansen',
+  nickname: 'Brammetje',
+  type: 'MEMBER',
+  memberId: 7002,
+  active: false,
+  deleted: false,
+  canGoIntoDebt: true,
+};
+
+export const KIOSK_ACCOUNT: UserResponse = {
+  id: 40,
+  firstName: 'Kiosk',
+  lastName: 'Integration',
+  type: 'INTEGRATION',
+  active: true,
+  deleted: false,
+  canGoIntoDebt: false,
 };
