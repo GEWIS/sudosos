@@ -28,8 +28,14 @@ import RoleManager from '../../../src/rbac/role-manager';
 import WriteOff from '../../../src/entity/transactions/write-off';
 import { expect } from 'chai';
 import WriteOffService from '../../../src/service/write-off-service';
-import { inUserContext, UserFactory } from '../../helpers/user-factory';
-import User from '../../../src/entity/user/user';
+import { ADMIN_USER, inUserContext, UserFactory } from '../../helpers/user-factory';
+import User, { UserType } from '../../../src/entity/user/user';
+import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { WriteOffNotAllowedError } from '../../../src/errors';
+import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
 import VatGroup from '../../../src/entity/vat-group';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { WriteOffSeeder } from '../../seed';
@@ -44,6 +50,7 @@ describe('WriteOffService', () => {
     connection: DataSource;
     tokenHandler: TokenHandler;
     writeOffs: WriteOff[];
+    actor: User;
   };
 
   beforeAll(async () => {
@@ -55,7 +62,9 @@ describe('WriteOffService', () => {
     const serverSettingsStore = await ServerSettingsStore.getInstance().initialize();
     await serverSettingsStore.setSetting('highVatGroupId', vg.id);
 
-    ctx = { ...c, writeOffs: await new WriteOffSeeder().seed() };
+    const writeOffs = await new WriteOffSeeder().seed();
+    const actor = await (await UserFactory(await ADMIN_USER())).get();
+    ctx = { ...c, writeOffs, actor };
   });
 
   afterAll(async () => {
@@ -99,7 +108,7 @@ describe('WriteOffService', () => {
       const amount = 100;
       const builder = await (await UserFactory()).addBalance(-amount);
       await inUserContext([await builder.get()], async (user: User) => {
-        const writeOff = await (new WriteOffService()).createWriteOffAndCloseUser(user, user);
+        const writeOff = await (new WriteOffService()).createWriteOffAndCloseUser(user, ctx.actor);
         expect(writeOff.amount.getAmount()).to.equal(100);
         expect(writeOff.to.id).to.equal(user.id);
         expect(writeOff.transfer).to.not.be.undefined;
@@ -114,13 +123,13 @@ describe('WriteOffService', () => {
       const amount = 100;
       const builder = await (await UserFactory()).addBalance(amount);
       await inUserContext([await builder.get()], async (user: User) => {
-        const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user, user);
+        const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user, ctx.actor);
         await expect(func()).to.be.rejectedWith('User has balance, cannot create write off');
       });
     });
     it('should error when user has a zero balance', async () => {
       await inUserContext([await (await UserFactory()).get()], async (user: User) => {
-        await expect((new WriteOffService()).createWriteOffAndCloseUser(user, user))
+        await expect((new WriteOffService()).createWriteOffAndCloseUser(user, ctx.actor))
           .to.be.rejectedWith('User has balance, cannot create write off');
         expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
       });
@@ -132,7 +141,7 @@ describe('WriteOffService', () => {
       try {
         const builder = await (await UserFactory()).addBalance(-100);
         await inUserContext([await builder.get()], async (user: User) => {
-          await expect((new WriteOffService()).createWriteOffAndCloseUser(user, user))
+          await expect((new WriteOffService()).createWriteOffAndCloseUser(user, ctx.actor))
             .to.be.rejectedWith('High vat group not found or deleted');
           expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
         });
@@ -148,7 +157,7 @@ describe('WriteOffService', () => {
         const amount = -100;
         const builder = await (await UserFactory()).addBalance(amount);
         await inUserContext([await builder.get()], async (user: User) => {
-          const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user, user);
+          const func = async () => (new WriteOffService()).createWriteOffAndCloseUser(user, ctx.actor);
           await expect(func()).to.be.rejectedWith('High vat group not found');
 
           expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
@@ -162,6 +171,99 @@ describe('WriteOffService', () => {
       } finally {
         await ServerSettingsStore.getInstance().setSetting('highVatGroupId', id);
       }
+    });
+    it('should refuse to write off your own account', async () => {
+      const builder = await (await UserFactory()).addBalance(-100);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const error = await new WriteOffService().createWriteOffAndCloseUser(user, user).catch((e) => e);
+        expect(error).to.be.instanceOf(WriteOffNotAllowedError);
+        expect(error.code).to.equal('CANNOT_WRITE_OFF_SELF');
+        expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
+        expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+      });
+    });
+    [UserType.INVOICE, UserType.ORGAN, UserType.LOCAL_ADMIN, UserType.INTEGRATION].forEach((type) => {
+      it(`should refuse to write off a user of type ${type}`, async () => {
+        const builder = await (await UserFactory()).addBalance(-100);
+        builder.user.type = type;
+        await inUserContext([await builder.get()], async (user: User) => {
+          const error = await new WriteOffService().createWriteOffAndCloseUser(user, ctx.actor).catch((e) => e);
+          expect(error).to.be.instanceOf(WriteOffNotAllowedError);
+          expect(error.code).to.equal('INVALID_USER_TYPE');
+          expect(await WriteOff.count({ where: { to: { id: user.id } } })).to.equal(0);
+          expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
+        });
+      });
+    });
+    it('should write off a local user', async () => {
+      const builder = await (await UserFactory()).addBalance(-100);
+      builder.user.type = UserType.LOCAL_USER;
+      await inUserContext([await builder.get()], async (user: User) => {
+        const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, ctx.actor);
+        expect(writeOff.amount.getAmount()).to.equal(100);
+      });
+    });
+    it('should remove the NFC card of the closed account', async () => {
+      const builder = await (await UserFactory()).addBalance(-100);
+      await inUserContext([await builder.get()], async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'writtenOffUserNfc' });
+        await new WriteOffService().createWriteOffAndCloseUser(user, ctx.actor);
+        expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
+      });
+    });
+
+    describe('with an unpaid Stripe deposit', () => {
+      let stripe: StripeClientStubs;
+
+      beforeEach(() => {
+        stripe = stubStripeClient();
+        stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntentsCancel.resolves({ status: 'canceled' });
+      });
+
+      afterEach(() => {
+        stripe.factory.restore();
+      });
+
+      async function addDeposit(user: User) {
+        const stripePaymentIntent = await StripePaymentIntent.save({
+          stripeId: `pi_write_off_${user.id}`, amount: DineroTransformer.Instance.from(1000),
+        });
+        await StripeDeposit.save({ stripePaymentIntent, to: user });
+      }
+
+      it('should cancel the deposit when the debt is written off', async () => {
+        const builder = await (await UserFactory()).addBalance(-100);
+        await inUserContext([await builder.get()], async (user: User) => {
+          await addDeposit(user);
+          await new WriteOffService().createWriteOffAndCloseUser(user, ctx.actor);
+          expect(stripe.paymentIntentsCancel).to.have.been.calledOnce;
+        });
+      });
+      it('should leave the deposit alone when the user is not in debt', async () => {
+        const builder = await (await UserFactory()).addBalance(100);
+        await inUserContext([await builder.get()], async (user: User) => {
+          await addDeposit(user);
+          await expect(new WriteOffService().createWriteOffAndCloseUser(user, ctx.actor))
+            .to.be.rejectedWith('User has balance, cannot create write off');
+          expect(stripe.paymentIntentsCancel).to.not.have.been.called;
+        });
+      });
+      it('should leave the deposit alone when the high VAT group is not set', async () => {
+        const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId');
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', -1);
+        try {
+          const builder = await (await UserFactory()).addBalance(-100);
+          await inUserContext([await builder.get()], async (user: User) => {
+            await addDeposit(user);
+            await expect(new WriteOffService().createWriteOffAndCloseUser(user, ctx.actor))
+              .to.be.rejectedWith('High vat group not found');
+            expect(stripe.paymentIntentsCancel).to.not.have.been.called;
+          });
+        } finally {
+          await ServerSettingsStore.getInstance().setSetting('highVatGroupId', id);
+        }
+      });
     });
   });
 });
