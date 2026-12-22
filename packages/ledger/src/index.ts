@@ -17,4 +17,8 @@ export {
   type PurchaseReceipt,
 } from './components/detail/LedgerEntryDetail';
 export { LedgerEntryDialog, type LedgerEntryDialogProps } from './components/detail/LedgerEntryDialog';
+export {
+  PurchaseLines,
+  type PurchaseLinesProps,
+} from './components/detail/purchases/PurchaseLines';
 export { LedgerListSkeleton, type LedgerListSkeletonProps } from './components/LedgerListSkeleton';

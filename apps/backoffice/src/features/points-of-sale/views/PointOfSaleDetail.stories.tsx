@@ -1,0 +1,425 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import {
+  PointOfSaleDetailContent,
+  type PointOfSaleDetailContentProps,
+} from '../components/PointOfSaleDetailContent';
+import { PosAssociatesTab, type PosAssociatesTabProps } from '../components/PosAssociatesTab';
+import { PosOverviewTab, type PosOverviewTabProps } from '../components/PosOverviewTab';
+import {
+  PosTransactionDialog,
+  type PosTransactionDialogProps,
+} from '../components/PosTransactionDialog';
+import { PosTransactionsTab, type PosTransactionsTabProps } from '../components/PosTransactionsTab';
+import {
+  ASSOCIATES,
+  openedDialog,
+  POINT_OF_SALE,
+  PosStoryFrame,
+  RECEIPT,
+  ROLES,
+  STOCKED_POINT_OF_SALE,
+  storyI18n,
+  stubContainers,
+  TRANSACTIONS,
+} from './story-support';
+
+const SEARCH = { tab: 'overview', tpage: 1, open: [] } as const;
+
+const onRetry = fn();
+const onSave = fn(async () => undefined);
+
+const OVERVIEW: PosOverviewTabProps = {
+  pointOfSale: POINT_OF_SALE,
+  canEdit: true,
+  canDelete: true,
+  canListContainers: true,
+  canOpenProducts: true,
+  canEditContainer: () => true,
+  openContainerIds: [],
+  onToggleContainer: fn(),
+  canPickRoles: true,
+  rolesState: 'loaded',
+  roles: ROLES,
+  trail: [],
+  isSaving: false,
+  isDeleting: false,
+  onSave,
+  onDelete: fn(async () => undefined),
+};
+
+const ASSOCIATES_TAB: PosAssociatesTabProps = {
+  state: 'loaded',
+  associates: ASSOCIATES,
+  cashierRoleNames: ['Bartender'],
+  selfService: false,
+  canSeeEmail: true,
+  canOpenUsers: true,
+  trail: [],
+  onRetry,
+};
+
+const TRANSACTIONS_TAB: PosTransactionsTabProps = {
+  state: 'loaded',
+  transactions: TRANSACTIONS,
+  totalCount: TRANSACTIONS.length,
+  page: 1,
+  tillUserId: POINT_OF_SALE.user.id,
+  canOpenUsers: true,
+  trail: [],
+  onOpen: fn(),
+  onPageChange: fn(),
+  onRetry,
+};
+
+const TRANSACTION_DIALOG: PosTransactionDialogProps = {
+  transactionId: RECEIPT.id,
+  state: 'loaded',
+  transaction: RECEIPT,
+  tillUserId: POINT_OF_SALE.user.id,
+  canOpenUsers: true,
+  trail: [],
+  onClose: fn(),
+  onRetry,
+};
+
+function openTransaction(
+  patch: Partial<PosTransactionDialogProps> = {},
+): Partial<PointOfSaleDetailContentProps> {
+  return {
+    search: { ...SEARCH, tab: 'transactions', transaction: RECEIPT.id },
+    renderTab: () => (
+      <>
+        <PosTransactionsTab {...TRANSACTIONS_TAB} />
+        <PosTransactionDialog {...TRANSACTION_DIALOG} {...patch} />
+      </>
+    ),
+  };
+}
+
+function overview(patch: Partial<PosOverviewTabProps> = {}): Partial<PointOfSaleDetailContentProps> {
+  const props = { ...OVERVIEW, ...patch };
+  return { pointOfSale: props.pointOfSale, renderTab: () => <PosOverviewTab {...props} /> };
+}
+
+function associates(
+  patch: Partial<PosAssociatesTabProps> = {},
+): Partial<PointOfSaleDetailContentProps> {
+  return {
+    search: { ...SEARCH, tab: 'associates' },
+    renderTab: () => <PosAssociatesTab {...ASSOCIATES_TAB} {...patch} />,
+  };
+}
+
+function transactions(
+  patch: Partial<PosTransactionsTabProps> = {},
+): Partial<PointOfSaleDetailContentProps> {
+  return {
+    search: { ...SEARCH, tab: 'transactions' },
+    renderTab: () => <PosTransactionsTab {...TRANSACTIONS_TAB} {...patch} />,
+  };
+}
+
+const meta: Meta<typeof PointOfSaleDetailContent> = {
+  title: 'Backoffice/PointsOfSale/Detail',
+  component: PointOfSaleDetailContent,
+  decorators: [
+    (Story) => (
+      <PosStoryFrame>
+        <Story />
+      </PosStoryFrame>
+    ),
+  ],
+  globals: { viewport: { value: 'desktop' } },
+  args: {
+    state: 'loaded',
+    search: SEARCH,
+    tabs: ['overview', 'associates', 'transactions'],
+    canOpenUsers: true,
+    onTabChange: fn(),
+    onRetry,
+    ...overview(),
+  },
+  beforeEach: async () => {
+    onRetry.mockClear();
+    onSave.mockClear();
+    await storyI18n.changeLanguage('en');
+    return stubContainers();
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof PointOfSaleDetailContent>;
+
+export const Loading: Story = { args: { state: 'loading', pointOfSale: undefined } };
+
+export const NotFound: Story = {
+  args: { state: 'not-found', pointOfSale: undefined },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Point of sale not found')).toBeVisible();
+  },
+};
+
+export const Failed: Story = {
+  args: { state: 'error', pointOfSale: undefined },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Try again' }));
+    await expect(onRetry).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const Loaded: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Grolsch green')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Add container' }));
+    const dialog = await openedDialog();
+    await userEvent.click(await dialog.findByRole('checkbox', { name: 'Soft drinks' }));
+    await userEvent.type(dialog.getByRole('searchbox'), 'soft{Enter}');
+    await userEvent.click(dialog.getAllByRole('button', { name: 'Done' }).at(-1)!);
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Event volunteer' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Save changes' }));
+    await expect(onSave).toHaveBeenCalledWith({
+      name: 'Borrel Bar',
+      useAuthentication: false,
+      containers: [1, 2, 3],
+      cashierRoleIds: [5, 6],
+    });
+    await expect(await canvas.findByText('Point of sale saved.')).toBeVisible();
+  },
+};
+
+export const ContainerOpened: Story = {
+  args: overview({ pointOfSale: STOCKED_POINT_OF_SALE, openContainerIds: [1] }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: 'Pilsner' })).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: /^Beer and cider BAC 2 products/ }),
+    ).toHaveAttribute('aria-expanded', 'true');
+  },
+};
+
+export const ContainersOfOthers: Story = {
+  args: overview({ pointOfSale: STOCKED_POINT_OF_SALE, canEditContainer: (id) => id === 10 }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: 'Edit Beer and cider' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'View Snacks' })).toBeVisible();
+  },
+};
+
+export const ContainerOpenedOnPhone: Story = {
+  ...ContainerOpened,
+  globals: { viewport: { value: 'phone' }, mode: 'dark' },
+};
+
+export const CardTitlesLineUp: Story = {
+  play: async ({ canvas }) => {
+    const containers = await canvas.findByRole('heading', { name: /^Containers/ });
+    const settings = canvas.getByRole('heading', { name: 'Settings' });
+    const middle = (element: HTMLElement) => {
+      const { top, height } = element.getBoundingClientRect();
+      return top + height / 2;
+    };
+    await expect(Math.abs(middle(containers) - middle(settings))).toBeLessThanOrEqual(1);
+  },
+};
+
+export const SelfService: Story = {
+  args: overview({ pointOfSale: { ...POINT_OF_SALE, useAuthentication: true, theme: null } }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/only apply in cashier mode/)).toBeVisible();
+    await expect(canvas.queryByRole('checkbox', { name: 'Bartender' })).toBeNull();
+  },
+};
+
+export const NothingToSell: Story = {
+  args: overview({
+    pointOfSale: { ...POINT_OF_SALE, containers: [], cashierRoles: [] },
+    roles: [],
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('This till has nothing to sell yet.')).toBeVisible();
+    await expect(canvas.getByText('There are no custom roles yet.')).toBeVisible();
+  },
+};
+
+export const ReadOnly: Story = {
+  args: {
+    ...overview({
+      canEdit: false,
+      canDelete: false,
+      canPickRoles: false,
+      canListContainers: false,
+      canOpenProducts: false,
+    }),
+    canOpenUsers: false,
+    tabs: ['overview', 'associates'],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Beer and cider')).toBeVisible();
+    await expect(canvas.queryByRole('button')).toBeNull();
+  },
+};
+
+export const NarrowEditor: Story = {
+  args: overview({ canPickRoles: false, canListContainers: false, canDelete: false }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/permission to change cashier roles/)).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Remove Snacks' })).toBeVisible();
+  },
+};
+
+export const RolesFailed: Story = {
+  args: overview({ rolesState: 'error', roles: [] }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('Could not load roles.');
+    await expect(canvas.getByText('Bartender')).toBeVisible();
+  },
+};
+
+export const RolesLoading: Story = { args: overview({ rolesState: 'loading', roles: [] }) };
+
+export const DarkDutch: Story = {
+  globals: { mode: 'dark' },
+  beforeEach: async () => {
+    await storyI18n.changeLanguage('nl');
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Instellingen' })).toBeVisible();
+  },
+};
+
+export const Phone: Story = { globals: { viewport: { value: 'phone' } } };
+
+export const Associates: Story = {
+  args: associates(),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: 'Casper Cashier' })).toBeVisible();
+    await expect(canvas.getByText('mila@example.test')).toBeVisible();
+  },
+};
+
+export const AssociatesWithoutUserAccess: Story = {
+  args: associates({
+    canOpenUsers: false,
+    canSeeEmail: false,
+    cashierRoleNames: [],
+    associates: { ...ASSOCIATES, cashiers: [] },
+    selfService: true,
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Mila Member')).toBeVisible();
+    await expect(canvas.queryByText('mila@example.test')).toBeNull();
+    await expect(canvas.getByText('No cashier roles are assigned to this till.')).toBeVisible();
+  },
+};
+
+export const AssociatesLoading: Story = {
+  args: associates({ state: 'loading', associates: undefined }),
+};
+
+export const Transactions: Story = {
+  args: transactions(),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: 'Bo Buyer' })).toBeVisible();
+    await expect(canvas.getByText('Card terminal').closest('a')).toBeNull();
+  },
+};
+
+export const TransactionsEmpty: Story = {
+  args: transactions({ transactions: [], totalCount: 0 }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No transactions yet')).toBeVisible();
+  },
+};
+
+export const TransactionsLoading: Story = {
+  args: transactions({ state: 'loading', transactions: [], totalCount: 0 }),
+};
+
+export const TransactionOpened: Story = {
+  args: openTransaction(),
+  play: async () => {
+    const dialog = await openedDialog();
+    await expect(dialog.getByText('Pilsner')).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Casper Cashier' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Board' })).toBeVisible();
+  },
+};
+
+export const TransactionOpenedOnPhone: Story = {
+  ...TransactionOpened,
+  globals: { viewport: { value: 'phone' }, mode: 'dark' },
+};
+
+export const TransactionPaidByCard: Story = {
+  args: openTransaction({
+    transaction: {
+      ...RECEIPT,
+      from: POINT_OF_SALE.user,
+      createdBy: POINT_OF_SALE.user,
+      paidByTerminal: true,
+    },
+  }),
+  play: async () => {
+    const dialog = await openedDialog();
+    await expect(dialog.getByText('Card terminal')).toBeVisible();
+    await expect(dialog.queryByText('Entered by')).toBeNull();
+  },
+};
+
+export const TransactionLoading: Story = {
+  args: openTransaction({ state: 'loading', transaction: undefined }),
+};
+
+export const TransactionGone: Story = {
+  args: openTransaction({ state: 'not-found', transaction: undefined }),
+  play: async () => {
+    const dialog = await openedDialog();
+    await expect(dialog.getByRole('status')).toHaveTextContent(/no longer exists/);
+  },
+};
+
+export const TransactionFailed: Story = {
+  args: openTransaction({ state: 'error', transaction: undefined }),
+  play: async () => {
+    const dialog = await openedDialog();
+    await userEvent.click(dialog.getByRole('button', { name: 'Try again' }));
+    await expect(onRetry).toHaveBeenCalledOnce();
+  },
+};
+
+function LoadingToggle(args: PointOfSaleDetailContentProps) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      <button onClick={() => setLoaded(true)} type="button">
+        Finish loading
+      </button>
+      <PointOfSaleDetailContent
+        {...args}
+        pointOfSale={loaded ? args.pointOfSale : undefined}
+        state={loaded ? 'loaded' : 'loading'}
+      />
+    </>
+  );
+}
+
+export const LoadingKeepsLoadedPosition: Story = {
+  render: (args) => <LoadingToggle {...args} />,
+  play: async ({ canvas }) => {
+    const box = (name: RegExp) =>
+      canvas.getByRole('heading', { name }).getBoundingClientRect();
+    await canvas.findByTestId('pos-detail-skeleton');
+    const before = [box(/^Containers/), box(/^Settings/)];
+    await userEvent.click(canvas.getByRole('button', { name: 'Finish loading' }));
+    await canvas.findByRole('heading', { name: 'Borrel Bar', level: 1 });
+    const after = [box(/^Containers/), box(/^Settings/)];
+    for (const [index, rect] of after.entries()) {
+      await expect(Math.abs(rect.top - before[index]!.top)).toBeLessThanOrEqual(1);
+      await expect(rect.left).toBeCloseTo(before[index]!.left, 0);
+    }
+  },
+};
