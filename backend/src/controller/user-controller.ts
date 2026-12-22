@@ -1027,6 +1027,11 @@ export default class UserController extends BaseController {
       sendError<UserErrorResponse>(res, 400, 'DELETE_VIA_PATCH_FORBIDDEN', 'Cannot delete a user via PATCH; use DELETE /users/:id.');
       return;
     }
+    const nullField = (['firstName', 'lastName', 'email'] as const).find((field) => body[field] === null);
+    if (nullField) {
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', `The ${nullField} field cannot be null.`);
+      return;
+    }
     if (body.firstName !== undefined && body.firstName.length === 0) {
       sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The firstName field cannot be empty.');
       return;
@@ -1049,7 +1054,7 @@ export default class UserController extends BaseController {
         return;
       }
     }
-    if (body.nickname !== undefined && body.nickname.length > 64) {
+    if (body.nickname?.length > 64) {
       sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The nickname field is too long.');
       return;
     }
