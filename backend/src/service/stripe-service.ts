@@ -288,7 +288,6 @@ export default class StripeService extends WithManager {
 
     for (const deposit of deposits) {
       const { stripePaymentIntent } = deposit;
-      // eslint-disable-next-line no-await-in-loop
       const { status } = await this.stripe.paymentIntents.retrieve(stripePaymentIntent.stripeId);
       if (status === 'canceled') continue;
       if (!CANCELLABLE_PAYMENT_INTENT_STATUSES.includes(status)) {
@@ -302,7 +301,6 @@ export default class StripeService extends WithManager {
 
     for (const deposit of cancellable) {
       try {
-        // eslint-disable-next-line no-await-in-loop
         await this.cancelPaymentIntent(deposit.stripePaymentIntent);
       } catch (error) {
         const stripeError = error as { code?: string; payment_intent?: { status?: string } };

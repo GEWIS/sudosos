@@ -83,7 +83,7 @@ export const useInvoiceStore = defineStore('invoice', {
     ): Promise<PaginatedInvoiceResponse> {
       const { state, fromDate, tillDate } = q;
       return await ApiService.invoices
-        .getAllInvoices({ currentState: state ? [state] : undefined, fromDate, tillDate, take, skip })
+        .getAllInvoices({ status: state ? [state] : undefined, fromDate, tillDate, take, skip })
         .then((res) => {
           const invoices = res.data.records;
           invoices.forEach((invoice: InvoiceResponseTypes) => {
@@ -120,7 +120,7 @@ export const useInvoiceStore = defineStore('invoice', {
         ApiService.balance.getAllBalance({
           maxBalance: -1,
           userTypes: [UserType.Invoice],
-          allowDeleted: false,
+          includeDeleted: false,
           take,
           skip,
         }),

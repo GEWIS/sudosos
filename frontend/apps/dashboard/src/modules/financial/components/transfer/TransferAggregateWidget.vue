@@ -50,7 +50,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
-import type { DineroObjectResponse, TransferResponse } from '@gewis/sudosos-client';
+import type { DineroObject, TransferResponse } from '@gewis/sudosos-client';
 import ApiService from '@/services/ApiService';
 import CardComponent from '@/components/CardComponent.vue';
 import { formatDineroObject } from '@/utils/formatterUtils';
@@ -68,7 +68,7 @@ const toast = useToast();
 
 const loading = ref(false);
 const aggregateCount = ref(0);
-const aggregateTotal = ref<DineroObjectResponse>({ amount: 0, currency: 'EUR', precision: 2 });
+const aggregateTotal = ref<DineroObject>({ amount: 0, currency: 'EUR', precision: 2 });
 
 const isCredit = computed(() => isCreditCategory(props.category));
 

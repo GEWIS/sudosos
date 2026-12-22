@@ -32,7 +32,7 @@ export function parseInvoiceFilterParameters(req: RequestWithToken): InvoiceFilt
   return {
     toId: asNumber(req.query.toId),
     invoiceId: asNumber(req.query.invoiceId),
-    latestState: asArrayOfInvoiceStates(req.query.currentState),
+    latestState: asArrayOfInvoiceStates(req.query.status),
     returnInvoiceEntries: asBoolean(req.query.returnEntries),
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),

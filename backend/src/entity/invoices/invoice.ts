@@ -70,7 +70,6 @@ import Transfer from '../transactions/transfer';
 import InvoiceStatus from './invoice-status';
 import InvoicePdf from '../file/invoice-pdf';
 import SubTransactionRow from '../transactions/sub-transaction-row';
-// eslint-disable-next-line import/no-cycle
 import DeletedInvoiceEntry from './deleted-invoice-entry';
 
 

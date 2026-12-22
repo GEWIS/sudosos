@@ -25,7 +25,7 @@
  */
 
 import { BaseUserResponse } from './user-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { TransferResponse } from './transfer-response';
 import BaseResponse from './base-response';
 import { PaginationResult } from '../../helpers/pagination';
@@ -33,11 +33,11 @@ import { PaginationResult } from '../../helpers/pagination';
 /**
  * @typedef {allOf|BaseResponse} BaseWriteOffResponse
  * @property {BaseUserResponse} to.required - The person who has write-off
- * @property {DineroObjectResponse} amount.required - The amount of the write-off
+ * @property {DineroObject} amount.required - The amount of the write-off
  */
 export interface BaseWriteOffResponse extends BaseResponse {
   to: BaseUserResponse
-  amount: DineroObjectResponse
+  amount: DineroObject
 }
 
 /**
@@ -51,7 +51,7 @@ export interface WriteOffResponse extends BaseWriteOffResponse {
 /**
  * @typedef {object} PaginatedWriteOffResponse
  * @property {PaginationResult} _pagination.required - Pagination metadata
- * @property {Array.<WriteOffResponse>} records.required - Returned write-offs
+ * @property {Array<WriteOffResponse>} records.required - Returned write-offs
  */
 export interface PaginatedWriteOffResponse {
   _pagination: PaginationResult,

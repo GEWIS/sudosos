@@ -133,7 +133,7 @@ export default class ProductController extends BaseController {
    * GET /products
    * @summary Returns all existing products
    * @operationId getAllProducts
-   * @tags products - Operations of product controller
+   * @tags products - Operations of the product controller
    * @security JWT
    * @param {integer} take.query - How many products the endpoint should return
    * @param {integer} skip.query - How many products should be skipped (for pagination)
@@ -185,7 +185,7 @@ export default class ProductController extends BaseController {
    * POST /products
    * @summary Create a new product.
    * @operationId createProduct
-   * @tags products - Operations of product controller
+   * @tags products - Operations of the product controller
    * @param {CreateProductRequest} request.body.required - The product which should be created
    * @security JWT
    * @return {ProductResponse} 201 - The created product entity
@@ -222,7 +222,7 @@ export default class ProductController extends BaseController {
    * PATCH /products/{id}
    * @summary Update an existing product.
    * @operationId updateProduct
-   * @tags products - Operations of product controller
+   * @tags products - Operations of the product controller
    * @param {integer} id.path.required - The id of the product which should be updated
    * @param {UpdateProductRequest} request.body.required - The product which should be updated
    * @security JWT
@@ -262,7 +262,7 @@ export default class ProductController extends BaseController {
    * GET /products/{id}
    * @summary Returns the requested product
    * @operationId getSingleProduct
-   * @tags products - Operations of products controller
+   * @tags products - Operations of the product controller
    * @param {integer} id.path.required - The id of the product which should be returned
    * @security JWT
    * @return {ProductResponse} 200 - The requested product entity
@@ -293,7 +293,7 @@ export default class ProductController extends BaseController {
    * POST /products/{id}/image
    * @summary Upload a new image for a product
    * @operationId updateProductImage
-   * @tags products - Operations of products controller
+   * @tags products - Operations of the product controller
    * @consumes multipart/form-data
    * @param {integer} id.path.required - The id of the product which should be returned
    * @param {FileRequest} request.body.required - product image - multipart/form-data
@@ -358,7 +358,7 @@ export default class ProductController extends BaseController {
    * DELETE /products/{id}/image
    * @summary Delete the image of a product
    * @operationId deleteProductImage
-   * @tags products - Operations of product controller
+   * @tags products - Operations of the product controller
    * @param {integer} id.path.required - The id of the product whose image should be deleted
    * @security JWT
    * @return 204 - Image deleted
@@ -387,7 +387,7 @@ export default class ProductController extends BaseController {
    * DELETE /products/{id}
    * @summary (Soft) delete the given product. Cannot be undone.
    * @operationId deleteProduct
-   * @tags products - Operations of products controller
+   * @tags products - Operations of the product controller
    * @param {integer} id.path.required - The id of the product which should be deleted
    * @security JWT
    * @return 204 - Success

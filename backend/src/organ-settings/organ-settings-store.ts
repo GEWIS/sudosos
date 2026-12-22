@@ -56,8 +56,7 @@ export default class OrganSettingsStore extends WithManager {
 
     settings.forEach((setting) => {
       if (setting.value != null) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (result as any)[setting.key] = setting.value;
+        (result as Record<keyof IOrganSettings, unknown>)[setting.key] = setting.value;
       }
     });
 
@@ -120,8 +119,7 @@ export default class OrganSettingsStore extends WithManager {
     rows.forEach((row) => {
       if (row.value == null) return;
       const entry = branding.get(row.organId) ?? {};
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (entry as any)[row.key] = row.value;
+      (entry as Record<keyof IOrganSettings, unknown>)[row.key] = row.value;
       branding.set(row.organId, entry);
     });
 

@@ -1414,7 +1414,7 @@ describe('TransactionService', (): void => {
         addressee: 'Addressee',
         description: 'Description',
         forId: req.from,
-        date: new Date(),
+        date: new Date().toISOString(),
         transactionIDs: [transactionId],
         amount: req.totalPriceInclVat,
       }, seller));

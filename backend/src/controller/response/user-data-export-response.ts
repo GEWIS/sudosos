@@ -34,7 +34,7 @@ import { TransferResponse } from './transfer-response';
 import { PayoutRequestResponse } from './payout-request-response';
 import { BasePaymentRequestResponse } from './payment-request-response';
 import { BasePointOfSaleResponse } from './point-of-sale-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { AuditAction, AuditEntityType } from '../../entity/audit/audit-log-entry';
 import { PaymentRequestStatus } from '../../entity/payment-request/payment-request-status';
 import WrappedResponse from './wrapped-response';
@@ -67,7 +67,7 @@ export interface ExportedAuditLogEntryResponse {
  * @typedef {object} ExportedPaymentRequestResponse
  * @property {string} uuid.required - UUID v4 identifier of the payment request
  * @property {string} createdAt.required - When the payment request was created (ISO 8601)
- * @property {DineroObjectResponse} amount.required - Fixed amount of the request
+ * @property {DineroObject} amount.required - Fixed amount of the request
  * @property {string} status.required - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived lifecycle status
  * @property {string} description - Description entered by the creator (may mention the recipient) - json:{"nullable":true}
  * @property {BaseUserResponse} for.required - Account credited on payment (redacted if a natural person)
@@ -75,7 +75,7 @@ export interface ExportedAuditLogEntryResponse {
 export interface ExportedPaymentRequestResponse {
   uuid: string;
   createdAt: string;
-  amount: DineroObjectResponse;
+  amount: DineroObject;
   status: PaymentRequestStatus;
   description: string | null;
   for: BaseUserResponse;
@@ -89,13 +89,13 @@ export interface ExportedPaymentRequestResponse {
  * @property {integer} id.required - ID of the transaction or sub-transaction
  * @property {string} createdAt.required - When the transaction was created (ISO 8601)
  * @property {BasePointOfSaleResponse} pointOfSale.required - Point of sale where it took place
- * @property {DineroObjectResponse} totalPriceInclVat.required - Total amount including VAT
+ * @property {DineroObject} totalPriceInclVat.required - Total amount including VAT
  */
 export interface ExportedMinimalTransactionResponse {
   id: number;
   createdAt: string;
   pointOfSale: BasePointOfSaleResponse;
-  totalPriceInclVat: DineroObjectResponse;
+  totalPriceInclVat: DineroObject;
 }
 
 /**

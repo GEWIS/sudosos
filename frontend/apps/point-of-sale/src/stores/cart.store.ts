@@ -7,7 +7,7 @@ import {
   TransactionRequest,
   UserResponse,
   SubTransactionRowRequest,
-  DineroObjectResponse,
+  DineroObject,
 } from '@gewis/sudosos-client';
 import { useAuthStore } from '@sudosos/sudosos-frontend-common';
 import { usePointOfSaleStore } from '@/stores/pos.store';
@@ -22,7 +22,7 @@ export interface CartProduct {
 interface CartState {
   products: CartProduct[];
   buyer: UserResponse | null;
-  buyerBalance: DineroObjectResponse | null;
+  buyerBalance: DineroObject | null;
   createdBy: BaseUserResponse | null;
   lockedIn: UserResponse | null;
 }

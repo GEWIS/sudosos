@@ -36,6 +36,7 @@ import FileService from '../service/file-service';
 import { BANNER_IMAGE_LOCATION } from '../files/storage';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { asBoolean } from '../helpers/validators';
+import { asOrderingDirection } from '../helpers/ordering';
 import { isFail } from '../helpers/specification-validation';
 import { BannerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { validateImageUpload } from '../helpers/image-validation';
@@ -109,13 +110,13 @@ export default class BannerController extends BaseController {
    * GET /banners
    * @summary Returns all existing banners
    * @operationId getAllBanners
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @security JWT
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)
    * @param {boolean} active.query - Filter by active status
    * @param {boolean} expired.query - Filter by expired status (endDate <= now)
-   * @param {string} order.query - Sort order by startDate (ASC or DESC, default: DESC)
+   * @param {string} orderDirection.query - enum:ASC,DESC - Sort direction by start date, defaults to DESC
    * @return {PaginatedBannerResponse} 200 - All existing banners
    * @return {BannerErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -125,34 +126,24 @@ export default class BannerController extends BaseController {
 
     let take;
     let skip;
+    const filters: BannerFilterParameters = {};
     try {
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
+
+      if (req.query.active !== undefined) {
+        filters.active = asBoolean(req.query.active);
+      }
+
+      if (req.query.expired !== undefined) {
+        filters.expired = asBoolean(req.query.expired);
+      }
+
+      filters.order = asOrderingDirection(req.query.orderDirection);
     } catch (e) {
       sendError<BannerErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
-    }
-
-    // Parse filter parameters
-    const filters: BannerFilterParameters = {};
-
-    if (req.query.active !== undefined) {
-      filters.active = asBoolean(req.query.active);
-    }
-
-    if (req.query.expired !== undefined) {
-      filters.expired = asBoolean(req.query.expired);
-    }
-
-    if (req.query.order !== undefined) {
-      const order = String(req.query.order).toUpperCase();
-      if (order === 'ASC' || order === 'DESC') {
-        filters.order = order;
-      } else {
-        sendError<BannerErrorResponse>(res, 400, 'INVALID_ORDER', 'Invalid order parameter. Must be ASC or DESC.');
-        return;
-      }
     }
 
     // handle request
@@ -169,10 +160,10 @@ export default class BannerController extends BaseController {
    * POST /banners
    * @summary Saves a banner to the database
    * @operationId create
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {BannerRequest} request.body.required - The banner which should be created
    * @security JWT
-   * @return {BannerResponse} 200 - The created banner entity
+   * @return {BannerResponse} 201 - The created banner entity
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -183,7 +174,7 @@ export default class BannerController extends BaseController {
     // handle request
     try {
       const banner = await new BannerService().createBanner(body);
-      res.json(BannerService.asBannerResponse(banner));
+      res.status(201).json(BannerService.asBannerResponse(banner));
     } catch (error) {
       this.logger.error('banner.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -194,7 +185,7 @@ export default class BannerController extends BaseController {
    * POST /banners/{id}/image
    * @summary Uploads a banner image to the given banner
    * @operationId updateImage
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner
    * @param {FileRequest} request.body.required - banner image - multipart/form-data
    * @security JWT
@@ -258,7 +249,7 @@ export default class BannerController extends BaseController {
    * GET /banners/{id}
    * @summary Returns the requested banner
    * @operationId getBanner
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner which should be returned
    * @security JWT
    * @return {BannerResponse} 200 - The requested banner entity
@@ -288,7 +279,7 @@ export default class BannerController extends BaseController {
    * PATCH /banners/{id}
    * @summary Updates the requested banner
    * @operationId update
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner which should be updated
    * @param {BannerRequest} request.body.required - The updated banner
    * @security JWT
@@ -320,7 +311,7 @@ export default class BannerController extends BaseController {
    * DELETE /banners/{id}
    * @summary Deletes the requested banner
    * @operationId delete
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @param {integer} id.path.required - The id of the banner which should be deleted
    * @security JWT
    * @return 204 - Update success
@@ -350,7 +341,7 @@ export default class BannerController extends BaseController {
    * GET /banners/active
    * @summary Returns all active banners
    * @operationId getActive
-   * @tags banners - Operations of banner controller
+   * @tags banners - Operations of the banner controller
    * @security JWT
    * @param {integer} take.query - How many banners the endpoint should return
    * @param {integer} skip.query - How many banners should be skipped (for pagination)

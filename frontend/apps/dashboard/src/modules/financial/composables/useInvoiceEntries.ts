@@ -1,20 +1,20 @@
 import { computed, type Ref } from 'vue';
-import type { DineroObjectResponse, InvoiceEntryResponse, InvoiceResponse } from '@gewis/sudosos-client';
+import type { DineroObject, InvoiceEntryResponse, InvoiceResponse } from '@gewis/sudosos-client';
 import { isDirty } from '@/utils/invoiceUtil';
 import i18n from '@/utils/i18nUtils';
 
 export interface VatEntry {
   vatPercentage: number;
-  baseAmount: DineroObjectResponse;
-  amountInclVat: DineroObjectResponse;
-  vatAmount: DineroObjectResponse;
+  baseAmount: DineroObject;
+  amountInclVat: DineroObject;
+  vatAmount: DineroObject;
 }
 
 export type RowEntry = InvoiceEntryResponse & {
   class?: object;
   description: string;
   amount: number;
-  priceInclVat: DineroObjectResponse;
+  priceInclVat: DineroObject;
   vatPercentage: number;
   custom?: boolean;
 };
@@ -54,12 +54,12 @@ export function useInvoiceEntries(invoice: Ref<InvoiceResponse>) {
   });
 
   // Total calculation
-  const exclVat = computed<DineroObjectResponse>(() => ({
+  const exclVat = computed<DineroObject>(() => ({
     amount: vatEntries.value.reduce((sum, v) => sum + v.baseAmount.amount, 0),
     precision: 2,
     currency: 'EUR',
   }));
-  const inclVat = computed<DineroObjectResponse>(() => ({
+  const inclVat = computed<DineroObject>(() => ({
     amount: vatEntries.value.reduce((sum, v) => sum + v.amountInclVat.amount, 0),
     precision: 2,
     currency: 'EUR',
@@ -109,7 +109,7 @@ export function useInvoiceEntries(invoice: Ref<InvoiceResponse>) {
   const totalRowCutoff = computed(() => productEntries.value.length);
 
   // rowTotal helper
-  function rowTotal(row: RowEntry): DineroObjectResponse {
+  function rowTotal(row: RowEntry): DineroObject {
     return {
       ...row.priceInclVat,
       amount: row.amount * row.priceInclVat.amount,

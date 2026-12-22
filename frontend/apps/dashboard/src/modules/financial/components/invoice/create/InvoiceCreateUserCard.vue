@@ -40,7 +40,7 @@ import { computed, onBeforeMount, type PropType, type Ref, ref, watch } from 'vu
 import * as yup from 'yup';
 import {
   type BaseUserResponse,
-  type DineroObjectResponse,
+  type DineroObject,
   GetAllUsersTypeEnum,
   type UserResponse,
 } from '@gewis/sudosos-client';
@@ -81,7 +81,7 @@ const transactionTotal = computed(() => {
 /**
  * Calculate the balance after the invoice.
  */
-const balanceAfterInvoice: Ref<DineroObjectResponse> = computed(() => {
+const balanceAfterInvoice: Ref<DineroObject> = computed(() => {
   let amount = 0;
   const transactionTotal = getProperty(props.form, 'transactionTotal');
   if (userBalance.value?.amount && transactionTotal) {
@@ -116,7 +116,7 @@ watch(
   },
 );
 
-const userBalance: Ref<DineroObjectResponse> = ref({ precision: 2, currency: 'EUR', amount: 0 });
+const userBalance: Ref<DineroObject> = ref({ precision: 2, currency: 'EUR', amount: 0 });
 
 /**
  * Fetch the user balance from the API.

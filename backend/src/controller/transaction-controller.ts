@@ -107,7 +107,7 @@ export default class TransactionController extends BaseController {
           handler: this.getTransaction.bind(this),
           restrictions: { lesser: true },
         },
-        PATCH: {
+        PUT: {
           body: { modelName: 'TransactionRequest' },
           // The caller must be allowed to edit both the existing transaction and the transaction it becomes.
           policy: async (req) => (
@@ -203,7 +203,7 @@ export default class TransactionController extends BaseController {
    * @param {TransactionRequest} request.body.required -
    * The transaction which should be created
    * @security JWT
-   * @return {TransactionResponse} 200 - The created transaction entity
+   * @return {TransactionResponse} 201 - The created transaction entity
    * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
    * @return {TransactionErrorResponse} 403 - Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
    * @return {TransactionErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
@@ -224,7 +224,7 @@ export default class TransactionController extends BaseController {
       }
 
       const transaction = await new TransactionService().purchase(body, req.token.user, req.token.posId);
-      res.json(TransactionService.asTransactionResponse(transaction, false));
+      res.status(201).json(TransactionService.asTransactionResponse(transaction, false));
     } catch (error) {
       if (error instanceof InvalidTransactionError) {
         if (error.reason) {
@@ -279,10 +279,10 @@ export default class TransactionController extends BaseController {
   }
 
   /**
-   * PATCH /transactions/{id}
+   * PUT /transactions/{id}
    * @summary Updates the requested transaction
    * @operationId updateTransaction
-   * @tags transactions - Operations of transaction controller
+   * @tags transactions - Operations of the transaction controller
    * @param {integer} id.path.required - The id of the transaction which should be updated
    * @param {TransactionRequest} request.body.required -
    * The updated transaction
@@ -347,7 +347,6 @@ export default class TransactionController extends BaseController {
    * @return {TransactionErrorResponse} 409 - Transaction has invoiced rows or was paid by card terminal (`TRANSACTION_UPDATE_FAILED`, `TERMINAL_PAID_TRANSACTION`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
-  // eslint-disable-next-line class-methods-use-this
   public async deleteTransaction(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transaction.delete', { id });
@@ -417,7 +416,7 @@ export default class TransactionController extends BaseController {
    * @tags transactions - Operations of the transaction controller
    * @param {TransactionRequest} request.body.required -
    * The transaction which should be validated
-   * @return {boolean} 200 - Transaction validated
+   * @return 204 - Transaction is valid
    * @security JWT
    * @return {ValidationResponse} 400 - Validation error
    * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
@@ -450,7 +449,7 @@ export default class TransactionController extends BaseController {
         sendError<TransactionErrorResponse>(res, 400, 'INVALID_TRANSACTION', 'Transaction is invalid.');
         return;
       }
-      res.status(200).json(true);
+      res.status(204).send();
     } catch (error) {
       this.logger.error('transaction.validate.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

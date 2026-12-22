@@ -662,22 +662,22 @@ export interface BalanceResponse {
     'date': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BalanceResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BalanceResponse
      */
-    'fine'?: DineroObjectResponse;
+    'fine'?: DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BalanceResponse
      */
-    'fineWaived'?: DineroObjectResponse;
+    'fineWaived'?: DineroObject;
     /**
      * Timestamp of the first fine
      * @type {string}
@@ -737,7 +737,6 @@ export interface BannerErrorResponse {
 
 export const BannerErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
-    InvalidOrder: 'INVALID_ORDER',
     InvalidUpload: 'INVALID_UPLOAD',
     BannerNotFound: 'BANNER_NOT_FOUND'
 } as const;
@@ -984,10 +983,10 @@ export interface BaseInactiveAdministrativeCostResponse {
     'from': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseInactiveAdministrativeCostResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -1111,10 +1110,10 @@ export interface BaseInvoiceResponse {
     'pdf'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseInvoiceResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
 }
 /**
  * PaymentRequest is UUID-keyed. To avoid overloading the `id` slot (which on other responses is the numeric DB id), the UUID is exposed under a semantically named field, mirroring how `QRAuthenticator` exposes its UUID as `sessionId`. The response therefore extends `BaseResponseWithoutId` (timestamps + version, no `id`) and declares a `uuid` of its own.
@@ -1160,10 +1159,10 @@ export interface BasePaymentRequestResponse {
     'createdBy': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BasePaymentRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * ISO-8601 timestamp after which payments stop being accepted.
      * @type {string}
@@ -1261,10 +1260,10 @@ export interface BasePayoutRequestResponse {
     'approvedBy'?: BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BasePayoutRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * The current status of the payout request
      * @type {string}
@@ -1418,10 +1417,10 @@ export interface BaseProductResponse {
     'revision': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseProductResponse
      */
-    'priceInclVat': DineroObjectResponse;
+    'priceInclVat': DineroObject;
     /**
      * 
      * @type {BaseVatGroupResponse}
@@ -1535,10 +1534,10 @@ export interface BaseTransactionResponse {
     'pointOfSale': BasePointOfSaleResponse;
     /**
      * 
-     * @type {Dinero}
+     * @type {DineroObject}
      * @memberof BaseTransactionResponse
      */
-    'value': Dinero;
+    'value': DineroObject;
     /**
      * Whether this transaction was paid with a card terminal. Such transactions cannot be edited or deleted.
      * @type {boolean}
@@ -1737,10 +1736,10 @@ export interface BaseWriteOffResponse {
     'to': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof BaseWriteOffResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -2010,10 +2009,10 @@ export interface CreateInvoiceRequest {
     'attention'?: string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof CreateInvoiceRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -2029,10 +2028,10 @@ export interface CreatePaymentRequestRequest {
     'forId': number;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof CreatePaymentRequestRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
     /**
      * ISO-8601 timestamp after which the request stops accepting payments.
      * @type {string}
@@ -2128,10 +2127,10 @@ export interface CreateProductRequest {
     'name': string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof CreateProductRequest
      */
-    'priceInclVat': DineroObjectRequest;
+    'priceInclVat': DineroObject;
     /**
      * VAT group ID of the product
      * @type {number}
@@ -2318,102 +2317,27 @@ export type Deposit400Response = StripeDepositLimitResponse | ValidationResponse
 /**
  * 
  * @export
- * @interface Dinero
+ * @interface DineroObject
  */
-export interface Dinero {
+export interface DineroObject {
     /**
      * The amount of money as integer in the given precision.
      * @type {number}
-     * @memberof Dinero
+     * @memberof DineroObject
      */
     'amount': number;
     /**
      * The precision of the amount, in decimal places.
      * @type {number}
-     * @memberof Dinero
+     * @memberof DineroObject
      */
     'precision': number;
     /**
      * The ISO 4217 currency code.
      * @type {string}
-     * @memberof Dinero
-     */
-    'currency': string;
-}
-/**
- * 
- * @export
- * @interface DineroObject
- */
-export interface DineroObject {
-    /**
-     * amount
-     * @type {number}
-     * @memberof DineroObject
-     */
-    'amount': number;
-    /**
-     * currency
-     * @type {string}
      * @memberof DineroObject
      */
     'currency': string;
-    /**
-     * precision
-     * @type {number}
-     * @memberof DineroObject
-     */
-    'precision': number;
-}
-/**
- * 
- * @export
- * @interface DineroObjectRequest
- */
-export interface DineroObjectRequest {
-    /**
-     * amount
-     * @type {number}
-     * @memberof DineroObjectRequest
-     */
-    'amount': number;
-    /**
-     * currency
-     * @type {string}
-     * @memberof DineroObjectRequest
-     */
-    'currency': string;
-    /**
-     * precision
-     * @type {number}
-     * @memberof DineroObjectRequest
-     */
-    'precision': number;
-}
-/**
- * 
- * @export
- * @interface DineroObjectResponse
- */
-export interface DineroObjectResponse {
-    /**
-     * amount
-     * @type {number}
-     * @memberof DineroObjectResponse
-     */
-    'amount': number;
-    /**
-     * currency
-     * @type {string}
-     * @memberof DineroObjectResponse
-     */
-    'currency': string;
-    /**
-     * precision
-     * @type {number}
-     * @memberof DineroObjectResponse
-     */
-    'precision': number;
 }
 /**
  * 
@@ -2564,10 +2488,10 @@ export interface ExportedMinimalTransactionResponse {
     'pointOfSale': BasePointOfSaleResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ExportedMinimalTransactionResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * Record of a notification SudoSOS sent to the exported user. Only says which notification was sent and when, since the message itself is not stored.
@@ -2621,10 +2545,10 @@ export interface ExportedPaymentRequestResponse {
     'createdAt': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ExportedPaymentRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * Derived lifecycle status
      * @type {string}
@@ -2800,10 +2724,10 @@ export interface FineReportResponse {
     'count': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineReportResponse
      */
-    'handedOut': DineroObjectResponse;
+    'handedOut': DineroObject;
     /**
      * Number of fines waived
      * @type {number}
@@ -2812,10 +2736,10 @@ export interface FineReportResponse {
     'waivedCount': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineReportResponse
      */
-    'waived': DineroObjectResponse;
+    'waived': DineroObject;
 }
 /**
  * 
@@ -2849,10 +2773,10 @@ export interface FineResponse {
     'version'?: number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {BaseUserResponse}
@@ -2873,10 +2797,10 @@ export interface FineResponse {
     'referenceDate'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof FineResponse
      */
-    'referenceBalance'?: DineroObjectResponse;
+    'referenceBalance'?: DineroObject;
 }
 /**
  * 
@@ -2884,14 +2808,14 @@ export interface FineResponse {
  * @enum {string}
  */
 
-export const GetAllInvoicesCurrentStateParameterInner = {
+export const GetAllInvoicesStatusParameterInner = {
     Created: 'CREATED',
     Sent: 'SENT',
     Paid: 'PAID',
     Deleted: 'DELETED'
 } as const;
 
-export type GetAllInvoicesCurrentStateParameterInner = typeof GetAllInvoicesCurrentStateParameterInner[keyof typeof GetAllInvoicesCurrentStateParameterInner];
+export type GetAllInvoicesStatusParameterInner = typeof GetAllInvoicesStatusParameterInner[keyof typeof GetAllInvoicesStatusParameterInner];
 
 
 /**
@@ -3026,22 +2950,22 @@ export interface InactiveAdministrativeCostReportResponse {
     'toDate': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostReportResponse
      */
-    'totalAmountInclVat': DineroObjectResponse;
+    'totalAmountInclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostReportResponse
      */
-    'totalAmountExclVat': DineroObjectResponse;
+    'totalAmountExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostReportResponse
      */
-    'vatAmount': DineroObjectResponse;
+    'vatAmount': DineroObject;
     /**
      * VAT percentage
      * @type {number}
@@ -3093,10 +3017,10 @@ export interface InactiveAdministrativeCostResponse {
     'from': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InactiveAdministrativeCostResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {TransferResponse}
@@ -3144,22 +3068,22 @@ export interface InvoiceDriftResponse {
     'invoice': BaseInvoiceResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceDriftResponse
      */
-    'actualAmount': DineroObjectResponse;
+    'actualAmount': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceDriftResponse
      */
-    'expectedAmount': DineroObjectResponse;
+    'expectedAmount': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceDriftResponse
      */
-    'deltaAmount': DineroObjectResponse;
+    'deltaAmount': DineroObject;
 }
 /**
  * 
@@ -3181,10 +3105,10 @@ export interface InvoiceEntryRequest {
     'amount': number;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof InvoiceEntryRequest
      */
-    'priceInclVat': DineroObjectRequest;
+    'priceInclVat': DineroObject;
     /**
      * The percentage of VAT applied to this item
      * @type {number}
@@ -3390,10 +3314,10 @@ export interface InvoiceResponse {
     'pdf'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The entries of the invoice
      * @type {Array<InvoiceEntryResponse>}
@@ -3523,10 +3447,10 @@ export interface InvoiceResponseTypes {
     'pdf'?: string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof InvoiceResponseTypes
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The entries of the invoice
      * @type {Array<InvoiceEntryResponse>}
@@ -3649,19 +3573,6 @@ export interface MemberAuthenticationPinRequest {
      * @memberof MemberAuthenticationPinRequest
      */
     'posId': number;
-}
-/**
- * 
- * @export
- * @interface MessageResponse
- */
-export interface MessageResponse {
-    /**
-     * The message response text.
-     * @type {string}
-     * @memberof MessageResponse
-     */
-    'message': string;
 }
 /**
  * 
@@ -4465,10 +4376,10 @@ export type PayoutRequestErrorResponseCodeEnum = typeof PayoutRequestErrorRespon
 export interface PayoutRequestRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof PayoutRequestRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
     /**
      * The bank account number to transfer the money to
      * @type {string}
@@ -4532,10 +4443,10 @@ export interface PayoutRequestResponse {
     'approvedBy'?: BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof PayoutRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * The current status of the payout request
      * @type {string}
@@ -4576,29 +4487,6 @@ export const PayoutRequestResponseStatusEnum = {
 } as const;
 
 export type PayoutRequestResponseStatusEnum = typeof PayoutRequestResponseStatusEnum[keyof typeof PayoutRequestResponseStatusEnum];
-
-/**
- * 
- * @export
- * @interface PayoutRequestStatusRequest
- */
-export interface PayoutRequestStatusRequest {
-    /**
-     * PayoutRequestState to change to.
-     * @type {string}
-     * @memberof PayoutRequestStatusRequest
-     */
-    'state'?: PayoutRequestStatusRequestStateEnum;
-}
-
-export const PayoutRequestStatusRequestStateEnum = {
-    Created: 'CREATED',
-    Approved: 'APPROVED',
-    Denied: 'DENIED',
-    Cancelled: 'CANCELLED'
-} as const;
-
-export type PayoutRequestStatusRequestStateEnum = typeof PayoutRequestStatusRequestStateEnum[keyof typeof PayoutRequestStatusRequestStateEnum];
 
 /**
  * 
@@ -4947,19 +4835,6 @@ export type PolicyErrorResponseCodeEnum = typeof PolicyErrorResponseCodeEnum[key
 /**
  * 
  * @export
- * @interface ProcessTerminalPaymentRequest
- */
-export interface ProcessTerminalPaymentRequest {
-    /**
-     * The ID of the Stripe terminal to perform the payment with
-     * @type {string}
-     * @memberof ProcessTerminalPaymentRequest
-     */
-    'stripeTerminalId': string;
-}
-/**
- * 
- * @export
  * @interface ProductCategoryErrorResponse
  */
 export interface ProductCategoryErrorResponse {
@@ -5128,10 +5003,10 @@ export interface ProductResponse {
     'revision': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ProductResponse
      */
-    'priceInclVat': DineroObjectResponse;
+    'priceInclVat': DineroObject;
     /**
      * 
      * @type {BaseVatGroupResponse}
@@ -5152,10 +5027,10 @@ export interface ProductResponse {
     'category': ProductCategoryResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ProductResponse
      */
-    'priceExclVat': DineroObjectResponse;
+    'priceExclVat': DineroObject;
     /**
      * The file name of the picture representing this product, or null if it has none
      * @type {string}
@@ -5207,10 +5082,10 @@ export interface PublicPaymentRequestResponse {
     'forDisplayName': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof PublicPaymentRequestResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * ISO-8601 timestamp after which payments stop being accepted.
      * @type {string}
@@ -5454,16 +5329,16 @@ export interface RelationResponse {
 export interface ReportCategoryEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportCategoryEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportCategoryEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {ProductCategoryResponse}
@@ -5479,16 +5354,16 @@ export interface ReportCategoryEntryResponse {
 export interface ReportContainerEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportContainerEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportContainerEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {BaseContainerResponse}
@@ -5541,16 +5416,16 @@ export interface ReportDataResponse {
 export interface ReportEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
 }
 /**
  * 
@@ -5560,16 +5435,16 @@ export interface ReportEntryResponse {
 export interface ReportPosEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportPosEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportPosEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {BasePointOfSaleResponse}
@@ -5585,16 +5460,16 @@ export interface ReportPosEntryResponse {
 export interface ReportProductEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportProductEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportProductEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * count
      * @type {number}
@@ -5646,16 +5521,16 @@ export interface ReportResponse {
     'data': ReportDataResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * transactionCount
      * @type {number}
@@ -5671,16 +5546,16 @@ export interface ReportResponse {
 export interface ReportVatEntryResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportVatEntryResponse
      */
-    'totalExclVat': DineroObjectResponse;
+    'totalExclVat': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof ReportVatEntryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * 
      * @type {VatGroupResponse}
@@ -5756,11 +5631,29 @@ export interface RevisionRequest {
  */
 export interface RoleResponse {
     /**
-     * The ID of the role.
+     * The unique id of the entity.
      * @type {number}
      * @memberof RoleResponse
      */
     'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof RoleResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof RoleResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof RoleResponse
+     */
+    'version'?: number;
     /**
      * The name of the role.
      * @type {string}
@@ -5793,11 +5686,29 @@ export interface RoleResponse {
  */
 export interface RoleWithPermissionsResponse {
     /**
-     * The ID of the role.
+     * The unique id of the entity.
      * @type {number}
      * @memberof RoleWithPermissionsResponse
      */
     'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof RoleWithPermissionsResponse
+     */
+    'version'?: number;
     /**
      * The name of the role.
      * @type {string}
@@ -5925,10 +5836,10 @@ export interface SellerPayoutResponse {
     'requestedBy': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof SellerPayoutResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * The lower bound of the time range used for this seller payout (inclusive)
      * @type {string}
@@ -6053,6 +5964,19 @@ export interface SimpleFileResponse {
 /**
  * 
  * @export
+ * @interface StartTerminalPaymentRequest
+ */
+export interface StartTerminalPaymentRequest {
+    /**
+     * The ID of the Stripe terminal to perform the payment with
+     * @type {string}
+     * @memberof StartTerminalPaymentRequest
+     */
+    'stripeTerminalId': string;
+}
+/**
+ * 
+ * @export
  * @interface StripeDepositLimitResponse
  */
 export interface StripeDepositLimitResponse {
@@ -6091,10 +6015,10 @@ export interface StripeDepositReceiptResponse {
     'id': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof StripeDepositReceiptResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * Only POSTED confirms credit
      * @type {string}
@@ -6163,10 +6087,10 @@ export interface StripeDepositResponse {
     'depositStatus': Array<StripePaymentIntentStatusResponse>;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof StripeDepositResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {BaseUserResponse}
@@ -6362,10 +6286,10 @@ export interface StripePublicKeyResponse {
 export interface StripeRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof StripeRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -6420,10 +6344,10 @@ export interface SubTransactionRequest {
     'subTransactionRows': Array<SubTransactionRowRequest>;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof SubTransactionRequest
      */
-    'totalPriceInclVat': DineroObjectRequest;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -6475,10 +6399,10 @@ export interface SubTransactionResponse {
     'subTransactionRows': Array<SubTransactionRowResponse>;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof SubTransactionResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -6491,19 +6415,19 @@ export interface SubTransactionRowRequest {
      * @type {RevisionRequest}
      * @memberof SubTransactionRowRequest
      */
-    'product'?: RevisionRequest;
+    'product': RevisionRequest;
     /**
      * amount of this product in subtransaction
      * @type {number}
      * @memberof SubTransactionRowRequest
      */
-    'amount'?: number;
+    'amount': number;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof SubTransactionRowRequest
      */
-    'totalPriceInclVat': DineroObjectRequest;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -6549,10 +6473,10 @@ export interface SubTransactionRowResponse {
     'amount': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof SubTransactionRowResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
     /**
      * The invoice this row is on, or null
      * @type {number}
@@ -6734,10 +6658,10 @@ export interface TerminalPaymentResponse {
     'state': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TerminalPaymentResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -6875,16 +6799,16 @@ export interface TotalBalanceResponse {
     'date': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TotalBalanceResponse
      */
-    'totalPositive': DineroObjectResponse;
+    'totalPositive': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TotalBalanceResponse
      */
-    'totalNegative': DineroObjectResponse;
+    'totalNegative': DineroObject;
     /**
      * The total balances for the different user types
      * @type {Array<UserTypeTotalBalanceResponse>}
@@ -6944,7 +6868,7 @@ export interface TransactionRequest {
      * @type {number}
      * @memberof TransactionRequest
      */
-    'createdBy'?: number;
+    'createdBy': number;
     /**
      * subtransactions
      * @type {Array<SubTransactionRequest>}
@@ -6959,10 +6883,10 @@ export interface TransactionRequest {
     'pointOfSale': RevisionRequest;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof TransactionRequest
      */
-    'totalPriceInclVat': DineroObjectRequest;
+    'totalPriceInclVat': DineroObject;
 }
 /**
  * 
@@ -7020,10 +6944,10 @@ export interface TransactionResponse {
     'pointOfSale': BasePointOfSaleResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TransactionResponse
      */
-    'totalPriceInclVat': DineroObjectResponse;
+    'totalPriceInclVat': DineroObject;
     /**
      * Whether this transaction was paid with a card terminal. Such transactions cannot be edited or deleted.
      * @type {boolean}
@@ -7039,10 +6963,10 @@ export interface TransactionResponse {
 export interface TransferAggregateResponse {
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TransferAggregateResponse
      */
-    'total': DineroObjectResponse;
+    'total': DineroObject;
     /**
      * The number of matching transfers
      * @type {number}
@@ -7109,10 +7033,10 @@ export interface TransferRequest {
     'description': string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof TransferRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
     /**
      * from which user the money is being transferred.
      * @type {number}
@@ -7170,10 +7094,10 @@ export interface TransferResponse {
     'description': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof TransferResponse
      */
-    'amountInclVat': DineroObjectResponse;
+    'amountInclVat': DineroObject;
     /**
      * 
      * @type {BaseUserResponse}
@@ -7656,10 +7580,10 @@ export interface UpdateProductRequest {
     'name': string;
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof UpdateProductRequest
      */
-    'priceInclVat': DineroObjectRequest;
+    'priceInclVat': DineroObject;
     /**
      * VAT group ID of the product
      * @type {number}
@@ -7718,10 +7642,10 @@ export interface UpdateRoleRequest {
 export interface UpdateSellerPayoutRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof UpdateSellerPayoutRequest
      */
-    'amount': DineroObjectRequest;
+    'amount': DineroObject;
 }
 /**
  * 
@@ -8375,10 +8299,10 @@ export interface UserToFineResponse {
     'id': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof UserToFineResponse
      */
-    'fineAmount': DineroObjectResponse;
+    'fineAmount': DineroObject;
     /**
      * Balances at the given reference dates
      * @type {Array<BalanceResponse>}
@@ -8514,16 +8438,16 @@ export interface UserTypeTotalBalanceResponse {
     'userType': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof UserTypeTotalBalanceResponse
      */
-    'totalPositive': DineroObjectResponse;
+    'totalPositive': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof UserTypeTotalBalanceResponse
      */
-    'totalNegative': DineroObjectResponse;
+    'totalNegative': DineroObject;
 }
 /**
  * 
@@ -8822,10 +8746,10 @@ export interface VatGroupResponse {
 export interface WaiveFinesRequest {
     /**
      * 
-     * @type {DineroObjectRequest}
+     * @type {DineroObject}
      * @memberof WaiveFinesRequest
      */
-    'amount'?: DineroObjectRequest;
+    'amount'?: DineroObject;
 }
 /**
  * 
@@ -8847,10 +8771,10 @@ export interface WrappedCategoryResponse {
     'name': string;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedCategoryResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
 }
 /**
  * 
@@ -8866,10 +8790,10 @@ export interface WrappedCountAndTotalResponse {
     'count': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedCountAndTotalResponse
      */
-    'total': DineroObjectResponse;
+    'total': DineroObject;
 }
 /**
  * 
@@ -8922,10 +8846,10 @@ export interface WrappedOrganMemberResponse {
     'transactionsCreated': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedOrganMemberResponse
      */
-    'turnoverCreated': DineroObjectResponse;
+    'turnoverCreated': DineroObject;
     /**
      * The number of distinct buyers in those transactions
      * @type {number}
@@ -8971,10 +8895,10 @@ export interface WrappedProductResponse {
     'count': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedProductResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The 1-based rank of the user among the buyers of the product
      * @type {number}
@@ -9008,22 +8932,22 @@ export interface WrappedResponse {
     'transactions': WrappedTransactions;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedResponse
      */
-    'totalSpent': DineroObjectResponse;
+    'totalSpent': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedResponse
      */
-    'previousTotalSpent': DineroObjectResponse;
+    'previousTotalSpent': DineroObject;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedResponse
      */
-    'borrelSpent': DineroObjectResponse;
+    'borrelSpent': DineroObject;
     /**
      * The top percentile of the user based on amount spent
      * @type {number}
@@ -9111,10 +9035,10 @@ export interface WrappedRoundResponse {
     'items': number;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WrappedRoundResponse
      */
-    'totalInclVat': DineroObjectResponse;
+    'totalInclVat': DineroObject;
     /**
      * The moment of the transaction
      * @type {string}
@@ -9258,10 +9182,10 @@ export interface WriteOffResponse {
     'to': BaseUserResponse;
     /**
      * 
-     * @type {DineroObjectResponse}
+     * @type {DineroObject}
      * @memberof WriteOffResponse
      */
-    'amount': DineroObjectResponse;
+    'amount': DineroObject;
     /**
      * 
      * @type {TransferResponse}
@@ -9579,7 +9503,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         authenticatePointOfSale: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('authenticatePointOfSale', 'id', id)
-            const localVarPath = `/authentication/pointofsale/{id}`
+            const localVarPath = `/authentication/points-of-sale/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -9895,7 +9819,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         gewisLDAPAuthentication: async (authenticationLDAPRequest: AuthenticationLDAPRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'authenticationLDAPRequest' is not null or undefined
             assertParamExists('gewisLDAPAuthentication', 'authenticationLDAPRequest', authenticationLDAPRequest)
-            const localVarPath = `/authentication/GEWIS/LDAP`;
+            const localVarPath = `/authentication/gewis/ldap`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -10003,7 +9927,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         ldapAuthentication: async (authenticationLDAPRequest: AuthenticationLDAPRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'authenticationLDAPRequest' is not null or undefined
             assertParamExists('ldapAuthentication', 'authenticationLDAPRequest', authenticationLDAPRequest)
-            const localVarPath = `/authentication/LDAP`;
+            const localVarPath = `/authentication/ldap`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -10228,7 +10152,7 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
          * @throws {RequiredError}
          */
         refreshToken: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/authentication/refreshToken`;
+            const localVarPath = `/authentication/refresh-token`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -11314,11 +11238,11 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Get the calculated total balances in SudoSOS
          * @param {string} date The date for which to calculate the balance.
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        calculateTotalBalances: async (date: string, allowDeleted?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        calculateTotalBalances: async (date: string, includeDeleted?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'date' is not null or undefined
             assertParamExists('calculateTotalBalances', 'date', date)
             const localVarPath = `/balances/summary`;
@@ -11341,8 +11265,8 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['date'] = date;
             }
 
-            if (allowDeleted !== undefined) {
-                localVarQueryParameter['allowDeleted'] = allowDeleted;
+            if (includeDeleted !== undefined) {
+                localVarQueryParameter['includeDeleted'] = includeDeleted;
             }
 
 
@@ -11368,14 +11292,14 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
          * @param {Array<UserType>} [userTypes] Filter based on user type.
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {boolean} [inactive] Whether to only return inactive users
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, allowDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllBalance: async (date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/balances/all`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -11428,8 +11352,8 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['orderDirection'] = orderDirection;
             }
 
-            if (allowDeleted !== undefined) {
-                localVarQueryParameter['allowDeleted'] = allowDeleted;
+            if (includeDeleted !== undefined) {
+                localVarQueryParameter['includeDeleted'] = includeDeleted;
             }
 
             if (inactive !== undefined) {
@@ -11541,12 +11465,12 @@ export const BalanceApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get the calculated total balances in SudoSOS
          * @param {string} date The date for which to calculate the balance.
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async calculateTotalBalances(date: string, allowDeleted?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TotalBalanceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateTotalBalances(date, allowDeleted, options);
+        async calculateTotalBalances(date: string, includeDeleted?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TotalBalanceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.calculateTotalBalances(date, includeDeleted, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BalanceApi.calculateTotalBalances']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -11563,15 +11487,15 @@ export const BalanceApiFp = function(configuration?: Configuration) {
          * @param {Array<UserType>} [userTypes] Filter based on user type.
          * @param {string} [orderBy] Column to order balance by - eg: id,amount
          * @param {GetAllBalanceOrderDirectionEnum} [orderDirection] Order direction
-         * @param {boolean} [allowDeleted] Whether to include deleted users
+         * @param {boolean} [includeDeleted] Whether to include deleted users
          * @param {boolean} [inactive] Whether to only return inactive users
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, allowDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, allowDeleted, inactive, take, skip, options);
+        async getAllBalance(date?: string, minBalance?: number, maxBalance?: number, hasFine?: boolean, minFine?: number, maxFine?: number, userTypes?: Array<UserType>, orderBy?: string, orderDirection?: GetAllBalanceOrderDirectionEnum, includeDeleted?: boolean, inactive?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBalanceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBalance(date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderBy, orderDirection, includeDeleted, inactive, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BalanceApi.getAllBalance']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -11619,7 +11543,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         calculateTotalBalances(requestParameters: BalanceApiCalculateTotalBalancesRequest, options?: RawAxiosRequestConfig): AxiosPromise<TotalBalanceResponse> {
-            return localVarFp.calculateTotalBalances(requestParameters.date, requestParameters.allowDeleted, options).then((request) => request(axios, basePath));
+            return localVarFp.calculateTotalBalances(requestParameters.date, requestParameters.includeDeleted, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -11629,7 +11553,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBalanceResponse> {
-            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.allowDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -11671,7 +11595,7 @@ export interface BalanceApiCalculateTotalBalancesRequest {
      * @type {boolean}
      * @memberof BalanceApiCalculateTotalBalances
      */
-    readonly allowDeleted?: boolean
+    readonly includeDeleted?: boolean
 }
 
 /**
@@ -11748,7 +11672,7 @@ export interface BalanceApiGetAllBalanceRequest {
      * @type {boolean}
      * @memberof BalanceApiGetAllBalance
      */
-    readonly allowDeleted?: boolean
+    readonly includeDeleted?: boolean
 
     /**
      * Whether to only return inactive users
@@ -11802,7 +11726,7 @@ export class BalanceApi extends BaseAPI {
      * @memberof BalanceApi
      */
     public calculateTotalBalances(requestParameters: BalanceApiCalculateTotalBalancesRequest, options?: RawAxiosRequestConfig) {
-        return BalanceApiFp(this.configuration).calculateTotalBalances(requestParameters.date, requestParameters.allowDeleted, options).then((request) => request(this.axios, this.basePath));
+        return BalanceApiFp(this.configuration).calculateTotalBalances(requestParameters.date, requestParameters.includeDeleted, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -11814,7 +11738,7 @@ export class BalanceApi extends BaseAPI {
      * @memberof BalanceApi
      */
     public getAllBalance(requestParameters: BalanceApiGetAllBalanceRequest = {}, options?: RawAxiosRequestConfig) {
-        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.allowDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return BalanceApiFp(this.configuration).getAllBalance(requestParameters.date, requestParameters.minBalance, requestParameters.maxBalance, requestParameters.hasFine, requestParameters.minFine, requestParameters.maxFine, requestParameters.userTypes, requestParameters.orderBy, requestParameters.orderDirection, requestParameters.includeDeleted, requestParameters.inactive, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -11986,11 +11910,11 @@ export const BannersApiAxiosParamCreator = function (configuration?: Configurati
          * @param {number} [skip] How many banners should be skipped (for pagination)
          * @param {boolean} [active] Filter by active status
          * @param {boolean} [expired] Filter by expired status (endDate &lt;&#x3D; now)
-         * @param {string} [order] Sort order by startDate (ASC or DESC, default: DESC)
+         * @param {GetAllBannersOrderDirectionEnum} [orderDirection] Sort direction by start date, defaults to DESC
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllBanners: async (take?: number, skip?: number, active?: boolean, expired?: boolean, order?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllBanners: async (take?: number, skip?: number, active?: boolean, expired?: boolean, orderDirection?: GetAllBannersOrderDirectionEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/banners`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -12023,8 +11947,8 @@ export const BannersApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['expired'] = expired;
             }
 
-            if (order !== undefined) {
-                localVarQueryParameter['order'] = order;
+            if (orderDirection !== undefined) {
+                localVarQueryParameter['orderDirection'] = orderDirection;
             }
 
 
@@ -12047,7 +11971,7 @@ export const BannersApiAxiosParamCreator = function (configuration?: Configurati
          * @throws {RequiredError}
          */
         getAllOpenBanners: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/open/banners`;
+            const localVarPath = `/public/banners`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -12266,12 +12190,12 @@ export const BannersApiFp = function(configuration?: Configuration) {
          * @param {number} [skip] How many banners should be skipped (for pagination)
          * @param {boolean} [active] Filter by active status
          * @param {boolean} [expired] Filter by expired status (endDate &lt;&#x3D; now)
-         * @param {string} [order] Sort order by startDate (ASC or DESC, default: DESC)
+         * @param {GetAllBannersOrderDirectionEnum} [orderDirection] Sort direction by start date, defaults to DESC
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllBanners(take?: number, skip?: number, active?: boolean, expired?: boolean, order?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBannerResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBanners(take, skip, active, expired, order, options);
+        async getAllBanners(take?: number, skip?: number, active?: boolean, expired?: boolean, orderDirection?: GetAllBannersOrderDirectionEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBannerResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllBanners(take, skip, active, expired, orderDirection, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['BannersApi.getAllBanners']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -12379,7 +12303,7 @@ export const BannersApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getAllBanners(requestParameters: BannersApiGetAllBannersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBannerResponse> {
-            return localVarFp.getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.order, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.orderDirection, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -12508,11 +12432,11 @@ export interface BannersApiGetAllBannersRequest {
     readonly expired?: boolean
 
     /**
-     * Sort order by startDate (ASC or DESC, default: DESC)
-     * @type {string}
+     * Sort direction by start date, defaults to DESC
+     * @type {'ASC' | 'DESC'}
      * @memberof BannersApiGetAllBanners
      */
-    readonly order?: string
+    readonly orderDirection?: GetAllBannersOrderDirectionEnum
 }
 
 /**
@@ -12644,7 +12568,7 @@ export class BannersApi extends BaseAPI {
      * @memberof BannersApi
      */
     public getAllBanners(requestParameters: BannersApiGetAllBannersRequest = {}, options?: RawAxiosRequestConfig) {
-        return BannersApiFp(this.configuration).getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.order, options).then((request) => request(this.axios, this.basePath));
+        return BannersApiFp(this.configuration).getAllBanners(requestParameters.take, requestParameters.skip, requestParameters.active, requestParameters.expired, requestParameters.orderDirection, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -12696,6 +12620,14 @@ export class BannersApi extends BaseAPI {
     }
 }
 
+/**
+ * @export
+ */
+export const GetAllBannersOrderDirectionEnum = {
+    Asc: 'ASC',
+    Desc: 'DESC'
+} as const;
+export type GetAllBannersOrderDirectionEnum = typeof GetAllBannersOrderDirectionEnum[keyof typeof GetAllBannersOrderDirectionEnum];
 
 
 /**
@@ -13003,7 +12935,7 @@ export const ContainersApiAxiosParamCreator = function (configuration?: Configur
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -13553,7 +13485,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         deleteFine: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('deleteFine', 'id', id)
-            const localVarPath = `/fines/single/{id}`
+            const localVarPath = `/fines/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13591,7 +13523,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         deleteFineHandout: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('deleteFineHandout', 'id', id)
-            const localVarPath = `/fines/handout/{id}`
+            const localVarPath = `/fines/handouts/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13623,11 +13555,11 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Get a report of all fines
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReport: async (fromDate?: string, toDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getFineReport: async (fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/fines/report`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13648,8 +13580,8 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
 
@@ -13667,16 +13599,16 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * 
          * @summary Get a report of all fines in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {GetFineReportPdfFileTypeEnum} [fileType] The file type of the report (default PDF)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReportPdf: async (fromDate: string, toDate: string, fileType?: GetFineReportPdfFileTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getFineReportPdf: async (fromDate: string, tillDate: string, fileType?: GetFineReportPdfFileTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'fromDate' is not null or undefined
             assertParamExists('getFineReportPdf', 'fromDate', fromDate)
-            // verify required parameter 'toDate' is not null or undefined
-            assertParamExists('getFineReportPdf', 'toDate', toDate)
+            // verify required parameter 'tillDate' is not null or undefined
+            assertParamExists('getFineReportPdf', 'tillDate', tillDate)
             const localVarPath = `/fines/report/pdf`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13697,8 +13629,8 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
             if (fileType !== undefined) {
@@ -13726,7 +13658,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         handoutFines: async (handoutFinesRequest: HandoutFinesRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'handoutFinesRequest' is not null or undefined
             assertParamExists('handoutFines', 'handoutFinesRequest', handoutFinesRequest)
-            const localVarPath = `/fines/handout`;
+            const localVarPath = `/fines/handouts`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -13845,7 +13777,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
          * @throws {RequiredError}
          */
         returnAllFineHandoutEvents: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/fines`;
+            const localVarPath = `/fines/handouts`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -13882,7 +13814,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Get all fine handout events
+         * @summary Get a fine handout event
          * @param {number} id The id of the fine handout event which should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -13890,7 +13822,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         returnSingleFineHandoutEvent: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('returnSingleFineHandoutEvent', 'id', id)
-            const localVarPath = `/fines/{id}`
+            const localVarPath = `/fines/handouts/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13974,12 +13906,12 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a report of all fines
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFineReport(fromDate?: string, toDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReport(fromDate, toDate, options);
+        async getFineReport(fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReport(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.getFineReport']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -13988,13 +13920,13 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get a report of all fines in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {GetFineReportPdfFileTypeEnum} [fileType] The file type of the report (default PDF)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFineReportPdf(fromDate: string, toDate: string, fileType?: GetFineReportPdfFileTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReportPdf(fromDate, toDate, fileType, options);
+        async getFineReportPdf(fromDate: string, tillDate: string, fileType?: GetFineReportPdfFileTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReportPdf(fromDate, tillDate, fileType, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.getFineReportPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -14054,7 +13986,7 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get all fine handout events
+         * @summary Get a fine handout event
          * @param {number} id The id of the fine handout event which should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14113,7 +14045,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getFineReport(requestParameters: DebtorsApiGetFineReportRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<FineReportResponse> {
-            return localVarFp.getFineReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getFineReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14123,7 +14055,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          * @throws {RequiredError}
          */
         getFineReportPdf(requestParameters: DebtorsApiGetFineReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.getFineReportPdf(requestParameters.fromDate, requestParameters.toDate, requestParameters.fileType, options).then((request) => request(axios, basePath));
+            return localVarFp.getFineReportPdf(requestParameters.fromDate, requestParameters.tillDate, requestParameters.fileType, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14167,7 +14099,7 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @summary Get all fine handout events
+         * @summary Get a fine handout event
          * @param {DebtorsApiReturnSingleFineHandoutEventRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14259,7 +14191,7 @@ export interface DebtorsApiGetFineReportRequest {
      * @type {string}
      * @memberof DebtorsApiGetFineReport
      */
-    readonly toDate?: string
+    readonly tillDate?: string
 }
 
 /**
@@ -14280,7 +14212,7 @@ export interface DebtorsApiGetFineReportPdfRequest {
      * @type {string}
      * @memberof DebtorsApiGetFineReportPdf
      */
-    readonly toDate: string
+    readonly tillDate: string
 
     /**
      * The file type of the report (default PDF)
@@ -14419,7 +14351,7 @@ export class DebtorsApi extends BaseAPI {
      * @memberof DebtorsApi
      */
     public getFineReport(requestParameters: DebtorsApiGetFineReportRequest = {}, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).getFineReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(this.axios, this.basePath));
+        return DebtorsApiFp(this.configuration).getFineReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14431,7 +14363,7 @@ export class DebtorsApi extends BaseAPI {
      * @memberof DebtorsApi
      */
     public getFineReportPdf(requestParameters: DebtorsApiGetFineReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).getFineReportPdf(requestParameters.fromDate, requestParameters.toDate, requestParameters.fileType, options).then((request) => request(this.axios, this.basePath));
+        return DebtorsApiFp(this.configuration).getFineReportPdf(requestParameters.fromDate, requestParameters.tillDate, requestParameters.fileType, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14484,7 +14416,7 @@ export class DebtorsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get all fine handout events
+     * @summary Get a fine handout event
      * @param {DebtorsApiReturnSingleFineHandoutEventRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -14969,11 +14901,11 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
          * 
          * @summary Get a report of all inactive administrative costs
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostReport: async (fromDate?: string, toDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInactiveAdministrativeCostReport: async (fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/inactive-administrative-costs/report`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -14994,8 +14926,8 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
 
@@ -15013,15 +14945,15 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
          * 
          * @summary Get a report of all inactive administrative costs in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostReportPdf: async (fromDate: string, toDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInactiveAdministrativeCostReportPdf: async (fromDate: string, tillDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'fromDate' is not null or undefined
             assertParamExists('getInactiveAdministrativeCostReportPdf', 'fromDate', fromDate)
-            // verify required parameter 'toDate' is not null or undefined
-            assertParamExists('getInactiveAdministrativeCostReportPdf', 'toDate', toDate)
+            // verify required parameter 'tillDate' is not null or undefined
+            assertParamExists('getInactiveAdministrativeCostReportPdf', 'tillDate', tillDate)
             const localVarPath = `/inactive-administrative-costs/report/pdf`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15042,8 +14974,8 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
                 localVarQueryParameter['fromDate'] = fromDate;
             }
 
-            if (toDate !== undefined) {
-                localVarQueryParameter['toDate'] = toDate;
+            if (tillDate !== undefined) {
+                localVarQueryParameter['tillDate'] = tillDate;
             }
 
 
@@ -15280,12 +15212,12 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
          * 
          * @summary Get a report of all inactive administrative costs
          * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [toDate] The end date of the report, exclusive
+         * @param {string} [tillDate] The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInactiveAdministrativeCostReport(fromDate?: string, toDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReport(fromDate, toDate, options);
+        async getInactiveAdministrativeCostReport(fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReport(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostReport']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -15294,12 +15226,12 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
          * 
          * @summary Get a report of all inactive administrative costs in pdf format
          * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} toDate The end date of the report, exclusive
+         * @param {string} tillDate The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInactiveAdministrativeCostReportPdf(fromDate: string, toDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReportPdf(fromDate, toDate, options);
+        async getInactiveAdministrativeCostReportPdf(fromDate: string, tillDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReportPdf(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostReportPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -15406,7 +15338,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<InactiveAdministrativeCostReportResponse> {
-            return localVarFp.getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15416,7 +15348,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @throws {RequiredError}
          */
         getInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(axios, basePath));
+            return localVarFp.getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15542,7 +15474,7 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostRepo
      * @type {string}
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReport
      */
-    readonly toDate?: string
+    readonly tillDate?: string
 }
 
 /**
@@ -15563,7 +15495,7 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostRepo
      * @type {string}
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdf
      */
-    readonly toDate: string
+    readonly tillDate: string
 }
 
 /**
@@ -15688,7 +15620,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @memberof InactiveAdministrativeCostsApi
      */
     public getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest = {}, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(this.axios, this.basePath));
+        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15700,7 +15632,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @memberof InactiveAdministrativeCostsApi
      */
     public getInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.toDate, options).then((request) => request(this.axios, this.basePath));
+        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15924,7 +15856,7 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State (OR relation)
+         * @param {Array<GetAllInvoicesStatusParameterInner>} [status] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
          * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
          * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
@@ -15935,7 +15867,7 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllInvoices: async (toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllInvoices: async (toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/invoices`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15960,8 +15892,8 @@ export const InvoicesApiAxiosParamCreator = function (configuration?: Configurat
                 localVarQueryParameter['invoiceId'] = invoiceId;
             }
 
-            if (currentState) {
-                localVarQueryParameter['currentState'] = currentState;
+            if (status) {
+                localVarQueryParameter['status'] = status;
             }
 
             if (returnEntries !== undefined) {
@@ -16435,7 +16367,7 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @summary Returns all invoices in the system.
          * @param {number} [toId] Filter on Id of the debtor
          * @param {number} [invoiceId] Filter on invoice ID
-         * @param {Array<GetAllInvoicesCurrentStateParameterInner>} [currentState] Filter based on Invoice State (OR relation)
+         * @param {Array<GetAllInvoicesStatusParameterInner>} [status] Filter based on Invoice State (OR relation)
          * @param {boolean} [returnEntries] Boolean if invoice entries should be returned
          * @param {string} [fromDate] Only return invoices with an invoice date from this date (inclusive)
          * @param {string} [tillDate] Only return invoices with an invoice date before this date (exclusive)
@@ -16446,8 +16378,8 @@ export const InvoicesApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllInvoices(toId?: number, invoiceId?: number, currentState?: Array<GetAllInvoicesCurrentStateParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInvoices(toId, invoiceId, currentState, returnEntries, fromDate, tillDate, description, search, take, skip, options);
+        async getAllInvoices(toId?: number, invoiceId?: number, status?: Array<GetAllInvoicesStatusParameterInner>, returnEntries?: boolean, fromDate?: string, tillDate?: string, description?: string, search?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInvoiceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllInvoices(toId, invoiceId, status, returnEntries, fromDate, tillDate, description, search, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InvoicesApi.getAllInvoices']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -16624,7 +16556,7 @@ export const InvoicesApiFactory = function (configuration?: Configuration, baseP
          * @throws {RequiredError}
          */
         getAllInvoices(requestParameters: InvoicesApiGetAllInvoicesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedInvoiceResponse> {
-            return localVarFp.getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.status, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -16794,10 +16726,10 @@ export interface InvoicesApiGetAllInvoicesRequest {
 
     /**
      * Filter based on Invoice State (OR relation)
-     * @type {Array<GetAllInvoicesCurrentStateParameterInner>}
+     * @type {Array<GetAllInvoicesStatusParameterInner>}
      * @memberof InvoicesApiGetAllInvoices
      */
-    readonly currentState?: Array<GetAllInvoicesCurrentStateParameterInner>
+    readonly status?: Array<GetAllInvoicesStatusParameterInner>
 
     /**
      * Boolean if invoice entries should be returned
@@ -17095,7 +17027,7 @@ export class InvoicesApi extends BaseAPI {
      * @memberof InvoicesApi
      */
     public getAllInvoices(requestParameters: InvoicesApiGetAllInvoicesRequest = {}, options?: RawAxiosRequestConfig) {
-        return InvoicesApiFp(this.configuration).getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.currentState, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return InvoicesApiFp(this.configuration).getAllInvoices(requestParameters.toId, requestParameters.invoiceId, requestParameters.status, requestParameters.returnEntries, requestParameters.fromDate, requestParameters.tillDate, requestParameters.description, requestParameters.search, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -17887,7 +17819,7 @@ export const PaymentRequestsPublicApiAxiosParamCreator = function (configuration
         getPublicPaymentRequest: async (id: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getPublicPaymentRequest', 'id', id)
-            const localVarPath = `/payment-requests-public/{id}`
+            const localVarPath = `/public/payment-requests/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -17921,7 +17853,7 @@ export const PaymentRequestsPublicApiAxiosParamCreator = function (configuration
         startPaymentRequestPublic: async (id: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('startPaymentRequestPublic', 'id', id)
-            const localVarPath = `/payment-requests-public/{id}/start`
+            const localVarPath = `/public/payment-requests/{id}/start`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18084,6 +18016,82 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
     return {
         /**
          * 
+         * @summary Approve a payout request
+         * @param {number} id The ID of the payout request object that should be approved
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        approvePayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('approvePayoutRequest', 'id', id)
+            const localVarPath = `/payout-requests/{id}/approve`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Cancel a payout request
+         * @param {number} id The ID of the payout request object that should be cancelled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        cancelPayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('cancelPayoutRequest', 'id', id)
+            const localVarPath = `/payout-requests/{id}/cancel`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Create a new payout request
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
@@ -18092,7 +18100,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         createPayoutRequest: async (payoutRequestRequest: PayoutRequestRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'payoutRequestRequest' is not null or undefined
             assertParamExists('createPayoutRequest', 'payoutRequestRequest', payoutRequestRequest)
-            const localVarPath = `/payoutrequests`;
+            const localVarPath = `/payout-requests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -18124,6 +18132,44 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
+         * @summary Deny a payout request
+         * @param {number} id The ID of the payout request object that should be denied
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        denyPayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('denyPayoutRequest', 'id', id)
+            const localVarPath = `/payout-requests/{id}/deny`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns all payout requests given the filter parameters
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
@@ -18136,7 +18182,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
          * @throws {RequiredError}
          */
         getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/payoutrequests`;
+            const localVarPath = `/payout-requests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -18206,7 +18252,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         getPayoutRequestPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getPayoutRequestPdf', 'id', id)
-            const localVarPath = `/payoutrequests/{id}/pdf`
+            const localVarPath = `/payout-requests/{id}/pdf`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18248,7 +18294,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         getSinglePayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSinglePayoutRequest', 'id', id)
-            const localVarPath = `/payoutrequests/{id}`
+            const localVarPath = `/payout-requests/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18276,50 +18322,6 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
                 options: localVarRequestOptions,
             };
         },
-        /**
-         * 
-         * @summary Create a new status for a payout request
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {PayoutRequestStatusRequest} payoutRequestStatusRequest New state of payout request
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        setPayoutRequestStatus: async (id: number, payoutRequestStatusRequest: PayoutRequestStatusRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('setPayoutRequestStatus', 'id', id)
-            // verify required parameter 'payoutRequestStatusRequest' is not null or undefined
-            assertParamExists('setPayoutRequestStatus', 'payoutRequestStatusRequest', payoutRequestStatusRequest)
-            const localVarPath = `/payoutrequests/{id}/status`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(payoutRequestStatusRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
     }
 };
 
@@ -18332,6 +18334,32 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
+         * @summary Approve a payout request
+         * @param {number} id The ID of the payout request object that should be approved
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async approvePayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.approvePayoutRequest(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.approvePayoutRequest']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Cancel a payout request
+         * @param {number} id The ID of the payout request object that should be cancelled
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async cancelPayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.cancelPayoutRequest(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.cancelPayoutRequest']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Create a new payout request
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
@@ -18341,6 +18369,19 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createPayoutRequest(payoutRequestRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.createPayoutRequest']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Deny a payout request
+         * @param {number} id The ID of the payout request object that should be denied
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async denyPayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.denyPayoutRequest(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.denyPayoutRequest']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -18389,20 +18430,6 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['PayoutRequestsApi.getSinglePayoutRequest']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
-        /**
-         * 
-         * @summary Create a new status for a payout request
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {PayoutRequestStatusRequest} payoutRequestStatusRequest New state of payout request
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async setPayoutRequestStatus(id: number, payoutRequestStatusRequest: PayoutRequestStatusRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.setPayoutRequestStatus(id, payoutRequestStatusRequest, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PayoutRequestsApi.setPayoutRequestStatus']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
     }
 };
 
@@ -18415,6 +18442,26 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
     return {
         /**
          * 
+         * @summary Approve a payout request
+         * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
+            return localVarFp.approvePayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Cancel a payout request
+         * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        cancelPayoutRequest(requestParameters: PayoutRequestsApiCancelPayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
+            return localVarFp.cancelPayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Create a new payout request
          * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -18422,6 +18469,16 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
          */
         createPayoutRequest(requestParameters: PayoutRequestsApiCreatePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
             return localVarFp.createPayoutRequest(requestParameters.payoutRequestRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Deny a payout request
+         * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        denyPayoutRequest(requestParameters: PayoutRequestsApiDenyPayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
+            return localVarFp.denyPayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -18453,18 +18510,36 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         getSinglePayoutRequest(requestParameters: PayoutRequestsApiGetSinglePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
             return localVarFp.getSinglePayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
         },
-        /**
-         * 
-         * @summary Create a new status for a payout request
-         * @param {PayoutRequestsApiSetPayoutRequestStatusRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        setPayoutRequestStatus(requestParameters: PayoutRequestsApiSetPayoutRequestStatusRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
-            return localVarFp.setPayoutRequestStatus(requestParameters.id, requestParameters.payoutRequestStatusRequest, options).then((request) => request(axios, basePath));
-        },
     };
 };
+
+/**
+ * Request parameters for approvePayoutRequest operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiApprovePayoutRequestRequest
+ */
+export interface PayoutRequestsApiApprovePayoutRequestRequest {
+    /**
+     * The ID of the payout request object that should be approved
+     * @type {number}
+     * @memberof PayoutRequestsApiApprovePayoutRequest
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for cancelPayoutRequest operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiCancelPayoutRequestRequest
+ */
+export interface PayoutRequestsApiCancelPayoutRequestRequest {
+    /**
+     * The ID of the payout request object that should be cancelled
+     * @type {number}
+     * @memberof PayoutRequestsApiCancelPayoutRequest
+     */
+    readonly id: number
+}
 
 /**
  * Request parameters for createPayoutRequest operation in PayoutRequestsApi.
@@ -18478,6 +18553,20 @@ export interface PayoutRequestsApiCreatePayoutRequestRequest {
      * @memberof PayoutRequestsApiCreatePayoutRequest
      */
     readonly payoutRequestRequest: PayoutRequestRequest
+}
+
+/**
+ * Request parameters for denyPayoutRequest operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiDenyPayoutRequestRequest
+ */
+export interface PayoutRequestsApiDenyPayoutRequestRequest {
+    /**
+     * The ID of the payout request object that should be denied
+     * @type {number}
+     * @memberof PayoutRequestsApiDenyPayoutRequest
+     */
+    readonly id: number
 }
 
 /**
@@ -18572,33 +18661,36 @@ export interface PayoutRequestsApiGetSinglePayoutRequestRequest {
 }
 
 /**
- * Request parameters for setPayoutRequestStatus operation in PayoutRequestsApi.
- * @export
- * @interface PayoutRequestsApiSetPayoutRequestStatusRequest
- */
-export interface PayoutRequestsApiSetPayoutRequestStatusRequest {
-    /**
-     * The ID of the payout request object that should be returned
-     * @type {number}
-     * @memberof PayoutRequestsApiSetPayoutRequestStatus
-     */
-    readonly id: number
-
-    /**
-     * New state of payout request
-     * @type {PayoutRequestStatusRequest}
-     * @memberof PayoutRequestsApiSetPayoutRequestStatus
-     */
-    readonly payoutRequestStatusRequest: PayoutRequestStatusRequest
-}
-
-/**
  * PayoutRequestsApi - object-oriented interface
  * @export
  * @class PayoutRequestsApi
  * @extends {BaseAPI}
  */
 export class PayoutRequestsApi extends BaseAPI {
+    /**
+     * 
+     * @summary Approve a payout request
+     * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).approvePayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Cancel a payout request
+     * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public cancelPayoutRequest(requestParameters: PayoutRequestsApiCancelPayoutRequestRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).cancelPayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
     /**
      * 
      * @summary Create a new payout request
@@ -18609,6 +18701,18 @@ export class PayoutRequestsApi extends BaseAPI {
      */
     public createPayoutRequest(requestParameters: PayoutRequestsApiCreatePayoutRequestRequest, options?: RawAxiosRequestConfig) {
         return PayoutRequestsApiFp(this.configuration).createPayoutRequest(requestParameters.payoutRequestRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Deny a payout request
+     * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public denyPayoutRequest(requestParameters: PayoutRequestsApiDenyPayoutRequestRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).denyPayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18646,27 +18750,15 @@ export class PayoutRequestsApi extends BaseAPI {
     public getSinglePayoutRequest(requestParameters: PayoutRequestsApiGetSinglePayoutRequestRequest, options?: RawAxiosRequestConfig) {
         return PayoutRequestsApiFp(this.configuration).getSinglePayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
-
-    /**
-     * 
-     * @summary Create a new status for a payout request
-     * @param {PayoutRequestsApiSetPayoutRequestStatusRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof PayoutRequestsApi
-     */
-    public setPayoutRequestStatus(requestParameters: PayoutRequestsApiSetPayoutRequestStatusRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).setPayoutRequestStatus(requestParameters.id, requestParameters.payoutRequestStatusRequest, options).then((request) => request(this.axios, this.basePath));
-    }
 }
 
 
 
 /**
- * PointofsaleApi - axios parameter creator
+ * PointsOfSaleApi - axios parameter creator
  * @export
  */
-export const PointofsaleApiAxiosParamCreator = function (configuration?: Configuration) {
+export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
          * 
@@ -18678,7 +18770,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         createPointOfSale: async (createPointOfSaleRequest: CreatePointOfSaleRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'createPointOfSaleRequest' is not null or undefined
             assertParamExists('createPointOfSale', 'createPointOfSaleRequest', createPointOfSaleRequest)
-            const localVarPath = `/pointsofsale`;
+            const localVarPath = `/points-of-sale`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -18718,7 +18810,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         deletePointOfSale: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('deletePointOfSale', 'id', id)
-            const localVarPath = `/pointsofsale/{id}`
+            const localVarPath = `/points-of-sale/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18758,7 +18850,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         getAllPointOfSaleContainers: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getAllPointOfSaleContainers', 'id', id)
-            const localVarPath = `/pointsofsale/{id}/containers`
+            const localVarPath = `/points-of-sale/{id}/containers`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18806,7 +18898,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         getAllPointOfSaleProducts: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getAllPointOfSaleProducts', 'id', id)
-            const localVarPath = `/pointsofsale/{id}/products`
+            const localVarPath = `/points-of-sale/{id}/products`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18854,7 +18946,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
          * @throws {RequiredError}
          */
         getAllPointsOfSale: async (take?: number, skip?: number, name?: string, ownerId?: number, useAuthentication?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/pointsofsale`;
+            const localVarPath = `/points-of-sale`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -18911,7 +19003,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         getPointOfSaleAssociates: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getPointOfSaleAssociates', 'id', id)
-            const localVarPath = `/pointsofsale/{id}/associates`
+            const localVarPath = `/points-of-sale/{id}/associates`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18949,7 +19041,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         getSinglePointOfSale: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSinglePointOfSale', 'id', id)
-            const localVarPath = `/pointsofsale/{id}`
+            const localVarPath = `/points-of-sale/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18990,7 +19082,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
             assertParamExists('getSinglePointOfSaleRevision', 'id', id)
             // verify required parameter 'revision' is not null or undefined
             assertParamExists('getSinglePointOfSaleRevision', 'revision', revision)
-            const localVarPath = `/pointsofsale/{id}/{revision}`
+            const localVarPath = `/points-of-sale/{id}/{revision}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)))
                 .replace(`{${"revision"}}`, encodeURIComponent(String(revision)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
@@ -19031,7 +19123,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
         getTransactions: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getTransactions', 'id', id)
-            const localVarPath = `/pointsofsale/{id}/transactions`
+            const localVarPath = `/points-of-sale/{id}/transactions`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -19080,7 +19172,7 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
             assertParamExists('updatePointOfSale', 'id', id)
             // verify required parameter 'updatePointOfSaleRequest' is not null or undefined
             assertParamExists('updatePointOfSale', 'updatePointOfSaleRequest', updatePointOfSaleRequest)
-            const localVarPath = `/pointsofsale/{id}`
+            const localVarPath = `/points-of-sale/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -19115,11 +19207,11 @@ export const PointofsaleApiAxiosParamCreator = function (configuration?: Configu
 };
 
 /**
- * PointofsaleApi - functional programming interface
+ * PointsOfSaleApi - functional programming interface
  * @export
  */
-export const PointofsaleApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = PointofsaleApiAxiosParamCreator(configuration)
+export const PointsOfSaleApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = PointsOfSaleApiAxiosParamCreator(configuration)
     return {
         /**
          * 
@@ -19131,7 +19223,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async createPointOfSale(createPointOfSaleRequest: CreatePointOfSaleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createPointOfSale(createPointOfSaleRequest, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.createPointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.createPointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19144,7 +19236,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async deletePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deletePointOfSale(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.deletePointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.deletePointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19159,7 +19251,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getAllPointOfSaleContainers(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedContainerResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointOfSaleContainers(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getAllPointOfSaleContainers']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getAllPointOfSaleContainers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19174,7 +19266,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getAllPointOfSaleProducts(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedProductResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointOfSaleProducts(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getAllPointOfSaleProducts']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getAllPointOfSaleProducts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19191,7 +19283,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getAllPointsOfSale(take?: number, skip?: number, name?: string, ownerId?: number, useAuthentication?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedPointOfSaleResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPointsOfSale(take, skip, name, ownerId, useAuthentication, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getAllPointsOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getAllPointsOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19204,7 +19296,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getPointOfSaleAssociates(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleAssociateUsersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getPointOfSaleAssociates(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getPointOfSaleAssociates']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getPointOfSaleAssociates']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19217,7 +19309,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getSinglePointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSinglePointOfSale(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getSinglePointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getSinglePointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19231,7 +19323,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getSinglePointOfSaleRevision(id: number, revision: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSinglePointOfSaleRevision(id, revision, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getSinglePointOfSaleRevision']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getSinglePointOfSaleRevision']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19246,7 +19338,7 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async getTransactions(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(id, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.getTransactions']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.getTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -19260,471 +19352,471 @@ export const PointofsaleApiFp = function(configuration?: Configuration) {
         async updatePointOfSale(id: number, updatePointOfSaleRequest: UpdatePointOfSaleRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PointOfSaleWithContainersResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.updatePointOfSale(id, updatePointOfSaleRequest, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PointofsaleApi.updatePointOfSale']?.[index]?.url;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.updatePointOfSale']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
     }
 };
 
 /**
- * PointofsaleApi - factory interface
+ * PointsOfSaleApi - factory interface
  * @export
  */
-export const PointofsaleApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = PointofsaleApiFp(configuration)
+export const PointsOfSaleApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = PointsOfSaleApiFp(configuration)
     return {
         /**
          * 
          * @summary Create a new Point of Sale.
-         * @param {PointofsaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createPointOfSale(requestParameters: PointofsaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        createPointOfSale(requestParameters: PointsOfSaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.createPointOfSale(requestParameters.createPointOfSaleRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary (Soft) delete the given point of sale. Cannot be undone.
-         * @param {PointofsaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+        deletePointOfSale(requestParameters: PointsOfSaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deletePointOfSale(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
-         * @param {PointofsaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointOfSaleContainers(requestParameters: PointofsaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedContainerResponse> {
+        getAllPointOfSaleContainers(requestParameters: PointsOfSaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedContainerResponse> {
             return localVarFp.getAllPointOfSaleContainers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
-         * @param {PointofsaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointOfSaleProducts(requestParameters: PointofsaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
+        getAllPointOfSaleProducts(requestParameters: PointsOfSaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedProductResponse> {
             return localVarFp.getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns all existing Point of Sales, sorted by name
-         * @param {PointofsaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPointsOfSale(requestParameters: PointofsaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedPointOfSaleResponse> {
+        getAllPointsOfSale(requestParameters: PointsOfSaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedPointOfSaleResponse> {
             return localVarFp.getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns a Point of Sale\'s associate users
-         * @param {PointofsaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getPointOfSaleAssociates(requestParameters: PointofsaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleAssociateUsersResponse> {
+        getPointOfSaleAssociates(requestParameters: PointsOfSaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleAssociateUsersResponse> {
             return localVarFp.getPointOfSaleAssociates(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns the requested Point of Sale
-         * @param {PointofsaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSinglePointOfSale(requestParameters: PointofsaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        getSinglePointOfSale(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.getSinglePointOfSale(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns a specific revision of the requested Point of Sale
-         * @param {PointofsaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSinglePointOfSaleRevision(requestParameters: PointofsaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        getSinglePointOfSaleRevision(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.getSinglePointOfSaleRevision(requestParameters.id, requestParameters.revision, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns a Point of Sale transactions
-         * @param {PointofsaleApiGetTransactionsRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiGetTransactionsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getTransactions(requestParameters: PointofsaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
+        getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
             return localVarFp.getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Update an existing Point of Sale.
-         * @param {PointofsaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
+         * @param {PointsOfSaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        updatePointOfSale(requestParameters: PointofsaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
+        updatePointOfSale(requestParameters: PointsOfSaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<PointOfSaleWithContainersResponse> {
             return localVarFp.updatePointOfSale(requestParameters.id, requestParameters.updatePointOfSaleRequest, options).then((request) => request(axios, basePath));
         },
     };
 };
 
 /**
- * Request parameters for createPointOfSale operation in PointofsaleApi.
+ * Request parameters for createPointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiCreatePointOfSaleRequest
+ * @interface PointsOfSaleApiCreatePointOfSaleRequest
  */
-export interface PointofsaleApiCreatePointOfSaleRequest {
+export interface PointsOfSaleApiCreatePointOfSaleRequest {
     /**
      * The point of sale which should be created
      * @type {CreatePointOfSaleRequest}
-     * @memberof PointofsaleApiCreatePointOfSale
+     * @memberof PointsOfSaleApiCreatePointOfSale
      */
     readonly createPointOfSaleRequest: CreatePointOfSaleRequest
 }
 
 /**
- * Request parameters for deletePointOfSale operation in PointofsaleApi.
+ * Request parameters for deletePointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiDeletePointOfSaleRequest
+ * @interface PointsOfSaleApiDeletePointOfSaleRequest
  */
-export interface PointofsaleApiDeletePointOfSaleRequest {
+export interface PointsOfSaleApiDeletePointOfSaleRequest {
     /**
      * The id of the point of sale which should be deleted
      * @type {number}
-     * @memberof PointofsaleApiDeletePointOfSale
+     * @memberof PointsOfSaleApiDeletePointOfSale
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getAllPointOfSaleContainers operation in PointofsaleApi.
+ * Request parameters for getAllPointOfSaleContainers operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetAllPointOfSaleContainersRequest
+ * @interface PointsOfSaleApiGetAllPointOfSaleContainersRequest
  */
-export interface PointofsaleApiGetAllPointOfSaleContainersRequest {
+export interface PointsOfSaleApiGetAllPointOfSaleContainersRequest {
     /**
      * The id of the point of sale
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleContainers
+     * @memberof PointsOfSaleApiGetAllPointOfSaleContainers
      */
     readonly id: number
 
     /**
      * How many containers the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleContainers
+     * @memberof PointsOfSaleApiGetAllPointOfSaleContainers
      */
     readonly take?: number
 
     /**
      * How many containers should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleContainers
+     * @memberof PointsOfSaleApiGetAllPointOfSaleContainers
      */
     readonly skip?: number
 }
 
 /**
- * Request parameters for getAllPointOfSaleProducts operation in PointofsaleApi.
+ * Request parameters for getAllPointOfSaleProducts operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetAllPointOfSaleProductsRequest
+ * @interface PointsOfSaleApiGetAllPointOfSaleProductsRequest
  */
-export interface PointofsaleApiGetAllPointOfSaleProductsRequest {
+export interface PointsOfSaleApiGetAllPointOfSaleProductsRequest {
     /**
      * The id of the point of sale
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     * @memberof PointsOfSaleApiGetAllPointOfSaleProducts
      */
     readonly id: number
 
     /**
      * How many products the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     * @memberof PointsOfSaleApiGetAllPointOfSaleProducts
      */
     readonly take?: number
 
     /**
      * How many products should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointOfSaleProducts
+     * @memberof PointsOfSaleApiGetAllPointOfSaleProducts
      */
     readonly skip?: number
 }
 
 /**
- * Request parameters for getAllPointsOfSale operation in PointofsaleApi.
+ * Request parameters for getAllPointsOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetAllPointsOfSaleRequest
+ * @interface PointsOfSaleApiGetAllPointsOfSaleRequest
  */
-export interface PointofsaleApiGetAllPointsOfSaleRequest {
+export interface PointsOfSaleApiGetAllPointsOfSaleRequest {
     /**
      * How many points of sale the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly take?: number
 
     /**
      * How many points of sale should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly skip?: number
 
     /**
      * Filter by partial match on point of sale name
      * @type {string}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly name?: string
 
     /**
      * Filter by point of sale owner ID
      * @type {number}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly ownerId?: number
 
     /**
      * Filter by whether buyers have to authenticate themselves
      * @type {boolean}
-     * @memberof PointofsaleApiGetAllPointsOfSale
+     * @memberof PointsOfSaleApiGetAllPointsOfSale
      */
     readonly useAuthentication?: boolean
 }
 
 /**
- * Request parameters for getPointOfSaleAssociates operation in PointofsaleApi.
+ * Request parameters for getPointOfSaleAssociates operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetPointOfSaleAssociatesRequest
+ * @interface PointsOfSaleApiGetPointOfSaleAssociatesRequest
  */
-export interface PointofsaleApiGetPointOfSaleAssociatesRequest {
+export interface PointsOfSaleApiGetPointOfSaleAssociatesRequest {
     /**
      * The id of the Point of Sale of which to get the associate users.
      * @type {number}
-     * @memberof PointofsaleApiGetPointOfSaleAssociates
+     * @memberof PointsOfSaleApiGetPointOfSaleAssociates
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getSinglePointOfSale operation in PointofsaleApi.
+ * Request parameters for getSinglePointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetSinglePointOfSaleRequest
+ * @interface PointsOfSaleApiGetSinglePointOfSaleRequest
  */
-export interface PointofsaleApiGetSinglePointOfSaleRequest {
+export interface PointsOfSaleApiGetSinglePointOfSaleRequest {
     /**
      * The id of the Point of Sale which should be returned
      * @type {number}
-     * @memberof PointofsaleApiGetSinglePointOfSale
+     * @memberof PointsOfSaleApiGetSinglePointOfSale
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getSinglePointOfSaleRevision operation in PointofsaleApi.
+ * Request parameters for getSinglePointOfSaleRevision operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetSinglePointOfSaleRevisionRequest
+ * @interface PointsOfSaleApiGetSinglePointOfSaleRevisionRequest
  */
-export interface PointofsaleApiGetSinglePointOfSaleRevisionRequest {
+export interface PointsOfSaleApiGetSinglePointOfSaleRevisionRequest {
     /**
      * The id of the Point of Sale which should be returned
      * @type {number}
-     * @memberof PointofsaleApiGetSinglePointOfSaleRevision
+     * @memberof PointsOfSaleApiGetSinglePointOfSaleRevision
      */
     readonly id: number
 
     /**
      * The revision number of the Point of Sale
      * @type {number}
-     * @memberof PointofsaleApiGetSinglePointOfSaleRevision
+     * @memberof PointsOfSaleApiGetSinglePointOfSaleRevision
      */
     readonly revision: number
 }
 
 /**
- * Request parameters for getTransactions operation in PointofsaleApi.
+ * Request parameters for getTransactions operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiGetTransactionsRequest
+ * @interface PointsOfSaleApiGetTransactionsRequest
  */
-export interface PointofsaleApiGetTransactionsRequest {
+export interface PointsOfSaleApiGetTransactionsRequest {
     /**
      * The id of the Point of Sale of which to get the transactions.
      * @type {number}
-     * @memberof PointofsaleApiGetTransactions
+     * @memberof PointsOfSaleApiGetTransactions
      */
     readonly id: number
 
     /**
      * How many transactions the endpoint should return
      * @type {number}
-     * @memberof PointofsaleApiGetTransactions
+     * @memberof PointsOfSaleApiGetTransactions
      */
     readonly take?: number
 
     /**
      * How many transactions should be skipped (for pagination)
      * @type {number}
-     * @memberof PointofsaleApiGetTransactions
+     * @memberof PointsOfSaleApiGetTransactions
      */
     readonly skip?: number
 }
 
 /**
- * Request parameters for updatePointOfSale operation in PointofsaleApi.
+ * Request parameters for updatePointOfSale operation in PointsOfSaleApi.
  * @export
- * @interface PointofsaleApiUpdatePointOfSaleRequest
+ * @interface PointsOfSaleApiUpdatePointOfSaleRequest
  */
-export interface PointofsaleApiUpdatePointOfSaleRequest {
+export interface PointsOfSaleApiUpdatePointOfSaleRequest {
     /**
      * The id of the Point of Sale which should be updated
      * @type {number}
-     * @memberof PointofsaleApiUpdatePointOfSale
+     * @memberof PointsOfSaleApiUpdatePointOfSale
      */
     readonly id: number
 
     /**
      *    The Point of Sale which should be updated
      * @type {UpdatePointOfSaleRequest}
-     * @memberof PointofsaleApiUpdatePointOfSale
+     * @memberof PointsOfSaleApiUpdatePointOfSale
      */
     readonly updatePointOfSaleRequest: UpdatePointOfSaleRequest
 }
 
 /**
- * PointofsaleApi - object-oriented interface
+ * PointsOfSaleApi - object-oriented interface
  * @export
- * @class PointofsaleApi
+ * @class PointsOfSaleApi
  * @extends {BaseAPI}
  */
-export class PointofsaleApi extends BaseAPI {
+export class PointsOfSaleApi extends BaseAPI {
     /**
      * 
      * @summary Create a new Point of Sale.
-     * @param {PointofsaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiCreatePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public createPointOfSale(requestParameters: PointofsaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).createPointOfSale(requestParameters.createPointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
+    public createPointOfSale(requestParameters: PointsOfSaleApiCreatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).createPointOfSale(requestParameters.createPointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary (Soft) delete the given point of sale. Cannot be undone.
-     * @param {PointofsaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiDeletePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public deletePointOfSale(requestParameters: PointofsaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).deletePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public deletePointOfSale(requestParameters: PointsOfSaleApiDeletePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).deletePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns the containers of the current revision of the requested Point of Sale, empty list if POS does not exist
-     * @param {PointofsaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetAllPointOfSaleContainersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getAllPointOfSaleContainers(requestParameters: PointofsaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointOfSaleContainers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    public getAllPointOfSaleContainers(requestParameters: PointsOfSaleApiGetAllPointOfSaleContainersRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getAllPointOfSaleContainers(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns the products of the requested Point of Sale, empty list if POS does not exist
-     * @param {PointofsaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetAllPointOfSaleProductsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getAllPointOfSaleProducts(requestParameters: PointofsaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    public getAllPointOfSaleProducts(requestParameters: PointsOfSaleApiGetAllPointOfSaleProductsRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getAllPointOfSaleProducts(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns all existing Point of Sales, sorted by name
-     * @param {PointofsaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetAllPointsOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getAllPointsOfSale(requestParameters: PointofsaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(this.axios, this.basePath));
+    public getAllPointsOfSale(requestParameters: PointsOfSaleApiGetAllPointsOfSaleRequest = {}, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getAllPointsOfSale(requestParameters.take, requestParameters.skip, requestParameters.name, requestParameters.ownerId, requestParameters.useAuthentication, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns a Point of Sale\'s associate users
-     * @param {PointofsaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getPointOfSaleAssociates(requestParameters: PointofsaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getPointOfSaleAssociates(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public getPointOfSaleAssociates(requestParameters: PointsOfSaleApiGetPointOfSaleAssociatesRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getPointOfSaleAssociates(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns the requested Point of Sale
-     * @param {PointofsaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetSinglePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getSinglePointOfSale(requestParameters: PointofsaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getSinglePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public getSinglePointOfSale(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getSinglePointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns a specific revision of the requested Point of Sale
-     * @param {PointofsaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetSinglePointOfSaleRevisionRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getSinglePointOfSaleRevision(requestParameters: PointofsaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getSinglePointOfSaleRevision(requestParameters.id, requestParameters.revision, options).then((request) => request(this.axios, this.basePath));
+    public getSinglePointOfSaleRevision(requestParameters: PointsOfSaleApiGetSinglePointOfSaleRevisionRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getSinglePointOfSaleRevision(requestParameters.id, requestParameters.revision, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns a Point of Sale transactions
-     * @param {PointofsaleApiGetTransactionsRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiGetTransactionsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public getTransactions(requestParameters: PointofsaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    public getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Update an existing Point of Sale.
-     * @param {PointofsaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
+     * @param {PointsOfSaleApiUpdatePointOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof PointofsaleApi
+     * @memberof PointsOfSaleApi
      */
-    public updatePointOfSale(requestParameters: PointofsaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
-        return PointofsaleApiFp(this.configuration).updatePointOfSale(requestParameters.id, requestParameters.updatePointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
+    public updatePointOfSale(requestParameters: PointsOfSaleApiUpdatePointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).updatePointOfSale(requestParameters.id, requestParameters.updatePointOfSaleRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -19746,7 +19838,7 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
         createProductCategory: async (productCategoryRequest: ProductCategoryRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'productCategoryRequest' is not null or undefined
             assertParamExists('createProductCategory', 'productCategoryRequest', productCategoryRequest)
-            const localVarPath = `/productcategories`;
+            const localVarPath = `/product-categories`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -19786,7 +19878,7 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
         deleteProductCategory: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('deleteProductCategory', 'id', id)
-            const localVarPath = `/productcategories/{id}`
+            const localVarPath = `/product-categories/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -19825,7 +19917,7 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
          * @throws {RequiredError}
          */
         getAllProductCategories: async (onlyRoot?: boolean, onlyLeaf?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/productcategories`;
+            const localVarPath = `/product-categories`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -19878,7 +19970,7 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
         getSingleProductCategory: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSingleProductCategory', 'id', id)
-            const localVarPath = `/productcategories/{id}`
+            const localVarPath = `/product-categories/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -19919,7 +20011,7 @@ export const ProductCategoriesApiAxiosParamCreator = function (configuration?: C
             assertParamExists('updateProductCategory', 'id', id)
             // verify required parameter 'productCategoryRequest' is not null or undefined
             assertParamExists('updateProductCategory', 'productCategoryRequest', productCategoryRequest)
-            const localVarPath = `/productcategories/{id}`
+            const localVarPath = `/product-categories/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -21480,7 +21572,7 @@ export const RbacApiAxiosParamCreator = function (configuration?: Configuration)
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -23191,7 +23283,7 @@ export const StripeApiAxiosParamCreator = function (configuration?: Configuratio
         deposit: async (stripeRequest: StripeRequest, idempotencyKey?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'stripeRequest' is not null or undefined
             assertParamExists('deposit', 'stripeRequest', stripeRequest)
-            const localVarPath = `/stripe/deposit`;
+            const localVarPath = `/stripe/deposits`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -23540,7 +23632,7 @@ export const SyncApiAxiosParamCreator = function (configuration?: Configuration)
          * @throws {RequiredError}
          */
         getUserSyncResults: async (service?: Array<GetUserSyncResultsServiceEnum>, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/sync/user`;
+            const localVarPath = `/sync/users`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -23677,7 +23769,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
         cancelTerminalPayment: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('cancelTerminalPayment', 'id', id)
-            const localVarPath = `/terminal-payments/{id}`
+            const localVarPath = `/terminal-payments/{id}/cancel`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23686,7 +23778,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -23821,16 +23913,16 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
          * 
          * @summary Start the payment process on the terminal for the TerminalPayment with the given ID
          * @param {number} id The ID of the terminal payment
-         * @param {ProcessTerminalPaymentRequest} processTerminalPaymentRequest Payment options
+         * @param {StartTerminalPaymentRequest} startTerminalPaymentRequest Payment options
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        startTerminalPayment: async (id: number, processTerminalPaymentRequest: ProcessTerminalPaymentRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        startTerminalPayment: async (id: number, startTerminalPaymentRequest: StartTerminalPaymentRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('startTerminalPayment', 'id', id)
-            // verify required parameter 'processTerminalPaymentRequest' is not null or undefined
-            assertParamExists('startTerminalPayment', 'processTerminalPaymentRequest', processTerminalPaymentRequest)
-            const localVarPath = `/terminal-payments/{id}/process`
+            // verify required parameter 'startTerminalPaymentRequest' is not null or undefined
+            assertParamExists('startTerminalPayment', 'startTerminalPaymentRequest', startTerminalPaymentRequest)
+            const localVarPath = `/terminal-payments/{id}/start`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -23854,7 +23946,7 @@ export const TerminalPaymentsApiAxiosParamCreator = function (configuration?: Co
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(processTerminalPaymentRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(startTerminalPaymentRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -23926,12 +24018,12 @@ export const TerminalPaymentsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Start the payment process on the terminal for the TerminalPayment with the given ID
          * @param {number} id The ID of the terminal payment
-         * @param {ProcessTerminalPaymentRequest} processTerminalPaymentRequest Payment options
+         * @param {StartTerminalPaymentRequest} startTerminalPaymentRequest Payment options
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async startTerminalPayment(id: number, processTerminalPaymentRequest: ProcessTerminalPaymentRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.startTerminalPayment(id, processTerminalPaymentRequest, options);
+        async startTerminalPayment(id: number, startTerminalPaymentRequest: StartTerminalPaymentRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.startTerminalPayment(id, startTerminalPaymentRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TerminalPaymentsApi.startTerminalPayment']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -23993,7 +24085,7 @@ export const TerminalPaymentsApiFactory = function (configuration?: Configuratio
          * @throws {RequiredError}
          */
         startTerminalPayment(requestParameters: TerminalPaymentsApiStartTerminalPaymentRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.startTerminalPayment(requestParameters.id, requestParameters.processTerminalPaymentRequest, options).then((request) => request(axios, basePath));
+            return localVarFp.startTerminalPayment(requestParameters.id, requestParameters.startTerminalPaymentRequest, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -24055,10 +24147,10 @@ export interface TerminalPaymentsApiStartTerminalPaymentRequest {
 
     /**
      * Payment options
-     * @type {ProcessTerminalPaymentRequest}
+     * @type {StartTerminalPaymentRequest}
      * @memberof TerminalPaymentsApiStartTerminalPayment
      */
-    readonly processTerminalPaymentRequest: ProcessTerminalPaymentRequest
+    readonly startTerminalPaymentRequest: StartTerminalPaymentRequest
 }
 
 /**
@@ -24124,7 +24216,7 @@ export class TerminalPaymentsApi extends BaseAPI {
      * @memberof TerminalPaymentsApi
      */
     public startTerminalPayment(requestParameters: TerminalPaymentsApiStartTerminalPaymentRequest, options?: RawAxiosRequestConfig) {
-        return TerminalPaymentsApiFp(this.configuration).startTerminalPayment(requestParameters.id, requestParameters.processTerminalPaymentRequest, options).then((request) => request(this.axios, this.basePath));
+        return TerminalPaymentsApiFp(this.configuration).startTerminalPayment(requestParameters.id, requestParameters.startTerminalPaymentRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -24322,10 +24414,10 @@ export class TermsOfServiceApi extends BaseAPI {
 
 
 /**
- * TestOperationsOfTheTestControllerApi - axios parameter creator
+ * TestApi - axios parameter creator
  * @export
  */
-export const TestOperationsOfTheTestControllerApiAxiosParamCreator = function (configuration?: Configuration) {
+export const TestApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
          * 
@@ -24334,7 +24426,7 @@ export const TestOperationsOfTheTestControllerApiAxiosParamCreator = function (c
          * @throws {RequiredError}
          */
         helloworld: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/test/helloworld`;
+            const localVarPath = `/test/hello-world`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -24365,11 +24457,11 @@ export const TestOperationsOfTheTestControllerApiAxiosParamCreator = function (c
 };
 
 /**
- * TestOperationsOfTheTestControllerApi - functional programming interface
+ * TestApi - functional programming interface
  * @export
  */
-export const TestOperationsOfTheTestControllerApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = TestOperationsOfTheTestControllerApiAxiosParamCreator(configuration)
+export const TestApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = TestApiAxiosParamCreator(configuration)
     return {
         /**
          * 
@@ -24380,18 +24472,18 @@ export const TestOperationsOfTheTestControllerApiFp = function(configuration?: C
         async helloworld(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.helloworld(options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['TestOperationsOfTheTestControllerApi.helloworld']?.[index]?.url;
+            const operationBasePath = operationServerMap['TestApi.helloworld']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
     }
 };
 
 /**
- * TestOperationsOfTheTestControllerApi - factory interface
+ * TestApi - factory interface
  * @export
  */
-export const TestOperationsOfTheTestControllerApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = TestOperationsOfTheTestControllerApiFp(configuration)
+export const TestApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = TestApiFp(configuration)
     return {
         /**
          * 
@@ -24406,21 +24498,21 @@ export const TestOperationsOfTheTestControllerApiFactory = function (configurati
 };
 
 /**
- * TestOperationsOfTheTestControllerApi - object-oriented interface
+ * TestApi - object-oriented interface
  * @export
- * @class TestOperationsOfTheTestControllerApi
+ * @class TestApi
  * @extends {BaseAPI}
  */
-export class TestOperationsOfTheTestControllerApi extends BaseAPI {
+export class TestApi extends BaseAPI {
     /**
      * 
      * @summary Get a beautiful Hello World email to your inbox
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof TestOperationsOfTheTestControllerApi
+     * @memberof TestApi
      */
     public helloworld(options?: RawAxiosRequestConfig) {
-        return TestOperationsOfTheTestControllerApiFp(this.configuration).helloworld(options).then((request) => request(this.axios, this.basePath));
+        return TestApiFp(this.configuration).helloworld(options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -24752,7 +24844,7 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -24936,7 +25028,7 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async validateTransaction(transactionRequest: TransactionRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<boolean>> {
+        async validateTransaction(transactionRequest: TransactionRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.validateTransaction(transactionRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TransactionsApi.validateTransaction']?.[index]?.url;
@@ -25029,7 +25121,7 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        validateTransaction(requestParameters: TransactionsApiValidateTransactionRequest, options?: RawAxiosRequestConfig): AxiosPromise<boolean> {
+        validateTransaction(requestParameters: TransactionsApiValidateTransactionRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.validateTransaction(requestParameters.transactionRequest, options).then((request) => request(axios, basePath));
         },
     };
@@ -26595,7 +26687,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         acceptTos: async (acceptTosRequest: AcceptTosRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'acceptTosRequest' is not null or undefined
             assertParamExists('acceptTos', 'acceptTosRequest', acceptTosRequest)
-            const localVarPath = `/users/acceptTos`;
+            const localVarPath = `/users/accept-tos`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -26757,7 +26849,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         deleteUserKey: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('deleteUserKey', 'id', id)
-            const localVarPath = `/users/{id}/authenticator/key`
+            const localVarPath = `/users/{id}/authenticators/key`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -26795,7 +26887,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         deleteUserNfc: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('deleteUserNfc', 'id', id)
-            const localVarPath = `/users/{id}/authenticator/nfc`
+            const localVarPath = `/users/{id}/authenticators/nfc`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -26999,7 +27091,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         getAllUsersOfUserType: async (userType: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'userType' is not null or undefined
             assertParamExists('getAllUsersOfUserType', 'userType', userType)
-            const localVarPath = `/users/usertype/{userType}`
+            const localVarPath = `/users/user-type/{userType}`
                 .replace(`{${"userType"}}`, encodeURIComponent(String(userType)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -27467,7 +27559,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         getUsersFinancialMutations: async (id: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, kind?: Array<GetUsersFinancialMutationsKindEnum>, cursor?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersFinancialMutations', 'id', id)
-            const localVarPath = `/users/{id}/financialmutations`
+            const localVarPath = `/users/{id}/financial-mutations`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -27599,7 +27691,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         getUsersPointsOfSale: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersPointsOfSale', 'id', id)
-            const localVarPath = `/users/{id}/pointsofsale`
+            const localVarPath = `/users/{id}/points-of-sale`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -28301,7 +28393,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
             assertParamExists('patchUserType', 'id', id)
             // verify required parameter 'patchUserTypeRequest' is not null or undefined
             assertParamExists('patchUserType', 'patchUserTypeRequest', patchUserTypeRequest)
-            const localVarPath = `/users/{id}/usertype`
+            const localVarPath = `/users/{id}/user-type`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -28386,7 +28478,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         updateUserKey: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('updateUserKey', 'id', id)
-            const localVarPath = `/users/{id}/authenticator/key`
+            const localVarPath = `/users/{id}/authenticators/key`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -28427,7 +28519,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
             assertParamExists('updateUserLocalPassword', 'id', id)
             // verify required parameter 'updateLocalRequest' is not null or undefined
             assertParamExists('updateUserLocalPassword', 'updateLocalRequest', updateLocalRequest)
-            const localVarPath = `/users/{id}/authenticator/local`
+            const localVarPath = `/users/{id}/authenticators/local`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -28471,7 +28563,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
             assertParamExists('updateUserNfc', 'id', id)
             // verify required parameter 'updateNfcRequest' is not null or undefined
             assertParamExists('updateUserNfc', 'updateNfcRequest', updateNfcRequest)
-            const localVarPath = `/users/{id}/authenticator/nfc`
+            const localVarPath = `/users/{id}/authenticators/nfc`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -28515,7 +28607,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
             assertParamExists('updateUserPin', 'id', id)
             // verify required parameter 'updatePinRequest' is not null or undefined
             assertParamExists('updateUserPin', 'updatePinRequest', updatePinRequest)
-            const localVarPath = `/users/{id}/authenticator/pin`
+            const localVarPath = `/users/{id}/authenticators/pin`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -31457,7 +31549,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
         createVatGroup: async (vatGroupRequest: VatGroupRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'vatGroupRequest' is not null or undefined
             assertParamExists('createVatGroup', 'vatGroupRequest', vatGroupRequest)
-            const localVarPath = `/vatgroups`;
+            const localVarPath = `/vat-groups`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -31501,7 +31593,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
          * @throws {RequiredError}
          */
         getAllVatGroups: async (vatGroupId?: number, name?: string, percentage?: number, deleted?: boolean, hidden?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/vatgroups`;
+            const localVarPath = `/vat-groups`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -31566,7 +31658,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
         getSingleVatGroup: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSingleVatGroup', 'id', id)
-            const localVarPath = `/vatgroups/{id}`
+            const localVarPath = `/vat-groups/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -31607,7 +31699,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
             assertParamExists('updateVatGroup', 'id', id)
             // verify required parameter 'updateVatGroupRequest' is not null or undefined
             assertParamExists('updateVatGroup', 'updateVatGroupRequest', updateVatGroupRequest)
-            const localVarPath = `/vatgroups/{id}`
+            const localVarPath = `/vat-groups/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -31616,7 +31708,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
                 baseOptions = configuration.baseOptions;
             }
 
-            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -31924,10 +32016,10 @@ export class VatGroupsApi extends BaseAPI {
 
 
 /**
- * WriteoffsApi - axios parameter creator
+ * WriteOffsApi - axios parameter creator
  * @export
  */
-export const WriteoffsApiAxiosParamCreator = function (configuration?: Configuration) {
+export const WriteOffsApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
          * 
@@ -31939,7 +32031,7 @@ export const WriteoffsApiAxiosParamCreator = function (configuration?: Configura
         createWriteOff: async (writeOffRequest: WriteOffRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'writeOffRequest' is not null or undefined
             assertParamExists('createWriteOff', 'writeOffRequest', writeOffRequest)
-            const localVarPath = `/writeoffs`;
+            const localVarPath = `/write-offs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -31982,7 +32074,7 @@ export const WriteoffsApiAxiosParamCreator = function (configuration?: Configura
          * @throws {RequiredError}
          */
         getAllWriteOffs: async (toId?: number, amount?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/writeoffs`;
+            const localVarPath = `/write-offs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -32043,7 +32135,7 @@ export const WriteoffsApiAxiosParamCreator = function (configuration?: Configura
         getSingleWriteOff: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSingleWriteOff', 'id', id)
-            const localVarPath = `/writeoffs/{id}`
+            const localVarPath = `/write-offs/{id}`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -32082,7 +32174,7 @@ export const WriteoffsApiAxiosParamCreator = function (configuration?: Configura
         getWriteOffPdf: async (id: number, force?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getWriteOffPdf', 'id', id)
-            const localVarPath = `/writeoffs/{id}/pdf`
+            const localVarPath = `/write-offs/{id}/pdf`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -32118,11 +32210,11 @@ export const WriteoffsApiAxiosParamCreator = function (configuration?: Configura
 };
 
 /**
- * WriteoffsApi - functional programming interface
+ * WriteOffsApi - functional programming interface
  * @export
  */
-export const WriteoffsApiFp = function(configuration?: Configuration) {
-    const localVarAxiosParamCreator = WriteoffsApiAxiosParamCreator(configuration)
+export const WriteOffsApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = WriteOffsApiAxiosParamCreator(configuration)
     return {
         /**
          * 
@@ -32134,7 +32226,7 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async createWriteOff(writeOffRequest: WriteOffRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<WriteOffResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createWriteOff(writeOffRequest, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.createWriteOff']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.createWriteOff']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -32152,7 +32244,7 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async getAllWriteOffs(toId?: number, amount?: number, take?: number, skip?: number, fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedWriteOffResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllWriteOffs(toId, amount, take, skip, fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.getAllWriteOffs']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.getAllWriteOffs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -32165,7 +32257,7 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async getSingleWriteOff(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<WriteOffResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSingleWriteOff(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.getSingleWriteOff']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.getSingleWriteOff']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -32179,213 +32271,213 @@ export const WriteoffsApiFp = function(configuration?: Configuration) {
         async getWriteOffPdf(id: number, force?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getWriteOffPdf(id, force, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['WriteoffsApi.getWriteOffPdf']?.[index]?.url;
+            const operationBasePath = operationServerMap['WriteOffsApi.getWriteOffPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
     }
 };
 
 /**
- * WriteoffsApi - factory interface
+ * WriteOffsApi - factory interface
  * @export
  */
-export const WriteoffsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
-    const localVarFp = WriteoffsApiFp(configuration)
+export const WriteOffsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = WriteOffsApiFp(configuration)
     return {
         /**
          * 
          * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
-         * @param {WriteoffsApiCreateWriteOffRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createWriteOff(requestParameters: WriteoffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
+        createWriteOff(requestParameters: WriteOffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
             return localVarFp.createWriteOff(requestParameters.writeOffRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Returns all write-offs in the system.
-         * @param {WriteoffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllWriteOffs(requestParameters: WriteoffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedWriteOffResponse> {
+        getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedWriteOffResponse> {
             return localVarFp.getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Get a single write-off
-         * @param {WriteoffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSingleWriteOff(requestParameters: WriteoffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
+        getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig): AxiosPromise<WriteOffResponse> {
             return localVarFp.getSingleWriteOff(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
          * @summary Get a write-off pdf
-         * @param {WriteoffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
+         * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getWriteOffPdf(requestParameters: WriteoffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
+        getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
             return localVarFp.getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(axios, basePath));
         },
     };
 };
 
 /**
- * Request parameters for createWriteOff operation in WriteoffsApi.
+ * Request parameters for createWriteOff operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiCreateWriteOffRequest
+ * @interface WriteOffsApiCreateWriteOffRequest
  */
-export interface WriteoffsApiCreateWriteOffRequest {
+export interface WriteOffsApiCreateWriteOffRequest {
     /**
      * New write off
      * @type {WriteOffRequest}
-     * @memberof WriteoffsApiCreateWriteOff
+     * @memberof WriteOffsApiCreateWriteOff
      */
     readonly writeOffRequest: WriteOffRequest
 }
 
 /**
- * Request parameters for getAllWriteOffs operation in WriteoffsApi.
+ * Request parameters for getAllWriteOffs operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiGetAllWriteOffsRequest
+ * @interface WriteOffsApiGetAllWriteOffsRequest
  */
-export interface WriteoffsApiGetAllWriteOffsRequest {
+export interface WriteOffsApiGetAllWriteOffsRequest {
     /**
      * Filter on Id of the debtor
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly toId?: number
 
     /**
      * Filter on the amount of the write-off
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly amount?: number
 
     /**
      * Number of write-offs to return
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly take?: number
 
     /**
      * Number of write-offs to skip
      * @type {number}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly skip?: number
 
     /**
      * Start date for selected write-offs (inclusive)
      * @type {string}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly fromDate?: string
 
     /**
      * End date for selected write-offs (exclusive)
      * @type {string}
-     * @memberof WriteoffsApiGetAllWriteOffs
+     * @memberof WriteOffsApiGetAllWriteOffs
      */
     readonly tillDate?: string
 }
 
 /**
- * Request parameters for getSingleWriteOff operation in WriteoffsApi.
+ * Request parameters for getSingleWriteOff operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiGetSingleWriteOffRequest
+ * @interface WriteOffsApiGetSingleWriteOffRequest
  */
-export interface WriteoffsApiGetSingleWriteOffRequest {
+export interface WriteOffsApiGetSingleWriteOffRequest {
     /**
      * The ID of the write-off object that should be returned
      * @type {number}
-     * @memberof WriteoffsApiGetSingleWriteOff
+     * @memberof WriteOffsApiGetSingleWriteOff
      */
     readonly id: number
 }
 
 /**
- * Request parameters for getWriteOffPdf operation in WriteoffsApi.
+ * Request parameters for getWriteOffPdf operation in WriteOffsApi.
  * @export
- * @interface WriteoffsApiGetWriteOffPdfRequest
+ * @interface WriteOffsApiGetWriteOffPdfRequest
  */
-export interface WriteoffsApiGetWriteOffPdfRequest {
+export interface WriteOffsApiGetWriteOffPdfRequest {
     /**
      * The ID of the write-off object that should be returned
      * @type {number}
-     * @memberof WriteoffsApiGetWriteOffPdf
+     * @memberof WriteOffsApiGetWriteOffPdf
      */
     readonly id: number
 
     /**
      * Whether to force regeneration of the pdf
      * @type {boolean}
-     * @memberof WriteoffsApiGetWriteOffPdf
+     * @memberof WriteOffsApiGetWriteOffPdf
      */
     readonly force?: boolean
 }
 
 /**
- * WriteoffsApi - object-oriented interface
+ * WriteOffsApi - object-oriented interface
  * @export
- * @class WriteoffsApi
+ * @class WriteOffsApi
  * @extends {BaseAPI}
  */
-export class WriteoffsApi extends BaseAPI {
+export class WriteOffsApi extends BaseAPI {
     /**
      * 
      * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user\'s account.
-     * @param {WriteoffsApiCreateWriteOffRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiCreateWriteOffRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public createWriteOff(requestParameters: WriteoffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).createWriteOff(requestParameters.writeOffRequest, options).then((request) => request(this.axios, this.basePath));
+    public createWriteOff(requestParameters: WriteOffsApiCreateWriteOffRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).createWriteOff(requestParameters.writeOffRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Returns all write-offs in the system.
-     * @param {WriteoffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiGetAllWriteOffsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public getAllWriteOffs(requestParameters: WriteoffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
+    public getAllWriteOffs(requestParameters: WriteOffsApiGetAllWriteOffsRequest = {}, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).getAllWriteOffs(requestParameters.toId, requestParameters.amount, requestParameters.take, requestParameters.skip, requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Get a single write-off
-     * @param {WriteoffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiGetSingleWriteOffRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public getSingleWriteOff(requestParameters: WriteoffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).getSingleWriteOff(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    public getSingleWriteOff(requestParameters: WriteOffsApiGetSingleWriteOffRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).getSingleWriteOff(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
      * @summary Get a write-off pdf
-     * @param {WriteoffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
+     * @param {WriteOffsApiGetWriteOffPdfRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
-     * @memberof WriteoffsApi
+     * @memberof WriteOffsApi
      */
-    public getWriteOffPdf(requestParameters: WriteoffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
-        return WriteoffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
+    public getWriteOffPdf(requestParameters: WriteOffsApiGetWriteOffPdfRequest, options?: RawAxiosRequestConfig) {
+        return WriteOffsApiFp(this.configuration).getWriteOffPdf(requestParameters.id, requestParameters.force, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

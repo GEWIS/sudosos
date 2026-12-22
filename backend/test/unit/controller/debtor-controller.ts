@@ -175,10 +175,10 @@ describe('DebtorController', () => {
     sandbox.restore();
   });
 
-  describe('GET /fines', () => {
+  describe('GET /fines/handouts', () => {
     it('should correctly return all fine handout events', async () => {
       const res = await request(ctx.app)
-        .get('/fines')
+        .get('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -197,7 +197,7 @@ describe('DebtorController', () => {
     });
     it('should return fine handout events in order from newest to oldest', async () => {
       const res = await request(ctx.app)
-        .get('/fines')
+        .get('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -207,7 +207,7 @@ describe('DebtorController', () => {
     });
     it('should return forbidden if not admin', async () => {
       const res = await request(ctx.app)
-        .get('/fines')
+        .get('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
       expect(res.body).to.deep.equal({
@@ -217,11 +217,11 @@ describe('DebtorController', () => {
     });
   });
 
-  describe('GET /fines/{id}', () => {
+  describe('GET /fines/handouts/{id}', () => {
     it('should correctly return single fine handout event', async () => {
       const fineHandoutEvent = ctx.fineHandoutEvents[0];
       const res = await request(ctx.app)
-        .get(`/fines/${fineHandoutEvent.id}`)
+        .get(`/fines/handouts/${fineHandoutEvent.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -234,7 +234,7 @@ describe('DebtorController', () => {
       const fineHandoutEvent = ctx.fineHandoutEvents[0];
       const fines = ctx.fines.filter((fine) => fine.fineHandoutEvent.id === fineHandoutEvent.id);
       const res = await request(ctx.app)
-        .get(`/fines/${fineHandoutEvent.id}`)
+        .get(`/fines/handouts/${fineHandoutEvent.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -248,7 +248,7 @@ describe('DebtorController', () => {
     it('should return forbidden if not admin', async () => {
       const fineHandoutEvent = ctx.fineHandoutEvents[0];
       const res = await request(ctx.app)
-        .get(`/fines/${fineHandoutEvent.id}`)
+        .get(`/fines/handouts/${fineHandoutEvent.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
       expect(res.body).to.deep.equal({
@@ -406,13 +406,13 @@ describe('DebtorController', () => {
     it('should delete fine if admin', async () => {
       const fine = ctx.fines[0];
       const res = await request(ctx.app)
-        .delete(`/fines/single/${fine.id}`)
+        .delete(`/fines/${fine.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
     });
     it('should record the deleted fine in the audit log', async () => {
-      // Take a fine from the handout event that DELETE /fines/handout/{id} removes anyway.
+      // Take a fine from the handout event that DELETE /fines/handouts/{id} removes anyway.
       const fine = await Fine.findOne({
         where: { fineHandoutEvent: { id: ctx.fineHandoutEvents[1].id } },
         relations: { userFineGroup: true },
@@ -420,7 +420,7 @@ describe('DebtorController', () => {
       expect(fine).to.not.be.null;
 
       const res = await request(ctx.app)
-        .delete(`/fines/single/${fine.id}`)
+        .delete(`/fines/${fine.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
 
@@ -435,7 +435,7 @@ describe('DebtorController', () => {
 
       const count = await AuditLogEntry.count({ where: { action: AuditAction.FINE_DELETE } });
       const res2 = await request(ctx.app)
-        .delete(`/fines/single/${fine.id}`)
+        .delete(`/fines/${fine.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res2.status).to.equal(404);
       expect(await AuditLogEntry.count({ where: { action: AuditAction.FINE_DELETE } })).to.equal(count);
@@ -446,7 +446,7 @@ describe('DebtorController', () => {
       expect(fine).to.be.null;
 
       const res = await request(ctx.app)
-        .delete(`/fines/single/${id}`)
+        .delete(`/fines/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body).to.deep.equal({
@@ -457,7 +457,7 @@ describe('DebtorController', () => {
     it('should return 403 if not admin', async () => {
       const fine = ctx.fines[1];
       const res = await request(ctx.app)
-        .delete(`/fines/single/${fine.id}`)
+        .delete(`/fines/${fine.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
       expect(res.body).to.deep.equal({
@@ -467,11 +467,11 @@ describe('DebtorController', () => {
     });
   });
 
-  describe('DELETE /fines/handout/{id}', () => {
+  describe('DELETE /fines/handouts/{id}', () => {
     it('should delete fine handout event if admin', async () => {
       const fineHandoutEvent = ctx.fineHandoutEvents[1];
       const res = await request(ctx.app)
-        .delete(`/fines/handout/${fineHandoutEvent.id}`)
+        .delete(`/fines/handouts/${fineHandoutEvent.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
@@ -481,15 +481,15 @@ describe('DebtorController', () => {
       // Hand out fines of our own, so deleting them leaves the seeded state as it was.
       const referenceDate = new Date('2021-02-12');
       const created = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate });
-      expect(created.status).to.equal(200);
+      expect(created.status).to.equal(201);
       const event = created.body as FineHandoutEventResponse;
       expect(event.fines.length).to.be.greaterThan(0);
 
       const res = await request(ctx.app)
-        .delete(`/fines/handout/${event.id}`)
+        .delete(`/fines/handouts/${event.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(204);
 
@@ -513,7 +513,7 @@ describe('DebtorController', () => {
       expect(fineHandoutEvent).to.be.null;
 
       const res = await request(ctx.app)
-        .delete(`/fines/handout/${id}`)
+        .delete(`/fines/handouts/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body).to.deep.equal({
@@ -525,7 +525,7 @@ describe('DebtorController', () => {
     it('should return 403 if not admin', async () => {
       const fineHandoutEvent = ctx.fineHandoutEvents[0];
       const res = await request(ctx.app)
-        .delete(`/fines/handout/${fineHandoutEvent.id}`)
+        .delete(`/fines/handouts/${fineHandoutEvent.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
       expect(res.body).to.deep.equal({
@@ -535,14 +535,14 @@ describe('DebtorController', () => {
     });
   });
 
-  describe('POST /fines/handout', () => {
+  describe('POST /fines/handouts', () => {
     it('should return 400 for a deleted user', async () => {
       const deleted = await User.save(Object.assign(new User(), {
         firstName: 'Deleted', type: UserType.MEMBER, active: false, deleted: true,
       }));
       try {
         const res = await request(ctx.app)
-          .post('/fines/handout')
+          .post('/fines/handouts')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ userIds: [deleted.id], referenceDate: new Date() });
         expect(res.status).to.equal(400);
@@ -552,10 +552,10 @@ describe('DebtorController', () => {
     });
     it('should correctly hand out fines to given users', async () => {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
 
@@ -567,10 +567,10 @@ describe('DebtorController', () => {
       const userIds = ctx.users.map((u) => u.id);
       const referenceDate = new Date();
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds, referenceDate });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.FINE_HANDOUT, entityId: String(res.body.id) },
@@ -587,7 +587,7 @@ describe('DebtorController', () => {
       const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
       try {
         const res = await request(ctx.app)
-          .post('/fines/handout')
+          .post('/fines/handouts')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
         expect(res.status).to.equal(500);
@@ -599,21 +599,21 @@ describe('DebtorController', () => {
     });
     it('should return 403 if user is not admin', async () => {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate: new Date() });
       expect(res.status).to.equal(403);
     });
     it('should return 400 if userIds is not a list', async () => {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: '39Vooo' });
       expect(res.status).to.equal(400);
     });
     it('should return 400 if list of userIds is invalid', async () => {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ['WieDitLeestTrektBak'] });
       expect(res.status).to.equal(400);
@@ -622,7 +622,7 @@ describe('DebtorController', () => {
       const validId = ctx.users[0].id;
       const invalidId = 9999999;
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: [validId, invalidId], referenceDate: new Date() });
       expect(res.status).to.equal(400);
@@ -632,41 +632,41 @@ describe('DebtorController', () => {
     it('should return fines based on reference date', async () => {
       const referenceDate = new Date('2021-02-12');
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
       expect(fineHandoutEventResponse.referenceDate).to.equal(referenceDate.toISOString());
     });
     it('should return 400 if no reference date', async () => {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id) });
       expect(res.status).to.equal(400);
     });
     it('should return 400 if invalid reference date', async () => {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate: 'InvalidDate' });
       expect(res.status).to.equal(400);
     });
     it('should return 400 if reference date is a list', async () => {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id), referenceDate: ['InvalidDate'] });
       expect(res.status).to.equal(400);
     });
     it('should return empty list of fines if no userIds given', async function () {
       const res = await request(ctx.app)
-        .post('/fines/handout')
+        .post('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: [], referenceDate: new Date()  });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const fineHandoutEventResponse = res.body as FineHandoutEventResponse;
       expect(fineHandoutEventResponse.fines.length).to.equal(0);
@@ -787,26 +787,26 @@ describe('DebtorController', () => {
   describe('GET /fines/report', () => {
     it('should return report', async () => {
       const fromDate = new Date('2021-01-01');
-      const toDate = new Date();
+      const tillDate = new Date();
 
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(200);
 
       const report = res.body as FineReportResponse;
       expect(report.fromDate).to.equal(fromDate.toISOString());
-      expect(report.toDate).to.equal(toDate.toISOString());
+      expect(report.toDate).to.equal(tillDate.toISOString());
     });
 
     it('should return correct model', async () => {
       const fromDate = new Date('2021-01-01');
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(200);
 
       const report = res.body as FineReportResponse;
@@ -816,42 +816,42 @@ describe('DebtorController', () => {
 
     it('should return 400 if fromDate is not a valid date', async () => {
       const fromDate = '39Vooooo';
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if toDate is not a valid date', async () => {
+    it('should return 400 if tillDate is not a valid date', async () => {
       const fromDate = new Date();
-      const toDate = '39Vooooo';
+      const tillDate = '39Vooooo';
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
-    it('should return 400 if fromDate is not before toDate', async () => {
+    it('should return 400 if fromDate is not before tillDate', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime());
-      toDate.setDate(toDate.getDate() - 1);
+      const tillDate = new Date(fromDate.getTime());
+      tillDate.setDate(tillDate.getDate() - 1);
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(400);
     });
 
     it('should return 403 if not admin', async () => {
       const fromDate = new Date();
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report')
         .set('Authorization', `Bearer ${ctx.userToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(403);
     });
   });
@@ -868,11 +868,11 @@ describe('DebtorController', () => {
     it('should return 200 if admin', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('application/pdf');
       expect(res.headers['content-disposition']).to.match(/\.pdf"; filename\*=UTF-8''[^;]*\.pdf$/);
@@ -880,11 +880,11 @@ describe('DebtorController', () => {
     it('should return raw HTML without compiling when fileType is HTML', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'HTML' });
+        .query({ fromDate, tillDate, fileType: 'HTML' });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.match(/^text\/html/);
       expect(res.headers['content-disposition']).to.match(/\.html"; filename\*=UTF-8''[^;]*\.html$/);
@@ -893,59 +893,59 @@ describe('DebtorController', () => {
     it('should default to PDF if fileType is omitted', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate });
+        .query({ fromDate, tillDate });
       expect(res.status).to.equal(200);
       expect(res.headers['content-type']).to.equal('application/pdf');
     });
     it('should return 502 if pdf generation fails', async () => {
       compileStub = sinon.stub(PdfCompiler, 'compile').rejects(new PdfError('Failed to generate PDF'));
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
+      const tillDate = new Date(fromDate.getTime() + 1000 * 60 * 60 * 24);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(502);
     });
     it('should return 403 if not admin', async () => {
       const fromDate = new Date();
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.userToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(403);
     });
     it('should return 400 if fromDate is not a valid date', async () => {
       const fromDate = '41Vooooo';
-      const toDate = new Date();
+      const tillDate = new Date();
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(400);
     });
-    it('should return 400 if toDate is not a valid date', async () => {
+    it('should return 400 if tillDate is not a valid date', async () => {
       const fromDate = new Date();
-      const toDate = '41Vooooo';
+      const tillDate = '41Vooooo';
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(400);
     });
-    it('should return 400 if fromDate is not before toDate', async () => {
+    it('should return 400 if fromDate is not before tillDate', async () => {
       const fromDate = new Date();
-      const toDate = new Date(fromDate.getTime());
-      toDate.setDate(toDate.getDate() - 1);
+      const tillDate = new Date(fromDate.getTime());
+      tillDate.setDate(tillDate.getDate() - 1);
       const res = await request(ctx.app)
         .get('/fines/report/pdf')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ fromDate, toDate, fileType: 'PDF' });
+        .query({ fromDate, tillDate, fileType: 'PDF' });
       expect(res.status).to.equal(400);
     });
   });

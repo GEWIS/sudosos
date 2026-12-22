@@ -24,7 +24,6 @@
  * @module internal/transformers
  */
 
-/* eslint-disable class-methods-use-this */
 import assert from 'assert';
 import dinero, { Dinero } from 'dinero.js';
 import { ValueTransformer } from 'typeorm';

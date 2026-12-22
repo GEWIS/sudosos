@@ -43,7 +43,7 @@ const bufferTransformer = {
  * This process contains some design decisions that are highlighted below.
  *
  * ## LDAP Authentication Flow
- * 1. **User** sends a request to the `/authentication/LDAP` endpoint.
+ * 1. **User** sends a request to the `/authentication/ldap` endpoint.
  * 2. **Authentication Controller (AC)** uses a **bind user** and bind password to establish a connection to the LDAP server.
  * 3. **AC** searches for the user in the LDAP server.
  * 4. **AC** attempts to bind the user to the LDAP server.

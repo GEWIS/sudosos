@@ -21,17 +21,17 @@
 import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { TransferResponse } from './transfer-response';
-import { DineroObjectResponse } from './dinero-response';
+import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
 
 /**
  * @typedef {allOf|BaseResponse} BaseInactiveAdministrativeCostResponse
  * @property {BaseUserResponse} from.required - The person from whom inactive administrative costs were transferred.
- * @property {DineroObjectResponse} amount.required - The amount which was deducted from the users account.
+ * @property {DineroObject} amount.required - The amount which was deducted from the users account.
  */
 export interface BaseInactiveAdministrativeCostResponse extends BaseResponse {
   from: BaseUserResponse,
-  amount: DineroObjectResponse,
+  amount: DineroObject,
 }
 
 /**
@@ -72,18 +72,18 @@ export interface PaginatedInactiveAdministrativeCostResponse {
  * @typedef {object} InactiveAdministrativeCostReportResponse
  * @property {string} fromDate.required - The start date of the report (ISO string)
  * @property {string} toDate.required - The end date of the report (ISO string)
- * @property {DineroObjectResponse} totalAmountInclVat.required - Total amount including VAT
- * @property {DineroObjectResponse} totalAmountExclVat.required - Total amount excluding VAT
- * @property {DineroObjectResponse} vatAmount.required - VAT amount
+ * @property {DineroObject} totalAmountInclVat.required - Total amount including VAT
+ * @property {DineroObject} totalAmountExclVat.required - Total amount excluding VAT
+ * @property {DineroObject} vatAmount.required - VAT amount
  * @property {number} vatPercentage.required - VAT percentage
  * @property {number} count.required - Number of inactive administrative costs transactions in the report
  */
 export interface InactiveAdministrativeCostReportResponse {
   fromDate: string;
   toDate: string;
-  totalAmountInclVat: DineroObjectResponse;
-  totalAmountExclVat: DineroObjectResponse;
-  vatAmount: DineroObjectResponse;
+  totalAmountInclVat: DineroObject;
+  totalAmountExclVat: DineroObject;
+  vatAmount: DineroObject;
   vatPercentage: number;
   count: number;
 }

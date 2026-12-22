@@ -25,7 +25,7 @@
  */
 
 import { EntityManager, FindOptionsRelations } from 'typeorm';
-import { CreateTerminalPaymentRequest, ProcessTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
+import { CreateTerminalPaymentRequest, StartTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { withSqliteTransactionLock } from '../helpers/database';
 import TmpTransaction from '../entity/transactions/terminal/tmp-transaction';
@@ -300,7 +300,7 @@ export default class TerminalPaymentService extends WithManager {
    * @param params Request holding the Stripe terminal ID to process with.
    * @returns The updated TerminalPayment.
    */
-  public async startTerminalPayment(id: number, params: ProcessTerminalPaymentRequest): Promise<TerminalPayment> {
+  public async startTerminalPayment(id: number, params: StartTerminalPaymentRequest): Promise<TerminalPayment> {
     const tp = await this.getTerminalPayment(id);
     if (!tp) {
       throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);

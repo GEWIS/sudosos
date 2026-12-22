@@ -166,6 +166,9 @@ export default class RBACService extends WithManager {
   public static asRoleResponse(role: Role): RoleResponse {
     return {
       id: role.id,
+      createdAt: role.createdAt.toISOString(),
+      updatedAt: role.updatedAt.toISOString(),
+      version: role.version,
       name: role.name,
       systemDefault: role.systemDefault,
       userTypes: role.userTypes ?? [],

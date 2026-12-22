@@ -50,14 +50,14 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import Invoice from '../entity/invoices/invoice';
 import DeletedInvoiceEntry from '../entity/invoices/deleted-invoice-entry';
 import {
-  CreateInvoiceParams, InvoiceTransactionsRequest,
+  CreateInvoiceParams,
   UpdateInvoiceParams,
 } from '../controller/request/invoice-request';
 import Transaction from '../entity/transactions/transaction';
 import TransferService from './transfer-service';
 import TransferRequest from '../controller/request/transfer-request';
 import TransactionService from './transaction-service';
-import { DineroObjectRequest } from '../controller/request/dinero-request';
+import { DineroObject } from '../controller/response/dinero-object';
 import { PaginationParameters } from '../helpers/pagination';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
@@ -83,6 +83,12 @@ export const INVOICABLE_USER_TYPES: readonly UserType[] = [
   UserType.LOCAL_ADMIN,
   UserType.INVOICE,
 ];
+
+export interface InvoiceTransactionsRequest {
+  forId: number,
+  fromDate: Date,
+  tillDate?: Date,
+}
 
 export interface InvoiceFilterParameters {
   /**
@@ -235,7 +241,7 @@ export default class InvoiceService extends WithManager {
    * @param amount - The amount to transfer
    */
   public async createTransfer(forId: number,
-    transactions: Transaction[], amount: DineroObjectRequest): Promise<Transfer> {
+    transactions: Transaction[], amount: DineroObject): Promise<Transfer> {
     const transactionId = transactions.length > 0 ? transactions.map((t) => t.id) : null;
     const [baseTransactions] = await new TransactionService(this.manager).getTransactions({ transactionId });
 
@@ -333,7 +339,7 @@ export default class InvoiceService extends WithManager {
     }
 
     // Extract amount from transfer
-    const amount: DineroObjectRequest = invoice.transfer.amountInclVat.toObject();
+    const amount: DineroObject = invoice.transfer.amountInclVat.toObject();
 
     // We create an undo transfer that sends the money back to the void.
     const undoTransfer: TransferRequest = {
@@ -426,6 +432,14 @@ export default class InvoiceService extends WithManager {
     });
   }
 
+  private static parseDate(value: string | Date): Date {
+    const parsed = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new InvalidInputError('Invalid invoice date.');
+    }
+    return parsed;
+  }
+
   private async applyInvoiceUpdate(update: UpdateInvoiceParams): Promise<Invoice | undefined> {
     const { byId, invoiceId, state, ...props } = update;
     const base: Invoice = await this.manager.findOne(Invoice, InvoiceService.getOptions({ invoiceId }));
@@ -462,7 +476,11 @@ export default class InvoiceService extends WithManager {
       await this.manager.save(InvoiceStatus, invoiceStatus);
     }
 
-    await this.manager.update(Invoice, { id: base.id }, { ...props, date: props.date ? new Date(props.date) : undefined });
+    await this.manager.update(
+      Invoice,
+      { id: base.id },
+      { ...props, date: props.date ? InvoiceService.parseDate(props.date) : undefined },
+    );
     // The stored PDF is frozen and every prop is printed on it, so mark it stale to re-render it on the next request.
     if (base.pdf && Object.keys(props).length > 0) await this.manager.update(InvoicePdf, { id: base.pdf.id }, { hash: '' });
     // Return the newly updated Invoice.
@@ -482,7 +500,6 @@ export default class InvoiceService extends WithManager {
     await this.manager.save(Invoice, invoice);
     for (const row of subTransactionRows) {
       row.invoice = null;
-      // eslint-disable-next-line no-await-in-loop
       await this.manager.save(SubTransactionRow, row);
     }
   }
@@ -497,7 +514,6 @@ export default class InvoiceService extends WithManager {
     // Sequential: one manager, possibly a transaction's, runs one query at a time.
     for (const row of subTransactions.flatMap((tSub) => tSub.subTransactionRows)) {
       row.invoice = invoice;
-      // eslint-disable-next-line no-await-in-loop
       await this.manager.save(SubTransactionRow, row);
     }
   }
@@ -662,7 +678,7 @@ export default class InvoiceService extends WithManager {
    * @param amount - the requested amount
    * @param totalCents - the expected total in cents
    */
-  public static amountMatchesTotal(amount: DineroObjectRequest | undefined, totalCents: number): boolean {
+  public static amountMatchesTotal(amount: DineroObject | undefined, totalCents: number): boolean {
     if (!amount) return false;
     const expected = DineroTransformer.Instance.from(totalCents).toObject();
     return amount.amount === expected.amount
@@ -750,7 +766,7 @@ export default class InvoiceService extends WithManager {
       city: invoiceRequest.city ?? '',
       country: invoiceRequest.country ?? '',
       reference: invoiceRequest.reference ?? '',
-      date: invoiceRequest.date,
+      date: invoiceRequest.date ? InvoiceService.parseDate(invoiceRequest.date) : new Date(),
       subTransactionRows: rows,
       transfer: Object.assign(new Transfer(), {
         amountInclVat: DineroTransformer.Instance.from(invoiceRequest.amount?.amount ?? rowsTotal),
@@ -827,7 +843,7 @@ export default class InvoiceService extends WithManager {
       city: invoiceRequest.city,
       country: invoiceRequest.country,
       reference: invoiceRequest.reference,
-      date: invoiceRequest.date,
+      date: invoiceRequest.date ? InvoiceService.parseDate(invoiceRequest.date) : new Date(),
     });
 
     // Create a new InvoiceStatus

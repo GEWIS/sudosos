@@ -113,7 +113,7 @@ export default class RbacController extends BaseController {
           policy: async (req) => this.canGetRoles(req),
           handler: this.getSingleRole.bind(this),
         },
-        PATCH: {
+        PUT: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Role', ['*']),
           handler: this.updateRole.bind(this),
           body: { modelName: 'UpdateRoleRequest' },
@@ -149,9 +149,9 @@ export default class RbacController extends BaseController {
    * GET /rbac/roles
    * @summary Get all existing roles
    * @operationId getAllRoles
-   * @tags rbac - Operations of rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @security JWT
-   * @return {Array.<RoleResponse>} 200 - All existing roles
+   * @return {Array<RoleResponse>} 200 - All existing roles
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllRoles(req: RequestWithToken, res: Response): Promise<void> {
@@ -174,7 +174,7 @@ export default class RbacController extends BaseController {
    * GET /rbac/vocabulary
    * @summary Get every resource and action pair that permissions are checked for
    * @operationId getPermissionVocabulary
-   * @tags rbac - Operations of rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @security JWT
    * @return {Array<PermissionVocabularyResponse>} 200 - The permission vocabulary, sorted by entity and action
    */
@@ -194,7 +194,7 @@ export default class RbacController extends BaseController {
    * GET /rbac/roles/{id}
    * @summary Get a single existing role with its permissions
    * @operationId getSingleRole
-   * @tags rbac - Operations of the rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @param {integer} id.path.required - The ID of the role that should be returned
    * @security JWT
    * @return {RoleWithPermissionsResponse} 200 - Role with its permissions
@@ -224,7 +224,7 @@ export default class RbacController extends BaseController {
    * GET /rbac/roles/{id}/users
    * @summary Get all users linked to a specific role
    * @operationId getRoleUsers
-   * @tags rbac - Operations of the rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @param {integer} id.path.required - The ID of the role that the users are linked to
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
@@ -263,10 +263,10 @@ export default class RbacController extends BaseController {
    * POST /rbac/roles
    * @summary Create a new role
    * @operationId createRole
-   * @tags rbac - Operations of the rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @param {UpdateRoleRequest} request.body.required - The role which should be created
    * @security JWT
-   * @return {RoleResponse} 200 - The created role
+   * @return {RoleResponse} 201 - The created role
    * @return {RbacErrorResponse} 400 - Validation error, or the name is invalid (`INVALID_ROLE_NAME`)
    * @return {RbacErrorResponse} 409 - The name is taken or reserved (`DUPLICATE_ROLE_NAME`, `RESERVED_ROLE_NAME`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -278,17 +278,17 @@ export default class RbacController extends BaseController {
     try {
       const request = { ...body } as UpdateRoleRequest;
       const role = await new RBACService().createRole(request, req.token.user);
-      res.json(RBACService.asRoleResponse(role));
+      res.status(201).json(RBACService.asRoleResponse(role));
     } catch (error) {
       this.handleWriteError(res, error, 'rbac.create_role.failed');
     }
   }
 
   /**
-   * PATCH /rbac/roles/{id}
+   * PUT /rbac/roles/{id}
    * @summary Update an existing role
    * @operationId updateRole
-   * @tags rbac - Operations of the rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @param {integer} id.path.required - The ID of the role which should be updated
    * @param {UpdateRoleRequest} request.body.required - The role which should be updated
    * @security JWT
@@ -316,7 +316,7 @@ export default class RbacController extends BaseController {
    * DELETE /rbac/roles/{id}
    * @summary Delete an existing role
    * @operationId deleteRole
-   * @tags rbac - Operations of the rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @param {integer} id.path.required - The ID of the role which should be deleted
    * @security JWT
    * @return 204 - Success
@@ -344,10 +344,10 @@ export default class RbacController extends BaseController {
    * Only permissions the requester already has may be added.
    * @operationId addPermissions
    * @security JWT
-   * @tags rbac - Operations of the rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @param {integer} id.path.required - The ID of the role which should get the new permissions
-   * @param {Array.<CreatePermissionParams>} request.body.required - The permissions that need to be added
-   * @return {Array.<PermissionResponse>} 200 - The created permissions
+   * @param {Array<CreatePermissionParams>} request.body.required - The permissions that need to be added
+   * @return {Array<PermissionResponse>} 201 - The created permissions
    * @return {RbacErrorResponse} 400 - Validation error, a system default role, or an invalid or unknown (`SYSTEM_DEFAULT_ROLE`, `INVALID_PERMISSION`, `UNKNOWN_PERMISSION`) permission
    * @return {RbacErrorResponse} 403 - One or more permissions exceed what the requester holds (`ROLE_ESCALATION`)
    * @return {RbacErrorResponse} 404 - Role not found error (`ROLE_NOT_FOUND`)
@@ -364,7 +364,7 @@ export default class RbacController extends BaseController {
       const permissions = await new RBACService().addPermissions(
         Number(id), params, req.token.user, this.roleManager, req.token.roles,
       );
-      res.json(RBACService.asPermissionResponse(permissions));
+      res.status(201).json(RBACService.asPermissionResponse(permissions));
     } catch (error) {
       this.handleWriteError(res, error, 'rbac.add_permissions.failed', { id });
     }
@@ -375,7 +375,7 @@ export default class RbacController extends BaseController {
    * @summary Delete a permission from an existing role
    * @operationId deletePermission
    * @security JWT
-   * @tags rbac - Operations of the rbac controller
+   * @tags rbac - Operations of the RBAC controller
    * @param {integer} id.path.required - The ID of the role
    * @param {string} entity.path.required - The entity of the permission
    * @param {string} action.path.required - The action of the permission

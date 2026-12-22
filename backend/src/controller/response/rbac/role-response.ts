@@ -24,23 +24,22 @@
  * @module rbac
  */
 
+import BaseResponse from '../base-response';
 import PermissionResponse from './permission-response';
 
 /**
- * @typedef {object} RoleResponse
- * @property {integer} id.required - The ID of the role.
+ * @typedef {allOf|BaseResponse} RoleResponse
  * @property {string} name.required - The name of the role.
  * @property {boolean} systemDefault.required - Whether the role is a system default role
- * @property {Array.<string>} userTypes - The user types this role is default for
+ * @property {Array<string>} userTypes - The user types this role is default for
  * @property {string} ldapGroup - The AD group whose membership the LDAP sync applies to this role, if any - json:{"nullable":true}
  */
 
 /**
  * @typedef {allOf|RoleResponse} RoleWithPermissionsResponse
- * @property {Array.<PermissionResponse>} permissions.required - The permissions with regards to the entity.
+ * @property {Array<PermissionResponse>} permissions.required - The permissions with regards to the entity.
  */
-export default interface RoleResponse {
-  id: number;
+export default interface RoleResponse extends BaseResponse {
   name: string;
   systemDefault: boolean;
   userTypes?: string[];

@@ -65,7 +65,6 @@ export class DropProductCategoryClosure1798100000000 implements MigrationInterfa
       let ancestorId: number | null = row.id;
       while (ancestorId !== null && !visited.has(ancestorId)) {
         visited.add(ancestorId);
-        // eslint-disable-next-line no-await-in-loop
         await queryRunner.query(
           'INSERT INTO `product_category_closure` (`id_ancestor`, `id_descendant`) VALUES (?, ?)',
           [ancestorId, row.id],

@@ -26,7 +26,6 @@ import {
   Column, Entity, ManyToOne,
 } from 'typeorm';
 import BaseEntity from '../base-entity';
-// eslint-disable-next-line import/no-cycle
 import Invoice from './invoice';
 import ProductRevision from '../product/product-revision';
 

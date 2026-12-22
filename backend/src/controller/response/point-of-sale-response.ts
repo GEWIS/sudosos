@@ -60,7 +60,7 @@ export interface BasePointOfSaleResponse extends BaseResponse {
  * @property {number} revision.required - Revision of the POS
  * @property {boolean} useAuthentication.required - Whether this POS requires users to
  * authenticate themselves before making a transaction
- * @property {Array.<RoleResponse>} cashierRoles.required - The roles that are
+ * @property {Array<RoleResponse>} cashierRoles.required - The roles that are
  * cashiers of this POS
  * @property {string} theme.required - Key of the theme this POS shows, like grolsch-green. A POS without
  * authentication shows the theme of its owner organ. Null means the default theme. - json:{"nullable":true}
@@ -113,8 +113,8 @@ export interface UserWithIndex extends UserResponse {
  * The `email` of each user is only included if the caller may read the email of all users.
  * @typedef {object} PointOfSaleAssociateUsersResponse
  * @property {UserResponse} owner.required - Owner of the POS
- * @property {Array.<UserWithIndex>} ownerMembers.required - Members that belong to the owner with stable indices
- * @property {Array.<UserResponse>} cashiers.required - Users that belong to at least one
+ * @property {Array<UserWithIndex>} ownerMembers.required - Members that belong to the owner with stable indices
+ * @property {Array<UserResponse>} cashiers.required - Users that belong to at least one
  * cashier role of this point of sale
  */
 export interface PointOfSaleAssociateUsersResponse {

@@ -29,7 +29,7 @@ import SellerPayout from '../../../src/entity/transactions/payout/seller-payout'
 import { expect } from 'chai';
 import SellerPayoutService, { CreateSellerPayoutParams } from '../../../src/service/seller-payout-service';
 import { calculateBalance } from '../../helpers/balance';
-import { DineroObjectRequest } from '../../../src/controller/request/dinero-request';
+import { DineroObject } from '../../../src/controller/response/dinero-object';
 import dinero from 'dinero.js';
 import BalanceService from '../../../src/service/balance-service';
 import { SellerPayoutSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
@@ -358,7 +358,7 @@ describe('SellerPayoutService', () => {
     it('should update seller payout', async () => {
       const oldSellerPayout = ctx.sellerPayouts[0];
 
-      const amount: DineroObjectRequest = oldSellerPayout.amount.add(dinero({ amount: 100 })).toObject();
+      const amount: DineroObject = oldSellerPayout.amount.add(dinero({ amount: 100 })).toObject();
 
       const service = new SellerPayoutService();
       const sellerPayout = await service.updateSellerPayout(oldSellerPayout.id, {

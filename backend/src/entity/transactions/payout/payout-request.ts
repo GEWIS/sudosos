@@ -25,13 +25,12 @@
  * their leftover credit back; active members tend to just keep spending it.
  *
  * ### Two-phase commit
- * Creating a payout request does not move money. `POST /payoutrequests` saves a
+ * Creating a payout request does not move money. `POST /payout-requests` saves a
  * {@link PayoutRequest} with status {@link PayoutRequestState.CREATED | CREATED}; the
  * member is on the hook for nothing yet.
  *
- * Money moves only when a treasurer approves it. `POST /payoutrequests/{id}/status` with
- * `state = APPROVED` runs
- * {@link PayoutRequestService.updateStatus | updateStatus}, which creates a debit
+ * Money moves only when a treasurer approves it. `POST /payout-requests/{id}/approve` runs
+ * {@link PayoutRequestService.updateStatus | updateStatus} with `APPROVED`, which creates a debit
  * {@link transfers!Transfer | Transfer} (`from = requestedBy`, `to = null` because the
  * money leaves SudoSOS) and stamps `approvedBy`.
  *
@@ -58,9 +57,9 @@
  * desync the printed PDF.
  *
  * ### Listing and PDFs
- * `GET /payoutrequests` paginates with filters (status, requestedBy, date range);
- * `GET /payoutrequests/{id}` returns the full status history.
- * `GET /payoutrequests/{id}/pdf` uses `PayoutRequestPdfService` to produce the
+ * `GET /payout-requests` paginates with filters (status, requestedBy, date range);
+ * `GET /payout-requests/{id}` returns the full status history.
+ * `GET /payout-requests/{id}/pdf` uses `PayoutRequestPdfService` to produce the
  * treasurer's printable receipt with the bank details on it.
  *
  * ### Versus seller-payouts

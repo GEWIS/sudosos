@@ -21,7 +21,7 @@
 import dinero from 'dinero.js';
 import { expect } from 'chai';
 import { ProductResponse } from '../../src/controller/response/product-response';
-import { DineroObjectRequest } from '../../src/controller/request/dinero-request';
+import { DineroObject } from '../../src/controller/response/dinero-object';
 import RevisionRequest from '../../src/controller/request/revision-request';
 import { ContainerWithProductsResponse } from '../../src/controller/response/container-response';
 import {
@@ -56,7 +56,7 @@ function createValidSubTransactionRowRequest(
       amount: productRevision.priceInclVat.amount * amount,
       currency: productRevision.priceInclVat.currency,
       precision: productRevision.priceInclVat.precision,
-    } as DineroObjectRequest,
+    } as DineroObject,
     product: {
       id: productRevision.id,
       revision: productRevision.revision,

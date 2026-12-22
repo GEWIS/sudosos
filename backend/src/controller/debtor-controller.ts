@@ -61,19 +61,7 @@ export default class DebtorController extends BaseController {
 
   public getPolicy(): Policy {
     return {
-      '/': {
-        GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
-          handler: this.returnAllFineHandoutEvents.bind(this),
-        },
-      },
       '/:id(\\d+)': {
-        GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
-          handler: this.returnSingleFineHandoutEvent.bind(this),
-        },
-      },
-      '/single/:id(\\d+)': {
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'Fine', ['*']),
           handler: this.deleteFine.bind(this),
@@ -85,14 +73,22 @@ export default class DebtorController extends BaseController {
           handler: this.calculateFines.bind(this),
         },
       },
-      '/handout': {
+      '/handouts': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
+          handler: this.returnAllFineHandoutEvents.bind(this),
+        },
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'Fine', ['*']),
           handler: this.handoutFines.bind(this),
           body: { modelName: 'HandoutFinesRequest' },
         },
       },
-      '/handout/:id(\\d+)': {
+      '/handouts/:id(\\d+)': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
+          handler: this.returnSingleFineHandoutEvent.bind(this),
+        },
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'Fine', ['*']),
           handler: this.deleteFineHandout.bind(this),
@@ -128,7 +124,7 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * GET /fines
+   * GET /fines/handouts
    * @summary Get all fine handout events
    * @tags debtors - Operations of the debtor controller
    * @operationId returnAllFineHandoutEvents
@@ -164,8 +160,8 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * GET /fines/{id}
-   * @summary Get all fine handout events
+   * GET /fines/handouts/{id}
+   * @summary Get a fine handout event
    * @tags debtors - Operations of the debtor controller
    * @operationId returnSingleFineHandoutEvent
    * @security JWT
@@ -192,7 +188,7 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * DELETE /fines/single/{id}
+   * DELETE /fines/{id}
    * @summary Delete a fine
    * @tags debtors - Operations of the debtor controller
    * @operationId deleteFine
@@ -271,13 +267,13 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * POST /fines/handout
+   * POST /fines/handouts
    * @summary Handout fines to all given users. Fines will be handed out "now" to prevent rewriting history.
    * @tags debtors - Operations of the debtor controller
    * @operationId handoutFines
    * @security JWT
    * @param {HandoutFinesRequest} request.body.required
-   * @return {FineHandoutEventResponse} 200 - Created fine handout event with corresponding fines
+   * @return {FineHandoutEventResponse} 201 - Created fine handout event with corresponding fines
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -289,7 +285,7 @@ export default class DebtorController extends BaseController {
 
     try {
       const event = await new DebtorService().handOutFines({ referenceDate, userIds: body.userIds }, req.token.user);
-      res.json(DebtorService.asFineHandoutEventResponse(event));
+      res.status(201).json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
       this.logger.error('fine.handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -297,7 +293,7 @@ export default class DebtorController extends BaseController {
   }
 
   /**
-   * DELETE /fines/handout/{id}
+   * DELETE /fines/handouts/{id}
    * @summary Delete a fine handout event
    * @tags debtors - Operations of the debtor controller
    * @operationId deleteFineHandout
@@ -383,7 +379,7 @@ export default class DebtorController extends BaseController {
    * @operationId getFineReport
    * @security JWT
    * @param {string} fromDate.query - The start date of the report, inclusive
-   * @param {string} toDate.query - The end date of the report, exclusive
+   * @param {string} tillDate.query - The end date of the report, exclusive
    * @return {FineReportResponse} 200 - The requested report
    * @return {DebtorErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -391,18 +387,18 @@ export default class DebtorController extends BaseController {
   public async getFineReport(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.get_report');
 
-    let fromDate, toDate;
+    let fromDate, tillDate;
     try {
-      const filters = asFromAndTillDate(req.query.fromDate, req.query.toDate);
+      const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
-      toDate = filters.tillDate;
+      tillDate = filters.tillDate;
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const report = await new DebtorService().getFineReport(fromDate, toDate);
+      const report = await new DebtorService().getFineReport(fromDate, tillDate);
       res.json(DebtorService.asFineReportResponse(report));
     } catch (error) {
       this.logger.error('fine.get_report.failed', error);
@@ -417,7 +413,7 @@ export default class DebtorController extends BaseController {
    * @operationId getFineReportPdf
    * @security JWT
    * @param {string} fromDate.query.required - The start date of the report, inclusive
-   * @param {string} toDate.query.required - The end date of the report, exclusive
+   * @param {string} tillDate.query.required - The end date of the report, exclusive
    * @param {string} fileType.query - enum:PDF,HTML - The file type of the report (default PDF)
    * @returns {string} 200 - The requested report - application/pdf
    * @return {DebtorErrorResponse} 400 - Validation error
@@ -427,12 +423,12 @@ export default class DebtorController extends BaseController {
   public async getFineReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('fine.get_report_pdf');
 
-    let fromDate, toDate;
+    let fromDate, tillDate;
     let fileType: ReturnFileType;
     try {
-      const filters = asFromAndTillDate(req.query.fromDate, req.query.toDate);
+      const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
-      toDate = filters.tillDate;
+      tillDate = filters.tillDate;
       fileType = asReturnFileType(req.query.fileType);
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
@@ -440,11 +436,11 @@ export default class DebtorController extends BaseController {
     }
 
     try {
-      const report = await new DebtorService().getFineReport(fromDate, toDate);
+      const report = await new DebtorService().getFineReport(fromDate, tillDate);
 
       const buffer = await new FineReportPdfService().output(report, fileType);
       const from = `${fromDate.getFullYear()}${fromDate.getMonth() + 1}${fromDate.getDate()}`;
-      const to = `${toDate.getFullYear()}${toDate.getMonth() + 1}${toDate.getDate()}`;
+      const to = `${tillDate.getFullYear()}${tillDate.getMonth() + 1}${tillDate.getDate()}`;
       sendPdfOrHtml(res, buffer, `fine-report-${from}-${to}`, fileType);
     } catch (error) {
       this.logger.error('fine.get_report_pdf.failed', error);
