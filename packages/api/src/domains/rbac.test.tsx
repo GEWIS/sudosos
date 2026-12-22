@@ -17,6 +17,7 @@ import {
   createRoleOptions,
   deleteRoleOptions,
   cashierPointsOfSaleKey,
+  PERSON_SEARCH_SIZE,
   POINTS_OF_SALE_PAGE_SIZE,
   rbacErrorKind,
   removePermissionOptions,
@@ -27,6 +28,7 @@ import {
   rolePeopleOptions,
   rolesListKey,
   sessionHoldsRole,
+  usePersonSearch,
   useRbacVocabulary,
   useRole,
   useRoleCashierPointsOfSale,
@@ -416,6 +418,47 @@ describe('rbac domain queries', () => {
     expect(calls).not.toContain('GET /rbac/roles/3');
   });
 
+  it('searches people once typing pauses and never sends an empty search', async () => {
+    const calls: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        calls.push(new URL(input.url));
+        return Response.json({ _pagination: { take: PERSON_SEARCH_SIZE, skip: 0, count: 0 }, records: [] });
+      }),
+    );
+    const client = createSudososQueryClient();
+
+    function Probe({ q }: { q: string }) {
+      const people = usePersonSearch(q, { enabled: true });
+      const holders = usePersonSearch(q, { enabled: true, assignedRoleId: 3 });
+      return <span>{people.isSuccess && holders.isSuccess ? 'found' : 'searching'}</span>;
+    }
+
+    for (const q of ['', '   ', '7', '70', ' 7001 ']) {
+      await act(async () => {
+        root.render(
+          <SudososApiProvider baseUrl="http://api.test" queryClient={client}>
+            <Probe q={q} />
+          </SudososApiProvider>,
+        );
+      });
+    }
+    await vi.waitFor(() => expect(host.textContent).toBe('found'));
+
+    const searches = calls.filter((url) => url.pathname === '/users');
+    expect(
+      searches.map((url) => [
+        url.searchParams.get('search'),
+        url.searchParams.get('take'),
+        url.searchParams.getAll('assignedRoleIds'),
+      ]),
+    ).toEqual([
+      ['7001', String(PERSON_SEARCH_SIZE), []],
+      ['7001', String(PERSON_SEARCH_SIZE), ['3']],
+    ]);
+  });
+
   it('reads the permission vocabulary', async () => {
     const vocabulary = [{ entity: 'Invoice', action: 'get', relations: ['own', 'all'], attributes: [] }];
     const calls: string[] = [];
@@ -453,6 +496,7 @@ describe('rbac domain queries', () => {
       useRole(3, { enabled: false });
       useRolePeople(3, 1, { enabled: false });
       useRoleCashierPointsOfSale(3, { enabled: false });
+      usePersonSearch('7001', { enabled: false });
       return null;
     }
 

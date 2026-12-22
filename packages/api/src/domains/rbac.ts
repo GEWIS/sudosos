@@ -10,6 +10,7 @@ import {
 import {
   getAllRolesOptions,
   getAllRolesQueryKey,
+  getAllUsersQueryKey,
   getPermissionVocabularyOptions,
   getRoleUsersOptions,
   getSingleRoleOptions,
@@ -21,6 +22,7 @@ import {
   deletePermission,
   deleteRole,
   getAllPointsOfSale,
+  getAllUsers,
   updateRole,
 } from '../generated/sdk.gen';
 import type { PointOfSaleResponse, RoleResponse } from '../generated/types.gen';
@@ -31,6 +33,8 @@ import { refreshSessionClaims } from './profile';
 
 export const ROLE_PEOPLE_PAGE_SIZE = 20;
 export const POINTS_OF_SALE_PAGE_SIZE = 500;
+export const PERSON_SEARCH_SIZE = 20;
+export const PERSON_SEARCH_DELAY_MS = 250;
 
 type ClaimsSession = Pick<SessionContextValue, 'updateSessionClaims'>;
 
@@ -156,6 +160,26 @@ export function roleCashierPointsOfSaleOptions(roleId: number) {
   });
 }
 
+export function personSearchOptions(q: string, assignedRoleId?: number) {
+  const query = {
+    search: q.trim(),
+    take: PERSON_SEARCH_SIZE,
+    skip: 0,
+    ...(assignedRoleId === undefined ? {} : { assignedRoleIds: [assignedRoleId] }),
+  };
+  return queryOptions({
+    queryKey: getAllUsersQueryKey({ query }),
+    queryFn: async ({ signal }) => {
+      await new Promise((resolve) => setTimeout(resolve, PERSON_SEARCH_DELAY_MS));
+      signal.throwIfAborted();
+      const { data } = await getAllUsers({ query, signal, throwOnError: true });
+      return data;
+    },
+    gcTime: 0,
+    retry: false,
+  });
+}
+
 export function useRbacVocabulary(options: { enabled: boolean }) {
   return useQuery({ ...getPermissionVocabularyOptions(), enabled: options.enabled });
 }
@@ -174,6 +198,16 @@ export function useRolePeople(roleId: number, page: number, options: { enabled: 
 
 export function useRoleCashierPointsOfSale(roleId: number, options: { enabled: boolean }) {
   return useQuery({ ...roleCashierPointsOfSaleOptions(roleId), enabled: options.enabled });
+}
+
+export function usePersonSearch(
+  q: string,
+  options: { enabled: boolean; assignedRoleId?: number },
+) {
+  return useQuery({
+    ...personSearchOptions(q, options.assignedRoleId),
+    enabled: options.enabled && q.trim() !== '',
+  });
 }
 
 function holdsRoleNow(roleId: number): HeldRoleContext {

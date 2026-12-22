@@ -358,6 +358,7 @@ export {
   useAddPermissions,
   useCreateRole,
   useDeleteRole,
+  usePersonSearch,
   useRbacVocabulary,
   useRemovePermission,
   useRenameRole,
