@@ -352,9 +352,11 @@ export type {
   RoleResponse,
 } from './generated/types.gen';
 export {
+  isSessionUser,
   rbacErrorKind,
   ROLE_PEOPLE_PAGE_SIZE,
   sessionHoldsRole,
+  sessionRelationTo,
   useAddPermissions,
   useCreateRole,
   useDeleteRole,

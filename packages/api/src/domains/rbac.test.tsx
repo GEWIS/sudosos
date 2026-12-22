@@ -16,6 +16,7 @@ import {
   addPermissionsOptions,
   createRoleOptions,
   deleteRoleOptions,
+  isSessionUser,
   cashierPointsOfSaleKey,
   PERSON_SEARCH_SIZE,
   POINTS_OF_SALE_PAGE_SIZE,
@@ -28,6 +29,7 @@ import {
   rolePeopleOptions,
   rolesListKey,
   sessionHoldsRole,
+  sessionRelationTo,
   usePersonSearch,
   useRbacVocabulary,
   useRole,
@@ -299,6 +301,23 @@ describe('sessionHoldsRole', () => {
     expect(sessionHoldsRole(null, 3)).toBe(false);
     expect(sessionHoldsRole(jwt({ exp: exp() }), 3)).toBe(false);
     expect(sessionHoldsRole('not-a-jwt', 3)).toBe(false);
+  });
+});
+
+describe('sessionRelationTo', () => {
+  const token = jwt({ exp: exp(), user: { id: 7 }, organs: [{ id: 40 }] });
+
+  it('follows the relation the server uses for a target user', () => {
+    expect(sessionRelationTo(token, 7)).toBe('own');
+    expect(sessionRelationTo(token, 40)).toBe('organ');
+    expect(sessionRelationTo(token, 12)).toBe('all');
+  });
+
+  it('knows nobody without a readable token', () => {
+    expect(sessionRelationTo(null, 7)).toBe('all');
+    expect(isSessionUser('not-a-jwt', 7)).toBe(false);
+    expect(isSessionUser(token, 7)).toBe(true);
+    expect(isSessionUser(token, 12)).toBe(false);
   });
 });
 

@@ -27,8 +27,9 @@ import {
 } from '../generated/sdk.gen';
 import type { PointOfSaleResponse, RoleResponse } from '../generated/types.gen';
 import { ApiError } from '../http';
+import type { RbacRelation } from '../rbac';
 import { useSession, type SessionContextValue } from '../session';
-import { decodeSudososToken, getValidToken } from '../token';
+import { decodeSudososToken, getValidToken, type DecodedSudososToken } from '../token';
 import { refreshSessionClaims } from './profile';
 
 export const ROLE_PEOPLE_PAGE_SIZE = 20;
@@ -77,14 +78,27 @@ interface HeldRoleContext {
   heldRole: boolean;
 }
 
-export function sessionHoldsRole(token: string | null, roleId: number): boolean {
-  if (!token) return false;
+function tokenClaims(token: string | null): DecodedSudososToken | null {
+  if (!token) return null;
   try {
-    const roleIds = decodeSudososToken(token).roleIds;
-    return Array.isArray(roleIds) && roleIds.includes(roleId);
+    return decodeSudososToken(token);
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function sessionHoldsRole(token: string | null, roleId: number): boolean {
+  const roleIds = tokenClaims(token)?.roleIds;
+  return Array.isArray(roleIds) && roleIds.includes(roleId);
+}
+
+export function isSessionUser(token: string | null, userId: number): boolean {
+  return tokenClaims(token)?.user?.id === userId;
+}
+
+export function sessionRelationTo(token: string | null, userId: number): RbacRelation {
+  if (tokenClaims(token)?.organs?.some((organ) => organ.id === userId)) return 'organ';
+  return isSessionUser(token, userId) ? 'own' : 'all';
 }
 
 export function rbacErrorKind(error: unknown): RbacErrorKind {
