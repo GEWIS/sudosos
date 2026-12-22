@@ -59,6 +59,7 @@ describe('SyncController', () => {
     const userToken = await signTokenFor(regularUser, c.tokenHandler, 'nonce user');
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
+    c.app.set('query parser', 'extended');
     c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new SyncController({ specification: c.specification, roleManager: c.roleManager });

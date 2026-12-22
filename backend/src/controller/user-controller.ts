@@ -522,13 +522,22 @@ export default class UserController extends BaseController {
    */
   public async getAllUsers(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.list');
+    await this.sendUsers(req, res);
+  }
 
+  /**
+   * Sends the users that match the query filters of the request.
+   * @param req - The request to read the pagination and filters from
+   * @param res - The response to send the users with
+   * @param type - Only send users of this type, instead of the type in the query
+   */
+  private async sendUsers(req: RequestWithToken, res: Response, type?: UserType): Promise<void> {
     let take;
     let skip;
     let filters: UserFilterParameters;
     try {
       const pagination = parseRequestPagination(req);
-      filters = parseGetUsersFilters(req);
+      filters = parseGetUsersFilters(req, type);
       take = pagination.take;
       skip = pagination.skip;
     } catch (e) {
@@ -577,8 +586,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      req.query.type = userType;
-      await this.getAllUsers(req, res);
+      await this.sendUsers(req, res, type);
     } catch (error) {
       this.logger.error('user.list_by_type.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

@@ -174,6 +174,7 @@ describe('InvoiceController', async () => {
     const { invoices } = await new InvoiceSeeder().seed([invoiceUser, invoiceUser2, invoiceUser3, invoiceUser4], transactions);
 
     const app = express();
+    app.set('query parser', 'extended');
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();

@@ -78,8 +78,7 @@ export default class RestrictionMiddleware {
 
   /**
    * Middleware handler for enforcing restrictions on tokens.
-   * Express 4 does not catch rejected promises from async middleware, so any
-   * unexpected error is passed to `next` instead of leaving the request hanging.
+   * Any unexpected error is passed to `next` instead of leaving the request hanging.
    * @param req - the express request to handle.
    * @param res - the express response object.
    * @param next - the express next function to continue processing of the request.

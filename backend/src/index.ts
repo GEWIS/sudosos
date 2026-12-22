@@ -245,6 +245,8 @@ export default async function createApp(): Promise<Application> {
 
   // Create express application.
   application.app = express();
+  // Keep Express 4's extended query parsing for repeated and bracketed array parameters.
+  application.app.set('query parser', 'extended');
   // Registered first, so that requests rejected by later middleware are correlatable too.
   application.app.use(new RequestContextMiddleware().getMiddleware());
   application.app.use(helmet({
@@ -260,6 +262,11 @@ export default async function createApp(): Promise<Application> {
   // here is skipped by the general JSON parser below.
   application.app.use('/v1/stripe/webhook', express.json({ verify: extractRawBody }));
   application.app.use(express.json());
+  // Express 5 leaves req.body undefined without a JSON body; Express 4 set an empty object.
+  application.app.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
   application.app.use(fileUpload({
     limits: {
       fileSize: MAX_UPLOAD_FILE_SIZE,
