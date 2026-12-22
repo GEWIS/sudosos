@@ -81,7 +81,7 @@ export default class PaymentRequestPublicController extends BaseController {
   }
 
   /**
-   * GET /payment-requests-public/{id}
+   * GET /public/payment-requests/{id}
    * @summary Fetch a PaymentRequest via the public share link. Returns a
    *   trimmed response that omits internal audit fields.
    * @operationId getPublicPaymentRequest
@@ -109,7 +109,7 @@ export default class PaymentRequestPublicController extends BaseController {
   }
 
   /**
-   * POST /payment-requests-public/{id}/start
+   * POST /public/payment-requests/{id}/start
    * @summary Start a Stripe payment session for the given PaymentRequest
    *   without authentication — the share link IS the credential.
    * @operationId startPaymentRequestPublic

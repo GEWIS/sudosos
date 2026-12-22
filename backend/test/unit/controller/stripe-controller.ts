@@ -157,11 +157,11 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     await finishTestDB(ctx.connection);
   });
 
-  describe('POST /deposit', () => {
+  describe('POST /deposits', () => {
     it('should return an HTTP 200, create a stripeDeposit and store it in the database', async () => {
       const stripeDepositCount = await StripeDeposit.count();
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.validStripeRequest);
 
@@ -195,7 +195,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     });
     it('should return an HTTP 400 if deposit request amount is too low', async () => {
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.minimumStripeRequest);
 
@@ -207,7 +207,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     });
     it('should return an HTTP 400 if deposit request amount is too high', async () => {
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send(ctx.maximumStripeRequest);
 
@@ -219,7 +219,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     });
     it('should return an HTTP 401 if no Bearer token provided', async () => {
       const res = await request(ctx.app)
-        .post('/stripe/deposit')
+        .post('/stripe/deposits')
         .send(ctx.validStripeRequest);
 
       expect(res.status).to.equal(401);

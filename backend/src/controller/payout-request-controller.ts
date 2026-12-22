@@ -40,7 +40,7 @@ import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } fr
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
 
 /**
- * Controller for the `/payoutrequests` endpoints in the
+ * Controller for the `/payout-requests` endpoints in the
  * {@link payout-requests | payout-requests} module. Creation is open to members for their
  * own balance; status transitions go through
  * {@link PayoutRequestService.canUpdateStatus | canUpdateStatus} so that only the
@@ -121,7 +121,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * GET /payoutrequests
+   * GET /payout-requests
    * @summary Returns all payout requests given the filter parameters
    * @operationId getAllPayoutRequests
    * @tags payoutRequests - Operations of the payout request controller
@@ -161,7 +161,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * GET /payoutrequests/{id}
+   * GET /payout-requests/{id}
    * @summary Get a single payout request
    * @operationId getSinglePayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
@@ -194,7 +194,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * POST /payoutrequests
+   * POST /payout-requests
    * @summary Create a new payout request
    * @operationId createPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
@@ -233,7 +233,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * POST /payoutrequests/{id}/approve
+   * POST /payout-requests/{id}/approve
    * @summary Approve a payout request
    * @operationId approvePayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
@@ -249,7 +249,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * POST /payoutrequests/{id}/deny
+   * POST /payout-requests/{id}/deny
    * @summary Deny a payout request
    * @operationId denyPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
@@ -265,7 +265,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * POST /payoutrequests/{id}/cancel
+   * POST /payout-requests/{id}/cancel
    * @summary Cancel a payout request
    * @operationId cancelPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
@@ -329,7 +329,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * GET /payoutrequests/{id}/pdf
+   * GET /payout-requests/{id}/pdf
    * @summary Get a payout request pdf
    * @operationId getPayoutRequestPdf
    * @tags payoutRequests - Operations of the payout request controller

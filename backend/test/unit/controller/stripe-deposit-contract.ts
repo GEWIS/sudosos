@@ -91,8 +91,8 @@ describe('Stripe deposit contract', () => {
     await finishTestDB(connection);
   });
 
-  describe('POST /deposit', () => {
-    const post = (body: object) => request(app).post('/stripe/deposit')
+  describe('POST /deposits', () => {
+    const post = (body: object) => request(app).post('/stripe/deposits')
       .set('Authorization', `Bearer ${userToken}`).send(body);
 
     beforeEach(() => {
@@ -185,11 +185,11 @@ describe('Stripe deposit contract', () => {
     });
 
     it('requires authentication and deposit creation permission', async () => {
-      expect((await request(app).post('/stripe/deposit').send({ amount })).status).to.equal(401);
+      expect((await request(app).post('/stripe/deposits').send({ amount })).status).to.equal(401);
       // Invoice accounts are not authorized buyers, so they cannot top up.
       const invoiceUser = await User.save({ firstName: 'Invoice', type: UserType.INVOICE, active: true });
       const invoiceToken = await signTokenFor(invoiceUser, tokenHandler);
-      const res = await request(app).post('/stripe/deposit').set('Authorization', `Bearer ${invoiceToken}`).send({ amount });
+      const res = await request(app).post('/stripe/deposits').set('Authorization', `Bearer ${invoiceToken}`).send({ amount });
       expect(res.status).to.equal(403);
       expect(createIntent).not.to.have.been.called;
     });
@@ -210,12 +210,12 @@ describe('Stripe deposit contract', () => {
     });
   });
 
-  describe('POST /deposit with open deposits and retries', () => {
+  describe('POST /deposits with open deposits and retries', () => {
     let sequence = 0;
     const post = (value: number, key?: string, token = userToken) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
       if (key !== undefined) headers['Idempotency-Key'] = key;
-      return request(app).post('/stripe/deposit').set(headers).send({ amount: money(value).toObject() });
+      return request(app).post('/stripe/deposits').set(headers).send({ amount: money(value).toObject() });
     };
     const fund = (value: number) => Transfer.save({ toId: localUser.id, amountInclVat: money(value) });
 

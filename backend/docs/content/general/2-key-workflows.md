@@ -90,7 +90,7 @@ flowchart TD
 - Member tops up their balance via Stripe.
 
 **API surface**
-- `POST /stripe/deposit` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
+- `POST /stripe/deposits` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
 - `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
 - Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`. A failure only ends one attempt: Stripe can still complete or cancel the same payment intent, for example when the member tries another card, and that outcome replaces `FAILED`. A success after a failure is credited.
 - `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
@@ -105,7 +105,7 @@ flowchart TD
 - webhook event authenticity (signature verification)
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
-- account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit that is still open, such as one started since. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /writeoffs` with 409 `DEPOSIT_PENDING`. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
+- account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit that is still open, such as one started since. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /write-offs` with 409 `DEPOSIT_PENDING`. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
 
 ## Terminal Payment (Stripe physical payment)
 **Trigger +actor**
@@ -147,8 +147,8 @@ flowchart TD
 - `POST /payment-requests/:id/cancel` (cancel a PENDING request)
 - `POST /payment-requests/:id/start` (authenticated: start a Stripe session)
 - `POST /payment-requests/:id/mark-fulfilled` (admin escape hatch for out-of-band payment)
-- `GET /payment-requests-public/:id` (unauthenticated: fetch a trimmed view via share link)
-- `POST /payment-requests-public/:id/start` (unauthenticated: start a Stripe session via share link)
+- `GET /public/payment-requests/:id` (unauthenticated: fetch a trimmed view via share link)
+- `POST /public/payment-requests/:id/start` (unauthenticated: start a Stripe session via share link)
 
 **Entities touched**
 - `PaymentRequest` (UUID pk, immutable amount, derived status)
@@ -176,12 +176,12 @@ flowchart TD
 - Member requests a payout of part of their balance; admin approves and processes it.
 
 **API surface**
-- `POST /payoutrequests` (create request)
-- `POST /payoutrequests/:id/approve` (treasurer approves the request)
-- `POST /payoutrequests/:id/deny` (treasurer denies the request)
-- `POST /payoutrequests/:id/cancel` (requester cancels their own request)
-- `GET /payoutrequests` and `GET /payoutrequests/:id` (read)
-- `GET /payoutrequests/:id/pdf` (PDF)
+- `POST /payout-requests` (create request)
+- `POST /payout-requests/:id/approve` (treasurer approves the request)
+- `POST /payout-requests/:id/deny` (treasurer denies the request)
+- `POST /payout-requests/:id/cancel` (requester cancels their own request)
+- `GET /payout-requests` and `GET /payout-requests/:id` (read)
+- `GET /payout-requests/:id/pdf` (PDF)
 
 **Entities touched**
 - `PayoutRequest` and `PayoutRequestStatus` records
@@ -203,7 +203,7 @@ flowchart TD
 - `F`: users at or below -5 EUR on both dates (`GET /fines/eligible` with the previous measurement date first, then the measurement date). These users are fined.
 - `GET /fines/eligible` is paged. Fetch all pages of both lists before handing out fines, otherwise the later users are skipped.
 - `W = A \ F`: users in debt now, but not at the previous measurement. These users only get a warning.
-- The dashboard first calls `POST /fines/handout` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.
+- The dashboard first calls `POST /fines/handouts` for `F` with the previous measurement date as `referenceDate`, then `POST /fines/notify` for `W` with the measurement date. If the handout fails, no warnings are sent.
 - The handout is called even when `F` is empty. The empty `FineHandoutEvent` is still created, so the next round's previous measurement date defaults to this round and not an older one.
 
 **Emails**
@@ -217,7 +217,7 @@ flowchart TD
 
 **Critical checks**
 - the fine amount is based on the balance on the first reference date (the previous measurement date), capped at 5 EUR
-- `POST /fines/handout` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
+- `POST /fines/handouts` does not re-check eligibility: every listed user gets a `Fine`, possibly of 0 EUR
 
 ## Personal data export (GDPR access request)
 

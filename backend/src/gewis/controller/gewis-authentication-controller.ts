@@ -97,7 +97,7 @@ export default class GewisAuthenticationController extends BaseController {
           handler: this.gewiswebLogin.bind(this),
         },
       },
-      '/GEWIS/LDAP': {
+      '/gewis/ldap': {
         POST: {
           body: { modelName: 'AuthenticationLDAPRequest' },
           policy: async () => true,
@@ -178,7 +178,7 @@ export default class GewisAuthenticationController extends BaseController {
   }
 
   /**
-   * POST /authentication/GEWIS/LDAP
+   * POST /authentication/gewis/ldap
    * @summary LDAP login and hand out token
    *    If user has never signed in before this also creates an GEWIS account.
    * @operationId gewisLDAPAuthentication

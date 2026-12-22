@@ -84,7 +84,7 @@ export default class ProductCategoryController extends BaseController {
   }
 
   /**
-   * GET /productcategories
+   * GET /product-categories
    * @summary Returns all existing productcategories
    * @operationId getAllProductCategories
    * @tags productCategories - Operations of the product category controller
@@ -131,7 +131,7 @@ export default class ProductCategoryController extends BaseController {
   }
 
   /**
-   * POST /productcategories
+   * POST /product-categories
    * @summary Post a new productCategory.
    * @operationId createProductCategory
    * @tags productCategories - Operations of the product category controller
@@ -159,7 +159,7 @@ export default class ProductCategoryController extends BaseController {
   }
 
   /**
-   * GET /productcategories/{id}
+   * GET /product-categories/{id}
    * @summary Returns the requested productcategory
    * @operationId getSingleProductCategory
    * @tags productCategories - Operations of the product category controller
@@ -190,7 +190,7 @@ export default class ProductCategoryController extends BaseController {
   }
 
   /**
-   * PATCH /productcategories/{id}
+   * PATCH /product-categories/{id}
    * @summary Update an existing productcategory.
    * @operationId updateProductCategory
    * @tags productCategories - Operations of the product category controller
@@ -234,7 +234,7 @@ export default class ProductCategoryController extends BaseController {
   }
 
   /**
-   * DELETE /productcategories/{id}
+   * DELETE /product-categories/{id}
    * @summary (Soft) delete the given productcategory. Cannot be undone.
    * @description A category can only be deleted when it has no child categories and no product
    * uses it in its current revision. Old product revisions and reports keep the category.

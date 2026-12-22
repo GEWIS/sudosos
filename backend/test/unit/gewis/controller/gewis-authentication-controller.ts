@@ -342,7 +342,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       });
     });
   });
-  describe('POST /authentication/GEWIS/LDAP', () => {
+  describe('POST /authentication/gewis/ldap', () => {
     const stubs: sinon.SinonStub[] = [];
 
     const validADUser = {
@@ -395,7 +395,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       stubLDAP([validADUser]);
 
       const res = await request(ctx.app)
-        .post('/authentication/GEWIS/LDAP')
+        .post('/authentication/gewis/ldap')
         .send(validLDAPRequest);
       userIsAsExpected((res.body as AuthenticationResponse).user, validADUser);
       expect(res.status).to.equal(200);
@@ -404,7 +404,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     it('should return an HTTP 401 if the login is incorrect', async () => {
       stubLDAP([]);
       const res = await request(ctx.app)
-        .post('/authentication/GEWIS/LDAP')
+        .post('/authentication/gewis/ldap')
         .send(validLDAPRequest);
       expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
@@ -416,7 +416,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     it('should return an HTTP 401 if the bound user is deleted', async () => {
       stubLDAP([validADUser]);
       const first = await request(ctx.app)
-        .post('/authentication/GEWIS/LDAP')
+        .post('/authentication/gewis/ldap')
         .send(validLDAPRequest);
       expect(first.status).to.equal(200);
       const userId = (first.body as AuthenticationResponse).user.id;
@@ -424,7 +424,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       await User.update(userId, { deleted: true });
       try {
         const res = await request(ctx.app)
-          .post('/authentication/GEWIS/LDAP')
+          .post('/authentication/gewis/ldap')
           .send(validLDAPRequest);
         expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
@@ -451,7 +451,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       await User.update(userId, { deleted: true });
       try {
         const res = await request(ctx.app)
-          .post('/authentication/GEWIS/LDAP')
+          .post('/authentication/gewis/ldap')
           .send({ ...validLDAPRequest, accountName: 'm12' });
         expect(res.status).to.equal(401);
         expect(res.body).to.deep.equal({
@@ -473,7 +473,7 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       });
       try {
         const res = await request(ctx.app)
-          .post('/authentication/GEWIS/LDAP')
+          .post('/authentication/gewis/ldap')
           .send(validLDAPRequest);
         expect(res.status).to.equal(503);
         expect(res.body).to.deep.equal({

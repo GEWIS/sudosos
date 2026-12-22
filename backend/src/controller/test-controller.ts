@@ -53,7 +53,7 @@ export default class TestController extends BaseController {
    */
   public getPolicy(): Policy {
     return {
-      '/helloworld': {
+      '/hello-world': {
         POST: {
           policy: async () => Promise.resolve(true),
           handler: this.helloWorld.bind(this),
@@ -63,7 +63,7 @@ export default class TestController extends BaseController {
   }
 
   /**
-   * POST /test/helloworld
+   * POST /test/hello-world
    * @summary Get a beautiful Hello World email to your inbox
    * @operationId helloworld
    * @tags test - Operations of the test controller

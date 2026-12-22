@@ -76,7 +76,7 @@ describe('WriteOffController', () => {
     c.app.use(json());
     c.app.use(tokenMiddleware);
     const controller = new WriteOffController({ specification: c.specification, roleManager: c.roleManager });
-    c.app.use('/writeoffs', controller.getRouter());
+    c.app.use('/write-offs', controller.getRouter());
 
     const vg = await (VatGroup.create({ percentage: 21, deleted: false, hidden: false, name: 'High VAT' })).save();
     ServerSettingsStore.deleteInstance();
@@ -90,10 +90,10 @@ describe('WriteOffController', () => {
     await finishTestDB(ctx.connection);
   });
 
-  describe('GET /writeoffs', () => {
+  describe('GET /write-offs', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/writeoffs')
+        .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       const validator = ctx.specification.validateModel(
@@ -106,7 +106,7 @@ describe('WriteOffController', () => {
     });
     it('should return an HTTP 200 and all write-offs in the database if admin', async () => {
       const res = await request(ctx.app)
-        .get('/writeoffs')
+        .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -123,7 +123,7 @@ describe('WriteOffController', () => {
     });
     it('should return an HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
-        .get('/writeoffs')
+        .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(403);
     });
@@ -131,7 +131,7 @@ describe('WriteOffController', () => {
       const onemin = 60000;
       const f = new Date(new Date(ctx.writeOffs[1].createdAt).getTime() - onemin);
       const res = await request(ctx.app)
-        .get('/writeoffs')
+        .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ fromDate: f.toISOString() });
       expect(res.status).to.equal(200);
@@ -146,7 +146,7 @@ describe('WriteOffController', () => {
     it('should filter by tillDate', async () => {
       const tillDate = new Date(ctx.writeOffs[1].createdAt).getTime();
       const res = await request(ctx.app)
-        .get('/writeoffs')
+        .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ tillDate: ctx.writeOffs[1].createdAt.toISOString() });
       expect(res.status).to.equal(200);
@@ -164,7 +164,7 @@ describe('WriteOffController', () => {
       const t = new Date(new Date(ctx.writeOffs[ctx.writeOffs.length - 1].createdAt).getTime() + onemin);
 
       const res = await request(ctx.app)
-        .get('/writeoffs')
+        .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({
           fromDate: f.toISOString(),
@@ -182,10 +182,10 @@ describe('WriteOffController', () => {
     });
 
   });
-  describe('GET /writeoffs/:id', () => {
+  describe('GET /write-offs/:id', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
-        .get('/writeoffs/1')
+        .get('/write-offs/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -195,7 +195,7 @@ describe('WriteOffController', () => {
     });
     it('should return single write-off', async () => {
       const res = await request(ctx.app)
-        .get('/writeoffs/1')
+        .get('/write-offs/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
@@ -204,18 +204,18 @@ describe('WriteOffController', () => {
     });
     it('should return 404 if write-off does not exist', async () => {
       const res = await request(ctx.app)
-        .get('/writeoffs/999999')
+        .get('/write-offs/999999')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
     it('should return 403 if not admin', async () => {
       const res = await request(ctx.app)
-        .get('/writeoffs/1')
+        .get('/write-offs/1')
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(403);
     });
   });
-  describe('POST /writeoffs', () => {
+  describe('POST /write-offs', () => {
     beforeAll(async () => {
       const vg = await VatGroup.findOne({ where: { percentage: 21 } });
       if (!vg) await VatGroup.create({ percentage: 21, name: 'High VAT', deleted: false, hidden: false }).save();
@@ -226,7 +226,7 @@ describe('WriteOffController', () => {
       }));
       try {
         const res = await request(ctx.app)
-          .post('/writeoffs')
+          .post('/write-offs')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ toId: posUser.id });
         expect(res.status).to.equal(404);
@@ -239,7 +239,7 @@ describe('WriteOffController', () => {
       const buider = await (await UserFactory()).addBalance(-amount);
       await inUserContext([await buider.get()], async (user: User) => {
         const res = await request(ctx.app)
-          .post('/writeoffs')
+          .post('/write-offs')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ toId: user.id });
         expect(res.status).to.equal(201);
@@ -265,7 +265,7 @@ describe('WriteOffController', () => {
         const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
         try {
           const res = await request(ctx.app)
-            .post('/writeoffs')
+            .post('/write-offs')
             .set('Authorization', `Bearer ${ctx.adminToken}`)
             .send({ toId: user.id });
           expect(res.status).to.equal(500);
@@ -294,7 +294,7 @@ describe('WriteOffController', () => {
 
         try {
           const res = await request(ctx.app)
-            .post('/writeoffs')
+            .post('/write-offs')
             .set('Authorization', `Bearer ${ctx.adminToken}`)
             .send({ toId: user.id });
           expect(res.status).to.equal(409);
@@ -311,7 +311,7 @@ describe('WriteOffController', () => {
     });
     it('should return a 404 if the user does not exist', async () => {
       const res = await request(ctx.app)
-        .post('/writeoffs')
+        .post('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ toId: 999999 });
       expect(res.status).to.equal(404);
@@ -325,7 +325,7 @@ describe('WriteOffController', () => {
       const buider = await (await UserFactory()).addBalance(amount);
       await inUserContext([await buider.get()], async (user: User) => {
         const res = await request(ctx.app)
-          .post('/writeoffs')
+          .post('/write-offs')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ toId: user.id });
         expect(res.status).to.equal(409);
@@ -337,7 +337,7 @@ describe('WriteOffController', () => {
     });
   });
 
-  describe('GET /writeoffs/{id}/pdf', () => {
+  describe('GET /write-offs/{id}/pdf', () => {
     let compileStub: sinon.SinonStub;
 
     beforeEach(() => {
@@ -354,14 +354,14 @@ describe('WriteOffController', () => {
         to: true,
       } });
       const res = await request(ctx.app)
-        .get(`/writeoffs/${writeOff.id}/pdf`)
+        .get(`/write-offs/${writeOff.id}/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
     });
     it('should return HTTP 404 if write off does not exist', async () => {
       const id = (await WriteOff.count()) + 1;
       const res = await request(ctx.app)
-        .get(`/writeoffs/${id}/pdf`)
+        .get(`/write-offs/${id}/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body).to.deep.equal({
@@ -372,7 +372,7 @@ describe('WriteOffController', () => {
     it('should return HTTP 403 if not admin', async () => {
       const writeOff = ctx.writeOffs[0];
       const res = await request(ctx.app)
-        .get(`/writeoffs/${writeOff.id}/pdf`)
+        .get(`/write-offs/${writeOff.id}/pdf`)
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(403);
     });
@@ -382,7 +382,7 @@ describe('WriteOffController', () => {
         to: true,
       } });
       const res = await request(ctx.app)
-        .get(`/writeoffs/${writeOff.id}/pdf`)
+        .get(`/write-offs/${writeOff.id}/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .query({ force: true });
       expect(res.status).to.equal(502);

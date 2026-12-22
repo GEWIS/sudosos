@@ -102,7 +102,7 @@ export default class AuthenticationController extends BaseController {
           handler: this.mockLogin.bind(this),
         },
       },
-      '/LDAP': {
+      '/ldap': {
         POST: {
           body: { modelName: 'AuthenticationLDAPRequest' },
           policy: async () => true,
@@ -240,7 +240,7 @@ export default class AuthenticationController extends BaseController {
   }
 
   /**
-   * POST /authentication/LDAP
+   * POST /authentication/ldap
    * @summary LDAP login and hand out token
    * If user has never signed in before this also creates an account.
    * @operationId ldapAuthentication

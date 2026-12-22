@@ -66,7 +66,7 @@
  * {@link fines!Fine | Fine} per eligible user, one debit
  * {@link transfers!Transfer | Transfer} per fine, and one `UserGotFined` notification per
  * fined user. The amount per fine caps at 5 EUR via the local `calculateFine` helper. The
- * endpoint is `POST /fines/handout`.
+ * endpoint is `POST /fines/handouts`.
  *
  * ### Waive
  * {@link DebtorService.waiveFines | waiveFines} creates a credit transfer on the user's
@@ -81,7 +81,7 @@
  * {@link DebtorService.deleteFineHandout | deleteFineHandout} remove a fine (or a whole
  * batch) and its debit transfer outright. Fines are the rare exception to the rule that
  * nothing on the ledger gets deleted; everywhere else, a compensating row is preferred.
- * Endpoints: `DELETE /fines/single/{id}`, `DELETE /fines/handout/{id}`.
+ * Endpoints: `DELETE /fines/{id}`, `DELETE /fines/handouts/{id}`.
  *
  * ### Report
  * {@link DebtorService.getFineReport | getFineReport} aggregates handed-out and waived

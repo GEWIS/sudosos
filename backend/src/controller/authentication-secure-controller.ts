@@ -86,14 +86,14 @@ export default class AuthenticationSecureController extends BaseController {
    */
   public getPolicy(): Policy {
     return {
-      '/refreshToken': {
+      '/refresh-token': {
         GET: {
           policy: async () => Promise.resolve(true),
           handler: this.refreshToken.bind(this),
           restrictions: { lesser: true, acceptedTOS: false },
         },
       },
-      '/pointofsale/:id(\\d+)': {
+      '/points-of-sale/:id(\\d+)': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'authenticate', await PointOfSaleController.getRelation(req), 'User', ['pointOfSale']),
           handler: this.authenticatePointOfSale.bind(this),
@@ -132,7 +132,7 @@ export default class AuthenticationSecureController extends BaseController {
   }
 
   /**
-   * GET /authentication/refreshToken
+   * GET /authentication/refresh-token
    * @summary Get a new JWT token, maintaining the same access level (posId) as the original token
    * @operationId refreshToken
    * @tags authenticate - Operations of the authentication controller
@@ -174,7 +174,7 @@ export default class AuthenticationSecureController extends BaseController {
   }
 
   /**
-   * GET /authentication/pointofsale/{id}
+   * GET /authentication/points-of-sale/{id}
    * @summary Get a JWT token for the given POS
    * @operationId authenticatePointOfSale
    * @tags authenticate - Operations of the authentication controller

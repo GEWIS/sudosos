@@ -135,10 +135,10 @@ describe('AuthenticationSecureController', () => {
     await finishTestDB(ctx.connection);
   });
 
-  describe('GET /authentication/refreshToken', () => {
+  describe('GET /authentication/refresh-token', () => {
     it('should return new token', async () => {
       const res = await request(ctx.app)
-        .get('/authentication/refreshToken')
+        .get('/authentication/refresh-token')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
@@ -160,7 +160,7 @@ describe('AuthenticationSecureController', () => {
       const posToken = await signTokenFor(posUser, ctx.tokenHandler, 'nonce', [], pos.id);
 
       const res = await request(ctx.app)
-        .get('/authentication/refreshToken')
+        .get('/authentication/refresh-token')
         .set('Authorization', `Bearer ${posToken}`);
 
       expect(res.status).to.equal(200);
@@ -185,7 +185,7 @@ describe('AuthenticationSecureController', () => {
       const jwtExpiryPointOfSale = settingDefaults.jwtExpiryPointOfSale;
 
       const res = await request(ctx.app)
-        .get('/authentication/refreshToken')
+        .get('/authentication/refresh-token')
         .set('Authorization', `Bearer ${tokenWithoutPosId}`);
 
       expect(res.status).to.equal(200);
@@ -195,12 +195,12 @@ describe('AuthenticationSecureController', () => {
     });
   });
 
-  describe( 'GET /authentication/pointofsale/{id}', () => {
+  describe( 'GET /authentication/points-of-sale/{id}', () => {
     it('issues a device token for the destination when a signed-in operator switches tills', async () => {
       const [current, destination] = ctx.pointsOfSale.filter((p) => !p.deletedAt && p.owner.id === ctx.memberUser.id);
       const token = await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [], current.id);
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${destination.id}`)
+        .get(`/authentication/points-of-sale/${destination.id}`)
         .set('Authorization', `Bearer ${token}`);
 
       expect(res.status).to.equal(200);
@@ -214,7 +214,7 @@ describe('AuthenticationSecureController', () => {
       // Admin does not own the POS
       const pos = ctx.pointsOfSale.find((p) => p.owner.id !== ctx.adminUser.id);
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${pos.id}`)
+        .get(`/authentication/points-of-sale/${pos.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(200);
@@ -239,7 +239,7 @@ describe('AuthenticationSecureController', () => {
       expect(pos).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${pos.id}`)
+        .get(`/authentication/points-of-sale/${pos.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(200);
@@ -260,7 +260,7 @@ describe('AuthenticationSecureController', () => {
       expect(pos).to.not.be.undefined;
 
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${pos.id}`)
+        .get(`/authentication/points-of-sale/${pos.id}`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
       expect(res.status).to.equal(200);
@@ -278,7 +278,7 @@ describe('AuthenticationSecureController', () => {
     it('should return an HTTP 404 if POS is soft deleted', async () => {
       const pos = ctx.pointsOfSale.find((p) => p.deletedAt != null);
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${pos.id}`)
+        .get(`/authentication/points-of-sale/${pos.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
@@ -289,7 +289,7 @@ describe('AuthenticationSecureController', () => {
     });
     it('should return an HTTP 404 if POS does not exist', async () => {
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${ctx.pointsOfSale.length + 1}`)
+        .get(`/authentication/points-of-sale/${ctx.pointsOfSale.length + 1}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       expect(res.status).to.equal(404);
@@ -304,7 +304,7 @@ describe('AuthenticationSecureController', () => {
       const token = session === 'wallet' ? ctx.userToken
         : await signTokenFor(ctx.memberUser, ctx.tokenHandler, 'operator', [ctx.organUser], current.id);
       const res = await request(ctx.app)
-        .get(`/authentication/pointofsale/${unrelated.id}`)
+        .get(`/authentication/points-of-sale/${unrelated.id}`)
         .set('Authorization', `Bearer ${token}`);
       expect(res.status, res.text).to.equal(403);
       expect(res.body).to.deep.equal({
