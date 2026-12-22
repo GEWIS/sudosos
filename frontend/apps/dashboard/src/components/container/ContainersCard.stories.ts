@@ -3,7 +3,7 @@ import { expect, within } from 'storybook/test';
 import type {
   BaseUserResponse,
   BaseVatGroupResponse,
-  DineroObjectResponse,
+  DineroObject,
   ProductCategoryResponse,
   ProductResponse,
   RoleWithPermissionsResponse,
@@ -28,7 +28,7 @@ const mockVat: BaseVatGroupResponse = {
   hidden: false,
 };
 
-const mockPrice: DineroObjectResponse = {
+const mockPrice: DineroObject = {
   amount: 150,
   currency: 'EUR',
   precision: 2,

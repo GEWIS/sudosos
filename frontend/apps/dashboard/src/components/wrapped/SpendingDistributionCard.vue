@@ -52,7 +52,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { DineroObjectResponse, WrappedResponse } from '@gewis/sudosos-client';
+import type { DineroObject, WrappedResponse } from '@gewis/sudosos-client';
 import { useCardReveal } from '@/composables/wrappedCard';
 import { formatDineroObject } from '@/utils/formatterUtils';
 
@@ -64,7 +64,7 @@ const categories = computed(() => props.wrapped.categories.slice(0, 3));
 
 const { step } = useCardReveal(() => props.active, [1000, 1000, ...categories.value.map(() => 800)]);
 
-function share(part: DineroObjectResponse): string {
+function share(part: DineroObject): string {
   const total = props.wrapped.totalSpent.amount;
   return `${total === 0 ? 0 : Math.round((part.amount / total) * 100)}%`;
 }
