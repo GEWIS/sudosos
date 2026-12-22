@@ -233,8 +233,8 @@ export default class PayoutRequestService extends WithManager {
    * @param user User who performs the update, recorded in the audit log
    * @returns {PayoutRequest} the updated payout request entity
    * @throws NotFoundError when the payout request does not exist.
-   * @throws InsufficientBalanceError when approving more than the requester's balance.
    * @throws InvalidStateTransitionError when the request cannot move to the given state.
+   * @throws InsufficientBalanceError when approving more than the requester's balance.
    */
   public async updateStatus(
     id: number, state: PayoutRequestState, user: User,
@@ -257,6 +257,11 @@ export default class PayoutRequestService extends WithManager {
 
       if (payoutRequest == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
 
+      // Check the transition before the balance: approving debits the requester, so a
+      // repeated approval would otherwise be reported as an insufficient balance.
+      const service = new PayoutRequestService(m);
+      await service.canUpdateStatus(id, state);
+
       if (state === PayoutRequestState.APPROVED) {
         const balance = await new BalanceService(m).getBalance(payoutRequest.requestedBy.id);
         if (balance.amount.amount < payoutRequest.amount.getAmount()) {
@@ -264,8 +269,6 @@ export default class PayoutRequestService extends WithManager {
         }
       }
 
-      const service = new PayoutRequestService(m);
-      await service.canUpdateStatus(id, state);
       const previousState = getLatestStatus((await service.getSinglePayoutRequest(id)).payoutRequestStatus)?.state;
 
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {

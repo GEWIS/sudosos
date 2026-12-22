@@ -812,6 +812,34 @@ describe('PayoutRequestController', () => {
       });
     });
 
+    it('should return 409 INVALID_STATE_TRANSITION when approving an already approved full-balance payout request', async () => {
+      const amount = 500;
+      const builder = await (await UserFactory()).addBalance(amount);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const created = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            amount: { amount, precision: 2, currency: 'EUR' },
+            bankAccountNumber: 'NL22 ABNA 0528195913',
+            bankAccountName: 'Studievereniging GEWIS',
+            forId: user.id,
+          });
+        expect(created.status).to.equal(201);
+
+        const approved = await request(ctx.app)
+          .post(`/payout-requests/${created.body.id}/approve`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(approved.status).to.equal(200);
+
+        const repeat = await request(ctx.app)
+          .post(`/payout-requests/${created.body.id}/approve`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(repeat.status).to.equal(409);
+        expect(repeat.body.code).to.equal('INVALID_STATE_TRANSITION');
+      });
+    });
+
     it("should return 403 if admin tries to cancel someone else's payout request", async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id !== ctx.adminUser.id
         && req.payoutRequestStatus.length === 1)[1];
