@@ -71,6 +71,7 @@ The cache is updated by the backend (see `BalanceService.updateBalances`). The a
 Practical implications:
 - do not add a “balance” column to `User`
 - money-changing features must update the event tables correctly; the balance cache follows from that
+- deleting a fine also lowers the waiver of its `UserFineGroup` to the total of the fines that are left, or deletes the waiver with the last fine; if the fines that are left are then waived in full, `currentFines` is cleared
 
 ## Revisions (historical truth)
 

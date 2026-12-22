@@ -43,6 +43,7 @@ import { FineSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../..
 import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
+import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
 describe('DebtorService', (): void => {
   let ctx: {
@@ -1103,6 +1104,146 @@ describe('DebtorService', (): void => {
 
       const withoutBalance = Object.assign(new Fine(), fine, { referenceBalance: null });
       expect(DebtorService.asFineResponse(withoutBalance)).to.not.have.property('referenceBalance');
+    });
+  });
+
+  describe('deleting waived fines', () => {
+    const DEBT = 2500;
+    const FINE = 500;
+
+    async function handOut(user: User) {
+      const event = await new DebtorService().handOutFines({ userIds: [user.id], referenceDate: new Date() }, ctx.actor);
+      expect(event.fines.map((f) => f.amount.getAmount())).to.deep.equal([FINE]);
+      return event;
+    }
+
+    async function getBalance(user: User) {
+      return (await new BalanceService().getBalance(user.id)).amount.amount;
+    }
+
+    /**
+     * Creates a user in debt, hands out the given number of 5 euro fines, and waives part of them.
+     */
+    async function setup(nrFines: number, waived: number) {
+      const user = await User.save({ firstName: 'Waived', type: UserType.LOCAL_USER, active: true } as User);
+      await Transfer.save({
+        fromId: user.id,
+        amountInclVat: dinero({ amount: DEBT }),
+        description: 'Debt',
+        createdAt: new Date('2022-01-01'),
+      } as Transfer);
+
+      const fines: Fine[] = [];
+      const events: FineHandoutEvent[] = [];
+      for (let i = 0; i < nrFines; i++) {
+        const event = await handOut(user);
+        events.push(event);
+        fines.push(event.fines[0]);
+      }
+      const group = await new DebtorService().waiveFines(user.id, { amount: dinero({ amount: waived }).toObject() }, ctx.actor);
+      expect(await getBalance(user)).to.equal(-DEBT - nrFines * FINE + waived);
+
+      // Warm the balance cache, as the nightly cron does, so deleting a fine must clear it.
+      await new BalanceService().updateBalances({ ids: [user.id] });
+      return { user, fines, events, groupId: group.id, waiverId: group.waivedTransfer.id };
+    }
+
+    async function getCurrentFinesId(user: User) {
+      return (await User.findOne({ where: { id: user.id }, relations: { currentFines: true } })).currentFines?.id;
+    }
+
+    async function getAuditChanges(action: AuditAction, entityId: number) {
+      return (await AuditLogEntry.findOne({ where: { action, entityId: String(entityId) }, order: { id: 'DESC' } })).changes;
+    }
+
+    it('should delete the waiver together with the last fine', async () => {
+      const { user, fines, groupId, waiverId } = await setup(1, FINE);
+
+      await new DebtorService().deleteFine(fines[0].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT);
+      expect(await Transfer.findOne({ where: { id: waiverId } })).to.be.null;
+      expect(await UserFineGroup.findOne({ where: { id: groupId } })).to.be.null;
+      expect((await getAuditChanges(AuditAction.FINE_DELETE, fines[0].id)).waivedAmount).to.deep.equal({
+        before: dinero({ amount: FINE }).toObject(),
+        after: dinero({ amount: 0 }).toObject(),
+      });
+    });
+    it('should delete a partial waiver together with the last fine', async () => {
+      const { user, fines, waiverId } = await setup(1, 200);
+
+      await new DebtorService().deleteFine(fines[0].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT);
+      expect(await Transfer.findOne({ where: { id: waiverId } })).to.be.null;
+      expect(await getCurrentFinesId(user)).to.be.undefined;
+    });
+    it('should lower a waiver that exceeds the remaining fines in place', async () => {
+      const { user, fines, groupId, waiverId } = await setup(2, 800);
+      expect(await getCurrentFinesId(user)).to.equal(groupId);
+
+      await new DebtorService().deleteFine(fines[0].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT);
+      const group = await UserFineGroup.findOne({ where: { id: groupId }, relations: { waivedTransfer: true } });
+      // Same transfer, so it keeps its date and past balances stay right.
+      expect(group.waivedTransfer.id).to.equal(waiverId);
+      expect(group.waivedTransfer.amountInclVat.getAmount()).to.equal(FINE);
+      // The remaining fine is waived in full, so the user owes no fines anymore.
+      expect(await getCurrentFinesId(user)).to.be.undefined;
+      expect((await getAuditChanges(AuditAction.FINE_DELETE, fines[0].id)).waivedAmount).to.deep.equal({
+        before: dinero({ amount: 800 }).toObject(),
+        after: dinero({ amount: FINE }).toObject(),
+      });
+    });
+    it('should keep a waiver that equals the remaining fines and clear currentFines', async () => {
+      const { user, fines, waiverId } = await setup(2, FINE);
+
+      await new DebtorService().deleteFine(fines[0].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT);
+      expect((await Transfer.findOne({ where: { id: waiverId } })).amountInclVat.getAmount()).to.equal(FINE);
+      expect(await getCurrentFinesId(user)).to.be.undefined;
+      expect(await getAuditChanges(AuditAction.FINE_DELETE, fines[0].id)).to.not.have.property('waivedAmount');
+    });
+    it('should keep a waiver smaller than the remaining fines and keep currentFines', async () => {
+      const { user, fines, groupId, waiverId } = await setup(2, 200);
+
+      await new DebtorService().deleteFine(fines[0].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT - FINE + 200);
+      expect((await Transfer.findOne({ where: { id: waiverId } })).amountInclVat.getAmount()).to.equal(200);
+      expect(await getCurrentFinesId(user)).to.equal(groupId);
+    });
+    it('should keep a newer fine group open when deleting a fine from a waived group', async () => {
+      const { user, fines, groupId } = await setup(2, 2 * FINE);
+      await handOut(user);
+      const newGroupId = await getCurrentFinesId(user);
+      expect(newGroupId).to.be.a('number').and.not.equal(groupId);
+
+      await new DebtorService().deleteFine(fines[0].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT - FINE);
+      expect(await getCurrentFinesId(user)).to.equal(newGroupId);
+    });
+    it('should lower and then delete the waiver when deleting fine handouts', async () => {
+      const { user, events, groupId, waiverId } = await setup(2, 2 * FINE);
+
+      await new DebtorService().deleteFineHandout(events[0].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT);
+      expect((await Transfer.findOne({ where: { id: waiverId } })).amountInclVat.getAmount()).to.equal(FINE);
+      const changes = await getAuditChanges(AuditAction.FINE_HANDOUT_DELETE, events[0].id);
+      expect((changes.fines as { waivedAmount: unknown }[])[0].waivedAmount).to.deep.equal({
+        before: dinero({ amount: 2 * FINE }).toObject(),
+        after: dinero({ amount: FINE }).toObject(),
+      });
+
+      await new DebtorService().deleteFineHandout(events[1].id, ctx.actor);
+
+      expect(await getBalance(user)).to.equal(-DEBT);
+      expect(await Transfer.findOne({ where: { id: waiverId } })).to.be.null;
+      expect(await UserFineGroup.findOne({ where: { id: groupId } })).to.be.null;
     });
   });
 

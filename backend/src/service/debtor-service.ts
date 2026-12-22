@@ -79,8 +79,10 @@
  * ### Undo
  * {@link DebtorService.deleteFine | deleteFine} and
  * {@link DebtorService.deleteFineHandout | deleteFineHandout} remove a fine (or a whole
- * batch) and its debit transfer outright. Fines are the rare exception to the rule that
- * nothing on the ledger gets deleted; everywhere else, a compensating row is preferred.
+ * batch) and its debit transfer outright. A waiver never exceeds the fines that are left:
+ * it is lowered to their total, or deleted with the last one. Fines are the rare exception
+ * to the rule that nothing on the ledger gets deleted; everywhere else, a compensating row
+ * is preferred.
  * Endpoints: `DELETE /fines/{id}`, `DELETE /fines/handouts/{id}`.
  *
  * ### Report
@@ -118,7 +120,7 @@ import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
 import { InvalidInputError, InvariantViolationError, NotFoundError } from '../errors';
-import AuditService from './audit-service';
+import AuditService, { AuditFieldChange } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface CalculateFinesParams {
@@ -138,6 +140,12 @@ export interface SendDebtNotificationsParams {
 
 export interface WaiveFinesParams {
   amount: DineroObject;
+}
+
+interface RemovedFine {
+  fine: Fine;
+  /** Only present when deleting the fine lowered or deleted the waiver of its group. */
+  waivedAmount?: AuditFieldChange;
 }
 
 /**
@@ -380,7 +388,7 @@ export default class DebtorService extends WithManager {
 
   /**
    * Deletes a fine handout event, all its associated fines, and the transfers linked to those fines,
-   * together with the audit entry for it.
+   * together with the audit entry for it. Waivers are lowered to the fines that are left.
    * @param id - The id of the fine handout event to delete
    * @param actor - The user deleting the handout, recorded in the audit log
    * @returns the fines that were deleted, or undefined when the handout does not exist.
@@ -391,7 +399,7 @@ export default class DebtorService extends WithManager {
       if (fineHandoutEvent == null) return undefined;
 
       const service = new DebtorService(manager);
-      const deleted: Fine[] = [];
+      const deleted: RemovedFine[] = [];
       for (const fine of fineHandoutEvent.fines) {
         const removed = await service.removeFine(fine.id);
         if (removed) deleted.push(removed);
@@ -404,51 +412,67 @@ export default class DebtorService extends WithManager {
         entityId: id,
         changes: {
           referenceDate: fineHandoutEvent.referenceDate.toISOString(),
-          fines: deleted.map((f) => ({ fineId: f.id, userId: f.userFineGroup.userId, amount: f.amount.toObject() })),
+          fines: deleted.map(({ fine, waivedAmount }) => ({
+            fineId: fine.id,
+            userId: fine.userFineGroup.userId,
+            amount: fine.amount.toObject(),
+            ...(waivedAmount ? { waivedAmount } : {}),
+          })),
         },
       });
-      return deleted;
+      return deleted.map(({ fine }) => fine);
     });
   }
 
   /**
    * Delete a fine with its transfer, but keep the FineHandoutEvent (they can be empty),
-   * together with the audit entry for it.
+   * together with the audit entry for it. A waiver is lowered to the fines that are left.
    * @param id - The id of the fine to delete
    * @param actor - The user deleting the fine, recorded in the audit log
    * @returns the deleted fine, or undefined when it did not exist.
    */
   public async deleteFine(id: number, actor: User): Promise<Fine | undefined> {
     return runInTransaction(this.manager, async (manager) => {
-      const deleted = await new DebtorService(manager).removeFine(id);
-      if (!deleted) return undefined;
+      const removed = await new DebtorService(manager).removeFine(id);
+      if (!removed) return undefined;
+      const { fine, waivedAmount } = removed;
       await new AuditService(manager).log(actor, {
         action: AuditAction.FINE_DELETE,
         entityType: AuditEntityType.FINE,
         entityId: id,
-        changes: { userId: deleted.userFineGroup.userId, amount: deleted.amount.toObject() },
+        changes: {
+          userId: fine.userFineGroup.userId,
+          amount: fine.amount.toObject(),
+          ...(waivedAmount ? { waivedAmount } : {}),
+        },
       });
-      return deleted;
+      return fine;
     });
   }
 
-  private async removeFine(id: number): Promise<Fine | undefined> {
+  private async removeFine(id: number): Promise<RemovedFine | undefined> {
     const fine = await this.manager.findOne(Fine, { where: { id }, relations: {
       transfer: { from: true, to: true },
 
       userFineGroup: {
         fines: true,
+        waivedTransfer: true,
       },
     } });
     if (fine == null) return undefined;
 
     const { transfer, userFineGroup } = fine;
+    const remainingFines = userFineGroup.fines
+      .filter((f) => f.id !== id)
+      .reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
 
     await this.manager.remove(Fine, fine);
     // remove() clears the primary key, but callers still need to know which fine this was.
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
-    // Clear before the balance check below, which would otherwise still count the fine.
+    const waivedAmount = await this.limitWaiver(userFineGroup, remainingFines);
+    // Clear before the balance check below, which would otherwise still count the fine and
+    // the old waiver. Both belong to the same user, so this covers the waiver too.
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     if (userFineGroup.fines.length === 1) {
       await this.manager.remove(UserFineGroup, userFineGroup);
@@ -456,7 +480,36 @@ export default class DebtorService extends WithManager {
     if (userFineGroup.fines.length > 1) {
       await this.clearSettledFines([userFineGroup.userId]);
     }
-    return fine;
+    return { fine, waivedAmount };
+  }
+
+  /**
+   * Lowers the waiver of a fine group to the total of the fines it has left, or deletes it when
+   * nothing is left to waive. The transfer is changed in place: a new one would be dated today,
+   * so balances between the original waiver and today would miss the credit.
+   * The caller must invalidate the balance cache of the user.
+   * @param userFineGroup - the group, with its `waivedTransfer` loaded
+   * @param remainingFines - the total of the fines left in the group
+   * @returns the change in the waived amount, or undefined when the waiver stays as it was.
+   */
+  private async limitWaiver(userFineGroup: UserFineGroup, remainingFines: Dinero): Promise<AuditFieldChange | undefined> {
+    const { waivedTransfer } = userFineGroup;
+    if (waivedTransfer == null || waivedTransfer.amountInclVat.lessThan(remainingFines)) return undefined;
+
+    // The remaining fines are now waived in full, so close the group like waiveFines does.
+    // The user may already have a newer group open, which must stay.
+    await this.manager.update(User, { id: userFineGroup.userId, currentFines: { id: userFineGroup.id } }, { currentFines: null });
+
+    const waived = waivedTransfer.amountInclVat;
+    if (waived.equalsTo(remainingFines)) return undefined;
+
+    if (remainingFines.isZero()) {
+      await this.manager.remove(Transfer, waivedTransfer);
+    } else {
+      waivedTransfer.amountInclVat = remainingFines;
+      await this.manager.save(Transfer, waivedTransfer);
+    }
+    return { before: waived.toObject(), after: remainingFines.toObject() };
   }
 
   /**
