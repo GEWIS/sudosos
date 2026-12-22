@@ -55,6 +55,7 @@ function writeOffEq(a: WriteOff, b: WriteOffResponse): Boolean {
 describe('WriteOffController', () => {
   let ctx: DefaultContext & {
     writeOffs: WriteOff[];
+    admin: User;
     adminToken: string;
     token: string;
   };
@@ -82,7 +83,7 @@ describe('WriteOffController', () => {
     const serverSettingsStore = await ServerSettingsStore.getInstance().initialize();
     await serverSettingsStore.setSetting('highVatGroupId', vg.id);
 
-    ctx = { ...c, adminToken, token, writeOffs: await new WriteOffSeeder().seed() };
+    ctx = { ...c, admin, adminToken, token, writeOffs: await new WriteOffSeeder().seed() };
   });
 
   afterAll(async () => {
@@ -179,7 +180,25 @@ describe('WriteOffController', () => {
         expect(created).to.be.at.most(new Date(t).getTime());
       });
     });
-
+    it('should filter by writeOffId', async () => {
+      const { id } = ctx.writeOffs[1];
+      const res = await request(ctx.app)
+        .get('/write-offs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ writeOffId: id });
+      expect(res.status).to.equal(200);
+      expect((res.body.records as WriteOffResponse[]).map((w) => w.id)).to.deep.equal([id]);
+    });
+    [{ toId: 'abc' }, { fromDate: 'abc' }].forEach((query) => {
+      it(`should return an HTTP 400 for an invalid ${Object.keys(query)[0]}`, async () => {
+        const res = await request(ctx.app)
+          .get('/write-offs')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .query(query);
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      });
+    });
   });
   describe('GET /write-offs/:id', () => {
     it('should return correct model', async () => {
@@ -307,6 +326,52 @@ describe('WriteOffController', () => {
         expect(balance.amount.amount).to.equal(-amount);
         expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
       });
+    });
+    it('should return a 400 for your own account', async () => {
+      const res = await request(ctx.app)
+        .post('/write-offs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ toId: ctx.admin.id });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'CANNOT_WRITE_OFF_SELF',
+        message: 'Cannot write off your own account.',
+      });
+    });
+    it('should return a 400 for an invoice account', async () => {
+      const builder = await (await UserFactory()).addBalance(-1000);
+      builder.user.type = UserType.INVOICE;
+      await inUserContext([await builder.get()], async (user: User) => {
+        const res = await request(ctx.app)
+          .post('/write-offs')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ toId: user.id });
+        expect(res.status).to.equal(400);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_USER_TYPE',
+          message: 'Cannot write off a user of type INVOICE.',
+        });
+      });
+    });
+    it('should return a 409 if the high VAT group is not set', async () => {
+      const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId');
+      await ServerSettingsStore.getInstance().setSetting('highVatGroupId', -1);
+      try {
+        const builder = await (await UserFactory()).addBalance(-1000);
+        await inUserContext([await builder.get()], async (user: User) => {
+          const res = await request(ctx.app)
+            .post('/write-offs')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ toId: user.id });
+          expect(res.status).to.equal(409);
+          expect(res.body).to.deep.equal({
+            code: 'VAT_GROUP_NOT_CONFIGURED',
+            message: 'The high VAT group is not set in the server settings, or it is deleted.',
+          });
+        });
+      } finally {
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', id);
+      }
     });
     it('should return a 404 if the user does not exist', async () => {
       const res = await request(ctx.app)

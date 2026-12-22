@@ -138,6 +138,13 @@ export const EligibleInactiveUsers: UserType[] = [
 ];
 
 /**
+ * All users whose debt can be written off. Invoice accounts are settled with invoices.
+ */
+export const WriteOffUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER,
+];
+
+/**
  * **Inactive** (`active: false`): the user can only log in and top up their balance.
  * Intended for e.g. alumni who have graduated but still have an outstanding debt.
  *

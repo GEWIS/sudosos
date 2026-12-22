@@ -331,14 +331,17 @@ export type VatGroupErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} WriteOffErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,WRITE_OFF_NOT_FOUND,USER_NOT_FOUND,USER_HAS_BALANCE,PDF_SERVICE_FAILED - Reason the write-off operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,WRITE_OFF_NOT_FOUND,USER_NOT_FOUND,CANNOT_WRITE_OFF_SELF,INVALID_USER_TYPE,USER_HAS_BALANCE,VAT_GROUP_NOT_CONFIGURED,PDF_SERVICE_FAILED - Reason the write-off operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type WriteOffErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'WRITE_OFF_NOT_FOUND'
 | 'USER_NOT_FOUND'
+| 'CANNOT_WRITE_OFF_SELF'
+| 'INVALID_USER_TYPE'
 | 'USER_HAS_BALANCE'
+| 'VAT_GROUP_NOT_CONFIGURED'
 | 'PDF_SERVICE_FAILED'
 >;
 

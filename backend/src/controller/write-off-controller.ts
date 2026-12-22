@@ -29,10 +29,12 @@ import log4js, { Logger } from 'log4js';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import WriteOffService from '../service/write-off-service';
+import WriteOffService, { WriteOffFilterParameters } from '../service/write-off-service';
 import { parseWriteOffFilterParameters } from './request/filters/write-off-filters';
 import WriteOffRequest from './request/write-off-request';
-import { ConflictError, OpenDepositsError, PdfError } from '../errors';
+import {
+  ConflictError, HighVatGroupNotConfiguredError, OpenDepositsError, PdfError, WriteOffNotAllowedError,
+} from '../errors';
 import { PdfUrlResponse } from './response/simple-file-response';
 import WriteOffPdfService from '../service/pdf/write-off-pdf-service';
 import {
@@ -92,7 +94,7 @@ export default class WriteOffController extends BaseController {
    * @tags writeOffs - Operations of the write-off controller
    * @security JWT
    * @param {integer} toId.query - Filter on Id of the debtor
-   * @param {integer} amount.query - Filter on the amount of the write-off
+   * @param {integer} writeOffId.query - Filter on the ID of the write-off
    * @param {integer} take.query - Number of write-offs to return
    * @param {integer} skip.query - Number of write-offs to skip
    * @param {string} fromDate.query - Start date for selected write-offs (inclusive)
@@ -106,17 +108,18 @@ export default class WriteOffController extends BaseController {
 
     let take;
     let skip;
+    let filters: WriteOffFilterParameters;
     try {
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
+      filters = parseWriteOffFilterParameters(req);
     } catch (e) {
       sendError<WriteOffErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const filters = parseWriteOffFilterParameters(req);
       const [writeOffs, count] = await new WriteOffService().getWriteOffs(
         filters, { take, skip },
       );
@@ -159,15 +162,15 @@ export default class WriteOffController extends BaseController {
 
   /**
    * POST /write-offs
-   * @summary Creates a new write-off in the system. Creating a write-off will also close and delete the user's account.
+   * @summary Write off the debt of a member or local user. This also closes and deletes their account, and removes its NFC card.
    * @operationId createWriteOff
    * @tags writeOffs - Operations of the write-off controller
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
    * @return {WriteOffResponse} 201 - The created write off.
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {ValidationResponse|WriteOffErrorResponse} 400 - Validation error, your own account (`CANNOT_WRITE_OFF_SELF`) or a user that is not a member or local user (`INVALID_USER_TYPE`)
    * @return {WriteOffErrorResponse} 404 - User not found
-   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`) or open Stripe deposit (`DEPOSIT_PENDING`)
+   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async createWriteOff(req: RequestWithToken, res: Response): Promise<void> {
@@ -184,6 +187,14 @@ export default class WriteOffController extends BaseController {
       const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, req.token.user);
       res.status(201).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {
+      if (error instanceof WriteOffNotAllowedError) {
+        sendError<WriteOffErrorResponse>(res, 400, error.code, error.message);
+        return;
+      }
+      if (error instanceof HighVatGroupNotConfiguredError) {
+        sendError<WriteOffErrorResponse>(res, 409, 'VAT_GROUP_NOT_CONFIGURED', 'The high VAT group is not set in the server settings, or it is deleted.');
+        return;
+      }
       if (error instanceof ConflictError) {
         sendError<WriteOffErrorResponse>(res, 409, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');
         return;
