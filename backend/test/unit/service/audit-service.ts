@@ -25,7 +25,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { UserFactory } from '../../helpers/user-factory';
 import User from '../../../src/entity/user/user';
 import AuditService from '../../../src/service/audit-service';
-import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { AppDataSource } from '../../../src/database/app-data-source';
 
 describe('AuditService', () => {
@@ -67,7 +67,21 @@ describe('AuditService', () => {
       expect(stored.entityType).to.equal(AuditEntityType.INVOICE);
       expect(stored.entityId).to.equal('4');
       expect(stored.actor.id).to.equal(ctx.actor.id);
+      expect(stored.systemActor).to.be.null;
       expect(stored.changes).to.be.null;
+    });
+
+    it('should record a change by the system without a user', async () => {
+      const entry = await new AuditService().log(SystemActor.GEWISDB_SYNC, {
+        action: AuditAction.USER_UPDATE,
+        entityType: AuditEntityType.USER,
+        entityId: ctx.actor.id,
+      });
+
+      const stored = await AuditLogEntry.findOne({ where: { id: entry.id } });
+      expect(stored.actor).to.be.null;
+      expect(stored.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+      expect(stored.actorName).to.equal('GEWISDB sync');
     });
 
     it('should store the name the actor had at the time', async () => {

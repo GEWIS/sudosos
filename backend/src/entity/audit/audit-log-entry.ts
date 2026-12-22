@@ -29,10 +29,11 @@ import BaseEntity from '../base-entity';
 import User from '../user/user';
 
 /**
- * The kinds of object a financial or access-control mutation can be recorded
- * against. Used to look up everything that has happened to one invoice, payout,
- * product or role. Role assignments are recorded against the role, with the
- * user in `changes`.
+ * The kinds of object a mutation can be recorded against. Used to look up
+ * everything that has happened to one invoice, payout, product, role or user.
+ * Role assignments are recorded against the role, with the user in `changes`.
+ * Authenticators, personal choices and organ settings are recorded against the
+ * user or organ they belong to. A server setting is identified by its key.
  */
 export enum AuditEntityType {
   INVOICE = 'Invoice',
@@ -53,10 +54,15 @@ export enum AuditEntityType {
   PAYMENT_REQUEST = 'PaymentRequest',
   INACTIVE_ADMINISTRATIVE_COST = 'InactiveAdministrativeCost',
   ROLE = 'Role',
+  USER = 'User',
+  SERVER_SETTING = 'ServerSetting',
+  BANNER = 'Banner',
+  TERMINAL_PAYMENT = 'TerminalPayment',
+  STRIPE_DEPOSIT = 'StripeDeposit',
 }
 
 /**
- * The recorded financial and access-control mutations. The value doubles as the message of the
+ * The recorded mutations. The value doubles as the message of the
  * matching log line, so that a row in this table and a line in the logs can be
  * found by the same string.
  */
@@ -106,16 +112,62 @@ export enum AuditAction {
   ROLE_DELETE_PERMISSION = 'role.delete_permission',
   ROLE_ASSIGN = 'role.assign',
   ROLE_UNASSIGN = 'role.unassign',
+  USER_CREATE = 'user.create',
+  USER_UPDATE = 'user.update',
+  USER_UPDATE_TYPE = 'user.update_type',
+  USER_DELETE = 'user.delete',
+  USER_SET_AUTHENTICATOR = 'user.set_authenticator',
+  USER_DELETE_AUTHENTICATOR = 'user.delete_authenticator',
+  USER_REQUEST_PASSWORD_RESET = 'user.request_password_reset',
+  USER_RESET_PASSWORD = 'user.reset_password',
+  USER_ACCEPT_TOS = 'user.accept_tos',
+  USER_UPDATE_SETTINGS = 'user.update_settings',
+  USER_UPDATE_NOTIFICATION_PREFERENCE = 'user.update_notification_preference',
+  USER_COMPUTE_WRAPPED = 'user.compute_wrapped',
+  ORGAN_UPDATE_SETTINGS = 'organ.update_settings',
+  ORGAN_UPDATE_MEMBERS = 'organ.update_members',
+  SERVER_SETTING_UPDATE = 'server_setting.update',
+  BANNER_CREATE = 'banner.create',
+  BANNER_UPDATE = 'banner.update',
+  BANNER_DELETE = 'banner.delete',
+  TERMINAL_PAYMENT_CREATE = 'terminal_payment.create',
+  TERMINAL_PAYMENT_START = 'terminal_payment.start',
+  TERMINAL_PAYMENT_DECLINE = 'terminal_payment.decline',
+  TERMINAL_PAYMENT_CANCEL = 'terminal_payment.cancel',
+  TERMINAL_PAYMENT_SETTLE = 'terminal_payment.settle',
+  STRIPE_DEPOSIT_CREATE = 'stripe_deposit.create',
+  STRIPE_DEPOSIT_CANCEL = 'stripe_deposit.cancel',
+  STRIPE_DEPOSIT_SETTLE = 'stripe_deposit.settle',
+  PAYMENT_REQUEST_START = 'payment_request.start',
+  PAYMENT_REQUEST_SETTLE = 'payment_request.settle',
 }
 
 /**
- * A single financial mutation, recorded so that it stays answerable who changed
+ * The parts of the system that change something without a signed-in user.
+ */
+export enum SystemActor {
+  LDAP_SYNC = 'LDAP_SYNC',
+  GEWISDB_SYNC = 'GEWISDB_SYNC',
+  /** The cron job that warns about and deactivates expired accounts. */
+  USER_EXPIRY = 'USER_EXPIRY',
+  /** A webhook event from Stripe. */
+  STRIPE = 'STRIPE',
+  /** Someone who opened the public link of a payment request. */
+  PAYMENT_LINK = 'PAYMENT_LINK',
+  /** Someone who asked for a password reset. Knowing the email address is enough, so it need not be the account owner. */
+  PASSWORD_RESET_REQUEST = 'PASSWORD_RESET_REQUEST',
+}
+
+/**
+ * A single mutation, recorded so that it stays answerable who changed
  * what. Entries are append-only: nothing updates or deletes them.
  *
  * @typedef {allOf|BaseEntity} AuditLogEntry
- * @property {User} actor - The user that performed the mutation, absent once that
- * user has been removed.
+ * @property {User} actor - The user that performed the mutation, absent when the
+ * system did, or once that user has been removed.
  * @property {string} actorName.required - The name the actor had at the time.
+ * @property {string} systemActor - The part of the system that performed the
+ * mutation, absent when a user did.
  * @property {string} action.required - The recorded mutation.
  * @property {string} entityType.required - The kind of object that was mutated.
  * @property {string} entityId - The id of the object that was mutated. A string, so
@@ -136,6 +188,13 @@ export default class AuditLogEntry extends BaseEntity {
 
   @Column({ length: 255 })
   public actorName: string;
+
+  /**
+   * Tells an automated change apart from one by a removed user: neither has an
+   * `actor`, and a user can have any name.
+   */
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  public systemActor: SystemActor | null;
 
   @Column({ length: 64 })
   public action: AuditAction;
