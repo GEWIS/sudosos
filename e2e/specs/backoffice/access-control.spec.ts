@@ -30,7 +30,7 @@ const RENAME_WARNING = 'Renaming stops the sync with an AD group.';
 const MANAGEMENT_LOCKOUT =
   'This would leave nobody able to manage roles. Give another role this permission first.';
 const DUPLICATE_PERMISSION = 'This role already has this permission.';
-const PERMISSION_CHANGED = 'Done. SudoSOS applies this right away to everyone with this role.';
+const PERMISSION_CHANGED = 'Saved. This applies right away.';
 const SAVE_FAILED = 'That did not save. Check your connection and try again.';
 const NOBODY_ASSIGNED = 'Nobody has been given this role directly.';
 const ASSIGNED_TAIL =

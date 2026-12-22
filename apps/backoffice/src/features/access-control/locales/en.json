@@ -165,7 +165,7 @@
     "confirm": "Remove my access"
   },
   "status": {
-    "permissionChanged": "Done. SudoSOS applies this right away to everyone with this role.",
+    "permissionChanged": "Saved. This applies right away.",
     "assigned": "{{name}} gets this role within 30 minutes, or right away when they reload SudoSOS.",
     "personRemoved": "{{name}} loses this role within 30 minutes. To take access away right now, remove the permission from the role instead.",
     "tillAccess": "Till access changes right away."

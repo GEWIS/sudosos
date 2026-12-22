@@ -35,7 +35,7 @@ export const PermissionChanged: Story = {
   args: { status: { kind: 'permission-changed' } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
-      'Done. SudoSOS applies this right away to everyone with this role.',
+      'Saved. This applies right away.',
     );
   },
 };

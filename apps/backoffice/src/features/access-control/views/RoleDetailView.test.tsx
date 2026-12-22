@@ -491,7 +491,7 @@ describe('RoleDetailView add permission', () => {
     await click(findButton('Add', dialog() ?? undefined));
 
     await vi.waitFor(() =>
-      expect(host.textContent).toContain('Done. SudoSOS applies this right away to everyone with this role.'),
+      expect(host.textContent).toContain('Saved. This applies right away.'),
     );
     await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(body).toEqual([
@@ -557,7 +557,7 @@ describe('RoleDetailView remove permission', () => {
     await click(findButton('Remove', dialog() ?? undefined));
 
     await vi.waitFor(() =>
-      expect(host.textContent).toContain('Done. SudoSOS applies this right away to everyone with this role.'),
+      expect(host.textContent).toContain('Saved. This applies right away.'),
     );
     await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(count('DELETE', INVOICE_CREATE_PATH)).toBe(1);
