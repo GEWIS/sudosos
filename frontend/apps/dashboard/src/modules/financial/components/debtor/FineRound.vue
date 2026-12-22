@@ -92,7 +92,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
 import type { AxiosError } from 'axios';
-import type { DineroObjectResponse, UserToFineResponse } from '@gewis/sudosos-client';
+import type { DineroObject, UserToFineResponse } from '@gewis/sudosos-client';
 import { fetchAllPages } from '@sudosos/sudosos-frontend-common';
 import ApiService from '@/services/ApiService';
 import { FINEABLE_USER_TYPES, useDebtorStore } from '@/stores/debtor.store';
@@ -146,7 +146,7 @@ onMounted(async () => {
   }
 });
 
-function sumAmounts(amounts: DineroObjectResponse[]) {
+function sumAmounts(amounts: DineroObject[]) {
   return toDineroResponse(amounts.reduce((sum, a) => sum + a.amount, 0));
 }
 

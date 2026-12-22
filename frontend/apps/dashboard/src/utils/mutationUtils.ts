@@ -4,7 +4,7 @@ import type {
   FinancialMutationResponse,
   PaginatedFinancialMutationResponse,
   TransferResponse,
-  Dinero,
+  DineroObject,
   PaginatedBaseTransactionResponse,
 } from '@gewis/sudosos-client';
 
@@ -24,7 +24,7 @@ export enum FinancialMutationType {
 }
 
 export interface FinancialMutation {
-  amount: Dinero;
+  amount: DineroObject;
   to: BaseUserResponse | undefined;
   from: BaseUserResponse | undefined;
   type: FinancialMutationType;

@@ -5,7 +5,7 @@ import type {
   PaginatedFinancialMutationResponse,
   UserResponse,
   RoleWithPermissionsResponse,
-  DineroObjectRequest,
+  DineroObject,
   CreateUserRequest,
   UpdateUserRequest,
   UpdateKeyResponse,
@@ -132,7 +132,7 @@ export const useUserStore = defineStore('user', {
     async fetchUserApi(service: ApiService, id: number): Promise<UpdateKeyResponse> {
       return (await service.user.updateUserKey({ id })).data;
     },
-    async waiveUserFine(id: number, amount: DineroObjectRequest, service: ApiService): Promise<void> {
+    async waiveUserFine(id: number, amount: DineroObject, service: ApiService): Promise<void> {
       await service.user.waiveUserFines({ id, waiveFinesRequest: { amount } });
     },
     setCurrentUser(user: UserResponse) {
