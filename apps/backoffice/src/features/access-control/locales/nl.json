@@ -165,6 +165,7 @@
   "status": {
     "permissionChanged": "Klaar. SudoSOS past dit meteen toe voor iedereen met deze rol.",
     "assigned": "{{name}} krijgt deze rol binnen 30 minuten, of meteen als diegene SudoSOS herlaadt.",
-    "personRemoved": "{{name}} verliest deze rol binnen 30 minuten. Wil je de toegang nu meteen weghalen, haal dan het recht uit de rol."
+    "personRemoved": "{{name}} verliest deze rol binnen 30 minuten. Wil je de toegang nu meteen weghalen, haal dan het recht uit de rol.",
+    "tillAccess": "De toegang tot de kassa verandert meteen."
   }
 }
