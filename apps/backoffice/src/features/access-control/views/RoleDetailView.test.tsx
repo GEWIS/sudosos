@@ -425,6 +425,9 @@ describe('RoleDetailView rename and delete', () => {
     typeInto(dialog()?.querySelector('input'), 'Treasury');
     await click(findButton('Rename', dialog() ?? undefined));
     await vi.waitFor(() => expect(count('PUT', TREASURER_PATH)).toBe(1));
+    await vi.waitFor(() =>
+      expect(findButton('Cancel', dialog() ?? undefined)?.disabled).toBe(true),
+    );
     await click(findButton('Close', dialog() ?? undefined));
 
     expect(dialog()).not.toBeNull();
@@ -441,6 +444,9 @@ describe('RoleDetailView rename and delete', () => {
     await click(findButton(open, host));
     await click(findButton(submit, dialog() ?? undefined));
     await vi.waitFor(() => expect(requests.filter((request) => request.method !== 'GET')).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(findButton('Cancel', dialog() ?? undefined)?.disabled).toBe(true),
+    );
     await click(findButton('Close', dialog() ?? undefined));
 
     expect(dialog()).not.toBeNull();
