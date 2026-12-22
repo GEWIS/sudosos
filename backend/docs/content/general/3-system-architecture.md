@@ -135,7 +135,10 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - transfers: create, delete (`TransferService`)
 - fines: handing out fines, deleting a fine or a fine handout, waiving fines
   (`DebtorService`; fined users are emailed only after commit)
-- payment requests: create, cancel, mark fulfilled (`PaymentRequestService`)
+- payment requests: create, cancel, mark fulfilled, settle after a Stripe payment
+  (`PaymentRequestService`), start a payment (`PaymentRequestCheckoutService`)
+- Stripe deposits: start, settle (`StripeService`), cancel (`StripeWebhookService`)
+- terminal payments: create, start, cancel, decline, settle (`TerminalPaymentService`)
 - inactive administrative costs: create, hand out, delete
   (`InactiveAdministrativeCostService`; a handout writes one entry per charged user)
 - products: create, update, delete (`ProductService`, including the new container and
@@ -165,7 +168,9 @@ points at it.
 
 Purchases are deliberately not recorded. They arrive by the thousand each day and
 would bury the handful of monthly invoice and payout changes that the log exists
-to surface. `Transaction` is recorded only when one is changed or deleted.
+to surface. `Transaction` is recorded only when one is changed or deleted. The `created`,
+`processing` and `failed` events of a Stripe payment are left out too, because
+`stripe_payment_intent_status` already keeps each of them.
 
 ## Where correctness is enforced
 
