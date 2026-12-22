@@ -92,7 +92,7 @@ export function canOpenSellerSettlements(can: CanCheck): boolean {
 export function canOpenTransactionsTransfers(can: CanCheck): boolean {
   return (
     can('get', ['organ', 'all'], 'Transaction', '*') ||
-    can('get', ['organ', 'all'], 'Transfer', '*')
+    can('get', 'all', 'Transfer', '*')
   );
 }
 
