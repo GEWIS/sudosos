@@ -145,6 +145,31 @@ Role writes are guarded on the server (`RBACService` in `src/service/rbac-servic
 
 Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.
 
+### How a user gets a role
+
+`RoleManager.getRoles` combines four sources:
+
+| Source | Stored in | Changed by |
+|---|---|---|
+| Given directly | `AssignedRole` | `POST /users/{id}/roles` and `DELETE /users/{id}/roles/{roleId}` |
+| AD group with the same name as a custom role | `AssignedRole` | The LDAP role sync, see [External Integrations](/general/4-external-integrations) |
+| User type | `RoleUserType` | Code only (`src/rbac/default-roles.ts`) |
+| Organ membership | Not stored; gives `Seller` | The organ's members |
+
+### When a role change takes effect
+
+`RoleManager.can` reads the permissions of a role from the database. Which roles a user has comes from the token. A request refreshes the token when at most half of `jwtExpiryDefault` is left before it expires (see [System Architecture](/general/3-system-architecture)). With the default of one hour, a normal login is refreshed after 30 minutes. A point of sale token lives two weeks by default (`jwtExpiryPointOfSale`), so there it can take that long.
+
+| Change | Takes effect |
+|---|---|
+| Add or remove a permission | On the next request of everyone with the role |
+| Rename a role | On the next request; users keep the role |
+| Delete a role | On the next request of everyone who had it |
+| Assign or unassign a role | When the token is refreshed, or at once after `GET /authentication/refresh-token` or a new login |
+| Assign or unassign a cashier role of a point of sale | At once for selling at that point of sale, because `TransactionService` reads `AssignedRole` |
+
+`override:all:Maintenance` is an exception. Its result is stored in the token as `overrideMaintenance`, so adding it, removing it, or deleting a role that grants it takes effect when the token is refreshed.
+
 ## Deletion and audit trail
 
 SudoSOS keeps financial history. Deletion is therefore conservative:

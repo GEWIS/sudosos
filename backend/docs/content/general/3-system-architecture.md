@@ -185,9 +185,9 @@ The important part for contributors: **relation is computed per request** (often
 
 ## Sessions, terms of service and maintenance
 
-A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) re-signs that payload unchanged. Only a login or `GET /authentication/refresh-token` reads the database again. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`.
+A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role ids and names, organs, `acceptedToS`, `overrideMaintenance` and `posId` into it. The sliding refresh in `TokenMiddleware` (`Set-Authorization` header) runs when at most half of `jwtExpiryDefault` is left before the token expires. This also holds for the longer-lived tokens of `POINT_OF_SALE` users. It reads the user, roles, organs, `acceptedToS` and `overrideMaintenance` from the database again (`resolveRefreshPayload` in `src/index.ts`) and keeps `posId`. A login and `GET /authentication/refresh-token` read them again too. Permissions are never in the JWT; they arrive as `rolesWithPermissions` in the `AuthenticationResponse`, which the sliding refresh does not send.
 
-Nothing revokes a token except deleting the user. There is no logout endpoint, and a password reset or deactivation leaves issued tokens valid until they expire.
+`TokenMiddleware` refuses the tokens of deleted users and of deactivated `LOCAL_ADMIN` users. Nothing else revokes a token. There is no logout endpoint, and a password reset or the deactivation of any other user leaves issued tokens valid.
 
 **Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403` on every route except `POST /users/accept-tos`, `GET /users/:id/tos` and `GET /authentication/refresh-token`. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refresh-token` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
 
