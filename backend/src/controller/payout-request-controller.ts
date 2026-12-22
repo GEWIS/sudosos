@@ -32,11 +32,12 @@ import PayoutRequestService from '../service/payout-request-service';
 import { parseGetPayoutRequestsFilters } from './request/filters/payout-request-filters';
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import PayoutRequestRequest from './request/payout-request-request';
-import { PdfUrlResponse } from './response/simple-file-response';
 import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, PayoutRequestErrorResponse, sendError } from './response/error-response';
 import PayoutRequestPdfService from '../service/pdf/payout-request-pdf-service';
+import { sendPdfOrHtml } from '../helpers/express-pdf';
+import { ReturnFileType } from '../helpers/pdf';
 
 /**
  * Controller for the `/payout-requests` endpoints in the
@@ -73,10 +74,10 @@ export default class PayoutRequestController extends BaseController {
           handler: this.returnSinglePayoutRequest.bind(this),
         },
       },
-      '/:id(\\d+)/pdf': {
+      '/:id(\\d+)/pdf/download': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
-          handler: this.getPayoutRequestPdf.bind(this),
+          handler: this.downloadPayoutRequestPdf.bind(this),
         },
       },
       '/:id(\\d+)/approve': {
@@ -326,21 +327,22 @@ export default class PayoutRequestController extends BaseController {
   }
 
   /**
-   * GET /payout-requests/{id}/pdf
-   * @summary Get a payout request pdf
-   * @operationId getPayoutRequestPdf
+   * GET /payout-requests/{id}/pdf/download
+   * @summary Download the pdf of an approved payout request.
+   * @operationId downloadPayoutRequestPdf
    * @tags payoutRequests - Operations of the payout request controller
    * @security JWT
-   * @param {integer} id.path.required - The ID of the payout request object that should be returned
-   * @return {PdfUrlResponse} 200 - The pdf location information.
+   * @param {integer} id.path.required - The ID of the payout request to download
+   * @returns {string} 200 - The requested payout request PDF - application/pdf
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
+   * @return {PayoutRequestErrorResponse} 409 - The payout request is not approved (`PAYOUT_REQUEST_NOT_APPROVED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    * @return {PayoutRequestErrorResponse} 502 - PDF generation failed
    */
-  public async getPayoutRequestPdf(req: RequestWithToken, res: Response): Promise<void> {
+  public async downloadPayoutRequestPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     const payoutRequestId = parseInt(id, 10);
-    this.logger.trace('payout_request.get_pdf', { id });
+    this.logger.trace('payout_request.download_pdf', { id });
 
     try {
       const payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(payoutRequestId);
@@ -349,11 +351,17 @@ export default class PayoutRequestController extends BaseController {
         return;
       }
 
-      const pdf = await new PayoutRequestPdfService().getOrCreate(payoutRequest);
+      const pdfService = new PayoutRequestPdfService();
+      // The document states that the money was paid out, so there is no draft to render.
+      if (!pdfService.isIssued(payoutRequest)) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'PAYOUT_REQUEST_NOT_APPROVED', 'Only an approved payout request has a PDF.');
+        return;
+      }
 
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
+      const data = await pdfService.download(payoutRequest);
+      sendPdfOrHtml(res, data, `payout-request-${payoutRequest.id}`, ReturnFileType.PDF);
     } catch (error) {
-      this.logger.error('payout_request.get_pdf.failed', error);
+      this.logger.error('payout_request.download_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<PayoutRequestErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;

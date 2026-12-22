@@ -25,11 +25,13 @@
  */
 
 import PayoutRequest from '../../entity/transactions/payout/payout-request';
+import { PayoutRequestState } from '../../entity/transactions/payout/payout-request-status';
 import PayoutRequestPdf from '../../entity/file/payout-request-pdf';
 import { StoredPdfService } from './pdf-service';
 import User from '../../entity/user/user';
 import { PAYOUT_REQUEST_PDF_LOCATION } from '../../files/storage';
 import { createPayoutRequestPdf, IPayoutRequestPdf } from '../../html/payout-request.html';
+import { getLatestStatus } from '../../helpers/latest-status';
 
 export default class PayoutRequestPdfService extends StoredPdfService<PayoutRequest, PayoutRequestPdf, IPayoutRequestPdf> {
   readonly location = PAYOUT_REQUEST_PDF_LOCATION;
@@ -44,8 +46,8 @@ export default class PayoutRequestPdfService extends StoredPdfService<PayoutRequ
     return entity.requestedBy;
   }
 
-  isIssued(): boolean {
-    return true;
+  isIssued(entity: PayoutRequest): boolean {
+    return getLatestStatus(entity.payoutRequestStatus)?.state === PayoutRequestState.APPROVED;
   }
 
   async getParameters(entity: PayoutRequest): Promise<IPayoutRequestPdf> {

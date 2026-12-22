@@ -52,7 +52,6 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import { getLatestStatus, latestStatusSubQuery } from '../helpers/latest-status';
-import { currentPdf } from '../helpers/pdf';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -75,7 +74,6 @@ export default class PayoutRequestService extends WithManager {
       requestedBy: UserService.asBaseUserResponse(req.requestedBy, true),
       approvedBy: req.approvedBy == null ? undefined : UserService.asBaseUserResponse(req.approvedBy, true),
       status: latestStatus?.state,
-      pdf: currentPdf(req.pdfs)?.downloadName,
     };
   }
 
@@ -310,7 +308,6 @@ export default class PayoutRequestService extends WithManager {
       requestedBy: true,
       approvedBy: true,
       payoutRequestStatus: true,
-      pdfs: true,
     };
 
     let whereClause: FindOptionsWhere<PayoutRequest> = {

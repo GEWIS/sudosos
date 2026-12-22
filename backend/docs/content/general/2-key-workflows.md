@@ -190,7 +190,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `POST /payout-requests/:id/deny` (treasurer denies the request)
 - `POST /payout-requests/:id/cancel` (requester cancels their own request)
 - `GET /payout-requests` and `GET /payout-requests/:id` (read)
-- `GET /payout-requests/:id/pdf` (PDF)
+- `GET /payout-requests/:id/pdf/download` (download the PDF of an approved request)
 
 **Entities touched**
 - `PayoutRequest` and `PayoutRequestStatus` records
@@ -200,6 +200,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - user has sufficient balance at request time and at approval time
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request
+- only an `APPROVED` request has a PDF, because the PDF states that the money was paid out; any other state answers `409`
 
 ## Fine round (debt warnings and fines)
 
