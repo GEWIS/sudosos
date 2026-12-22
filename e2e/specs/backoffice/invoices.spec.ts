@@ -370,19 +370,15 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.field('Country')).toHaveValue('Netherlands');
 
     await expect(driver.eligibleSummary()).toBeVisible();
-    await expect(driver.eligibleCard()).toContainText('2 purchases');
     await expect(driver.matchedSpan()).toHaveText(
       /(?:May 10, 2026 - May 12, 2026|10 May 2026 - 12 May 2026)/,
     );
-    await expect(driver.itemsSummary()).toHaveText(
-      '4 items \u00B7 Keg Deposit, Craft Snack, Sparkling Soda, +1 more',
-    );
+    await expect(driver.itemsSummary()).toHaveText('4 items \u00B7 2 purchases');
     await expect(driver.itemsToggleButton()).toHaveText('Items (4)');
     await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'false');
-    await expect(driver.detailsToggleButton()).toHaveText('Dates & purchases (2)');
-    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.eligibleCard()).not.toContainText('Dates & purchases');
     await expect(driver.aggregatedLinesPreview()).not.toBeVisible();
-    await expect(driver.datesAndPurchasesPanel()).not.toBeVisible();
+    await expect(driver.datesPanel()).not.toBeVisible();
     await expect(driver.eligibleCard()).not.toContainText('Terminal Coffee');
 
     const totalsCard = driver.totalsCard();
@@ -418,32 +414,33 @@ test.describe('backoffice/invoices', () => {
     await expect(previewRows.nth(3)).toContainText('Sparkling Soda');
     await expect(previewRows.nth(4)).toContainText('Event Poster');
 
+    await driver.aggregatedLineButton(/Keg Deposit/).click();
+    await expect(driver.itemTransactionsRow()).toBeVisible();
+    await expect(driver.itemTransactionsRow()).toContainText('InvS2 Bar');
+    await expect(driver.itemTransactionsRow()).toContainText('also includes');
+    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(driver.purchaseCheckbox(terminalSale.transactionId)).toHaveCount(0);
+
     await driver.aggregatedLineButton(/Event Poster/).click();
-    await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'false');
-    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'true');
-    await expect(driver.datesAndPurchasesPanel()).toBeVisible();
-    await expect(driver.fromInput()).toHaveValue('2026-05-10');
-    await expect(driver.tillInput()).toHaveValue('2026-05-12');
-    await expect(driver.itemFilterBar()).toBeVisible();
-    await expect(driver.itemFilterBar()).toContainText('Showing purchases with Event Poster (1)');
-    await expect(
-      driver.itemFilterBar().getByRole('button', { name: 'Back to items', exact: true }),
-    ).toBeVisible();
+    await expect(driver.itemTransactionsRow()).toBeVisible();
     await expect(driver.purchaseCheckbox(secondSale.transactionId)).toBeVisible();
     await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveCount(0);
-    await expect(driver.purchaseCheckbox(terminalSale.transactionId)).toHaveCount(0);
+    await expect(driver.itemTransactionsRow()).not.toContainText('also includes');
 
     await driver.purchaseCheckbox(secondSale.transactionId).click();
     await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
       'aria-checked',
       'false',
     );
-    await expect(driver.eligibleCard()).toContainText('1 of 2 purchases (1 excluded)');
+    await expect(driver.itemsSummary()).toHaveText('3 items \u00B7 1 of 2 purchases (1 excluded)');
     await expect(driver.matchedSpan()).toHaveText(/(?:May 10, 2026|10 May 2026)/);
+    await expect(driver.aggregatedLineButton(/Event Poster/)).toBeVisible();
     await expect(driver.vatRow(totalsCard, '0%')).toContainText(moneyPattern(500));
     await expect(driver.vatRow(totalsCard, '9%')).toContainText(moneyPattern(220));
     await expect(driver.vatRow(totalsCard, '9%')).toContainText(moneyPattern(20));
@@ -455,27 +452,21 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(71));
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1040));
 
-    await driver
-      .itemFilterBar()
-      .getByRole('button', { name: 'Show all purchases', exact: true })
-      .click();
-    await expect(driver.itemFilterBar()).toHaveCount(0);
-    await expect(driver.purchaseCheckbox(multiVatSale.transactionId)).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
-
-    await driver.eligibleCard().getByRole('button', { name: 'Include all', exact: true }).click();
-    await expect(driver.eligibleCard()).toContainText('2 purchases');
+    await driver.purchaseCheckbox(secondSale.transactionId).click();
     await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
       'aria-checked',
       'true',
     );
+    await expect(driver.itemsSummary()).toHaveText('4 items \u00B7 2 purchases');
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
+
+    await driver.datePresetButton('Custom dates').click();
+    await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-expanded', 'true');
+    await expect(driver.datesPanel()).toBeVisible();
+    await expect(driver.datesPanel().getByRole('table')).toHaveCount(0);
+    await expect(driver.fromInput()).toHaveValue('2026-05-10');
+    await expect(driver.tillInput()).toHaveValue('2026-05-12');
 
     await expect(driver.purchaseHeatmap()).toBeVisible();
     const firstBucket = driver.heatmapBucket('2026-05-10');
@@ -484,17 +475,11 @@ test.describe('backoffice/invoices', () => {
     await expect(secondBucket).toHaveAttribute('aria-pressed', 'true');
     await secondBucket.click();
     await expect(secondBucket).toHaveAttribute('aria-pressed', 'false');
-    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
+    await expect(driver.itemsSummary()).toHaveText('3 items \u00B7 1 of 2 purchases (1 excluded)');
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1040));
     await secondBucket.click();
     await expect(secondBucket).toHaveAttribute('aria-pressed', 'true');
-    await expect(driver.purchaseCheckbox(secondSale.transactionId)).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    await expect(driver.itemsSummary()).toHaveText('4 items \u00B7 2 purchases');
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
 
     const sinceLastPromise = driver.waitForApiResponse(
@@ -510,7 +495,7 @@ test.describe('backoffice/invoices', () => {
       'aria-pressed',
       'true',
     );
-    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.datePresetButton('Custom dates')).toHaveAttribute('aria-expanded', 'false');
     await expect(driver.vatRow(totalsCard, 'Total')).toContainText(moneyPattern(1240));
 
     const createPromise = driver.waitForApiResponse('POST', '/invoices');
@@ -543,7 +528,7 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.datePresetButton('All uninvoiced')).toHaveAttribute('aria-pressed', 'true');
     await expect(driver.eligibleCard()).toContainText('No unpaid purchases in this period.');
     await driver.datePresetButton('Custom dates').click();
-    await expect(driver.datesAndPurchasesPanel()).toBeVisible();
+    await expect(driver.datesPanel()).toBeVisible();
     await expect(driver.fromInput()).toHaveValue('');
     expect(inactiveMember.user.active).toBe(false);
   });
@@ -733,8 +718,10 @@ test.describe('backoffice/invoices', () => {
 
     await driver.openCreate();
     await driver.pickRecipient('InvS4Gamma', /InvS4Gamma Club/);
-    await expect(driver.itemsSummary()).toContainText('Preserved Audio Kit');
-    await driver.detailsToggleButton().click();
+    await expect(driver.itemsSummary()).toHaveText('1 item \u00B7 1 purchase');
+    await driver.itemsToggleButton().click();
+    await expect(driver.aggregatedLinesPreview()).toContainText('Preserved Audio Kit');
+    await driver.aggregatedLineButton(/Preserved Audio Kit/).click();
     await expect(driver.purchaseCheckbox(sale.transactionId)).toBeVisible();
     await expect(driver.purchaseCheckbox(sale.transactionId)).toHaveAttribute(
       'aria-checked',
@@ -795,7 +782,9 @@ test.describe('backoffice/invoices', () => {
     );
 
     await driver.pickRecipient('InvS5Delta', /InvS5Delta Press/);
-    await expect(driver.itemsSummary()).toContainText('Draft Flyer');
+    await expect(driver.eligibleSummary()).toBeVisible();
+    await driver.itemsToggleButton().click();
+    await expect(driver.aggregatedLinesPreview()).toContainText('Draft Flyer');
     await expect(driver.vatRow(driver.totalsCard(), 'Total')).toContainText(moneyPattern(1400));
     await driver.fillBillingFields({
       reference: 'INV-S5-DRAFT',
@@ -1260,39 +1249,35 @@ test.describe('backoffice/invoices', () => {
       'true',
     );
     await expect(driver.datePresetButton('Aangepaste datums')).toBeVisible();
-    await expect(driver.eligibleCard()).toContainText('2 aankopen');
-    await expect(driver.itemsSummary()).toContainText('Bitterballen');
+    await expect(driver.itemsSummary()).toContainText('2 aankopen');
     await expect(driver.itemsToggleButton()).toHaveText(/^Producten \(\d+\)$/);
     await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'false');
-    await expect(driver.detailsToggleButton()).toHaveText('Datums en aankopen (2)');
-    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'false');
+    await expect(driver.eligibleCard()).not.toContainText('Datums en aankopen');
     expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
 
     await driver.itemsToggleButton().click();
     await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'true');
     await expect(driver.aggregatedLinesPreview()).toContainText('Bitterballen');
     await expect(driver.aggregatedLinesPreview()).toContainText(
-      'Klik op een product om de aankopen te bekijken.',
+      'Klik op een product om de aankopen te bekijken of uit te sluiten.',
     );
     expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
 
     await driver.aggregatedLineButton(/Bitterballen/).click();
+    await expect(driver.itemTransactionsRow()).toBeVisible();
+    await expect(driver.itemTransactionsRow()).toContainText('InvS9 Kassa');
+    expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
+
+    await driver.datePresetButton('Aangepaste datums').click();
     await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'false');
-    await expect(driver.detailsToggleButton()).toHaveAttribute('aria-expanded', 'true');
-    await expect(driver.datesAndPurchasesPanel()).toBeVisible();
+    await expect(driver.datesPanel()).toBeVisible();
+    await expect(driver.datesPanel().getByRole('table')).toHaveCount(0);
     await expect(driver.field('Vanaf')).not.toHaveValue('2000-01-01');
     await expect(driver.field('Vanaf')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
     await expect(driver.field('Tot en met')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
     await expect(driver.purchaseHeatmap()).toContainText(
       'Klik op een dag om die aankopen te selecteren',
     );
-    await expect(driver.itemFilterBar()).toContainText('Aankopen met Bitterballen (1)');
-    await expect(
-      driver.itemFilterBar().getByRole('button', { name: 'Terug naar producten', exact: true }),
-    ).toBeVisible();
-    await expect(
-      driver.itemFilterBar().getByRole('button', { name: 'Alle aankopen tonen', exact: true }),
-    ).toBeVisible();
     expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);
 
     await driver.openDetail(createdInvoice.invoiceId);
