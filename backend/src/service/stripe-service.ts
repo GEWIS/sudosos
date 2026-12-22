@@ -422,10 +422,10 @@ export default class StripeService extends WithManager {
     user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
     link?: (manager: EntityManager, stripePaymentIntent: StripePaymentIntent) => Promise<T>,
   ): Promise<{
-      stripePaymentIntent: StripePaymentIntent,
-      clientSecret: string | null,
-      linked: T | undefined,
-    }> {
+    stripePaymentIntent: StripePaymentIntent,
+    clientSecret: string | null,
+    linked: T | undefined,
+  }> {
     const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
     try {
       const saved = await runInTransaction(this.manager, async (manager) => {

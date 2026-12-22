@@ -127,8 +127,8 @@ export function createTransactionPdf(options: ITransactionPdf): string {
       </thead>
       <tbody>
         ${Array.from(vatGroups.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map(([rate, { base, vat }]) => `
+          .sort((a, b) => a[0] - b[0])
+          .map(([rate, { base, vat }]) => `
             <tr>
               <td style="padding: 0.5em 1em;">${rate}%</td>
               <td style="padding: 0.5em 1em;">${formatCentsNl(base)}</td>

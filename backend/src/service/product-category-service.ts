@@ -90,7 +90,7 @@ export default class ProductCategoryService extends WithManager {
    * created with the productCategory
    */
   public static asProductCategoryResponse(productCategory: ProductCategory)
-    : ProductCategoryResponse {
+  : ProductCategoryResponse {
     return {
       id: productCategory.id,
       name: productCategory.name,

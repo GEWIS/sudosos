@@ -119,7 +119,7 @@ export async function validateSpecification<T, F extends Joinable>(target: T,
  * @param spec
  */
 export function createArrayRule<T>(spec: Specification<T, Joinable>)
-  : ValidationRule<T[], Joinable> {
+: ValidationRule<T[], Joinable> {
   async function arrayTest(array: T[]): Promise< Fail<Joinable> | Pass<T[]>> {
     if (!array) return toPass(array);
 

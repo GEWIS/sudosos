@@ -206,7 +206,7 @@ export default class InvoiceService extends WithManager {
    * @param invoice - The Invoice to parse
    */
   public static asInvoiceResponse(invoice: Invoice)
-    : InvoiceResponse {
+  : InvoiceResponse {
     const rows: Array<SubTransactionRow | DeletedInvoiceEntry> = InvoiceService.isState(invoice, InvoiceState.DELETED)
       ? [...(invoice.deletedEntries ?? [])]
       : [...(invoice.subTransactionRows ?? [])];
@@ -880,7 +880,7 @@ export default class InvoiceService extends WithManager {
    * @param params - The filter params to apply
    */
   public async getInvoices(params: InvoiceFilterParameters = {})
-    : Promise<Invoice[]> {
+  : Promise<Invoice[]> {
     const options = { ...InvoiceService.getOptions(params) };
     return this.manager.find(Invoice, { ...options });
   }

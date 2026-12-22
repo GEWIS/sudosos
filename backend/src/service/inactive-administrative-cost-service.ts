@@ -207,7 +207,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * @param params
    */
   public async checkInactiveUsers(params: InactiveAdministrativeCostFilterParameters)
-    : Promise<UserToInactiveAdministrativeCostResponse[]> {
+  : Promise<UserToInactiveAdministrativeCostResponse[]> {
     const { notification } = params;
 
     const users = await this.manager.find(User, UserService.getOptions({ type: EligibleInactiveUsers }));
@@ -357,7 +357,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * @param actor - The user handing out the costs, for the audit log
    */
   public async handOutInactiveAdministrativeCost(users: HandoutInactiveAdministrativeCostsRequest, actor: User)
-    : Promise<InactiveAdministrativeCost[]> {
+  : Promise<InactiveAdministrativeCost[]> {
     const userIds = [...new Set(users.userIds)];
     const costs = await withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
       await lockUsers(manager, userIds);
@@ -408,7 +408,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * @param users
    */
   public async sendInactiveNotification(users: HandoutInactiveAdministrativeCostsRequest)
-    : Promise<void> {
+  : Promise<void> {
 
     await Promise.all(users.userIds.map(async (u) => {
       const user = await this.manager.findOne(User, UserService.getOptions({ id: u }));
@@ -437,7 +437,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * @param params
    */
   public async getInactiveAdministrativeCosts(params: InactiveAdministrativeCostFilterParameters = {})
-    : Promise<InactiveAdministrativeCost[]> {
+  : Promise<InactiveAdministrativeCost[]> {
     const options = { ...InactiveAdministrativeCostService.getOptions(params) };
     return this.manager.find(InactiveAdministrativeCost, { ...options });
   }

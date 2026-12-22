@@ -413,12 +413,12 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       expect(res.status).to.equal(201);
       const validation =
-      ctx.specification.validateModel(
-        'ProductCategoryResponse',
-        res.body,
-        false,
-        true,
-      );
+        ctx.specification.validateModel(
+          'ProductCategoryResponse',
+          res.body,
+          false,
+          true,
+        );
       expect(validation.valid).to.be.true;
 
       const response = res.body as ProductCategoryResponse;

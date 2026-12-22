@@ -512,7 +512,7 @@ export default class PointOfSaleService extends WithManager {
    * @param pointOfSale - The Point of Sale to view
    */
   public static async canViewPointOfSale(userId: number, pointOfSale: PointOfSale)
-    : Promise<boolean> {
+  : Promise<boolean> {
     if (!pointOfSale) return false;
     return pointOfSale.owner.id === userId || pointOfSale.user?.id === userId;
   }

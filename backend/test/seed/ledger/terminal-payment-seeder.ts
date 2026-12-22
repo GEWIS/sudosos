@@ -203,12 +203,12 @@ export default class TerminalPaymentSeeder extends WithManager {
     pointsOfSale?: PointOfSaleRevision[],
     transactions?: Transaction[],
   ): Promise<{
-      terminalPayments: TerminalPayment[],
-      stripePaymentIntents: StripePaymentIntent[],
-      tmpTransactions: TmpTransaction[],
-      transfers: Transfer[],
-      catalogue?: TerminalPaymentCatalogue,
-    }> {
+    terminalPayments: TerminalPayment[],
+    stripePaymentIntents: StripePaymentIntent[],
+    tmpTransactions: TmpTransaction[],
+    transfers: Transfer[],
+    catalogue?: TerminalPaymentCatalogue,
+  }> {
     // When the caller supplies neither points of sale nor transactions, seed a
     // full catalogue and a set of transactions internally, so test suites no
     // longer have to wire up all the prerequisite entities themselves.
