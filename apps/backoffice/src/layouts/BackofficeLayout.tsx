@@ -175,7 +175,10 @@ export function BackofficeShellFrame({
             currentPathname={currentPathname}
             navItems={navItems}
           />
-          <main className="mx-auto flex min-h-0 min-w-0 w-full max-w-[90rem] flex-1 flex-col gap-6 px-4 py-6 lg:px-8">
+          <main
+            className="mx-auto flex min-h-0 min-w-0 w-full max-w-[90rem] flex-1 flex-col gap-6 px-4 py-6 lg:px-8"
+            data-sudosos-page-main=""
+          >
             {children ?? <Outlet />}
           </main>
         </div>

@@ -1,5 +1,6 @@
 import { createSudososQueryClient, type QueryClient } from '@sudosos/api';
 import { CredentialHandoff } from '@sudosos/auth';
+import { createRouterViewTransitionOptions } from '@sudosos/ui';
 import { createRouter, type AnyRoute, type RouterHistory } from '@tanstack/react-router';
 import { BackofficeNotFound } from './layouts/BackofficeNotFound';
 import type { BackofficeNavItem } from './layouts/navigation.pure';
@@ -80,6 +81,11 @@ export function createBackofficeRouter(options?: CreateBackofficeRouterOptions) 
     routeTree,
     basepath: BACKOFFICE_BASE,
     defaultNotFoundComponent: BackofficeNotFound,
+    defaultViewTransition: createRouterViewTransitionOptions({
+      basepath: BACKOFFICE_BASE,
+      rootIsParent: false,
+      excludePaths: ['/login', '/tos'],
+    }),
     history: options?.history,
     isServer: options?.isServer,
     origin: options?.origin,

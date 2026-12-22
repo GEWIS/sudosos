@@ -1,5 +1,6 @@
 import { createSudososQueryClient, type QueryClient } from '@sudosos/api';
 import { CredentialHandoff } from '@sudosos/auth';
+import { createRouterViewTransitionOptions } from '@sudosos/ui';
 import { createRouter, type AnyRoute, type RouterHistory } from '@tanstack/react-router';
 import {
   assembleWalletRouteTree,
@@ -69,6 +70,10 @@ export function createWalletRouter(options?: CreateWalletRouterOptions) {
 
   return createRouter({
     routeTree,
+    defaultViewTransition: createRouterViewTransitionOptions({
+      rootIsParent: true,
+      excludePaths: ['/login', '/passwordreset', '/auth', '/terms', '/tos', '/pay'],
+    }),
     history: options?.history,
     isServer: options?.isServer,
     origin: options?.origin,
