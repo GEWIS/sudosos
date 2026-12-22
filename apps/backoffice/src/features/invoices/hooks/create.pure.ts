@@ -30,7 +30,15 @@ export function sellerNames(transaction: TransactionResponse): string {
 }
 
 export function purchaseSource(transaction: TransactionResponse): string {
-  return [transaction.pointOfSale.name, sellerNames(transaction)].filter(Boolean).join(' · ');
+  return [transaction.pointOfSale.name, sellerNames(transaction)].filter(Boolean).join(' \u00B7 ');
+}
+
+export function purchaseLineKey(
+  productName: string,
+  vatPercentage: number,
+  unitPriceInclVatCents: number,
+): string {
+  return JSON.stringify([productName, vatPercentage, unitPriceInclVatCents]);
 }
 
 export interface AggregatedPurchaseLine {
@@ -41,10 +49,12 @@ export interface AggregatedPurchaseLine {
   quantity: number;
   totalInclVatCents: number;
   transactionIds: number[];
+  totalQuantity: number;
 }
 
 export function aggregatePurchaseLines(
   transactions: readonly TransactionResponse[],
+  selected?: ReadonlySet<number>,
 ): AggregatedPurchaseLine[] {
   const groups = new Map<
     string,
@@ -53,27 +63,31 @@ export function aggregatePurchaseLines(
       vatPercentage: number;
       unitPriceInclVatCents: number;
       quantity: number;
+      totalQuantity: number;
       transactionIds: Set<number>;
     }
   >();
 
-  for (const transaction of transactions) {
+  for (const transaction of sortPurchases(transactions)) {
+    const included = selected ? selected.has(transaction.id) : true;
     for (const { subTransactionRows } of transaction.subTransactions) {
       for (const row of subTransactionRows) {
         const productName = row.product.name;
         const vatPercentage = row.product.vat.percentage;
         const unitPriceInclVatCents = row.product.priceInclVat.amount;
-        const key = JSON.stringify([productName, vatPercentage, unitPriceInclVatCents]);
+        const key = purchaseLineKey(productName, vatPercentage, unitPriceInclVatCents);
         const existing = groups.get(key);
         if (existing) {
-          existing.quantity += row.amount;
+          if (included) existing.quantity += row.amount;
+          existing.totalQuantity += row.amount;
           existing.transactionIds.add(transaction.id);
         } else {
           groups.set(key, {
             productName,
             vatPercentage,
             unitPriceInclVatCents,
-            quantity: row.amount,
+            quantity: included ? row.amount : 0,
+            totalQuantity: row.amount,
             transactionIds: new Set([transaction.id]),
           });
         }
@@ -90,40 +104,51 @@ export function aggregatePurchaseLines(
       quantity: group.quantity,
       totalInclVatCents: group.unitPriceInclVatCents * group.quantity,
       transactionIds: [...group.transactionIds],
+      totalQuantity: group.totalQuantity,
     }))
     .sort(
       (a, b) =>
-        b.totalInclVatCents - a.totalInclVatCents ||
+        b.unitPriceInclVatCents * b.totalQuantity - a.unitPriceInclVatCents * a.totalQuantity ||
+        b.totalQuantity - a.totalQuantity ||
         a.productName.localeCompare(b.productName) ||
         a.vatPercentage - b.vatPercentage ||
         a.unitPriceInclVatCents - b.unitPriceInclVatCents,
     );
 }
 
-export interface LinePreviewSummary {
-  count: number;
-  names: string[];
-  more: number;
-}
-
-export function summarizeLinePreview(
-  lines: readonly AggregatedPurchaseLine[],
-  maxNames = 3,
-): LinePreviewSummary {
-  const names = lines.slice(0, maxNames).map((line) => line.productName);
-  return {
-    count: lines.length,
-    names,
-    more: Math.max(0, lines.length - names.length),
-  };
-}
-
-export function itemsSummary(transaction: TransactionResponse): string {
-  const counts = new Map<string, number>();
+export function lineQuantityInTransaction(
+  transaction: TransactionResponse,
+  lineKey: string,
+): number {
+  let quantity = 0;
   for (const { subTransactionRows } of transaction.subTransactions) {
-    for (const { amount, product } of subTransactionRows) {
-      counts.set(product.name, (counts.get(product.name) ?? 0) + amount);
+    for (const row of subTransactionRows) {
+      const key = purchaseLineKey(
+        row.product.name,
+        row.product.vat.percentage,
+        row.product.priceInclVat.amount,
+      );
+      if (key === lineKey) quantity += row.amount;
     }
   }
-  return [...counts].map(([name, amount]) => `${amount}× ${name}`).join(', ');
+  return quantity;
+}
+
+export function otherItemsSummary(
+  transaction: TransactionResponse,
+  excludeKey: string,
+): string {
+  const counts = new Map<string, number>();
+  for (const { subTransactionRows } of transaction.subTransactions) {
+    for (const row of subTransactionRows) {
+      const key = purchaseLineKey(
+        row.product.name,
+        row.product.vat.percentage,
+        row.product.priceInclVat.amount,
+      );
+      if (key === excludeKey) continue;
+      counts.set(row.product.name, (counts.get(row.product.name) ?? 0) + row.amount);
+    }
+  }
+  return [...counts].map(([name, amount]) => `${amount}x ${name}`).join(', ');
 }

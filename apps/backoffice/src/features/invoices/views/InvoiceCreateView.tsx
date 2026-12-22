@@ -30,7 +30,6 @@ import {
   EligibleTransactionsCard,
   type EligibleDisclosure,
   type EligibleState,
-  type ItemDrilldownFilter,
 } from '../components/create/EligibleTransactionsCard';
 import { InvoiceTotalsCard, type CreateProblem } from '../components/create/InvoiceTotalsCard';
 import { PdfPreviewDialog } from '../components/create/PdfPreviewDialog';
@@ -176,7 +175,7 @@ export function InvoiceCreateFrame({
     ids: new Set(),
   });
   const [disclosure, setDisclosure] = useState<EligibleDisclosure>('closed');
-  const [itemFilter, setItemFilter] = useState<ItemDrilldownFilter | null>(null);
+  const [expandedItemKey, setExpandedItemKey] = useState<string | null>(null);
   const [saveFor, setSaveFor] = useState<number | null>(null);
   const [problem, setProblem] = useState<CreateProblem | null>(null);
   const [preview, setPreview] = useState<Blob | null>(null);
@@ -196,7 +195,7 @@ export function InvoiceCreateFrame({
   const excluded = exclusions.scope === scope ? exclusions.ids : EMPTY_EXCLUDED;
   if (exclusions.scope !== scope) {
     setExclusions({ scope, ids: new Set() });
-    if (itemFilter !== null) setItemFilter(null);
+    if (expandedItemKey !== null) setExpandedItemKey(null);
     if (problem !== null) setProblem(null);
   } else if (listed && exclusions.ids.size > 0) {
     const listedIds = new Set(listed.map((transaction) => transaction.id));
@@ -206,13 +205,6 @@ export function InvoiceCreateFrame({
         ids: new Set([...exclusions.ids].filter((txId) => listedIds.has(txId))),
       });
     }
-  }
-  if (
-    itemFilter !== null &&
-    listed !== null &&
-    !listed.some((transaction) => itemFilter.transactionIds.includes(transaction.id))
-  ) {
-    setItemFilter(null);
   }
 
   const selected = useMemo<ReadonlySet<number>>(
@@ -272,23 +264,28 @@ export function InvoiceCreateFrame({
     setSaveFor(null);
   }
 
+  function handleDisclosureChange(next: EligibleDisclosure) {
+    setDisclosure(next);
+    if (next !== 'items') setExpandedItemKey(null);
+  }
+
   function changeRecipient(next: UserResponse | null) {
     resetRecipientFields();
     setDisclosure('closed');
-    setItemFilter(null);
+    setExpandedItemKey(null);
     onRecipientChange(next);
   }
 
   function handleQuickPick(userId: number) {
     resetRecipientFields();
     setDisclosure('closed');
-    setItemFilter(null);
+    setExpandedItemKey(null);
     onQuickPick?.(userId);
   }
 
   function applyPreset(preset: DatePreset) {
     setExclusions({ scope, ids: new Set() });
-    setItemFilter(null);
+    setExpandedItemKey(null);
     setDisclosure('closed');
     onApplyPreset?.(preset);
   }
@@ -359,13 +356,16 @@ export function InvoiceCreateFrame({
                     );
                   })}
                   <Button
+                    aria-expanded={disclosure === 'dates'}
                     aria-pressed={activePreset === null}
                     className={cn(
-                      activePreset === null &&
+                      (activePreset === null || disclosure === 'dates') &&
                         'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
                     )}
                     disabled={busy !== null}
-                    onClick={() => setDisclosure('purchases')}
+                    onClick={() =>
+                      handleDisclosureChange(disclosure === 'dates' ? 'closed' : 'dates')
+                    }
                     size="sm"
                     type="button"
                     variant="outline"
@@ -406,9 +406,9 @@ export function InvoiceCreateFrame({
           disabled={busy !== null}
           disclosure={disclosure}
           eligible={shown}
-          itemFilter={itemFilter}
-          onDisclosureChange={setDisclosure}
-          onItemFilterChange={setItemFilter}
+          expandedItemKey={expandedItemKey}
+          onDisclosureChange={handleDisclosureChange}
+          onExpandedItemKeyChange={setExpandedItemKey}
           onQuickPick={onQuickPick ? handleQuickPick : undefined}
           onRefresh={onRefresh}
           onSelect={selectIds}

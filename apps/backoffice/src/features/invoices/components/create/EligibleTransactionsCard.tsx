@@ -5,41 +5,23 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Checkbox,
   cn,
   Collapse,
-  DataTable,
   Money,
   Skeleton,
-  type ColumnDef,
 } from '@sudosos/ui';
 import { ChevronDown } from 'lucide-react';
-import {
-  createContext,
-  memo,
-  useCallback,
-  useContext,
-  useId,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  aggregatePurchaseLines,
-  itemsSummary,
-  purchaseSource,
-  summarizeLinePreview,
-  type AggregatedPurchaseLine,
-} from '../../hooks/create.pure';
-import { formatDate, formatDay } from '../../hooks/days.pure';
+import { aggregatePurchaseLines } from '../../hooks/create.pure';
+import { formatDay } from '../../hooks/days.pure';
 import { buildPurchaseHeatmap, matchedPurchaseSpan } from '../../hooks/heatmap.pure';
 import { recipientName } from '../../hooks/recipient.pure';
 import { linesFromTransactions, vatTotals } from '../../hooks/vat.pure';
 import { AggregatedLinesPreview } from './AggregatedLinesPreview';
 import { PurchaseHeatmapStrip } from './PurchaseHeatmapStrip';
 
-export type EligibleDisclosure = 'closed' | 'items' | 'purchases';
+export type EligibleDisclosure = 'closed' | 'items' | 'dates';
 
 export type EligibleState =
   | { state: 'idle' }
@@ -52,12 +34,6 @@ export type EligibleState =
       refreshFailed: boolean;
     };
 
-export interface ItemDrilldownFilter {
-  key: string;
-  productName: string;
-  transactionIds: readonly number[];
-}
-
 export interface EligibleTransactionsCardProps {
   controls: ReactNode;
   dateControls: ReactNode;
@@ -65,8 +41,8 @@ export interface EligibleTransactionsCardProps {
   selected: ReadonlySet<number>;
   disclosure: EligibleDisclosure;
   onDisclosureChange: (panel: EligibleDisclosure) => void;
-  itemFilter: ItemDrilldownFilter | null;
-  onItemFilterChange: (filter: ItemDrilldownFilter | null) => void;
+  expandedItemKey: string | null;
+  onExpandedItemKeyChange: (key: string | null) => void;
   periodReversed: boolean;
   disabled?: boolean;
   todoAccounts?: readonly BalanceResponse[];
@@ -76,55 +52,9 @@ export interface EligibleTransactionsCardProps {
   onRefresh: () => void;
 }
 
-const LEVEL_ONE_CLASS = 'h-52 sm:h-28';
+const LEVEL_ONE_CLASS = 'h-32 sm:h-24';
 const MAX_QUICK_PICK = 6;
 const EMPTY_TRANSACTIONS: readonly TransactionResponse[] = [];
-
-interface Selection {
-  selected: ReadonlySet<number>;
-  visibleSelectedCount: number;
-  total: number;
-  toggle: (id: number) => void;
-  toggleAll: () => void;
-}
-
-const SelectionContext = createContext<Selection>({
-  selected: new Set(),
-  visibleSelectedCount: 0,
-  total: 0,
-  toggle: () => {},
-  toggleAll: () => {},
-});
-
-function SelectAllCheckbox() {
-  const { t } = useTranslation();
-  const { visibleSelectedCount, total, toggleAll } = useContext(SelectionContext);
-  return (
-    <Checkbox
-      aria-label={t('invoices.create.purchases.selectAll')}
-      checked={
-        total > 0 && visibleSelectedCount === total
-          ? true
-          : visibleSelectedCount > 0
-            ? 'indeterminate'
-            : false
-      }
-      onCheckedChange={toggleAll}
-    />
-  );
-}
-
-function PurchaseCheckbox({ id }: { id: number }) {
-  const { t } = useTranslation();
-  const { selected, toggle } = useContext(SelectionContext);
-  return (
-    <Checkbox
-      aria-label={t('invoices.create.purchases.select', { id })}
-      checked={selected.has(id)}
-      onCheckedChange={() => toggle(id)}
-    />
-  );
-}
 
 function Notice({ children }: { children: ReactNode }) {
   return (
@@ -136,123 +66,6 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-const PurchaseTable = memo(function PurchaseTable({
-  transactions,
-  onRowClick,
-}: {
-  transactions: readonly TransactionResponse[];
-  onRowClick: (transaction: TransactionResponse) => void;
-}) {
-  const { t, i18n } = useTranslation();
-
-  const columns = useMemo<ColumnDef<TransactionResponse>[]>(
-    () => [
-      {
-        id: 'select',
-        header: () => <SelectAllCheckbox />,
-        cell: ({ row }) => <PurchaseCheckbox id={row.original.id} />,
-      },
-      {
-        id: 'date',
-        header: t('invoices.create.purchases.date'),
-        cell: ({ row }) => {
-          const source = purchaseSource(row.original);
-          const items = itemsSummary(row.original);
-          return (
-            <span className="block whitespace-nowrap">
-              {row.original.createdAt ? formatDate(row.original.createdAt, i18n.language) : ''}
-              <span className="block text-xs tabular-nums text-muted-foreground">{`#${row.original.id}`}</span>
-              <span className="block max-w-32 truncate text-xs text-muted-foreground sm:hidden" title={source}>
-                {source}
-              </span>
-              <span className="block max-w-32 truncate text-xs text-muted-foreground sm:hidden" title={items}>
-                {items}
-              </span>
-            </span>
-          );
-        },
-      },
-      {
-        id: 'items',
-        header: t('invoices.create.purchases.items'),
-        cell: ({ row }) => {
-          const source = purchaseSource(row.original);
-          const items = itemsSummary(row.original);
-          return (
-            <span className="block max-w-56 lg:max-w-md xl:max-w-2xl">
-              <span className="block truncate" title={source}>
-                {source}
-              </span>
-              <span className="block truncate text-xs text-muted-foreground" title={items}>
-                {items}
-              </span>
-            </span>
-          );
-        },
-      },
-      {
-        id: 'amount',
-        header: () => <span className="block text-right">{t('invoices.create.purchases.amount')}</span>,
-        cell: ({ row }) => (
-          <span className="block whitespace-nowrap text-right">
-            <Money cents={row.original.totalPriceInclVat.amount} />
-          </span>
-        ),
-      },
-    ],
-    [t, i18n.language],
-  );
-
-  return (
-    <DataTable
-      className="min-h-0 flex-1 overflow-auto [&_:is(th,td):first-child]:w-12 max-sm:[&_:is(th,td):nth-child(3)]:hidden max-sm:[&_:is(th,td)]:px-2.5"
-      columns={columns}
-      data={transactions as TransactionResponse[]}
-      dense
-      onRowClick={onRowClick}
-      stickyHeader
-    />
-  );
-});
-
-function PurchaseList({
-  transactions,
-  selected,
-  onToggle,
-  onSelect,
-}: {
-  transactions: readonly TransactionResponse[];
-  selected: ReadonlySet<number>;
-  onToggle: (id: number) => void;
-  onSelect: (ids: ReadonlySet<number>) => void;
-}) {
-  const selection = useMemo<Selection>(() => {
-    const visibleSelectedCount = transactions.filter((tx) => selected.has(tx.id)).length;
-    return {
-      selected,
-      visibleSelectedCount,
-      total: transactions.length,
-      toggle: onToggle,
-      toggleAll: () => {
-        const next = new Set(selected);
-        const allVisibleSelected = visibleSelectedCount === transactions.length;
-        for (const tx of transactions) {
-          if (allVisibleSelected) next.delete(tx.id);
-          else next.add(tx.id);
-        }
-        onSelect(next);
-      },
-    };
-  }, [selected, transactions, onToggle, onSelect]);
-  const toggleRow = useCallback((transaction: TransactionResponse) => onToggle(transaction.id), [onToggle]);
-
-  return (
-    <SelectionContext.Provider value={selection}>
-      <PurchaseTable onRowClick={toggleRow} transactions={transactions} />
-    </SelectionContext.Provider>
-  );
-}
-
 export function EligibleTransactionsCard({
   controls,
   dateControls,
@@ -260,8 +73,8 @@ export function EligibleTransactionsCard({
   selected,
   disclosure,
   onDisclosureChange,
-  itemFilter,
-  onItemFilterChange,
+  expandedItemKey,
+  onExpandedItemKeyChange,
   periodReversed,
   disabled = false,
   todoAccounts = [],
@@ -273,7 +86,7 @@ export function EligibleTransactionsCard({
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'invoices.create.purchases' });
   const { t: tRoot } = useTranslation();
   const panelId = useId();
-  const [renderedPanel, setRenderedPanel] = useState<'items' | 'purchases'>('purchases');
+  const [renderedPanel, setRenderedPanel] = useState<'items' | 'dates'>('items');
   if (disclosure !== 'closed' && renderedPanel !== disclosure) {
     setRenderedPanel(disclosure);
   }
@@ -283,7 +96,6 @@ export function EligibleTransactionsCard({
     () => transactions.filter((transaction) => selected.has(transaction.id)),
     [transactions, selected],
   );
-  const allLines = useMemo(() => aggregatePurchaseLines(transactions), [transactions]);
   const selectedLines = useMemo(
     () => aggregatePurchaseLines(selectedTransactions),
     [selectedTransactions],
@@ -302,7 +114,7 @@ export function EligibleTransactionsCard({
       : `${formatDay(includedSpan.firstDay, i18n.language)} - ${formatDay(includedSpan.lastDay, i18n.language)}`
     : null;
 
-  const summaryCount =
+  const purchaseCountText =
     selected.size === 0
       ? t('summaryNone', { total: transactions.length })
       : selected.size === transactions.length
@@ -313,35 +125,10 @@ export function EligibleTransactionsCard({
             excluded: transactions.length - selected.size,
           });
 
-  const linePreview = useMemo(() => summarizeLinePreview(selectedLines), [selectedLines]);
-  const itemsPreviewText =
-    linePreview.count === 0
-      ? t('noItemsIncluded')
-      : `${t('itemsCount', { count: linePreview.count })} \u00B7 ${
-          linePreview.more > 0
-            ? t('itemsMore', { names: linePreview.names.join(', '), count: linePreview.more })
-            : linePreview.names.join(', ')
-        }`;
-
-  const displayedTransactions = useMemo(() => {
-    if (!itemFilter) return transactions;
-    const allowed = new Set(itemFilter.transactionIds);
-    return transactions.filter((tx) => allowed.has(tx.id));
-  }, [transactions, itemFilter]);
+  const sublineText = `${t('itemsCount', { count: selectedLines.length })} \u00B7 ${purchaseCountText}`;
 
   const panelOpen =
-    disclosure === 'purchases' || (disclosure === 'items' && transactions.length > 0);
-
-  function handleSelectLine(line: AggregatedPurchaseLine) {
-    const fullIds =
-      allLines.find((entry) => entry.key === line.key)?.transactionIds ?? line.transactionIds;
-    onItemFilterChange({
-      key: line.key,
-      productName: line.productName,
-      transactionIds: fullIds,
-    });
-    onDisclosureChange('purchases');
-  }
+    disclosure === 'dates' || (disclosure === 'items' && transactions.length > 0);
 
   function handleIncludeAll() {
     onSelect(new Set(transactions.map((tx) => tx.id)));
@@ -361,7 +148,7 @@ export function EligibleTransactionsCard({
         {eligible.state === 'idle' ? (
           quickPick.length > 0 && onQuickPick ? (
             <div
-              className="flex min-h-52 flex-col justify-center gap-4 overflow-auto rounded-md border border-border p-4 sm:min-h-28"
+              className="flex min-h-32 flex-col justify-center gap-4 overflow-auto rounded-md border border-border p-4 sm:min-h-24"
               data-testid="quick-pick-panel"
             >
               <p className="text-center text-sm text-muted-foreground">{t('idle')}</p>
@@ -399,15 +186,12 @@ export function EligibleTransactionsCard({
             data-testid="eligible-skeleton"
           >
             <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-5 w-52 max-w-full" />
-              <Skeleton className="h-4 w-72 max-w-full" />
+              <Skeleton className="h-5 w-48 max-w-full" />
+              <Skeleton className="h-4 w-40 max-w-full" />
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-3">
               <Skeleton className="h-5 w-16" />
-              <div className="flex items-center gap-2">
-                <Skeleton className="h-8 w-24" />
-                <Skeleton className="h-8 w-40" />
-              </div>
+              <Skeleton className="h-8 w-24" />
             </div>
           </div>
         ) : eligible.state === 'failed' ? (
@@ -421,23 +205,24 @@ export function EligibleTransactionsCard({
           <Notice>{periodReversed ? t('period') : t('empty')}</Notice>
         ) : (
           <div
-            className="flex min-h-52 flex-col justify-center gap-3 rounded-md border border-border px-4 py-3 sm:min-h-28 sm:flex-row sm:items-center sm:justify-between"
+            className="flex min-h-32 flex-col justify-center gap-3 rounded-md border border-border px-4 py-3 sm:min-h-24 sm:flex-row sm:items-center sm:justify-between"
             data-testid="eligible-summary"
           >
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                 <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" role="status">
-                  <span className="font-semibold text-foreground">{summaryCount}</span>
-                  {spanLabel ? (
-                    <>
-                      <span aria-hidden="true" className="text-muted-foreground">
-                        {'\u00B7'}
-                      </span>
-                      <span className="tabular-nums text-muted-foreground" data-testid="matched-span">
-                        {spanLabel}
-                      </span>
-                    </>
-                  ) : null}
+                  {selected.size === 0 ? (
+                    <span className="font-medium text-foreground">{t('noneIncluded')}</span>
+                  ) : spanLabel ? (
+                    <span
+                      className="font-medium tabular-nums text-foreground"
+                      data-testid="matched-span"
+                    >
+                      {spanLabel}
+                    </span>
+                  ) : (
+                    <span className="font-medium text-foreground">{purchaseCountText}</span>
+                  )}
                   {eligible.checking ? (
                     <span className="text-muted-foreground">{t('checking')}</span>
                   ) : null}
@@ -462,66 +247,36 @@ export function EligibleTransactionsCard({
                   </span>
                 ) : null}
               </div>
-              <p
-                className="truncate text-xs text-muted-foreground"
-                data-testid="items-summary"
-                title={itemsPreviewText}
-              >
-                {itemsPreviewText}
+              <p className="text-xs text-muted-foreground" data-testid="items-summary">
+                {sublineText}
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-3">
               <span className="text-base font-semibold tabular-nums">
                 <Money cents={total} />
               </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  aria-controls={disclosure === 'items' ? panelId : undefined}
-                  aria-expanded={disclosure === 'items'}
+              <Button
+                aria-controls={disclosure === 'items' ? panelId : undefined}
+                aria-expanded={disclosure === 'items'}
+                className={cn(
+                  disclosure === 'items' &&
+                    'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
+                )}
+                disabled={disabled}
+                onClick={() => onDisclosureChange(disclosure === 'items' ? 'closed' : 'items')}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {t('showItems', { count: selectedLines.length })}
+                <ChevronDown
+                  aria-hidden="true"
                   className={cn(
-                    disclosure === 'items' &&
-                      'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
+                    'size-4 transition-transform motion-reduce:transition-none',
+                    disclosure === 'items' && 'rotate-180',
                   )}
-                  disabled={disabled}
-                  onClick={() => onDisclosureChange(disclosure === 'items' ? 'closed' : 'items')}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t('showItems', { count: selectedLines.length })}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      'size-4 transition-transform motion-reduce:transition-none',
-                      disclosure === 'items' && 'rotate-180',
-                    )}
-                  />
-                </Button>
-                <Button
-                  aria-controls={disclosure === 'purchases' ? panelId : undefined}
-                  aria-expanded={disclosure === 'purchases'}
-                  className={cn(
-                    disclosure === 'purchases' &&
-                      'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
-                  )}
-                  disabled={disabled}
-                  onClick={() =>
-                    onDisclosureChange(disclosure === 'purchases' ? 'closed' : 'purchases')
-                  }
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t('showDetails', { count: transactions.length })}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      'size-4 transition-transform motion-reduce:transition-none',
-                      disclosure === 'purchases' && 'rotate-180',
-                    )}
-                  />
-                </Button>
-              </div>
+                />
+              </Button>
             </div>
           </div>
         )}
@@ -529,95 +284,51 @@ export function EligibleTransactionsCard({
           {renderedPanel === 'items' ? (
             <div className="border-t border-border pt-3" data-testid="items-panel">
               <AggregatedLinesPreview
-                activeKey={itemFilter?.key ?? null}
                 disabled={disabled}
-                lines={selectedLines}
+                expandedKey={expandedItemKey}
+                onExpandedKeyChange={onExpandedItemKeyChange}
                 onIncludeAll={handleIncludeAll}
-                onSelectLine={handleSelectLine}
+                onToggleTransaction={onToggle}
+                selected={selected}
+                transactions={transactions}
               />
             </div>
           ) : (
-            <div
-              className="space-y-3 border-t border-border pt-3"
-              data-testid="dates-and-purchases-panel"
-            >
+            <div className="space-y-3 border-t border-border pt-3" data-testid="dates-panel">
               {dateControls}
               {transactions.length > 0 ? (
-                <>
-                  <PurchaseHeatmapStrip
-                    actions={
-                      <>
-                        {selected.size > 0 ? (
-                          <Button
-                            disabled={disabled}
-                            onClick={handleClearSelection}
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                          >
-                            {t('clearSelection')}
-                          </Button>
-                        ) : null}
-                        {selected.size < transactions.length ? (
-                          <Button
-                            disabled={disabled}
-                            onClick={handleIncludeAll}
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                          >
-                            {t('includeAll')}
-                          </Button>
-                        ) : null}
-                      </>
-                    }
-                    disabled={disabled}
-                    heatmap={heatmap}
-                    onSelect={onSelect}
-                    selected={selected}
-                  />
-                  {itemFilter ? (
-                    <div
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
-                      data-testid="item-filter-bar"
-                    >
-                      <span>
-                        {t('itemFilter', {
-                          product: itemFilter.productName,
-                          count: displayedTransactions.length,
-                        })}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
+                <PurchaseHeatmapStrip
+                  actions={
+                    <>
+                      {selected.size > 0 ? (
                         <Button
                           disabled={disabled}
-                          onClick={() => onDisclosureChange('items')}
+                          onClick={handleClearSelection}
                           size="sm"
                           type="button"
                           variant="ghost"
                         >
-                          {t('backToItems')}
+                          {t('clearSelection')}
                         </Button>
+                      ) : null}
+                      {selected.size < transactions.length ? (
                         <Button
                           disabled={disabled}
-                          onClick={() => onItemFilterChange(null)}
+                          onClick={handleIncludeAll}
                           size="sm"
                           type="button"
-                          variant="outline"
+                          variant="ghost"
                         >
-                          {t('showAllPurchases')}
+                          {t('includeAll')}
                         </Button>
-                      </div>
-                    </div>
-                  ) : null}
-                  <div className="flex max-h-80 flex-col">
-                    <PurchaseList
-                      onSelect={onSelect}
-                      onToggle={onToggle}
-                      selected={selected}
-                      transactions={displayedTransactions}
-                    />
-                  </div>
-                </>
+                      ) : null}
+                    </>
+                  }
+                  disabled={disabled}
+                  heatmap={heatmap}
+                  onSelect={onSelect}
+                  selected={selected}
+                />
               ) : null}
             </div>
           )}
