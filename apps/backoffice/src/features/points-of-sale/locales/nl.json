@@ -1,0 +1,169 @@
+{
+  "nav": "Kassa's",
+  "title": "Kassa's",
+  "actions": {
+    "new": "Nieuwe kassa",
+    "clearFilters": "Filters wissen",
+    "retry": "Opnieuw proberen",
+    "cancel": "Annuleren",
+    "create": "Aanmaken",
+    "creating": "Aanmaken...",
+    "save": "Wijzigingen opslaan",
+    "saving": "Opslaan...",
+    "delete": "Kassa verwijderen",
+    "deleting": "Verwijderen...",
+    "remove": "{{name}} weghalen",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "done": "Klaar",
+    "back": "Terug naar kassa's"
+  },
+  "mode": {
+    "label": "Modus",
+    "all": "Alle modi",
+    "selfService": "Zelfbediening",
+    "cashier": "Kassiermodus",
+    "checkbox": "Koper moet inloggen (zelfbediening)",
+    "selfServiceHint": "Kopers loggen in op de kassa en betalen voor zichzelf.",
+    "cashierHint": "Een kassier slaat verkopen aan voor anderen."
+  },
+  "directory": {
+    "searchLabel": "Zoeken",
+    "searchPlaceholder": "Zoek kassa's...",
+    "ownerLabel": "Eigenaar",
+    "allOwners": "Alle eigenaren",
+    "columns": {
+      "name": "Naam",
+      "owner": "Eigenaar",
+      "mode": "Modus",
+      "containers": "Containers"
+    },
+    "emptyTitle": "Nog geen kassa's",
+    "emptyDescription": "Kassa's verschijnen hier zodra ze zijn aangemaakt.",
+    "noMatchesTitle": "Geen kassa's gevonden",
+    "noMatchesDescription": "Er zijn geen kassa's die aan de filters voldoen.",
+    "errorTitle": "Kassa's laden is mislukt",
+    "errorDescription": "Controleer je verbinding en probeer het opnieuw."
+  },
+  "pagination": {
+    "summary": "{{from}}-{{to}} van {{total}}",
+    "pageOf": "Pagina {{page}} van {{pages}}",
+    "rowsPerPage": "Rijen per pagina"
+  },
+  "form": {
+    "name": "Naam",
+    "namePlaceholder": "bijv. Borrelbar",
+    "owner": "Eigenaar",
+    "ownerPlaceholder": "Kies een orgaan"
+  },
+  "validation": {
+    "nameRequired": "Vul een naam in.",
+    "nameTooLong": "Gebruik maximaal 64 tekens.",
+    "ownerRequired": "Kies een eigenaar."
+  },
+  "errors": {
+    "gone": "Deze kassa bestaat niet meer. Misschien heeft iemand hem verwijderd.",
+    "rejected": "De server accepteert deze instellingen niet. Misschien is een container of rol gewijzigd; laad de pagina opnieuw en probeer het nog eens.",
+    "forbidden": "Je hebt geen rechten om dit te doen.",
+    "failed": "Er ging iets mis. Controleer je verbinding en probeer het opnieuw."
+  },
+  "create": {
+    "title": "Nieuwe kassa",
+    "description": "De eigenaar kun je later niet wijzigen.",
+    "chooseOwnerFirst": "Kies een eigenaar om te zien welke containers je kunt toevoegen."
+  },
+  "containers": {
+    "title": "Containers",
+    "add": "Container toevoegen",
+    "addTitle": "Containers toevoegen",
+    "addDescription": "Kies uit de containers van {{owner}} en openbare containers van andere organen.",
+    "searchLabel": "Containers zoeken",
+    "searchPlaceholder": "Zoek containers...",
+    "empty": "Op deze kassa is nog niets te koop.",
+    "noMatches": "Geen containers gevonden.",
+    "loadError": "Containers laden is mislukt.",
+    "more": "Je ziet alleen de eerste resultaten. Zoek om andere containers te vinden.",
+    "selected_one": "{{count}} geselecteerd",
+    "selected_other": "{{count}} geselecteerd",
+    "products_one": "{{count}} product",
+    "products_other": "{{count}} producten",
+    "public": "Openbaar",
+    "private": "Privé",
+    "noPermission": "Je hebt geen rechten om containers op te vragen, dus je kunt ze alleen weghalen.",
+    "revenueNote": "De opbrengst gaat naar de eigenaar van elke container, niet naar de eigenaar van de kassa.",
+    "edit": "Bewerken",
+    "view": "Bekijken"
+  },
+  "roles": {
+    "title": "Kassiersrollen",
+    "hint": "Mensen met deze rollen kunnen op deze kassa verkopen aanslaan, naast de leden van de eigenaar.",
+    "none": "Geen kassiersrollen toegewezen.",
+    "noneAvailable": "Er zijn nog geen eigen rollen.",
+    "loadError": "Rollen laden is mislukt. De toegewezen rollen blijven zoals ze zijn.",
+    "readOnly": "Je hebt geen rechten om kassiersrollen te wijzigen.",
+    "selfServiceNote": "Kassiersrollen gelden alleen in de kassiermodus. Ze blijven bewaard voor als je terugschakelt."
+  },
+  "detail": {
+    "tabs": {
+      "overview": "Overzicht",
+      "associates": "Betrokkenen",
+      "transactions": "Transacties"
+    },
+    "ownedBy": "Eigendom van",
+    "notFoundTitle": "Kassa niet gevonden",
+    "notFoundDescription": "Misschien is hij verwijderd, of heb je er geen toegang toe.",
+    "errorTitle": "Deze kassa laden is mislukt",
+    "errorDescription": "Controleer je verbinding en probeer het opnieuw."
+  },
+  "settings": {
+    "title": "Instellingen",
+    "theme": "Thema",
+    "saved": "Kassa opgeslagen.",
+    "notice": "Wijzigingen zijn automatisch zichtbaar op de kassa."
+  },
+  "themes": {
+    "sudosos-red": "SudoSOS-rood",
+    "athena-pink-blue": "Athena-roze-blauw",
+    "beta-blue": "Beta-blauw",
+    "boom-mango": "Boom-mango",
+    "defi-lilac": "Defi-lila",
+    "gepwnage-yellow": "GEPWNAGE-geel",
+    "grolsch-green": "Grolsch-groen",
+    "ivv-navy": "IVV-marineblauw"
+  },
+  "delete": {
+    "confirmTitle": "{{name}} verwijderen?",
+    "confirmBody": "De kassa werkt direct niet meer. Eerdere transacties blijven bewaard. Je kunt dit niet ongedaan maken.",
+    "confirmAction": "Verwijderen"
+  },
+  "associates": {
+    "owner": "Eigenaar",
+    "members": "Leden",
+    "membersHint": "Leden van de eigenaar kunnen op deze kassa verkopen aanslaan.",
+    "noMembers": "Dit orgaan heeft geen actieve leden.",
+    "cashiers": "Kassiers",
+    "cashiersHint": "Kunnen verkopen aanslaan via: {{roles}}",
+    "noCashierRoles": "Er zijn geen kassiersrollen toegewezen aan deze kassa.",
+    "noCashiers": "Niemand heeft deze rollen: {{roles}}",
+    "selfServiceNote": "Deze kassa staat op zelfbediening, dus leden en kassiers kunnen geen verkopen voor anderen aanslaan.",
+    "errorTitle": "De betrokkenen laden is mislukt"
+  },
+  "transactions": {
+    "columns": {
+      "date": "Datum",
+      "buyer": "Koper",
+      "total": "Totaal"
+    },
+    "cardTerminal": "Pinautomaat",
+    "emptyTitle": "Nog geen transacties",
+    "emptyDescription": "Aankopen op deze kassa verschijnen hier.",
+    "errorTitle": "De transacties laden is mislukt",
+    "open": "Open transactie {{id}},",
+    "title": "Transactie #{{id}}",
+    "enteredBy": "Ingevoerd door",
+    "creditedTo": "Opbrengst voor",
+    "close": "Sluiten",
+    "notFound": "Deze transactie bestaat niet meer, of je hebt er geen toegang toe.",
+    "detailErrorTitle": "Deze transactie laden is mislukt"
+  }
+}

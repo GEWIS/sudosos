@@ -1,0 +1,169 @@
+{
+  "nav": "Points of sale",
+  "title": "Points of sale",
+  "actions": {
+    "new": "New point of sale",
+    "clearFilters": "Clear filters",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "create": "Create",
+    "creating": "Creating...",
+    "save": "Save changes",
+    "saving": "Saving...",
+    "delete": "Delete point of sale",
+    "deleting": "Deleting...",
+    "remove": "Remove {{name}}",
+    "previous": "Previous",
+    "next": "Next",
+    "done": "Done",
+    "back": "Back to points of sale"
+  },
+  "mode": {
+    "label": "Mode",
+    "all": "All modes",
+    "selfService": "Self-service",
+    "cashier": "Cashier mode",
+    "checkbox": "Require buyer sign-in (self-service)",
+    "selfServiceHint": "Buyers sign in on the till and pay for themselves.",
+    "cashierHint": "A cashier rings up sales for others."
+  },
+  "directory": {
+    "searchLabel": "Search",
+    "searchPlaceholder": "Search points of sale...",
+    "ownerLabel": "Owner",
+    "allOwners": "All owners",
+    "columns": {
+      "name": "Name",
+      "owner": "Owner",
+      "mode": "Mode",
+      "containers": "Containers"
+    },
+    "emptyTitle": "No points of sale yet",
+    "emptyDescription": "Tills show up here once they are created.",
+    "noMatchesTitle": "No points of sale found",
+    "noMatchesDescription": "No points of sale match the current filters.",
+    "errorTitle": "Could not load points of sale",
+    "errorDescription": "Check your connection and try again."
+  },
+  "pagination": {
+    "summary": "Showing {{from}}-{{to}} of {{total}}",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "rowsPerPage": "Rows per page"
+  },
+  "form": {
+    "name": "Name",
+    "namePlaceholder": "e.g. Borrel bar",
+    "owner": "Owner",
+    "ownerPlaceholder": "Select an organ"
+  },
+  "validation": {
+    "nameRequired": "Enter a name.",
+    "nameTooLong": "Use at most 64 characters.",
+    "ownerRequired": "Select an owner."
+  },
+  "errors": {
+    "gone": "This point of sale no longer exists. Someone may have deleted it.",
+    "rejected": "The server did not accept these settings. A container or role may have changed; reload the page and try again.",
+    "forbidden": "You do not have permission to do this.",
+    "failed": "Something went wrong. Check your connection and try again."
+  },
+  "create": {
+    "title": "New point of sale",
+    "description": "The owner cannot be changed later.",
+    "chooseOwnerFirst": "Select an owner to see which containers you can add."
+  },
+  "containers": {
+    "title": "Containers",
+    "add": "Add container",
+    "addTitle": "Add containers",
+    "addDescription": "Choose from the containers of {{owner}} and public containers of other organs.",
+    "searchLabel": "Search containers",
+    "searchPlaceholder": "Search containers...",
+    "empty": "This till has nothing to sell yet.",
+    "noMatches": "No containers found.",
+    "loadError": "Could not load containers.",
+    "more": "Only the first results are shown. Search to find other containers.",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "products_one": "{{count}} product",
+    "products_other": "{{count}} products",
+    "public": "Public",
+    "private": "Private",
+    "noPermission": "You do not have permission to list containers, so you can only remove them.",
+    "revenueNote": "Sales are credited to the owner of each container, not to the owner of the till.",
+    "edit": "Edit",
+    "view": "View"
+  },
+  "roles": {
+    "title": "Cashier roles",
+    "hint": "People with these roles can ring up sales on this till, next to the members of the owner.",
+    "none": "No cashier roles assigned.",
+    "noneAvailable": "There are no custom roles yet.",
+    "loadError": "Could not load roles. The assigned roles stay as they are.",
+    "readOnly": "You do not have permission to change cashier roles.",
+    "selfServiceNote": "Cashier roles only apply in cashier mode. They are kept for when you switch back."
+  },
+  "detail": {
+    "tabs": {
+      "overview": "Overview",
+      "associates": "Associates",
+      "transactions": "Transactions"
+    },
+    "ownedBy": "Owned by",
+    "notFoundTitle": "Point of sale not found",
+    "notFoundDescription": "It may have been deleted, or you may not have access to it.",
+    "errorTitle": "Could not load this point of sale",
+    "errorDescription": "Check your connection and try again."
+  },
+  "settings": {
+    "title": "Settings",
+    "theme": "Theme",
+    "saved": "Point of sale saved.",
+    "notice": "Changes take effect on the till automatically."
+  },
+  "themes": {
+    "sudosos-red": "SudoSOS red",
+    "athena-pink-blue": "Athena pink and blue",
+    "beta-blue": "Beta blue",
+    "boom-mango": "Boom mango",
+    "defi-lilac": "Defi lilac",
+    "gepwnage-yellow": "GEPWNAGE yellow",
+    "grolsch-green": "Grolsch green",
+    "ivv-navy": "IVV navy"
+  },
+  "delete": {
+    "confirmTitle": "Delete {{name}}?",
+    "confirmBody": "The till stops working right away. Past transactions are kept. You cannot undo this.",
+    "confirmAction": "Delete"
+  },
+  "associates": {
+    "owner": "Owner",
+    "members": "Members",
+    "membersHint": "Members of the owner can ring up sales on this till.",
+    "noMembers": "This organ has no active members.",
+    "cashiers": "Cashiers",
+    "cashiersHint": "Can ring up sales through: {{roles}}",
+    "noCashierRoles": "No cashier roles are assigned to this till.",
+    "noCashiers": "Nobody has these roles: {{roles}}",
+    "selfServiceNote": "This till is in self-service mode, so members and cashiers cannot ring up sales for others.",
+    "errorTitle": "Could not load the associates"
+  },
+  "transactions": {
+    "columns": {
+      "date": "Date",
+      "buyer": "Buyer",
+      "total": "Total"
+    },
+    "cardTerminal": "Card terminal",
+    "emptyTitle": "No transactions yet",
+    "emptyDescription": "Purchases on this till show up here.",
+    "errorTitle": "Could not load the transactions",
+    "open": "Open transaction {{id}},",
+    "title": "Transaction #{{id}}",
+    "enteredBy": "Entered by",
+    "creditedTo": "Credited to",
+    "close": "Close",
+    "notFound": "This transaction no longer exists, or you may not have access to it.",
+    "detailErrorTitle": "Could not load this transaction"
+  }
+}
