@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Home, ReceiptText, Wallet } from 'lucide-react';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import { GEWIS_THEMES } from '../themes/theme';
 import {
   AppFooter,
@@ -157,6 +157,25 @@ export const FullWidthBackofficeTopbar: Story = {
     await expect(footerInner).toHaveClass('max-w-none');
     await expect(footerInner).not.toHaveClass('max-w-7xl');
     await expect(getComputedStyle(footerInner).maxWidth).toBe('none');
+  },
+};
+
+export const FooterBuildInfo: Story = {
+  render: () => <AppFooter />,
+  beforeEach: () => {
+    const tags = Object.entries({
+      'build-branch': 'feat/footer-build-info',
+      'build-commit': '0123456',
+    }).map(([name, content]) => Object.assign(document.createElement('meta'), { name, content }));
+    document.head.append(...tags);
+    return () => tags.forEach((tag) => tag.remove());
+  },
+  play: async ({ canvasElement }) => {
+    const notice = within(canvasElement).getByRole('button', { name: /^© \d{4} GEWIS$/ });
+    await userEvent.click(notice);
+    await expect(notice).toHaveTextContent(/^feat\/footer-build-info#0123456$/);
+    await userEvent.click(notice);
+    await expect(notice).toHaveTextContent(/^© \d{4} GEWIS$/);
   },
 };
 

@@ -91,7 +91,7 @@ The QR link `${URL}/auth/qr/confirm?sessionId=<uuid>` and the reset link `${URL}
 - Keep the wordmark, crest, language switch, light/dark switch and account menu (Profile, Sign out; pre-ToS: Sign out only) in the signed-in topbar. The account button shows the member's name and is announced as "Signed in as <name>".
 - Below the `sm` breakpoint, fold the switches and account menu into one Menu button and hide the crest; keep the wordmark.
 - Start in the language saved in the `sudosos_locale` cookie, else the first supported browser language, else English. Save the light/dark choice only when the member picks one; until then follow the device.
-- The slim footer shows the copyright symbol, current year, GEWIS and a Contact dialog. Include the Terms of Service link only where the route permits it.
+- The slim footer shows the copyright symbol, current year, GEWIS and a Contact dialog. Pressing the copyright notice replaces it with the branch and commit of the running build, such as `next#9de4355`; pressing again restores it. Include the Terms of Service link only where the route permits it.
 
 ## 3. User Stories
 

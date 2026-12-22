@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { buildInfoPlugin } from '../../scripts/build-info.mjs';
 import { purchaseReportRecipient } from './src/components/activity/purchase-report.pure.ts';
 
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:3000';
@@ -37,7 +38,7 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), buildInfoPlugin()],
     define: {
       'import.meta.env.WALLET_FINANCIAL_RESPONSIBLE': JSON.stringify(email ?? ''),
       'import.meta.env.WALLET_SECRETARY_EMAIL': JSON.stringify(secretaryEmail ?? ''),

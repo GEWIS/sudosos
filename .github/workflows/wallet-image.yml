@@ -12,6 +12,7 @@ on:
       - 'packages/i18n/**'
       - 'packages/ledger/**'
       - 'packages/ui/**'
+      - 'scripts/build-info.mjs'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -81,6 +82,8 @@ jobs:
         VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}
         VITE_APP_SECRETARY_EMAIL=${{ needs.config.outputs.secretary }}
         VITE_APP_PRIVACY_EMAIL=${{ needs.config.outputs.privacy }}
+        GIT_COMMIT_BRANCH=${{ github.ref_name }}
+        GIT_COMMIT_SHA=${{ github.sha }}
 
   deploy-test:
     needs: [config, publish]
