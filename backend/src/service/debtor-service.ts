@@ -66,7 +66,10 @@
  * {@link fines!Fine | Fine} per eligible user, one debit
  * {@link transfers!Transfer | Transfer} per fine, and one `UserGotFined` notification per
  * fined user. The amount per fine caps at 5 EUR via the local `calculateFine` helper. The
- * endpoint is `POST /fines/handouts`.
+ * given users are locked and checked again, so whoever paid since the list was made is
+ * skipped. A batch covers the time from its reference date until now, and is refused when
+ * another batch was handed out in that time: a double submit or a second admin would fine
+ * everyone twice. The endpoint is `POST /fines/handouts`.
  *
  * ### Waive
  * {@link DebtorService.waiveFines | waiveFines} creates a credit transfer on the user's
@@ -150,6 +153,9 @@ interface RemovedFine {
   /** Only present when deleting the fine lowered or deleted the waiver of its group. */
   waivedAmount?: AuditFieldChange;
 }
+
+/** Only users with this balance or less, in cents, can be fined. */
+const MAX_FINEABLE_BALANCE = -500;
 
 /**
  * Calculate the fine given a (negative) balance between [0, 5.00] euros
@@ -258,7 +264,7 @@ export default class DebtorService extends WithManager {
     if (referenceDates.length === 0) throw new InvalidInputError('No reference dates given.');
 
     const balances = await Promise.all(referenceDates.map((date) => new BalanceService().getBalances({
-      maxBalance: DineroTransformer.Instance.from(-500),
+      maxBalance: DineroTransformer.Instance.from(MAX_FINEABLE_BALANCE),
       date,
       userTypes,
       active,
@@ -282,32 +288,48 @@ export default class DebtorService extends WithManager {
   }
 
   /**
-   * Write fines in a single database transaction to database for all given user ids,
-   * together with the audit entry for the handout.
+   * Write fines in a single database transaction to database for the given user ids,
+   * together with the audit entry for the handout. The users are locked first. Users who
+   * did not have at most -5 euros balance both now and on the reference date are skipped.
    * @param params - see {@link HandOutFinesParams}: `referenceDate` is the date the fines are
    * based on; `userIds` are the users to fine.
    * @param createdBy - user handing out the fines, recorded in the audit log.
+   * @throws InvalidInputError when the reference date is in the future.
+   * @throws ConflictError when fines were already handed out after the reference date.
    */
   public async handOutFines({
     referenceDate, userIds,
   }: HandOutFinesParams, createdBy: User): Promise<FineHandoutEvent> {
-    const previousFineGroup = (await this.manager.find(FineHandoutEvent, {
-      order: { id: 'desc' },
-      relations: {
-        fines: {
-          userFineGroup: true,
-        },
-      },
-      take: 1,
-    }))[0];
-
-    const [balanceRecords] = await new BalanceService(this.manager).getBalances({
-      date: referenceDate,
-      ids: userIds,
-    });
+    // No handout is ever created after a future date, so the check for a duplicate would always pass.
+    if (referenceDate.getTime() > Date.now()) throw new InvalidInputError('The reference date cannot be in the future.');
 
     // NOTE: executed in single transaction
-    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await runInTransaction(this.manager, async (manager) => {
+    // The creator is locked as well. Saving the event locks their row anyway, which can deadlock when it
+    // happens out of order, and a double submit without any users to fine has no other row to wait for.
+    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await runInTransactionWithLockedUsers(this.manager, [createdBy.id, ...userIds], async (manager) => {
+      const previousFineGroup = (await manager.find(FineHandoutEvent, {
+        order: { id: 'desc' },
+        relations: {
+          fines: {
+            userFineGroup: true,
+          },
+        },
+        take: 1,
+      }))[0];
+      // A new round may start exactly when the previous one was handed out.
+      if (previousFineGroup && previousFineGroup.createdAt.getTime() > referenceDate.getTime()) {
+        throw new ConflictError(`Fines were already handed out after the reference date, in fine handout event ${previousFineGroup.id}.`);
+      }
+
+      const balanceService = new BalanceService(manager);
+      const maxBalance = DineroTransformer.Instance.from(MAX_FINEABLE_BALANCE);
+      const [currentDebtors] = await balanceService.getBalances({ ids: userIds, maxBalance });
+      const [balanceRecords] = await balanceService.getBalances({
+        date: referenceDate,
+        ids: currentDebtors.map((b) => b.id),
+        maxBalance,
+      });
+
       // Create a new fine group to "connect" all these fines
       const fineHandoutEvent = Object.assign(new FineHandoutEvent(), {
         referenceDate,
@@ -321,8 +343,6 @@ export default class DebtorService extends WithManager {
       const fines: Fine[] = [];
       for (const b of balanceRecords) {
         const amount = calculateFine(b.amount);
-        // A balance above -5 euros yields no fine, so do not create a transfer, fine or notification for it.
-        if (amount.isZero()) continue;
         const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
         const user = await manager.findOne(User, { ...UserService.getOptions({ id: b.id, allowDeleted: true }), relations: {
           currentFines: {
@@ -371,7 +391,10 @@ export default class DebtorService extends WithManager {
         action: AuditAction.FINE_HANDOUT,
         entityType: AuditEntityType.FINE_HANDOUT_EVENT,
         entityId: fineHandoutEvent.id,
-        changes: { userIds, referenceDate: referenceDate.toISOString() },
+        changes: {
+          userIds: savedFines.map((f) => f.userFineGroup.userId),
+          referenceDate: referenceDate.toISOString(),
+        },
       });
       return { fines: savedFines, fineHandoutEvent, notifications: notifications };
     });

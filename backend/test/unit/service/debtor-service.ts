@@ -43,6 +43,7 @@ import { FineSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../..
 import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
+import { ConflictError } from '../../../src/errors';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
 describe('DebtorService', (): void => {
@@ -400,7 +401,7 @@ describe('DebtorService', (): void => {
   describe('deleteFineHandout', () => {
     it('removes fine handout event and associated fines/transfers', async () => {
       const debtorService = new DebtorService();
-      const referenceDate = new Date('2021-01-30');
+      const referenceDate = new Date();
 
       const usersToFine = await debtorService.calculateFinesOnDate({ referenceDates: [referenceDate] });
       expect(usersToFine.length).to.be.greaterThan(0);
@@ -721,22 +722,8 @@ describe('DebtorService', (): void => {
 
     await Fine.clear();
     await Transfer.remove(fineTransfers);
-
-    // Truncate instead of clear otherwise; mysql fails.
-    const queryRunner = ctx.connection.createQueryRunner();
-    await queryRunner.connect();
-    try {
-      await queryRunner.startTransaction();
-      await queryRunner.query('SET FOREIGN_KEY_CHECKS = 0');
-      await queryRunner.query('TRUNCATE TABLE `FineHandoutEvent`');
-      await queryRunner.query('TRUNCATE TABLE `UserFineGroup`');
-      await queryRunner.query('SET FOREIGN_KEY_CHECKS = 1');
-      await queryRunner.commitTransaction();
-    } catch (error) {
-      await queryRunner.rollbackTransaction();
-    } finally {
-      await queryRunner.release();
-    }
+    // A handout that is left behind blocks every later one with an earlier reference date.
+    await FineHandoutEvent.createQueryBuilder().delete().execute();
   }
 
   /**
@@ -816,7 +803,7 @@ describe('DebtorService', (): void => {
       const referenceDate = new Date('2021-01-30');
       const debtorService = new DebtorService();
       const usersToFine = await debtorService.calculateFinesOnDate({
-        referenceDates: [referenceDate],
+        referenceDates: [referenceDate, new Date()],
       });
       const fineHandoutEvent = await debtorService.handOutFines({
         userIds: usersToFine.map((u) => u.id),
@@ -856,7 +843,7 @@ describe('DebtorService', (): void => {
       const referenceDate = new Date('2021-01-30');
       const debtorService = new DebtorService();
       const usersToFine = await debtorService.calculateFinesOnDate({
-        referenceDates: [referenceDate],
+        referenceDates: [referenceDate, new Date()],
       });
       const usersWithoutFines = ctx.users.filter((u) => !ctx.userFineGroups.some((g) => g.userId === u.id));
       const user = usersToFine.find((u) => usersWithoutFines.find((u2) => u2.id === u.id));
@@ -960,6 +947,84 @@ describe('DebtorService', (): void => {
 
       // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
+    });
+
+    describe('checks at the moment of the handout', () => {
+      const referenceDate = new Date('2021-01-30');
+
+      /** Create a user whose balance changed by the given cents before and after the reference date. */
+      async function createUserWithBalance(before: number, after: number): Promise<User> {
+        const user = await Object.assign(new User(), {
+          firstName: 'FineRound', type: UserType.LOCAL_USER, active: true, ofAge: true, tosRequired: true,
+        }).save();
+        if (before !== 0) await addTransfer(user, [], before > 0, new Date('2021-01-10'), Math.abs(before));
+        if (after !== 0) await addTransfer(user, [], after > 0, new Date('2021-02-20'), Math.abs(after));
+        return user;
+      }
+
+      it('should skip users who are not in debt on both moments', async () => {
+        const stayedInDebt = await createUserWithBalance(-1000, 0);
+        const paidSince = await createUserWithBalance(-1000, 501);
+        const newInDebt = await createUserWithBalance(-499, -1000);
+
+        const event = await new DebtorService().handOutFines({
+          userIds: [paidSince.id, newInDebt.id, stayedInDebt.id], referenceDate,
+        }, ctx.actor);
+
+        expect(event.fines.map((f) => f.userFineGroup.userId)).to.deep.equal([stayedInDebt.id]);
+        expect(event.fines[0].amount.getAmount()).to.equal(200);
+        expect((await new BalanceService().getBalance(stayedInDebt.id)).amount.amount).to.equal(-1200);
+        expect((await new BalanceService().getBalance(paidSince.id)).amount.amount).to.equal(-499);
+        expect((await new BalanceService().getBalance(newInDebt.id)).amount.amount).to.equal(-1499);
+        expect(sendNotifyFake).to.be.calledOnce;
+        expect(sendNotifyFake.firstCall.args[0].userId).to.equal(stayedInDebt.id);
+
+        const entry = await AuditLogEntry.findOneOrFail({
+          where: { action: AuditAction.FINE_HANDOUT, entityId: String(event.id) },
+          order: { id: 'DESC' },
+        });
+        expect(entry.changes.userIds).to.deep.equal([stayedInDebt.id]);
+      });
+
+      it('should refuse a second handout for the same period until the first is deleted', async () => {
+        const user = await createUserWithBalance(-1000, 0);
+        const service = new DebtorService();
+        const first = await service.handOutFines({ userIds: [user.id], referenceDate }, ctx.actor);
+
+        await expect(service.handOutFines({ userIds: [user.id], referenceDate }, ctx.actor))
+          .to.eventually.be.rejectedWith(ConflictError);
+        expect(await FineHandoutEvent.count()).to.equal(1);
+        expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(-1200);
+        expect(sendNotifyFake).to.be.calledOnce;
+
+        await service.deleteFineHandout(first.id, ctx.actor);
+        const again = await service.handOutFines({ userIds: [user.id], referenceDate }, ctx.actor);
+        expect(again.fines.length).to.equal(1);
+        expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(-1200);
+      });
+
+      async function expectOneHandout(handouts: Promise<FineHandoutEvent>[]) {
+        const results = await Promise.allSettled(handouts);
+        const refused = results.filter((r) => r.status === 'rejected');
+        expect(refused.length).to.equal(handouts.length - 1);
+        refused.forEach((r) => expect(r.reason).to.be.instanceOf(ConflictError));
+        expect(await FineHandoutEvent.count()).to.equal(1);
+      }
+
+      it('should fine once when two admins hand out fines at the same time', async () => {
+        const user = await createUserWithBalance(-1000, 0);
+
+        await expectOneHandout(ctx.users.slice(0, 2).map((admin) => new DebtorService()
+          .handOutFines({ userIds: [user.id], referenceDate }, admin)));
+
+        expect(await Fine.count()).to.equal(1);
+        expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(-1200);
+      });
+
+      it('should record a round without fines once when it is submitted twice', async () => {
+        await expectOneHandout([1, 2].map(() => new DebtorService()
+          .handOutFines({ userIds: [], referenceDate }, ctx.actor)));
+      });
     });
   });
 

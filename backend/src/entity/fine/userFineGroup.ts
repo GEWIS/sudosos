@@ -51,6 +51,8 @@
  *    ({@link debtors!DebtorService.handOutFines | handOutFines}): one
  *    {@link FineHandoutEvent}, one {@link Fine} per eligible user, one debit
  *    {@link transfers!Transfer | Transfer} per fine, and one notification per fined user.
+ *    It checks both balances again, and refuses when fines were already handed out after the
+ *    reference date.
  *
  * ### Settling
  * When a user's balance reaches zero or above, {@link users!User | User.currentFines} is
