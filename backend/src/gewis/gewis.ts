@@ -33,8 +33,10 @@ import AuthenticationService from '../service/authentication-service';
 import { asNumber } from '../helpers/validators';
 import { bindUser, LDAPUser } from '../helpers/ad';
 import GewiswebToken from './gewisweb-token';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import UserService from '../service/user-service';
+import AuditService from '../service/audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { webResponseToUpdate } from './helpers/gewis-helper';
 
 /**
@@ -100,12 +102,16 @@ export default class Gewis extends WithManager {
       memberUser = await this.createUserFromWeb(token);
     } else {
       const update = webResponseToUpdate(token);
-      memberUser.user = await new UserService(this.manager).updateUser(memberUser.user.id, { ...update, active: true });
+      memberUser.user = await new UserService(this.manager).updateUser(
+        memberUser.user.id, { ...update, active: true }, memberUser.user,
+      );
     }
 
     // If a LOCAL_USER authenticates through GEWIS, implicitly convert the account back to a MEMBER account
     if (memberUser.user.type === UserType.LOCAL_USER) {
-      await new UserService(this.manager).updateUserType(memberUser.user, UserType.MEMBER);
+      await new UserService(this.manager).updateUserType(
+        memberUser.user, UserType.MEMBER, memberUser.user,
+      );
     }
     return memberUser;
   }
@@ -124,8 +130,19 @@ export default class Gewis extends WithManager {
       ofAge: token.is_18_plus,
       canGoIntoDebt: true,
     } as User) as User;
-    const u = await this.manager.save(user);
-    return this.createMemberUser(u, Number(token.sub));
+    const memberId = Number(token.sub);
+
+    return runInTransaction(this.manager, async (manager) => {
+      const u = await manager.save(user);
+      const memberUser = await new Gewis(manager).createMemberUser(u, memberId);
+      await new AuditService(manager).log(u, {
+        action: AuditAction.USER_CREATE,
+        entityType: AuditEntityType.USER,
+        entityId: u.id,
+        changes: { type: UserType[u.type] },
+      });
+      return memberUser;
+    });
   }
 
   /**
