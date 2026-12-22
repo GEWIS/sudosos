@@ -34,10 +34,10 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import InactiveAdministrativeCostSeeder from '../../seed/ledger/inactive-administrative-cost-seeder';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenHandler from '../../../src/authentication/token-handler';
-import { json } from 'body-parser';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { finishTestDB } from '../../helpers/test-helpers';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import Swagger from '../../../src/start/swagger';
 import {
@@ -55,10 +55,9 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import VatGroup from '../../../src/entity/vat-group';
 import { PdfError } from '../../../src/errors';
 import Redis from 'ioredis';
+import dinero from 'dinero.js';
 import InactiveAdministrativeCostReportPdfService from '../../../src/service/pdf/inactive-administrative-cost-report-pdf-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-
-const { expect, request } = chai;
 
 describe('InactiveAdministrativeCostController', async () => {
   let ctx: {
@@ -129,7 +128,7 @@ describe('InactiveAdministrativeCostController', async () => {
     const token = await signTokenFor(localUser, tokenHandler);
 
     const controller = new InactiveAdministrativeCostController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/inactive-administrative-costs', controller.getRouter());
 
@@ -147,6 +146,10 @@ describe('InactiveAdministrativeCostController', async () => {
     const validInactiveAdministrativeCostRequest: CreateInactiveAdministrativeCostRequest = {
       forId: localUser.id,
     };
+    // Only users with a balance can be charged.
+    await Transfer.save({
+      toId: localUser.id, amountInclVat: dinero({ amount: 10000 }), description: 'top-up',
+    } as Transfer);
 
     redis = new Redis({
       host: process.env.REDIS_HOST || 'localhost',
@@ -319,6 +322,22 @@ describe('InactiveAdministrativeCostController', async () => {
         amount: cost.amount.toObject(),
       });
     });
+    it('should return an HTTP 409 and create nothing if the user has no balance', async () => {
+      const user = await User.save({ firstName: 'Broke', type: UserType.LOCAL_USER, active: true } as User);
+      const count = await InactiveAdministrativeCost.count();
+
+      const res = await request(ctx.app)
+        .post('/inactive-administrative-costs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ forId: user.id });
+
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('INSUFFICIENT_BALANCE');
+      expect(await InactiveAdministrativeCost.count()).to.equal(count);
+
+      // Cleanup
+      await User.delete(user.id);
+    });
     it('should verify that forId is a valid user', async () => {
       const req: CreateInactiveAdministrativeCostRequest = { forId: -1 };
 
@@ -422,6 +441,33 @@ describe('InactiveAdministrativeCostController', async () => {
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
       expect(entry.changes).to.deep.equal({ forId: cost.fromId, amount: cost.amount.toObject() });
     });
+    it('should return an HTTP 409 and keep the cost if the user is deleted', async () => {
+      const user = await User.save({ firstName: 'Closed', type: UserType.LOCAL_USER, active: true } as User);
+      await Transfer.save({
+        toId: user.id, amountInclVat: dinero({ amount: 1000 }), description: 'top-up',
+      } as Transfer);
+      const created = await request(ctx.app)
+        .post('/inactive-administrative-costs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ forId: user.id });
+      expect(created.status).to.equal(201);
+      await User.update(user.id, { deleted: true });
+
+      const res = await request(ctx.app)
+        .delete(`/inactive-administrative-costs/${created.body.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_DELETED');
+      expect(await InactiveAdministrativeCost.findOne({ where: { id: created.body.id } })).to.not.be.null;
+      expect(await Transfer.findOne({ where: { id: created.body.transfer.id } })).to.not.be.null;
+
+      // Cleanup
+      await User.update(user.id, { deleted: false });
+      const cleanup = await request(ctx.app)
+        .delete(`/inactive-administrative-costs/${created.body.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(cleanup.status).to.equal(204);
+    });
     it('should return an HTTP 403 if not admin', async () => {
       const inactiveAdministrativeCost = (await InactiveAdministrativeCost.find())[0];
       const res = await request(ctx.app)
@@ -460,7 +506,7 @@ describe('InactiveAdministrativeCostController', async () => {
     it('should paginate eligible users and return the full count', async () => {
       const fullRes = await request(ctx.app)
         .get('/inactive-administrative-costs/eligible-users')
-        .query({ notification: false, take: 500 })
+        .query({ notification: true, take: 500 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(fullRes.status).to.equal(200);
       const all = fullRes.body.records as UserToInactiveAdministrativeCostResponse[];
@@ -468,7 +514,7 @@ describe('InactiveAdministrativeCostController', async () => {
 
       const res = await request(ctx.app)
         .get('/inactive-administrative-costs/eligible-users')
-        .query({ notification: false, take: 1, skip: 1 })
+        .query({ notification: true, take: 1, skip: 1 })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
       expect(res.body.records).to.deep.equal(all.slice(1, 2));
@@ -544,16 +590,31 @@ describe('InactiveAdministrativeCostController', async () => {
     });
   });
   describe('POST /inactive-administrative-costs/handout', () => {
-    it('should handout inactive administrative costs to users with given ID', async () => {
-      const count = await InactiveAdministrativeCost.count();
-      const res = await request(ctx.app)
+    it('should charge the eligible users among the given IDs, and nobody in a second run', async () => {
+      const userIds = ctx.users.map((u) => u.id);
+      const warnedAt = new Date();
+      warnedAt.setMonth(warnedAt.getMonth() - 13);
+      await User.update(userIds, { inactiveNotificationSentAt: warnedAt });
+      const eligible = await request(ctx.app)
+        .get('/inactive-administrative-costs/eligible-users')
+        .query({ take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const eligibleIds = (eligible.body.records as UserToInactiveAdministrativeCostResponse[]).map((u) => u.id);
+      expect(eligibleIds.length).to.be.greaterThan(0);
+      expect(eligibleIds.length).to.be.lessThan(userIds.length);
+
+      const handOut = () => request(ctx.app)
         .post('/inactive-administrative-costs/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ userIds: ctx.users.map((u) => u.id) });
-      expect(res.status).to.equal(201);
+        .send({ userIds });
+      const first = await handOut();
+      expect(first.status).to.equal(201);
+      expect((first.body as InactiveAdministrativeCostResponse[]).map((c) => c.from.id)).to.have.members(eligibleIds);
+      expect(rootStubs.queueAdd.callCount).to.equal(eligibleIds.length);
 
-      expect(rootStubs.queueAdd.called).to.be.true;
-      expect(await InactiveAdministrativeCost.count()).to.be.equal(count + (ctx.users.map((u) => u.id)).length);
+      const second = await handOut();
+      expect(second.status).to.equal(201);
+      expect(second.body).to.deep.equal([]);
     });
     it('should return 403 if user is not an admin', async () => {
       const res = await request(ctx.app)

@@ -21,8 +21,8 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import PayoutRequestController from '../../../src/controller/payout-request-controller';
 import User, { UserType } from '../../../src/entity/user/user';
@@ -47,8 +47,6 @@ import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import sinon from 'sinon';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
-
-const { expect, request } = chai;
 
 describe('PayoutRequestController', () => {
   let ctx: {
@@ -104,7 +102,7 @@ describe('PayoutRequestController', () => {
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new PayoutRequestController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payout-requests', controller.getRouter());
 

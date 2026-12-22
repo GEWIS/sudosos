@@ -32,9 +32,12 @@ import BaseFile from './base-file';
  */
 @Entity()
 export default class Pdf extends BaseFile {
+  /** Hash of the printed parameters. A document that changed in something else keeps its pdf. */
   @Column()
-  // Hash of the parameters this pdf was rendered from. The stored pdf is frozen; clearing the
-  // hash marks it stale, so StoredPdfService.getOrCreate re-renders it on the next request.
   public hash: string;
+
+  /** The `version` of the document this pdf shows. The pdf with the highest one is the current pdf. */
+  @Column({ type: 'integer' })
+  public documentVersion: number;
 }
 

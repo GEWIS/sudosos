@@ -31,7 +31,7 @@ import { Request } from 'express';
  * Extend the Express Request object with a raw body attribute, which is used by Stripe
  * to validate incoming events
  */
-export interface RequestWithRawBody extends Request {
+export interface RequestWithRawBody extends Request<Record<string, string>> {
   rawBody: Buffer;
 }
 

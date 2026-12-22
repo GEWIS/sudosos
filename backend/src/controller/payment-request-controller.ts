@@ -255,24 +255,24 @@ export default class PaymentRequestController extends BaseController {
     this.logger.trace('payment_request.create', { request: req.body });
     const body = req.body as CreatePaymentRequestRequest;
 
-    const forUser = await new UserService().getSingleUser(body.forId, { allowPos: true });
-    if (!forUser) {
-      sendError<PaymentRequestErrorResponse>(res, 404, 'BENEFICIARY_NOT_FOUND', 'Beneficiary user not found.');
-      return;
-    }
-
-    let expiresAt: Date;
     try {
-      expiresAt = new Date(body.expiresAt);
-      if (Number.isNaN(expiresAt.getTime())) throw new InvalidInputError('Invalid expiresAt');
-    } catch {
-      sendError<PaymentRequestErrorResponse>(
-        res, 400, 'INVALID_EXPIRES_AT', 'Invalid expiresAt; must be a valid ISO-8601 timestamp.',
-      );
-      return;
-    }
+      const forUser = await new UserService().getSingleUser(body.forId, { allowPos: true });
+      if (!forUser) {
+        sendError<PaymentRequestErrorResponse>(res, 404, 'BENEFICIARY_NOT_FOUND', 'Beneficiary user not found.');
+        return;
+      }
 
-    try {
+      let expiresAt: Date;
+      try {
+        expiresAt = new Date(body.expiresAt);
+        if (Number.isNaN(expiresAt.getTime())) throw new InvalidInputError('Invalid expiresAt');
+      } catch {
+        sendError<PaymentRequestErrorResponse>(
+          res, 400, 'INVALID_EXPIRES_AT', 'Invalid expiresAt; must be a valid ISO-8601 timestamp.',
+        );
+        return;
+      }
+
       const request = await new PaymentRequestService().createPaymentRequest({
         for: forUser,
         createdBy: req.token.user,

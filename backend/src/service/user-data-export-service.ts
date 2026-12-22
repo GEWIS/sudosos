@@ -91,14 +91,15 @@ const EXTERNAL_FULFILMENT_DESCRIPTION = /^(PaymentRequest [0-9a-f-]+ fulfilled e
 const SELLER_PAYOUT_DESCRIPTION = /^(Seller payout: )(.*)$/is;
 
 /**
- * Relations that link a transfer to the record it was created for. A transfer with none of them
+ * Fields that link a transfer to the record it was created for, or to the transfer it reverses
+ * (whose description SudoSOS writes itself). A transfer with none of them
  * is a manual transfer, and its description was typed by an admin. A link that is missing from
  * this list or was not loaded makes a transfer look manual, so its description is redacted:
  * this fails closed.
  */
 const TRANSFER_LINK_KEYS = [
   'invoice', 'creditInvoice', 'deposit', 'payoutRequest', 'sellerPayout', 'fine', 'waivedFines',
-  'writeOff', 'inactiveAdministrativeCost', 'terminalPayment', 'paymentRequest',
+  'writeOff', 'inactiveAdministrativeCost', 'terminalPayment', 'paymentRequest', 'reversesId',
 ] as const;
 
 interface UserRefSite {

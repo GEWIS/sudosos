@@ -22,10 +22,10 @@ import {
   DataSource, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import fileUpload from 'express-fileupload';
 import * as fs from 'fs';
 import path from 'path';
@@ -59,8 +59,6 @@ import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
-
-const { expect, request } = chai;
 
 /**
  * Tests if a product response is equal to the request.
@@ -226,7 +224,7 @@ describe('ProductController', async (): Promise<void> => {
     const roleManager = await new RoleManager().initialize();
 
     const controller = new ProductController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(fileUpload({
       limits: {
         fileSize: MAX_UPLOAD_FILE_SIZE,

@@ -21,8 +21,8 @@
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import sinon from 'sinon';
 import Stripe from 'stripe';
 
@@ -45,7 +45,6 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import StripeService, { DEPOSIT_RESERVATION_WINDOW_MS, StripeFactory } from '../../../src/service/stripe-service';
 import { ensureProductionRoles, signTokenFor, tokenFor } from '../../helpers/user-factory';
 
-const { expect, request } = chai;
 const money = (amount: number) => DineroTransformer.Instance.from(amount);
 
 describe('Stripe deposit contract', () => {
@@ -77,7 +76,7 @@ describe('Stripe deposit contract', () => {
       paymentIntents: { create: createIntent, retrieve: retrieveIntent, cancel: cancelIntent },
     } as unknown as Stripe);
     const controller = new StripeController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/stripe', controller.getRouter());
   });

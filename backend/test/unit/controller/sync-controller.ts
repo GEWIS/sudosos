@@ -22,16 +22,15 @@ import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, UserFactory, ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import { TermsOfServiceStatus } from '../../../src/entity/user/user';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import sinon from 'sinon';
 
 import SyncController from '../../../src/controller/sync-controller';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import LdapSyncService from '../../../src/service/sync/user/ldap-sync-service';
 import GewisDBSyncService from '../../../src/gewis/service/gewisdb-sync-service';
-import { json } from 'body-parser';
-
-const { expect, request } = chai;
+import express from 'express';
 
 function restoreEnv(key: string, value: string | undefined): void {
   if (value === undefined) {
@@ -60,7 +59,8 @@ describe('SyncController', () => {
     const userToken = await signTokenFor(regularUser, c.tokenHandler, 'nonce user');
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.set('query parser', 'extended');
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new SyncController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/sync', controller.getRouter());

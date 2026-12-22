@@ -114,6 +114,14 @@ export const NotifyDebtUserTypes: UserType[] = [
 ];
 
 /**
+ * User types that a fine round covers by default. Organs never go into debt, and invoice
+ * accounts settle theirs with invoices.
+ */
+export const FineableUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER,
+];
+
+/**
  * User types that can export their personal data: the natural persons with an account
  * they log in to. Organs, points of sale and integrations are not natural persons. Invoice
  * users never log in, and their data is handled by the treasurer.
@@ -127,6 +135,13 @@ export const DataExportUserTypes: UserType[] = [
  */
 export const EligibleInactiveUsers: UserType[] = [
   UserType.LOCAL_USER, UserType.MEMBER,
+];
+
+/**
+ * All users whose debt can be written off. Invoice accounts are settled with invoices.
+ */
+export const WriteOffUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER,
 ];
 
 /**
@@ -222,10 +237,15 @@ export default class User extends BaseEntity {
   })
   public extensiveDataProcessing: boolean;
 
+  /**
+   * When this user was last warned that inactive administrative costs will be charged.
+   * The warning only counts while it is newer than the user's last activity.
+   */
   @Column({
-    default: false,
+    type: 'datetime',
+    nullable: true,
   })
-  public inactiveNotificationSend: boolean;
+  public inactiveNotificationSentAt: Date | null;
 
   @Column({
     type: 'datetime',

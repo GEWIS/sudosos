@@ -23,9 +23,7 @@ import {
 } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai, { expect } from 'chai';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import { expect } from 'chai';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
@@ -86,8 +84,6 @@ async function entityAsCreation(creation: CreateContainerParams, entity: Contain
   expect(creation.products).to.be.deep.equalInAnyOrder(entity.products.map((p) => p.product.id));
 }
 
-chai.use(deepEqualInAnyOrder);
-
 describe('ContainerService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
@@ -113,7 +109,7 @@ describe('ContainerService', async (): Promise<void> => {
     // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(json());
+    app.use(express.json());
 
     // initialize context
     ctx = {

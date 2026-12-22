@@ -5,6 +5,7 @@ import type {
   InvoiceResponse,
   InvoiceResponseTypes,
   PaginatedInvoiceResponse,
+  PdfVersionResponse,
   UpdateInvoiceRequest,
 } from '@gewis/sudosos-client';
 import { InvoiceStatusResponseStateEnum, UserType } from '@gewis/sudosos-client';
@@ -55,19 +56,15 @@ export const useInvoiceStore = defineStore('invoice', {
         await this.fetchInvoice(id);
       }
     },
-    async fetchInvoicePdf(id: number, force = false): Promise<string | undefined> {
-      return await ApiService.invoices.getInvoicePdf({ id, force }).then((res) => {
-        const pdf = res.data.pdf;
-        if (!this.invoices[id]) return undefined;
-
-        this.invoices[id].pdf = pdf;
-        return pdf;
-      });
+    async fetchInvoicePdfs(id: number): Promise<PdfVersionResponse[]> {
+      return await ApiService.invoices.getInvoicePdfs({ id }).then((res) => res.data);
     },
-    async downloadInvoicePdf(id: number, force = false): Promise<Blob> {
-      return await ApiService.invoices
-        .downloadInvoicePdf({ id, force }, { responseType: 'arraybuffer' })
-        .then((res) => new Blob([res.data], { type: 'application/pdf' }));
+    async downloadInvoicePdf(id: number, pdfId?: number): Promise<Blob> {
+      const response =
+        pdfId === undefined
+          ? await ApiService.invoices.downloadInvoicePdf({ id }, { responseType: 'arraybuffer' })
+          : await ApiService.invoices.downloadInvoicePdfVersion({ id, pdfId }, { responseType: 'arraybuffer' });
+      return new Blob([response.data], { type: 'application/pdf' });
     },
     async fetchInvoice(id: number): Promise<InvoiceResponse> {
       return await ApiService.invoices.getSingleInvoice({ id }).then((res: { data: InvoiceResponse }) => {

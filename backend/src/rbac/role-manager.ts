@@ -35,7 +35,7 @@ import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
 import Config from '../config';
-import { AppDataSource } from '../database/app-data-source';
+import { runInTransaction } from '../database/with-manager';
 
 /**
  * The role manager is responsible for the management of registered roles in the system,
@@ -181,7 +181,7 @@ export default class RoleManager {
   public async setRoleUsers(users: User[], roleName: string): Promise<AssignedRole[] | undefined> {
     const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
 
-    return AppDataSource.manager.transaction(async (manager) => {
+    return runInTransaction(undefined, async (manager) => {
       if (!Config.get().database.isSqlite) {
         await manager.createQueryBuilder(Role, 'role').setLock('pessimistic_write').getMany();
       }

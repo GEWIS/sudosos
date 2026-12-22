@@ -18,8 +18,8 @@
  *  @license
  */
 
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import RootController from '../../../src/controller/root-controller';
 import { BannerResponse } from '../../../src/controller/response/banner-response';
@@ -39,8 +39,6 @@ import Redis from 'ioredis';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import HealthService, { READINESS_CHECK_TIMEOUT_MS } from '../../../src/service/health-service';
 
-const { expect, request } = chai;
-
 describe('RootController', async (): Promise<void> => {
   let ctx: DefaultContext & {
     controller: RootController,
@@ -56,7 +54,7 @@ describe('RootController', async (): Promise<void> => {
     const { banners } = await new BannerSeeder().seed([user, admin]);
 
     const controller = new RootController({ specification: ctx.specification, roleManager: ctx.roleManager });
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use('', controller.getRouter());
 
     ServerSettingsStore.deleteInstance();
@@ -171,7 +169,7 @@ describe('RootController', async (): Promise<void> => {
     it('should return an HTTP 500 if something is wrong', async function () {
       // This is how to stub live routes...
       let stub;
-      ctx.app._router.stack.forEach((s: any) => {
+      ctx.app.router.stack.forEach((s: any) => {
         if (s.name === 'router') {
           stub = sinon.stub(s.handle.stack[0], 'handle').callsFake(async (req: any, res: any) => {
             const err = new Error('Internal server error.');

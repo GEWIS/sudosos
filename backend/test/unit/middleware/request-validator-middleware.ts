@@ -19,14 +19,12 @@
  */
 
 import express, { Application, Response } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
 import RequestValidatorMiddleware from '../../../src/middleware/request-validator-middleware';
 import { getSpecification, TestModel } from '../entity/transformer/test-model';
-
-const { expect, request } = chai;
 
 describe('RequestValidatorMiddleware', (): void => {
   let ctx: {
@@ -47,7 +45,7 @@ describe('RequestValidatorMiddleware', (): void => {
     };
     ctx.specification = await getSpecification(ctx.app);
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.post('/test', new RequestValidatorMiddleware(
       ctx.specification, { modelName: 'TestModel' },
     ).getMiddleware());

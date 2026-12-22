@@ -201,31 +201,35 @@ export type BalanceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} DebtorErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,PDF_SERVICE_FAILED - Reason the debtor request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,USER_DELETED,FINES_ALREADY_HANDED_OUT,PDF_SERVICE_FAILED - Reason the debtor request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type DebtorErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'FINE_HANDOUT_EVENT_NOT_FOUND'
 | 'FINE_NOT_FOUND'
+| 'USER_DELETED'
+| 'FINES_ALREADY_HANDED_OUT'
 | 'PDF_SERVICE_FAILED'
 >;
 
 /**
  * @typedef {object} InactiveAdministrativeCostErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the inactive administrative cost request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,USER_DELETED,INSUFFICIENT_BALANCE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the inactive administrative cost request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'COST_NOT_FOUND'
+| 'USER_DELETED'
+| 'INSUFFICIENT_BALANCE'
 | 'NOT_IMPLEMENTED'
 | 'PDF_SERVICE_FAILED'
 >;
 
 /**
  * @typedef {object} InvoiceErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,TRANSACTION_NOT_FOUND,INVOICE_CONFLICT,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,PDF_SERVICE_FAILED - Reason the invoice request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,TRANSACTION_NOT_FOUND,INVOICE_CONFLICT,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the invoice request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InvoiceErrorResponse = ErrorResponse<
@@ -237,6 +241,7 @@ export type InvoiceErrorResponse = ErrorResponse<
 | 'INVOICE_USER_NOT_FOUND'
 | 'INVALID_USER_TYPE'
 | 'PDF_SERVICE_FAILED'
+| 'PDF_NOT_FOUND'
 >;
 
 /**
@@ -272,7 +277,7 @@ export type PayoutRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} SellerPayoutErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,PDF_SERVICE_FAILED - Reason the seller payout operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the seller payout operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type SellerPayoutErrorResponse = ErrorResponse<
@@ -283,11 +288,12 @@ export type SellerPayoutErrorResponse = ErrorResponse<
 | 'INVALID_DATE_RANGE'
 | 'OVERLAPPING_WINDOW'
 | 'PDF_SERVICE_FAILED'
+| 'PDF_NOT_FOUND'
 >;
 
 /**
  * @typedef {object} TransferErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,MISSING_PARTY,SAME_PARTY,INVALID_AMOUNT,USER_NOT_FOUND,USER_TYPE_NOT_ALLOWED,DESCRIPTION_REQUIRED,DESCRIPTION_TOO_LONG,VAT_GROUP_NOT_FOUND,INVALID_CREATED_AT,TRANSFER_NOT_FOUND,TRANSFER_REFERENCED,PDF_SERVICE_FAILED,DECORATED_TRANSFER - Reason the transfer operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,MISSING_PARTY,SAME_PARTY,INVALID_AMOUNT,USER_NOT_FOUND,USER_TYPE_NOT_ALLOWED,DESCRIPTION_REQUIRED,DESCRIPTION_TOO_LONG,VAT_GROUP_NOT_FOUND,INVALID_CREATED_AT,TRANSFER_NOT_FOUND,TRANSFER_REFERENCED,TRANSFER_ALREADY_REVERSED,TRANSFER_IS_REVERSAL,USER_DELETED,PDF_SERVICE_FAILED,DECORATED_TRANSFER - Reason the transfer operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type TransferErrorResponse = ErrorResponse<
@@ -303,6 +309,9 @@ export type TransferErrorResponse = ErrorResponse<
 | 'INVALID_CREATED_AT'
 | 'TRANSFER_NOT_FOUND'
 | 'TRANSFER_REFERENCED'
+| 'TRANSFER_ALREADY_REVERSED'
+| 'TRANSFER_IS_REVERSAL'
+| 'USER_DELETED'
 | 'PDF_SERVICE_FAILED'
 | 'DECORATED_TRANSFER'
 >;
@@ -322,14 +331,17 @@ export type VatGroupErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} WriteOffErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,WRITE_OFF_NOT_FOUND,USER_NOT_FOUND,USER_HAS_BALANCE,PDF_SERVICE_FAILED - Reason the write-off operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,WRITE_OFF_NOT_FOUND,USER_NOT_FOUND,CANNOT_WRITE_OFF_SELF,INVALID_USER_TYPE,USER_HAS_BALANCE,VAT_GROUP_NOT_CONFIGURED,PDF_SERVICE_FAILED - Reason the write-off operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type WriteOffErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'WRITE_OFF_NOT_FOUND'
 | 'USER_NOT_FOUND'
+| 'CANNOT_WRITE_OFF_SELF'
+| 'INVALID_USER_TYPE'
 | 'USER_HAS_BALANCE'
+| 'VAT_GROUP_NOT_CONFIGURED'
 | 'PDF_SERVICE_FAILED'
 >;
 

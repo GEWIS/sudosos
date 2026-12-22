@@ -28,7 +28,7 @@ Full documentation lives in `docs/content/general/`. Read those for the complete
 - **Revisions** = immutable snapshots (Product, Container, POS). Updates create new revisions; past transactions reference old ones.
 - **RBAC** = `<action>:<relation>:<resource>:<attributes>`. Relation (`all/organ/own`) computed per request in controller policies.
 - **Dinero** = all money as integers, no floats. VAT explicit, per product revision.
-- **Soft deletion** preferred — financial history must remain auditable.
+- **Deletion**: financial records are reversed, never soft-deleted. See "Deleting" in [docs/decisions.md](./docs/decisions.md).
 
 ---
 
@@ -99,7 +99,7 @@ A `POST` that creates a resource answers `201` with the resource. A `POST` that 
 
 ### Pagination
 
-Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices` and `GET /users/{id}/deposits` (only deposits in progress).
+Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices`, `GET /invoices/{id}/pdfs`, `GET /seller-payouts/{id}/report/pdfs` and `GET /users/{id}/deposits` (only deposits in progress).
 
 ### Entity Access
 
@@ -154,7 +154,23 @@ Log a constant dot key with ids: `logger.trace('invoice.delete', { id })`. Failu
 
 ### Migrations
 
-Every entity change needs a migration in `src/migrations/`. SQLite tests build the schema from the entities, so they pass without one. Only the MariaDB job in CI runs the migrations.
+Every entity change needs a migration in `src/migrations/`, registered in `src/database/database.ts`. Most SQLite tests build the schema from the entities, so they pass without one. In CI, the MariaDB job runs the migrations, and `test/unit/migrations.ts` runs them, rolls them back and runs them again on SQLite.
+
+Migrations run on both MariaDB and SQLite, so branch the column types that differ:
+
+```typescript
+const isSqlite = queryRunner.dataSource.options.type === 'better-sqlite3';
+const idType = isSqlite ? 'integer' : 'int'; // SQLite only generates ids for `integer`
+const timestampType = isSqlite ? 'datetime' : 'datetime(6)';
+const timestampDefault = isSqlite ? 'CURRENT_TIMESTAMP' : 'CURRENT_TIMESTAMP(6)'; // also for `onUpdate`
+```
+
+- Set `engine: 'InnoDB'` on every new table. Foreign keys and transactions need it.
+- Name the file `<timestamp>-<name>.ts` with the current `Date.now()`, never a rounded or reused number. If the newest migration has a later timestamp, use that plus one, so yours still runs last.
+- Write SQL that both databases accept, such as a subquery instead of `UPDATE ... JOIN`. Branch only when that is impossible.
+- `down` drops foreign keys before their indexes. `dropTable(name, true, true)` does both.
+- An `UPDATE` in a migration sets `updatedAt = updatedAt`, or MariaDB changes it to now.
+- Never rename a migration that has been released. The database stores its name.
 
 ### RBAC Relations
 
@@ -264,6 +280,7 @@ What stops each rule from being broken. **Prose** means that only you and the re
 | Permission checks and default roles match `PERMISSION_VOCABULARY` | Test (`test/unit/rbac/permission-vocabulary.ts`) |
 | The generated client matches the API | CI (`client-freshness`) |
 | Migrations run and match the entities | CI (`coverage-mariadb`), as far as tests use the changed tables |
+| Migrations run and roll back on SQLite | Test (`test/unit/migrations.ts`) |
 | Other lookups use the service's `getOptions` or filter deleted records | Prose |
 | Transactions open through `runInTransaction` or a variant, in services | Prose |
 | Money paths lock before they check | Prose |

@@ -24,7 +24,7 @@
  * @module internal/reports
  */
 
-import { SelectQueryBuilder } from 'typeorm';
+import { EntityManager, SelectQueryBuilder } from 'typeorm';
 import ProductRevision from '../entity/product/product-revision';
 import Dinero from 'dinero.js';
 import VatGroup from '../entity/vat-group';
@@ -138,7 +138,8 @@ export default abstract class ReportService extends WithManager {
 
   /**
      * Adds the totals to the given query
-     * Note that the VAT is rounded per product, not per transaction.
+     * Note that the VAT is rounded per product, not per transaction. The formula must give the
+     * same cents as `splitVat`, or invoices and seller payouts no longer agree.
      * @param query - The query to add the totals to
      * @private
      */
@@ -413,5 +414,21 @@ export class BuyerReportService extends ReportService {
   async getReport(parameters: ReportParameters): Promise<BuyerReport> {
     const report = await super.fetchReportData(parameters);
     return new BuyerReport(report);
+  }
+}
+
+/** The sales that a seller payout paid out, whatever its window shows today. */
+export class SellerPayoutReportService extends ReportService {
+  public constructor(private readonly sellerPayoutId: number, manager?: EntityManager) {
+    super(manager);
+  }
+
+  protected addSubTransactionRowFilter<T>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> {
+    return query.where('subTransaction.sellerPayoutId = :sellerPayoutId', { sellerPayoutId: this.sellerPayoutId });
+  }
+
+  async getReport(parameters: ReportParameters): Promise<SalesReport> {
+    const report = await super.fetchReportData(parameters);
+    return new SalesReport(report);
   }
 }

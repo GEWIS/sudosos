@@ -18,8 +18,9 @@
  *  @license
  */
 
-import chai from 'chai';
-import { json } from 'body-parser';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
+import express from 'express';
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
@@ -29,8 +30,6 @@ import AuditController from '../../../src/controller/audit-controller';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { AuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
-
-const { expect, request } = chai;
 
 describe('AuditController', () => {
   let ctx: DefaultContext & {
@@ -52,7 +51,7 @@ describe('AuditController', () => {
     const adminToken = await signTokenFor(admin, c.tokenHandler, 'nonce admin');
     const token = await signTokenFor(localUser, c.tokenHandler);
 
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     c.app.use('/audit-logs', new AuditController({
       specification: c.specification, roleManager: c.roleManager,

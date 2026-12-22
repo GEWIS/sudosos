@@ -18,8 +18,9 @@
  *  @license
  */
 
-import { json } from 'body-parser';
-import chai from 'chai';
+import express from 'express';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import sinon from 'sinon';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -30,8 +31,6 @@ import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, ensureProductionRoles, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import { NotFoundError } from '../../../src/errors';
-
-const { expect, request } = chai;
 
 describe('TermsOfServiceController', () => {
   let ctx: DefaultContext & {
@@ -55,7 +54,7 @@ describe('TermsOfServiceController', () => {
     const userToken = await signTokenFor(regularUser, c.tokenHandler, 'nonce user');
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new TermsOfServiceController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/terms-of-service', controller.getRouter());

@@ -83,7 +83,6 @@
         "creditNoteWarning": "Dit zal geen creditnota aanmaken.",
         "unrecoverable": "Dit verwijdert de factuur en kan niet ongedaan worden gemaakt.",
         "table": "Tabel",
-        "recompile": "Opnieuw samenstellen",
         "reload": "Opnieuw laden",
         "missingPdf": "PDF ontbreekt of genereren is mislukt",
         "deleted": "Factuur is verwijderd.",
@@ -128,10 +127,7 @@
           "delete": "Afschrijving verwijderen",
           "not-possible": "Afschrijvingen kunnen niet worden verwijderd."
         },
-        "create": "Afschrijving aanmaken",
-        "downloadPdf": {
-          "not-possible": "Dit is nog niet mogelijk."
-        }
+        "create": "Afschrijving aanmaken"
       },
       "forms": {
         "payout": {
@@ -193,7 +189,10 @@
           "payoutRequests": "Uitbetalingsverzoeken",
           "manualDeletions": "Handmatige verwijderingen",
           "sellerPayouts": "Verkopersuitbetalingen",
-          "manual": "Handmatige mutaties"
+          "manual": "Handmatige mutaties",
+          "reversals": "Teruggedraaide mutaties",
+          "reversalCreations": "Teruggegeven aan gebruikers",
+          "reversalDeletions": "Teruggenomen van gebruikers"
         }
       },
       "administrative": {
@@ -278,7 +277,9 @@
           "writeOffs": "Afschrijvingstransacties",
           "payoutRequests": "Uitbetalingsverzoektransacties",
           "manualCreations": "Transacties van handmatige aanmaak",
-          "manualDeletions": "Transacties van handmatige verwijdering"
+          "manualDeletions": "Transacties van handmatige verwijdering",
+          "reversalCreations": "Teruggaven aan gebruikers",
+          "reversalDeletions": "Terugnames van gebruikers"
         },
         "saldo": "Saldo (€)",
         "widget": {

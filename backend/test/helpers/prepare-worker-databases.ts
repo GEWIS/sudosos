@@ -41,7 +41,7 @@ function requireIdentifier(name: string, value: string | undefined): string {
  * credentials to create the databases and grant privileges to `TYPEORM_USERNAME`.
  */
 async function prepareWorkerDatabases(): Promise<void> {
-  loadEnv();
+  loadEnv({ quiet: true });
 
   if (process.env.TYPEORM_CONNECTION !== 'mariadb') {
     throw new Error('prepare-worker-databases requires TYPEORM_CONNECTION=mariadb');

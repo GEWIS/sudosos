@@ -22,7 +22,6 @@ import { DataSource, EntityManager } from 'typeorm';
 import { expect, assert } from 'chai';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import bodyParser from 'body-parser';
 import { UploadedFile } from 'express-fileupload';
 import sinon from 'sinon';
 import fs from 'fs';
@@ -122,7 +121,7 @@ describe('FileService', async (): Promise<void> => {
     const fileService: FileService = new FileService('./data/simple', 'disk');
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     ctx = {
       connection,

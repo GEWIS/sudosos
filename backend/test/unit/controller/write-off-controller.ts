@@ -23,13 +23,14 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import WriteOff from '../../../src/entity/transactions/write-off';
 import User, { UserType } from '../../../src/entity/user/user';
 import { ADMIN_USER, ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { WriteOffResponse } from '../../../src/controller/response/write-off-response';
 import WriteOffController from '../../../src/controller/write-off-controller';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import BalanceService from '../../../src/service/balance-service';
-import { json } from 'body-parser';
+import express from 'express';
 import VatGroup from '../../../src/entity/vat-group';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { WriteOffSeeder } from '../../seed';
@@ -42,9 +43,8 @@ import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-inten
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import { StripeFactory } from '../../../src/service/stripe-service';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
+import WriteOffPdf from '../../../src/entity/file/write-off-pdf';
 import fs from 'fs';
-
-const { expect, request } = chai;
 
 function writeOffEq(a: WriteOff, b: WriteOffResponse): Boolean {
   return a.to.id === b.to.id
@@ -56,6 +56,7 @@ function writeOffEq(a: WriteOff, b: WriteOffResponse): Boolean {
 describe('WriteOffController', () => {
   let ctx: DefaultContext & {
     writeOffs: WriteOff[];
+    admin: User;
     adminToken: string;
     token: string;
   };
@@ -73,7 +74,7 @@ describe('WriteOffController', () => {
     const token = await signTokenFor(localUser, c.tokenHandler);
 
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware();
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(tokenMiddleware);
     const controller = new WriteOffController({ specification: c.specification, roleManager: c.roleManager });
     c.app.use('/write-offs', controller.getRouter());
@@ -83,7 +84,7 @@ describe('WriteOffController', () => {
     const serverSettingsStore = await ServerSettingsStore.getInstance().initialize();
     await serverSettingsStore.setSetting('highVatGroupId', vg.id);
 
-    ctx = { ...c, adminToken, token, writeOffs: await new WriteOffSeeder().seed() };
+    ctx = { ...c, admin, adminToken, token, writeOffs: await new WriteOffSeeder().seed() };
   });
 
   afterAll(async () => {
@@ -180,7 +181,25 @@ describe('WriteOffController', () => {
         expect(created).to.be.at.most(new Date(t).getTime());
       });
     });
-
+    it('should filter by writeOffId', async () => {
+      const { id } = ctx.writeOffs[1];
+      const res = await request(ctx.app)
+        .get('/write-offs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ writeOffId: id });
+      expect(res.status).to.equal(200);
+      expect((res.body.records as WriteOffResponse[]).map((w) => w.id)).to.deep.equal([id]);
+    });
+    [{ toId: 'abc' }, { fromDate: 'abc' }].forEach((query) => {
+      it(`should return an HTTP 400 for an invalid ${Object.keys(query)[0]}`, async () => {
+        const res = await request(ctx.app)
+          .get('/write-offs')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .query(query);
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      });
+    });
   });
   describe('GET /write-offs/:id', () => {
     it('should return correct model', async () => {
@@ -309,6 +328,52 @@ describe('WriteOffController', () => {
         expect((await User.findOne({ where: { id: user.id } })).deleted).to.be.false;
       });
     });
+    it('should return a 400 for your own account', async () => {
+      const res = await request(ctx.app)
+        .post('/write-offs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ toId: ctx.admin.id });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({
+        code: 'CANNOT_WRITE_OFF_SELF',
+        message: 'Cannot write off your own account.',
+      });
+    });
+    it('should return a 400 for an invoice account', async () => {
+      const builder = await (await UserFactory()).addBalance(-1000);
+      builder.user.type = UserType.INVOICE;
+      await inUserContext([await builder.get()], async (user: User) => {
+        const res = await request(ctx.app)
+          .post('/write-offs')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ toId: user.id });
+        expect(res.status).to.equal(400);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_USER_TYPE',
+          message: 'Cannot write off a user of type INVOICE.',
+        });
+      });
+    });
+    it('should return a 409 if the high VAT group is not set', async () => {
+      const id = ServerSettingsStore.getInstance().getSetting('highVatGroupId');
+      await ServerSettingsStore.getInstance().setSetting('highVatGroupId', -1);
+      try {
+        const builder = await (await UserFactory()).addBalance(-1000);
+        await inUserContext([await builder.get()], async (user: User) => {
+          const res = await request(ctx.app)
+            .post('/write-offs')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ toId: user.id });
+          expect(res.status).to.equal(409);
+          expect(res.body).to.deep.equal({
+            code: 'VAT_GROUP_NOT_CONFIGURED',
+            message: 'The high VAT group is not set in the server settings, or it is deleted.',
+          });
+        });
+      } finally {
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', id);
+      }
+    });
     it('should return a 404 if the user does not exist', async () => {
       const res = await request(ctx.app)
         .post('/write-offs')
@@ -337,7 +402,7 @@ describe('WriteOffController', () => {
     });
   });
 
-  describe('GET /write-offs/{id}/pdf', () => {
+  describe('GET /write-offs/{id}/pdf/download', () => {
     let compileStub: sinon.SinonStub;
 
     beforeEach(() => {
@@ -348,20 +413,31 @@ describe('WriteOffController', () => {
       sinon.restore();
     });
 
-    it('should return HTTP 200 with the write off PDF belonging to the write off', async () => {
+    it('should return the stored PDF, and render it only once', async () => {
       fs.mkdirSync(WRITE_OFF_PDF_LOCATION, { recursive: true });
-      const writeOff = await WriteOff.findOne({ where: { id: 1 }, relations: {
-        to: true,
-      } });
-      const res = await request(ctx.app)
-        .get(`/write-offs/${writeOff.id}/pdf`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(200);
+      const { id } = ctx.writeOffs[0];
+      const download = () => request(ctx.app)
+        .get(`/write-offs/${id}/pdf/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .buffer(true);
+
+      try {
+        for (const res of [await download(), await download()]) {
+          expect(res.status).to.equal(200);
+          expect(res.header['content-type']).to.equal('application/pdf');
+          expect(res.header['content-disposition']).to.include(`write-off-${id}.pdf`);
+          expect(Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.text)).to.deep.equal(Buffer.from('PDF content'));
+        }
+        expect(compileStub).to.have.been.calledOnce;
+      } finally {
+        const pdfs = await WriteOffPdf.find({ where: { writeOff: { id } } });
+        pdfs.forEach((pdf) => fs.rmSync(pdf.location, { force: true }));
+      }
     });
     it('should return HTTP 404 if write off does not exist', async () => {
       const id = (await WriteOff.count()) + 1;
       const res = await request(ctx.app)
-        .get(`/write-offs/${id}/pdf`)
+        .get(`/write-offs/${id}/pdf/download`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
       expect(res.body).to.deep.equal({
@@ -372,19 +448,16 @@ describe('WriteOffController', () => {
     it('should return HTTP 403 if not admin', async () => {
       const writeOff = ctx.writeOffs[0];
       const res = await request(ctx.app)
-        .get(`/write-offs/${writeOff.id}/pdf`)
+        .get(`/write-offs/${writeOff.id}/pdf/download`)
         .set('Authorization', `Bearer ${ctx.token}`);
       expect(res.status).to.equal(403);
     });
     it('should return HTTP 502 if pdf generation fails', async () => {
       compileStub.rejects(new PdfError('Failed to generate PDF'));
-      const writeOff = await WriteOff.findOne({ where: { id: 1 }, relations: {
-        to: true,
-      } });
+      const writeOff = ctx.writeOffs[1];
       const res = await request(ctx.app)
-        .get(`/write-offs/${writeOff.id}/pdf`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ force: true });
+        .get(`/write-offs/${writeOff.id}/pdf/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(502);
     });
   });

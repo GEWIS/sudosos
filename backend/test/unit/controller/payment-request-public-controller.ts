@@ -21,10 +21,9 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
-const { expect, request } = chai;
 import PaymentRequestPublicController from '../../../src/controller/payment-request-public-controller';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
@@ -74,7 +73,7 @@ describe('PaymentRequestPublicController', (): void => {
     const roleManager = await new RoleManager().initialize();
 
     const controller = new PaymentRequestPublicController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     // Public controller bypasses token middleware — mounted before setupAuthentication in src/index.ts
     app.use('/public/payment-requests', controller.getRouter());
 

@@ -37,10 +37,16 @@ export default class WriteOffPdfService extends StoredPdfService<WriteOff, Write
 
   readonly pdfConstructor = WriteOffPdf;
 
+  readonly documentRelation = 'writeOff';
+
   render = createWriteOffPdf;
 
   getOwner(entity: WriteOff): User {
     return entity.to;
+  }
+
+  isIssued(): boolean {
+    return true;
   }
 
   async getParameters(entity: WriteOff): Promise<IWriteOffPdf> {

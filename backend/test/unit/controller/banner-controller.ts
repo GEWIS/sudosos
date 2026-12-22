@@ -18,8 +18,8 @@
  *  @license
  */
 
-import { json } from 'body-parser';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -50,8 +50,6 @@ import BannerSeeder from '../../seed/banner-seeder';
 import { bannerEq } from '../../helpers/banner-helpers';
 import sharp from 'sharp';
 import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/image-validation';
-
-const { expect, request } = chai;
 
 describe('BannerController', async (): Promise<void> => {
   let ctx: {
@@ -134,7 +132,7 @@ describe('BannerController', async (): Promise<void> => {
     const token = await signTokenFor(localUser, tokenHandler);
 
     const controller = new BannerController({ specification, roleManager });
-    app.use(json());
+    app.use(express.json());
     app.use(fileUpload({
       limits: {
         fileSize: MAX_UPLOAD_FILE_SIZE,

@@ -20,7 +20,8 @@
 
 import express, { Application, Response } from 'express';
 import { DataSource } from 'typeorm';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import RestrictionMiddleware from '../../../src/middleware/restriction-middleware';
 import Database from '../../../src/database/database';
@@ -32,8 +33,6 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import sinon from 'sinon';
-
-const { expect, request } = chai;
 
 describe('RestrictionMiddleware', (): void => {
   let ctx: {

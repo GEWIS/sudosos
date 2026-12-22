@@ -37,8 +37,8 @@ describe('transaction.html', () => {
           {
             description: 'Test Product',
             qty: 2,
-            unit: '€1,00',
-            unitPriceExclVat: 0.83,
+            unitExclVatCents: 83,
+            unitVatCents: 17,
             vatRate: 21,
           },
         ],
@@ -70,8 +70,8 @@ describe('transaction.html', () => {
         items: [{
           description: '<script>fetch(\'http://169.254.169.254/\')</script>',
           qty: 1,
-          unit: '€1,00',
-          unitPriceExclVat: 0.83,
+          unitExclVatCents: 83,
+          unitVatCents: 17,
           vatRate: 21,
         }],
       });
@@ -95,22 +95,22 @@ describe('transaction.html', () => {
           {
             description: 'Product A',
             qty: 1,
-            unit: '€10,00',
-            unitPriceExclVat: 8.26,
+            unitExclVatCents: 826,
+            unitVatCents: 174,
             vatRate: 21,
           },
           {
             description: 'Product B',
             qty: 3,
-            unit: '€5,00',
-            unitPriceExclVat: 4.13,
+            unitExclVatCents: 459,
+            unitVatCents: 41,
             vatRate: 9,
           },
           {
             description: 'Product C',
             qty: 2,
-            unit: '€20,00',
-            unitPriceExclVat: 16.53,
+            unitExclVatCents: 1653,
+            unitVatCents: 347,
             vatRate: 21,
           },
         ],
@@ -126,6 +126,24 @@ describe('transaction.html', () => {
       expect(html).to.include('9%');
     });
 
+    it('should total exactly what the buyer paid', () => {
+      const html = createTransactionPdf({
+        transactionId: '1',
+        fromUserFirstName: 'John',
+        fromUserLastName: 'Doe',
+        fromId: '1',
+        createdByUserFirstName: 'Jane',
+        createdByUserLastName: 'Smith',
+        date: '01-01-2024',
+        // 24 x EUR 1.00. Taking 21% of the rounded total excluding VAT would give EUR 24.10.
+        items: [{ description: 'Beer', qty: 24, unitExclVatCents: 83, unitVatCents: 17, vatRate: 21 }],
+      });
+
+      expect(html).to.match(/Subtotal excl\.<\/td>\s*<td>€\s*19,92</);
+      expect(html).to.match(/Total<\/td>\s*<td[^>]*><\/td>\s*<td[^>]*>€\s*4,08</);
+      expect(html).to.match(/Total incl\.<\/td>\s*<td>€\s*24,00</);
+    });
+
     it('should calculate VAT groups correctly', () => {
       const options: ITransactionPdf = {
         transactionId: '789',
@@ -139,15 +157,15 @@ describe('transaction.html', () => {
           {
             description: 'Item 1',
             qty: 1,
-            unit: '€10,00',
-            unitPriceExclVat: 8.26,
+            unitExclVatCents: 826,
+            unitVatCents: 174,
             vatRate: 21,
           },
           {
             description: 'Item 2',
             qty: 1,
-            unit: '€10,00',
-            unitPriceExclVat: 8.26,
+            unitExclVatCents: 826,
+            unitVatCents: 174,
             vatRate: 21,
           },
         ],
@@ -191,8 +209,8 @@ describe('transaction.html', () => {
           {
             description: 'Expensive Item',
             qty: 1,
-            unit: '€1.234,56',
-            unitPriceExclVat: 1020.30,
+            unitExclVatCents: 102030,
+            unitVatCents: 21426,
             vatRate: 21,
           },
         ],

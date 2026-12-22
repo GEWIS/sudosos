@@ -23,8 +23,7 @@
  */
 
 import bcrypt from 'bcrypt';
-// @ts-ignore
-import { filter } from 'ldap-escape';
+import { escapeFilter } from 'ldapts';
 import { EntityManager, FindOptionsRelations, FindOptionsWhere, LessThanOrEqual, MoreThan } from 'typeorm';
 import { randomBytes } from 'crypto';
 import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
@@ -525,7 +524,7 @@ export default class AuthenticationService extends WithManager {
    */
   public async HashAuthentication<T extends HashBasedAuthenticationMethod>(pass: string,
     authenticator: T, context: AuthenticationContext, posId?: number)
-    : Promise<AuthenticationResult | undefined> {
+  : Promise<AuthenticationResult | undefined> {
     if (authenticator.user.deleted) return undefined;
 
     const valid = await this.compareHash(pass, authenticator.hash);
@@ -563,7 +562,8 @@ export default class AuthenticationService extends WithManager {
     // replace all appearances of %u with uid
     const replacerUid = new RegExp('%u', 'g');
 
-    const filterstr = ldapSettings.userFilter.replace(replacerUid, filter`${uid}`);
+    // Use a function, because a replacement string treats `$` patterns such as `$'` specially.
+    const filterstr = ldapSettings.userFilter.replace(replacerUid, () => escapeFilter`${uid}`);
 
     let ADUser: LDAPUser;
     // Get user data

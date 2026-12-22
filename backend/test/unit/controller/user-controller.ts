@@ -19,12 +19,11 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource, IsNull, Not } from 'typeorm';
-import { json } from 'body-parser';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
@@ -129,10 +128,6 @@ import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoic
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import { REDACTED_TEXT, REDACTED_USER } from '../../../src/service/user-data-export-service';
-
-const { expect, request } = chai;
-
-chai.use(deepEqualInAnyOrder);
 
 describe('UserController', (): void => {
   let ctx: {
@@ -259,7 +254,7 @@ describe('UserController', (): void => {
       roleManager,
     });
 
-    ctx.app.use(json());
+    ctx.app.use(express.json());
     ctx.app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     ctx.app.use('/users', ctx.controller.getRouter());
     ctx.app.use('/transactions', transactionController.getRouter());
@@ -1137,6 +1132,30 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ nickname: 'ThisIsAStringThatIsMuchTooLongToFitInASixtyFourCharacterStringBox' });
       expect(res.status).to.equal(400);
+    });
+    it('should correctly remove nickname if set to null', async () => {
+      const user = ctx.users.find((u) => u.nickname != null);
+      const { nickname } = user;
+
+      const res = await request(ctx.app)
+        .patch(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ nickname: null });
+      expect(res.status).to.equal(200);
+      expect((res.body as UserResponse).nickname).to.be.null;
+
+      // Cleanup
+      await User.update(user.id, { nickname });
+    });
+    ['firstName', 'lastName', 'email'].forEach((field) => {
+      it(`should give HTTP 400 if ${field} is null`, async () => {
+        const res = await request(ctx.app)
+          .patch('/users/1')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ [field]: null });
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FIELD');
+      });
     });
     it('should correctly remove nickname if set to empty string', async () => {
       const user = ctx.users.find((u) => u.nickname != null);

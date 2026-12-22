@@ -43,7 +43,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
 const BASELINE_FILE = path.join(__dirname, 'metric-ratchet.json');
 
-/** What `src/service/` may not import. Keep in sync with `serviceToHttp` in .eslintrc.js. */
+/** What `src/service/` may not import. Keep in sync with `serviceToHttp` in eslint.config.mjs. */
 const HTTP_PACKAGES = new Set(['express', 'express-fileupload']);
 const HTTP_PATHS = /^(middleware|gewis\/controller|controller(?!\/(request|response)\/)|controller\/request\/(filters|validators)|controller\/response\/(error|validation)-response)(\/|$)/;
 

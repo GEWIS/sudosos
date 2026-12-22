@@ -434,7 +434,8 @@ export default class PaymentRequestService extends WithManager {
         entityId: fulfilled.id,
         changes: { reason },
       });
-      return fulfilled;
+      // The locking read skips the user relations that the response needs.
+      return (await service.getPaymentRequest(fulfilled.id))!;
     });
   }
 

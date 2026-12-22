@@ -52,9 +52,9 @@ import {
  */
 
 export class EmailChannel extends NotificationChannel<
-EmailTemplate<any>,
-TemplateOptions,
-MailMessage<EmailTemplate<any>>
+  EmailTemplate<any>,
+  TemplateOptions,
+  MailMessage<EmailTemplate<any>>
 > {
   readonly templates = {
     ChangedPin: ChangedPinTemplate,

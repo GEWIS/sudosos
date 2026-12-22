@@ -11,7 +11,7 @@ import apiService from '@/services/ApiService';
 export const useWriteOffStore = defineStore('writeoff', {
   state: () => ({
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- tsc still needs this without a state return-type annotation
-    writeOffs: {} as Record<number, WriteOffResponse & { pdf?: string }>,
+    writeOffs: {} as Record<number, WriteOffResponse>,
     updatedAt: 0,
     inactiveUsers: [] as BalanceResponse[],
     count: 0,
@@ -54,14 +54,9 @@ export const useWriteOffStore = defineStore('writeoff', {
         return res.data;
       });
     },
-    async fetchPdf(id: number): Promise<string | undefined> {
-      return apiService.writeOffs.getWriteOffPdf({ id }).then((res) => {
-        const pdf = res.data.pdf;
-        if (!this.writeOffs[id]) return undefined;
-
-        this.writeOffs[id].pdf = pdf;
-        return pdf;
-      });
+    async downloadPdf(id: number): Promise<Blob> {
+      const response = await apiService.writeOffs.downloadWriteOffPdf({ id }, { responseType: 'arraybuffer' });
+      return new Blob([response.data], { type: 'application/pdf' });
     },
     async createWriteOff(values: WriteOffRequest): Promise<WriteOffResponse> {
       return apiService.writeOffs.createWriteOff({ writeOffRequest: values }).then((res) => {
@@ -78,7 +73,7 @@ export const useWriteOffStore = defineStore('writeoff', {
         orderDirection:
           orderDirection === 'ASC' ? GetAllBalanceOrderDirectionEnum.Asc : GetAllBalanceOrderDirectionEnum.Desc,
         includeDeleted: true,
-        inactive: true,
+        active: false,
         take,
         skip,
       });

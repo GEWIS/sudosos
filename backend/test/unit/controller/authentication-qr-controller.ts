@@ -21,11 +21,12 @@
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import QRAuthenticator, { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { QRCodeResponse, QRStatusResponse } from '../../../src/controller/response/authentication-qr-response';
 import AuthenticationQRController from '../../../src/controller/authentication-qr-controller';
-import { json } from 'body-parser';
+import express from 'express';
 import { PointOfSaleSeeder, QRAuthenticatorSeeder, UserSeeder } from '../../seed';
 import QRService from '../../../src/service/qr-service';
 import sinon from 'sinon';
@@ -35,8 +36,6 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { UserType } from '../../../src/entity/user/user';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
-
-const { expect, request } = chai;
 
 describe('AuthenticationQRController', () => {
   let ctx: DefaultContext & {
@@ -57,7 +56,7 @@ describe('AuthenticationQRController', () => {
     await ServerSettingsStore.getInstance().initialize();
     await ensureProductionRoles();
 
-    c.app.use(json());
+    c.app.use(express.json());
     c.app.use(new TokenMiddleware({ tokenHandler: c.tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     const controller = new AuthenticationQRController({ specification: c.specification, roleManager: c.roleManager }, c.tokenHandler);
     c.app.use('/authentication/qr', controller.getRouter());

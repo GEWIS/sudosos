@@ -83,7 +83,6 @@
         "creditNoteWarning": "This will not create a credit note.",
         "unrecoverable": "This deletes the invoice and cannot be undone.",
         "table": "Table",
-        "recompile": "Recompile",
         "reload": "Reload",
         "missingPdf": "PDF is missing or generation failed",
         "deleted": "Invoice has been deleted.",
@@ -156,10 +155,7 @@
           "delete": "Delete write-off",
           "not-possible": "Write offs cannot be deleted."
         },
-        "create": "Create write-off",
-        "downloadPdf": {
-          "not-possible": "This is not yet possible."
-        }
+        "create": "Create write-off"
       },
       "seller": {
         "title": "Sellers",
@@ -193,7 +189,10 @@
           "payoutRequests": "Payout Requests",
           "manualDeletions": "Manual Deletions",
           "sellerPayouts": "Seller Payouts",
-          "manual": "Manual Mutations"
+          "manual": "Manual Mutations",
+          "reversals": "Reversed Mutations",
+          "reversalCreations": "Returned to users",
+          "reversalDeletions": "Taken back from users"
         }
       },
       "administrative": {
@@ -278,7 +277,9 @@
           "writeOffs": "Write-off",
           "payoutRequests": "Payout request",
           "manualCreations": "Manual creation",
-          "manualDeletions": "Manual deletion"
+          "manualDeletions": "Manual deletion",
+          "reversalCreations": "Returned to user",
+          "reversalDeletions": "Taken back from user"
         },
         "saldo": "Saldo (€)",
         "widget": {

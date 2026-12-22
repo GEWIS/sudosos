@@ -62,7 +62,7 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
   orderBy?: BalanceOrderColumn;
   orderDirection?: OrderingDirection;
   includeDeleted?: boolean;
-  inactive?: boolean;
+  active?: boolean;
 }
 
 
@@ -117,6 +117,7 @@ export default class BalanceService extends WithManager {
       lastName: rawBalance.lastName,
       nickname: rawBalance.nickname,
       type: rawBalance.type,
+      active: Boolean(rawBalance.active),
       date: date.toISOString(),
       amount: DineroTransformer.Instance.from(rawBalance.amount).toObject(),
       lastTransactionId: rawBalance.lastTransactionId,
@@ -217,14 +218,14 @@ export default class BalanceService extends WithManager {
    * Get balance of users matching the given filters.
    *
    * See {@link GetBalanceParameters} for the full list of filter fields (user ids, date snapshot,
-   * min/max balance and fine, user types, ordering, `includeDeleted`, `inactive`).
+   * min/max balance and fine, user types, ordering, `includeDeleted`, `active`).
    *
    * @param params - filter fields; see {@link GetBalanceParameters}.
    * @param pagination - pagination options.
    * @returns the balances and the total count.
    */
   public async getBalances({
-    ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, includeDeleted, inactive,
+    ids, date, minBalance, maxBalance, hasFine, minFine, maxFine, userTypes, orderDirection, orderBy, includeDeleted, active,
   }: GetBalanceParameters, pagination: PaginationParameters = {}): Promise<[BalanceResponse[], number]> {
     if (ids?.length === 0 || userTypes?.length === 0) {
       return [[], 0];
@@ -264,6 +265,7 @@ export default class BalanceService extends WithManager {
       + 'userBalance.lastTransferId as lastTransferId, '
       + 'userBalance.cachedAmount as cachedAmount, '
       + 'lt.createdAt as lastTransactionDate, '
+      + 'u.active as active, '
       + 'f.fine as fine, '
       + 'f.fineSince as fineSince, '
       + 'f.fineWaived as fineWaived, '
@@ -371,17 +373,20 @@ export default class BalanceService extends WithManager {
       parameters.push(...userTypes);
     }
     if (!includeDeleted) query += 'and u.deleted = 0 ';
-    if (inactive) query += 'and u.active = 0 ';
+    if (active !== undefined) where('and u.active = ? ', active ? 1 : 0);
 
     // Column and direction names cannot be bound as parameters, so only known values get in.
+    query += 'order by ';
     if (orderBy !== undefined) {
       if (!Object.values(BalanceOrderColumn).includes(orderBy)) throw new TypeError(`Invalid order column '${orderBy}'.`);
       const direction = orderDirection?.toUpperCase();
       if (direction !== undefined && direction !== 'ASC' && direction !== 'DESC') {
         throw new TypeError(`Invalid order direction '${orderDirection}'.`);
       }
-      query += `order by ${orderBy} ${direction ?? ''} `;
+      query += `${orderBy} ${direction ?? ''}, `;
     }
+    // Always end on the unique id, so rows with equal values keep their place across pages.
+    query += 'id ';
 
     const take = pagination.skip || pagination.take ? pagination.take || defaultPagination() : pagination.take;
     const skip = pagination.skip;

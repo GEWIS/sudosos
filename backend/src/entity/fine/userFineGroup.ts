@@ -51,6 +51,8 @@
  *    ({@link debtors!DebtorService.handOutFines | handOutFines}): one
  *    {@link FineHandoutEvent}, one {@link Fine} per eligible user, one debit
  *    {@link transfers!Transfer | Transfer} per fine, and one notification per fined user.
+ *    It checks both balances again, and refuses when fines were already handed out after the
+ *    reference date.
  *
  * ### Settling
  * When a user's balance reaches zero or above, {@link users!User | User.currentFines} is
@@ -68,8 +70,10 @@
  *
  * ### Undoing
  * `DELETE /fines/{id}` removes one fine and its debit transfer; if that was the
- * only fine in the group, the {@link UserFineGroup} goes too.
- * `DELETE /fines/handouts/{id}` rolls back a whole batch the same way. Both delete instead
+ * only fine in the group, the {@link UserFineGroup} and its `waivedTransfer` go too. If
+ * other fines are left, a waiver larger than their total is lowered to that total.
+ * `DELETE /fines/handouts/{id}` rolls back a whole batch the same way. Neither works once
+ * a fined user is deleted, as that would credit a closed account. Both delete instead
  * of writing a compensating row; fines are the rare exception to the rule that nothing on
  * the ledger disappears.
  *

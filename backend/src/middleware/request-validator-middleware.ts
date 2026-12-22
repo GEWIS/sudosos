@@ -65,13 +65,14 @@ export default class RequestValidatorMiddleware {
 
   /**
    * Middleware handler for validating request models.
-   * Synchronous on purpose: Express 4 does not catch rejected promises, so any
-   * unexpected error is passed to `next` instead.
+   * Synchronous: validation is synchronous, and any unexpected error is passed
+   * to `next` instead.
    * @param req - the express request to handle.
    * @param res - the express response object.
    * @param next - the express next function to continue processing of the request.
    */
   public handle(req: RequestWithToken, res: Response, next: NextFunction): void {
+    req.body ??= {};
     let result: ReturnType<SwaggerSpecification['validateModel']>;
     try {
       result = this.specification.validateModel(

@@ -32,6 +32,7 @@ import { UserType } from '../../entity/user/user';
 /**
  * @typedef {allOf|BaseUserResponse} BalanceResponse
  * @property {string} type.required - The user's type
+ * @property {boolean} active.required - Whether the account is active now, whatever the date of the balance
  * @property {string} date.required - Date at which this user had this balance
  * @property {DineroObject} amount.required - The amount of balance this user has
  * @property {DineroObject} fine - The amount of fines this user has at the current point in time,
@@ -51,6 +52,7 @@ import { UserType } from '../../entity/user/user';
  */
 export default interface BalanceResponse extends BaseUserResponse {
   type: UserType;
+  active: boolean;
   date: string;
   amount: DineroObject;
   fine?: DineroObject | null;

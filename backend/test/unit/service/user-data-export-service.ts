@@ -211,6 +211,19 @@ describe('redactOtherUsers', () => {
     expect(result.second).to.deep.equal(REDACTED_USER);
   });
 
+  it('keeps the description of a reversal, which SudoSOS writes, and redacts the reversed manual transfer', async () => {
+    const payload = {
+      transfers: [
+        { amountInclVat: {}, description: 'Typed by an admin', reversesId: null as number | null, reversedById: 2 },
+        { amountInclVat: {}, description: 'Reversal of transfer 1', reversesId: 1, reversedById: null },
+      ],
+    };
+
+    const result = await redactOtherUsers(payload, SUBJECT_ID, sinon.stub().resolves(new Map<number, UserType>()));
+
+    expect(result.transfers.map((t) => t.description)).to.deep.equal([REDACTED_TEXT, 'Reversal of transfer 1']);
+  });
+
   it('scrubs the markFulfilledExternally actor id for other persons, and the reason unless the subject wrote it', async () => {
     const uuid = '11111111-2222-3333-4444-555555555555';
     const lookup = sinon.stub().resolves(new Map<number, UserType>([

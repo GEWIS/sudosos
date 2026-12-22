@@ -30,7 +30,6 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { UserSeeder } from '../../seed';
 import UserNotificationSeeder from '../../seed/ledger/user-notification-seeder';
 import Swagger from '../../../src/start/swagger';
-import bodyParser from 'body-parser';
 import { finishTestDB } from '../../helpers/test-helpers';
 import UserNotificationPreferenceService from '../../../src/service/user-notification-preference-service';
 import { expect } from 'chai';
@@ -56,7 +55,7 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
     // start app
     const app = express();
     const specification = await Swagger.initialize(app);
-    app.use(bodyParser.json());
+    app.use(express.json());
 
     // initialize context
     ctx = {
