@@ -239,6 +239,23 @@ describe('InvoiceDetailView after creation', () => {
 
     expect(text()).toContain('the default billing address was not saved');
   });
+
+  it('shows a Back to To invoice link only when opened from the To invoice queue', async () => {
+    await mount();
+    expect(host.querySelector('a[href="/invoices?tab=todo"]')).toBeNull();
+
+    await act(async () => {
+      await router.navigate({
+        to: '/invoices/$invoiceId',
+        params: { invoiceId: '7' },
+        state: { fromTodo: true },
+        replace: true,
+      });
+    });
+
+    const link = host.querySelector('a[href="/invoices?tab=todo"]');
+    expect(link?.textContent).toBe('Back to To invoice');
+  });
 });
 
 describe('InvoiceDetailView form', () => {
@@ -718,6 +735,26 @@ describe('InvoiceDetailView content', () => {
     expect(text()).toContain('Could not load this invoice.');
     await press('Try again');
     expect(mocks.refetch).toHaveBeenCalled();
+  });
+
+  it('shows an overdue badge next to Due date only for overdue SENT invoices in both languages', async () => {
+    current = invoiceIn('SENT', { date: '2026-01-01T11:00:00.000Z' });
+    await mount();
+
+    const badge = host.querySelector('[data-testid="invoice-overdue"]');
+    expect(badge?.textContent).toMatch(/^Overdue \(\d+ days?\)$/);
+
+    await act(() => i18n.changeLanguage('nl'));
+    expect(host.querySelector('[data-testid="invoice-overdue"]')?.textContent).toMatch(
+      /^Verlopen \(\d+ dag(en)?\)$/,
+    );
+    await act(() => i18n.changeLanguage('en'));
+
+    refresh(invoiceIn('PAID', { date: '2026-01-01T11:00:00.000Z' }));
+    expect(host.querySelector('[data-testid="invoice-overdue"]')).toBeNull();
+
+    refresh(invoiceIn('SENT', { date: '2099-03-01T11:00:00.000Z' }));
+    expect(host.querySelector('[data-testid="invoice-overdue"]')).toBeNull();
   });
 
   it('asks for nothing without the permission to view invoices', async () => {

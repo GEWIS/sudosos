@@ -12,7 +12,22 @@
     "CREATED": "Created",
     "SENT": "Sent",
     "PAID": "Paid",
-    "DELETED": "Deleted"
+    "DELETED": "Deleted",
+    "overdue": "Overdue"
+  },
+  "tabs": {
+    "all": "All invoices",
+    "todo": "To invoice"
+  },
+  "todo": {
+    "note": "Invoice accounts with a negative balance. Balances can also reflect manual transfers.",
+    "account": "Account",
+    "lastPurchase": "Last purchase",
+    "balance": "Balance",
+    "actions": "Actions",
+    "createInvoice": "Create invoice",
+    "empty": "All invoice accounts are settled.",
+    "loadError": "Could not load accounts to invoice."
   },
   "filters": {
     "searchLabel": "Search",
@@ -80,10 +95,26 @@
       "amount": "Amount",
       "selectAll": "Select all purchases",
       "select": "Select purchase #{{id}}",
-      "selected": "{{selected}} of {{total}} selected"
+      "selected": "{{selected}} of {{total}} selected",
+      "quickPickTitle": "Invoice accounts with a negative balance"
+    },
+    "presets": {
+      "all": "All uninvoiced",
+      "sinceLast": "Since last invoice",
+      "thisMonth": "This month",
+      "lastMonth": "Last month",
+      "last90": "Last 90 days",
+      "lastInvoice": "Last invoice: {{reference}} ({{date}})"
+    },
+    "heatmap": {
+      "hintDay": "Click a day to toggle its purchases",
+      "hintMonth": "Click a month to toggle its purchases",
+      "count_one": "{{count}} purchase",
+      "count_other": "{{count}} purchases"
     },
     "details": {
       "title": "Billing details",
+      "latestReference": "Latest: {{reference}}",
       "saveDefaults": "Save as default billing address",
       "saveHint": "Saves street, postal code, city and country for this account.",
       "defaultsError": "Could not load the saved address of this account. Check the address fields yourself.",
@@ -125,6 +156,7 @@
     "notFoundTitle": "Invoice not found",
     "notFoundBody": "This invoice does not exist.",
     "backToInvoices": "Back to invoices",
+    "backToTodo": "Back to To invoice",
     "loadError": "Could not load this invoice.",
     "noAccess": "You cannot view invoices, so this invoice is not shown.",
     "tabs": {
@@ -189,6 +221,8 @@
       "sequenceNumber": "Sequence number",
       "issueDate": "Issue date",
       "dueDate": "Due date",
+      "overdue_one": "Overdue ({{count}} day)",
+      "overdue_other": "Overdue ({{count}} days)",
       "status": "Status",
       "changedBy": "Changed by",
       "transfer": "Credited",

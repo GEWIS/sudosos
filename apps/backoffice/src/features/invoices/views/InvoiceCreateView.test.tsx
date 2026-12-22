@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { ApiError, type TransactionResponse, type UserResponse } from '@sudosos/api';
+import {
+  ApiError,
+  type BalanceResponse,
+  type InvoiceResponseTypes,
+  type TransactionResponse,
+  type UserResponse,
+} from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import {
   createMemoryHistory,
@@ -14,6 +20,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { amsterdamToday, dayStartIso, startOfMonth, tillDayToExclusiveIso } from '../hooks/days.pure';
+import { ALL_UNINVOICED_FROM } from '../hooks/heatmap.pure';
+import { parseInvoiceCreateSearch, toInvoiceCreateSearchParams } from '../hooks/search.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { InvoiceCreateView } from './InvoiceCreateView';
@@ -21,8 +29,11 @@ import { InvoiceCreateView } from './InvoiceCreateView';
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   users: vi.fn(),
+  user: vi.fn(),
   eligible: vi.fn(),
   defaults: vi.fn(),
+  latest: vi.fn(),
+  todo: vi.fn(),
   create: vi.fn(),
   upsert: vi.fn(),
   preview: vi.fn(),
@@ -33,8 +44,11 @@ vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
   useSession: mocks.session,
   useUsersList: (params: unknown, enabled?: boolean) => mocks.users(params, enabled),
+  useUser: (id: number, enabled?: boolean) => mocks.user(id, enabled),
   useEligibleInvoiceTransactions: (params: unknown, enabled?: boolean) => mocks.eligible(params, enabled),
   useInvoiceUserDefaults: (id: number, enabled?: boolean) => mocks.defaults(id, enabled),
+  useLatestInvoice: (params?: unknown, enabled?: boolean) => mocks.latest(params, enabled),
+  useInvoiceAccountsToInvoice: (enabled?: boolean) => mocks.todo(enabled),
   useCreateInvoice: () => ({ mutateAsync: mocks.create }),
   useUpsertInvoiceUserDefaults: () => ({ mutateAsync: mocks.upsert }),
   usePreviewInvoicePdf: () => ({ mutateAsync: mocks.preview }),
@@ -108,7 +122,11 @@ function Page() {
   return <InvoiceCreateView />;
 }
 
-function makeRouter() {
+let latestGlobalInvoice: InvoiceResponseTypes | null;
+let latestRecipientInvoices: Record<number, InvoiceResponseTypes | null>;
+let todoAccounts: BalanceResponse[];
+
+function makeRouter(url = '/invoices/new') {
   const rootRoute = createRootRoute({ component: Outlet });
   const list = createRoute({
     getParentRoute: () => rootRoute,
@@ -118,6 +136,8 @@ function makeRouter() {
   const create = createRoute({
     getParentRoute: () => rootRoute,
     path: '/invoices/new',
+    validateSearch: (raw: Record<string, unknown>) =>
+      toInvoiceCreateSearchParams(parseInvoiceCreateSearch(raw)),
     component: Page,
   });
   const detail = createRoute({
@@ -132,12 +152,12 @@ function makeRouter() {
   });
   return createRouter({
     routeTree: rootRoute.addChildren([list, create, detail, user]),
-    history: createMemoryHistory({ initialEntries: ['/invoices/new'] }),
+    history: createMemoryHistory({ initialEntries: [url] }),
   });
 }
 
-async function mount() {
-  router = makeRouter();
+async function mount(url = '/invoices/new') {
+  router = makeRouter(url);
   await router.load();
   await act(async () => {
     root.render(
@@ -256,6 +276,9 @@ beforeEach(async () => {
   purchases = PURCHASES;
   moreMatches = false;
   defaults = { 50: saved(50, 'Acme Street'), 51: { data: null } };
+  latestGlobalInvoice = null;
+  latestRecipientInvoices = {};
+  todoAccounts = [];
   mocks.session.mockImplementation(() => ({
     can: (action: string, _relation: string, resource: string) => permissions.has(`${action}:${resource}`),
   }));
@@ -269,6 +292,10 @@ beforeEach(async () => {
       refetch: vi.fn(),
     };
   });
+  mocks.user.mockImplementation((id: number, enabled?: boolean) => ({
+    data: enabled ? EVERYONE.find((user) => user.id === id) : undefined,
+    isError: false,
+  }));
   mocks.eligible.mockImplementation((_params: unknown, enabled?: boolean) => ({
     data: enabled ? purchases : undefined,
     isError: false,
@@ -279,6 +306,18 @@ beforeEach(async () => {
     data: enabled ? defaults[id]?.data : undefined,
     isError: enabled ? Boolean(defaults[id]?.isError) : false,
     refetch: vi.fn(),
+  }));
+  mocks.latest.mockImplementation(
+    (params?: { toId?: number; excludeDeleted?: boolean }, enabled?: boolean) => ({
+      data: !enabled
+        ? undefined
+        : params?.toId !== undefined
+          ? (latestRecipientInvoices[params.toId] ?? null)
+          : latestGlobalInvoice,
+    }),
+  );
+  mocks.todo.mockImplementation((enabled?: boolean) => ({
+    data: enabled ? todoAccounts : undefined,
   }));
   mocks.create.mockResolvedValue({ id: 7 });
   mocks.upsert.mockResolvedValue({});
@@ -814,5 +853,107 @@ describe('InvoiceCreateView access', () => {
 
     expect(text()).toContain(sentence);
     expect(host.querySelector('input')).toBeNull();
+  });
+});
+
+describe('InvoiceCreateView workflow enhancements', () => {
+  it('pre-selects a deep-linked recipient, defaults invoice accounts to all uninvoiced, and forwards fromTodo state', async () => {
+    await mount('/invoices/new?recipientId=50&from=todo');
+
+    expect(mocks.user).toHaveBeenCalledWith(50, true);
+    expect(field('From').value).toBe(ALL_UNINVOICED_FROM);
+    expect(field('Addressee').value).toBe('Acme Jansen');
+    expect(button('All uninvoiced').getAttribute('aria-pressed')).toBe('true');
+
+    await press('Select all purchases');
+    await fillRest();
+    await press('Create invoice');
+
+    expect(router.state.location.pathname).toBe('/invoices/7');
+    expect(router.state.location.state.fromTodo).toBe(true);
+  });
+
+  it('shows quick-pick accounts only with Balance:get:all and selects an account on click', async () => {
+    todoAccounts = [
+      {
+        id: 50,
+        firstName: 'Acme',
+        lastName: 'Jansen',
+        type: 'INVOICE',
+        date: '2026-04-15T12:00:00.000Z',
+        amount: money(-5432),
+        nrFines: 0,
+      },
+    ];
+    await mount();
+    expect(mocks.todo.mock.calls.every(([enabled]) => enabled === false)).toBe(true);
+    expect(host.querySelector('[data-testid="quick-pick-panel"]')).toBeNull();
+
+    permissions.add('get:Balance');
+    refresh();
+    expect(host.querySelector('[data-testid="quick-pick-panel"]')).not.toBeNull();
+
+    const quickButton = host.querySelector<HTMLButtonElement>(
+      '[data-testid="quick-pick-panel"] button',
+    );
+    await act(async () => {
+      quickButton!.click();
+    });
+
+    expect(mocks.user).toHaveBeenCalledWith(50, true);
+    expect(field('Addressee').value).toBe('Acme Jansen');
+  });
+
+  it('applies date presets, shows Since last invoice when available, and clears active preset on manual edit', async () => {
+    latestRecipientInvoices[50] = {
+      id: 3,
+      reference: 'BAC-2026-003',
+      date: '2026-03-10T11:00:00.000Z',
+    } as InvoiceResponseTypes;
+
+    await mount();
+    await choose(COMPANY);
+
+    expect(host.querySelector('[data-testid="last-invoice-hint"]')?.textContent).toContain(
+      'BAC-2026-003',
+    );
+    expect(button('All uninvoiced').getAttribute('aria-pressed')).toBe('true');
+
+    await press('Since last invoice');
+    expect(field('From').value).toBe('2026-03-11');
+    expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('true');
+
+    await type('From', '2026-03-01');
+    expect(button('Since last invoice').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('toggles purchases in a day bucket via the purchase heatmap strip', async () => {
+    await mount();
+    await choose(MEMBER);
+
+    const buckets = [
+      ...host.querySelectorAll<HTMLButtonElement>('[data-testid="purchase-heatmap"] button'),
+    ];
+    expect(buckets).toHaveLength(2);
+    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => {
+      buckets[0]!.click();
+    });
+    expect(text()).toContain('1 of 2 selected');
+    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => {
+      buckets[0]!.click();
+    });
+    expect(text()).toContain('0 of 2 selected');
+    expect(buckets[0]!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the latest global invoice reference as a helper hint under Reference', async () => {
+    latestGlobalInvoice = { id: 99, reference: 'GEWIS-2026-099' } as InvoiceResponseTypes;
+    await mount();
+
+    expect(text()).toContain('Latest: GEWIS-2026-099');
   });
 });

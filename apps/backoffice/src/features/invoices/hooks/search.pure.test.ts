@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   hasActiveInvoiceFilters,
+  parseInvoiceCreateSearch,
   parseInvoiceDetailSearch,
   parseInvoiceId,
   parseInvoicesSearch,
+  toInvoiceCreateSearchParams,
   toInvoiceDetailSearchParams,
   toInvoicesListParams,
   toInvoicesSearchParams,
@@ -11,6 +13,7 @@ import {
 } from './search.pure';
 
 const defaults: InvoicesSearch = {
+  tab: 'all',
   q: '',
   state: '',
   toId: undefined,
@@ -21,6 +24,7 @@ const defaults: InvoicesSearch = {
 };
 
 const filtered: InvoicesSearch = {
+  tab: 'todo',
   q: 'borrel',
   state: 'SENT',
   toId: 12,
@@ -35,6 +39,7 @@ describe('invoices directory search', () => {
     expect(parseInvoicesSearch({})).toEqual(defaults);
     expect(
       parseInvoicesSearch({
+        tab: 'unknown',
         q: ['a'],
         state: 'OPEN',
         toId: '-4',
@@ -73,7 +78,9 @@ describe('invoices directory search', () => {
 
   it('knows whether any filter is active', () => {
     expect(hasActiveInvoiceFilters(defaults)).toBe(false);
-    expect(hasActiveInvoiceFilters({ ...defaults, q: '  ', page: 2, pageSize: 50 })).toBe(false);
+    expect(hasActiveInvoiceFilters({ ...defaults, tab: 'todo', q: '  ', page: 2, pageSize: 50 })).toBe(
+      false,
+    );
     for (const patch of [
       { q: 'a' },
       { state: 'PAID' as const },
@@ -83,6 +90,23 @@ describe('invoices directory search', () => {
     ]) {
       expect(hasActiveInvoiceFilters({ ...defaults, ...patch })).toBe(true);
     }
+  });
+});
+
+describe('invoice create search', () => {
+  it('parses and serialises recipientId and from', () => {
+    expect(parseInvoiceCreateSearch({})).toEqual({});
+    expect(parseInvoiceCreateSearch({ recipientId: '-2', from: 'other' })).toEqual({});
+    expect(parseInvoiceCreateSearch({ recipientId: '50', from: 'todo' })).toEqual({
+      recipientId: 50,
+      from: 'todo',
+    });
+    expect(parseInvoiceCreateSearch({ recipientId: 50 })).toEqual({ recipientId: 50 });
+    expect(toInvoiceCreateSearchParams({})).toEqual({ recipientId: undefined, from: undefined });
+    expect(toInvoiceCreateSearchParams({ recipientId: 50, from: 'todo' })).toEqual({
+      recipientId: '50',
+      from: 'todo',
+    });
   });
 });
 

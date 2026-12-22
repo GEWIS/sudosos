@@ -255,12 +255,24 @@ export const CancelConfirm: Story = {
 };
 
 export const Sent: Story = {
-  args: { invoice: invoiceIn('SENT') },
+  args: { invoice: invoiceIn('SENT', { date: '2099-03-01T11:00:00.000Z' }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('textbox', { name: 'Reference' })).toBeDisabled();
     await expect(canvas.queryByRole('button', { name: 'Save changes' })).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Cancel invoice' })).toBeEnabled();
+    await expect(canvas.queryByTestId('invoice-overdue')).toBeNull();
+  },
+};
+
+export const Overdue: Story = {
+  args: { invoice: invoiceIn('SENT', { date: '2026-01-01T11:00:00.000Z' }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByTestId('invoice-overdue')).toHaveTextContent(
+      /^Overdue \(\d+ days?\)$/,
+    );
+    await noPageScroll();
   },
 };
 

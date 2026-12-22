@@ -1,11 +1,11 @@
 import type { InvoiceResponse } from '@sudosos/api';
-import { Alert, Card, CardContent, CardHeader, CardTitle, formatMoney, Money } from '@sudosos/ui';
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, formatMoney, Money } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
 import { dueDay, isoToDay } from '../../hooks/days.pure';
-import { driftCents } from '../../hooks/invoice-state.pure';
+import { driftCents, isInvoiceOverdue, overdueDays } from '../../hooks/invoice-state.pure';
 import { recipientName } from '../../hooks/recipient.pure';
 import { linesFromEntries, vatTotals } from '../../hooks/vat.pure';
 import { VatSummary } from '../VatSummary';
@@ -42,6 +42,7 @@ export function InvoiceSummaryCard({
   const { t, i18n } = useTranslation();
   const name = recipientName(invoice.to);
   const drift = driftCents(invoice);
+  const overdue = isInvoiceOverdue(invoice);
 
   return (
     <Card data-testid="invoice-summary-card">
@@ -80,7 +81,14 @@ export function InvoiceSummaryCard({
             {formatDay(isoToDay(invoice.date), i18n.language)}
           </SummaryRow>
           <SummaryRow label={t('invoices.detail.summary.dueDate')}>
-            {formatDay(dueDay(invoice.date), i18n.language)}
+            <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <span>{formatDay(dueDay(invoice.date), i18n.language)}</span>
+              {overdue ? (
+                <Badge data-testid="invoice-overdue" variant="destructive">
+                  {t('invoices.detail.summary.overdue', { count: overdueDays(invoice.date) })}
+                </Badge>
+              ) : null}
+            </span>
           </SummaryRow>
           <SummaryRow label={t('invoices.detail.summary.status')}>
             {t(`invoices.states.${invoice.currentState.state}`)}

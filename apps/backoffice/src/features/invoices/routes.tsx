@@ -8,8 +8,10 @@ import type {
   BackofficeRouteTrees,
 } from '../../route-trees';
 import {
+  parseInvoiceCreateSearch,
   parseInvoiceDetailSearch,
   parseInvoicesSearch,
+  toInvoiceCreateSearchParams,
   toInvoiceDetailSearchParams,
   toInvoicesSearchParams,
 } from './hooks/search.pure';
@@ -41,6 +43,8 @@ export function registerRoutes(trees: BackofficeRouteTrees) {
   const invoiceCreate = createRoute({
     getParentRoute: () => trees.authenticated,
     path: '/invoices/new',
+    validateSearch: (raw: Record<string, unknown>) =>
+      toInvoiceCreateSearchParams(parseInvoiceCreateSearch(raw)),
     component: InvoiceCreateView,
   });
 

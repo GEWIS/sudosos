@@ -2,18 +2,23 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   useCreateInvoice,
   useEligibleInvoiceTransactions,
+  useInvoiceAccountsToInvoice,
   useInvoiceUserDefaults,
+  useLatestInvoice,
   usePreviewInvoicePdf,
   useSession,
   useUpsertInvoiceUserDefaults,
+  useUser,
+  type BalanceResponse,
   type CreateInvoiceRequest,
+  type InvoiceResponseTypes,
   type InvoiceUserResponse,
   type TransactionResponse,
   type UpdateInvoiceUserRequest,
   type UserResponse,
 } from '@sudosos/api';
-import { Alert, PageHeader } from '@sudosos/ui';
-import { useNavigate } from '@tanstack/react-router';
+import { Alert, Button, cn, PageHeader } from '@sudosos/ui';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -27,14 +32,23 @@ import { PdfPreviewDialog } from '../components/create/PdfPreviewDialog';
 import { RecipientPicker } from '../components/create/RecipientPicker';
 import { DayInput } from '../components/DayInput';
 import { createErrorKey, previewErrorKey, sortPurchases } from '../hooks/create.pure';
-import { amsterdamToday, dayStartIso, startOfMonth, tillDayToExclusiveIso } from '../hooks/days.pure';
+import {
+  amsterdamToday,
+  dayStartIso,
+  formatDate,
+  startOfMonth,
+  tillDayToExclusiveIso,
+} from '../hooks/days.pure';
 import { createInvoiceSchema, toCreateInvoiceRequest, type CreateInvoiceFormValues } from '../hooks/forms.pure';
+import { defaultRangeForRecipient, presetRange, type DatePreset } from '../hooks/heatmap.pure';
 import { recipientName } from '../hooks/recipient.pure';
+import { parseInvoiceCreateSearch } from '../hooks/search.pure';
 import { linesFromTransactions, vatTotals } from '../hooks/vat.pure';
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
     invoiceDefaultsFailed?: boolean;
+    fromTodo?: boolean;
   }
 }
 
@@ -54,6 +68,12 @@ export interface InvoiceCreateFrameProps {
   onRecipientChange: (recipient: UserResponse | null) => void;
   period: InvoicePeriod;
   onPeriodChange: (period: InvoicePeriod) => void;
+  activePreset?: DatePreset | null;
+  onApplyPreset?: (preset: DatePreset) => void;
+  latestRecipientInvoice?: InvoiceResponseTypes | null;
+  latestReference?: string | null;
+  todoAccounts?: readonly BalanceResponse[];
+  onQuickPick?: (userId: number) => void;
   eligible: EligibleState;
   onRefresh: () => void;
   defaults: InvoiceUserResponse | null | undefined;
@@ -105,6 +125,12 @@ export function InvoiceCreateFrame({
   onRecipientChange,
   period,
   onPeriodChange,
+  activePreset = null,
+  onApplyPreset,
+  latestRecipientInvoice = null,
+  latestReference = null,
+  todoAccounts = [],
+  onQuickPick,
   eligible,
   onRefresh,
   defaults,
@@ -114,7 +140,7 @@ export function InvoiceCreateFrame({
   onPreview,
   onCreate,
 }: InvoiceCreateFrameProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
   const trail = useBackofficeBreadcrumbTrail({ label: t('invoices.title'), to: '/invoices' });
 
@@ -166,11 +192,24 @@ export function InvoiceCreateFrame({
   const canSaveDefaults = canUpdateDefaults && defaults !== undefined && !defaultsFailed;
   const save = canSaveDefaults && saveFor === invoiceAccount?.id;
 
-  function changeRecipient(next: UserResponse | null) {
+  function resetRecipientFields() {
     for (const name of RECIPIENT_FIELDS) form.resetField(name, { defaultValue: '' });
     setSaveFor(null);
+  }
+
+  function changeRecipient(next: UserResponse | null) {
+    resetRecipientFields();
     onRecipientChange(next);
   }
+
+  function handleQuickPick(userId: number) {
+    resetRecipientFields();
+    onQuickPick?.(userId);
+  }
+
+  const presets: readonly DatePreset[] = latestRecipientInvoice
+    ? ['all', 'sinceLast', 'thisMonth', 'lastMonth', 'last90']
+    : ['all', 'thisMonth', 'lastMonth', 'last90'];
 
   async function submit(action: 'create' | 'preview') {
     if (busyRef.current || !recipient || missing !== null || !parsed.success) return;
@@ -207,31 +246,68 @@ export function InvoiceCreateFrame({
       <fieldset className="flex min-w-0 flex-col gap-5" disabled={busy !== null}>
         <EligibleTransactionsCard
           controls={
-            <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_11rem]">
-              <div className="sm:col-span-2 lg:col-span-1">
-                <RecipientPicker disabled={busy !== null} onChange={changeRecipient} recipient={recipient} />
+            <div className="space-y-2.5">
+              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_11rem]">
+                <div className="sm:col-span-2 lg:col-span-1">
+                  <RecipientPicker disabled={busy !== null} onChange={changeRecipient} recipient={recipient} />
+                </div>
+                <DayInput
+                  id={`${id}-from`}
+                  label={t('invoices.filters.fromLabel')}
+                  onCommit={(from) => onPeriodChange({ ...period, from })}
+                  required
+                  value={period.from}
+                />
+                <DayInput
+                  id={`${id}-till`}
+                  label={t('invoices.filters.tillLabel')}
+                  onCommit={(till) => onPeriodChange({ ...period, till })}
+                  value={period.till}
+                />
               </div>
-              <DayInput
-                id={`${id}-from`}
-                label={t('invoices.filters.fromLabel')}
-                onCommit={(from) => onPeriodChange({ ...period, from })}
-                required
-                value={period.from}
-              />
-              <DayInput
-                id={`${id}-till`}
-                label={t('invoices.filters.tillLabel')}
-                onCommit={(till) => onPeriodChange({ ...period, till })}
-                value={period.till}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2" data-testid="date-presets">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {presets.map((preset) => {
+                    const active = activePreset === preset;
+                    return (
+                      <Button
+                        aria-pressed={active}
+                        className={cn(
+                          active &&
+                            'border-accent-text bg-primary-soft text-accent-text hover:bg-primary-soft',
+                        )}
+                        disabled={busy !== null}
+                        key={preset}
+                        onClick={() => onApplyPreset?.(preset)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {t(`invoices.create.presets.${preset}`)}
+                      </Button>
+                    );
+                  })}
+                </div>
+                {latestRecipientInvoice ? (
+                  <span className="text-xs text-muted-foreground" data-testid="last-invoice-hint">
+                    {t('invoices.create.presets.lastInvoice', {
+                      reference: latestRecipientInvoice.reference || `#${latestRecipientInvoice.id}`,
+                      date: formatDate(latestRecipientInvoice.date, i18n.language),
+                    })}
+                  </span>
+                ) : null}
+              </div>
             </div>
           }
+          disabled={busy !== null}
           eligible={shown}
+          onQuickPick={onQuickPick ? handleQuickPick : undefined}
           onRefresh={onRefresh}
           onSelect={selectAll}
           onToggle={toggle}
           periodReversed={period.till !== '' && period.till < period.from}
           selected={selection.ids}
+          todoAccounts={todoAccounts}
         />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
           <BillingDetailsForm
@@ -250,6 +326,7 @@ export function InvoiceCreateFrame({
                 : null
             }
             form={form}
+            latestReference={latestReference}
             loadFailed={defaultsFailed}
             onRetry={onRetryDefaults}
           />
@@ -268,13 +345,46 @@ export function InvoiceCreateFrame({
   );
 }
 
-function InvoiceCreate({ canUpdateDefaults }: { canUpdateDefaults: boolean }) {
+function InvoiceCreate({
+  canList,
+  canUpdateDefaults,
+  canSeeBalances,
+  canLookUpUsers,
+}: {
+  canList: boolean;
+  canUpdateDefaults: boolean;
+  canSeeBalances: boolean;
+  canLookUpUsers: boolean;
+}) {
   const navigate = useNavigate();
+  const search = parseInvoiceCreateSearch(useSearch({ strict: false }) as Record<string, unknown>);
+  const fromTodo = search.from === 'todo';
+  const [today] = useState(() => amsterdamToday());
   const [recipient, setRecipient] = useState<UserResponse | null>(null);
+  const [pendingRecipientId, setPendingRecipientId] = useState<number | null>(
+    search.recipientId ?? null,
+  );
   const [period, setPeriod] = useState<InvoicePeriod>(() => ({
-    from: startOfMonth(amsterdamToday()),
+    from: startOfMonth(today),
     till: '',
   }));
+  const [activePreset, setActivePreset] = useState<DatePreset | null>('thisMonth');
+
+  const pendingUser = useUser(
+    pendingRecipientId ?? 0,
+    canLookUpUsers && pendingRecipientId !== null,
+  );
+  const resolvedUser =
+    pendingRecipientId !== null && pendingUser.data?.id === pendingRecipientId
+      ? pendingUser.data
+      : null;
+  if (resolvedUser) {
+    const range = defaultRangeForRecipient(resolvedUser.type, today);
+    setPendingRecipientId(null);
+    setRecipient(resolvedUser);
+    setPeriod({ from: range.from, till: range.till });
+    setActivePreset(range.preset);
+  }
 
   const transactions = useEligibleInvoiceTransactions(
     {
@@ -286,9 +396,38 @@ function InvoiceCreate({ canUpdateDefaults }: { canUpdateDefaults: boolean }) {
   );
   const invoiceAccount = recipient?.type === 'INVOICE';
   const defaults = useInvoiceUserDefaults(recipient?.id ?? 0, invoiceAccount);
+  const latestRecipient = useLatestInvoice(
+    { toId: recipient?.id, excludeDeleted: true },
+    canList && recipient !== null,
+  );
+  const latestGlobal = useLatestInvoice(undefined, canList);
+  const todo = useInvoiceAccountsToInvoice(canSeeBalances);
   const create = useCreateInvoice();
   const upsert = useUpsertInvoiceUserDefaults(recipient?.id ?? 0);
   const preview = usePreviewInvoicePdf();
+
+  function handleRecipientChange(next: UserResponse | null) {
+    setPendingRecipientId(null);
+    setRecipient(next);
+    if (next) {
+      const range = defaultRangeForRecipient(next.type, today);
+      setPeriod({ from: range.from, till: range.till });
+      setActivePreset(range.preset);
+    } else {
+      setPeriod({ from: startOfMonth(today), till: '' });
+      setActivePreset('thisMonth');
+    }
+  }
+
+  function handlePeriodChange(next: InvoicePeriod) {
+    setPeriod(next);
+    setActivePreset(null);
+  }
+
+  function handleApplyPreset(preset: DatePreset) {
+    setPeriod(presetRange(preset, today, latestRecipient.data?.date));
+    setActivePreset(preset);
+  }
 
   async function createInvoice(request: CreateInvoiceRequest, saveDefaults: UpdateInvoiceUserRequest | null) {
     const invoice = await create.mutateAsync({ body: request });
@@ -300,10 +439,13 @@ function InvoiceCreate({ canUpdateDefaults }: { canUpdateDefaults: boolean }) {
         defaultsNotSaved = true;
       }
     }
+    const nextState: { invoiceDefaultsFailed?: boolean; fromTodo?: boolean } = {};
+    if (defaultsNotSaved) nextState.invoiceDefaultsFailed = true;
+    if (fromTodo) nextState.fromTodo = true;
     await navigate({
       to: '/invoices/$invoiceId',
       params: { invoiceId: String(invoice.id) },
-      state: defaultsNotSaved ? { invoiceDefaultsFailed: true } : {},
+      state: nextState,
       replace: true,
       ignoreBlocker: true,
     });
@@ -311,8 +453,11 @@ function InvoiceCreate({ canUpdateDefaults }: { canUpdateDefaults: boolean }) {
 
   const purchases = useMemo(() => (transactions.data ? sortPurchases(transactions.data) : null), [transactions.data]);
 
+  const resolvingRecipient = pendingRecipientId !== null && !pendingUser.isError;
   const eligible: EligibleState = !recipient
-    ? { state: 'idle' }
+    ? resolvingRecipient
+      ? { state: 'loading' }
+      : { state: 'idle' }
     : purchases
       ? {
           state: 'loaded',
@@ -326,18 +471,24 @@ function InvoiceCreate({ canUpdateDefaults }: { canUpdateDefaults: boolean }) {
 
   return (
     <InvoiceCreateFrame
+      activePreset={activePreset}
       canUpdateDefaults={canUpdateDefaults}
       defaults={invoiceAccount ? defaults.data : undefined}
       defaultsFailed={invoiceAccount && defaults.isError}
       eligible={eligible}
+      latestRecipientInvoice={recipient ? (latestRecipient.data ?? null) : null}
+      latestReference={latestGlobal.data?.reference ?? null}
+      onApplyPreset={handleApplyPreset}
       onCreate={createInvoice}
-      onPeriodChange={setPeriod}
+      onPeriodChange={handlePeriodChange}
       onPreview={(request) => preview.mutateAsync(request)}
-      onRecipientChange={setRecipient}
+      onQuickPick={(userId) => setPendingRecipientId(userId)}
+      onRecipientChange={handleRecipientChange}
       onRefresh={() => void transactions.refetch()}
       onRetryDefaults={() => void defaults.refetch()}
       period={period}
       recipient={recipient}
+      todoAccounts={todo.data ?? []}
     />
   );
 }
@@ -345,11 +496,16 @@ function InvoiceCreate({ canUpdateDefaults }: { canUpdateDefaults: boolean }) {
 export function InvoiceCreateView() {
   const { t } = useTranslation();
   const { can } = useSession();
-  const blocked = !can('create', 'all', 'Invoice', '*')
+  const canCreate = can('create', 'all', 'Invoice', '*');
+  const canList = can('get', 'all', 'Invoice', '*');
+  const canLookUpUsers = LOOKUP_ATTRIBUTES.every((attribute) =>
+    can('get', 'all', 'User', attribute),
+  );
+  const blocked = !canCreate
     ? 'noCreate'
-    : !can('get', 'all', 'Invoice', '*')
+    : !canList
       ? 'noPurchases'
-      : !LOOKUP_ATTRIBUTES.every((attribute) => can('get', 'all', 'User', attribute))
+      : !canLookUpUsers
         ? 'noLookup'
         : null;
 
@@ -360,5 +516,12 @@ export function InvoiceCreateView() {
       </PageShell>
     );
   }
-  return <InvoiceCreate canUpdateDefaults={can('update', 'all', 'Invoice', '*')} />;
+  return (
+    <InvoiceCreate
+      canList={canList}
+      canLookUpUsers={canLookUpUsers}
+      canSeeBalances={can('get', 'all', 'Balance', '*')}
+      canUpdateDefaults={can('update', 'all', 'Invoice', '*')}
+    />
+  );
 }

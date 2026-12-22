@@ -1,4 +1,9 @@
-import { useInvoiceDrift, useInvoicesList, useSession } from '@sudosos/api';
+import {
+  useInvoiceAccountsToInvoice,
+  useInvoiceDrift,
+  useInvoicesList,
+  useSession,
+} from '@sudosos/api';
 import { Navigate, useNavigate, useSearch } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
@@ -8,10 +13,13 @@ import {
   type InvoicesDirectoryState,
 } from '../components/directory/InvoicesDirectoryContent';
 import { RecipientFilter } from '../components/directory/RecipientFilter';
+import { ToInvoiceTab, type ToInvoiceState } from '../components/directory/ToInvoiceTab';
 import {
   parseInvoicesSearch,
+  toInvoiceCreateSearchParams,
   toInvoicesListParams,
   toInvoicesSearchParams,
+  type InvoicesDirectoryTab,
   type InvoicesSearch,
 } from '../hooks/search.pure';
 
@@ -34,16 +42,23 @@ export function InvoicesDirectoryView() {
 
   const canList = can('get', 'all', 'Invoice', '*');
   const canCreate = can('create', 'all', 'Invoice', '*');
+  const canSeeTodo = can('get', 'all', 'Balance', '*') && canCreate;
   const canLookUpUsers = LOOKUP_ATTRIBUTES.every((attribute) =>
     can('get', 'all', 'User', attribute),
   );
+  const activeTab: InvoicesDirectoryTab = canSeeTodo ? search.tab : 'all';
 
-  const list = useInvoicesList(toInvoicesListParams(search), canList);
-  const drift = useInvoiceDrift(canList);
+  const list = useInvoicesList(toInvoicesListParams(search), canList && activeTab === 'all');
+  const drift = useInvoiceDrift(canList && activeTab === 'all');
+  const todo = useInvoiceAccountsToInvoice(canSeeTodo);
 
   const totalCount = list.data?._pagination.count ?? 0;
   const lastPage = Math.ceil(totalCount / search.pageSize);
-  const pastTheEnd = list.data?.records.length === 0 && lastPage > 0 && search.page > lastPage;
+  const pastTheEnd =
+    activeTab === 'all' &&
+    list.data?.records.length === 0 &&
+    lastPage > 0 &&
+    search.page > lastPage;
 
   const state: InvoicesDirectoryState = pastTheEnd
     ? 'loading'
@@ -53,8 +68,14 @@ export function InvoicesDirectoryView() {
         ? 'error'
         : 'loading';
 
+  const todoState: ToInvoiceState = todo.data ? 'loaded' : todo.isError ? 'error' : 'loading';
+
   const trail: readonly BreadcrumbCrumb[] = [
-    { label: t('invoices.title'), to: '/invoices', search: definedParams(search) },
+    {
+      label: t('invoices.title'),
+      to: '/invoices',
+      search: definedParams({ ...search, tab: activeTab }),
+    },
   ];
 
   function handleSearchChange(patch: Partial<InvoicesSearch>) {
@@ -65,10 +86,21 @@ export function InvoicesDirectoryView() {
     });
   }
 
+  function handleTabChange(tab: InvoicesDirectoryTab) {
+    void navigate({
+      to: '/invoices',
+      search: toInvoicesSearchParams({ ...search, tab }),
+    });
+  }
+
   function handleClearFilters() {
     void navigate({
       to: '/invoices',
-      search: toInvoicesSearchParams({ ...parseInvoicesSearch({}), pageSize: search.pageSize }),
+      search: toInvoicesSearchParams({
+        ...parseInvoicesSearch({}),
+        tab: search.tab,
+        pageSize: search.pageSize,
+      }),
     });
   }
 
@@ -84,6 +116,7 @@ export function InvoicesDirectoryView() {
       <InvoicesDirectoryContent
         canCreate={canCreate}
         canList={canList}
+        canSeeTodo={canSeeTodo}
         driftBanner={<DriftBanner drift={drift.data ?? []} trail={trail} />}
         invoices={list.data?.records ?? []}
         onClearFilters={handleClearFilters}
@@ -99,6 +132,7 @@ export function InvoicesDirectoryView() {
             state: breadcrumbLinkState(trail),
           })
         }
+        onTabChange={handleTabChange}
         recipientFilter={
           canLookUpUsers ? (
             <RecipientFilter
@@ -109,6 +143,23 @@ export function InvoicesDirectoryView() {
         }
         search={search}
         state={state}
+        todoContent={
+          <ToInvoiceTab
+            accounts={todo.data ?? []}
+            canLookUpUsers={canLookUpUsers}
+            onCreateInvoice={(userId) =>
+              void navigate({
+                to: '/invoices/new',
+                search: toInvoiceCreateSearchParams({ recipientId: userId, from: 'todo' }),
+                state: breadcrumbLinkState(trail),
+              })
+            }
+            onRetry={() => void todo.refetch()}
+            state={todoState}
+            trail={trail}
+          />
+        }
+        todoCount={todo.data?.length ?? 0}
         totalCount={totalCount}
         trail={trail}
       />

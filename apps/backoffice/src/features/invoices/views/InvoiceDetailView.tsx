@@ -297,14 +297,26 @@ function InvoiceDetailSkeleton() {
 
 export function InvoiceDetailFrame(props: InvoiceDetailFrameProps) {
   const { t } = useTranslation();
+  const fromTodo = useLocation({
+    select: (location) => location.state.fromTodo === true,
+  });
   const fallback = { label: t('invoices.title'), to: '/invoices' };
 
   return (
     <div className="flex flex-col gap-3" data-testid="invoice-detail-root">
-      <BackofficeBreadcrumb
-        currentKey={props.state === 'ready' ? invoiceCrumbKey(props.invoice.id) : undefined}
-        fallback={fallback}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <BackofficeBreadcrumb
+          currentKey={props.state === 'ready' ? invoiceCrumbKey(props.invoice.id) : undefined}
+          fallback={fallback}
+        />
+        {fromTodo ? (
+          <Button asChild size="sm" variant="outline">
+            <Link search={{ tab: 'todo' } as never} to="/invoices">
+              {t('invoices.detail.backToTodo')}
+            </Link>
+          </Button>
+        ) : null}
+      </div>
       {props.state === 'loading' ? (
         <InvoiceDetailSkeleton />
       ) : props.state === 'notFound' ? (
