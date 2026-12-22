@@ -12,10 +12,15 @@ import { createSudososQueryClient } from '../query-client';
 import { SudososApiProvider } from '../session';
 import { sessionFromAuthResponse } from '../session-state';
 import { setTokenInStorage } from '../token';
+import { userRolesOptions } from './users';
 import {
+  addPermissionsOptions,
+  assignRoleOptions,
   createRoleOptions,
   deleteRoleOptions,
+  isSessionUser,
   cashierPointsOfSaleKey,
+  PERSON_SEARCH_SIZE,
   POINTS_OF_SALE_PAGE_SIZE,
   rbacErrorKind,
   removePermissionOptions,
@@ -26,6 +31,10 @@ import {
   rolePeopleOptions,
   rolesListKey,
   sessionHoldsRole,
+  sessionRelationTo,
+  unassignRoleOptions,
+  usePersonSearch,
+  useRbacVocabulary,
   useRole,
   useRoleCashierPointsOfSale,
   useRolePeople,
@@ -85,6 +94,8 @@ function seeded() {
     peoplePage2: rolePeopleOptions(3, 2).queryKey,
     otherPeople: rolePeopleOptions(4, 1).queryKey,
     allUsers: getAllUsersQueryKey({ query: { take: 20, skip: 0 } }),
+    userRoles: userRolesOptions(12).queryKey,
+    otherUserRoles: userRolesOptions(13).queryKey,
     cashierPointsOfSale: cashierPointsOfSaleKey(),
   };
   for (const key of Object.values(keys)) client.setQueryData(key, {});
@@ -104,7 +115,10 @@ describe('rbac domain mutations', () => {
       createRoleOptions(client),
       renameRoleOptions(client),
       deleteRoleOptions(client, session),
+      addPermissionsOptions(client, session),
       removePermissionOptions(client, session),
+      assignRoleOptions(client, session),
+      unassignRoleOptions(client, session),
     ]) {
       expect(options.retry).toBe(false);
       expect(options.networkMode).toBe('always');
@@ -145,6 +159,30 @@ describe('rbac domain mutations', () => {
     expect(client.getQueryState(keys.allUsers)?.isInvalidated).toBe(false);
   });
 
+  it('adding a permission invalidates only that role detail', async () => {
+    installStorage();
+    const { client, keys } = seeded();
+    const options = addPermissionsOptions(client, { updateSessionClaims: vi.fn() });
+    const variables = {
+      roleId: 3,
+      permissions: [{ entity: 'User', action: 'get', relation: 'all', attributes: ['*'] }],
+    };
+    await options.onSuccess(undefined, variables, options.onMutate(variables));
+    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.otherDetail)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.people)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.cashierPointsOfSale)?.isInvalidated).toBe(false);
+  });
+
+  it('adding permissions sends them as a list to the role', async () => {
+    const spy = vi.spyOn(sdk, 'addPermissions').mockResolvedValue({ data: [] } as never);
+    const options = addPermissionsOptions(createSudososQueryClient(), { updateSessionClaims: vi.fn() });
+    const permission = { entity: 'User', action: 'get', relation: 'all', attributes: ['id', 'email'] };
+    await options.mutationFn({ roleId: 3, permissions: [permission] });
+    expect(spy).toHaveBeenCalledWith({ path: { id: 3 }, body: [permission], throwOnError: true });
+  });
+
   it('removing a permission invalidates only that role detail', async () => {
     installStorage();
     const { client, keys } = seeded();
@@ -167,12 +205,84 @@ describe('rbac domain mutations', () => {
     });
   });
 
+  it.each([
+    { name: 'assigning', optionsFor: assignRoleOptions },
+    { name: 'removing', optionsFor: unassignRoleOptions },
+  ])('$name a person invalidates every people page of that role and the roles of that person only', async ({ optionsFor }) => {
+    installStorage();
+    const { client, keys } = seeded();
+    const options = optionsFor(client, { updateSessionClaims: vi.fn() });
+    const variables = { userId: 12, roleId: 3 };
+    await options.onSuccess(undefined, variables, options.onMutate(variables));
+    expect(client.getQueryState(keys.people)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.peoplePage2)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.userRoles)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.otherPeople)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.otherUserRoles)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(false);
+  });
+
+  it.each([
+    { name: 'assigning', optionsFor: assignRoleOptions },
+    { name: 'removing', optionsFor: unassignRoleOptions },
+  ])('$name yourself refreshes the session claims, someone else does not', async ({ optionsFor }) => {
+    installStorage();
+    session.updateSessionClaims.mockClear();
+    const refresh = stubRefresh();
+    const options = optionsFor(createSudososQueryClient(), session);
+
+    setTokenInStorage(tokenWithRoleIds([]));
+    const someoneElse = { userId: 12, roleId: 3 };
+    await options.onSuccess(undefined, someoneElse, options.onMutate(someoneElse));
+    expect(refresh).not.toHaveBeenCalled();
+
+    const self = { userId: 7, roleId: 3 };
+    await options.onSuccess(undefined, self, options.onMutate(self));
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(session.updateSessionClaims).toHaveBeenCalledExactlyOnceWith(fresh);
+  });
+
+  it('sends the role in the body when assigning and in the path when removing', async () => {
+    const add = vi.spyOn(sdk, 'addUserRole').mockResolvedValue({ data: undefined } as never);
+    const remove = vi.spyOn(sdk, 'deleteUserRole').mockResolvedValue({ data: undefined } as never);
+    const client = createSudososQueryClient();
+    const variables = { userId: 12, roleId: 3 };
+
+    await assignRoleOptions(client, session).mutationFn(variables);
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      path: { id: 12 },
+      body: { roleId: 3 },
+      throwOnError: true,
+    });
+    expect(remove).not.toHaveBeenCalled();
+
+    await unassignRoleOptions(client, session).mutationFn(variables);
+    expect(remove).toHaveBeenCalledExactlyOnceWith({
+      path: { id: 12, roleId: 3 },
+      throwOnError: true,
+    });
+  });
+
   describe.each([
     {
       name: 'delete',
       run: async (roleId: number) => {
         const options = deleteRoleOptions(createSudososQueryClient(), session);
         const variables = { roleId };
+        const context = options.onMutate(variables);
+        setTokenInStorage(tokenWithRoleIds([]));
+        await options.onSuccess(undefined, variables, context);
+      },
+    },
+    {
+      name: 'add permissions',
+      run: async (roleId: number) => {
+        const options = addPermissionsOptions(createSudososQueryClient(), session);
+        const variables = {
+          roleId,
+          permissions: [{ entity: 'User', action: 'get', relation: 'all', attributes: ['*'] }],
+        };
         const context = options.onMutate(variables);
         setTokenInStorage(tokenWithRoleIds([]));
         await options.onSuccess(undefined, variables, context);
@@ -257,6 +367,23 @@ describe('sessionHoldsRole', () => {
     expect(sessionHoldsRole(null, 3)).toBe(false);
     expect(sessionHoldsRole(jwt({ exp: exp() }), 3)).toBe(false);
     expect(sessionHoldsRole('not-a-jwt', 3)).toBe(false);
+  });
+});
+
+describe('sessionRelationTo', () => {
+  const token = jwt({ exp: exp(), user: { id: 7 }, organs: [{ id: 40 }] });
+
+  it('follows the relation the server uses for a target user', () => {
+    expect(sessionRelationTo(token, 7)).toBe('own');
+    expect(sessionRelationTo(token, 40)).toBe('organ');
+    expect(sessionRelationTo(token, 12)).toBe('all');
+  });
+
+  it('knows nobody without a readable token', () => {
+    expect(sessionRelationTo(null, 7)).toBe('all');
+    expect(isSessionUser('not-a-jwt', 7)).toBe(false);
+    expect(isSessionUser(token, 7)).toBe(true);
+    expect(isSessionUser(token, 12)).toBe(false);
   });
 });
 
@@ -376,15 +503,85 @@ describe('rbac domain queries', () => {
     expect(calls).not.toContain('GET /rbac/roles/3');
   });
 
+  it('searches people once typing pauses and never sends an empty search', async () => {
+    const calls: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        calls.push(new URL(input.url));
+        return Response.json({ _pagination: { take: PERSON_SEARCH_SIZE, skip: 0, count: 0 }, records: [] });
+      }),
+    );
+    const client = createSudososQueryClient();
+
+    function Probe({ q }: { q: string }) {
+      const people = usePersonSearch(q, { enabled: true });
+      const holders = usePersonSearch(q, { enabled: true, assignedRoleId: 3 });
+      return <span>{people.isSuccess && holders.isSuccess ? 'found' : 'searching'}</span>;
+    }
+
+    for (const q of ['', '   ', '7', '70', ' 7001 ']) {
+      await act(async () => {
+        root.render(
+          <SudososApiProvider baseUrl="http://api.test" queryClient={client}>
+            <Probe q={q} />
+          </SudososApiProvider>,
+        );
+      });
+    }
+    await vi.waitFor(() => expect(host.textContent).toBe('found'));
+
+    const searches = calls.filter((url) => url.pathname === '/users');
+    expect(
+      searches.map((url) => [
+        url.searchParams.get('search'),
+        url.searchParams.get('take'),
+        url.searchParams.getAll('assignedRoleIds'),
+      ]),
+    ).toEqual([
+      ['7001', String(PERSON_SEARCH_SIZE), []],
+      ['7001', String(PERSON_SEARCH_SIZE), ['3']],
+    ]);
+  });
+
+  it('reads the permission vocabulary', async () => {
+    const vocabulary = [{ entity: 'Invoice', action: 'get', relations: ['own', 'all'], attributes: [] }];
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        calls.push(`${input.method} ${new URL(input.url).pathname}`);
+        return Response.json(vocabulary);
+      }),
+    );
+
+    function Probe() {
+      return <output>{JSON.stringify(useRbacVocabulary({ enabled: true }).data)}</output>;
+    }
+
+    act(() => {
+      root.render(
+        <SudososApiProvider baseUrl="http://api.test" queryClient={createSudososQueryClient()}>
+          <Probe />
+        </SudososApiProvider>,
+      );
+    });
+
+    await vi.waitFor(() => expect(host.textContent).toBe(JSON.stringify(vocabulary)));
+    expect(calls).toContain('GET /rbac/vocabulary');
+  });
+
   it('sends no request when the hooks are disabled', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
     function Probe() {
+      useRbacVocabulary({ enabled: false });
       useRoles({ enabled: false });
       useRole(3, { enabled: false });
       useRolePeople(3, 1, { enabled: false });
       useRoleCashierPointsOfSale(3, { enabled: false });
+      usePersonSearch('7001', { enabled: false });
       return null;
     }
 

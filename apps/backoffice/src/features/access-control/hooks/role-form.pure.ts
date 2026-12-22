@@ -17,6 +17,12 @@ export type RoleChangeError = 'changed-concurrently' | 'management-lockout' | 'f
 
 export type RoleSaveError = 'changed-concurrently' | 'name-taken' | 'failed';
 
+export type AddPermissionError =
+  | 'duplicate-permission'
+  | 'escalation'
+  | 'changed-concurrently'
+  | 'failed';
+
 export function isRoleNameTaken(
   roles: readonly Pick<RoleResponse, 'id' | 'name'>[],
   name: string,
@@ -29,6 +35,15 @@ export function isRoleNameTaken(
 export function roleChangeError(error: unknown): RoleChangeError {
   const kind = rbacErrorKind(error);
   return kind === 'changed-concurrently' || kind === 'management-lockout' ? kind : 'failed';
+}
+
+export function addPermissionError(error: unknown): AddPermissionError {
+  const kind = rbacErrorKind(error);
+  return kind === 'duplicate-permission' ||
+    kind === 'escalation' ||
+    kind === 'changed-concurrently'
+    ? kind
+    : 'failed';
 }
 
 export function roleSaveError(error: unknown): RoleSaveError {

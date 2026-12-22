@@ -10,25 +10,35 @@ import {
 import {
   getAllRolesOptions,
   getAllRolesQueryKey,
+  getAllUsersQueryKey,
+  getPermissionVocabularyOptions,
   getRoleUsersOptions,
   getSingleRoleOptions,
   getSingleRoleQueryKey,
 } from '../generated/@tanstack/react-query.gen';
 import {
+  addPermissions,
+  addUserRole,
   createRole,
   deletePermission,
   deleteRole,
+  deleteUserRole,
   getAllPointsOfSale,
+  getAllUsers,
   updateRole,
 } from '../generated/sdk.gen';
 import type { PointOfSaleResponse, RoleResponse } from '../generated/types.gen';
 import { ApiError } from '../http';
+import type { RbacRelation } from '../rbac';
 import { useSession, type SessionContextValue } from '../session';
-import { decodeSudososToken, getValidToken } from '../token';
+import { decodeSudososToken, getValidToken, type DecodedSudososToken } from '../token';
 import { refreshSessionClaims } from './profile';
+import { userRolesOptions } from './users';
 
 export const ROLE_PEOPLE_PAGE_SIZE = 20;
 export const POINTS_OF_SALE_PAGE_SIZE = 500;
+export const PERSON_SEARCH_SIZE = 20;
+export const PERSON_SEARCH_DELAY_MS = 250;
 
 type ClaimsSession = Pick<SessionContextValue, 'updateSessionClaims'>;
 
@@ -50,6 +60,16 @@ export interface DeleteRoleVariables {
   roleId: number;
 }
 
+export interface AddPermissionsVariables {
+  roleId: number;
+  permissions: readonly {
+    entity: string;
+    action: string;
+    relation: string;
+    attributes: readonly string[];
+  }[];
+}
+
 export interface RemovePermissionVariables {
   roleId: number;
   entity: string;
@@ -57,18 +77,40 @@ export interface RemovePermissionVariables {
   relation: string;
 }
 
+export interface RoleAssignmentVariables {
+  userId: number;
+  roleId: number;
+}
+
 interface HeldRoleContext {
   heldRole: boolean;
 }
 
-export function sessionHoldsRole(token: string | null, roleId: number): boolean {
-  if (!token) return false;
+interface AssignmentContext {
+  isSelf: boolean;
+}
+
+function tokenClaims(token: string | null): DecodedSudososToken | null {
+  if (!token) return null;
   try {
-    const roleIds = decodeSudososToken(token).roleIds;
-    return Array.isArray(roleIds) && roleIds.includes(roleId);
+    return decodeSudososToken(token);
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function sessionHoldsRole(token: string | null, roleId: number): boolean {
+  const roleIds = tokenClaims(token)?.roleIds;
+  return Array.isArray(roleIds) && roleIds.includes(roleId);
+}
+
+export function isSessionUser(token: string | null, userId: number): boolean {
+  return tokenClaims(token)?.user?.id === userId;
+}
+
+export function sessionRelationTo(token: string | null, userId: number): RbacRelation {
+  if (tokenClaims(token)?.organs?.some((organ) => organ.id === userId)) return 'organ';
+  return isSessionUser(token, userId) ? 'own' : 'all';
 }
 
 export function rbacErrorKind(error: unknown): RbacErrorKind {
@@ -144,6 +186,30 @@ export function roleCashierPointsOfSaleOptions(roleId: number) {
   });
 }
 
+export function personSearchOptions(q: string, assignedRoleId?: number) {
+  const query = {
+    search: q.trim(),
+    take: PERSON_SEARCH_SIZE,
+    skip: 0,
+    ...(assignedRoleId === undefined ? {} : { assignedRoleIds: [assignedRoleId] }),
+  };
+  return queryOptions({
+    queryKey: getAllUsersQueryKey({ query }),
+    queryFn: async ({ signal }) => {
+      await new Promise((resolve) => setTimeout(resolve, PERSON_SEARCH_DELAY_MS));
+      signal.throwIfAborted();
+      const { data } = await getAllUsers({ query, signal, throwOnError: true });
+      return data;
+    },
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+export function useRbacVocabulary(options: { enabled: boolean }) {
+  return useQuery({ ...getPermissionVocabularyOptions(), enabled: options.enabled });
+}
+
 export function useRoles(options: { enabled: boolean }) {
   return useQuery({ ...rolesOptions(), enabled: options.enabled });
 }
@@ -158,6 +224,16 @@ export function useRolePeople(roleId: number, page: number, options: { enabled: 
 
 export function useRoleCashierPointsOfSale(roleId: number, options: { enabled: boolean }) {
   return useQuery({ ...roleCashierPointsOfSaleOptions(roleId), enabled: options.enabled });
+}
+
+export function usePersonSearch(
+  q: string,
+  options: { enabled: boolean; assignedRoleId?: number },
+) {
+  return useQuery({
+    ...personSearchOptions(q, options.assignedRoleId),
+    enabled: options.enabled && q.trim() !== '',
+  });
 }
 
 function holdsRoleNow(roleId: number): HeldRoleContext {
@@ -237,6 +313,32 @@ export const deleteRoleOptions = (client: QueryClient, session: ClaimsSession) =
   },
 });
 
+export const addPermissionsOptions = (client: QueryClient, session: ClaimsSession) => ({
+  mutationFn: async ({ roleId, permissions }: AddPermissionsVariables): Promise<void> => {
+    await addPermissions({
+      path: { id: roleId },
+      body: permissions.map(({ entity, action, relation, attributes }) => ({
+        entity,
+        action,
+        relation,
+        attributes: [...attributes],
+      })),
+      throwOnError: true,
+    });
+  },
+  retry: false,
+  networkMode: 'always' as const,
+  onMutate: ({ roleId }: AddPermissionsVariables): HeldRoleContext => holdsRoleNow(roleId),
+  onSuccess: async (
+    _result: void,
+    { roleId }: AddPermissionsVariables,
+    context: HeldRoleContext | undefined,
+  ) => {
+    await client.invalidateQueries({ queryKey: roleDetailKey(roleId) });
+    await refreshWhenHeld(session, context);
+  },
+});
+
 export const removePermissionOptions = (client: QueryClient, session: ClaimsSession) => ({
   mutationFn: async ({ roleId, entity, action, relation }: RemovePermissionVariables): Promise<void> => {
     await deletePermission({ path: { id: roleId, entity, action, relation }, throwOnError: true });
@@ -254,6 +356,42 @@ export const removePermissionOptions = (client: QueryClient, session: ClaimsSess
   },
 });
 
+async function followAssignment(
+  client: QueryClient,
+  session: ClaimsSession,
+  { userId, roleId }: RoleAssignmentVariables,
+  context: AssignmentContext | undefined,
+) {
+  await Promise.all([
+    client.invalidateQueries({ predicate: (query) => isRolePeopleQuery(query, roleId) }),
+    client.invalidateQueries({ queryKey: userRolesOptions(userId).queryKey }),
+  ]);
+  if (context?.isSelf) await refreshSessionClaims(session);
+}
+
+export const assignRoleOptions = (client: QueryClient, session: ClaimsSession) => ({
+  mutationFn: async ({ userId, roleId }: RoleAssignmentVariables): Promise<void> => {
+    await addUserRole({ path: { id: userId }, body: { roleId }, throwOnError: true });
+  },
+  retry: false,
+  networkMode: 'always' as const,
+  onMutate: ({ userId }: RoleAssignmentVariables): AssignmentContext => ({
+    isSelf: isSessionUser(getValidToken(), userId),
+  }),
+  onSuccess: (
+    _result: void,
+    variables: RoleAssignmentVariables,
+    context: AssignmentContext | undefined,
+  ) => followAssignment(client, session, variables, context),
+});
+
+export const unassignRoleOptions = (client: QueryClient, session: ClaimsSession) => ({
+  ...assignRoleOptions(client, session),
+  mutationFn: async ({ userId, roleId }: RoleAssignmentVariables): Promise<void> => {
+    await deleteUserRole({ path: { id: userId, roleId }, throwOnError: true });
+  },
+});
+
 export function useCreateRole() {
   return useMutation(createRoleOptions(useQueryClient()));
 }
@@ -266,6 +404,18 @@ export function useDeleteRole() {
   return useMutation(deleteRoleOptions(useQueryClient(), useSession()));
 }
 
+export function useAddPermissions() {
+  return useMutation(addPermissionsOptions(useQueryClient(), useSession()));
+}
+
 export function useRemovePermission() {
   return useMutation(removePermissionOptions(useQueryClient(), useSession()));
+}
+
+export function useAssignRole() {
+  return useMutation(assignRoleOptions(useQueryClient(), useSession()));
+}
+
+export function useUnassignRole() {
+  return useMutation(unassignRoleOptions(useQueryClient(), useSession()));
 }

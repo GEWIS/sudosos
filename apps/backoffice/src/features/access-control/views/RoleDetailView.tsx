@@ -2,7 +2,9 @@ import {
   ApiError,
   canOpenAccessControl,
   sessionHoldsRole,
+  useAddPermissions,
   useDeleteRole,
+  useRbacVocabulary,
   useRemovePermission,
   useRenameRole,
   useRole,
@@ -24,18 +26,20 @@ import {
 } from '@sudosos/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
 import { createFeatureRouteApi } from '../../../route-trees';
+import { AddPermissionDialog } from '../components/AddPermissionDialog';
 import { ChangeStatus, type RoleChangeStatus } from '../components/ChangeStatus';
 import { DeleteRoleDialog } from '../components/DeleteRoleDialog';
 import { RemovePermissionDialog } from '../components/RemovePermissionDialog';
 import { RenameRoleDialog } from '../components/RenameRoleDialog';
 import { RoleKindBadge } from '../components/RoleKindBadge';
+import { RolePeopleSkeleton } from '../components/RolePeopleTab';
 import { RolePermissionsSkeleton, RolePermissionsTab } from '../components/RolePermissionsTab';
 import { permissionRows, type PermissionRow } from '../hooks/permission-rows.pure';
-import { roleChangeError, roleSaveError } from '../hooks/role-form.pure';
+import { addPermissionError, roleChangeError, roleSaveError } from '../hooks/role-form.pure';
 import { useJoinNames } from '../hooks/useRoleText';
 import {
   isRoleDetailTab,
@@ -46,7 +50,9 @@ import {
   type RoleDetailTab,
 } from '../hooks/search.pure';
 import { selfLockout, type RoleChange, type SelfLockout } from '../hooks/self-lockout.pure';
+import { permissionChoices } from '../hooks/vocabulary.pure';
 import type { AccessControlRouter } from '../routes';
+import { RolePeoplePanel } from './RolePeoplePanel';
 
 const roleDetailRoute = createFeatureRouteApi<AccessControlRouter>()(
   '/authenticated/access-control/roles/$roleId',
@@ -62,21 +68,36 @@ export interface RoleDetailFrameProps {
   cashierPointsOfSale?: readonly string[];
   canRename?: boolean;
   canDelete?: boolean;
+  canAddPermission?: boolean;
   canRemovePermission?: boolean;
+  people?: ReactNode;
   onTabChange?: (tab: RoleDetailTab) => void;
   onRetry?: () => void;
   onOpenRename?: () => void;
   onOpenDelete?: () => void;
+  onAddPermission?: () => void;
   onRemovePermission?: (permission: PermissionRow) => void;
 }
 
-function RoleDetailSkeleton() {
+function RoleDetailTabsList() {
+  const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
+  return (
+    <TabsList>
+      <TabsTrigger value="permissions">{t('detail.tabs.permissions')}</TabsTrigger>
+      <TabsTrigger value="people">{t('detail.tabs.people')}</TabsTrigger>
+    </TabsList>
+  );
+}
+
+function RoleDetailSkeleton({ activeTab }: { activeTab: RoleDetailTab }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   return (
     <div aria-busy="true" className="flex flex-col gap-4" data-testid="role-detail-skeleton">
-      <p className="sr-only" role="status">
-        {t('loading')}
-      </p>
+      {activeTab === 'permissions' ? (
+        <p className="sr-only" role="status">
+          {t('loading')}
+        </p>
+      ) : null}
       <header
         className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1.5"
         data-testid="role-detail-header"
@@ -87,12 +108,13 @@ function RoleDetailSkeleton() {
         </h1>
         <Skeleton className="h-6 w-16 rounded-full" />
       </header>
-      <Tabs data-testid="role-detail-tabs" value="permissions" variant="underline">
-        <TabsList>
-          <TabsTrigger value="permissions">{t('detail.tabs.permissions')}</TabsTrigger>
-        </TabsList>
+      <Tabs data-testid="role-detail-tabs" value={activeTab} variant="underline">
+        <RoleDetailTabsList />
         <TabsContent className="mt-3" value="permissions">
           <RolePermissionsSkeleton />
+        </TabsContent>
+        <TabsContent className="mt-3" value="people">
+          <RolePeopleSkeleton />
         </TabsContent>
       </Tabs>
     </div>
@@ -107,20 +129,20 @@ export function RoleDetailFrame({
   cashierPointsOfSale = [],
   canRename = false,
   canDelete = false,
+  canAddPermission = false,
   canRemovePermission = false,
+  people = null,
   onTabChange,
   onRetry,
   onOpenRename,
   onOpenDelete,
+  onAddPermission,
   onRemovePermission,
 }: RoleDetailFrameProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const joinNames = useJoinNames();
 
   if (state === 'not-found') return <BackofficeNotFoundContent />;
-
-  const visibleTabs: readonly RoleDetailTab[] = ['permissions'];
-  const resolvedTab: RoleDetailTab = visibleTabs.includes(activeTab) ? activeTab : 'permissions';
 
   return (
     <div className="flex flex-col gap-3" data-testid="role-detail-root">
@@ -137,7 +159,7 @@ export function RoleDetailFrame({
       </div>
 
       {state === 'loading' ? (
-        <RoleDetailSkeleton />
+        <RoleDetailSkeleton activeTab={activeTab} />
       ) : state === 'failed' || !role ? (
         <div className="flex flex-col gap-4" data-testid="role-detail-failed">
           <PageHeader title={t('title')} />
@@ -184,6 +206,12 @@ export function RoleDetailFrame({
             ) : null}
           </header>
 
+          {role.ldapGroup ? (
+            <Alert role="note" variant="info">
+              {t('detail.ldapNotice', { name: role.ldapGroup })}
+            </Alert>
+          ) : null}
+
           {cashierPointsOfSale.length > 0 ? (
             <p className="text-sm text-muted-foreground">
               {t('detail.cashierLine', { pointsOfSale: joinNames(cashierPointsOfSale) })}
@@ -197,18 +225,21 @@ export function RoleDetailFrame({
             onValueChange={(value) => {
               if (isRoleDetailTab(value)) onTabChange?.(value);
             }}
-            value={resolvedTab}
+            value={activeTab}
             variant="underline"
           >
-            <TabsList>
-              <TabsTrigger value="permissions">{t('detail.tabs.permissions')}</TabsTrigger>
-            </TabsList>
+            <RoleDetailTabsList />
             <TabsContent className="mt-3" value="permissions">
               <RolePermissionsTab
+                canAdd={canAddPermission && !role.systemDefault}
                 canRemove={canRemovePermission && !role.systemDefault}
+                onAdd={() => onAddPermission?.()}
                 onRemove={(permission) => onRemovePermission?.(permission)}
                 role={role}
               />
+            </TabsContent>
+            <TabsContent className="mt-3" value="people">
+              {people}
             </TabsContent>
           </Tabs>
         </div>
@@ -231,7 +262,7 @@ export function RoleDetailView() {
   const roleId = parseRoleIdParam(params.roleId);
   const allowed = canOpenAccessControl(can) && roleId !== null;
 
-  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'rename' | 'delete' | 'add-permission' | null>(null);
   const [removal, setRemoval] = useState<PendingRemoval | null>(null);
   const [deleteLockout, setDeleteLockout] = useState<SelfLockout | null>(null);
   const [lastChange, setLastChange] = useState<{ roleId: number; status: RoleChangeStatus } | null>(
@@ -244,6 +275,7 @@ export function RoleDetailView() {
   const isCustom = role !== undefined && !role.systemDefault;
   const canRename = isCustom && can('update', 'all', 'Role', '*');
   const canDelete = isCustom && can('delete', 'all', 'Role', '*');
+  const canAddPermission = isCustom && can('create', 'all', 'Permission', '*');
   const canRemovePermission = isCustom && can('delete', 'all', 'Permission', '*');
   const rolesQuery = useRoles({ enabled: allowed && canRename });
   const peopleQuery = useRolePeople(roleId ?? 0, 1, {
@@ -253,9 +285,13 @@ export function RoleDetailView() {
     enabled: allowed && can('get', 'all', 'PointOfSale', '*'),
   });
   const cashierPointsOfSale = (cashierQuery.data ?? []).map((pointOfSale) => pointOfSale.name);
+  const vocabularyQuery = useRbacVocabulary({
+    enabled: allowed && canAddPermission && dialog === 'add-permission',
+  });
 
   const renameRole = useRenameRole();
   const deleteRole = useDeleteRole();
+  const addPermissions = useAddPermissions();
   const removePermission = useRemovePermission();
 
   const isNotFound = roleQuery.error instanceof ApiError && roleQuery.error.status === 404;
@@ -305,6 +341,26 @@ export function RoleDetailView() {
     );
   }
 
+  function handleAddPermission(permission: PermissionRow) {
+    if (!role || addPermissions.isPending) return;
+    const { id } = role;
+    addPermissions.mutate(
+      { roleId: id, permissions: [permission] },
+      {
+        onSuccess: () => {
+          setDialog(null);
+          setLastChange({ roleId: id, status: { kind: 'permission-changed' } });
+        },
+        onError: (error) => {
+          const kind = addPermissionError(error);
+          if (kind === 'changed-concurrently' || kind === 'duplicate-permission') {
+            void roleQuery.refetch();
+          }
+        },
+      },
+    );
+  }
+
   function handleRemovePermission() {
     if (!role || !removal || removePermission.isPending) return;
     const { id } = role;
@@ -335,10 +391,15 @@ export function RoleDetailView() {
     <>
       <RoleDetailFrame
         activeTab={search.tab}
+        canAddPermission={canAddPermission}
         canDelete={canDelete}
         canRemovePermission={canRemovePermission}
         canRename={canRename}
         cashierPointsOfSale={cashierPointsOfSale}
+        onAddPermission={() => {
+          addPermissions.reset();
+          setDialog('add-permission');
+        }}
         onOpenDelete={() => {
           deleteRole.reset();
           setDeleteLockout(lockoutFor({ kind: 'delete' }));
@@ -357,6 +418,18 @@ export function RoleDetailView() {
         }}
         onRetry={() => void roleQuery.refetch()}
         onTabChange={(tab) => updateSearch({ tab, page: 1 })}
+        people={
+          role ? (
+            <RolePeoplePanel
+              key={role.id}
+              onPageChange={(page) => updateSearch({ page })}
+              onStatus={(change) => setLastChange({ roleId: role.id, status: change })}
+              page={search.page}
+              role={role}
+              usedByCashiers={cashierPointsOfSale.length > 0}
+            />
+          ) : null
+        }
         role={role}
         state={state}
         status={status}
@@ -386,6 +459,20 @@ export function RoleDetailView() {
           pending={deleteRole.isPending}
           permissionCount={rows.length}
           roleName={role.name}
+        />
+      ) : null}
+
+      {role && canAddPermission ? (
+        <AddPermissionDialog
+          choices={permissionChoices(vocabularyQuery.data ?? [], can)}
+          error={addPermissions.error ? addPermissionError(addPermissions.error) : null}
+          existing={rows}
+          onOpenChange={(open) => setDialog(open ? 'add-permission' : null)}
+          onRetry={() => void vocabularyQuery.refetch()}
+          onSubmit={handleAddPermission}
+          open={dialog === 'add-permission'}
+          pending={addPermissions.isPending}
+          state={vocabularyQuery.data ? 'ready' : vocabularyQuery.isError ? 'error' : 'loading'}
         />
       ) : null}
 

@@ -8,6 +8,8 @@
     "newRole": "New role",
     "rename": "Rename",
     "delete": "Delete",
+    "addPermission": "Add permission",
+    "assignPerson": "Assign person",
     "remove": "Remove",
     "cancel": "Cancel",
     "retry": "Try again",
@@ -28,9 +30,11 @@
   "detail": {
     "systemNotice": "System roles come from SudoSOS itself; their permissions cannot be changed here.",
     "tabs": {
-      "permissions": "Permissions"
+      "permissions": "Permissions",
+      "people": "People"
     },
-    "cashierLine": "Used as a cashier role at: {{pointsOfSale}}."
+    "cashierLine": "Used as a cashier role at: {{pointsOfSale}}.",
+    "ldapNotice": "The AD group {{name}} decides who has this role. The sync replaces changes made here every 15 minutes."
   },
   "permissions": {
     "columns": {
@@ -41,6 +45,32 @@
     "allFields": "All fields",
     "empty": "This role has no permissions.",
     "removeLabel": "Remove {{permission}}"
+  },
+  "people": {
+    "note": "Only people given this role directly are listed.",
+    "loading": "Loading people",
+    "loadError": "The people could not be loaded.",
+    "empty": "Nobody has been given this role directly.",
+    "columns": {
+      "name": "Name",
+      "type": "Account type",
+      "number": "Member number"
+    },
+    "types": {
+      "MEMBER": "Member",
+      "ORGAN": "Organ",
+      "LOCAL_USER": "Local user",
+      "LOCAL_ADMIN": "Local admin",
+      "INVOICE": "Invoice",
+      "INTEGRATION": "Integration",
+      "VOUCHER": "Voucher (deprecated)"
+    },
+    "inactive": "Inactive",
+    "removeLabel": "Remove {{name}}",
+    "pageSummary_one": "Page {{page}} of {{totalPages}} ({{count}} person)",
+    "pageSummary_other": "Page {{page}} of {{totalPages}} ({{count}} people)",
+    "previous": "Previous",
+    "next": "Next"
   },
   "scopes": {
     "own": "Their own",
@@ -66,6 +96,8 @@
   },
   "errors": {
     "saveFailed": "That did not save. Check your connection and try again.",
+    "duplicatePermission": "This role already has this permission.",
+    "escalation": "You can only give permissions you have yourself.",
     "changedConcurrently": "Someone else changed this role. The page now shows the current state.",
     "managementLockout": "This would leave nobody able to manage roles. Give another role this permission first."
   },
@@ -92,9 +124,38 @@
     "cashier": "{{pointsOfSale}} stop using it as a cashier role.",
     "irreversible": "This cannot be undone."
   },
+  "addPermission": {
+    "title": "Add permission",
+    "loading": "Loading permissions",
+    "loadError": "The permissions could not be loaded.",
+    "resource": "Resource",
+    "resourcePlaceholder": "Choose a resource",
+    "action": "Action",
+    "actionPlaceholder": "Choose an action",
+    "scope": "Scope",
+    "fields": "Fields",
+    "onlyTheseFields": "Only these fields",
+    "submit": "Add"
+  },
   "removePermission": {
     "title": "Remove permission",
     "body": "Remove {{action}} · {{scope}} · {{resource}} from {{role}}? Everyone with this role loses it right away.",
+    "submit": "Remove"
+  },
+  "assign": {
+    "title": "Assign {{role}}",
+    "search": "Search by name or member number",
+    "searching": "Searching people",
+    "noMatch": "Nobody matches this search.",
+    "searchError": "The search failed.",
+    "hasRole": "Has this role",
+    "outOfScope": "You cannot assign this person",
+    "fullControl": "{{role}} can manage roles and permissions. {{name}} could give themselves any access in SudoSOS. Assign anyway?",
+    "submit": "Assign"
+  },
+  "removePerson": {
+    "title": "Remove person",
+    "body": "Remove {{role}} from {{name}}? They lose it within 30 minutes.",
     "submit": "Remove"
   },
   "selfLockout": {
@@ -106,6 +167,7 @@
   "status": {
     "permissionChanged": "Done. SudoSOS applies this right away to everyone with this role.",
     "assigned": "{{name}} gets this role within 30 minutes, or right away when they reload SudoSOS.",
-    "personRemoved": "{{name}} loses this role within 30 minutes. To take access away right now, remove the permission from the role instead."
+    "personRemoved": "{{name}} loses this role within 30 minutes. To take access away right now, remove the permission from the role instead.",
+    "tillAccess": "Till access changes right away."
   }
 }

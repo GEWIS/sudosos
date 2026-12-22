@@ -20,7 +20,15 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackofficeRouteTrees } from '../../../route-trees';
 import { registerRoutes } from '../routes';
-import { accessControlStoryI18n, ALL_ROLES, POINT_OF_SALE_ROLE, TREASURER_ROLE } from '../story-kit';
+import {
+  accessControlStoryI18n,
+  ALL_ROLES,
+  ANNA,
+  LDAP_ROLE,
+  POINT_OF_SALE_ROLE,
+  RBAC_VOCABULARY,
+  TREASURER_ROLE,
+} from '../story-kit';
 
 const mocks = vi.hoisted(() => ({ session: vi.fn() }));
 
@@ -46,6 +54,8 @@ const TREASURER_PATH = '/rbac/roles/22';
 const INVOICE_CREATE_PATH = `${TREASURER_PATH}/permissions/Invoice/create/all`;
 const INVOICE_CREATE_LABEL = "Remove Create · Everyone's · Invoice";
 const SELF_LOCKOUT = "This removes your own access to Create · Everyone's · Invoice right away.";
+const PERMISSIONS_PATH = `${TREASURER_PATH}/permissions`;
+const PERMISSION_ADMIN = [...ROLE_ADMIN, grant('create', 'Permission'), grant('delete', 'Invoice')];
 
 let host: HTMLDivElement;
 let root: Root;
@@ -128,6 +138,42 @@ async function openTreasurer() {
   const router = await renderAt('/access-control/roles/22');
   await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toBe('Treasurer'));
   return router;
+}
+
+function selectedTab(): string | null | undefined {
+  return host.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+}
+
+async function chooseTab(name: string) {
+  const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (candidate) => candidate.textContent === name,
+  );
+  expect(tab).toBeTruthy();
+  await act(async () => {
+    tab?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+  });
+}
+
+async function openAddPermission() {
+  grantSession(PERMISSION_ADMIN);
+  await openTreasurer();
+  await click(findButton('Add permission', host));
+}
+
+async function chooseInvoice() {
+  await vi.waitFor(() =>
+    expect(dialog()?.querySelector<HTMLButtonElement>('[role="combobox"]')?.disabled).toBe(false),
+  );
+  const trigger = dialog()?.querySelector<HTMLButtonElement>('[role="combobox"]');
+  await act(async () => {
+    trigger?.focus();
+    trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (option) => option.textContent === 'Invoice',
+    ),
+  );
 }
 
 function roleJson(role: RoleWithPermissionsResponse) {
@@ -235,14 +281,47 @@ describe('RoleDetailView role contents', () => {
     expect(findButton(INVOICE_CREATE_LABEL, host)).toBeUndefined();
   });
 
-  it('shows the permissions for a tab this page does not offer', async () => {
+  it('opens the people of the role from the address and loads them only on that tab', async () => {
+    handlers[`GET ${TREASURER_PATH}/users`] = () =>
+      Response.json({ _pagination: { take: 20, skip: 0, count: 1 }, records: [ANNA] });
+    await openTreasurer();
+    expect(count('GET', `${TREASURER_PATH}/users`)).toBe(0);
+
+    act(() => root.unmount());
+    root = createRoot(host);
     await renderAt('/access-control/roles/22?tab=people');
 
-    await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toBe('Treasurer'));
-    const tab = host.querySelector('[role="tab"]');
-    expect(tab?.textContent).toBe('Permissions');
-    expect(tab?.getAttribute('aria-selected')).toBe('true');
-    expect(findButton(INVOICE_CREATE_LABEL, host)).toBeTruthy();
+    await vi.waitFor(() => expect(host.textContent).toContain(ANNA.firstName));
+    expect(selectedTab()).toBe('People');
+    expect(findButton(INVOICE_CREATE_LABEL, host)).toBeUndefined();
+  });
+
+  it('keeps the chosen tab in the address', async () => {
+    const router = await openTreasurer();
+
+    await chooseTab('People');
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({ tab: 'people' }));
+
+    await chooseTab('Permissions');
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({}));
+  });
+
+  it('shows the people while the role is still loading when the address asks for them', async () => {
+    handlers[`GET ${TREASURER_PATH}`] = () => new Promise<Response>(() => {});
+    await renderAt('/access-control/roles/22?tab=people');
+
+    expect(selectedTab()).toBe('People');
+    expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading people');
+  });
+
+  it('says which AD group decides who has the role', async () => {
+    handlers[`GET /rbac/roles/${LDAP_ROLE.id}`] = roleJson(LDAP_ROLE);
+    await renderAt(`/access-control/roles/${LDAP_ROLE.id}`);
+
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(`The AD group ${LDAP_ROLE.ldapGroup} decides who has this role.`),
+    );
   });
 
   it('names the points of sale that use the role as a cashier role, only with the point of sale grant', async () => {
@@ -393,6 +472,76 @@ describe('RoleDetailView rename and delete', () => {
     await vi.waitFor(() => expect(dialog()?.textContent).toContain('This removes your own access to'));
     expect(findButton('Remove my access', dialog() ?? undefined)).toBeTruthy();
     expect(findButton('Delete role', dialog() ?? undefined)).toBeUndefined();
+  });
+});
+
+describe('RoleDetailView add permission', () => {
+  beforeEach(() => {
+    handlers['GET /rbac/vocabulary'] = () => Response.json(RBAC_VOCABULARY);
+  });
+
+  it('adds a permission the session holds and says it applies right away', async () => {
+    let body: unknown;
+    handlers[`POST ${PERMISSIONS_PATH}`] = async (request) => {
+      body = await request.json();
+      return Response.json([]);
+    };
+    await openAddPermission();
+    await chooseInvoice();
+    await click(findButton('Add', dialog() ?? undefined));
+
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('Done. SudoSOS applies this right away to everyone with this role.'),
+    );
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(body).toEqual([
+      { entity: 'Invoice', action: 'delete', relation: 'all', attributes: ['*'] },
+    ]);
+  });
+
+  it('loads the permissions to choose from only once the dialog opens, and again on retry', async () => {
+    let failed = false;
+    handlers['GET /rbac/vocabulary'] = () => {
+      if (failed) return Response.json(RBAC_VOCABULARY);
+      failed = true;
+      return Response.json({ code: 'INSUFFICIENT_PERMISSIONS', message: 'no' }, { status: 403 });
+    };
+    grantSession(PERMISSION_ADMIN);
+    await openTreasurer();
+    expect(count('GET', '/rbac/vocabulary')).toBe(0);
+
+    await click(findButton('Add permission', host));
+    await vi.waitFor(() =>
+      expect(dialog()?.textContent).toContain('The permissions could not be loaded.'),
+    );
+    await click(findButton('Try again', dialog() ?? undefined));
+
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Resource'));
+    expect(count('GET', '/rbac/vocabulary')).toBe(2);
+  });
+
+  it.each([
+    ['DUPLICATE_PERMISSIONS', 400, 'This role already has this permission.', 1],
+    ['ROLE_NOT_FOUND', 404, 'Someone else changed this role. The page now shows the current state.', 1],
+    ['ROLE_ESCALATION', 403, 'You can only give permissions you have yourself.', 0],
+  ])('keeps the dialog open on %s', async (code, status, message, reloads) => {
+    handlers[`POST ${PERMISSIONS_PATH}`] = () => Response.json({ code, message: 'no' }, { status });
+    await openAddPermission();
+    await chooseInvoice();
+    const loadsBefore = count('GET', TREASURER_PATH);
+    await click(findButton('Add', dialog() ?? undefined));
+
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(message));
+    await vi.waitFor(() => expect(count('GET', TREASURER_PATH)).toBe(loadsBefore + reloads));
+    expect(host.textContent).not.toContain('Done. SudoSOS applies this');
+  });
+
+  it('closes on cancel without sending anything', async () => {
+    await openAddPermission();
+    await click(findButton('Cancel', dialog() ?? undefined));
+
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
   });
 });
 

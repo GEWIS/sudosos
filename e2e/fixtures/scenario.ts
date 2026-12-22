@@ -347,11 +347,12 @@ export const scenario = {
     return runScenario<ArrangedCustomRoleResult>(args);
   },
 
-  accessRole(params: { name: string; permissions?: readonly string[] }) {
+  accessRole(params: { name: string; permissions?: readonly string[]; ldapGroup?: string }) {
     const args = ['access-role', '--name', params.name];
     for (const permission of params.permissions ?? []) {
       args.push('--permission', permission);
     }
+    if (params.ldapGroup !== undefined) args.push('--ldap-group', params.ldapGroup);
     return runScenario<AccessRoleResult>(args);
   },
 

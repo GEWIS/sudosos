@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn, userEvent, within } from 'storybook/test';
+import { RolePeopleSkeleton } from '../components/RolePeopleTab';
 import {
   accessControlStoryI18n,
   AccessControlStoryFrame,
   EMPTY_CUSTOM_ROLE,
+  LDAP_ROLE,
   POINT_OF_SALE_ROLE,
   TREASURER_ROLE,
 } from '../story-kit';
@@ -13,6 +15,7 @@ import { RoleDetailFrame, type RoleDetailFrameProps } from './RoleDetailView';
 const onRetry = fn();
 const onOpenRename = fn();
 const onOpenDelete = fn();
+const onAddPermission = fn();
 const onRemovePermission = fn();
 const onTabChange = fn();
 
@@ -54,15 +57,24 @@ const meta: Meta<typeof RoleDetailFrame> = {
     role: TREASURER_ROLE,
     canRename: true,
     canDelete: true,
+    canAddPermission: true,
     canRemovePermission: true,
     onRetry,
     onOpenRename,
     onOpenDelete,
+    onAddPermission,
     onRemovePermission,
     onTabChange,
   },
   beforeEach: async () => {
-    for (const handler of [onRetry, onOpenRename, onOpenDelete, onRemovePermission, onTabChange]) {
+    for (const handler of [
+      onRetry,
+      onOpenRename,
+      onOpenDelete,
+      onAddPermission,
+      onRemovePermission,
+      onTabChange,
+    ]) {
       handler.mockClear();
     }
     await accessControlStoryI18n.changeLanguage('en');
@@ -84,7 +96,8 @@ export const SystemRole: Story = {
       ),
     ).toBeVisible();
     await expect(canvas.getByRole('tab', { name: 'Permissions' })).toBeVisible();
-    await expect(canvas.queryByRole('tab', { name: 'People' })).toBeNull();
+    await expect(canvas.getByRole('tab', { name: 'People' })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Add permission' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: /Remove/ })).toBeNull();
@@ -105,12 +118,20 @@ export const CustomRoleWithPermissions: Story = {
     await expect(onRemovePermission).toHaveBeenCalledWith(
       expect.objectContaining({ entity: 'Invoice', action: 'get', relation: 'all' }),
     );
-    await expect(canvas.queryByRole('button', { name: 'Add permission' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Add permission' }));
+    await expect(onAddPermission).toHaveBeenCalledTimes(1);
+    await userEvent.click(canvas.getByRole('tab', { name: 'People' }));
+    await expect(onTabChange).toHaveBeenCalledWith('people');
   },
 };
 
 export const CustomRoleWithoutGrants: Story = {
-  args: { canRename: false, canDelete: false, canRemovePermission: false },
+  args: {
+    canRename: false,
+    canDelete: false,
+    canAddPermission: false,
+    canRemovePermission: false,
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Rename' })).toBeNull();
@@ -133,6 +154,25 @@ export const CashierRole: Story = {
     await expect(
       within(canvasElement).getByText('Used as a cashier role at: BAC bar and Gewis kiosk.'),
     ).toBeVisible();
+  },
+};
+
+export const LdapManagedRole: Story = {
+  args: { role: LDAP_ROLE },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('note')).toHaveTextContent(
+      `The AD group ${LDAP_ROLE.ldapGroup} decides who has this role. The sync replaces changes made here every 15 minutes.`,
+    );
+  },
+};
+
+export const LoadingPeople: Story = {
+  args: { state: 'loading', role: undefined, activeTab: 'people', people: <RolePeopleSkeleton /> },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('columnheader', { name: 'Member number' })).toBeVisible();
+    await expect(canvas.getAllByRole('status')).toHaveLength(1);
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading people');
   },
 };
 
@@ -186,6 +226,7 @@ export const LoadingToLoadedStability: Story = {
       header: canvas.getByTestId('role-detail-header').getBoundingClientRect(),
       tabs: canvas.getByRole('tablist').getBoundingClientRect(),
       card: canvas.getByTestId('role-permissions-card').getBoundingClientRect(),
+      row: canvasElement.querySelector('tbody tr:nth-child(2)')!.getBoundingClientRect(),
     });
     const before = measure();
 
@@ -199,6 +240,7 @@ export const LoadingToLoadedStability: Story = {
       await expect(after[key].width).toBeCloseTo(before[key].width, 0);
       await expect(after[key].height).toBeCloseTo(before[key].height, 0);
     }
+    await expect(after.row.height).toBeCloseTo(before.row.height, 0);
     await expect(after.card.left).toBeCloseTo(before.card.left, 0);
     await expect(after.card.top).toBeCloseTo(before.card.top, 0);
     await expect(after.card.width).toBeCloseTo(before.card.width, 0);

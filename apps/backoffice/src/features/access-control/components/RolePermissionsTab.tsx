@@ -11,7 +11,9 @@ import { usePermissionText } from '../hooks/useRoleText';
 
 export interface RolePermissionsTabProps {
   role: RoleWithPermissionsResponse;
+  canAdd: boolean;
   canRemove: boolean;
+  onAdd: () => void;
   onRemove: (permission: PermissionRow) => void;
 }
 
@@ -19,7 +21,7 @@ const HEADER_CELL =
   'h-9 whitespace-nowrap px-4 text-left align-middle text-xs font-medium tracking-[0.02em] text-muted-foreground';
 const GROUP_CELL =
   'bg-muted/40 px-4 py-2 text-left text-xs font-semibold tracking-[0.02em] text-foreground';
-const BODY_CELL = 'h-11 px-4 py-1.5 align-middle';
+const BODY_CELL = 'h-11 px-4 py-1 align-middle';
 
 function PermissionsTableHead({ withRemove }: { withRemove: boolean }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
@@ -45,17 +47,28 @@ function PermissionsTableHead({ withRemove }: { withRemove: boolean }) {
   );
 }
 
-export function RolePermissionsTab({ role, canRemove, onRemove }: RolePermissionsTabProps) {
+export function RolePermissionsTab({
+  role,
+  canAdd,
+  canRemove,
+  onAdd,
+  onRemove,
+}: RolePermissionsTabProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'access-control' });
   const permissionText = usePermissionText();
   const groups = groupPermissionRows(permissionRows(role.permissions));
+  const addButton = canAdd ? (
+    <Button onClick={onAdd} size="sm" type="button" variant="outline">
+      {t('actions.addPermission')}
+    </Button>
+  ) : null;
 
   return (
     <Card className="overflow-hidden" data-testid="role-permissions-card">
       <CardContent className="p-0">
         {groups.length === 0 ? (
           <div className="p-4">
-            <EmptyState title={t('permissions.empty')} />
+            <EmptyState action={addButton} title={t('permissions.empty')} />
           </div>
         ) : (
           <table className="w-full text-sm">
@@ -98,6 +111,9 @@ export function RolePermissionsTab({ role, canRemove, onRemove }: RolePermission
             ))}
           </table>
         )}
+        {addButton && groups.length > 0 ? (
+          <div className="border-t border-border px-4 py-3">{addButton}</div>
+        ) : null}
       </CardContent>
     </Card>
   );

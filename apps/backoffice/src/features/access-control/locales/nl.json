@@ -8,6 +8,8 @@
     "newRole": "Nieuwe rol",
     "rename": "Hernoemen",
     "delete": "Verwijderen",
+    "addPermission": "Recht toevoegen",
+    "assignPerson": "Persoon toevoegen",
     "remove": "Weghalen",
     "cancel": "Annuleren",
     "retry": "Opnieuw proberen",
@@ -28,9 +30,11 @@
   "detail": {
     "systemNotice": "Systeemrollen komen uit SudoSOS zelf; hun rechten kun je hier niet wijzigen.",
     "tabs": {
-      "permissions": "Rechten"
+      "permissions": "Rechten",
+      "people": "Mensen"
     },
-    "cashierLine": "Gebruikt als kassarol bij: {{pointsOfSale}}."
+    "cashierLine": "Gebruikt als kassarol bij: {{pointsOfSale}}.",
+    "ldapNotice": "De AD-groep {{name}} bepaalt wie deze rol heeft. De synchronisatie overschrijft wijzigingen op deze pagina elke 15 minuten."
   },
   "permissions": {
     "columns": {
@@ -41,6 +45,32 @@
     "allFields": "Alle velden",
     "empty": "Deze rol heeft geen rechten.",
     "removeLabel": "{{permission}} weghalen"
+  },
+  "people": {
+    "note": "Hier staan alleen mensen die deze rol direct hebben gekregen.",
+    "loading": "Mensen laden",
+    "loadError": "De mensen konden niet worden geladen.",
+    "empty": "Niemand heeft deze rol direct gekregen.",
+    "columns": {
+      "name": "Naam",
+      "type": "Accounttype",
+      "number": "Lidnummer"
+    },
+    "types": {
+      "MEMBER": "Lid",
+      "ORGAN": "Orgaan",
+      "LOCAL_USER": "Lokale gebruiker",
+      "LOCAL_ADMIN": "Lokale beheerder",
+      "INVOICE": "Factuuraccount",
+      "INTEGRATION": "Integratie",
+      "VOUCHER": "Voucher (verouderd)"
+    },
+    "inactive": "Inactief",
+    "removeLabel": "{{name}} weghalen",
+    "pageSummary_one": "Pagina {{page}} van {{totalPages}} ({{count}} persoon)",
+    "pageSummary_other": "Pagina {{page}} van {{totalPages}} ({{count}} mensen)",
+    "previous": "Vorige",
+    "next": "Volgende"
   },
   "scopes": {
     "own": "Van henzelf",
@@ -66,6 +96,8 @@
   },
   "errors": {
     "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
+    "duplicatePermission": "Deze rol heeft dit recht al.",
+    "escalation": "Je kunt alleen rechten geven die je zelf hebt.",
     "changedConcurrently": "Iemand anders heeft deze rol gewijzigd. De pagina toont nu de huidige stand.",
     "managementLockout": "Dan kan niemand meer rollen beheren. Geef eerst een andere rol dit recht."
   },
@@ -92,9 +124,38 @@
     "cashier": "{{pointsOfSale}} gebruiken hem dan niet meer als kassarol.",
     "irreversible": "Dit kan niet ongedaan worden gemaakt."
   },
+  "addPermission": {
+    "title": "Recht toevoegen",
+    "loading": "Rechten laden",
+    "loadError": "De rechten konden niet worden geladen.",
+    "resource": "Onderdeel",
+    "resourcePlaceholder": "Kies een onderdeel",
+    "action": "Actie",
+    "actionPlaceholder": "Kies een actie",
+    "scope": "Bereik",
+    "fields": "Velden",
+    "onlyTheseFields": "Alleen deze velden",
+    "submit": "Toevoegen"
+  },
   "removePermission": {
     "title": "Recht weghalen",
     "body": "{{action}} · {{scope}} · {{resource}} weghalen uit {{role}}? Iedereen met deze rol verliest het meteen.",
+    "submit": "Weghalen"
+  },
+  "assign": {
+    "title": "{{role}} toekennen",
+    "search": "Zoek op naam of lidnummer",
+    "searching": "Mensen zoeken",
+    "noMatch": "Niemand gevonden met deze zoekopdracht.",
+    "searchError": "Het zoeken is mislukt.",
+    "hasRole": "Heeft deze rol",
+    "outOfScope": "Je kunt deze persoon de rol niet geven",
+    "fullControl": "{{role}} kan rollen en rechten beheren. {{name}} kan zichzelf daarmee elke toegang in SudoSOS geven. Toch toekennen?",
+    "submit": "Toekennen"
+  },
+  "removePerson": {
+    "title": "Persoon weghalen",
+    "body": "{{role}} weghalen bij {{name}}? Diegene verliest de rol binnen 30 minuten.",
     "submit": "Weghalen"
   },
   "selfLockout": {
@@ -106,6 +167,7 @@
   "status": {
     "permissionChanged": "Klaar. SudoSOS past dit meteen toe voor iedereen met deze rol.",
     "assigned": "{{name}} krijgt deze rol binnen 30 minuten, of meteen als diegene SudoSOS herlaadt.",
-    "personRemoved": "{{name}} verliest deze rol binnen 30 minuten. Wil je de toegang nu meteen weghalen, haal dan het recht uit de rol."
+    "personRemoved": "{{name}} verliest deze rol binnen 30 minuten. Wil je de toegang nu meteen weghalen, haal dan het recht uit de rol.",
+    "tillAccess": "De toegang tot de kassa verandert meteen."
   }
 }

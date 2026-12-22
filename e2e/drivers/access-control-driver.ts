@@ -23,6 +23,12 @@ export interface HeldReads {
   dispose: () => Promise<void>;
 }
 
+export interface PermissionPick {
+  resource: string;
+  action: string;
+  scope: string;
+}
+
 export interface ApiCallResult {
   status: number;
   body: unknown;
@@ -213,6 +219,64 @@ export class AccessControlDriver extends BackofficeDriver {
     return this.tabPanel().getByRole('button', { name: /^Remove\b/ });
   }
 
+  public addPermissionDialog(): Locator {
+    return this.dialog('Add permission');
+  }
+
+  public async openAddPermissionDialog(): Promise<Locator> {
+    await this.addPermissionButton().click();
+    const dialog = this.addPermissionDialog();
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public dialogSelect(dialog: Locator, label: string): Locator {
+    return dialog.getByRole('combobox', { name: label, exact: true });
+  }
+
+  public dialogRadio(dialog: Locator, label: string): Locator {
+    return dialog.getByRole('radio', { name: label, exact: true });
+  }
+
+  public dialogCheckbox(dialog: Locator, label: string): Locator {
+    return dialog.getByRole('checkbox', { name: label, exact: true });
+  }
+
+  public async pickPermission(
+    dialog: Locator,
+    { resource, action, scope }: PermissionPick,
+  ): Promise<void> {
+    for (const [label, option] of [
+      ['Resource', resource],
+      ['Action', action],
+    ] as const) {
+      await this.dialogSelect(dialog, label).click();
+      await this.accessPage.getByRole('option', { name: option, exact: true }).click();
+      await expect(this.dialogSelect(dialog, label)).toHaveText(option);
+    }
+    await this.dialogRadio(dialog, scope).click();
+    await expect(this.dialogRadio(dialog, scope)).toBeChecked();
+  }
+
+  public async failFirstPost(path: string): Promise<() => Promise<void>> {
+    const matcher = (url: URL) => url.pathname === `${API_PREFIX}${path}`;
+    let failed = false;
+    const handler = async (route: Route) => {
+      if (route.request().method() !== 'POST' || failed) {
+        await route.continue();
+        return;
+      }
+      failed = true;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify('Internal server error.'),
+      });
+    };
+    await this.accessPage.route(matcher, handler);
+    return () => this.accessPage.unroute(matcher, handler);
+  }
+
   public newRoleDialog(): Locator {
     return this.dialog('New role');
   }
@@ -270,6 +334,58 @@ export class AccessControlDriver extends BackofficeDriver {
       ? this.removePermissionButton(permissionLabel)
       : this.removePermissionButtons().first();
     await button.click();
+    const dialog = this.confirmDialog(text);
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public peopleTable(): Locator {
+    return this.tabPanel().getByRole('table');
+  }
+
+  public personRow(name: string): Locator {
+    return this.peopleTable()
+      .getByRole('row')
+      .filter({ has: this.accessPage.getByRole('cell', { name, exact: true }) });
+  }
+
+  public assignPersonButton(): Locator {
+    return this.main().getByRole('button', { name: 'Assign person', exact: true });
+  }
+
+  public removePersonButton(name: string): Locator {
+    return this.tabPanel().getByRole('button', { name: `Remove ${name}`, exact: true });
+  }
+
+  public async openPeopleTab(): Promise<void> {
+    await this.tab('People').click();
+    await expect(this.tab('People')).toHaveAttribute('aria-selected', 'true');
+    await expect(this.tabPanel().getByRole('status')).toHaveCount(0);
+  }
+
+  public async openAssignDialog(roleName: string): Promise<Locator> {
+    await this.assignPersonButton().click();
+    const dialog = this.dialog(`Assign ${roleName}`);
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public personSearch(dialog: Locator): Locator {
+    return dialog.getByRole('combobox', { name: 'Search by name or member number', exact: true });
+  }
+
+  public personOption(dialog: Locator, name: string): Locator {
+    return dialog.getByRole('option', { name: new RegExp(`^${escapeRegExp(name)}`) });
+  }
+
+  public async pickPerson(dialog: Locator, search: string, name: string): Promise<void> {
+    await this.personSearch(dialog).fill(search);
+    await this.personOption(dialog, name).click();
+    await expect(this.personSearch(dialog)).toHaveValue(name);
+  }
+
+  public async openRemovePersonConfirm(name: string, text: string | RegExp): Promise<Locator> {
+    await this.removePersonButton(name).click();
     const dialog = this.confirmDialog(text);
     await expect(dialog).toBeVisible();
     return dialog;

@@ -4,6 +4,7 @@ import {
   callApiAs,
   type ApiTimelineEvent,
 } from '../../drivers/access-control-driver';
+import { WalletSessionDriver } from '../../drivers/session-drivers';
 import { loginMockViaApi, scenario } from '../../fixtures/scenario';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -28,6 +29,14 @@ const EMPTY_ROLE = 'This role has no permissions.';
 const RENAME_WARNING = 'If this role follows an AD group, renaming it stops that.';
 const MANAGEMENT_LOCKOUT =
   'This would leave nobody able to manage roles. Give another role this permission first.';
+const DUPLICATE_PERMISSION = 'This role already has this permission.';
+const PERMISSION_CHANGED = 'Done. SudoSOS applies this right away to everyone with this role.';
+const SAVE_FAILED = 'That did not save. Check your connection and try again.';
+const NOBODY_ASSIGNED = 'Nobody has been given this role directly.';
+const ASSIGNED_TAIL =
+  'gets this role within 30 minutes, or right away when they reload SudoSOS.';
+const REMOVED_TAIL =
+  'loses this role within 30 minutes. To take access away right now, remove the permission from the role instead.';
 const REMOVE_PERMISSION_TAIL = 'Everyone with this role loses it right away.';
 const IMMEDIATE_LOCKOUT = /This removes your own access to .+ right away\./;
 const IMMEDIATE_LOCKOUT_TAIL = 'You may not be able to undo it. Continue?';
@@ -246,6 +255,203 @@ test.describe('backoffice/access-control', () => {
     expect(inspected?.userIds).toEqual([]);
   });
 
+  test('S4: a permission given to a custom role works at once for its holders', async ({ page }) => {
+    const sam = await arrangeSam('ac-s4-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s4-anna@sudosos.test', 'Anna', 'Treasurer');
+    const treasurer = await scenario.arrangeCustomRole({
+      email: anna.user.email,
+      roleName: 'Treasurer',
+    });
+    const annaToken = (await loginMockViaApi(anna.user.id)).token;
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(403);
+
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.role.id);
+    await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
+
+    const permissionsPath = `/rbac/roles/${treasurer.role.id}/permissions`;
+    const permissionLabel = "Get · Everyone's · Invoice";
+    const addDialog = await driver.openAddPermissionDialog();
+    await driver.pickPermission(addDialog, { resource: 'Invoice', action: 'Get', scope: "Everyone's" });
+    await expect(driver.dialogRadio(addDialog, 'All fields')).toBeChecked();
+    await driver.saveProofScreenshot('backoffice-access-control-s4-add-permission-dialog.png');
+    const added = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
+    expect(added.status()).toBe(200);
+
+    await expect(driver.addPermissionDialog()).toHaveCount(0);
+    await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
+    await expect(driver.permissionsTable()).toContainText('Invoice');
+    await expect(driver.permissionsTable()).toContainText('All fields');
+    await expect(driver.removePermissionButton(permissionLabel)).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s4-permission-added.png');
+
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(200);
+    const withPermission = await scenario.inspectRole('Treasurer');
+    expect(withPermission?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'Invoice', attributes: ['*'] },
+    ]);
+    expect(withPermission?.userIds).toEqual([anna.user.id]);
+
+    const removeConfirm = await driver.openRemovePermissionConfirm(
+      `Remove ${permissionLabel} from Treasurer?`,
+      permissionLabel,
+    );
+    const removed = await driver.submitDialog(
+      removeConfirm,
+      'Remove',
+      'DELETE',
+      `${permissionsPath}/Invoice/get/all`,
+    );
+    expect(removed.status()).toBe(204);
+    await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
+    await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
+
+    const refused = await callApiAs(annaToken, 'GET', '/invoices');
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused.body)).toContain('INSUFFICIENT_PERMISSIONS');
+    const withoutPermission = await scenario.inspectRole('Treasurer');
+    expect(withoutPermission?.permissions).toEqual([]);
+    expect(withoutPermission?.userIds).toEqual([anna.user.id]);
+  });
+
+  test('S5: a permission the role already has is refused', async ({ page }) => {
+    const sam = await arrangeSam('ac-s5-sam@sudosos.test');
+    const treasurer = await scenario.accessRole({
+      name: 'Treasurer',
+      permissions: ['get:all:Invoice:*'],
+    });
+    const before = await scenario.inspectRole('Treasurer');
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.id);
+    await expect(driver.permissionsTable()).toContainText('Invoice');
+
+    const traffic = driver.recordApiTimeline();
+    const addDialog = await driver.openAddPermissionDialog();
+    await driver.pickPermission(addDialog, { resource: 'Invoice', action: 'Get', scope: "Everyone's" });
+    await expect(addDialog.getByText(DUPLICATE_PERMISSION, { exact: true })).toBeVisible();
+    await expect(driver.dialogButton(addDialog, 'Add')).toBeDisabled();
+    await driver.saveProofScreenshot('backoffice-access-control-s5-duplicate-permission.png');
+    await driver.cancelDialog(addDialog);
+    await driver.settle();
+    traffic.stop();
+
+    expect(
+      traffic.events.filter((event) => event.kind === 'request' && event.method === 'POST'),
+    ).toEqual([]);
+    expect(before?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'Invoice', attributes: ['*'] },
+    ]);
+    expect(await scenario.inspectRole('Treasurer')).toEqual(before);
+  });
+
+  test('S6: an admin assigns a member to a custom role and removes them', async ({ page }) => {
+    const sam = await arrangeSam('ac-s6-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s6-anna@sudosos.test', 'Anna', 'Treasurer');
+    await scenario.profileMember({ email: anna.user.email, memberId: 7001 });
+    const treasurer = await scenario.accessRole({
+      name: 'Treasurer',
+      permissions: ['get:all:Invoice:*'],
+    });
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.id);
+
+    const traffic = driver.recordApiTimeline();
+    await driver.openPeopleTab();
+    await expect(driver.main().getByText(NOBODY_ASSIGNED, { exact: true })).toBeVisible();
+
+    const assignDialog = await driver.openAssignDialog('Treasurer');
+    await driver.pickPerson(assignDialog, '7001', 'Anna Treasurer');
+    await driver.saveProofScreenshot('backoffice-access-control-s6-assign-dialog.png');
+    const assigned = await driver.submitDialog(
+      assignDialog,
+      'Assign',
+      'POST',
+      `/users/${anna.user.id}/roles`,
+    );
+    expect(assigned.status()).toBe(204);
+
+    const annaRow = driver.personRow('Anna Treasurer');
+    await expect(annaRow).toHaveCount(1);
+    await expect(annaRow).toContainText('7001');
+    await expect(driver.status(`Anna Treasurer ${ASSIGNED_TAIL}`)).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s6-people.png');
+    expect((await scenario.inspectRole('Treasurer'))?.userIds).toEqual([anna.user.id]);
+
+    const removeConfirm = await driver.openRemovePersonConfirm(
+      'Anna Treasurer',
+      'Remove Treasurer from Anna Treasurer? They lose it within 30 minutes.',
+    );
+    await driver.saveProofScreenshot('backoffice-access-control-s6-remove-person-dialog.png');
+    const removed = await driver.submitDialog(
+      removeConfirm,
+      'Remove',
+      'DELETE',
+      `/users/${anna.user.id}/roles/${treasurer.id}`,
+    );
+    expect(removed.status()).toBe(204);
+    await expect(driver.main().getByText(NOBODY_ASSIGNED, { exact: true })).toBeVisible();
+    await expect(driver.status(`Anna Treasurer ${REMOVED_TAIL}`)).toBeVisible();
+    traffic.stop();
+
+    expect(
+      traffic.events.some(
+        (event) =>
+          event.kind === 'request' &&
+          event.method === 'GET' &&
+          event.path === `/rbac/roles/${treasurer.id}/users`,
+      ),
+    ).toBe(true);
+    expect((await scenario.inspectRole('Treasurer'))?.userIds).toEqual([]);
+  });
+
+  test('S7: a new assignment reaches the member without a new sign-in', async ({ browser, page }) => {
+    const sam = await arrangeSam('ac-s7-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s7-anna@sudosos.test', 'Anna', 'Treasurer');
+    await scenario.profileMember({ email: anna.user.email, memberId: 7001 });
+    const treasurer = await scenario.accessRole({
+      name: 'Treasurer',
+      permissions: ['get:all:Invoice:*'],
+    });
+
+    const annaContext = await browser.newContext();
+    try {
+      const annaPage = await annaContext.newPage();
+      const wallet = new WalletSessionDriver(annaPage);
+      await wallet.signInMock(anna.user.id);
+      await expect(wallet.heading('Your balance')).toBeVisible();
+      const tokenBefore = await wallet.storedToken();
+      if (!tokenBefore) throw new Error('Anna has no stored token after signing in');
+      expect((await wallet.decodedToken())?.roles).not.toContain('Treasurer');
+
+      const { driver } = await signedInDriver(page, sam.credentials);
+      await driver.openRole(treasurer.id);
+      await driver.openPeopleTab();
+      const assignDialog = await driver.openAssignDialog('Treasurer');
+      await driver.pickPerson(assignDialog, '7001', 'Anna Treasurer');
+      const assigned = await driver.submitDialog(
+        assignDialog,
+        'Assign',
+        'POST',
+        `/users/${anna.user.id}/roles`,
+      );
+      expect(assigned.status()).toBe(204);
+      await expect(driver.status(`Anna Treasurer ${ASSIGNED_TAIL}`)).toBeVisible();
+      await driver.saveProofScreenshot('backoffice-access-control-s7-assigned.png');
+      expect((await callApiAs(tokenBefore, 'GET', '/invoices')).status).toBe(403);
+
+      await annaPage.reload();
+      await expect(wallet.heading('Your balance')).toBeVisible();
+      await expect
+        .poll(async () => (await wallet.decodedToken())?.roles ?? [])
+        .toContain('Treasurer');
+      const tokenAfter = await wallet.storedToken();
+      if (!tokenAfter) throw new Error('Anna was signed out by the reload');
+      expect((await callApiAs(tokenAfter, 'GET', '/invoices')).status).toBe(200);
+    } finally {
+      await annaContext.close();
+    }
+  });
+
   test('S8: renaming a custom role keeps it for everyone who has it', async ({ page }) => {
     const sam = await arrangeSam('ac-s8-sam@sudosos.test');
     const anna = await arrangeMember('ac-s8-anna@sudosos.test', 'Anna', 'Treasurer');
@@ -362,6 +568,56 @@ test.describe('backoffice/access-control', () => {
     expect(JSON.stringify(annaRoles.body)).not.toContain('Treasury');
   });
 
+  test('S10: a member with a custom admin role manages roles', async ({ page }) => {
+    const { bea } = await arrangeBeaManagingRoles('ac-s10-bea@sudosos.test');
+    const anna = await arrangeMember('ac-s10-anna@sudosos.test', 'Anna', 'Helper');
+    await scenario.profileMember({ email: anna.user.email, memberId: 7001 });
+    const { driver } = await signedInMemberDriver(page, bea);
+
+    await driver.openFromSidebar();
+    const createDialog = await driver.openNewRoleDialog();
+    await driver.dialogNameField(createDialog).fill('Bar helpers');
+    const created = await driver.submitDialog(createDialog, 'Create role', 'POST', '/rbac/roles');
+    expect(created.status()).toBe(200);
+    await expect(driver.roleHeading('Bar helpers')).toBeVisible();
+    await expect(driver.renameButton()).toBeVisible();
+    await expect(driver.deleteButton()).toBeVisible();
+    await expect(driver.addPermissionButton()).toBeVisible();
+    const roleId = driver.roleIdFromUrl();
+
+    await driver.openPeopleTab();
+    const assignDialog = await driver.openAssignDialog('Bar helpers');
+    await driver.pickPerson(assignDialog, '7001', 'Anna Helper');
+    const assigned = await driver.submitDialog(
+      assignDialog,
+      'Assign',
+      'POST',
+      `/users/${anna.user.id}/roles`,
+    );
+    expect(assigned.status()).toBe(204);
+    await expect(driver.personRow('Anna Helper')).toHaveCount(1);
+    await expect(driver.status(`Anna Helper ${ASSIGNED_TAIL}`)).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s10-member-admin.png');
+    const withAnna = await scenario.inspectRole('Bar helpers');
+    expect(withAnna?.id).toBe(roleId);
+    expect(withAnna?.permissions).toEqual([]);
+    expect(withAnna?.userIds).toEqual([anna.user.id]);
+
+    const removeConfirm = await driver.openRemovePersonConfirm(
+      'Anna Helper',
+      'Remove Bar helpers from Anna Helper?',
+    );
+    const removed = await driver.submitDialog(
+      removeConfirm,
+      'Remove',
+      'DELETE',
+      `/users/${anna.user.id}/roles/${roleId}`,
+    );
+    expect(removed.status()).toBe(204);
+    await expect(driver.main().getByText(NOBODY_ASSIGNED, { exact: true })).toBeVisible();
+    expect((await scenario.inspectRole('Bar helpers'))?.userIds).toEqual([]);
+  });
+
   test('S11: a committee member cannot open access control', async ({ page }) => {
     const carl = await arrangeMember('ac-s11-carl@sudosos.test', 'Carl', 'Committee');
     await scenario.arrangeOrganMember({ email: carl.user.email, organName: 'BAC' });
@@ -389,8 +645,26 @@ test.describe('backoffice/access-control', () => {
     expect(traffic.events.filter(isRbacRequest)).toEqual([]);
   });
 
-  test('S12: an admin is warned before taking away their own access', async ({ page }) => {
-    await arrangeBeaManagingRoles('ac-s12-bea@sudosos.test');
+  test('S12: an admin is warned before taking away their own access', async ({ browser, page }) => {
+    const { bea, admins } = await arrangeBeaManagingRoles('ac-s12-bea@sudosos.test');
+    const beaContext = await browser.newContext();
+    try {
+      const { driver: beaDriver } = await signedInMemberDriver(await beaContext.newPage(), bea);
+      await beaDriver.openRole(admins.role.id);
+      await beaDriver.openPeopleTab();
+      await expect(beaDriver.personRow('Bea Admin')).toHaveCount(1);
+      const beaTraffic = beaDriver.recordApiTimeline();
+      const beaConfirm = await beaDriver.openRemovePersonConfirm('Bea Admin', IMMEDIATE_LOCKOUT);
+      await expect(beaConfirm).toContainText(IMMEDIATE_LOCKOUT_TAIL);
+      await expect(beaDriver.dialogButton(beaConfirm, 'Remove my access')).toBeVisible();
+      await beaDriver.saveProofScreenshot('backoffice-access-control-s12-remove-yourself.png');
+      await beaDriver.cancelDialog(beaConfirm);
+      beaTraffic.stop();
+      expect(beaTraffic.events.filter((event) => !isBackgroundPing(event))).toEqual([]);
+      expect((await scenario.inspectRole('Admins'))?.userIds).toEqual([bea.user.id]);
+    } finally {
+      await beaContext.close();
+    }
     const dana = await arrangeMember('ac-s12-dana@sudosos.test', 'Dana', 'Keeper');
     await scenario.arrangeOrganMember({ email: dana.user.email, organName: 'BAC' });
     const keepers = await scenario.arrangeCustomRole({
@@ -553,5 +827,122 @@ test.describe('backoffice/access-control', () => {
     expectSteady(loadingBackLinkBox, await driver.backLink().boundingBox(), ['x', 'y', 'width', 'height']);
     expectSteady(loadingTabsBox, await driver.tabList().boundingBox(), ['x', 'y', 'width', 'height']);
     await heldRole.dispose();
+  });
+
+  test('S14: a failed change keeps the form and says what happened', async ({ page }) => {
+    const sam = await arrangeSam('ac-s14-sam@sudosos.test');
+    const treasurer = await scenario.accessRole({ name: 'Treasurer' });
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.id);
+    await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
+
+    const permissionsPath = `/rbac/roles/${treasurer.id}/permissions`;
+    const stopFailing = await driver.failFirstPost(permissionsPath);
+    const traffic = driver.recordApiTimeline();
+    const addDialog = await driver.openAddPermissionDialog();
+    await driver.pickPermission(addDialog, { resource: 'User', action: 'Get', scope: "Everyone's" });
+    await driver.dialogRadio(addDialog, 'Only these fields').click();
+    await driver.dialogCheckbox(addDialog, 'firstName').click();
+
+    const failed = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
+    expect(failed.status()).toBe(500);
+    await expect(addDialog.getByRole('alert')).toContainText(SAVE_FAILED);
+    await expect(driver.dialogSelect(addDialog, 'Resource')).toHaveText('User');
+    await expect(driver.dialogSelect(addDialog, 'Action')).toHaveText('Get');
+    await expect(driver.dialogRadio(addDialog, "Everyone's")).toBeChecked();
+    await expect(driver.dialogRadio(addDialog, 'Only these fields')).toBeChecked();
+    await expect(driver.dialogCheckbox(addDialog, 'firstName')).toBeChecked();
+    await driver.saveProofScreenshot('backoffice-access-control-s14-failed-change.png');
+    expect((await scenario.inspectRole('Treasurer'))?.permissions).toEqual([]);
+
+    const saved = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
+    expect(saved.status()).toBe(200);
+    await expect(driver.addPermissionDialog()).toHaveCount(0);
+    await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
+    await expect(driver.removePermissionButton("Get · Everyone's · User")).toBeVisible();
+    traffic.stop();
+    await stopFailing();
+
+    expect(
+      traffic.events
+        .filter(
+          (event) =>
+            event.kind === 'response' && event.method === 'POST' && event.path === permissionsPath,
+        )
+        .map((event) => event.status),
+    ).toEqual([500, 200]);
+    expect((await scenario.inspectRole('Treasurer'))?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'User', attributes: ['firstName'] },
+    ]);
+  });
+
+  test('S15: a role managed by the LDAP sync does not take manual assignments', async ({ page }) => {
+    const sam = await arrangeSam('ac-s15-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s15-anna@sudosos.test', 'Anna', 'Network');
+    const synced = await scenario.accessRole({
+      name: 'Network admins',
+      ldapGroup: 'Network admins',
+    });
+    await scenario.arrangeCustomRole({ email: anna.user.email, roleName: 'Network admins' });
+    const { driver } = await signedInDriver(page, sam.credentials);
+
+    const traffic = driver.recordApiTimeline();
+    await driver.openRole(synced.id);
+    await expect(
+      driver.main().getByText(
+        'The AD group Network admins decides who has this role. The sync replaces changes made here every 15 minutes.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await driver.openPeopleTab();
+    await expect(driver.personRow('Anna Network')).toHaveCount(1);
+    await expect(driver.assignPersonButton()).toHaveCount(0);
+    await expect(driver.removePersonButton('Anna Network')).toHaveCount(0);
+    await driver.saveProofScreenshot('backoffice-access-control-s15-ldap-managed.png');
+    traffic.stop();
+
+    expect(
+      traffic.events.filter((event) => event.kind === 'request' && event.method !== 'GET'),
+    ).toEqual([]);
+    expect((await scenario.inspectRole('Network admins'))?.userIds).toEqual([anna.user.id]);
+  });
+
+  test('S16: assigning a role that manages roles warns that it gives full control', async ({
+    page,
+  }) => {
+    const sam = await arrangeSam('ac-s16-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s16-anna@sudosos.test', 'Anna', 'Treasurer');
+    await scenario.profileMember({ email: anna.user.email, memberId: 7001 });
+    const admins = await scenario.accessRole({
+      name: 'Admins',
+      permissions: S10_ADMINS_PERMISSIONS,
+    });
+    const fullControl =
+      'Admins can manage roles and permissions. Anna Treasurer could give themselves any access in SudoSOS. Assign anyway?';
+    const assignPath = `/users/${anna.user.id}/roles`;
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(admins.id);
+    await driver.openPeopleTab();
+
+    const traffic = driver.recordApiTimeline();
+    const cancelled = await driver.openAssignDialog('Admins');
+    await driver.pickPerson(cancelled, '7001', 'Anna Treasurer');
+    await expect(cancelled.getByText(fullControl, { exact: true })).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s16-full-control.png');
+    await driver.cancelDialog(cancelled);
+    await driver.settle();
+    traffic.stop();
+    expect(
+      traffic.events.filter((event) => event.kind === 'request' && event.method !== 'GET'),
+    ).toEqual([]);
+    expect((await scenario.inspectRole('Admins'))?.userIds).toEqual([]);
+
+    const confirmed = await driver.openAssignDialog('Admins');
+    await driver.pickPerson(confirmed, '7001', 'Anna Treasurer');
+    await expect(confirmed.getByText(fullControl, { exact: true })).toBeVisible();
+    const assigned = await driver.submitDialog(confirmed, 'Assign', 'POST', assignPath);
+    expect(assigned.status()).toBe(204);
+    await expect(driver.personRow('Anna Treasurer')).toHaveCount(1);
+    expect((await scenario.inspectRole('Admins'))?.userIds).toEqual([anna.user.id]);
   });
 });

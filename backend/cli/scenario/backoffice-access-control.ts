@@ -78,7 +78,8 @@ export function register(program: Command): void {
       collectOption,
       [],
     )
-    .action(async (opts: { name: string; permission: string[] }) => {
+    .option('--ldap-group <cn>', 'Mark the role as managed by the LDAP sync of this AD group')
+    .action(async (opts: { name: string; permission: string[]; ldapGroup?: string }) => {
       requireTest();
       const parsedPermissions = opts.permission.map(parsePermissionSpec);
 
@@ -89,6 +90,9 @@ export function register(program: Command): void {
         const role = await rbac.createRole({ name: opts.name }, actor);
         if (parsedPermissions.length > 0) {
           await rbac.addPermissions(role.id, parsedPermissions, actor, new RoleManager(), ACTOR_ROLES);
+        }
+        if (opts.ldapGroup !== undefined) {
+          await connection.manager.update(Role, role.id, { ldapGroup: opts.ldapGroup });
         }
         return { id: role.id, name: role.name };
       });

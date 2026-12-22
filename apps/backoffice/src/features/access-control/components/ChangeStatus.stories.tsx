@@ -41,19 +41,37 @@ export const PermissionChanged: Story = {
 };
 
 export const PersonAssigned: Story = {
-  args: { status: { kind: 'assigned', name: 'Anna de Vries' } },
+  args: { status: { kind: 'assigned', name: 'Anna de Vries', usedByCashiers: false } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
-      'Anna de Vries gets this role within 30 minutes, or right away when they reload SudoSOS.',
+      /^Anna de Vries gets this role within 30 minutes, or right away when they reload SudoSOS\.$/,
+    );
+  },
+};
+
+export const PersonAssignedToCashierRole: Story = {
+  args: { status: { kind: 'assigned', name: 'Anna de Vries', usedByCashiers: true } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Anna de Vries gets this role within 30 minutes, or right away when they reload SudoSOS. Till access changes right away.',
     );
   },
 };
 
 export const PersonRemoved: Story = {
-  args: { status: { kind: 'person-removed', name: 'Anna de Vries' } },
+  args: { status: { kind: 'person-removed', name: 'Anna de Vries', usedByCashiers: false } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
-      'Anna de Vries loses this role within 30 minutes.',
+      /^Anna de Vries loses this role within 30 minutes\. To take access away right now, remove the permission from the role instead\.$/,
+    );
+  },
+};
+
+export const PersonRemovedFromCashierRole: Story = {
+  args: { status: { kind: 'person-removed', name: 'Anna de Vries', usedByCashiers: true } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Anna de Vries loses this role within 30 minutes. To take access away right now, remove the permission from the role instead. Till access changes right away.',
     );
   },
 };
