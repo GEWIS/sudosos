@@ -74,3 +74,11 @@ export interface CreateFineReportRequest {
   toDate: string;
   reference: string;
 }
+
+/**
+ * @typedef {object} UpdateFineReportRequest
+ * @property {string} reference.required - New reference text printed on the report
+ */
+export interface UpdateFineReportRequest {
+  reference: string;
+}

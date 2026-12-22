@@ -31,9 +31,8 @@ import type User from '../user/user';
 import DineroTransformer from '../transformer/dinero-transformer';
 
 /**
- * Shared fields of a stored report. A stored report is immutable once created: it records
- * the period, the treasurer's reference, who created it, and the VAT totals fixed at
- * creation time. Not an entity itself; concrete reports such as
+ * Shared fields of a stored report. Its period and totals are fixed at creation; only the
+ * reference can be corrected afterwards. Not an entity itself; concrete reports such as
  * {@link FineReport} declare the `@Entity()` table.
  *
  * @typedef {BaseEntity} BaseReport

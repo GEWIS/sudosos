@@ -29,9 +29,10 @@ import Pdf from './pdf-file';
 import FineReport from '../report/fine-report';
 
 /**
- * PDF rendering of a stored {@link FineReport}. The printed values and document number
- * (`SDS-FR-<id>`) belong to the immutable report, so the PDF is not recalculated from the
- * ledger.
+ * One PDF version of a stored {@link FineReport}. The printed values and document number
+ * (`SDS-FR-<id>`) come from the report and are not recalculated from the ledger.
+ * Correcting the reference or cancelling the report adds a version; earlier versions are
+ * kept.
  *
  * @typedef {Pdf} FineReportPdf
  */

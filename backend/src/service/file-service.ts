@@ -255,7 +255,7 @@ export default class FileService {
    * @param manager - The entity manager to delete with, so the deletion follows the caller's transaction
    */
   public async deleteEntityFile(
-    entityFile: ProductImage | BannerImage | Pdf, manager: EntityManager = AppDataSource.manager,
+    entityFile: ProductImage | BannerImage, manager: EntityManager = AppDataSource.manager,
   ) {
     await manager.remove(entityFile);
     await afterCommit(manager, async () => {

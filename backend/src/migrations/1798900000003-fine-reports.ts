@@ -144,6 +144,7 @@ export class FineReports1798900000003 implements MigrationInterface {
         { name: 'handedOut', type: 'int', isNullable: false },
         { name: 'waivedCount', type: 'int', isNullable: false },
         { name: 'waivedAmount', type: 'int', isNullable: false },
+        { name: 'cancelledAt', type: timestampType, isNullable: true },
       ],
       indices: [
         { name: 'IDX_fine_report_createdAt', columnNames: ['createdAt'] },

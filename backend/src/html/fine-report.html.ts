@@ -34,6 +34,8 @@ export interface IFineReportPdf {
   vatAmount: string;
   vatPercentage: number;
   totalInclVat: string;
+  /** Stamp on every page of a cancelled report. */
+  watermark?: string;
 }
 
 export function createFineReportPdf(options: IFineReportPdf): string {
@@ -131,5 +133,6 @@ export function createFineReportPdf(options: IFineReportPdf): string {
     headerRightSub: `${escapeHtml(options.fromDate)} - ${escapeHtml(options.toDate)}`,
     meta,
     details,
+    watermark: options.watermark,
   });
 }

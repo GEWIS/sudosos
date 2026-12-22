@@ -31,11 +31,12 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import DebtorService from '../service/debtor-service';
 import { FineableUserTypes } from '../entity/user/user';
 import { asArrayOfDates, asArrayOfUserTypes, asBoolean, asDate, asFromAndTillDate } from '../helpers/validators';
-import { CreateFineReportRequest, HandoutFinesRequest, NotifyDebtRequest } from './request/debtor-request';
+import { CreateFineReportRequest, HandoutFinesRequest, NotifyDebtRequest, UpdateFineReportRequest } from './request/debtor-request';
 import {
   createFineReportRequestSpec,
   handoutFinesRequestSpec,
   notifyDebtRequestSpec,
+  updateFineReportRequestSpec,
 } from './request/validators/debtor-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { ReturnFileType } from '../helpers/pdf';
@@ -56,6 +57,7 @@ import {
   sendError,
 } from './response/error-response';
 import { sendValidationError } from './response/validation-response';
+import { PdfVersionResponse } from './response/simple-file-response';
 
 /**
  * Controller for the `/fines` endpoints in the {@link debtors | debtors} module. Covers
@@ -70,6 +72,7 @@ export default class DebtorController extends BaseController {
     super(options);
     this.configureLogger(this.logger);
     globalAsyncValidatorRegistry.register('CreateFineReportRequest', createFineReportRequestSpec);
+    globalAsyncValidatorRegistry.register('UpdateFineReportRequest', updateFineReportRequestSpec);
     globalAsyncValidatorRegistry.register('HandoutFinesRequest', handoutFinesRequestSpec);
     globalAsyncValidatorRegistry.register('NotifyDebtRequest', notifyDebtRequestSpec);
   }
@@ -145,6 +148,11 @@ export default class DebtorController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
           handler: this.getStoredFineReport.bind(this),
         },
+        PATCH: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'Fine', ['*']),
+          handler: this.updateFineReport.bind(this),
+          body: { modelName: 'UpdateFineReportRequest' },
+        },
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'Fine', ['*']),
           handler: this.deleteFineReport.bind(this),
@@ -154,6 +162,18 @@ export default class DebtorController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
           handler: this.getStoredFineReportPdf.bind(this),
+        },
+      },
+      '/reports/:id(\\d+)/pdfs': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
+          handler: this.getStoredFineReportPdfs.bind(this),
+        },
+      },
+      '/reports/:id(\\d+)/pdfs/:pdfId(\\d+)/download': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'Fine', ['*']),
+          handler: this.downloadStoredFineReportPdfVersion.bind(this),
         },
       },
     };
@@ -250,7 +270,7 @@ export default class DebtorController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (error instanceof ReportedWaiverError) {
-        sendError<DebtorErrorResponse>(res, 409, 'REPORTED_WAIVER', 'The waiver of this fine\'s group is in a stored fine report and would become too low.');
+        sendError<DebtorErrorResponse>(res, 409, 'REPORTED_WAIVER', 'Deleting this fine would require lowering a waiver covered by a stored fine report.');
         return;
       }
       if (error instanceof ReportedRecordError) {
@@ -380,7 +400,7 @@ export default class DebtorController extends BaseController {
       res.status(204).send();
     } catch (error) {
       if (error instanceof ReportedWaiverError) {
-        sendError<DebtorErrorResponse>(res, 409, 'REPORTED_WAIVER', 'The waiver of this fine\'s group is in a stored fine report and would become too low.');
+        sendError<DebtorErrorResponse>(res, 409, 'REPORTED_WAIVER', 'Deleting this fine handout would require lowering a waiver covered by a stored fine report.');
         return;
       }
       if (error instanceof ReportedRecordError) {
@@ -559,7 +579,6 @@ export default class DebtorController extends BaseController {
       await new FineReportPdfService().storeIssued(report);
       res.status(201).json(DebtorService.asFineReportResponse(report));
     } catch (error) {
-      this.logger.error('fine.create_report.failed', error);
       if (error instanceof InvalidInputError) {
         sendError<DebtorErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'The report period is invalid or in the future.');
         return;
@@ -572,6 +591,7 @@ export default class DebtorController extends BaseController {
         sendError<DebtorErrorResponse>(res, 409, 'VAT_GROUP_NOT_CONFIGURED', 'The high VAT group is not set in the server settings, or it is deleted.');
         return;
       }
+      this.logger.error('fine.create_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
@@ -605,14 +625,57 @@ export default class DebtorController extends BaseController {
   }
 
   /**
+   * PATCH /fines/reports/{id}
+   * @summary Update the reference of a stored fine report
+   * @tags debtors - Operations of the debtor controller
+   * @operationId updateFineReport
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored fine report
+   * @param {UpdateFineReportRequest} request.body.required - The new reference
+   * @return {FineReportResponse} 200 - The updated fine report
+   * @return {ValidationResponse|DebtorErrorResponse} 400 - Validation error
+   * @return {DebtorErrorResponse} 404 - Fine report not found (`FINE_REPORT_NOT_FOUND`)
+   * @return {DebtorErrorResponse} 409 - Fine report is cancelled (`FINE_REPORT_CANCELLED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async updateFineReport(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    const body = req.body as UpdateFineReportRequest;
+    this.logger.trace('fine.update_report', { id, request: body });
+
+    try {
+      const report = await new DebtorService().updateFineReport(
+        Number.parseInt(id, 10),
+        { reference: body.reference.trim() },
+        req.token.user,
+      );
+      if (!report) {
+        sendError<DebtorErrorResponse>(res, 404, 'FINE_REPORT_NOT_FOUND', 'Fine report not found.');
+        return;
+      }
+
+      await new FineReportPdfService().storeIssued(report);
+      res.json(DebtorService.asFineReportResponse(report));
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'FINE_REPORT_CANCELLED', 'Fine report is cancelled.');
+        return;
+      }
+      this.logger.error('fine.update_report.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
    * DELETE /fines/reports/{id}
-   * @summary Delete a stored fine report, freeing its period for a new report and no longer marking its fines as reported
+   * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
    * @tags debtors - Operations of the debtor controller
    * @operationId deleteFineReport
    * @security JWT
    * @param {integer} id.path.required - The id of the stored fine report
    * @return 204 - Success
    * @return {DebtorErrorResponse} 404 - Fine report not found (`FINE_REPORT_NOT_FOUND`)
+   * @return {DebtorErrorResponse} 409 - Fine report is cancelled (`FINE_REPORT_CANCELLED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteFineReport(req: RequestWithToken, res: Response): Promise<void> {
@@ -626,8 +689,13 @@ export default class DebtorController extends BaseController {
         return;
       }
 
+      await new FineReportPdfService().storeIssued(report);
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<DebtorErrorResponse>(res, 409, 'FINE_REPORT_CANCELLED', 'Fine report is cancelled.');
+        return;
+      }
       this.logger.error('fine.delete_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -659,15 +727,83 @@ export default class DebtorController extends BaseController {
       const data = await new FineReportPdfService().download(report);
       sendPdfOrHtml(res, data, `fine-report-${report.id}`, ReturnFileType.PDF);
     } catch (error) {
-      this.logger.error('fine.get_stored_report_pdf.failed', error);
       if (error instanceof NotFoundError) {
         sendError<DebtorErrorResponse>(res, 404, 'FINE_REPORT_NOT_FOUND', 'Fine report not found.');
         return;
       }
+      this.logger.error('fine.get_stored_report_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<DebtorErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /fines/reports/{id}/pdfs
+   * @summary List the stored pdf versions of a fine report, newest first
+   * @tags debtors - Operations of the debtor controller
+   * @operationId getStoredFineReportPdfs
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored fine report
+   * @return {Array<PdfVersionResponse>} 200 - The stored pdf versions
+   * @return {DebtorErrorResponse} 404 - Fine report not found (`FINE_REPORT_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getStoredFineReportPdfs(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('fine.get_stored_report_pdfs', { id });
+
+    try {
+      const report = await new DebtorService().getFineReportById(Number.parseInt(id, 10));
+      if (!report) {
+        sendError<DebtorErrorResponse>(res, 404, 'FINE_REPORT_NOT_FOUND', 'Fine report not found.');
+        return;
+      }
+
+      const versions = await new FineReportPdfService().getVersions(report.id);
+      res.status(200).json(versions.map(FineReportPdfService.asPdfVersionResponse) as PdfVersionResponse[]);
+    } catch (error) {
+      this.logger.error('fine.get_stored_report_pdfs.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /fines/reports/{id}/pdfs/{pdfId}/download
+   * @summary Download a stored pdf version of a fine report
+   * @tags debtors - Operations of the debtor controller
+   * @operationId downloadStoredFineReportPdfVersion
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored fine report
+   * @param {integer} pdfId.path.required - The id of the stored pdf version
+   * @returns {string} 200 - The requested fine report PDF - application/pdf
+   * @return {DebtorErrorResponse} 404 - Fine report not found (`FINE_REPORT_NOT_FOUND`) or pdf not found (`PDF_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async downloadStoredFineReportPdfVersion(req: RequestWithToken, res: Response): Promise<void> {
+    const { id, pdfId } = req.params;
+    this.logger.trace('fine.download_stored_report_pdf_version', { id, pdfId });
+
+    try {
+      const report = await new DebtorService().getFineReportById(Number.parseInt(id, 10));
+      if (!report) {
+        sendError<DebtorErrorResponse>(res, 404, 'FINE_REPORT_NOT_FOUND', 'Fine report not found.');
+        return;
+      }
+
+      const pdfService = new FineReportPdfService();
+      const pdf = await pdfService.getVersion(report.id, Number.parseInt(pdfId, 10));
+      if (!pdf) {
+        sendError<DebtorErrorResponse>(res, 404, 'PDF_NOT_FOUND', 'Fine report PDF not found.');
+        return;
+      }
+
+      const data = await pdfService.readVersion(pdf);
+      sendPdfOrHtml(res, data, `fine-report-${report.id}-${pdf.id}`, ReturnFileType.PDF);
+    } catch (error) {
+      this.logger.error('fine.download_stored_report_pdf_version.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

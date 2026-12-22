@@ -42,8 +42,10 @@
  * ### Other reports
  * - {@link FineReport}: fines handed out and waived over a date range. `GET /fines/report` is a
  *   live preview; `POST /fines/reports` stores a report (`GET /fines/reports`,
- *   `GET /fines/reports/:id` and `GET /fines/reports/:id/pdf`). A stored fine report is immutable
- *   and prints `SDS-FR-####`; its totals and VAT percentage stay as created.
+ *   `GET /fines/reports/:id` and `GET /fines/reports/:id/pdf`). A stored report prints
+ *   `SDS-FR-####`; its period, totals and VAT percentage are fixed at creation. Only its
+ *   reference can be corrected, which adds a PDF version. Deleting it cancels it: it stays
+ *   visible with its PDFs and gets a version with a CANCELLED watermark.
  * - {@link InactiveAdministrativeCostReport}: administrative costs charged to inactive users
  *   (`GET /inactive-administrative-costs/report`). This report is still computed live and has a
  *   `/pdf` variant.

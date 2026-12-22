@@ -62,6 +62,7 @@ export default class FineReportPdfService extends StoredPdfService<FineReport, F
       vatAmount: entity.vatAmount.toFormat(),
       vatPercentage: entity.vatPercentage,
       totalInclVat: entity.totalInclVat.toFormat(),
+      watermark: entity.cancelledAt ? 'CANCELLED' : undefined,
     };
   }
 }

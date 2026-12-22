@@ -201,7 +201,7 @@ export type BalanceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} DebtorErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,USER_DELETED,FINES_ALREADY_HANDED_OUT,PDF_SERVICE_FAILED,INVALID_DATE_RANGE,FINE_REPORT_NOT_FOUND,OVERLAPPING_REPORT,REPORTED_FINE,REPORTED_FINE_HANDOUT,REPORTED_WAIVER,VAT_GROUP_NOT_CONFIGURED - Reason the debtor request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,USER_DELETED,FINES_ALREADY_HANDED_OUT,PDF_SERVICE_FAILED,INVALID_DATE_RANGE,FINE_REPORT_NOT_FOUND,OVERLAPPING_REPORT,REPORTED_FINE,REPORTED_FINE_HANDOUT,REPORTED_WAIVER,VAT_GROUP_NOT_CONFIGURED,FINE_REPORT_CANCELLED,PDF_NOT_FOUND - Reason the debtor request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type DebtorErrorResponse = ErrorResponse<
@@ -218,6 +218,8 @@ export type DebtorErrorResponse = ErrorResponse<
 | 'REPORTED_FINE_HANDOUT'
 | 'REPORTED_WAIVER'
 | 'VAT_GROUP_NOT_CONFIGURED'
+| 'FINE_REPORT_CANCELLED'
+| 'PDF_NOT_FOUND'
 >;
 
 /**

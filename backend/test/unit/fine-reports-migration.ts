@@ -114,9 +114,12 @@ describe('Fine reports migration', () => {
     const reportTable = await runner.getTable('fine_report');
     expect(reportTable.columns.map((column) => column.name)).to.include.members([
       'id', 'createdAt', 'updatedAt', 'version', 'fromDate', 'toDate', 'reference',
-      'createdById', 'totalInclVat', 'totalExclVat', 'vatAmount', 'vatPercentage',
-      'count', 'handedOut', 'waivedCount', 'waivedAmount',
+      'cancelledAt', 'createdById', 'totalInclVat', 'totalExclVat', 'vatAmount',
+      'vatPercentage', 'count', 'handedOut', 'waivedCount', 'waivedAmount',
     ]);
+    const cancelledAtColumn = reportTable.columns.find((column) => column.name === 'cancelledAt');
+    expect(cancelledAtColumn).to.not.be.undefined;
+    expect(cancelledAtColumn.isNullable).to.be.true;
     expect(reportTable.indices.map((index) => index.name)).to.include('IDX_fine_report_period');
     const reportCreatorForeignKey = reportTable.foreignKeys.find(
       (fk) => fk.columnNames.length === 1 && fk.columnNames[0] === 'createdById',

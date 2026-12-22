@@ -1352,6 +1352,13 @@ describe('DebtorService', (): void => {
       await ctx.connection.query('UPDATE `transfer` SET `amountInclVat` = ? WHERE `id` = ?', [amount, fine.transfer.id]);
     }
 
+    async function removeStoredPdfFiles(reportId: number): Promise<void> {
+      const pdfs = await FineReportPdf.find({ where: { fineReport: { id: reportId } } });
+      for (const pdf of pdfs) {
+        if (fs.existsSync(pdf.location)) fs.rmSync(pdf.location, { force: true });
+      }
+    }
+
     beforeAll(async () => {
       await clearFines();
     });
@@ -2019,95 +2026,389 @@ describe('DebtorService', (): void => {
       }
     });
 
-    it('should delete a report, its PDFs and files, record it, and free its fines and period', async () => {
-      const { event, fine } = await makeSingleFine();
-      const service = new DebtorService();
-      expect(await service.deleteFineReport(9999999, ctx.actor)).to.be.undefined;
+    it('should cancel a report, keep its PDFs and files, record it, and free its fines and period', async () => {
+      let reportId: number | undefined;
+      try {
+        const { event, fine } = await makeSingleFine();
+        const service = new DebtorService();
+        expect(await service.deleteFineReport(9999999, ctx.actor)).to.be.undefined;
 
-      const report = await service.createFineReport({
-        fromDate,
-        toDate,
-        reference: 'Delete me',
-      }, ctx.actor);
-      expect((await service.getSingleFineHandoutEvent(event.id)).fines[0].reported).to.be.true;
+        const report = await service.createFineReport({
+          fromDate,
+          toDate,
+          reference: 'Cancel me',
+        }, ctx.actor);
+        reportId = report.id;
+        expect(report.cancelledAt).to.be.null;
+        expect((await service.getSingleFineHandoutEvent(event.id)).fines[0].reported).to.be.true;
 
-      fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
-      sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
-      await new FineReportPdfService().storeIssued(report);
-      const pdf = await FineReportPdf.findOneOrFail({ where: { fineReport: { id: report.id } } });
-      expect(fs.existsSync(pdf.location)).to.be.true;
+        fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
+        sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+        await new FineReportPdfService().storeIssued(report);
+        const pdf = await FineReportPdf.findOneOrFail({ where: { fineReport: { id: report.id } } });
+        expect(fs.existsSync(pdf.location)).to.be.true;
 
-      const deleted = await service.deleteFineReport(report.id, ctx.actor);
-      expect(deleted).to.not.be.undefined;
-      expect(deleted.id).to.equal(report.id);
-      expect(deleted.reference).to.equal('Delete me');
-      expect(await FineReport.findOne({ where: { id: report.id } })).to.be.null;
-      expect(await FineReportPdf.findOne({ where: { id: pdf.id } })).to.be.null;
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(fs.existsSync(pdf.location)).to.be.false;
+        const cancelled = await service.deleteFineReport(report.id, ctx.actor);
+        expect(cancelled).to.not.be.undefined;
+        expect(cancelled.id).to.equal(report.id);
+        expect(cancelled.reference).to.equal('Cancel me');
+        expect(cancelled.cancelledAt).to.be.instanceOf(Date);
+        expect(cancelled.version).to.be.greaterThan(report.version);
+        expect(cancelled.createdBy.id).to.equal(ctx.actor.id);
 
-      const entry = await AuditLogEntry.findOne({
-        where: { action: AuditAction.FINE_REPORT_DELETE, entityId: String(report.id) },
-        order: { id: 'DESC' },
-      });
-      expect(entry).to.not.be.null;
-      expect(entry.entityType).to.equal(AuditEntityType.FINE_REPORT);
-      expect(entry.actor.id).to.equal(ctx.actor.id);
-      expect(entry.changes).to.deep.equal({
-        fromDate: report.fromDate.toISOString(),
-        toDate: report.toDate.toISOString(),
-        reference: report.reference,
-        count: report.count,
-        handedOut: report.handedOut.toObject(),
-        waivedCount: report.waivedCount,
-        waivedAmount: report.waivedAmount.toObject(),
-        totalInclVat: report.totalInclVat.toObject(),
-        totalExclVat: report.totalExclVat.toObject(),
-        vatAmount: report.vatAmount.toObject(),
-        vatPercentage: report.vatPercentage,
-      });
+        const stored = await FineReport.findOne({ where: { id: report.id } });
+        expect(stored).to.not.be.null;
+        expect(stored.cancelledAt).to.be.instanceOf(Date);
+        expect(stored.cancelledAt.getTime()).to.equal(cancelled.cancelledAt.getTime());
+        expect(stored.version).to.equal(cancelled.version);
+        expect(await FineReportPdf.findOne({ where: { id: pdf.id } })).to.not.be.null;
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(fs.existsSync(pdf.location)).to.be.true;
 
-      const storedEvent = await service.getSingleFineHandoutEvent(event.id);
-      expect(storedEvent.reported).to.be.false;
-      expect(storedEvent.fines[0].reported).to.be.false;
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.FINE_REPORT_DELETE, entityId: String(report.id) },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.entityType).to.equal(AuditEntityType.FINE_REPORT);
+        expect(entry.actor.id).to.equal(ctx.actor.id);
+        expect(entry.changes).to.deep.equal({
+          fromDate: report.fromDate.toISOString(),
+          toDate: report.toDate.toISOString(),
+          reference: report.reference,
+          count: report.count,
+          handedOut: report.handedOut.toObject(),
+          waivedCount: report.waivedCount,
+          waivedAmount: report.waivedAmount.toObject(),
+          totalInclVat: report.totalInclVat.toObject(),
+          totalExclVat: report.totalExclVat.toObject(),
+          vatAmount: report.vatAmount.toObject(),
+          vatPercentage: report.vatPercentage,
+        });
 
-      const replacement = await service.createFineReport({
-        fromDate,
-        toDate,
-        reference: 'Replacement',
-      }, ctx.actor);
-      expect(replacement.id).to.be.greaterThan(report.id);
-      expect(replacement.count).to.equal(1);
+        const storedEvent = await service.getSingleFineHandoutEvent(event.id);
+        expect(storedEvent.reported).to.be.false;
+        expect(storedEvent.fines[0].reported).to.be.false;
 
-      await service.deleteFineReport(replacement.id, ctx.actor);
-      expect(await service.deleteFine(fine.id, ctx.actor)).to.not.be.undefined;
-      expect(await Fine.findOne({ where: { id: fine.id } })).to.be.null;
+        const replacement = await service.createFineReport({
+          fromDate,
+          toDate,
+          reference: 'Replacement',
+        }, ctx.actor);
+        expect(replacement.id).to.be.greaterThan(report.id);
+        expect(replacement.count).to.equal(1);
+
+        await service.deleteFineReport(replacement.id, ctx.actor);
+        expect(await service.deleteFine(fine.id, ctx.actor)).to.not.be.undefined;
+        expect(await Fine.findOne({ where: { id: fine.id } })).to.be.null;
+      } finally {
+        if (reportId !== undefined) await removeStoredPdfFiles(reportId);
+      }
     });
 
     it('should keep the report, its PDF row and its file when the audit entry cannot be written', async () => {
+      let reportId: number | undefined;
+      try {
+        const service = new DebtorService();
+        const report = await service.createFineReport({
+          fromDate,
+          toDate,
+          reference: 'Keep me',
+        }, ctx.actor);
+        reportId = report.id;
+        fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
+        sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+        await new FineReportPdfService().storeIssued(report);
+        const pdf = await FineReportPdf.findOneOrFail({ where: { fineReport: { id: report.id } } });
+        expect(fs.existsSync(pdf.location)).to.be.true;
+
+        sandbox.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
+        await expect(service.deleteFineReport(report.id, ctx.actor)).to.be.rejectedWith('audit insert failed');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        const stored = await FineReport.findOne({ where: { id: report.id } });
+        expect(stored).to.not.be.null;
+        expect(stored.cancelledAt).to.be.null;
+        expect(stored.version).to.equal(report.version);
+        expect(await FineReportPdf.findOne({ where: { id: pdf.id } })).to.not.be.null;
+        expect(fs.existsSync(pdf.location)).to.be.true;
+        expect(await AuditLogEntry.count({
+          where: { action: AuditAction.FINE_REPORT_DELETE, entityId: String(report.id) },
+        })).to.equal(0);
+      } finally {
+        if (reportId !== undefined) await removeStoredPdfFiles(reportId);
+      }
+    });
+
+    it('should add a PDF version and audit entry when the reference is edited, leaving the totals, counts, period and VAT percentage unchanged', async () => {
+      let reportId: number | undefined;
+      try {
+        const { fine } = await makeSingleFine();
+        fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
+        const bytes = [Buffer.from('PDF version A'), Buffer.from('PDF version B')];
+        const compile = sandbox.stub(PdfCompiler, 'compile');
+        compile.onCall(0).resolves(bytes[0]);
+        compile.onCall(1).resolves(bytes[1]);
+
+        const service = new DebtorService();
+        const pdfService = new FineReportPdfService();
+        const report = await service.createFineReport({
+          fromDate,
+          toDate,
+          reference: 'Original reference',
+        }, ctx.actor);
+        reportId = report.id;
+        expect(report.count).to.equal(1);
+        expect(report.handedOut.getAmount()).to.equal(fine.amount.getAmount());
+        await pdfService.storeIssued(report);
+        const [firstPdf] = await pdfService.getVersions(report.id);
+        expect(firstPdf).to.not.be.undefined;
+
+        const updated = await service.updateFineReport(report.id, {
+          reference: 'Edited reference',
+        }, ctx.actor);
+        expect(updated).to.not.be.undefined;
+        expect(updated.reference).to.equal('Edited reference');
+        await pdfService.storeIssued(updated);
+
+        const versions = await pdfService.getVersions(report.id);
+        expect(versions).to.have.lengthOf(2);
+        expect(versions[0].id).to.not.equal(versions[1].id);
+        expect(versions[0].hash).to.not.equal(versions[1].hash);
+        expect(versions[0].documentVersion).to.be.greaterThan(versions[1].documentVersion);
+        const oldVersion = versions.find((version) => version.id === firstPdf.id);
+        expect(oldVersion).to.not.be.undefined;
+        const newVersion = versions.find((version) => version.id !== firstPdf.id);
+        expect(newVersion).to.not.be.undefined;
+        expect(oldVersion.location).to.equal(firstPdf.location);
+        expect(oldVersion.documentVersion).to.equal(firstPdf.documentVersion);
+        expect(versions.map((version) => version.id)).to.deep.equal([newVersion.id, oldVersion.id]);
+        expect((await pdfService.readVersion(oldVersion)).toString()).to.equal(bytes[0].toString());
+        expect((await pdfService.readVersion(newVersion)).toString()).to.equal(bytes[1].toString());
+
+        expect(updated.fromDate.getTime()).to.equal(report.fromDate.getTime());
+        expect(updated.toDate.getTime()).to.equal(report.toDate.getTime());
+        expect(updated.count).to.equal(report.count);
+        expect(updated.handedOut.toObject()).to.deep.equal(report.handedOut.toObject());
+        expect(updated.waivedCount).to.equal(report.waivedCount);
+        expect(updated.waivedAmount.toObject()).to.deep.equal(report.waivedAmount.toObject());
+        expect(updated.totalInclVat.toObject()).to.deep.equal(report.totalInclVat.toObject());
+        expect(updated.totalExclVat.toObject()).to.deep.equal(report.totalExclVat.toObject());
+        expect(updated.vatAmount.toObject()).to.deep.equal(report.vatAmount.toObject());
+        expect(updated.vatPercentage).to.equal(report.vatPercentage);
+
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.FINE_REPORT_UPDATE, entityId: String(report.id) },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.entityType).to.equal(AuditEntityType.FINE_REPORT);
+        expect(entry.actor.id).to.equal(ctx.actor.id);
+        expect(entry.changes).to.deep.equal({
+          reference: { before: 'Original reference', after: 'Edited reference' },
+        });
+      } finally {
+        if (reportId !== undefined) await removeStoredPdfFiles(reportId);
+      }
+    });
+
+    it('should add a CANCELLED PDF version when a report is cancelled', async () => {
+      let reportId: number | undefined;
+      try {
+        fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
+        const htmls: string[] = [];
+        sandbox.stub(PdfCompiler, 'compile').callsFake(async (html: string): Promise<Buffer> => {
+          htmls.push(html);
+          return Buffer.from(`PDF version ${htmls.length}`);
+        });
+
+        const service = new DebtorService();
+        const pdfService = new FineReportPdfService();
+        const report = await service.createFineReport({
+          fromDate,
+          toDate,
+          reference: 'Cancel with PDF',
+        }, ctx.actor);
+        reportId = report.id;
+        await pdfService.storeIssued(report);
+
+        const cancelled = await service.deleteFineReport(report.id, ctx.actor);
+        expect(cancelled).to.not.be.undefined;
+        await pdfService.storeIssued(cancelled);
+
+        const versions = await pdfService.getVersions(report.id);
+        expect(versions).to.have.lengthOf(2);
+        expect(versions[0].id).to.not.equal(versions[1].id);
+        expect(versions[0].documentVersion).to.be.greaterThan(versions[1].documentVersion);
+        expect(htmls).to.have.lengthOf(2);
+        expect(htmls[0]).to.not.include('class="watermark"');
+        expect(htmls[1]).to.include('class="watermark"');
+        expect(htmls[1]).to.include('CANCELLED');
+      } finally {
+        if (reportId !== undefined) await removeStoredPdfFiles(reportId);
+      }
+    });
+
+    it('should write nothing when the reference is unchanged, keeping the version and adding no PDF version', async () => {
+      let reportId: number | undefined;
+      try {
+        fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
+        const compile = sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+
+        const service = new DebtorService();
+        const pdfService = new FineReportPdfService();
+        const report = await service.createFineReport({
+          fromDate,
+          toDate,
+          reference: 'Same reference',
+        }, ctx.actor);
+        reportId = report.id;
+        await pdfService.storeIssued(report);
+        const versionsBefore = await pdfService.getVersions(report.id);
+        expect(versionsBefore).to.have.lengthOf(1);
+
+        const updated = await service.updateFineReport(report.id, {
+          reference: 'Same reference',
+        }, ctx.actor);
+        expect(updated).to.not.be.undefined;
+        expect(updated.reference).to.equal('Same reference');
+        expect(updated.cancelledAt).to.be.null;
+        expect(updated.version).to.equal(report.version);
+        expect(updated.createdBy.id).to.equal(ctx.actor.id);
+
+        const stored = await FineReport.findOne({ where: { id: report.id } });
+        expect(stored.version).to.equal(report.version);
+        expect(await AuditLogEntry.count({
+          where: { action: AuditAction.FINE_REPORT_UPDATE, entityId: String(report.id) },
+        })).to.equal(0);
+
+        await pdfService.storeIssued(updated);
+        const versionsAfter = await pdfService.getVersions(report.id);
+        expect(versionsAfter).to.have.lengthOf(1);
+        expect(versionsAfter[0].id).to.equal(versionsBefore[0].id);
+        expect(compile.callCount).to.equal(1);
+      } finally {
+        if (reportId !== undefined) await removeStoredPdfFiles(reportId);
+      }
+    });
+
+    it('should return undefined for an unknown report and conflict on a cancelled report without changing it', async () => {
+      const service = new DebtorService();
+      expect(await service.updateFineReport(9999999, { reference: 'Missing' }, ctx.actor)).to.be.undefined;
+
+      const report = await service.createFineReport({
+        fromDate,
+        toDate,
+        reference: 'Cancelled once',
+      }, ctx.actor);
+      const cancelled = await service.deleteFineReport(report.id, ctx.actor);
+      expect(cancelled).to.not.be.undefined;
+      expect(cancelled.cancelledAt).to.be.instanceOf(Date);
+      const cancelledAt = cancelled.cancelledAt.getTime();
+      const version = cancelled.version;
+
+      await expect(service.updateFineReport(report.id, {
+        reference: 'Changed after cancel',
+      }, ctx.actor)).to.be.rejectedWith(ConflictError);
+      await expect(service.deleteFineReport(report.id, ctx.actor)).to.be.rejectedWith(ConflictError);
+
+      const stored = await FineReport.findOne({ where: { id: report.id } });
+      expect(stored.reference).to.equal('Cancelled once');
+      expect(stored.cancelledAt).to.be.instanceOf(Date);
+      expect(stored.cancelledAt.getTime()).to.equal(cancelledAt);
+      expect(stored.version).to.equal(version);
+    });
+
+    it('should roll back an update when the audit entry cannot be written', async () => {
       const service = new DebtorService();
       const report = await service.createFineReport({
         fromDate,
         toDate,
-        reference: 'Keep me',
+        reference: 'Before failure',
       }, ctx.actor);
-      fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
-      sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
-      await new FineReportPdfService().storeIssued(report);
-      const pdf = await FineReportPdf.findOneOrFail({ where: { fineReport: { id: report.id } } });
-      expect(fs.existsSync(pdf.location)).to.be.true;
 
       sandbox.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
-      try {
-        await expect(service.deleteFineReport(report.id, ctx.actor)).to.be.rejectedWith('audit insert failed');
-        await new Promise((resolve) => setImmediate(resolve));
+      await expect(service.updateFineReport(report.id, {
+        reference: 'After failure',
+      }, ctx.actor)).to.be.rejectedWith('audit insert failed');
 
-        expect(await FineReport.findOne({ where: { id: report.id } })).to.not.be.null;
-        expect(await FineReportPdf.findOne({ where: { id: pdf.id } })).to.not.be.null;
-        expect(fs.existsSync(pdf.location)).to.be.true;
-      } finally {
-        if (fs.existsSync(pdf.location)) fs.rmSync(pdf.location, { force: true });
+      const stored = await FineReport.findOne({ where: { id: report.id } });
+      expect(stored.reference).to.equal('Before failure');
+      expect(stored.cancelledAt).to.be.null;
+      expect(stored.version).to.equal(report.version);
+      expect(await AuditLogEntry.count({
+        where: { action: AuditAction.FINE_REPORT_UPDATE, entityId: String(report.id) },
+      })).to.equal(0);
+    });
+
+    it('should cancel a report once when two deletes run simultaneously', async () => {
+      const service = new DebtorService();
+      const report = await service.createFineReport({
+        fromDate,
+        toDate,
+        reference: 'Concurrent cancel',
+      }, ctx.actor);
+
+      const results = await Promise.allSettled([
+        service.deleteFineReport(report.id, ctx.actor),
+        service.deleteFineReport(report.id, ctx.actor),
+      ]);
+
+      const fulfilled = results.filter((result) => result.status === 'fulfilled');
+      const rejected = results.filter((result) => result.status === 'rejected');
+      expect(fulfilled).to.have.lengthOf(1);
+      expect(rejected).to.have.lengthOf(1);
+      if (rejected[0].status === 'rejected') {
+        expect(rejected[0].reason).to.be.instanceOf(ConflictError);
       }
+      expect(await AuditLogEntry.count({
+        where: { action: AuditAction.FINE_REPORT_DELETE, entityId: String(report.id) },
+      })).to.equal(1);
+      const stored = await FineReport.findOne({ where: { id: report.id } });
+      expect(stored.cancelledAt).to.be.instanceOf(Date);
+    });
+
+    it('should reject lowering a reported waiver until the report is cancelled', async () => {
+      const { fine, userId } = await makeSingleFine();
+      const total = fine.amount.getAmount();
+      const reportedAmount = Math.max(1, Math.floor(total / 4));
+      const lowAmount = Math.max(1, Math.floor(reportedAmount / 2));
+      expect(lowAmount).to.be.lessThan(reportedAmount);
+
+      const service = new DebtorService();
+      await service.waiveFines(userId, {
+        amount: { amount: reportedAmount, currency: 'EUR', precision: 2 },
+      }, ctx.actor);
+      const firstWaivers = await groupWaivers(userId);
+      expect(firstWaivers).to.have.lengthOf(1);
+      const reportedWaiverId = firstWaivers[0].id;
+      await setTransferCreatedAt(reportedWaiverId, new Date('2021-01-20T12:00:00.000Z'));
+
+      const report = await service.createFineReport({
+        fromDate,
+        toDate,
+        reference: 'Reported waiver',
+      }, ctx.actor);
+
+      await expect(service.waiveFines(userId, {
+        amount: { amount: lowAmount, currency: 'EUR', precision: 2 },
+      }, ctx.actor)).to.be.rejectedWith(ReportedWaiverError);
+      const afterConflict = await groupWaivers(userId);
+      expect(afterConflict).to.have.lengthOf(1);
+      expect(afterConflict[0].id).to.equal(reportedWaiverId);
+      expect(afterConflict[0].amountInclVat.getAmount()).to.equal(reportedAmount);
+
+      const cancelled = await service.deleteFineReport(report.id, ctx.actor);
+      expect(cancelled).to.not.be.undefined;
+
+      await service.waiveFines(userId, {
+        amount: { amount: lowAmount, currency: 'EUR', precision: 2 },
+      }, ctx.actor);
+      const lowered = await groupWaivers(userId);
+      expect(lowered).to.have.lengthOf(1);
+      expect(lowered[0].amountInclVat.getAmount()).to.equal(lowAmount);
+      const balance = await new BalanceService().getBalance(userId);
+      expect(balance.fineWaived.amount).to.equal(lowAmount);
     });
 
     it('should throw HighVatGroupNotConfiguredError for preview and create when the VAT group is missing', async () => {

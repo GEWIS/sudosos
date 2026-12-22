@@ -102,6 +102,7 @@ export enum AuditAction {
   FINE_HANDOUT_DELETE = 'fine.delete_handout',
   FINE_WAIVE = 'fine.waive',
   FINE_REPORT_CREATE = 'fine_report.create',
+  FINE_REPORT_UPDATE = 'fine_report.update',
   FINE_REPORT_DELETE = 'fine_report.delete',
   PAYMENT_REQUEST_CREATE = 'payment_request.create',
   PAYMENT_REQUEST_CANCEL = 'payment_request.cancel',

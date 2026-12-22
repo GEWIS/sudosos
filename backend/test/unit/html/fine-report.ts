@@ -73,6 +73,23 @@ describe('createFineReportPdf', () => {
     expect(html).to.not.include('Service:');
   });
 
+  it('stamps the watermark when given', () => {
+    const html = createFineReportPdf({ ...params, watermark: 'CANCELLED' });
+    expect(html).to.include('class="watermark"');
+    expect(html).to.include('>CANCELLED<');
+  });
+
+  it('renders no watermark element without a watermark', () => {
+    const html = createFineReportPdf(params);
+    expect(html).to.not.include('class="watermark"');
+  });
+
+  it('escapes the watermark text', () => {
+    const html = createFineReportPdf({ ...params, watermark: '<b>"CANCELLED"</b>' });
+    expect(html).to.include('&lt;b&gt;&quot;CANCELLED&quot;&lt;/b&gt;');
+    expect(html).to.not.include('<b>"CANCELLED"</b>');
+  });
+
   it('omits the Waived row when waivedCount is 0', () => {
     const noWaived: IFineReportPdf = {
       ...params,

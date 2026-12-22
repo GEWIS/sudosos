@@ -26,16 +26,15 @@
 
 import {
   Specification,
-  toFail,
-  toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
 import {
   CreateFineReportRequest,
   HandoutFinesRequest,
   NotifyDebtRequest,
+  UpdateFineReportRequest,
 } from '../debtor-request';
-import { usersMustExist } from './general-validators';
+import { nonEmptyReference, usersMustExist } from './general-validators';
 import { validDate, validIsoDate } from './duration-spec';
 
 /**
@@ -60,19 +59,6 @@ export function notifyDebtRequestSpec(): Specification<NotifyDebtRequest, Valida
 }
 
 /**
- * Validates that the reference is a non-empty string after trimming and fits in varchar(255).
- */
-function nonEmptyReference(p: string) {
-  if (typeof p !== 'string' || p.trim() === '') {
-    return toFail(new ValidationError('reference must not be empty.'));
-  }
-  if (p.trim().length > 255) {
-    return toFail(new ValidationError('reference must be at most 255 characters.'));
-  }
-  return toPass(p);
-}
-
-/**
  * Specification for a CreateFineReportRequest.
  * Validates that both dates are valid date strings and that the reference is non-empty.
  */
@@ -80,6 +66,16 @@ export function createFineReportRequestSpec(): Specification<CreateFineReportReq
   return [
     [[validIsoDate], 'fromDate', new ValidationError('fromDate:')],
     [[validIsoDate], 'toDate', new ValidationError('toDate:')],
+    [[nonEmptyReference], 'reference', new ValidationError('reference:')],
+  ];
+}
+
+/**
+ * Specification for an UpdateFineReportRequest.
+ * Validates that the reference is non-empty.
+ */
+export function updateFineReportRequestSpec(): Specification<UpdateFineReportRequest, ValidationError> {
+  return [
     [[nonEmptyReference], 'reference', new ValidationError('reference:')],
   ];
 }

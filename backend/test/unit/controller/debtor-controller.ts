@@ -1361,6 +1361,25 @@ describe('DebtorController', () => {
       expect(pdf.status).to.equal(403);
       expect(pdf.body).to.deep.equal(forbidden);
 
+      const patch = await request(ctx.app)
+        .patch(`/fines/reports/${report.id}`)
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({ reference: 'Changed' });
+      expect(patch.status).to.equal(403);
+      expect(patch.body).to.deep.equal(forbidden);
+
+      const pdfs = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(pdfs.status).to.equal(403);
+      expect(pdfs.body).to.deep.equal(forbidden);
+
+      const download = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs/1/download`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(download.status).to.equal(403);
+      expect(download.body).to.deep.equal(forbidden);
+
       const create = await request(ctx.app)
         .post('/fines/reports')
         .set('Authorization', `Bearer ${ctx.userToken}`)
@@ -1373,27 +1392,240 @@ describe('DebtorController', () => {
       expect(create.body).to.deep.equal(forbidden);
     });
 
-    it('should not expose update endpoints for stored reports', async () => {
+    it('should correct the reference of a stored report and keep its period and totals', async () => {
+      const fromDate = new Date('2001-01-01T00:00:00.000Z');
+      const toDate = new Date('2001-03-01T00:00:00.000Z');
+      sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      const created = await postReport(fromDate, toDate, 'Initial reference');
+      expect(created.status).to.equal(201);
+      const before = created.body as FineReportResponse;
+
+      const patch = await request(ctx.app)
+        .patch(`/fines/reports/${before.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reference: '  Corrected reference  ' });
+      expect(patch.status).to.equal(200);
+      const updated = patch.body as FineReportResponse;
+      const validation = ctx.specification.validateModel('FineReportResponse', updated, false, true);
+      expect(validation.valid).to.be.true;
+      expect(updated.reference).to.equal('Corrected reference');
+      expect(updated.cancelledAt).to.be.null;
+      expect(updated.version).to.equal(before.version + 1);
+      expect(updated.fromDate).to.equal(before.fromDate);
+      expect(updated.toDate).to.equal(before.toDate);
+      expect(updated.totalInclVat).to.deep.equal(before.totalInclVat);
+      expect(updated.totalExclVat).to.deep.equal(before.totalExclVat);
+      expect(updated.vatAmount).to.deep.equal(before.vatAmount);
+      expect(updated.vatPercentage).to.equal(before.vatPercentage);
+      expect(updated.count).to.equal(before.count);
+      expect(updated.handedOut).to.deep.equal(before.handedOut);
+      expect(updated.waivedCount).to.equal(before.waivedCount);
+      expect(updated.waived).to.deep.equal(before.waived);
+
+      const put = await request(ctx.app)
+        .put(`/fines/reports/${before.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reference: 'Changed again' });
+      expect(put.status).to.be.oneOf([404, 405]);
+    });
+
+    it('should return 400 for invalid reference updates and 404 for an unknown report', async () => {
       const report = await new DebtorService().createFineReport({
-        fromDate: new Date('2008-01-01T00:00:00.000Z'),
-        toDate: new Date('2008-02-01T00:00:00.000Z'),
-        reference: 'Immutable',
+        fromDate: new Date('2002-01-01T00:00:00.000Z'),
+        toDate: new Date('2002-03-01T00:00:00.000Z'),
+        reference: 'Original reference',
+      }, ctx.adminUser);
+
+      const invalidBodies = [
+        {},
+        { reference: '' },
+        { reference: '   ' },
+        { reference: 'x'.repeat(256) },
+      ];
+      const invalidResponses = await Promise.all(invalidBodies.map((body) => request(ctx.app)
+        .patch(`/fines/reports/${report.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(body)));
+      invalidResponses.forEach((res) => {
+        expect(res.status).to.equal(400);
+      });
+
+      const stored = await FineReport.findOne({ where: { id: report.id } });
+      expect(stored.reference).to.equal('Original reference');
+
+      const missing = await request(ctx.app)
+        .patch('/fines/reports/9999999')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reference: 'Missing report' });
+      expect(missing.status).to.equal(404);
+      expect(missing.body).to.deep.equal({
+        code: 'FINE_REPORT_NOT_FOUND',
+        message: 'Fine report not found.',
+      });
+    });
+
+    it('should keep every pdf version when the reference changes', async () => {
+      const bytesA = Buffer.from('%PDF-1.4 first version');
+      const bytesB = Buffer.from('%PDF-1.4 second version');
+      const compileStub = sandbox.stub(PdfCompiler, 'compile');
+      compileStub.onFirstCall().resolves(bytesA);
+      compileStub.onSecondCall().resolves(bytesB);
+
+      const created = await postReport(
+        new Date('2003-01-01T00:00:00.000Z'),
+        new Date('2003-03-01T00:00:00.000Z'),
+        'First reference',
+      );
+      expect(created.status).to.equal(201);
+      const report = created.body as FineReportResponse;
+
+      const patched = await request(ctx.app)
+        .patch(`/fines/reports/${report.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reference: 'Second reference' });
+      expect(patched.status).to.equal(200);
+      expect(patched.body.reference).to.equal('Second reference');
+
+      const list = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(list.status).to.equal(200);
+      expect(list.body).to.have.lengthOf(2);
+      const [newerVersion, olderVersion] = list.body;
+      expect(newerVersion.id).to.be.greaterThan(olderVersion.id);
+      [newerVersion, olderVersion].forEach((version) => {
+        expect(Object.keys(version).sort()).to.deep.equal(['createdAt', 'id']);
+        expect(version.createdAt).to.be.a('string');
+      });
+
+      const newer = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs/${newerVersion.id}/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .buffer(true);
+      expect(newer.status).to.equal(200);
+      expect(newer.headers['content-type']).to.include('application/pdf');
+      expect(newer.headers['content-disposition'])
+        .to.include(`fine-report-${report.id}-${newerVersion.id}.pdf`);
+      expect(Buffer.isBuffer(newer.body) ? newer.body : Buffer.from(newer.text)).to.deep.equal(bytesB);
+
+      const older = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs/${olderVersion.id}/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .buffer(true);
+      expect(older.status).to.equal(200);
+      expect(older.headers['content-type']).to.include('application/pdf');
+      expect(older.headers['content-disposition'])
+        .to.include(`fine-report-${report.id}-${olderVersion.id}.pdf`);
+      expect(Buffer.isBuffer(older.body) ? older.body : Buffer.from(older.text)).to.deep.equal(bytesA);
+
+      const current = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdf`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .buffer(true);
+      expect(current.status).to.equal(200);
+      expect(Buffer.isBuffer(current.body) ? current.body : Buffer.from(current.text)).to.deep.equal(bytesB);
+    });
+
+    it('should return 404 for unknown fine report pdfs and pdfs of another report', async () => {
+      sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      const firstCreated = await postReport(
+        new Date('2005-01-01T00:00:00.000Z'),
+        new Date('2005-03-01T00:00:00.000Z'),
+        'First pdf report',
+      );
+      expect(firstCreated.status).to.equal(201);
+      const first = firstCreated.body as FineReportResponse;
+
+      const secondCreated = await postReport(
+        new Date('2005-03-01T00:00:00.000Z'),
+        new Date('2005-05-01T00:00:00.000Z'),
+        'Second pdf report',
+      );
+      expect(secondCreated.status).to.equal(201);
+      const second = secondCreated.body as FineReportResponse;
+
+      const missingList = await request(ctx.app)
+        .get('/fines/reports/9999999/pdfs')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(missingList.status).to.equal(404);
+      expect(missingList.body).to.deep.equal({
+        code: 'FINE_REPORT_NOT_FOUND',
+        message: 'Fine report not found.',
+      });
+
+      const missingDownload = await request(ctx.app)
+        .get('/fines/reports/9999999/pdfs/1/download')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(missingDownload.status).to.equal(404);
+      expect(missingDownload.body).to.deep.equal({
+        code: 'FINE_REPORT_NOT_FOUND',
+        message: 'Fine report not found.',
+      });
+
+      const unknownPdf = await request(ctx.app)
+        .get(`/fines/reports/${first.id}/pdfs/9999999/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(unknownPdf.status).to.equal(404);
+      expect(unknownPdf.body).to.deep.equal({
+        code: 'PDF_NOT_FOUND',
+        message: 'Fine report PDF not found.',
+      });
+
+      const otherVersions = await request(ctx.app)
+        .get(`/fines/reports/${second.id}/pdfs`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(otherVersions.status).to.equal(200);
+      expect(otherVersions.body).to.have.lengthOf(1);
+
+      const otherPdf = await request(ctx.app)
+        .get(`/fines/reports/${first.id}/pdfs/${otherVersions.body[0].id}/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(otherPdf.status).to.equal(404);
+      expect(otherPdf.body).to.deep.equal({
+        code: 'PDF_NOT_FOUND',
+        message: 'Fine report PDF not found.',
+      });
+    });
+
+    it('should keep the change when storing the pdf fails', async () => {
+      const compileStub = sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      compileStub.onCall(0).rejects(new PdfError('Failed to generate PDF'));
+      compileStub.onCall(1).rejects(new PdfError('Failed to generate PDF'));
+      const report = await new DebtorService().createFineReport({
+        fromDate: new Date('2007-01-01T00:00:00.000Z'),
+        toDate: new Date('2007-03-01T00:00:00.000Z'),
+        reference: 'Before failure',
       }, ctx.adminUser);
 
       const patch = await request(ctx.app)
         .patch(`/fines/reports/${report.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ reference: 'Changed' });
-      expect(patch.status).to.be.oneOf([404, 405]);
+        .send({ reference: 'After failure' });
+      expect(patch.status).to.equal(200);
+      expect(patch.body.reference).to.equal('After failure');
 
-      const put = await request(ctx.app)
-        .put(`/fines/reports/${report.id}`)
+      const deleted = await request(ctx.app)
+        .delete(`/fines/reports/${report.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(deleted.status).to.equal(204);
+      expect(compileStub).to.have.been.calledTwice;
+
+      const pdf = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ reference: 'Changed' });
-      expect(put.status).to.be.oneOf([404, 405]);
+        .buffer(true);
+      expect(pdf.status).to.equal(200);
+      expect(pdf.headers['content-type']).to.include('application/pdf');
+      expect(Buffer.isBuffer(pdf.body) ? pdf.body : Buffer.from(pdf.text))
+        .to.deep.equal(Buffer.from('PDF content'));
+      expect(compileStub).to.have.been.calledThrice;
 
-      const stored = await FineReport.findOne({ where: { id: report.id } });
-      expect(stored.reference).to.equal('Immutable');
+      const versions = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(versions.status).to.equal(200);
+      expect(versions.body).to.have.lengthOf(1);
+      expect(Object.keys(versions.body[0]).sort()).to.deep.equal(['createdAt', 'id']);
     });
 
     it('should return 400 for dates that are not strict ISO 8601 and 201 for a plain date period', async () => {
@@ -1473,13 +1705,13 @@ describe('DebtorController', () => {
       }
     });
 
-    it('should delete a stored fine report and free its period and fines', async () => {
-      const fromDate = new Date('2013-01-01T00:00:00.000Z');
-      const toDate = new Date('2013-03-01T00:00:00.000Z');
-      const { fine } = await makeFineEvent(new Date('2013-02-01T12:00:00.000Z'), 1);
+    it('should cancel a stored fine report, keeping its pdfs and freeing its period and fines', async () => {
+      const fromDate = new Date('2004-01-01T00:00:00.000Z');
+      const toDate = new Date('2004-03-01T00:00:00.000Z');
+      const { fine } = await makeFineEvent(new Date('2004-02-01T12:00:00.000Z'), 1);
       sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
 
-      const created = await postReport(fromDate, toDate, 'Report to delete');
+      const created = await postReport(fromDate, toDate, 'Report to cancel');
       expect(created.status).to.equal(201);
       const report = created.body as FineReportResponse;
       const pdfRowsBefore = await ctx.connection.query(
@@ -1502,27 +1734,62 @@ describe('DebtorController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(deleteReport.status).to.equal(204);
 
-      const gone = await request(ctx.app)
+      const cancelled = await request(ctx.app)
         .get(`/fines/reports/${report.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(gone.status).to.equal(404);
-      expect(gone.body).to.deep.equal({
-        code: 'FINE_REPORT_NOT_FOUND',
-        message: 'Fine report not found.',
-      });
+      expect(cancelled.status).to.equal(200);
+      expect(ctx.specification.validateModel('FineReportResponse', cancelled.body, false, true).valid).to.be.true;
+      const cancelledAt = cancelled.body.cancelledAt as string;
+      expect(cancelledAt).to.be.a('string');
+      expect(new Date(cancelledAt).toISOString()).to.equal(cancelledAt);
+
+      const list = await request(ctx.app)
+        .get('/fines/reports')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .query({ take: 500 });
+      expect(list.status).to.equal(200);
+      const listed = (list.body.records as FineReportResponse[]).find((record) => record.id === report.id);
+      expect(listed).to.not.be.undefined;
+      expect(listed.cancelledAt).to.be.a('string');
+
+      const versions = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(versions.status).to.equal(200);
+      expect(versions.body).to.have.lengthOf(2);
 
       const pdfRowsAfter = await ctx.connection.query(
         'SELECT `id` FROM `fine_report_pdf` WHERE `fineReportId` = ?',
         [report.id],
       );
-      expect(pdfRowsAfter).to.have.lengthOf(0);
-      const pdf = await request(ctx.app)
-        .get(`/fines/reports/${report.id}/pdf`)
+      expect(pdfRowsAfter).to.have.lengthOf(2);
+
+      const latestPdf = await request(ctx.app)
+        .get(`/fines/reports/${report.id}/pdfs/${versions.body[0].id}/download`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .buffer(true);
+      expect(latestPdf.status).to.equal(200);
+      expect(latestPdf.headers['content-type']).to.include('application/pdf');
+      expect(latestPdf.headers['content-disposition'])
+        .to.include(`fine-report-${report.id}-${versions.body[0].id}.pdf`);
+
+      const secondDelete = await request(ctx.app)
+        .delete(`/fines/reports/${report.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(pdf.status).to.equal(404);
-      expect(pdf.body).to.deep.equal({
-        code: 'FINE_REPORT_NOT_FOUND',
-        message: 'Fine report not found.',
+      expect(secondDelete.status).to.equal(409);
+      expect(secondDelete.body).to.deep.equal({
+        code: 'FINE_REPORT_CANCELLED',
+        message: 'Fine report is cancelled.',
+      });
+
+      const patchCancelled = await request(ctx.app)
+        .patch(`/fines/reports/${report.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reference: 'Changed after cancel' });
+      expect(patchCancelled.status).to.equal(409);
+      expect(patchCancelled.body).to.deep.equal({
+        code: 'FINE_REPORT_CANCELLED',
+        message: 'Fine report is cancelled.',
       });
 
       const entry = await AuditLogEntry.findOne({
@@ -1603,7 +1870,7 @@ describe('DebtorController', () => {
       expect(deleteFine.status).to.equal(409);
       expect(deleteFine.body).to.deep.equal({
         code: 'REPORTED_WAIVER',
-        message: 'The waiver of this fine\'s group is in a stored fine report and would become too low.',
+        message: 'Deleting this fine would require lowering a waiver covered by a stored fine report.',
       });
       expect(await Fine.findOne({ where: { id: fine.id } })).to.not.be.null;
     });

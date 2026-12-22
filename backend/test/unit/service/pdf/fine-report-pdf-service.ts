@@ -98,6 +98,16 @@ describe('FineReportPdfService', () => {
       expect(params.vatAmount).to.equal(DineroTransformer.Instance.from(0).toFormat());
     });
 
+    it('stamps CANCELLED on a cancelled report and keeps the printed figures', async () => {
+      const service = new FineReportPdfService();
+      const active = await service.getParameters(makeReport());
+      const cancelled = await service.getParameters(makeReport({ cancelledAt: new Date('2026-01-02') }));
+
+      expect(active.watermark).to.be.undefined;
+      expect(cancelled.watermark).to.equal('CANCELLED');
+      expect(cancelled).to.deep.equal({ ...active, watermark: 'CANCELLED' });
+    });
+
     it('omits the waived row when there are no waived fines', async () => {
       const report = makeReport({
         waivedCount: 0,

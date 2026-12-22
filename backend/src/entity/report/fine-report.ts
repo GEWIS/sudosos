@@ -33,16 +33,18 @@ import FineReportPdf from '../file/fine-report-pdf';
 /**
  * A stored fine report. It aggregates the fine debits and waiver credits whose
  * transfers were created in `[fromDate, toDate)` and freezes the counts, amounts and VAT
- * split at creation time. A stored report is never changed, only deleted; it never
- * recalculates its totals or creates transfers, and the PDF printed for a report uses the
- * stored values. A stored report also marks every fine and waiver transfer it covers as
- * reported.
+ * split at creation time. Only the reference can be corrected; the period, totals, counts
+ * and VAT percentage are frozen. A stored report never recalculates its totals or creates
+ * transfers, and the PDF printed for a report uses the stored values. A report marks the
+ * fines and waiver transfers in its period as reported until it is cancelled. Deleting a
+ * report cancels it (`cancelledAt`), keeps its PDFs and adds a CANCELLED version.
  *
  * @typedef {BaseReport} FineReport
  * @property {integer} count.required - Number of fines handed out in the period.
  * @property {Dinero.model} handedOut.required - Total amount of fines handed out.
  * @property {integer} waivedCount.required - Number of fine groups with a waiver in the period.
  * @property {Dinero.model} waivedAmount.required - Total amount waived in the period.
+ * @property {Date} cancelledAt - When the report was cancelled, or null while it stands.
  * @property {Array<FineReportPdf>} pdfs - PDFs rendered for this stored report.
  */
 @Entity()
@@ -59,6 +61,9 @@ export default class FineReport extends BaseReport {
 
   @Column({ type: 'integer', transformer: DineroTransformer.Instance })
   public waivedAmount: Dinero;
+
+  @Column({ type: 'datetime', precision: 6, nullable: true })
+  public cancelledAt: Date | null;
 
   @OneToMany(() => FineReportPdf, (pdf) => pdf.fineReport)
   public pdfs?: FineReportPdf[];

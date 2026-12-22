@@ -67,8 +67,8 @@
  * `waivedFines` relation. A group may have several waiver transfers. Raising the waived
  * total adds one transfer for the difference; lowering it removes unreported waiver
  * transfers and creates an unreported remainder when needed. Waiver transfers covered by a
- * stored {@link reports!FineReport | FineReport} are reported and cannot be reduced below
- * that reported total. Waiving the full outstanding amount nulls
+ * stored {@link reports!FineReport | FineReport} that is not cancelled are reported and
+ * cannot be reduced below that reported total. Waiving the full outstanding amount nulls
  * {@link users!User | User.currentFines}, even if the user's balance is still negative.
  *
  * ### Undoing
@@ -79,9 +79,9 @@
  * a fined user is deleted, as that would credit a closed account. Both delete instead
  * of writing a compensating row; fines are the rare exception to the rule that nothing on
  * the ledger disappears. A fine or handout covered by a stored
- * {@link reports!FineReport | FineReport} is reported (`reported` is true on
- * `FineResponse` and `BaseFineHandoutEventResponse`); deleting it conflicts instead of
- * removing history.
+ * {@link reports!FineReport | FineReport} that is not cancelled is reported (`reported` is
+ * true on `FineResponse` and `BaseFineHandoutEventResponse`); deleting it conflicts instead
+ * of removing history.
  *
  * ### Reflection on the balance
  * {@link balance!Balance | Balance} treats fine and waiver transfers like any other
@@ -92,11 +92,17 @@
  *
  * ### Reporting
  * `GET /fines/report?fromDate=...&tillDate=...` previews aggregate handed-out and waived
- * totals for treasurer reconciliation. `POST /fines/reports` stores an immutable
+ * totals for treasurer reconciliation. `POST /fines/reports` stores a
  * {@link reports!FineReport | FineReport} with a reference and PDF; `GET /fines/reports`
  * lists stored reports and `GET /fines/reports/{id}` and `GET /fines/reports/{id}/pdf`
- * retrieve them. A stored report never recalculates waived totals or VAT. The service
- * orchestrating everything above lives in {@link debtors | debtors}.
+ * retrieve them, and `GET /fines/reports/{id}/pdfs` lists the stored PDF versions. Its
+ * period, totals and VAT percentage are fixed at creation. `PATCH /fines/reports/{id}`
+ * corrects only the reference and adds a PDF version. `DELETE /fines/reports/{id}` cancels
+ * the report: it stays visible with `cancelledAt`, keeps its PDFs and gets a version with a
+ * CANCELLED watermark. No transfer is made; its period is free and its fines, fine
+ * handouts and waivers are unreported again. A cancelled report is final and cannot be
+ * changed or deleted again, and its number is not used again. The service orchestrating
+ * everything above lives in {@link debtors | debtors}.
  *
  * @module fines
  * @mergeTarget

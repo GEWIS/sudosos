@@ -82,6 +82,7 @@ export interface FineReportPreviewResponse {
  * @property {DineroObject} handedOut.required - Amount of fines handed out
  * @property {number} waivedCount.required - Number of fine groups with a waiver in the period
  * @property {DineroObject} waived.required - Amount of fines waived
+ * @property {string} cancelledAt - When the report was deleted, which cancelled it - json:{"nullable":true}
  */
 export interface FineReportResponse extends BaseResponse {
   fromDate: string;
@@ -96,6 +97,7 @@ export interface FineReportResponse extends BaseResponse {
   handedOut: DineroObject;
   waivedCount: number;
   waived: DineroObject;
+  cancelledAt?: string | null;
 }
 
 /**

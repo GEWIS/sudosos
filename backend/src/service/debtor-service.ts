@@ -94,9 +94,10 @@
  * totals over a date range for treasurer reconciliation (`GET /fines/report`). Stored
  * reports freeze those totals at creation time and use `POST /fines/reports`,
  * `GET /fines/reports`, `GET /fines/reports/{id}`, and `GET /fines/reports/{id}/pdf`
- * (going through {@link reports | reports}). `DELETE /fines/reports/{id}` removes a
- * stored report, such as one made by mistake; the fines, handouts and waivers it covered
- * become unreported again.
+ * (going through {@link reports | reports}). `PATCH /fines/reports/{id}` corrects the
+ * reference and `DELETE /fines/reports/{id}` cancels the report, both adding a PDF version
+ * (`GET /fines/reports/{id}/pdfs`). A cancelled report stays visible, and what it covered
+ * becomes unreported again.
  *
  * @module debtors
  * @mergeTarget
@@ -119,13 +120,12 @@ import {
 import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import Fine from '../entity/fine/fine';
 import TransferService from './transfer-service';
-import FileService from './file-service';
 import { DineroObject } from '../controller/response/dinero-object';
 import UserFineGroup from '../entity/fine/userFineGroup';
 import { PaginationParameters } from '../helpers/pagination';
 import Transfer from '../entity/transactions/transfer';
 import FineReport from '../entity/report/fine-report';
-import WithManager from '../database/with-manager';
+import WithManager, { runInSerialTransaction } from '../database/with-manager';
 import QueryFilter from '../helpers/query-filter';
 import Notifier, { UserDebtReminderOptions, UserGotFinedOptions, UserWillGetFinedOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
@@ -139,7 +139,6 @@ import {
   ReportedWaiverError,
 } from '../errors';
 import { lockRows, runInTransactionWithLockedUsers } from '../helpers/lock-users';
-import { FINE_REPORT_PDF_LOCATION } from '../files/storage';
 import AuditService, { AuditFieldChange } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { EntityManager, In, IsNull, Not } from 'typeorm';
@@ -183,6 +182,11 @@ export interface CreateFineReportParams {
   toDate: Date;
   reference: string;
 }
+
+export interface UpdateFineReportParams {
+  reference: string;
+}
+
 /**
  * Calculate the fine given a (negative) balance between [0, 5.00] euros
  * @param balance - Balance in cents. Above -5.00 euros there is no fine.
@@ -251,6 +255,7 @@ export default class DebtorService extends WithManager {
       handedOut: report.handedOut.toObject(),
       waivedCount: report.waivedCount,
       waived: report.waivedAmount.toObject(),
+      cancelledAt: report.cancelledAt?.toISOString() ?? null,
     };
   }
 
@@ -331,6 +336,7 @@ export default class DebtorService extends WithManager {
     return this.manager.createQueryBuilder(FineReport, 'report')
       .where('report.fromDate <= :max', { max: toMySQLString(max) })
       .andWhere('report.toDate > :min', { min: toMySQLString(min) })
+      .andWhere('report.cancelledAt IS NULL')
       .getMany();
   }
 
@@ -1005,6 +1011,7 @@ export default class DebtorService extends WithManager {
       const overlap = await manager.createQueryBuilder(FineReport, 'report')
         .where('report.fromDate < :toDate', { toDate: toMySQLString(toDate) })
         .andWhere('report.toDate > :fromDate', { fromDate: toMySQLString(fromDate) })
+        .andWhere('report.cancelledAt IS NULL')
         .getOne();
       if (overlap) throw new ConflictError('Report period overlaps an existing fine report.');
 
@@ -1031,36 +1038,80 @@ export default class DebtorService extends WithManager {
   }
 
   /**
-   * Delete a stored fine report, its stored PDFs and their files, together with the
-   * audit entry for it. Fines, handouts and waivers in its period become unreported
-   * again. The report row is locked before it is read, because storing a PDF locks it.
-   * @param id - The id of the stored fine report to delete
-   * @param actor - The user deleting the report, recorded in the audit log
-   * @returns the deleted report, or undefined when it does not exist.
+   * Correct the reference of a stored fine report, together with the audit entry for
+   * it. Writing the same reference again changes nothing and records no audit entry.
+   * The high VAT setting is not locked, because the reference does not affect which
+   * fines are reported. The report row is locked first, so concurrent writes see each
+   * other's committed state.
+   * @param id - The id of the stored fine report to update
+   * @param params - The new reference
+   * @param actor - The user updating the report, recorded in the audit log
+   * @returns the updated report, or undefined when it does not exist.
+   * @throws ConflictError when the report is cancelled.
+   */
+  public async updateFineReport(
+    id: number,
+    params: UpdateFineReportParams,
+    actor: User,
+  ): Promise<FineReport | undefined> {
+    return runInSerialTransaction(this.manager, async (manager) => {
+      await lockRows(manager, FineReport, [id]);
+      const report = await manager.findOne(FineReport, {
+        where: { id },
+        relations: { createdBy: true },
+      });
+      if (report == null) return undefined;
+      if (report.cancelledAt != null) throw new ConflictError('Fine report is cancelled.');
+      if (report.reference === params.reference) return report;
+
+      await manager.update(FineReport, id, { reference: params.reference });
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.FINE_REPORT_UPDATE,
+        entityType: AuditEntityType.FINE_REPORT,
+        entityId: id,
+        changes: AuditService.diff(
+          { reference: report.reference },
+          { reference: params.reference },
+        ),
+      });
+      return manager.findOneOrFail(FineReport, {
+        where: { id },
+        relations: { createdBy: true },
+      });
+    });
+  }
+
+  /**
+   * Cancel a stored fine report, together with the audit entry for it. The report and
+   * its stored PDFs stay, and what it covered becomes unreported again. The high VAT
+   * setting is locked first, because cancelling changes which fines are reported, then
+   * the report row, because storing a PDF locks it.
+   * @param id - The id of the stored fine report to cancel
+   * @param actor - The user cancelling the report, recorded in the audit log
+   * @returns the cancelled report, or undefined when it does not exist.
+   * @throws ConflictError when the report is already cancelled.
    */
   public async deleteFineReport(id: number, actor: User): Promise<FineReport | undefined> {
     return runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (manager) => {
       await lockRows(manager, FineReport, [id]);
       const report = await manager.findOne(FineReport, {
         where: { id },
-        relations: { createdBy: true, pdfs: true },
+        relations: { createdBy: true },
       });
       if (report == null) return undefined;
+      if (report.cancelledAt != null) throw new ConflictError('Fine report is cancelled.');
 
-      const fileService = new FileService(FINE_REPORT_PDF_LOCATION);
-      for (const pdf of report.pdfs ?? []) {
-        await fileService.deleteEntityFile(pdf, manager);
-      }
-      await manager.remove(FineReport, report);
-      // remove() clears the primary key, but callers still need to know which report this was.
-      Object.assign(report, { id });
+      await manager.update(FineReport, id, { cancelledAt: new Date() });
       await new AuditService(manager).log(actor, {
         action: AuditAction.FINE_REPORT_DELETE,
         entityType: AuditEntityType.FINE_REPORT,
         entityId: id,
         changes: DebtorService.fineReportAuditChanges(report),
       });
-      return report;
+      return manager.findOneOrFail(FineReport, {
+        where: { id },
+        relations: { createdBy: true },
+      });
     });
   }
 }

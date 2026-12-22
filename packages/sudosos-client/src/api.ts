@@ -246,6 +246,7 @@ export const AuditLogEntryResponseActionEnum = {
     FineDeleteHandout: 'fine.delete_handout',
     FineWaive: 'fine.waive',
     FineReportCreate: 'fine_report.create',
+    FineReportUpdate: 'fine_report.update',
     FineReportDelete: 'fine_report.delete',
     PaymentRequestCreate: 'payment_request.create',
     PaymentRequestCancel: 'payment_request.cancel',
@@ -2515,7 +2516,9 @@ export const DebtorErrorResponseCodeEnum = {
     ReportedFine: 'REPORTED_FINE',
     ReportedFineHandout: 'REPORTED_FINE_HANDOUT',
     ReportedWaiver: 'REPORTED_WAIVER',
-    VatGroupNotConfigured: 'VAT_GROUP_NOT_CONFIGURED'
+    VatGroupNotConfigured: 'VAT_GROUP_NOT_CONFIGURED',
+    FineReportCancelled: 'FINE_REPORT_CANCELLED',
+    PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
 
 export type DebtorErrorResponseCodeEnum = typeof DebtorErrorResponseCodeEnum[keyof typeof DebtorErrorResponseCodeEnum];
@@ -2643,6 +2646,7 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     FineDeleteHandout: 'fine.delete_handout',
     FineWaive: 'fine.waive',
     FineReportCreate: 'fine_report.create',
+    FineReportUpdate: 'fine_report.update',
     FineReportDelete: 'fine_report.delete',
     PaymentRequestCreate: 'payment_request.create',
     PaymentRequestCancel: 'payment_request.cancel',
@@ -3128,6 +3132,12 @@ export interface FineReportResponse {
      * @memberof FineReportResponse
      */
     'waived': DineroObject;
+    /**
+     * When the report was deleted, which cancelled it
+     * @type {string}
+     * @memberof FineReportResponse
+     */
+    'cancelledAt'?: string | null;
 }
 /**
  * 
@@ -7861,6 +7871,19 @@ export interface UpdateContainerRequest {
 /**
  * 
  * @export
+ * @interface UpdateFineReportRequest
+ */
+export interface UpdateFineReportRequest {
+    /**
+     * New reference text printed on the report
+     * @type {string}
+     * @memberof UpdateFineReportRequest
+     */
+    'reference': string;
+}
+/**
+ * 
+ * @export
  * @interface UpdateInvoiceRequest
  */
 export interface UpdateInvoiceRequest {
@@ -9806,7 +9829,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
@@ -9912,6 +9935,7 @@ export const GetAllAuditLogEntriesActionEnum = {
     FineDeleteHandout: 'fine.delete_handout',
     FineWaive: 'fine.waive',
     FineReportCreate: 'fine_report.create',
+    FineReportUpdate: 'fine_report.update',
     FineReportDelete: 'fine_report.delete',
     PaymentRequestCreate: 'payment_request.create',
     PaymentRequestCancel: 'payment_request.cancel',
@@ -14099,7 +14123,7 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Delete a stored fine report, freeing its period for a new report and no longer marking its fines as reported
+         * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
          * @param {number} id The id of the stored fine report
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14117,6 +14141,48 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
             }
 
             const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of a fine report
+         * @param {number} id The id of the stored fine report
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadStoredFineReportPdfVersion: async (id: number, pdfId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadStoredFineReportPdfVersion', 'id', id)
+            // verify required parameter 'pdfId' is not null or undefined
+            assertParamExists('downloadStoredFineReportPdfVersion', 'pdfId', pdfId)
+            const localVarPath = `/fines/reports/{id}/pdfs/{pdfId}/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)))
+                .replace(`{${"pdfId"}}`, encodeURIComponent(String(pdfId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
@@ -14232,6 +14298,44 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getStoredFineReportPdf', 'id', id)
             const localVarPath = `/fines/reports/{id}/pdf`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a fine report, newest first
+         * @param {number} id The id of the stored fine report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredFineReportPdfs: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getStoredFineReportPdfs', 'id', id)
+            const localVarPath = `/fines/reports/{id}/pdfs`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -14505,6 +14609,50 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @summary Update the reference of a stored fine report
+         * @param {number} id The id of the stored fine report
+         * @param {UpdateFineReportRequest} updateFineReportRequest The new reference
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateFineReport: async (id: number, updateFineReportRequest: UpdateFineReportRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('updateFineReport', 'id', id)
+            // verify required parameter 'updateFineReportRequest' is not null or undefined
+            assertParamExists('updateFineReport', 'updateFineReportRequest', updateFineReportRequest)
+            const localVarPath = `/fines/reports/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateFineReportRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -14573,7 +14721,7 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Delete a stored fine report, freeing its period for a new report and no longer marking its fines as reported
+         * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
          * @param {number} id The id of the stored fine report
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -14582,6 +14730,20 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.deleteFineReport(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.deleteFineReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of a fine report
+         * @param {number} id The id of the stored fine report
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadStoredFineReportPdfVersion(id: number, pdfId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadStoredFineReportPdfVersion(id, pdfId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.downloadStoredFineReportPdfVersion']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -14622,6 +14784,19 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredFineReportPdf(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.getStoredFineReportPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a fine report, newest first
+         * @param {number} id The id of the stored fine report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getStoredFineReportPdfs(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PdfVersionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredFineReportPdfs(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.getStoredFineReportPdfs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -14704,6 +14879,20 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['DebtorsApi.returnSingleFineHandoutEvent']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
+        /**
+         * 
+         * @summary Update the reference of a stored fine report
+         * @param {number} id The id of the stored fine report
+         * @param {UpdateFineReportRequest} updateFineReportRequest The new reference
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateFineReport(id: number, updateFineReportRequest: UpdateFineReportRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateFineReport(id, updateFineReportRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.updateFineReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
     }
 };
 
@@ -14756,13 +14945,23 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @summary Delete a stored fine report, freeing its period for a new report and no longer marking its fines as reported
+         * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
          * @param {DebtorsApiDeleteFineReportRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         deleteFineReport(requestParameters: DebtorsApiDeleteFineReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.deleteFineReport(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of a fine report
+         * @param {DebtorsApiDownloadStoredFineReportPdfVersionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadStoredFineReportPdfVersion(requestParameters: DebtorsApiDownloadStoredFineReportPdfVersionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadStoredFineReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14793,6 +14992,16 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          */
         getStoredFineReportPdf(requestParameters: DebtorsApiGetStoredFineReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
             return localVarFp.getStoredFineReportPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a fine report, newest first
+         * @param {DebtorsApiGetStoredFineReportPdfsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredFineReportPdfs(requestParameters: DebtorsApiGetStoredFineReportPdfsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<PdfVersionResponse>> {
+            return localVarFp.getStoredFineReportPdfs(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14853,6 +15062,16 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          */
         returnSingleFineHandoutEvent(requestParameters: DebtorsApiReturnSingleFineHandoutEventRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineHandoutEventResponse> {
             return localVarFp.returnSingleFineHandoutEvent(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Update the reference of a stored fine report
+         * @param {DebtorsApiUpdateFineReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateFineReport(requestParameters: DebtorsApiUpdateFineReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineReportResponse> {
+            return localVarFp.updateFineReport(requestParameters.id, requestParameters.updateFineReportRequest, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -14956,6 +15175,27 @@ export interface DebtorsApiDeleteFineReportRequest {
 }
 
 /**
+ * Request parameters for downloadStoredFineReportPdfVersion operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiDownloadStoredFineReportPdfVersionRequest
+ */
+export interface DebtorsApiDownloadStoredFineReportPdfVersionRequest {
+    /**
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiDownloadStoredFineReportPdfVersion
+     */
+    readonly id: number
+
+    /**
+     * The id of the stored pdf version
+     * @type {number}
+     * @memberof DebtorsApiDownloadStoredFineReportPdfVersion
+     */
+    readonly pdfId: number
+}
+
+/**
  * Request parameters for getFineReport operation in DebtorsApi.
  * @export
  * @interface DebtorsApiGetFineReportRequest
@@ -15000,6 +15240,20 @@ export interface DebtorsApiGetStoredFineReportPdfRequest {
      * The id of the stored fine report
      * @type {number}
      * @memberof DebtorsApiGetStoredFineReportPdf
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for getStoredFineReportPdfs operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiGetStoredFineReportPdfsRequest
+ */
+export interface DebtorsApiGetStoredFineReportPdfsRequest {
+    /**
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiGetStoredFineReportPdfs
      */
     readonly id: number
 }
@@ -15103,6 +15357,27 @@ export interface DebtorsApiReturnSingleFineHandoutEventRequest {
 }
 
 /**
+ * Request parameters for updateFineReport operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiUpdateFineReportRequest
+ */
+export interface DebtorsApiUpdateFineReportRequest {
+    /**
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiUpdateFineReport
+     */
+    readonly id: number
+
+    /**
+     * The new reference
+     * @type {UpdateFineReportRequest}
+     * @memberof DebtorsApiUpdateFineReport
+     */
+    readonly updateFineReportRequest: UpdateFineReportRequest
+}
+
+/**
  * DebtorsApi - object-oriented interface
  * @export
  * @class DebtorsApi
@@ -15159,7 +15434,7 @@ export class DebtorsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Delete a stored fine report, freeing its period for a new report and no longer marking its fines as reported
+     * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
      * @param {DebtorsApiDeleteFineReportRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -15167,6 +15442,18 @@ export class DebtorsApi extends BaseAPI {
      */
     public deleteFineReport(requestParameters: DebtorsApiDeleteFineReportRequest, options?: RawAxiosRequestConfig) {
         return DebtorsApiFp(this.configuration).deleteFineReport(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Download a stored pdf version of a fine report
+     * @param {DebtorsApiDownloadStoredFineReportPdfVersionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public downloadStoredFineReportPdfVersion(requestParameters: DebtorsApiDownloadStoredFineReportPdfVersionRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).downloadStoredFineReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15203,6 +15490,18 @@ export class DebtorsApi extends BaseAPI {
      */
     public getStoredFineReportPdf(requestParameters: DebtorsApiGetStoredFineReportPdfRequest, options?: RawAxiosRequestConfig) {
         return DebtorsApiFp(this.configuration).getStoredFineReportPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary List the stored pdf versions of a fine report, newest first
+     * @param {DebtorsApiGetStoredFineReportPdfsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public getStoredFineReportPdfs(requestParameters: DebtorsApiGetStoredFineReportPdfsRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).getStoredFineReportPdfs(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15275,6 +15574,18 @@ export class DebtorsApi extends BaseAPI {
      */
     public returnSingleFineHandoutEvent(requestParameters: DebtorsApiReturnSingleFineHandoutEventRequest, options?: RawAxiosRequestConfig) {
         return DebtorsApiFp(this.configuration).returnSingleFineHandoutEvent(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Update the reference of a stored fine report
+     * @param {DebtorsApiUpdateFineReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public updateFineReport(requestParameters: DebtorsApiUpdateFineReportRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).updateFineReport(requestParameters.id, requestParameters.updateFineReportRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
