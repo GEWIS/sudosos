@@ -18,7 +18,8 @@
  *  @license
  */
 
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import express from 'express';
 import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test-helpers';
 import { truncateAllTables } from '../../helpers/database-helpers';
@@ -29,8 +30,6 @@ import AuditController from '../../../src/controller/audit-controller';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import { AuditLogEntryResponse } from '../../../src/controller/response/audit-log-response';
-
-const { expect, request } = chai;
 
 describe('AuditController', () => {
   let ctx: DefaultContext & {

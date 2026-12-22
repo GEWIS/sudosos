@@ -22,7 +22,8 @@ import { DefaultContext, defaultContext, finishTestDB } from '../../helpers/test
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { ADMIN_USER, UserFactory, ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import { TermsOfServiceStatus } from '../../../src/entity/user/user';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import sinon from 'sinon';
 
 import SyncController from '../../../src/controller/sync-controller';
@@ -30,8 +31,6 @@ import TokenMiddleware from '../../../src/middleware/token-middleware';
 import LdapSyncService from '../../../src/service/sync/user/ldap-sync-service';
 import GewisDBSyncService from '../../../src/gewis/service/gewisdb-sync-service';
 import express from 'express';
-
-const { expect, request } = chai;
 
 function restoreEnv(key: string, value: string | undefined): void {
   if (value === undefined) {

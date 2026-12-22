@@ -19,7 +19,8 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
@@ -42,8 +43,6 @@ import { PointOfSaleSeeder } from '../../seed';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
-
-const { expect, request } = chai;
 
 describe('MemberAuthenticationSecureController', async (): Promise<void> => {
   let ctx: {

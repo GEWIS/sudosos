@@ -19,11 +19,11 @@
  */
 
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource, IsNull, Not } from 'typeorm';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
@@ -128,10 +128,6 @@ import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoic
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import { REDACTED_TEXT, REDACTED_USER } from '../../../src/service/user-data-export-service';
-
-const { expect, request } = chai;
-
-chai.use(deepEqualInAnyOrder);
 
 describe('UserController', (): void => {
   let ctx: {

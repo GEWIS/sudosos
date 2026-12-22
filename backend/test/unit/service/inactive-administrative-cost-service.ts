@@ -39,8 +39,7 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import InactiveAdministrativeCost from '../../../src/entity/transactions/inactive-administrative-cost';
 import InactiveAdministrativeCostSeeder from '../../seed/ledger/inactive-administrative-cost-seeder';
 import InactiveAdministrativeCostService from '../../../src/service/inactive-administrative-cost-service';
-import chai, { expect } from 'chai';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
+import { expect } from 'chai';
 import {
   BaseInactiveAdministrativeCostResponse,
   InactiveAdministrativeCostResponse,
@@ -73,8 +72,6 @@ import {
   InactiveAdministrativeCostNotificationOptions,
   UserGotInactiveAdministrativeCostOptions,
 } from '../../../src/notifications/notification-options';
-
-chai.use(deepEqualInAnyOrder);
 
 function keyMapping(inactiveAdministrativeCost: BaseInactiveAdministrativeCostResponse | InactiveAdministrativeCostResponse | InactiveAdministrativeCost) {
   return {

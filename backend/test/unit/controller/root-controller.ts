@@ -18,7 +18,8 @@
  *  @license
  */
 
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import RootController from '../../../src/controller/root-controller';
 import { BannerResponse } from '../../../src/controller/response/banner-response';
@@ -37,8 +38,6 @@ import express from 'express';
 import Redis from 'ioredis';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import HealthService, { READINESS_CHECK_TIMEOUT_MS } from '../../../src/service/health-service';
-
-const { expect, request } = chai;
 
 describe('RootController', async (): Promise<void> => {
   let ctx: DefaultContext & {

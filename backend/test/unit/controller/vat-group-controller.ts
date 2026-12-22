@@ -21,7 +21,8 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import VatGroupController from '../../../src/controller/vat-group-controller';
 import User, { UserType } from '../../../src/entity/user/user';
@@ -42,8 +43,6 @@ import {
   VatGroupSeeder,
 } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
-
-const { expect, request } = chai;
 
 describe('VatGroupController', () => {
   let ctx: {

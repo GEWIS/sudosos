@@ -21,7 +21,8 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import PayoutRequestController from '../../../src/controller/payout-request-controller';
 import User, { UserType } from '../../../src/entity/user/user';
@@ -46,8 +47,6 @@ import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import sinon from 'sinon';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
-
-const { expect, request } = chai;
 
 describe('PayoutRequestController', () => {
   let ctx: {

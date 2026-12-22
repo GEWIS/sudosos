@@ -19,7 +19,8 @@
  */
 
 import express, { Application, Request } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { DataSource } from 'typeorm';
@@ -34,8 +35,6 @@ import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/u
 import Database from '../../../src/database/database';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-
-const { expect, request } = chai;
 
 class TestController extends BaseController {
   public policyCalls = 0;

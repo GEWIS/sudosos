@@ -18,7 +18,8 @@
  *  @license
  */
 
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -49,8 +50,6 @@ import BannerSeeder from '../../seed/banner-seeder';
 import { bannerEq } from '../../helpers/banner-helpers';
 import sharp from 'sharp';
 import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/image-validation';
-
-const { expect, request } = chai;
 
 describe('BannerController', async (): Promise<void> => {
   let ctx: {

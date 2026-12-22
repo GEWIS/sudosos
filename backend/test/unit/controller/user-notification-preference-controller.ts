@@ -41,14 +41,13 @@ import {
 } from '../../../src/controller/request/user-notification-preference-request';
 import UserNotificationController from '../../../src/controller/user-notification-preference-controller';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import {
   BaseUserNotificationPreferenceResponse,
 } from '../../../src/controller/response/user-notification-preference-response';
-
-const { expect, request } = chai;
 
 describe('user-notification-preference-controller',  async (): Promise<void> => {
   let ctx: {

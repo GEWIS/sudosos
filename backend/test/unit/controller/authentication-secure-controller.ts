@@ -21,7 +21,8 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import TokenHandler from '../../../src/authentication/token-handler';
 import AuthenticationSecureController from '../../../src/controller/authentication-secure-controller';
@@ -52,8 +53,6 @@ import AuthenticationEanRequest from '../../../src/controller/request/authentica
 import PinAuthenticator from '../../../src/entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import EanAuthenticator from '../../../src/entity/authenticator/ean-authenticator';
-
-const { expect, request } = chai;
 
 describe('AuthenticationSecureController', () => {
   let ctx: {

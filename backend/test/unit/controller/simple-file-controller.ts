@@ -18,7 +18,8 @@
  *  @license
  */
 
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 import express, { Application } from 'express';
 import fileUpload from 'express-fileupload';
 import sinon from 'sinon';
@@ -29,8 +30,6 @@ import FileService from '../../../src/service/file-service';
 import { RequestWithToken } from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
-
-const { expect, request } = chai;
 
 describe('SimpleFileController', () => {
   let app: Application;

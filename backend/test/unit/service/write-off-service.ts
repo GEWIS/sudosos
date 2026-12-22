@@ -26,8 +26,7 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
 import WriteOff from '../../../src/entity/transactions/write-off';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
 import WriteOffService from '../../../src/service/write-off-service';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import User from '../../../src/entity/user/user';
@@ -37,7 +36,6 @@ import { WriteOffSeeder } from '../../seed';
 import Transfer from '../../../src/entity/transactions/transfer';
 import BalanceService from '../../../src/service/balance-service';
 
-chai.use(deepEqualInAnyOrder);
 describe('WriteOffService', () => {
   let ctx: {
     app: Express;

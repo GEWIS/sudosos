@@ -19,10 +19,9 @@
  */
 
 import { DataSource, EntitySubscriberInterface } from 'typeorm';
-import chai from 'chai';
+import { expect } from 'chai';
 import sinon from 'sinon';
 
-const { expect } = chai;
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import { truncateAllTables } from '../../helpers/database-helpers';

@@ -20,7 +20,8 @@
 
 import { DataSource, IsNull, Not } from 'typeorm';
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import log4js, { Logger } from 'log4js';
@@ -64,8 +65,6 @@ import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { createValidTransactionRequestPOS, getPOSOwnedBy } from '../../helpers/transaction-factory';
 import { PointOfSaleWithContainersResponse } from '../../../src/controller/response/point-of-sale-response';
-
-const { expect, request } = chai;
 
 describe('TransactionController', (): void => {
   let ctx: {

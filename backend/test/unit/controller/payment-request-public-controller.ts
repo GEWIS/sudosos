@@ -21,9 +21,9 @@
 import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
-const { expect, request } = chai;
 import PaymentRequestPublicController from '../../../src/controller/payment-request-public-controller';
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';

@@ -22,7 +22,8 @@ import {
   DataSource, IsNull, Not,
 } from 'typeorm';
 import express, { Application } from 'express';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
 import fileUpload from 'express-fileupload';
@@ -58,8 +59,6 @@ import { IMAGE_REQUIREMENTS, ALLOWED_IMAGE_FORMATS } from '../../../src/helpers/
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
-
-const { expect, request } = chai;
 
 /**
  * Tests if a product response is equal to the request.

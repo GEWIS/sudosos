@@ -23,7 +23,8 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import WriteOff from '../../../src/entity/transactions/write-off';
 import User, { UserType } from '../../../src/entity/user/user';
 import { ADMIN_USER, ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import { WriteOffResponse } from '../../../src/controller/response/write-off-response';
 import WriteOffController from '../../../src/controller/write-off-controller';
@@ -43,8 +44,6 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import { StripeFactory } from '../../../src/service/stripe-service';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
 import fs from 'fs';
-
-const { expect, request } = chai;
 
 function writeOffEq(a: WriteOff, b: WriteOffResponse): Boolean {
   return a.to.id === b.to.id

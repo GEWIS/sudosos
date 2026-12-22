@@ -19,12 +19,11 @@
  */
 
 import fs from 'fs';
-import chai, { expect } from 'chai';
+import { expect } from 'chai';
 import sinon, { SinonStub } from 'sinon';
 import { DataSource, EntityManager } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
-import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
@@ -49,8 +48,6 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import { INVOICE_PDF_LOCATION } from '../../../src/files/storage';
 import DiskStorage from '../../../src/files/storage/disk-storage';
 
-chai.use(deepEqualInAnyOrder);
-
 async function reloadInvoice(id: number): Promise<Invoice> {
   return Invoice.findOne({
     ...InvoiceService.getOptions({ invoiceId: id, returnInvoiceEntries: true }),
@@ -72,7 +69,6 @@ async function removeInvoicePdfFiles(invoiceId: number): Promise<void> {
     if (pdf.location && fs.existsSync(pdf.location)) fs.rmSync(pdf.location);
   });
 }
-
 describe('InvoicePdfService', async (): Promise<void> => {
   let ctx: {
     connection: DataSource;

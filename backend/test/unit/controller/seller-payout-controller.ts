@@ -26,7 +26,8 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import SellerPayoutPdf from '../../../src/entity/file/seller-payout-pdf';
 import { IsNull, Not } from 'typeorm';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import express from 'express';
@@ -55,8 +56,6 @@ import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory'
 import { SELLER_PAYOUT_PDF_LOCATION } from '../../../src/files/storage';
 import fs from 'fs';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-
-const { expect, request } = chai;
 
 describe('SellerPayoutController', () => {
   let ctx: DefaultContext & {

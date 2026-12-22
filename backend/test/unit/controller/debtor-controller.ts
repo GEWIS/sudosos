@@ -33,7 +33,8 @@ import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import fileUpload from 'express-fileupload';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import FineHandoutEvent from '../../../src/entity/fine/fineHandoutEvent';
 import {
@@ -55,8 +56,6 @@ import { rootStubs } from '../../root-hooks';
 import Notifier from '../../../src/notifications';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
-
-const { expect, request } = chai;
 
 describe('DebtorController', () => {
   let ctx: {

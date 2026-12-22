@@ -18,7 +18,8 @@
  *  @license
  */
 
-import chai from 'chai';
+import { expect } from 'chai';
+import { request } from '../../helpers/request';
 
 import dinero from 'dinero.js';
 import express, { Application, json } from 'express';
@@ -54,8 +55,6 @@ import TransferPdfService from '../../../src/service/pdf/transfer-pdf-service';
 import { PdfError } from '../../../src/errors';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
-
-const { expect, request } = chai;
 
 describe('TransferController', async (): Promise<void> => {
   let connection: DataSource;
