@@ -34,14 +34,16 @@ export function canOpenUsers(can: CanCheck): boolean {
 }
 
 export function canOpenAccessControl(can: CanCheck): boolean {
+  const canReadRoles = can('get', 'all', 'Role', '*') || can('get', 'all', 'Roles', '*');
   return (
-    can('create', 'all', 'Role', '*') ||
+    canReadRoles &&
+    (can('create', 'all', 'Role', '*') ||
     can('update', 'all', 'Role', '*') ||
     can('delete', 'all', 'Role', '*') ||
     can('create', 'all', 'Permission', '*') ||
     can('delete', 'all', 'Permission', '*') ||
     can('create', 'all', 'Roles', '*') ||
-    can('delete', 'all', 'Roles', '*')
+    can('delete', 'all', 'Roles', '*'))
   );
 }
 

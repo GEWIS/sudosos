@@ -345,3 +345,21 @@ export {
   type ContainersListParams,
   type ProductsListParams,
 } from './domains/catalog';
+export type { PermissionResponse, PointOfSaleResponse, RoleResponse } from './generated/types.gen';
+export {
+  rbacErrorKind,
+  ROLE_PEOPLE_PAGE_SIZE,
+  sessionHoldsRole,
+  useCreateRole,
+  useDeleteRole,
+  useRemovePermission,
+  useRenameRole,
+  useRole,
+  useRoleCashierPointsOfSale,
+  useRolePeople,
+  useRoles,
+  type DeleteRoleVariables,
+  type RbacErrorKind,
+  type RemovePermissionVariables,
+  type RenameRoleVariables,
+} from './domains/rbac';

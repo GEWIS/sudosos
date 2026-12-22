@@ -320,7 +320,7 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates AccessControl strictly on Role, Permission, and Roles write grants', () => {
+  it('gates AccessControl on a role read grant plus at least one Role, Permission or Roles write grant', () => {
     const validGrants: PermissionEntry[] = [
       { action: 'create', relation: 'all', resource: 'Role', attributes: ['*'] },
       { action: 'update', relation: 'all', resource: 'Role', attributes: ['*'] },
@@ -330,10 +330,20 @@ describe('per-slice narrow capability predicates', () => {
       { action: 'create', relation: 'all', resource: 'Roles', attributes: ['*'] },
       { action: 'delete', relation: 'all', resource: 'Roles', attributes: ['*'] },
     ];
+    const readGrants: PermissionEntry[] = [
+      { action: 'get', relation: 'all', resource: 'Role', attributes: ['*'] },
+      { action: 'get', relation: 'all', resource: 'Roles', attributes: ['*'] },
+    ];
+    for (const read of readGrants) {
+      for (const grant of validGrants) {
+        const check = checkerFor([read, grant]);
+        expect(canOpenAccessControl(check)).toBe(true);
+        expect(hasAnyBackofficeCapability(check)).toBe(true);
+      }
+    }
+
     for (const grant of validGrants) {
-      const check = checkerFor([grant]);
-      expect(canOpenAccessControl(check)).toBe(true);
-      expect(hasAnyBackofficeCapability(check)).toBe(true);
+      expect(canOpenAccessControl(checkerFor([grant]))).toBe(false);
     }
 
     const readOnly = checkerFor([
@@ -343,6 +353,12 @@ describe('per-slice narrow capability predicates', () => {
     ]);
     expect(canOpenAccessControl(readOnly)).toBe(false);
     expect(hasAnyBackofficeCapability(readOnly)).toBe(false);
+
+    const organRead = checkerFor([
+      { action: 'get', relation: 'organ', resource: 'Roles', attributes: ['*'] },
+      { action: 'delete', relation: 'all', resource: 'Permission', attributes: ['*'] },
+    ]);
+    expect(canOpenAccessControl(organRead)).toBe(false);
   });
 
   it('gates Catalog on Product/Container organ-or-all reads and ProductCategory all reads', () => {

@@ -1,0 +1,111 @@
+{
+  "nav": "Toegangsbeheer",
+  "title": "Toegangsbeheer",
+  "loading": "Rollen laden",
+  "loadError": "De rollen konden niet worden geladen.",
+  "close": "Sluiten",
+  "actions": {
+    "newRole": "Nieuwe rol",
+    "rename": "Hernoemen",
+    "delete": "Verwijderen",
+    "remove": "Weghalen",
+    "cancel": "Annuleren",
+    "retry": "Opnieuw proberen",
+    "backToList": "Toegangsbeheer"
+  },
+  "kinds": {
+    "system": "Systeem",
+    "custom": "Eigen"
+  },
+  "list": {
+    "filterLabel": "Rollen filteren",
+    "noMatch": "Geen rollen gevonden met dit filter.",
+    "columns": {
+      "name": "Naam",
+      "kind": "Soort"
+    }
+  },
+  "detail": {
+    "systemNotice": "Systeemrollen komen uit SudoSOS zelf; hun rechten kun je hier niet wijzigen.",
+    "tabs": {
+      "permissions": "Rechten"
+    },
+    "cashierLine": "Gebruikt als kassarol bij: {{pointsOfSale}}."
+  },
+  "permissions": {
+    "columns": {
+      "action": "Actie",
+      "scope": "Bereik",
+      "fields": "Velden"
+    },
+    "allFields": "Alle velden",
+    "empty": "Deze rol heeft geen rechten.",
+    "removeLabel": "{{permission}} weghalen"
+  },
+  "scopes": {
+    "own": "Van henzelf",
+    "organ": "Van hun organen",
+    "all": "Van iedereen"
+  },
+  "actionNames": {
+    "get": "Bekijken",
+    "create": "Aanmaken",
+    "update": "Wijzigen",
+    "delete": "Verwijderen",
+    "acceptToS": "Voorwaarden accepteren",
+    "authenticate": "Inloggen als",
+    "override": "Overschrijven",
+    "notify": "Melden",
+    "approve": "Goedkeuren",
+    "cancel": "Annuleren"
+  },
+  "validation": {
+    "nameRequired": "Vul een naam in.",
+    "nameTooLong": "Gebruik maximaal 255 tekens.",
+    "nameTaken": "Er bestaat al een rol met deze naam."
+  },
+  "errors": {
+    "saveFailed": "Dat is niet opgeslagen. Controleer je verbinding en probeer het opnieuw.",
+    "changedConcurrently": "Iemand anders heeft deze rol gewijzigd. De pagina toont nu de huidige stand.",
+    "managementLockout": "Dan kan niemand meer rollen beheren. Geef eerst een andere rol dit recht."
+  },
+  "create": {
+    "title": "Nieuwe rol",
+    "name": "Naam",
+    "help": "Als een AD-groep met precies deze naam wordt gesynchroniseerd, bepaalt de synchronisatie vanaf dan wie deze rol heeft.",
+    "submit": "Rol aanmaken"
+  },
+  "rename": {
+    "title": "Rol hernoemen",
+    "name": "Naam",
+    "warning": "Volgt deze rol een AD-groep, dan stopt dat als je hem hernoemt.",
+    "submit": "Hernoemen"
+  },
+  "delete": {
+    "title": "{{name}} verwijderen?",
+    "body_one": "{{count}} persoon die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
+    "body_other": "{{count}} mensen die deze rol direct kregen, verliezen hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
+    "bodyUnknownCount": "Iedereen die deze rol direct kreeg, verliest hem meteen, samen met de {{permissions}}. Verwijderde accounts die hem hadden, verliezen hem ook.",
+    "permissions_one": "{{count}} recht",
+    "permissions_other": "{{count}} rechten",
+    "submit": "Rol verwijderen",
+    "cashier": "{{pointsOfSale}} gebruiken hem dan niet meer als kassarol.",
+    "irreversible": "Dit kan niet ongedaan worden gemaakt."
+  },
+  "removePermission": {
+    "title": "Recht weghalen",
+    "body": "{{action}} · {{scope}} · {{resource}} weghalen uit {{role}}? Iedereen met deze rol verliest het meteen.",
+    "submit": "Weghalen"
+  },
+  "selfLockout": {
+    "body": "Hiermee haal je je eigen toegang tot {{what}} meteen weg. Misschien kun je dat niet meer terugdraaien. Doorgaan?",
+    "whatMany_one": "{{count}} recht van {{role}}",
+    "whatMany_other": "{{count}} rechten van {{role}}",
+    "confirm": "Mijn toegang weghalen"
+  },
+  "status": {
+    "permissionChanged": "Klaar. SudoSOS past dit meteen toe voor iedereen met deze rol.",
+    "assigned": "{{name}} krijgt deze rol binnen 30 minuten, of meteen als diegene SudoSOS herlaadt.",
+    "personRemoved": "{{name}} verliest deze rol binnen 30 minuten. Wil je de toegang nu meteen weghalen, haal dan het recht uit de rol."
+  }
+}
