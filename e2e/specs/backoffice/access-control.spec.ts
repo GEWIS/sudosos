@@ -28,6 +28,9 @@ const EMPTY_ROLE = 'This role has no permissions.';
 const RENAME_WARNING = 'If this role follows an AD group, renaming it stops that.';
 const MANAGEMENT_LOCKOUT =
   'This would leave nobody able to manage roles. Give another role this permission first.';
+const DUPLICATE_PERMISSION = 'This role already has this permission.';
+const PERMISSION_CHANGED = 'Done. SudoSOS applies this right away to everyone with this role.';
+const SAVE_FAILED = 'That did not save. Check your connection and try again.';
 const REMOVE_PERMISSION_TAIL = 'Everyone with this role loses it right away.';
 const IMMEDIATE_LOCKOUT = /This removes your own access to .+ right away\./;
 const IMMEDIATE_LOCKOUT_TAIL = 'You may not be able to undo it. Continue?';
@@ -244,6 +247,95 @@ test.describe('backoffice/access-control', () => {
     expect(inspected?.systemDefault).toBe(false);
     expect(inspected?.permissions).toEqual([]);
     expect(inspected?.userIds).toEqual([]);
+  });
+
+  test('S4: a permission given to a custom role works at once for its holders', async ({ page }) => {
+    const sam = await arrangeSam('ac-s4-sam@sudosos.test');
+    const anna = await arrangeMember('ac-s4-anna@sudosos.test', 'Anna', 'Treasurer');
+    const treasurer = await scenario.arrangeCustomRole({
+      email: anna.user.email,
+      roleName: 'Treasurer',
+    });
+    const annaToken = (await loginMockViaApi(anna.user.id)).token;
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(403);
+
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.role.id);
+    await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
+
+    const permissionsPath = `/rbac/roles/${treasurer.role.id}/permissions`;
+    const permissionLabel = "Get · Everyone's · Invoice";
+    const addDialog = await driver.openAddPermissionDialog();
+    await driver.pickPermission(addDialog, { resource: 'Invoice', action: 'Get', scope: "Everyone's" });
+    await expect(driver.dialogRadio(addDialog, 'All fields')).toBeChecked();
+    await driver.saveProofScreenshot('backoffice-access-control-s4-add-permission-dialog.png');
+    const added = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
+    expect(added.status()).toBe(200);
+
+    await expect(driver.addPermissionDialog()).toHaveCount(0);
+    await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
+    await expect(driver.permissionsTable()).toContainText('Invoice');
+    await expect(driver.permissionsTable()).toContainText('All fields');
+    await expect(driver.removePermissionButton(permissionLabel)).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-access-control-s4-permission-added.png');
+
+    expect((await callApiAs(annaToken, 'GET', '/invoices')).status).toBe(200);
+    const withPermission = await scenario.inspectRole('Treasurer');
+    expect(withPermission?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'Invoice', attributes: ['*'] },
+    ]);
+    expect(withPermission?.userIds).toEqual([anna.user.id]);
+
+    const removeConfirm = await driver.openRemovePermissionConfirm(
+      `Remove ${permissionLabel} from Treasurer?`,
+      permissionLabel,
+    );
+    const removed = await driver.submitDialog(
+      removeConfirm,
+      'Remove',
+      'DELETE',
+      `${permissionsPath}/Invoice/get/all`,
+    );
+    expect(removed.status()).toBe(204);
+    await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
+    await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
+
+    const refused = await callApiAs(annaToken, 'GET', '/invoices');
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused.body)).toContain('INSUFFICIENT_PERMISSIONS');
+    const withoutPermission = await scenario.inspectRole('Treasurer');
+    expect(withoutPermission?.permissions).toEqual([]);
+    expect(withoutPermission?.userIds).toEqual([anna.user.id]);
+  });
+
+  test('S5: a permission the role already has is refused', async ({ page }) => {
+    const sam = await arrangeSam('ac-s5-sam@sudosos.test');
+    const treasurer = await scenario.accessRole({
+      name: 'Treasurer',
+      permissions: ['get:all:Invoice:*'],
+    });
+    const before = await scenario.inspectRole('Treasurer');
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.id);
+    await expect(driver.permissionsTable()).toContainText('Invoice');
+
+    const traffic = driver.recordApiTimeline();
+    const addDialog = await driver.openAddPermissionDialog();
+    await driver.pickPermission(addDialog, { resource: 'Invoice', action: 'Get', scope: "Everyone's" });
+    await expect(addDialog.getByText(DUPLICATE_PERMISSION, { exact: true })).toBeVisible();
+    await expect(driver.dialogButton(addDialog, 'Add')).toBeDisabled();
+    await driver.saveProofScreenshot('backoffice-access-control-s5-duplicate-permission.png');
+    await driver.cancelDialog(addDialog);
+    await driver.settle();
+    traffic.stop();
+
+    expect(
+      traffic.events.filter((event) => event.kind === 'request' && event.method === 'POST'),
+    ).toEqual([]);
+    expect(before?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'Invoice', attributes: ['*'] },
+    ]);
+    expect(await scenario.inspectRole('Treasurer')).toEqual(before);
   });
 
   test('S8: renaming a custom role keeps it for everyone who has it', async ({ page }) => {
@@ -553,5 +645,52 @@ test.describe('backoffice/access-control', () => {
     expectSteady(loadingBackLinkBox, await driver.backLink().boundingBox(), ['x', 'y', 'width', 'height']);
     expectSteady(loadingTabsBox, await driver.tabList().boundingBox(), ['x', 'y', 'width', 'height']);
     await heldRole.dispose();
+  });
+
+  test('S14: a failed change keeps the form and says what happened', async ({ page }) => {
+    const sam = await arrangeSam('ac-s14-sam@sudosos.test');
+    const treasurer = await scenario.accessRole({ name: 'Treasurer' });
+    const { driver } = await signedInDriver(page, sam.credentials);
+    await driver.openRole(treasurer.id);
+    await expect(driver.main().getByText(EMPTY_ROLE, { exact: true })).toBeVisible();
+
+    const permissionsPath = `/rbac/roles/${treasurer.id}/permissions`;
+    const stopFailing = await driver.failFirstPost(permissionsPath);
+    const traffic = driver.recordApiTimeline();
+    const addDialog = await driver.openAddPermissionDialog();
+    await driver.pickPermission(addDialog, { resource: 'User', action: 'Get', scope: "Everyone's" });
+    await driver.dialogRadio(addDialog, 'Only these fields').click();
+    await driver.dialogCheckbox(addDialog, 'firstName').click();
+
+    const failed = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
+    expect(failed.status()).toBe(500);
+    await expect(addDialog.getByRole('alert')).toContainText(SAVE_FAILED);
+    await expect(driver.dialogSelect(addDialog, 'Resource')).toHaveText('User');
+    await expect(driver.dialogSelect(addDialog, 'Action')).toHaveText('Get');
+    await expect(driver.dialogRadio(addDialog, "Everyone's")).toBeChecked();
+    await expect(driver.dialogRadio(addDialog, 'Only these fields')).toBeChecked();
+    await expect(driver.dialogCheckbox(addDialog, 'firstName')).toBeChecked();
+    await driver.saveProofScreenshot('backoffice-access-control-s14-failed-change.png');
+    expect((await scenario.inspectRole('Treasurer'))?.permissions).toEqual([]);
+
+    const saved = await driver.submitDialog(addDialog, 'Add', 'POST', permissionsPath);
+    expect(saved.status()).toBe(200);
+    await expect(driver.addPermissionDialog()).toHaveCount(0);
+    await expect(driver.main().getByText(PERMISSION_CHANGED, { exact: true })).toBeVisible();
+    await expect(driver.removePermissionButton("Get · Everyone's · User")).toBeVisible();
+    traffic.stop();
+    await stopFailing();
+
+    expect(
+      traffic.events
+        .filter(
+          (event) =>
+            event.kind === 'response' && event.method === 'POST' && event.path === permissionsPath,
+        )
+        .map((event) => event.status),
+    ).toEqual([500, 200]);
+    expect((await scenario.inspectRole('Treasurer'))?.permissions).toEqual([
+      { action: 'get', relation: 'all', entity: 'User', attributes: ['firstName'] },
+    ]);
   });
 });

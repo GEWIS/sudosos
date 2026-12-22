@@ -23,6 +23,12 @@ export interface HeldReads {
   dispose: () => Promise<void>;
 }
 
+export interface PermissionPick {
+  resource: string;
+  action: string;
+  scope: string;
+}
+
 export interface ApiCallResult {
   status: number;
   body: unknown;
@@ -211,6 +217,64 @@ export class AccessControlDriver extends BackofficeDriver {
 
   public removePermissionButtons(): Locator {
     return this.tabPanel().getByRole('button', { name: /^Remove\b/ });
+  }
+
+  public addPermissionDialog(): Locator {
+    return this.dialog('Add permission');
+  }
+
+  public async openAddPermissionDialog(): Promise<Locator> {
+    await this.addPermissionButton().click();
+    const dialog = this.addPermissionDialog();
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  public dialogSelect(dialog: Locator, label: string): Locator {
+    return dialog.getByRole('combobox', { name: label, exact: true });
+  }
+
+  public dialogRadio(dialog: Locator, label: string): Locator {
+    return dialog.getByRole('radio', { name: label, exact: true });
+  }
+
+  public dialogCheckbox(dialog: Locator, label: string): Locator {
+    return dialog.getByRole('checkbox', { name: label, exact: true });
+  }
+
+  public async pickPermission(
+    dialog: Locator,
+    { resource, action, scope }: PermissionPick,
+  ): Promise<void> {
+    for (const [label, option] of [
+      ['Resource', resource],
+      ['Action', action],
+    ] as const) {
+      await this.dialogSelect(dialog, label).click();
+      await this.accessPage.getByRole('option', { name: option, exact: true }).click();
+      await expect(this.dialogSelect(dialog, label)).toHaveText(option);
+    }
+    await this.dialogRadio(dialog, scope).click();
+    await expect(this.dialogRadio(dialog, scope)).toBeChecked();
+  }
+
+  public async failFirstPost(path: string): Promise<() => Promise<void>> {
+    const matcher = (url: URL) => url.pathname === `${API_PREFIX}${path}`;
+    let failed = false;
+    const handler = async (route: Route) => {
+      if (route.request().method() !== 'POST' || failed) {
+        await route.continue();
+        return;
+      }
+      failed = true;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify('Internal server error.'),
+      });
+    };
+    await this.accessPage.route(matcher, handler);
+    return () => this.accessPage.unroute(matcher, handler);
   }
 
   public newRoleDialog(): Locator {
