@@ -287,7 +287,7 @@ export function TabsList({ variant, className, children, ref, ...props }: TabsLi
               'pointer-events-none absolute left-0 will-change-transform',
               resolved === 'segmented'
                 ? 'top-1 bottom-1 z-0 rounded-lg bg-card shadow-xs'
-                : 'bottom-0 z-10 h-0.5 rounded-full bg-accent-text',
+                : 'bottom-0 z-10 h-0.5 rounded-full bg-foreground',
               !indicatorReady && 'opacity-0',
             )}
             data-testid="tabs-indicator"
@@ -317,7 +317,7 @@ export function TabsTrigger({ className, value, ...props }: TabsTriggerProps) {
             )
           : cn(
               '-mb-px rounded-t-md border-b-2 border-transparent px-3.5 py-2.5 focus-visible:bg-muted/80 focus-visible:text-foreground focus-visible:outline-none data-[state=active]:text-foreground',
-              !indicatorReady && 'data-[state=active]:border-accent-text',
+              !indicatorReady && 'data-[state=active]:border-foreground',
             ),
         className,
       )}
