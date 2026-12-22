@@ -164,7 +164,7 @@ export const useTerminalPaymentStore = defineStore('terminalPayment', {
       try {
         await posApiService.terminalPayments.startTerminalPayment({
           id: payment.id,
-          processTerminalPaymentRequest: { stripeTerminalId: terminal.id },
+          startTerminalPaymentRequest: { stripeTerminalId: terminal.id },
         });
       } catch (error) {
         // Nothing is on the reader, so drop the payment rather than leaving it
