@@ -4568,6 +4568,7 @@ export const PayoutRequestErrorResponseCodeEnum = {
     PayoutRequestNotFound: 'PAYOUT_REQUEST_NOT_FOUND',
     PayoutRequestNotApproved: 'PAYOUT_REQUEST_NOT_APPROVED',
     UserNotFound: 'USER_NOT_FOUND',
+    InvalidUserType: 'INVALID_USER_TYPE',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
@@ -4589,7 +4590,7 @@ export interface PayoutRequestRequest {
      */
     'amount': DineroObject;
     /**
-     * The bank account number to transfer the money to
+     * The IBAN of the bank account to transfer the money to
      * @type {string}
      * @memberof PayoutRequestRequest
      */
