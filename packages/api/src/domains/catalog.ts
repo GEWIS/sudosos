@@ -37,9 +37,10 @@ import type {
   UserResponse,
   VatGroupResponse,
 } from '../generated/types.gen';
+import { FETCH_ALL_PAGE_SIZE, fetchAllPages } from '../fetch-all-pages';
 
 export const CATALOG_PAGE_SIZE = 20;
-export const CATALOG_LOOKUP_PAGE_SIZE = 500;
+export const CATALOG_LOOKUP_PAGE_SIZE = FETCH_ALL_PAGE_SIZE;
 
 export interface ProductsListParams {
   page: number;
@@ -75,27 +76,6 @@ const ALL_VAT_GROUPS_PREFIX = [{ _id: 'getAllVatGroups' }] as const;
 const CATALOG_ORGANS_KEY = [{ _id: 'getAllUsers', catalogOrgans: true }] as const;
 const ALL_CATEGORIES_KEY = [{ _id: 'getAllProductCategories', allPages: true }] as const;
 const ALL_VAT_GROUPS_KEY = [{ _id: 'getAllVatGroups', allPages: true }] as const;
-
-interface PaginatedPage<TRecord> {
-  records: readonly TRecord[];
-  _pagination: { count: number };
-}
-
-async function fetchAllPages<TRecord>(
-  fetchPage: (take: number, skip: number) => Promise<PaginatedPage<TRecord>>,
-): Promise<TRecord[]> {
-  const records: TRecord[] = [];
-  let skip = 0;
-  let total = Infinity;
-  while (skip < total) {
-    const page = await fetchPage(CATALOG_LOOKUP_PAGE_SIZE, skip);
-    records.push(...page.records);
-    total = page._pagination.count;
-    if (page.records.length === 0) break;
-    skip += page.records.length;
-  }
-  return records;
-}
 
 export function productsListOptions(params: ProductsListParams) {
   const pageSize = params.pageSize ?? CATALOG_PAGE_SIZE;
