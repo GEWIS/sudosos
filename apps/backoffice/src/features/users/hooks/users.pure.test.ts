@@ -294,6 +294,7 @@ describe('detail search and date helpers', () => {
 
     expect(parseUserDetailSearch({ tab: 'members' }).tab).toBe('members');
     expect(parseUserDetailSearch({ tab: 'access' }).tab).toBe('access');
+    expect(parseUserDetailSearch({ tab: 'invoicing' }).tab).toBe('invoicing');
     expect(parseUserDetailSearch({ tab: 'invalid', month: '2026-1' })).toEqual({
       tab: 'overview',
       month: '',

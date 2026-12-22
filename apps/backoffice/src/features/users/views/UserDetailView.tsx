@@ -37,6 +37,7 @@ import {
 import { OrganMembersTab } from '../components/OrganMembersTab';
 import { canAccessUserAccessTab, UserAccessTab } from '../components/UserAccessTab';
 import { UserBalanceCard } from '../components/UserBalanceCard';
+import { UserInvoicingTab } from '../components/UserInvoicingTab';
 import { UserLedgerTab } from '../components/UserLedgerTab';
 import { UserOverviewTab } from '../components/UserOverviewTab';
 import { WaiveFinesDialog } from '../components/WaiveFinesDialog';
@@ -164,6 +165,7 @@ export interface UserDetailFrameProps {
   canReadBalance?: boolean;
   canReadLedger?: boolean;
   canShowAccessTab?: boolean;
+  canShowInvoicingTab?: boolean;
   activeTab?: UserDetailTab;
   onTabChange?: (tab: UserDetailTab) => void;
   onRetry?: () => void;
@@ -172,6 +174,7 @@ export interface UserDetailFrameProps {
   ledgerSlot?: ReactNode;
   membersSlot?: ReactNode;
   accessSlot?: ReactNode;
+  invoicingSlot?: ReactNode;
 }
 
 export function UserDetailFrame({
@@ -181,6 +184,7 @@ export function UserDetailFrame({
   canReadBalance = false,
   canReadLedger = false,
   canShowAccessTab = false,
+  canShowInvoicingTab = false,
   activeTab = 'overview',
   onTabChange,
   onRetry,
@@ -189,6 +193,7 @@ export function UserDetailFrame({
   ledgerSlot,
   membersSlot,
   accessSlot,
+  invoicingSlot,
 }: UserDetailFrameProps) {
   const { t } = useTranslation();
 
@@ -196,6 +201,7 @@ export function UserDetailFrame({
   if (canReadLedger) visibleTabs.push('ledger');
   if (user?.type === 'ORGAN') visibleTabs.push('members');
   if (canShowAccessTab) visibleTabs.push('access');
+  if (canShowInvoicingTab) visibleTabs.push('invoicing');
   const resolvedTab: UserDetailTab = visibleTabs.includes(activeTab) ? activeTab : 'overview';
   const showBalanceSidebar = canReadBalance && resolvedTab === 'overview';
 
@@ -320,7 +326,8 @@ export function UserDetailFrame({
                 value === 'overview' ||
                 value === 'ledger' ||
                 value === 'members' ||
-                value === 'access'
+                value === 'access' ||
+                value === 'invoicing'
               ) {
                 onTabChange?.(value);
               }
@@ -338,6 +345,9 @@ export function UserDetailFrame({
               ) : null}
               {canShowAccessTab ? (
                 <TabsTrigger value="access">{t('users.detail.tabs.access')}</TabsTrigger>
+              ) : null}
+              {canShowInvoicingTab ? (
+                <TabsTrigger value="invoicing">{t('users.detail.tabs.invoicing')}</TabsTrigger>
               ) : null}
             </TabsList>
 
@@ -368,6 +378,16 @@ export function UserDetailFrame({
                 {canShowAccessTab ? (
                   <TabsContent className="mt-0" data-testid="user-detail-tab-panel" value="access">
                     {accessSlot}
+                  </TabsContent>
+                ) : null}
+
+                {canShowInvoicingTab ? (
+                  <TabsContent
+                    className="mt-0"
+                    data-testid="user-detail-tab-panel"
+                    value="invoicing"
+                  >
+                    {invoicingSlot}
                   </TabsContent>
                 ) : null}
               </div>
@@ -428,6 +448,7 @@ export function UserDetailView() {
   );
 
   const canShowAccessTab = user ? canAccessUserAccessTab(user, relation, can) : false;
+  const canShowInvoicingTab = user?.type === 'INVOICE' && can('get', 'all', 'Invoice', '*');
 
   const isNotFound =
     userId === null || (userQuery.isError && isApiErrorWithStatus(userQuery.error, 404));
@@ -474,6 +495,8 @@ export function UserDetailView() {
         canReadBalance={canReadBalance}
         canReadLedger={canReadLedger}
         canShowAccessTab={canShowAccessTab}
+        canShowInvoicingTab={canShowInvoicingTab}
+        invoicingSlot={user && canShowInvoicingTab ? <UserInvoicingTab user={user} /> : null}
         isSelf={isSelf}
         ledgerSlot={
           user && canReadLedger ? (

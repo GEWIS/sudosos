@@ -94,7 +94,9 @@
     "pinInvalid": "Enter a 4-digit PIN (0000-9999).",
     "nfcRequired": "Enter an NFC code.",
     "passwordWeak": "Use at least 8 characters with uppercase, lowercase, a number, and a symbol.",
-    "waiveAmountInvalid": "Enter an amount between EUR 0.01 and the total unpaid fines."
+    "waiveAmountInvalid": "Enter an amount between EUR 0.01 and the total unpaid fines.",
+    "required": "Fill in this field.",
+    "tooLong": "Use at most 255 characters."
   },
   "detail": {
     "loadError": "Could not load this account. Check your connection and try again.",
@@ -109,7 +111,8 @@
       "overview": "Overview",
       "ledger": "Ledger",
       "members": "Members",
-      "access": "Access & credentials"
+      "access": "Access & credentials",
+      "invoicing": "Invoicing"
     }
   },
   "balance": {
@@ -247,5 +250,24 @@
     "apiKeyRevokeConfirmBody": "Any integration using this account's API key will stop authenticating immediately.",
     "apiKeyRevoked": "API key revoked.",
     "apiKeyError": "Could not update API key."
+  },
+  "invoicing": {
+    "title": "Billing details",
+    "street": "Street",
+    "postalCode": "Postal code",
+    "city": "City",
+    "country": "Country",
+    "automatic": "Automatic invoicing",
+    "readOnly": "You do not have permission to change these details.",
+    "loadError": "Could not load the billing details. Check your connection and try again.",
+    "saveError": "Could not save the billing details. Check your connection and try again.",
+    "clearError": "Could not clear the billing details. Check your connection and try again.",
+    "clear": "Clear billing details",
+    "clearDialog": {
+      "title": "Clear billing details?",
+      "description": "This removes the saved address and the automatic invoicing setting. New invoices for this account will start with an empty address.",
+      "keep": "Keep details",
+      "confirm": "Clear details"
+    }
   }
 }
