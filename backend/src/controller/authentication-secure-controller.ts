@@ -219,7 +219,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @tags authenticate - Operations of authentication controller
    * @param {string} sessionId.path.required - The session ID
    * @security JWT
-   * @return 200 - Successfully confirmed
+   * @return 204 - Successfully confirmed
    * @return {QRErrorResponse} 404 - Session or user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
    * @return {QRErrorResponse} 409 - Session is no longer pending (`SESSION_NOT_PENDING`)
    * @return {QRErrorResponse} 410 - Session expired (`SESSION_EXPIRED`)
@@ -270,7 +270,7 @@ export default class AuthenticationSecureController extends BaseController {
 
       // Only sockets authenticated as this point of sale are in the session's room.
       await WebSocketService.emitQRConfirmed(qrAuthenticator, AuthenticationService.asAuthenticationResponse(result));
-      res.status(200).json({ message: 'QR code confirmed successfully.' });
+      res.status(204).send();
     } catch (error) {
       this.logger.error('authentication.qr_confirm.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

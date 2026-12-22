@@ -165,7 +165,7 @@ export default class WriteOffController extends BaseController {
    * @tags writeoffs - Operations of the writeoff controller
    * @param {WriteOffRequest} request.body.required - New write off
    * @security JWT
-   * @return {WriteOffResponse} 200 - The created write off.
+   * @return {WriteOffResponse} 201 - The created write off.
    * @return {ValidationResponse} 400 - Validation error
    * @return {WriteOffErrorResponse} 404 - User not found
    * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`) or open Stripe deposit (`DEPOSIT_PENDING`)
@@ -183,7 +183,7 @@ export default class WriteOffController extends BaseController {
       }
 
       const writeOff = await new WriteOffService().createWriteOffAndCloseUser(user, req.token.user);
-      res.status(200).json(WriteOffService.asWriteOffResponse(writeOff));
+      res.status(201).json(WriteOffService.asWriteOffResponse(writeOff));
     } catch (error) {
       if (error instanceof ConflictError) {
         sendError<WriteOffErrorResponse>(res, 409, 'USER_HAS_BALANCE', 'User has balance, cannot create write off.');

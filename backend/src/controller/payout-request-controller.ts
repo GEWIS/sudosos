@@ -190,7 +190,7 @@ export default class PayoutRequestController extends BaseController {
    * @tags payoutRequests - Operations of the payout request controller
    * @param {PayoutRequestRequest} request.body.required - New payout request
    * @security JWT
-   * @return {PayoutRequestResponse} 200 - The created payout request.
+   * @return {PayoutRequestResponse} 201 - The created payout request.
    * @return {ValidationResponse} 400 - Validation error
    * @return {PayoutRequestErrorResponse} 400 - Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`)
    * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
@@ -207,7 +207,7 @@ export default class PayoutRequestController extends BaseController {
 
     try {
       const payoutRequest = await new PayoutRequestService().createPayoutRequest(body, req.token.user);
-      res.status(200).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
+      res.status(201).json(PayoutRequestService.asPayoutRequestResponse(payoutRequest));
     } catch (e) {
       if (e instanceof NotFoundError) {
         sendError<PayoutRequestErrorResponse>(res, 400, 'USER_NOT_FOUND', 'Unknown user ID.');

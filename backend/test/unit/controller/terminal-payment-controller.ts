@@ -314,7 +314,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ transaction: ctx.validTransactionRequest });
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation = ctx.specification.validateModel('TerminalPaymentResponse', res.body, false, true);
       expect(validation.valid).to.be.true;
       expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
@@ -337,7 +337,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.barPosToken}`)
         .send({ transaction: ctx.validTransactionRequest });
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
       expect(paymentIntentsCreateStub).to.be.calledOnce;
 
@@ -536,7 +536,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
             },
           });
 
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(201);
         expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
         await cleanupTerminalPayment(res.body.id);
         expect(await TerminalPayment.count()).to.equal(countBefore);
@@ -559,7 +559,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
           },
         });
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
       await cleanupTerminalPayment(res.body.id);
       expect(await TerminalPayment.count()).to.equal(countBefore);

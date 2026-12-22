@@ -320,7 +320,7 @@ export default class TransferController extends BaseController {
    * @param {TransferRequest} request.body.required
    * - The transfer which should be created
    * @security JWT
-   * @return {TransferResponse} 200 - The created transfer entity
+   * @return {TransferResponse} 201 - The created transfer entity
    * @return {TransferErrorResponse} 400 - Validation error. A manual transfer needs at least one side,
    * two different sides, members, organs, local users or invoice accounts as sides, a non-blank description
    * and a `createdAt` that is not in the future.
@@ -339,7 +339,7 @@ export default class TransferController extends BaseController {
 
       const transfer = await new TransferService().postTransfer(request, req.token.user);
 
-      res.json(TransferService.asTransferResponse(transfer));
+      res.status(201).json(TransferService.asTransferResponse(transfer));
     } catch (error) {
       this.logger.error('transfer.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

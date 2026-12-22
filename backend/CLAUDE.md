@@ -91,6 +91,8 @@ Services may import the DTO types in `controller/request/` and `controller/respo
 
 For picking an error status, see the 'Error status codes' table in `docs/content/general/3-system-architecture.md`.
 
+A `POST` that creates a resource answers `201` with the resource. A `POST` that performs an action answers `200` with a typed object or `204`. `DELETE` answers `204` with an empty body. For JSON endpoints, never send a bare primitive or an ad-hoc `{ message }` (only the PEM public-key `GET` endpoints return a plain string).
+
 ### Pagination
 
 Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices` and `GET /users/{id}/deposits` (only deposits in progress).

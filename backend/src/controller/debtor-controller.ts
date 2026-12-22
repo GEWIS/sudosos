@@ -277,7 +277,7 @@ export default class DebtorController extends BaseController {
    * @operationId handoutFines
    * @security JWT
    * @param {HandoutFinesRequest} request.body.required
-   * @return {FineHandoutEventResponse} 200 - Created fine handout event with corresponding fines
+   * @return {FineHandoutEventResponse} 201 - Created fine handout event with corresponding fines
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -289,7 +289,7 @@ export default class DebtorController extends BaseController {
 
     try {
       const event = await new DebtorService().handOutFines({ referenceDate, userIds: body.userIds }, req.token.user);
-      res.json(DebtorService.asFineHandoutEventResponse(event));
+      res.status(201).json(DebtorService.asFineHandoutEventResponse(event));
     } catch (error) {
       this.logger.error('fine.handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

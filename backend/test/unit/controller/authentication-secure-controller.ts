@@ -387,8 +387,8 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(200);
-      expect(res.body).to.deep.equal({ message: 'QR code confirmed successfully.' });
+      expect(res.status).to.equal(204);
+      expect(res.body).to.be.empty;
 
       // Verify service calls
       expect(qrServiceStub.get.calledOnceWith(pendingQr.sessionId)).to.be.true;
@@ -598,8 +598,8 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      expect(res.status).to.equal(200);
-      expect(res.body).to.deep.equal({ message: 'QR code confirmed successfully.' });
+      expect(res.status).to.equal(204);
+      expect(res.body).to.be.empty;
 
       // Verify WebSocket emission with admin user
       const expectedAuthResponse = AuthenticationService.asAuthenticationResponse(mockToken);
@@ -660,7 +660,8 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(204);
+      expect(res.body).to.be.empty;
 
       // Verify authentication service was called with correct parameters
       expect(authenticationServiceStub.getSaltedToken.calledOnce).to.be.true;
@@ -702,7 +703,8 @@ describe('AuthenticationSecureController', () => {
         .post(`/authentication/qr/${pendingQr.sessionId}/confirm`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(204);
+      expect(res.body).to.be.empty;
       expect(qrServiceStub.confirm.calledBefore(authenticationServiceStub.getSaltedToken)).to.be.true;
     });
 

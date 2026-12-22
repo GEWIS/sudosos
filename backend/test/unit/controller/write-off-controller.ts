@@ -242,7 +242,7 @@ describe('WriteOffController', () => {
           .post('/writeoffs')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({ toId: user.id });
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(201);
         const writeOff = res.body as WriteOffResponse;
 
         expect(writeOff.to.id).to.equal(user.id);

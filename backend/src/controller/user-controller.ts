@@ -741,7 +741,7 @@ export default class UserController extends BaseController {
    * @tags users - Operations of user controller
    * @param {integer} id.path.required - The id of the user
    * @security JWT
-   * @return {UpdateKeyResponse} 200 - The new key
+   * @return {UpdateKeyResponse} 201 - The new key
    * @return {UserErrorResponse} 404 - Nonexistent user id
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -763,7 +763,7 @@ export default class UserController extends BaseController {
       await new AuthenticationService().setUserAuthenticationHash(user,
         generatedKey, KeyAuthenticator);
       const response = { key: generatedKey } as UpdateKeyResponse;
-      res.status(200).json(response);
+      res.status(201).json(response);
     } catch (error) {
       this.logger.error('user.update_key.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

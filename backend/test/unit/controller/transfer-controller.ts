@@ -480,7 +480,7 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send(validRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation = specification.validateModel(
         'TransferResponse',
         res.body,
@@ -502,7 +502,7 @@ describe('TransferController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send(validRequest);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const sender = await User.findOne({ where: { id: validRequest.fromId } });
       expect(sender.inactiveNotificationSend).to.be.false;
     });
@@ -511,7 +511,7 @@ describe('TransferController', async (): Promise<void> => {
         .post('/transfers')
         .set('Authorization', `Bearer ${adminToken}`)
         .send(validRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const { id } = res.body as TransferResponse;
 
       const entry = await AuditLogEntry.findOne({
@@ -537,7 +537,7 @@ describe('TransferController', async (): Promise<void> => {
         .post('/transfers')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ ...validRequest, description: '  Correction  ', vatId: vat.id, createdAt });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.TRANSFER_CREATE, entityId: String((res.body as TransferResponse).id) },

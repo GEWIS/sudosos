@@ -87,7 +87,7 @@ export default class AuthenticationQRController extends BaseController {
    * @operationId generateQRCode
    * @tags authenticate - Operations of authentication controller
    * @security JWT
-   * @return {QRCodeResponse} 200 - The QR code session information
+   * @return {QRCodeResponse} 201 - The QR code session information
    * @return {QRErrorResponse} 403 - The token does not belong to a point of sale (`NOT_POINT_OF_SALE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -103,7 +103,7 @@ export default class AuthenticationQRController extends BaseController {
       }
 
       const qr = await service.create(pointOfSale);
-      res.json(QRService.asQRCodeResponse(qr));
+      res.status(201).json(QRService.asQRCodeResponse(qr));
     } catch (error) {
       this.logger.error('authentication.qr_generate.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

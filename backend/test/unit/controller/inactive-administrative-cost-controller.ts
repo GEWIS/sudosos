@@ -297,14 +297,14 @@ describe('InactiveAdministrativeCostController', async () => {
         .send(ctx.validInactiveAdministrativeCostRequest);
 
       expect(await InactiveAdministrativeCost.count()).to.equal(count + 1);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
     });
     it('should record the created cost in the audit log', async () => {
       const res = await request(ctx.app)
         .post('/inactive-administrative-costs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validInactiveAdministrativeCostRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const cost = await InactiveAdministrativeCost.findOne({ where: { id: res.body.id } });
       const entry = await AuditLogEntry.findOne({
@@ -405,7 +405,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .post('/inactive-administrative-costs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validInactiveAdministrativeCostRequest);
-      expect(created.status).to.equal(200);
+      expect(created.status).to.equal(201);
       const cost = await InactiveAdministrativeCost.findOne({ where: { id: created.body.id } });
 
       const res = await request(ctx.app)
@@ -550,7 +550,7 @@ describe('InactiveAdministrativeCostController', async () => {
         .post('/inactive-administrative-costs/handout')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userIds: ctx.users.map((u) => u.id) });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       expect(rootStubs.queueAdd.called).to.be.true;
       expect(await InactiveAdministrativeCost.count()).to.be.equal(count + (ctx.users.map((u) => u.id)).length);

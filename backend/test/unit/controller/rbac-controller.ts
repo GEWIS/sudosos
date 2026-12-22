@@ -402,7 +402,7 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(params);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation = ctx.specification.validateModel(
         'RoleWithPermissionsResponse',
         res.body,
@@ -685,7 +685,7 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(newPermissions);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const validation = ctx.specification.validateModel(
         'Array.<PermissionResponse>',
         res.body,
@@ -720,7 +720,7 @@ describe('RbacController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send([{ entity: 'Invoice', action: 'get', relation: 'all', attributes: ['*'] }]);
 
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const dbPermissions = await Permission.find({ where: { roleId: newRole.id } });
       expect(dbPermissions).to.be.length(1);
       expect(dbPermissions[0]).to.include({ entity: 'Invoice', action: 'get', relation: 'all' });
@@ -764,7 +764,7 @@ describe('RbacController', async (): Promise<void> => {
         .post(`/rbac/roles/${newRole.id}/permissions`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(newPermissions);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       res = await request(ctx.app)
         .post(`/rbac/roles/${newRole.id}/permissions`)
@@ -875,7 +875,7 @@ describe('RbacController', async (): Promise<void> => {
           .set('Authorization', `Bearer ${editorToken}`)
           .send([{ entity: 'User', action: 'get', relation: 'own', attributes: ['email'] }]);
 
-        expect(allowed.status).to.equal(200);
+        expect(allowed.status).to.equal(201);
         const dbRoleAfterAllowed = await Role.findOne({ where: { id: newRole.id }, relations: { permissions: true } });
         expect(dbRoleAfterAllowed.permissions).to.have.lengthOf(1);
       } finally {
@@ -993,7 +993,7 @@ describe('RbacController', async (): Promise<void> => {
         .post('/rbac/roles')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: '  Trimmed role  ' });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect((res.body as RoleResponse).name).to.equal('Trimmed role');
     });
     it('should refuse a blank name with INVALID_ROLE_NAME', async () => {
@@ -1042,7 +1042,7 @@ describe('RbacController', async (): Promise<void> => {
         .post('/rbac/roles')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ name: 'Trimmed role' });
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.ROLE_CREATE, entityId: String(res.body.id) },
       });

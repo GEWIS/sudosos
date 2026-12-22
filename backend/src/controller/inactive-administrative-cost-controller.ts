@@ -221,7 +221,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @security JWT
    * @param {CreateInactiveAdministrativeCostRequest} request.body.required -
    * The inactive administrative cost which should be created
-   * @return {InactiveAdministrativeCostResponse} 200 - The created inactive administrative cost entity
+   * @return {InactiveAdministrativeCostResponse} 201 - The created inactive administrative cost entity
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    * @return {InactiveAdministrativeCostErrorResponse} 501 - Not implemented
@@ -234,7 +234,7 @@ export default class InactiveAdministrativeCostController extends BaseController
     try {
       const inactiveAdministrativeCost = await new InactiveAdministrativeCostService()
         .createInactiveAdministrativeCost(body, req.token.user);
-      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(inactiveAdministrativeCost));
+      res.status(201).json(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(inactiveAdministrativeCost));
     } catch (error) {
       if (error instanceof NotImplementedError) {
         sendError<InactiveAdministrativeCostErrorResponse>(res, 501, 'NOT_IMPLEMENTED', error.message);
@@ -350,7 +350,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @security JWT
    * @param {HandoutInactiveAdministrativeCostsRequest} request.body.required -
    * The users that should be fined
-   * @return {InactiveAdministrativeCostResponse[]} 200 - Success
+   * @return {InactiveAdministrativeCostResponse[]} 201 - Success
    * @return {ValidationResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -362,7 +362,7 @@ export default class InactiveAdministrativeCostController extends BaseController
       const inactiveAdministrativeCosts = await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost(body, req.token.user);
       const response = inactiveAdministrativeCosts.map((c) => InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(c));
 
-      res.status(200).send(response);
+      res.status(201).json(response);
     } catch (error) {
       this.logger.error('inactive_administrative_cost.handout.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

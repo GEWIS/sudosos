@@ -494,7 +494,7 @@ describe('PayoutRequestController', () => {
         .post('/payoutrequests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validPayoutRequestRequest);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       expect(ctx.specification.validateModel(
         'PayoutRequestResponse',
         res.body,
@@ -624,7 +624,7 @@ describe('PayoutRequestController', () => {
           .post('/payoutrequests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(req);
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(201);
 
         await generateBalance(-100, user.id);
         const balance = await new BalanceService().getBalance(user.id);
@@ -656,7 +656,7 @@ describe('PayoutRequestController', () => {
             bankAccountName: 'Studievereniging GEWIS',
             forId: user.id,
           });
-        expect(created.status).to.equal(200);
+        expect(created.status).to.equal(201);
 
         const denied = await request(ctx.app)
           .post(`/payoutrequests/${created.body.id}/status`)

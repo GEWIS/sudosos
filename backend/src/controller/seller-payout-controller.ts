@@ -255,7 +255,7 @@ export default class SellerPayoutController extends BaseController {
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {CreateSellerPayoutRequest} request.body.required - New seller payout
-   * @return {SellerPayoutResponse} 200 - The created seller payout
+   * @return {SellerPayoutResponse} 201 - The created seller payout
    * @return {SellerPayoutErrorResponse} 400 - Validation error.
    * @return {SellerPayoutErrorResponse} 409 - The time window overlaps an existing seller payout (`OVERLAPPING_WINDOW`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
@@ -295,7 +295,7 @@ export default class SellerPayoutController extends BaseController {
         reference: body.reference,
       }, req.token.user);
 
-      res.json(SellerPayoutService.asSellerPayoutResponse(payout));
+      res.status(201).json(SellerPayoutService.asSellerPayoutResponse(payout));
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');

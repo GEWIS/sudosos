@@ -458,7 +458,7 @@ describe('SellerPayoutController', () => {
         .post('/seller-payouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(req);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
 
       const validation = ctx.specification.validateModel('SellerPayoutResponse', res.body, false, true);
       expect(validation.valid).to.be.true;
@@ -487,7 +487,7 @@ describe('SellerPayoutController', () => {
         .post('/seller-payouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(req);
-      expect(res.status).to.equal(200);
+      expect(res.status).to.equal(201);
       const body = res.body as SellerPayoutResponse;
 
       const entry = await AuditLogEntry.findOne({

@@ -2863,7 +2863,7 @@ describe('UserController', (): void => {
           .post(`/users/${user.id}/authenticator/key`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send();
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(201);
         expect(ctx.specification.validateModel(
           'UpdateKeyResponse',
           res.body,
@@ -2901,7 +2901,7 @@ describe('UserController', (): void => {
           .post(`/users/${posUser.id}/authenticator/key`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send();
-        expect(res.status).to.equal(200);
+        expect(res.status).to.equal(201);
         expect(res.body.key).to.be.a('string').and.not.be.empty;
         expect(await authService.getKeyAuthenticator(posUser.id)).to.not.be.null;
       } finally {
