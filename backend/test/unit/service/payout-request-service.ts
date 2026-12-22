@@ -34,7 +34,8 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
-import { InsufficientBalanceError } from '../../../src/errors';
+import { InsufficientBalanceError, InvalidStateTransitionError } from '../../../src/errors';
+import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 import { toMySQLString } from '../../../src/helpers/timestamps';
 
@@ -526,6 +527,23 @@ describe('PayoutRequestService', () => {
         .to.eventually.be.rejectedWith(InsufficientBalanceError);
       const after = await new PayoutRequestService().getSinglePayoutRequest(request.id);
       expect(after.payoutRequestStatus.map((s) => s.state)).to.not.include(PayoutRequestState.APPROVED);
+    });
+
+    it('should reject the losing one of two concurrent full-balance approvals as an invalid transition', async () => {
+      const builder = await (await UserFactory()).addBalance(500);
+      await inUserContext([await builder.get()], async (requester: User) => {
+        const { id } = await new PayoutRequestService()
+          .createPayoutRequest(await getValidPayoutRequest(requester.id), requester);
+
+        const results = await Promise.allSettled([1, 2].map(() => new PayoutRequestService()
+          .updateStatus(id, PayoutRequestState.APPROVED, ctx.users[1])));
+
+        const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+        expect(rejected.length).to.equal(1);
+        expect(rejected[0].reason).to.be.instanceOf(InvalidStateTransitionError);
+        const balance = await new BalanceService().getBalance(requester.id);
+        expect(balance.amount.amount).to.equal(0);
+      });
     });
 
     it('should record the status change in the audit log', async () => {
