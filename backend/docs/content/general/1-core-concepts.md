@@ -91,7 +91,7 @@ An **invoice** is best understood as a **top-up with a paper trail**.
 
 - The invoice creates a transfer that increases the user’s balance (think: “top-up by bank transfer”, instead of Stripe).
 - The invoice entries (purchase rows) are the **reason** for the top-up amount.
-- Those entries are not a self-updating truth source: if the underlying purchases change, the invoice must be updated to stay consistent.
+- Transactions on an invoice cannot be updated or deleted.
 
 **VAT note**: the invoice transfer itself is **not** VAT-applicable. VAT is handled by the underlying transactions and shows up in the relevant seller payouts.
 

@@ -48,15 +48,14 @@
  * ### Listing and PDFs
  * `GET /write-offs` and `GET /write-offs/{id}` page through past write-offs for treasurer
  * reconciliation. `GET /write-offs/{id}/pdf` renders the receipt via
- * `WriteOffPdfService`. It is stored once as a {@link WriteOffPdf} relation and only
- * re-rendered with `?force=true`.
+ * `WriteOffPdfService`. The PDF is stored once.
  *
  * @module write-offs
  * @mergeTarget
  */
 
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToOne,
+  Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
 } from 'typeorm';
 import { Dinero } from 'dinero.js';
 import BaseEntity from '../base-entity';
@@ -81,11 +80,8 @@ export default class WriteOff extends BaseEntity {
   })
   public amount: Dinero;
 
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  @OneToOne(() => WriteOffPdf, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: WriteOffPdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => WriteOffPdf, (pdf) => pdf.writeOff)
+  public pdfs?: WriteOffPdf[];
   
 }

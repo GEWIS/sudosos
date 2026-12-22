@@ -18,6 +18,7 @@
  *  @license
  */
 
+import fs from 'fs';
 import sinon, { SinonStub } from 'sinon';
 import chai, { expect } from 'chai';
 import { DataSource } from 'typeorm';
@@ -30,16 +31,38 @@ import { json } from 'body-parser';
 import FileService from '../../../src/service/file-service';
 import deepEqualInAnyOrder from 'deep-equal-in-any-order';
 import { truncateAllTables } from '../../helpers/database-helpers';
-import { finishTestDB } from '../../helpers/test-helpers';
+import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
+import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import PayoutRequestPdfService from '../../../src/service/pdf/payout-request-pdf-service';
+import PayoutRequestService from '../../../src/service/payout-request-service';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import PayoutRequestPdf from '../../../src/entity/file/payout-request-pdf';
 import { hashJSON } from '../../../src/helpers/hash';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import { PdfError } from '../../../src/errors';
+import { PAYOUT_REQUEST_PDF_LOCATION } from '../../../src/files/storage';
+import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 
 chai.use(deepEqualInAnyOrder);
+
+const getPayoutRequest = (id: number) => PayoutRequest.findOne({
+  where: { id },
+  relations: { requestedBy: true, pdfs: true },
+});
+
+const createPayoutRequest = async (member: User): Promise<PayoutRequest> => {
+  const payoutRequest = await new PayoutRequestSeeder().init(member, 1000);
+  return getPayoutRequest(payoutRequest.id);
+};
+
+async function removePayoutRequestPdfFiles(payoutRequestId: number): Promise<void> {
+  const pdfs = await PayoutRequestPdf.find({ where: { payoutRequest: { id: payoutRequestId } } });
+  pdfs.forEach((pdf) => {
+    if (pdf.location && fs.existsSync(pdf.location)) fs.rmSync(pdf.location);
+  });
+}
+
 describe('PayoutRequestPdfService', async () => {
   let ctx: {
     connection: DataSource,
@@ -47,13 +70,17 @@ describe('PayoutRequestPdfService', async () => {
     specification: SwaggerSpecification,
     users: User[],
     payoutRequests: PayoutRequest[],
-    pdfParams: any,
-    fileService: FileService,
   };
+
+  // Built after Database.initialize, which replaces AppDataSource and so its manager.
+  let pdfService: PayoutRequestPdfService;
 
   beforeAll(async function test(): Promise<void> {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
+    pdfService = new PayoutRequestPdfService();
+
+    fs.mkdirSync(PAYOUT_REQUEST_PDF_LOCATION, { recursive: true });
 
     const users = await new UserSeeder().seed();
     const { payoutRequests } = await new PayoutRequestSeeder().seed(users);
@@ -63,15 +90,6 @@ describe('PayoutRequestPdfService', async () => {
     const specification = await Swagger.initialize(app);
     app.use(json());
 
-    const pdfParams = {
-      hash: 'default hash',
-      downloadName: 'test name',
-      location: 'location',
-      createdBy: users[0],
-    };
-
-    const fileService: FileService = new FileService('./data/simple', 'disk');
-
     // initialize context
     ctx = {
       connection,
@@ -79,8 +97,6 @@ describe('PayoutRequestPdfService', async () => {
       specification,
       users,
       payoutRequests,
-      pdfParams,
-      fileService,
     };
   });
 
@@ -91,58 +107,85 @@ describe('PayoutRequestPdfService', async () => {
   let compileStub: SinonStub;
   let uploadStub: SinonStub;
 
-  const pdfService = new PayoutRequestPdfService();
-
-  const getPayoutRequest = () => PayoutRequest.findOne({ where: { id: 1 }, relations: { requestedBy: true } });
-
   beforeEach(function () {
     compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
     uploadStub = sinon.stub(FileService.prototype, 'uploadPdf');
   });
 
   afterEach(function () {
-    compileStub.restore();
-    uploadStub.restore();
+    sinon.restore();
   });
 
   describe('getOrCreate', () => {
-    it('should return the stored PDF even if the requester was renamed', async () => {
-      const payoutRequest = await getPayoutRequest();
-      const pdf = Object.assign(new PayoutRequestPdf(), ctx.pdfParams);
-      payoutRequest.pdf = pdf;
-      payoutRequest.requestedBy.firstName = 'Renamed';
+    it('should store one version linked to the payout request and reuse it without compiling', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (member: User) => {
+        const payoutRequest = await createPayoutRequest(member);
+        uploadStub.restore();
+        try {
+          const first = await pdfService.getOrCreate(payoutRequest);
+          const params = await pdfService.getParameters(payoutRequest);
 
-      expect(await pdfService.getOrCreate(payoutRequest)).to.eq(pdf);
-      expect(compileStub).to.not.have.been.called;
-      expect(uploadStub).to.not.have.been.called;
+          expect(compileStub).to.have.been.calledOnce;
+          expect(first.documentVersion).to.eq(payoutRequest.version);
+          expect(first.hash).to.eq(hashJSON(params));
+          expect(fs.existsSync(first.location)).to.be.true;
+
+          const row = await PayoutRequestPdf.findOne({
+            where: { id: first.id },
+            relations: { payoutRequest: true },
+          });
+          expect(row?.payoutRequest?.id).to.eq(payoutRequest.id);
+          const versions = await pdfService.getVersions(payoutRequest.id);
+          expect(versions.map((version) => version.id)).to.deep.equal([first.id]);
+
+          compileStub.resetHistory();
+          const reloaded = await getPayoutRequest(payoutRequest.id);
+          const second = await pdfService.getOrCreate(reloaded);
+
+          expect(second.id).to.eq(first.id);
+          expect(compileStub).to.not.have.been.called;
+          expect(await pdfService.getVersions(payoutRequest.id)).to.have.length(1);
+        } finally {
+          await removePayoutRequestPdfFiles(payoutRequest.id);
+        }
+      });
     });
-    it('should regenerate the stored PDF if force is true', async () => {
-      const payoutRequest = await getPayoutRequest();
-      payoutRequest.pdf = Object.assign(new PayoutRequestPdf(), ctx.pdfParams);
 
-      await pdfService.getOrCreate(payoutRequest, true);
+    it('should keep the same PDF when the payout request is approved', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (member: User, approver: User) => {
+        await generateBalance(1000, member.id);
+        const payoutRequest = await createPayoutRequest(member);
+        uploadStub.restore();
+        try {
+          const first = await pdfService.getOrCreate(payoutRequest);
+          const htmlBefore = (await pdfService.html(payoutRequest)).toString('utf-8');
+          compileStub.resetHistory();
 
-      expect(compileStub).to.have.been.calledOnce;
-      expect(uploadStub).to.have.been.calledOnce;
+          const approved = await new PayoutRequestService().updateStatus(
+            payoutRequest.id, PayoutRequestState.APPROVED, approver,
+          );
+
+          const after = await pdfService.getOrCreate(approved);
+          expect(after.id).to.eq(first.id);
+          expect(compileStub).to.not.have.been.called;
+          expect((await pdfService.html(approved)).toString('utf-8')).to.eq(htmlBefore);
+          expect(hashJSON(await pdfService.getParameters(approved))).to.eq(first.hash);
+          expect(await pdfService.getVersions(payoutRequest.id)).to.have.length(1);
+          expect(fs.existsSync(first.location)).to.be.true;
+        } finally {
+          await removePayoutRequestPdfFiles(payoutRequest.id);
+        }
+      });
     });
-    it('should upload a new PDF with the parameter hash if none is stored', async () => {
-      const payoutRequest = await getPayoutRequest();
-      payoutRequest.pdf = undefined;
-      const newPdf = Object.assign(new PayoutRequestPdf(), ctx.pdfParams);
-      uploadStub.resolves(newPdf);
 
-      expect(await pdfService.getOrCreate(payoutRequest)).to.eq(newPdf);
-      expect(uploadStub).to.have.been.calledOnceWith(
-        payoutRequest, PayoutRequestPdf, Buffer.from('PDF content'), payoutRequest.requestedBy, hashJSON(await pdfService.getParameters(payoutRequest)),
-      );
-    });
     it('should throw an error if PDF generation fails', async () => {
-      compileStub.rejects(new PdfError('Failed to generate PDF'));
-      const payoutRequest = await getPayoutRequest();
-      payoutRequest.pdf = undefined;
+      await inUserContext((await UserFactory()).clone(1), async (member: User) => {
+        const payoutRequest = await createPayoutRequest(member);
+        compileStub.rejects(new PdfError('Failed to generate PDF'));
 
-      await expect(pdfService.getOrCreate(payoutRequest)).to.eventually.be.rejectedWith(PdfError);
-      expect(uploadStub).to.not.have.been.called;
+        await expect(pdfService.getOrCreate(payoutRequest)).to.eventually.be.rejectedWith(PdfError);
+        expect(uploadStub).to.not.have.been.called;
+      });
     });
   });
 

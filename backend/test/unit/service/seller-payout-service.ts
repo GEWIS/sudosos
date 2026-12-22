@@ -33,7 +33,6 @@ import { DineroObject } from '../../../src/controller/response/dinero-object';
 import dinero from 'dinero.js';
 import BalanceService from '../../../src/service/balance-service';
 import { SellerPayoutSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
-import SellerPayoutPdf from '../../../src/entity/file/seller-payout-pdf';
 
 describe('SellerPayoutService', () => {
   let ctx: {
@@ -384,20 +383,15 @@ describe('SellerPayoutService', () => {
       expect((await new BalanceService().getBalance(sellerId)).amount.amount).to.equal(before - 100);
       await new SellerPayoutService().updateSellerPayout(payout.id, { amount: payout.amount.toObject() }, ctx.users[0]);
     });
-    it('should mark the stored PDF stale', async () => {
-      const oldSellerPayout = ctx.sellerPayouts[0];
-      const pdf = await SellerPayoutPdf.save(Object.assign(new SellerPayoutPdf(), {
-        downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: oldSellerPayout.requestedBy, hash: 'issued',
-      }));
-      await SellerPayout.update(oldSellerPayout.id, { pdfId: pdf.id });
+    it('should raise the version of the seller payout', async () => {
+      const payout = ctx.sellerPayouts[0];
+      const before = (await SellerPayout.findOneOrFail({ where: { id: payout.id } })).version;
 
-      await new SellerPayoutService().updateSellerPayout(oldSellerPayout.id, {
-        amount: oldSellerPayout.amount.toObject(),
+      const updated = await new SellerPayoutService().updateSellerPayout(payout.id, {
+        amount: payout.amount.toObject(),
       }, ctx.users[0]);
-      expect((await SellerPayoutPdf.findOne({ where: { id: pdf.id } })).hash).to.equal('');
 
-      // Cleanup
-      await SellerPayout.update(oldSellerPayout.id, { pdfId: null });
+      expect(updated.version).to.equal(before + 1);
     });
     it('should throw if seller payout does not exist', async () => {
       const id = (await SellerPayout.count()) + 41;

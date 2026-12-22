@@ -152,41 +152,25 @@ export default class FileService {
 
 
   /**
-   * Upload a pdf file, replacing the entity's current pdf if it has one.
-   * The new file is written before the old one is removed, so a failed upload keeps the issued pdf.
-   * @param entity - The entity that has the pdf property
-   * @param PdfType - The pdf type, must be manually specified since the entities pdf can be undefined
+   * Upload a pdf file to storage and insert its row.
+   * @param pdf - The pdf row to insert
    * @param fileData - The file data
-   * @param createdBy - The user that created the file
-   * @param hash - The hash of the parameters the pdf was rendered from
    * @param manager - The entity manager to save with, so the pdf follows the caller's transaction
    */
-  public async uploadPdf<T extends { pdf?: S }, S extends Pdf>(
-    entity: T, PdfType: new () => S, fileData: Buffer, createdBy: User, hash: string,
-    manager: EntityManager = AppDataSource.manager,
+  public async uploadPdf<S extends Pdf>(
+    pdf: S, fileData: Buffer, manager: EntityManager = AppDataSource.manager,
   ): Promise<S> {
-    const old = entity.pdf;
     const location = await this.fileStorage.saveFile('', fileData);
-    const pdf = Object.assign(new PdfType(), { createdBy }, old, {
-      location,
-      downloadName: path.parse(location).base,
-      hash,
-    });
+    pdf.location = location;
+    pdf.downloadName = path.parse(location).base;
 
     try {
-      await runInTransaction(manager, async (m) => {
-        await m.save(PdfType, pdf);
-        if (!old) await m.save(entity.constructor as new () => T, Object.assign(entity, { pdf }));
-      });
+      await manager.save(pdf);
     } catch (error) {
-      if (!old) Object.assign(entity, { pdf: undefined });
       await this.fileStorage.deleteFile(pdf);
       throw error;
     }
 
-    // Removed only once the caller's transaction commits: a rollback keeps pointing at the old file.
-    if (old) await afterCommit(manager, () => this.removeFile(old));
-    entity.pdf = pdf;
     return pdf;
   }
 

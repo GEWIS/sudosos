@@ -36,8 +36,10 @@
  *
  * ### Status
  * The status is the latest {@link InvoiceStatus} row: `CREATED`, `SENT`, `PAID` or `DELETED`.
- * `PATCH /invoices/{id}` adds a status row only when it changes `state`. `PAID` and `DELETED`
- * invoices cannot be patched, and the amount of the transfer cannot be changed.
+ * `PATCH /invoices/{id}` adds a status row only when it changes `state`. The printed fields
+ * can be changed until the invoice is `PAID`; editing a `SENT` invoice adds a PDF version.
+ * `PAID` and `DELETED` invoices cannot be patched, and the amount of the transfer cannot be
+ * changed.
  *
  * ### Deleting
  * `DELETE /invoices/{id}`, or a `PATCH` to `DELETED`, adds a credit transfer that reverses the
@@ -50,8 +52,10 @@
  *
  * ### PDF
  * `POST /invoices/preview` compiles a draft without storing an invoice or file.
- * `GET /invoices/{id}/pdf` renders and stores an {@link InvoicePdf}. Pass `?force=true` to render
- * it again. `GET /invoices/{id}/pdf/download` streams the stored PDF to an authenticated caller.
+ * `GET /invoices/{id}/pdf/download` renders a `CREATED` invoice live without storing it, and
+ * streams the stored PDF once the invoice is sent. Sending, changing or deleting an invoice
+ * stores a new {@link InvoicePdf}; earlier versions are kept and are listed by
+ * `GET /invoices/{id}/pdfs` and streamed by `GET /invoices/{id}/pdfs/{pdfId}/download`.
  * Deleted invoices carry a CANCELLED watermark.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/invoices).
@@ -123,21 +127,9 @@ export default class Invoice extends BaseEntity {
   @Column({ nullable: true, default: '' })
   public description: string;
 
-  /**
-   * The ID of the PDF file
-   */
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  /**
-   * The PDF file
-   *
-   * onDelete: 'CASCADE' is not possible here, because removing the
-   * pdf from the database will not remove it from storage
-   */
-  @OneToOne(() => InvoicePdf, { nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: InvoicePdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => InvoicePdf, (pdf) => pdf.invoice)
+  public pdfs?: InvoicePdf[];
 
   /**
    * The reference of the invoice

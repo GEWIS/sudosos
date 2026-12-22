@@ -160,6 +160,7 @@ import {
 import {
   CloseDeletedPointOfSaleUsers1798700000000,
 } from '../migrations/1798700000000-close-deleted-point-of-sale-users';
+import { PdfVersions1798800000000 } from '../migrations/1798800000000-pdf-versions';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -236,6 +237,7 @@ function getDataSourceOptions(): DataSourceOptions {
       DeletedInvoiceEntry1798500000000,
       DeletedInvoiceEntryTransactionId1798600000000,
       CloseDeletedPointOfSaleUsers1798700000000,
+      PdfVersions1798800000000,
     ],
     extra: {
       authPlugins: {

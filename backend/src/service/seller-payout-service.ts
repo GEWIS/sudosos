@@ -152,7 +152,6 @@ export default class SellerPayoutService extends WithManager {
       transfer,
     });
 
-
     const [[dbPayout]] = await this.getSellerPayouts({ sellerPayoutId: payout.id, returnTransfer: true });
     return dbPayout;
   }
@@ -186,8 +185,6 @@ export default class SellerPayoutService extends WithManager {
     transfer.amountInclVat = amount;
     await this.manager.save(transfer);
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
-    // The stored PDF is frozen, so mark it stale to re-render it from the reconciled data on the next request.
-    if (payout.pdfId) await this.manager.update(SellerPayoutPdf, { id: payout.pdfId }, { hash: '' });
 
     [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
     await new AuditService(this.manager).log(actor, {
@@ -201,7 +198,7 @@ export default class SellerPayoutService extends WithManager {
 
   /**
    * Delete an existing seller payout (with its corresponding transfer), together with
-   * the audit entry for it.
+   * the audit entry for it. The stored PDFs are kept, and the audit entry names them.
    * @param id
    * @param actor - The user deleting the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
@@ -213,6 +210,11 @@ export default class SellerPayoutService extends WithManager {
         throw new NotFoundError(`Payout with ID "${id}" not found.`);
       }
 
+      const pdfs = await manager.find(SellerPayoutPdf, {
+        where: { sellerPayout: { id } },
+        order: { documentVersion: 'ASC' },
+      });
+
       const { amount, reference, transfer } = payout;
       await manager.remove(payout);
       await manager.remove(transfer);
@@ -221,7 +223,11 @@ export default class SellerPayoutService extends WithManager {
         action: AuditAction.SELLER_PAYOUT_DELETE,
         entityType: AuditEntityType.SELLER_PAYOUT,
         entityId: id,
-        changes: { amount: amount.toObject(), reference },
+        changes: {
+          amount: amount.toObject(),
+          reference,
+          ...(pdfs.length > 0 ? { pdfs: pdfs.map((pdf) => pdf.downloadName) } : {}),
+        },
       });
     });
   }

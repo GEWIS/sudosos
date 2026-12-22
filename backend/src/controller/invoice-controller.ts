@@ -51,7 +51,7 @@ import { sendPdfOrHtml } from '../helpers/express-pdf';
 import { attachmentDisposition } from '../files/response';
 import { UpdateInvoiceUserRequest } from './request/user-request';
 import { ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError } from '../errors';
-import { PdfUrlResponse } from './response/simple-file-response';
+import { PdfVersionResponse } from './response/simple-file-response';
 import { sendValidationError } from './response/validation-response';
 import InvoicePdfService from '../service/pdf/invoice-pdf-service';
 import {
@@ -139,20 +139,22 @@ export default class InvoiceController extends BaseController {
           handler: this.deleteInvoice.bind(this),
         },
       },
-      '/:id(\\d+)/pdf': {
-        GET: {
-          // Forcing re-renders a frozen PDF, so only those who can see all invoices may do it.
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get',
-            asBoolean(req.query.force) ? 'all' : await InvoiceController.getRelation(req), 'Invoice', ['*']),
-          handler: this.getInvoicePDF.bind(this),
-        },
-      },
       '/:id(\\d+)/pdf/download': {
         GET: {
-          // Forcing re-renders a frozen PDF, so only those who can see all invoices may do it.
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get',
-            asBoolean(req.query.force) ? 'all' : await InvoiceController.getRelation(req), 'Invoice', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await InvoiceController.getRelation(req), 'Invoice', ['*']),
           handler: this.downloadInvoicePDF.bind(this),
+        },
+      },
+      '/:id(\\d+)/pdfs': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await InvoiceController.getRelation(req), 'Invoice', ['*']),
+          handler: this.getInvoicePdfs.bind(this),
+        },
+      },
+      '/:id(\\d+)/pdfs/:pdfId(\\d+)/download': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await InvoiceController.getRelation(req), 'Invoice', ['*']),
+          handler: this.downloadInvoicePdfVersion.bind(this),
         },
       },
       '/preview': {
@@ -404,6 +406,8 @@ export default class InvoiceController extends BaseController {
         return;
       }
 
+      // Keep what was sent, even when nobody opens the PDF before the next change.
+      await new InvoicePdfService().storeIssued(invoice);
       res.json(InvoiceService.asBaseInvoiceResponse(invoice));
     } catch (error) {
       if (error instanceof InvalidInputError) {
@@ -442,6 +446,7 @@ export default class InvoiceController extends BaseController {
         sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
         return;
       }
+      await new InvoicePdfService().storeIssued(invoice);
       res.status(204).send();
     } catch (error) {
       if (error instanceof InvalidStateTransitionError) {
@@ -454,51 +459,12 @@ export default class InvoiceController extends BaseController {
   }
 
   /**
-   * GET /invoices/{id}/pdf
-   * @summary Get an invoice pdf.
-   * @operationId getInvoicePdf
-   * @tags invoices - Operations of the invoice controller
-   * @security JWT
-   * @param {integer} id.path.required - The id of the invoice to return
-   * @param {boolean} force.query - Force creation of pdf
-   * @return {InvoiceErrorResponse} 404 - Invoice not found
-   * @return {PdfUrlResponse} 200 - The pdf location information.
-   * @return {InternalServerErrorResponse} 500 - Internal server error
-   * @return {InvoiceErrorResponse} 502 - PDF Generator service failed
-   */
-  public async getInvoicePDF(req: RequestWithToken, res: Response): Promise<void> {
-    const { id } = req.params;
-    const invoiceId = parseInt(id, 10);
-    this.logger.trace('invoice.get_pdf', { id });
-
-    try {
-      const invoice = await new InvoiceService().getSingleInvoice(invoiceId, true);
-      if (!invoice) {
-        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
-        return;
-      }
-
-      const pdf = await new InvoicePdfService().getOrCreate(invoice, !!asBoolean(req.query.force));
-
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
-    } catch (error) {
-      this.logger.error('invoice.get_pdf.failed', error);
-      if (error instanceof PdfError) {
-        sendError<InvoiceErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
-        return;
-      }
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-    }
-  }
-
-  /**
    * GET /invoices/{id}/pdf/download
-   * @summary Download an invoice pdf.
+   * @summary Download an invoice pdf. A draft invoice is rendered live and not stored.
    * @operationId downloadInvoicePdf
    * @tags invoices - Operations of the invoice controller
    * @security JWT
    * @param {integer} id.path.required - The id of the invoice to download
-   * @param {boolean} force.query - Force creation of pdf
    * @returns {string} 200 - The requested invoice PDF - application/pdf
    * @return {InvoiceErrorResponse} 404 - Invoice not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -516,12 +482,13 @@ export default class InvoiceController extends BaseController {
         return;
       }
 
-      const { data } = await new InvoicePdfService().download(invoice, !!asBoolean(req.query.force));
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', attachmentDisposition(`invoice-${invoice.id}.pdf`));
-      res.setHeader('Content-Length', data.byteLength.toString());
-      res.status(200).send(data);
+      const data = await new InvoicePdfService().download(invoice);
+      this.sendPdf(res, data, `invoice-${invoice.id}.pdf`);
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
+        return;
+      }
       this.logger.error('invoice.download_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<InvoiceErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
@@ -529,6 +496,87 @@ export default class InvoiceController extends BaseController {
       }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
+  }
+
+  /**
+   * GET /invoices/{id}/pdfs
+   * @summary List the stored pdf versions of an invoice, newest first.
+   * @operationId getInvoicePdfs
+   * @tags invoices - Operations of the invoice controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the invoice to list the pdfs of
+   * @return {Array<PdfVersionResponse>} 200 - The stored pdf versions
+   * @return {InvoiceErrorResponse} 404 - Invoice not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getInvoicePdfs(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    const invoiceId = parseInt(id, 10);
+    this.logger.trace('invoice.get_pdfs', { id });
+
+    try {
+      const invoice = await new InvoiceService().getSingleInvoice(invoiceId, false);
+      if (!invoice) {
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
+        return;
+      }
+
+      const versions = await new InvoicePdfService().getVersions(invoice.id);
+      res.status(200).json(versions.map(InvoicePdfService.asPdfVersionResponse) as PdfVersionResponse[]);
+    } catch (error) {
+      this.logger.error('invoice.get_pdfs.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /invoices/{id}/pdfs/{pdfId}/download
+   * @summary Download a stored pdf version of an invoice.
+   * @operationId downloadInvoicePdfVersion
+   * @tags invoices - Operations of the invoice controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the invoice
+   * @param {integer} pdfId.path.required - The id of the stored pdf version
+   * @returns {string} 200 - The requested invoice PDF - application/pdf
+   * @return {InvoiceErrorResponse} 404 - Invoice not found or pdf not found (`PDF_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async downloadInvoicePdfVersion(req: RequestWithToken, res: Response): Promise<void> {
+    const { id, pdfId } = req.params;
+    const invoiceId = parseInt(id, 10);
+    const versionId = parseInt(pdfId, 10);
+    this.logger.trace('invoice.download_pdf_version', { id, pdfId });
+
+    try {
+      const invoice = await new InvoiceService().getSingleInvoice(invoiceId, false);
+      if (!invoice) {
+        sendError<InvoiceErrorResponse>(res, 404, 'INVOICE_NOT_FOUND', 'Invoice not found.');
+        return;
+      }
+
+      const service = new InvoicePdfService();
+      const pdf = await service.getVersion(invoice.id, versionId);
+      if (!pdf) {
+        sendError<InvoiceErrorResponse>(res, 404, 'PDF_NOT_FOUND', 'Invoice PDF not found.');
+        return;
+      }
+
+      const data = await service.readVersion(pdf);
+      this.sendPdf(res, data, `invoice-${invoice.id}-${pdf.id}.pdf`);
+    } catch (error) {
+      this.logger.error('invoice.download_pdf_version.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * Write the headers and body of a PDF response.
+   */
+  private sendPdf(res: Response, data: Buffer, fileName: string): void {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', attachmentDisposition(fileName));
+    res.setHeader('Content-Length', data.byteLength.toString());
+    res.status(200).send(data);
   }
 
   /**

@@ -33,6 +33,7 @@ describe('SellerPayoutPdfService', () => {
 
   const payout = {
     id: 1,
+    version: 1,
     startDate,
     endDate,
     reference: 'Some description',
@@ -73,17 +74,14 @@ describe('SellerPayoutPdfService', () => {
 
   afterEach(() => sinon.restore());
 
-  it('keeps the stored PDF when the seller is renamed, without rebuilding the report', async () => {
-    const getReport = sinon.stub(SalesReportService.prototype, 'getReport').resolves(makeReport() as any);
+  it('keeps the stored PDF when its document version equals the payout version', async () => {
+    const pdf = Object.assign(new SellerPayoutPdf(), { id: 1, hash: 'issued', documentVersion: payout.version });
+    const getVersions = sinon.stub(SellerPayoutPdfService.prototype, 'getVersions').resolves([pdf]);
+    const getReport = sinon.stub(SalesReportService.prototype, 'getReport');
     const compile = sinon.stub(PdfCompiler, 'compile');
-    const pdf = Object.assign(new SellerPayoutPdf(), { hash: 'issued' });
-    const renamed = {
-      ...payout,
-      pdf,
-      requestedBy: { ...payout.requestedBy, firstName: 'Renamed' },
-    } as unknown as SellerPayout;
 
-    expect(await new SellerPayoutPdfService().getOrCreate(renamed)).to.equal(pdf);
+    expect(await new SellerPayoutPdfService().getOrCreate(payout)).to.equal(pdf);
+    expect(getVersions).to.have.been.calledOnceWith(payout.id);
     expect(getReport).to.not.have.been.called;
     expect(compile).to.not.have.been.called;
   });

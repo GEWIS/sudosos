@@ -99,7 +99,7 @@ A `POST` that creates a resource answers `201` with the resource. A `POST` that 
 
 ### Pagination
 
-Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices` and `GET /users/{id}/deposits` (only deposits in progress).
+Every list endpoint answers the standard envelope from `toResponse` (`{ _pagination, records }`) using `parseRequestPagination(req)`. Lists that stay tiny by nature are exempt and return a plain array: `GET /rbac/vocabulary`, `GET /rbac/roles`, `GET /users/{id}/roles`, `GET /terminal-payments/terminals`, `GET /transactions/{id}/invoices`, `GET /invoices/{id}/pdfs`, `GET /seller-payouts/{id}/report/pdfs` and `GET /users/{id}/deposits` (only deposits in progress).
 
 ### Entity Access
 

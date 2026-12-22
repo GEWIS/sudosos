@@ -75,7 +75,7 @@
  */
 
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToMany, OneToOne,
+  Column, Entity, JoinColumn, ManyToOne, OneToMany,
 } from 'typeorm';
 import User from '../../user/user';
 import PayoutRequestStatus from './payout-request-status';
@@ -98,10 +98,7 @@ export default class PayoutRequest extends BasePayout {
   @Column()
   public bankAccountName: string;
 
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  @OneToOne(() => PayoutRequestPdf, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: PayoutRequestPdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => PayoutRequestPdf, (pdf) => pdf.payoutRequest)
+  public pdfs?: PayoutRequestPdf[];
 }

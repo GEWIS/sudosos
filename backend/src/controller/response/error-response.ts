@@ -225,7 +225,7 @@ export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} InvoiceErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,TRANSACTION_NOT_FOUND,INVOICE_CONFLICT,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,PDF_SERVICE_FAILED - Reason the invoice request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVOICE_NOT_FOUND,TRANSACTION_NOT_FOUND,INVOICE_CONFLICT,USER_NOT_FOUND,INVOICE_USER_NOT_FOUND,INVALID_USER_TYPE,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the invoice request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InvoiceErrorResponse = ErrorResponse<
@@ -237,6 +237,7 @@ export type InvoiceErrorResponse = ErrorResponse<
 | 'INVOICE_USER_NOT_FOUND'
 | 'INVALID_USER_TYPE'
 | 'PDF_SERVICE_FAILED'
+| 'PDF_NOT_FOUND'
 >;
 
 /**
@@ -272,7 +273,7 @@ export type PayoutRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} SellerPayoutErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,PDF_SERVICE_FAILED - Reason the seller payout operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the seller payout operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type SellerPayoutErrorResponse = ErrorResponse<
@@ -283,6 +284,7 @@ export type SellerPayoutErrorResponse = ErrorResponse<
 | 'INVALID_DATE_RANGE'
 | 'OVERLAPPING_WINDOW'
 | 'PDF_SERVICE_FAILED'
+| 'PDF_NOT_FOUND'
 >;
 
 /**

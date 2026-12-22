@@ -93,7 +93,8 @@ What `changes` holds depends on the kind of action:
 - **Updates** hold only the fields that differ, each as `{ before, after }`
   (`AuditService.diff`). An update that changed nothing stores no `changes`.
 - **Deletes** hold what the deleted object was (amount, users involved), because
-  the row itself is gone afterwards.
+  the row itself is gone afterwards. A deleted seller payout's entry also names
+  the stored PDF files that are kept.
 - **Creates** hold the fields that identify the new object, such as its owner and
   amount.
 

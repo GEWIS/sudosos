@@ -66,15 +66,15 @@
  * (see the drift note above). `GET /seller-payouts/{id}/report/pdf` stores the printable
  * version using `SellerPayoutPdfService`, with the period and the `reference` printed on
  * it. Its totals come from the sales report at the time it is first stored, not the
- * snapshotted `amount`. The stored PDF is frozen after that, like every issued PDF;
- * use `?force=true` to re-render it from the live report.
+ * snapshotted `amount`. A `PATCH` that changes them adds a new version, and earlier versions are
+ * kept (`GET /seller-payouts/{id}/report/pdfs`).
  *
  * @module seller-payouts
  * @mergeTarget
  */
 
 import BasePayout from './base-payout';
-import { Column, Entity, JoinColumn, OneToOne } from 'typeorm';
+import { Column, Entity, OneToMany } from 'typeorm';
 import SellerPayoutPdf from '../../file/seller-payout-pdf';
 
 @Entity()
@@ -88,10 +88,7 @@ export default class SellerPayout extends BasePayout {
   @Column({ nullable: false })
   public reference: string;
 
-  @Column({ nullable: true })
-  public pdfId?: number;
-
-  @OneToOne(() => SellerPayoutPdf, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-  @JoinColumn()
-  public pdf?: SellerPayoutPdf;
+  /** Every stored version of the PDF. */
+  @OneToMany(() => SellerPayoutPdf, (pdf) => pdf.sellerPayout)
+  public pdfs?: SellerPayoutPdf[];
 }
