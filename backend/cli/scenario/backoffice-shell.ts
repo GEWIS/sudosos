@@ -113,13 +113,13 @@ export function register(program: Command): void {
             type: UserType.ORGAN,
             ofAge: true,
             canGoIntoDebt: false,
-          });
+          }, user);
           if (!created) {
             throw new Error(`Failed to create organ "${opts.organName}".`);
           }
-          organ = (await new UserService().updateUser(created.id, { active: true })) ?? created;
+          organ = (await new UserService().updateUser(created.id, { active: true }, user)) ?? created;
         } else if (!opts.deletedOrgan && !organ.active && !organ.deleted) {
-          organ = (await new UserService().updateUser(organ.id, { active: true })) ?? organ;
+          organ = (await new UserService().updateUser(organ.id, { active: true }, user)) ?? organ;
         }
 
         const existingMemberships = await manager.find(OrganMembership, {
@@ -130,7 +130,7 @@ export function register(program: Command): void {
         if (!members.some((member) => member.id === user.id)) {
           members.push(user);
         }
-        await new AuthenticationService(manager).setMemberAuthenticator(members, organ);
+        await new AuthenticationService(manager).setMemberAuthenticator(members, organ, user);
 
         if (opts.deletedOrgan) {
           // Mirror LdapSyncService.down (BE-deleted-organ-membership): keep OrganMembership intact.
@@ -242,7 +242,7 @@ export function register(program: Command): void {
         const user = await requireUser(manager, opts.email);
         const authService = new AuthenticationService(manager);
 
-        await authService.setUserAuthenticationHash(user, opts.pin, PinAuthenticator);
+        await authService.setUserAuthenticationHash(user, opts.pin, PinAuthenticator, user);
 
         const existingRevision = await manager.findOne(PointOfSaleRevision, {
           where: { name: opts.posName, pointOfSale: { deletedAt: IsNull() } },
@@ -285,7 +285,7 @@ export function register(program: Command): void {
         }
 
         const apiKey = randomBytes(32).toString('hex');
-        await authService.setUserAuthenticationHash(pos.user, apiKey, KeyAuthenticator);
+        await authService.setUserAuthenticationHash(pos.user, apiKey, KeyAuthenticator, user);
 
         return {
           ok: true,

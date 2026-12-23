@@ -25,7 +25,7 @@ import Config from '../../src/config';
 import Database from '../../src/database/database';
 import initializeDiskStorage from '../../src/files/initialize';
 import ServerSettingsStore from '../../src/server-settings/server-settings-store';
-import User from '../../src/entity/user/user';
+import User, { UserType } from '../../src/entity/user/user';
 import UserService from '../../src/service/user-service';
 import BalanceService from '../../src/service/balance-service';
 
@@ -83,6 +83,19 @@ export async function findUserByEmail(
     ...UserService.getOptions({ allowDeleted: false }),
     where: { email, deleted: false },
   });
+}
+
+export async function findScenarioActor(manager: EntityManager): Promise<User> {
+  const actor = (await findUserByEmail(manager, 'admin@sudosos.nl'))
+    ?? (await manager.findOne(User, {
+      ...UserService.getOptions({ allowDeleted: false }),
+      where: { type: UserType.LOCAL_ADMIN, deleted: false, active: true },
+    }))
+    ?? (await manager.findOne(User, UserService.getOptions({ allowDeleted: true, allowPos: true })));
+  if (!actor) {
+    throw new Error('No user found to record as scenario audit actor; run reset first.');
+  }
+  return actor;
 }
 
 export async function getUserBalanceCents(

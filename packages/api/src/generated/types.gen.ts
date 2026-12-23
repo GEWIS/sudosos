@@ -423,7 +423,7 @@ export type MarkFulfilledExternallyRequest = {
 export type PayoutRequestRequest = {
     amount: DineroObject;
     /**
-     * The bank account number to transfer the money to
+     * The IBAN of the bank account to transfer the money to
      */
     bankAccountNumber: string;
     /**
@@ -924,13 +924,17 @@ export type AuditLogEntryResponse = BaseResponse & {
      */
     actorName: string;
     /**
+     * The part of the system that performed the mutation, absent when a user did
+     */
+    systemActor?: 'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST';
+    /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role';
+    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
     /**
      * The id of the object that was mutated
      */
@@ -1568,7 +1572,7 @@ export type PaymentRequestErrorResponse = {
     /**
      * Reason the payment request operation was rejected
      */
-    code: 'INVALID_FILTER' | 'PAYMENT_REQUEST_NOT_FOUND' | 'BENEFICIARY_NOT_FOUND' | 'INVALID_EXPIRES_AT' | 'INVALID_BENEFICIARY' | 'INVALID_STATE_TRANSITION' | 'REASON_REQUIRED';
+    code: 'INVALID_FILTER' | 'PAYMENT_REQUEST_NOT_FOUND' | 'BENEFICIARY_NOT_FOUND' | 'INVALID_EXPIRES_AT' | 'INVALID_BENEFICIARY' | 'INVALID_STATE_TRANSITION' | 'PAYMENT_IN_PROGRESS' | 'REASON_REQUIRED';
     /**
      * Human-readable error message
      */
@@ -1579,7 +1583,7 @@ export type PayoutRequestErrorResponse = {
     /**
      * Reason the payout request operation was rejected
      */
-    code: 'INVALID_FILTER' | 'INVALID_AMOUNT' | 'PAYOUT_REQUEST_NOT_FOUND' | 'USER_NOT_FOUND' | 'INSUFFICIENT_BALANCE' | 'FORBIDDEN_STATE_CHANGE' | 'INVALID_STATE_TRANSITION' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'INVALID_AMOUNT' | 'PAYOUT_REQUEST_NOT_FOUND' | 'PAYOUT_REQUEST_NOT_APPROVED' | 'USER_NOT_FOUND' | 'INVALID_USER_TYPE' | 'USER_DELETED' | 'INSUFFICIENT_BALANCE' | 'FORBIDDEN_STATE_CHANGE' | 'INVALID_STATE_TRANSITION' | 'PDF_SERVICE_FAILED';
     /**
      * Human-readable error message
      */
@@ -1590,7 +1594,7 @@ export type SellerPayoutErrorResponse = {
     /**
      * Reason the seller payout operation was rejected
      */
-    code: 'INVALID_FILTER' | 'SELLER_PAYOUT_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVALID_DATE' | 'INVALID_DATE_RANGE' | 'OVERLAPPING_WINDOW' | 'PDF_SERVICE_FAILED' | 'PDF_NOT_FOUND';
+    code: 'INVALID_FILTER' | 'SELLER_PAYOUT_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVALID_DATE' | 'INVALID_DATE_RANGE' | 'OVERLAPPING_WINDOW' | 'SELLER_PAYOUT_REVERSED' | 'USER_DELETED' | 'PDF_SERVICE_FAILED' | 'PDF_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -2104,6 +2108,17 @@ export type BasePaymentRequestResponse = {
 };
 
 /**
+ * Response to creating a payment request. `emailSent` tells the creator whether they have
+ * to share the link themselves.
+ */
+export type CreatedPaymentRequestResponse = BasePaymentRequestResponse & {
+    /**
+     * Whether an email with the payment link was accepted for sending to the beneficiary. False when they have no email address or sending failed.
+     */
+    emailSent: boolean;
+};
+
+/**
  * Minimal response returned to unauthenticated callers of the public share
  * link endpoint. It deliberately omits `createdBy`, `cancelledBy`, and other
  * internal audit fields — anyone with the link can see it, so we leak as
@@ -2168,17 +2183,14 @@ export type BasePayoutRequestResponse = BaseResponse & {
      * The current status of the payout request
      */
     status?: 'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED';
-    /**
-     * The PDF of the payout request
-     */
-    pdf?: string;
 };
 
 export type PayoutRequestStatusResponse = BaseResponse & {
     /**
      * The state of this status change
      */
-    state: string;
+    state: 'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED';
+    changedBy?: BaseUserResponse;
 };
 
 export type PayoutRequestResponse = BasePayoutRequestResponse & {
@@ -2503,6 +2515,10 @@ export type SellerPayoutResponse = BaseResponse & {
      * Reference of the payout
      */
     reference: string;
+    /**
+     * When the payout was deleted, which reversed it
+     */
+    reversedAt?: string | null;
 };
 
 export type PaginatedSellerPayoutResponse = {
@@ -2904,11 +2920,11 @@ export type ExportedAuditLogEntryResponse = {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role';
+    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
     /**
      * The id of the object that was mutated
      */
@@ -3591,11 +3607,11 @@ export type GetAllAuditLogEntriesData = {
         /**
          * Filter on the recorded mutation
          */
-        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign';
+        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
         /**
          * Filter on the kind of object that was mutated
          */
-        entityType?: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role';
+        entityType?: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
         /**
          * Filter on the id of the object that was mutated
          */
@@ -6395,7 +6411,7 @@ export type CreatePaymentRequestResponses = {
     /**
      * The created payment request
      */
-    201: BasePaymentRequestResponse;
+    201: CreatedPaymentRequestResponse;
 };
 
 export type CreatePaymentRequestResponse = CreatePaymentRequestResponses[keyof CreatePaymentRequestResponses];
@@ -6452,7 +6468,7 @@ export type CancelPaymentRequestErrors = {
      */
     404: PaymentRequestErrorResponse;
     /**
-     * Request is not in PENDING state
+     * Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
      */
     409: PaymentRequestErrorResponse;
     /**
@@ -6539,7 +6555,7 @@ export type MarkPaymentRequestFulfilledExternallyErrors = {
      */
     404: PaymentRequestErrorResponse;
     /**
-     * Request is not in PENDING state
+     * Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
      */
     409: PaymentRequestErrorResponse;
     /**
@@ -6648,17 +6664,17 @@ export type GetAllPayoutRequestsData = {
          */
         approvedById?: number | Array<number>;
         /**
-         * Start date for selected transactions (inclusive)
+         * Start of the creation date range of the payout requests (inclusive)
          */
         fromDate?: string;
         /**
-         * End date for selected transactions (exclusive)
+         * End of the creation date range of the payout requests (exclusive)
          */
         tillDate?: string;
         /**
-         * Status of the payout requests (OR relation)
+         * Current status of the payout requests (OR relation)
          */
-        status?: Array<string>;
+        status?: Array<'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED'>;
         /**
          * How many payout requests the endpoint should return
          */
@@ -6705,9 +6721,13 @@ export type CreatePayoutRequestData = {
 
 export type CreatePayoutRequestErrors = {
     /**
-     * Validation error, amount not positive or user does not exist (`INVALID_AMOUNT`, `USER_NOT_FOUND`)
+     * Validation error, amount not positive or not in the system currency and precision (`INVALID_AMOUNT`), or user type cannot request payouts (`INVALID_USER_TYPE`)
      */
-    400: PayoutRequestErrorResponse;
+    400: ValidationResponse | PayoutRequestErrorResponse;
+    /**
+     * User does not exist (`USER_NOT_FOUND`)
+     */
+    404: PayoutRequestErrorResponse;
     /**
      * Insufficient balance (`INSUFFICIENT_BALANCE`)
      */
@@ -6781,7 +6801,7 @@ export type ApprovePayoutRequestErrors = {
      */
     404: PayoutRequestErrorResponse;
     /**
-     * Insufficient balance or invalid state transition (`INSUFFICIENT_BALANCE`, `INVALID_STATE_TRANSITION`)
+     * Insufficient balance, deleted requester or invalid state transition (`INSUFFICIENT_BALANCE`, `USER_DELETED`, `INVALID_STATE_TRANSITION`)
      */
     409: PayoutRequestErrorResponse;
     /**
@@ -6881,23 +6901,27 @@ export type CancelPayoutRequestResponses = {
 
 export type CancelPayoutRequestResponse = CancelPayoutRequestResponses[keyof CancelPayoutRequestResponses];
 
-export type GetPayoutRequestPdfData = {
+export type DownloadPayoutRequestPdfData = {
     body?: never;
     path: {
         /**
-         * The ID of the payout request object that should be returned
+         * The ID of the payout request to download
          */
         id: number;
     };
     query?: never;
-    url: '/payout-requests/{id}/pdf';
+    url: '/payout-requests/{id}/pdf/download';
 };
 
-export type GetPayoutRequestPdfErrors = {
+export type DownloadPayoutRequestPdfErrors = {
     /**
      * Nonexistent payout request id
      */
     404: PayoutRequestErrorResponse;
+    /**
+     * The payout request is not approved (`PAYOUT_REQUEST_NOT_APPROVED`)
+     */
+    409: PayoutRequestErrorResponse;
     /**
      * Internal server error
      */
@@ -6908,16 +6932,16 @@ export type GetPayoutRequestPdfErrors = {
     502: PayoutRequestErrorResponse;
 };
 
-export type GetPayoutRequestPdfError = GetPayoutRequestPdfErrors[keyof GetPayoutRequestPdfErrors];
+export type DownloadPayoutRequestPdfError = DownloadPayoutRequestPdfErrors[keyof DownloadPayoutRequestPdfErrors];
 
-export type GetPayoutRequestPdfResponses = {
+export type DownloadPayoutRequestPdfResponses = {
     /**
-     * The pdf location information.
+     * The requested payout request PDF
      */
-    200: PdfUrlResponse;
+    200: Blob | File;
 };
 
-export type GetPayoutRequestPdfResponse = GetPayoutRequestPdfResponses[keyof GetPayoutRequestPdfResponses];
+export type DownloadPayoutRequestPdfResponse = DownloadPayoutRequestPdfResponses[keyof DownloadPayoutRequestPdfResponses];
 
 export type GetAllPointsOfSaleData = {
     body?: never;
@@ -8367,7 +8391,7 @@ export type DeleteSellerPayoutData = {
     body?: never;
     path: {
         /**
-         * ID of the seller payout that should be updated
+         * ID of the seller payout that should be undone
          */
         id: number;
     };
@@ -8380,6 +8404,10 @@ export type DeleteSellerPayoutErrors = {
      * Seller payout not found.
      */
     404: SellerPayoutErrorResponse;
+    /**
+     * The seller payout is already reversed (`SELLER_PAYOUT_REVERSED`), or its seller is deleted (`USER_DELETED`)
+     */
+    409: SellerPayoutErrorResponse;
     /**
      * Internal server error.
      */
@@ -8456,6 +8484,10 @@ export type UpdateSellerPayoutErrors = {
      */
     404: SellerPayoutErrorResponse;
     /**
+     * The seller payout is reversed (`SELLER_PAYOUT_REVERSED`)
+     */
+    409: SellerPayoutErrorResponse;
+    /**
      * Internal server error.
      */
     500: InternalServerErrorResponse;
@@ -8523,6 +8555,10 @@ export type GetSellerPayoutReportPdfErrors = {
      * SellerPayout not found.
      */
     404: SellerPayoutErrorResponse;
+    /**
+     * The seller payout was reversed before it got a PDF (`SELLER_PAYOUT_REVERSED`)
+     */
+    409: SellerPayoutErrorResponse;
     /**
      * Internal server error.
      */

@@ -723,6 +723,7 @@ export const zPaymentRequestErrorResponse = z.object({
         'INVALID_EXPIRES_AT',
         'INVALID_BENEFICIARY',
         'INVALID_STATE_TRANSITION',
+        'PAYMENT_IN_PROGRESS',
         'REASON_REQUIRED'
     ]),
     message: z.string()
@@ -733,7 +734,10 @@ export const zPayoutRequestErrorResponse = z.object({
         'INVALID_FILTER',
         'INVALID_AMOUNT',
         'PAYOUT_REQUEST_NOT_FOUND',
+        'PAYOUT_REQUEST_NOT_APPROVED',
         'USER_NOT_FOUND',
+        'INVALID_USER_TYPE',
+        'USER_DELETED',
         'INSUFFICIENT_BALANCE',
         'FORBIDDEN_STATE_CHANGE',
         'INVALID_STATE_TRANSITION',
@@ -750,6 +754,8 @@ export const zSellerPayoutErrorResponse = z.object({
         'INVALID_DATE',
         'INVALID_DATE_RANGE',
         'OVERLAPPING_WINDOW',
+        'SELLER_PAYOUT_REVERSED',
+        'USER_DELETED',
         'PDF_SERVICE_FAILED',
         'PDF_NOT_FOUND'
     ]),
@@ -1037,10 +1043,6 @@ export const zPaymentRequestStartResponse = z.object({
     clientSecret: z.string()
 });
 
-export const zPayoutRequestStatusResponse = zBaseResponse.and(z.object({
-    state: z.string()
-}));
-
 /**
  * Minimal API Response for the `point of sale` entity, carrying only the id and revision.
  */
@@ -1291,7 +1293,36 @@ export const zExportedAuditLogEntryResponse = z.object({
         'role.add_permissions',
         'role.delete_permission',
         'role.assign',
-        'role.unassign'
+        'role.unassign',
+        'user.create',
+        'user.update',
+        'user.update_type',
+        'user.delete',
+        'user.set_authenticator',
+        'user.delete_authenticator',
+        'user.request_password_reset',
+        'user.reset_password',
+        'user.accept_tos',
+        'user.update_settings',
+        'user.update_notification_preference',
+        'user.compute_wrapped',
+        'organ.update_settings',
+        'organ.update_members',
+        'server_setting.update',
+        'banner.create',
+        'banner.update',
+        'banner.delete',
+        'terminal_payment.create',
+        'terminal_payment.start',
+        'terminal_payment.decline',
+        'terminal_payment.cancel',
+        'terminal_payment.settle',
+        'stripe_deposit.create',
+        'stripe_deposit.cancel',
+        'stripe_deposit.settle',
+        'payment_request.start',
+        'payment_request.settle',
+        'payment_request.settle_refused'
     ]),
     entityType: z.enum([
         'Invoice',
@@ -1311,7 +1342,12 @@ export const zExportedAuditLogEntryResponse = z.object({
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'Role'
+        'Role',
+        'User',
+        'ServerSetting',
+        'Banner',
+        'TerminalPayment',
+        'StripeDeposit'
     ]),
     entityId: z.string().optional(),
     createdAt: z.string()
@@ -1360,6 +1396,14 @@ export const zBaseUserResponse = zBaseResponse.and(z.object({
 export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
     actor: zBaseUserResponse.optional(),
     actorName: z.string(),
+    systemActor: z.enum([
+        'LDAP_SYNC',
+        'GEWISDB_SYNC',
+        'USER_EXPIRY',
+        'STRIPE',
+        'PAYMENT_LINK',
+        'PASSWORD_RESET_REQUEST'
+    ]).optional(),
     action: z.enum([
         'invoice.create',
         'invoice.update',
@@ -1405,7 +1449,36 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'role.add_permissions',
         'role.delete_permission',
         'role.assign',
-        'role.unassign'
+        'role.unassign',
+        'user.create',
+        'user.update',
+        'user.update_type',
+        'user.delete',
+        'user.set_authenticator',
+        'user.delete_authenticator',
+        'user.request_password_reset',
+        'user.reset_password',
+        'user.accept_tos',
+        'user.update_settings',
+        'user.update_notification_preference',
+        'user.compute_wrapped',
+        'organ.update_settings',
+        'organ.update_members',
+        'server_setting.update',
+        'banner.create',
+        'banner.update',
+        'banner.delete',
+        'terminal_payment.create',
+        'terminal_payment.start',
+        'terminal_payment.decline',
+        'terminal_payment.cancel',
+        'terminal_payment.settle',
+        'stripe_deposit.create',
+        'stripe_deposit.cancel',
+        'stripe_deposit.settle',
+        'payment_request.start',
+        'payment_request.settle',
+        'payment_request.settle_refused'
     ]),
     entityType: z.enum([
         'Invoice',
@@ -1425,7 +1498,12 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'Role'
+        'Role',
+        'User',
+        'ServerSetting',
+        'Banner',
+        'TerminalPayment',
+        'StripeDeposit'
     ]),
     entityId: z.string().optional(),
     changes: z.record(z.string(), z.unknown()).optional()
@@ -1561,6 +1639,14 @@ export const zBasePaymentRequestResponse = z.object({
     ])
 });
 
+/**
+ * Response to creating a payment request. `emailSent` tells the creator whether they have
+ * to share the link themselves.
+ */
+export const zCreatedPaymentRequestResponse = zBasePaymentRequestResponse.and(z.object({
+    emailSent: z.boolean()
+}));
+
 export const zPaginatedBasePaymentRequestResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zBasePaymentRequestResponse)
@@ -1575,8 +1661,17 @@ export const zBasePayoutRequestResponse = zBaseResponse.and(z.object({
         'APPROVED',
         'DENIED',
         'CANCELLED'
-    ]).optional(),
-    pdf: z.string().optional()
+    ]).optional()
+}));
+
+export const zPayoutRequestStatusResponse = zBaseResponse.and(z.object({
+    state: z.enum([
+        'CREATED',
+        'APPROVED',
+        'DENIED',
+        'CANCELLED'
+    ]),
+    changedBy: zBaseUserResponse.optional()
 }));
 
 export const zPayoutRequestResponse = zBasePayoutRequestResponse.and(z.object({
@@ -1621,7 +1716,8 @@ export const zSellerPayoutResponse = zBaseResponse.and(z.object({
     amount: zDineroObject,
     startDate: z.string(),
     endDate: z.string(),
-    reference: z.string()
+    reference: z.string(),
+    reversedAt: z.string().nullish()
 }));
 
 export const zPaginatedSellerPayoutResponse = z.object({
@@ -2218,7 +2314,36 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'role.add_permissions',
         'role.delete_permission',
         'role.assign',
-        'role.unassign'
+        'role.unassign',
+        'user.create',
+        'user.update',
+        'user.update_type',
+        'user.delete',
+        'user.set_authenticator',
+        'user.delete_authenticator',
+        'user.request_password_reset',
+        'user.reset_password',
+        'user.accept_tos',
+        'user.update_settings',
+        'user.update_notification_preference',
+        'user.compute_wrapped',
+        'organ.update_settings',
+        'organ.update_members',
+        'server_setting.update',
+        'banner.create',
+        'banner.update',
+        'banner.delete',
+        'terminal_payment.create',
+        'terminal_payment.start',
+        'terminal_payment.decline',
+        'terminal_payment.cancel',
+        'terminal_payment.settle',
+        'stripe_deposit.create',
+        'stripe_deposit.cancel',
+        'stripe_deposit.settle',
+        'payment_request.start',
+        'payment_request.settle',
+        'payment_request.settle_refused'
     ]).optional(),
     entityType: z.enum([
         'Invoice',
@@ -2238,7 +2363,12 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
-        'Role'
+        'Role',
+        'User',
+        'ServerSetting',
+        'Banner',
+        'TerminalPayment',
+        'StripeDeposit'
     ]).optional(),
     entityId: z.string().optional(),
     fromDate: z.string().optional(),
@@ -2879,7 +3009,7 @@ export const zCreatePaymentRequestBody = zCreatePaymentRequestRequest;
 /**
  * The created payment request
  */
-export const zCreatePaymentRequestResponse = zBasePaymentRequestResponse;
+export const zCreatePaymentRequestResponse = zCreatedPaymentRequestResponse;
 
 export const zGetSinglePaymentRequestPath = z.object({
     id: z.string()
@@ -2951,7 +3081,12 @@ export const zGetAllPayoutRequestsQuery = z.object({
     ]).optional(),
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
-    status: z.array(z.string()).optional(),
+    status: z.array(z.enum([
+        'CREATED',
+        'APPROVED',
+        'DENIED',
+        'CANCELLED'
+    ])).optional(),
     take: z.int().optional(),
     skip: z.int().optional()
 });
@@ -3007,14 +3142,14 @@ export const zCancelPayoutRequestPath = z.object({
  */
 export const zCancelPayoutRequestResponse = zPayoutRequestResponse;
 
-export const zGetPayoutRequestPdfPath = z.object({
+export const zDownloadPayoutRequestPdfPath = z.object({
     id: z.int()
 });
 
 /**
- * The pdf location information.
+ * The requested payout request PDF
  */
-export const zGetPayoutRequestPdfResponse = zPdfUrlResponse;
+export const zDownloadPayoutRequestPdfResponse = z.string();
 
 export const zGetAllPointsOfSaleQuery = z.object({
     take: z.int().optional(),

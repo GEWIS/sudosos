@@ -32,7 +32,7 @@ import UserNotificationPreferenceService from '../../src/service/user-notificati
 import OrganSettingsStore from '../../src/organ-settings/organ-settings-store';
 import { THEME_TIERS, type ThemeTier } from '../../src/entity/organ-setting';
 import { NotificationTypes } from '../../src/notifications/notification-types';
-import { emitJson, parseIntOption, withBackend, findUserByEmail } from './core';
+import { emitJson, parseIntOption, withBackend, findScenarioActor, findUserByEmail } from './core';
 
 function requireTest(): void {
   if (!Config.get().app.isTest) throw new Error('Wallet fixtures require NODE_ENV=test');
@@ -62,7 +62,7 @@ export function register(program: Command): void {
         const row = existing ?? Object.assign(new MemberUser(), { user, userId: user.id });
         row.memberId = memberId;
         await manager.save(row);
-        if (opts.nickname !== undefined) await new UserService().updateUser(user.id, { nickname: opts.nickname });
+        if (opts.nickname !== undefined) await new UserService().updateUser(user.id, { nickname: opts.nickname }, user);
         const updated = await requireUser(manager, opts.email);
         return {
           ok: true,
@@ -112,7 +112,7 @@ export function register(program: Command): void {
       const result = await withBackend(async (connection) => {
         const { manager } = connection;
         const user = await requireUser(manager, opts.email);
-        const nfc = await new AuthenticationService(manager).setUserAuthenticationNfc(user, opts.code, NfcAuthenticator);
+        const nfc = await new AuthenticationService(manager).setUserAuthenticationNfc(user, opts.code, NfcAuthenticator, user);
         return { ok: true, user: { id: user.id, email: user.email }, nfcCode: nfc.nfcCode };
       });
       emitJson(result);
@@ -166,8 +166,9 @@ export function register(program: Command): void {
           where: { firstName: opts.organName, type: UserType.ORGAN },
         });
         if (!organ) throw new Error(`Organ not found (${opts.organName}).`);
+        const actor = await findScenarioActor(manager);
         const store = new OrganSettingsStore(manager);
-        await store.setSettings(organ.id, { theme, themeTier });
+        await store.setSettings(organ.id, { theme, themeTier }, actor);
         const settings = await store.getAllSettings(organ.id);
         return {
           ok: true,

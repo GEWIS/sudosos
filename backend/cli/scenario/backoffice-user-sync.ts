@@ -23,7 +23,7 @@ import LDAPAuthenticator from '../../src/entity/authenticator/ldap-authenticator
 import MemberUser from '../../src/entity/user/member-user';
 import User, { UserType } from '../../src/entity/user/user';
 import UserService from '../../src/service/user-service';
-import { emitJson, findUserByEmail, getUserBalanceCents, withBackend } from './core';
+import { emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, withBackend } from './core';
 
 const LDAP_TARGET_TYPES: UserType[] = [UserType.MEMBER, UserType.ORGAN, UserType.INTEGRATION];
 
@@ -57,6 +57,7 @@ export function register(program: Command): void {
         const { manager } = connection;
         let user = await findUserByEmail(manager, opts.email);
         if (!user) {
+          const actor = await findScenarioActor(manager);
           const firstName = opts.email.split('@')[0] || 'Sync';
           const created = await new UserService().createUser({
             firstName,
@@ -65,11 +66,11 @@ export function register(program: Command): void {
             type: requestedType,
             ofAge: true,
             canGoIntoDebt: false,
-          });
+          }, actor);
           if (!created) {
             throw new Error(`Failed to create user for "${opts.email}".`);
           }
-          user = (await new UserService().updateUser(created.id, { active: true })) ?? created;
+          user = (await new UserService().updateUser(created.id, { active: true }, actor)) ?? created;
         }
         if (!LDAP_TARGET_TYPES.includes(user.type)) {
           throw new Error(`User "${opts.email}" has type ${user.type}, expected one of ${LDAP_TARGET_TYPES.join(', ')}.`);
