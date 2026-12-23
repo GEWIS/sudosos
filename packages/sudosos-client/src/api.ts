@@ -5136,19 +5136,6 @@ export type PayoutRequestStatusResponseStateEnum = typeof PayoutRequestStatusRes
 /**
  * 
  * @export
- * @interface PdfUrlResponse
- */
-export interface PdfUrlResponse {
-    /**
-     * The pdf url
-     * @type {string}
-     * @memberof PdfUrlResponse
-     */
-    'pdf'?: string;
-}
-/**
- * 
- * @export
  * @interface PdfVersionResponse
  */
 export interface PdfVersionResponse {
@@ -24391,6 +24378,44 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
+         * @summary Download the current pdf of a seller payout report.
+         * @param {number} id ID of the seller payout whose report should be returned
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadSellerPayoutReportPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadSellerPayoutReportPdf', 'id', id)
+            const localVarPath = `/seller-payouts/{id}/report/pdf/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Download a stored pdf version of a seller payout report.
          * @param {number} id The id of the seller payout
          * @param {number} pdfId The id of the stored pdf version
@@ -24501,44 +24526,6 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getSellerPayoutReport', 'id', id)
             const localVarPath = `/seller-payouts/{id}/report`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Get a single seller payout\'s sales report as PDF
-         * @param {number} id ID of the seller payout whose report should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getSellerPayoutReportPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getSellerPayoutReportPdf', 'id', id)
-            const localVarPath = `/seller-payouts/{id}/report/pdf`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -24724,6 +24711,19 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download the current pdf of a seller payout report.
+         * @param {number} id ID of the seller payout whose report should be returned
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadSellerPayoutReportPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadSellerPayoutReportPdf(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['SellerPayoutsApi.downloadSellerPayoutReportPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Download a stored pdf version of a seller payout report.
          * @param {number} id The id of the seller payout
          * @param {number} pdfId The id of the stored pdf version
@@ -24764,19 +24764,6 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReport(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReport']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Get a single seller payout\'s sales report as PDF
-         * @param {number} id ID of the seller payout whose report should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getSellerPayoutReportPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReportPdf(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReportPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -24851,6 +24838,16 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
+         * @summary Download the current pdf of a seller payout report.
+         * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadSellerPayoutReportPdf(requestParameters: SellerPayoutsApiDownloadSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Download a stored pdf version of a seller payout report.
          * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -24878,16 +24875,6 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          */
         getSellerPayoutReport(requestParameters: SellerPayoutsApiGetSellerPayoutReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<ReportResponse> {
             return localVarFp.getSellerPayoutReport(requestParameters.id, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get a single seller payout\'s sales report as PDF
-         * @param {SellerPayoutsApiGetSellerPayoutReportPdfRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getSellerPayoutReportPdf(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -24946,6 +24933,20 @@ export interface SellerPayoutsApiDeleteSellerPayoutRequest {
      * ID of the seller payout that should be undone
      * @type {number}
      * @memberof SellerPayoutsApiDeleteSellerPayout
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for downloadSellerPayoutReportPdf operation in SellerPayoutsApi.
+ * @export
+ * @interface SellerPayoutsApiDownloadSellerPayoutReportPdfRequest
+ */
+export interface SellerPayoutsApiDownloadSellerPayoutReportPdfRequest {
+    /**
+     * ID of the seller payout whose report should be returned
+     * @type {number}
+     * @memberof SellerPayoutsApiDownloadSellerPayoutReportPdf
      */
     readonly id: number
 }
@@ -25023,20 +25024,6 @@ export interface SellerPayoutsApiGetSellerPayoutReportRequest {
      * ID of the seller payout whose report should be returned
      * @type {number}
      * @memberof SellerPayoutsApiGetSellerPayoutReport
-     */
-    readonly id: number
-}
-
-/**
- * Request parameters for getSellerPayoutReportPdf operation in SellerPayoutsApi.
- * @export
- * @interface SellerPayoutsApiGetSellerPayoutReportPdfRequest
- */
-export interface SellerPayoutsApiGetSellerPayoutReportPdfRequest {
-    /**
-     * ID of the seller payout whose report should be returned
-     * @type {number}
-     * @memberof SellerPayoutsApiGetSellerPayoutReportPdf
      */
     readonly id: number
 }
@@ -25123,6 +25110,18 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download the current pdf of a seller payout report.
+     * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SellerPayoutsApi
+     */
+    public downloadSellerPayoutReportPdf(requestParameters: SellerPayoutsApiDownloadSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig) {
+        return SellerPayoutsApiFp(this.configuration).downloadSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Download a stored pdf version of a seller payout report.
      * @param {SellerPayoutsApiDownloadSellerPayoutReportPdfVersionRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -25155,18 +25154,6 @@ export class SellerPayoutsApi extends BaseAPI {
      */
     public getSellerPayoutReport(requestParameters: SellerPayoutsApiGetSellerPayoutReportRequest, options?: RawAxiosRequestConfig) {
         return SellerPayoutsApiFp(this.configuration).getSellerPayoutReport(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get a single seller payout\'s sales report as PDF
-     * @param {SellerPayoutsApiGetSellerPayoutReportPdfRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof SellerPayoutsApi
-     */
-    public getSellerPayoutReportPdf(requestParameters: SellerPayoutsApiGetSellerPayoutReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return SellerPayoutsApiFp(this.configuration).getSellerPayoutReportPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
