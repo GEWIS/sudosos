@@ -719,6 +719,12 @@ export interface BalanceResponse {
      */
     'active': boolean;
     /**
+     * Whether the account is deleted now, whatever the date of the balance
+     * @type {boolean}
+     * @memberof BalanceResponse
+     */
+    'deleted': boolean;
+    /**
      * Date at which this user had this balance
      * @type {string}
      * @memberof BalanceResponse
