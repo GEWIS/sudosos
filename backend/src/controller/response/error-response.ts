@@ -224,7 +224,7 @@ export type DebtorErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} InactiveAdministrativeCostErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,USER_DELETED,INSUFFICIENT_BALANCE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the inactive administrative cost request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,USER_DELETED,INSUFFICIENT_BALANCE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED,INVALID_DATE_RANGE,COST_REPORT_NOT_FOUND,OVERLAPPING_REPORT,REPORTED_COST,VAT_GROUP_NOT_CONFIGURED,COST_REPORT_CANCELLED,PDF_NOT_FOUND - Reason the inactive administrative cost request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
@@ -234,6 +234,13 @@ export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
 | 'INSUFFICIENT_BALANCE'
 | 'NOT_IMPLEMENTED'
 | 'PDF_SERVICE_FAILED'
+| 'INVALID_DATE_RANGE'
+| 'COST_REPORT_NOT_FOUND'
+| 'COST_REPORT_CANCELLED'
+| 'PDF_NOT_FOUND'
+| 'OVERLAPPING_REPORT'
+| 'REPORTED_COST'
+| 'VAT_GROUP_NOT_CONFIGURED'
 >;
 
 /**

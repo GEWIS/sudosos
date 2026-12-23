@@ -32,29 +32,39 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import InactiveAdministrativeCostService, { InactiveAdministrativeCostFilterParameters } from '../service/inactive-administrative-cost-service';
 import { parseInactiveAdministrativeCostFilterParameters } from './request/filters/inactive-administrative-cost-filters';
 import {
+  CreateInactiveAdministrativeCostReportRequest,
   CreateInactiveAdministrativeCostRequest,
   HandoutInactiveAdministrativeCostsRequest,
+  UpdateInactiveAdministrativeCostReportRequest,
 } from './request/inactive-administrative-cost-request';
 import {
   ConflictError,
+  HighVatGroupNotConfiguredError,
   InsufficientBalanceError,
+  InvalidInputError,
   NotImplementedError,
+  NotFoundError,
   PdfError,
+  ReportedRecordError,
 } from '../errors';
 import {
+  createInactiveAdministrativeCostReportRequestSpec,
   createInactiveAdministrativeCostRequestSpec,
   handoutInactiveAdministrativeCostsRequestSpec,
+  updateInactiveAdministrativeCostReportRequestSpec,
 } from './request/validators/inactive-administrative-cost-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
-import { asBoolean, asFromAndTillDate } from '../helpers/validators';
-import { formatTitleDate } from '../helpers/pdf';
+import { asBoolean, asDate, asFromAndTillDate } from '../helpers/validators';
+import { ReturnFileType } from '../helpers/pdf';
+import { sendPdfOrHtml } from '../helpers/express-pdf';
 import InactiveAdministrativeCostReportPdfService from '../service/pdf/inactive-administrative-cost-report-pdf-service';
 import {
   InactiveAdministrativeCostErrorResponse,
   InternalServerErrorResponse,
   sendError,
 } from './response/error-response';
+import { PdfVersionResponse } from './response/simple-file-response';
 
 
 export default class InactiveAdministrativeCostController extends BaseController {
@@ -71,6 +81,8 @@ export default class InactiveAdministrativeCostController extends BaseController
     super(options);
     this.configureLogger(this.logger);
     globalAsyncValidatorRegistry.register('CreateInactiveAdministrativeCostRequest', createInactiveAdministrativeCostRequestSpec);
+    globalAsyncValidatorRegistry.register('CreateInactiveAdministrativeCostReportRequest', createInactiveAdministrativeCostReportRequestSpec);
+    globalAsyncValidatorRegistry.register('UpdateInactiveAdministrativeCostReportRequest', updateInactiveAdministrativeCostReportRequestSpec);
     globalAsyncValidatorRegistry.register('HandoutInactiveAdministrativeCostsRequest', handoutInactiveAdministrativeCostsRequestSpec);
   }
 
@@ -126,10 +138,48 @@ export default class InactiveAdministrativeCostController extends BaseController
           handler: this.getInactiveAdministrativeCostReport.bind(this),
         },
       },
-      '/report/pdf': {
+      '/reports': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'InactiveAdministrativeCost', ['*']),
-          handler: this.getInactiveAdministrativeCostReportPdf.bind(this),
+          handler: this.listInactiveAdministrativeCostReports.bind(this),
+        },
+        POST: {
+          body: { modelName: 'CreateInactiveAdministrativeCostReportRequest' },
+          policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'InactiveAdministrativeCost', ['*']),
+          handler: this.createInactiveAdministrativeCostReport.bind(this),
+        },
+      },
+      '/reports/:id(\\d+)': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'InactiveAdministrativeCost', ['*']),
+          handler: this.getStoredInactiveAdministrativeCostReport.bind(this),
+        },
+        PATCH: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'InactiveAdministrativeCost', ['*']),
+          handler: this.updateInactiveAdministrativeCostReport.bind(this),
+          body: { modelName: 'UpdateInactiveAdministrativeCostReportRequest' },
+        },
+        DELETE: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'InactiveAdministrativeCost', ['*']),
+          handler: this.deleteInactiveAdministrativeCostReport.bind(this),
+        },
+      },
+      '/reports/:id(\\d+)/pdf': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'InactiveAdministrativeCost', ['*']),
+          handler: this.getStoredInactiveAdministrativeCostReportPdf.bind(this),
+        },
+      },
+      '/reports/:id(\\d+)/pdfs': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'InactiveAdministrativeCost', ['*']),
+          handler: this.getStoredInactiveAdministrativeCostReportPdfs.bind(this),
+        },
+      },
+      '/reports/:id(\\d+)/pdfs/:pdfId(\\d+)/download': {
+        GET: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'all', 'InactiveAdministrativeCost', ['*']),
+          handler: this.downloadStoredInactiveAdministrativeCostReportPdfVersion.bind(this),
         },
       },
     };
@@ -262,7 +312,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @security JWT
    * @param {integer} id.path.required - The id of the inactive administrative cost which should be deleted.
    * @return {InactiveAdministrativeCostErrorResponse} 404 - InactiveAdministrativeCost not found
-   * @return {InactiveAdministrativeCostErrorResponse} 409 - The charged user is deleted (`USER_DELETED`)
+   * @return {InactiveAdministrativeCostErrorResponse} 409 - The charged user is deleted (`USER_DELETED`) or the cost is included in a stored report (`REPORTED_COST`)
    * @return 204 - Deletion success
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -282,6 +332,12 @@ export default class InactiveAdministrativeCostController extends BaseController
       }
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ReportedRecordError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(
+          res, 409, 'REPORTED_COST', 'Inactive administrative cost is included in a stored report.',
+        );
+        return;
+      }
       if (error instanceof ConflictError) {
         sendError<InactiveAdministrativeCostErrorResponse>(
           res, 409, 'USER_DELETED', 'Cannot delete the inactive administrative cost of a deleted user.',
@@ -393,10 +449,11 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @operationId getInactiveAdministrativeCostReport
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
-   * @param {string} fromDate.query - The start date of the report, inclusive
-   * @param {string} tillDate.query - The end date of the report, exclusive
-   * @return {InactiveAdministrativeCostReportResponse} 200 - The requested report
-   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error
+   * @param {string} fromDate.query.required - The start date of the report, inclusive
+   * @param {string} tillDate.query.required - The end date of the report, exclusive
+   * @return {InactiveAdministrativeCostReportPreviewResponse} 200 - The requested report
+   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error (`INVALID_FILTER`)
+   * @return {InactiveAdministrativeCostErrorResponse} 409 - The high VAT group is not set or deleted (`VAT_GROUP_NOT_CONFIGURED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getInactiveAdministrativeCostReport(req: RequestWithToken, res: Response): Promise<void> {
@@ -407,6 +464,7 @@ export default class InactiveAdministrativeCostController extends BaseController
       const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
       tillDate = filters.tillDate;
+      if (!fromDate || !tillDate) throw new InvalidInputError('fromDate and tillDate are required.');
     } catch (e) {
       sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
@@ -414,61 +472,319 @@ export default class InactiveAdministrativeCostController extends BaseController
 
     try {
       const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, tillDate);
-      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(report));
+      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportPreviewResponse(report));
     } catch (error) {
+      if (error instanceof HighVatGroupNotConfiguredError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 409, 'VAT_GROUP_NOT_CONFIGURED', 'The high VAT group is not set in the server settings, or it is deleted.');
+        return;
+      }
       this.logger.error('inactive_administrative_cost.get_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
   /**
-   * GET /inactive-administrative-costs/report/pdf
-   * @summary Get a report of all inactive administrative costs in pdf format
-   * @operationId getInactiveAdministrativeCostReportPdf
+   * GET /inactive-administrative-costs/reports
+   * @summary Get all stored inactive administrative cost reports, newest first
+   * @operationId listInactiveAdministrativeCostReports
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
-   * @param {string} fromDate.query.required - The start date of the report, inclusive
-   * @param {string} tillDate.query.required - The end date of the report, exclusive
-   * @returns {string} 200 - The requested report - application/pdf
-   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error
-   * @return {InactiveAdministrativeCostErrorResponse} 502 - PDF Generator service failed
+   * @param {integer} take.query - How many reports the endpoint should return
+   * @param {integer} skip.query - How many reports should be skipped (for pagination)
+   * @return {PaginatedInactiveAdministrativeCostReportResponse} 200 - Stored inactive administrative cost reports
+   * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
-  public async getInactiveAdministrativeCostReportPdf(req: RequestWithToken, res: Response): Promise<void> {
-    this.logger.trace('inactive_administrative_cost.get_report_pdf', { query: req.query });
+  public async listInactiveAdministrativeCostReports(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('inactive_administrative_cost.list_reports', { query: req.query });
 
-    let fromDate, tillDate;
+    let take;
+    let skip;
     try {
-      const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
-      fromDate = filters.fromDate;
-      tillDate = filters.tillDate;
+      const pagination = parseRequestPagination(req);
+      take = pagination.take;
+      skip = pagination.skip;
     } catch (e) {
       sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
     }
 
     try {
-      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, tillDate);
-
-      const pdf = await new InactiveAdministrativeCostReportPdfService().pdf(report);
-      const from = formatTitleDate(fromDate);
-      const to = formatTitleDate(tillDate);
-      const fileName = `inactive-cost-report-${from}-${to}.pdf`;
-
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.status(200).send(pdf);
+      const [reports, count] = await new InactiveAdministrativeCostService()
+        .getInactiveAdministrativeCostReports({ take, skip });
+      const records = reports.map((r) => InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(r));
+      res.json(toResponse(records, count, { take, skip }));
     } catch (error) {
-      this.logger.error('inactive_administrative_cost.get_report_pdf.failed', error);
+      this.logger.error('inactive_administrative_cost.list_reports.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * POST /inactive-administrative-costs/reports
+   * @summary Store a report of all inactive administrative costs for a period
+   * @operationId createInactiveAdministrativeCostReport
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
+   * @security JWT
+   * @param {CreateInactiveAdministrativeCostReportRequest} request.body.required - The period and reference of the report
+   * @return {InactiveAdministrativeCostReportResponse} 201 - The stored report
+   * @return {ValidationResponse|InactiveAdministrativeCostErrorResponse} 400 - Validation error, invalid date range (`INVALID_DATE_RANGE`) or invalid date filter (`INVALID_FILTER`)
+   * @return {InactiveAdministrativeCostErrorResponse} 409 - The period overlaps a stored report (`OVERLAPPING_REPORT`), or the high VAT group is not set or deleted (`VAT_GROUP_NOT_CONFIGURED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async createInactiveAdministrativeCostReport(req: RequestWithToken, res: Response): Promise<void> {
+    const body = req.body as CreateInactiveAdministrativeCostReportRequest;
+    this.logger.trace('inactive_administrative_cost.create_report', { request: body });
+
+    let fromDate: Date | undefined;
+    let toDate: Date | undefined;
+    try {
+      fromDate = asDate(body.fromDate);
+      toDate = asDate(body.toDate);
+      if (!fromDate || !toDate) {
+        throw new InvalidInputError('fromDate and toDate must be valid dates.');
+      }
+    } catch (e) {
+      sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+
+    try {
+      const report = await new InactiveAdministrativeCostService().createInactiveAdministrativeCostReport(
+        { fromDate, toDate, reference: body.reference.trim() },
+        req.token.user,
+      );
+      await new InactiveAdministrativeCostReportPdfService().storeIssued(report);
+      res.status(201).json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(report));
+    } catch (error) {
+      if (error instanceof InvalidInputError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'The report period is invalid or in the future.');
+        return;
+      }
+      if (error instanceof HighVatGroupNotConfiguredError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 409, 'VAT_GROUP_NOT_CONFIGURED', 'The high VAT group is not set in the server settings, or it is deleted.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 409, 'OVERLAPPING_REPORT', 'The report period overlaps an existing inactive administrative cost report.');
+        return;
+      }
+      this.logger.error('inactive_administrative_cost.create_report.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /inactive-administrative-costs/reports/{id}
+   * @summary Get a stored inactive administrative cost report
+   * @operationId getStoredInactiveAdministrativeCostReport
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored inactive administrative cost report
+   * @return {InactiveAdministrativeCostReportResponse} 200 - The stored report
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getStoredInactiveAdministrativeCostReport(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('inactive_administrative_cost.get_stored_report', { id });
+
+    try {
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReportById(Number.parseInt(id, 10));
+      if (!report) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'COST_REPORT_NOT_FOUND', 'Inactive administrative cost report not found.');
+        return;
+      }
+      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(report));
+    } catch (error) {
+      this.logger.error('inactive_administrative_cost.get_stored_report.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * PATCH /inactive-administrative-costs/reports/{id}
+   * @summary Update the reference of a stored inactive administrative cost report
+   * @operationId updateInactiveAdministrativeCostReport
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored inactive administrative cost report
+   * @param {UpdateInactiveAdministrativeCostReportRequest} request.body.required - The new reference
+   * @return {InactiveAdministrativeCostReportResponse} 200 - The updated report
+   * @return {ValidationResponse|InactiveAdministrativeCostErrorResponse} 400 - Validation error
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+   * @return {InactiveAdministrativeCostErrorResponse} 409 - Inactive administrative cost report is cancelled (`COST_REPORT_CANCELLED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async updateInactiveAdministrativeCostReport(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    const body = req.body as UpdateInactiveAdministrativeCostReportRequest;
+    this.logger.trace('inactive_administrative_cost.update_report', { id, request: body });
+
+    try {
+      const report = await new InactiveAdministrativeCostService().updateInactiveAdministrativeCostReport(
+        Number.parseInt(id, 10),
+        { reference: body.reference.trim() },
+        req.token.user,
+      );
+      if (!report) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'COST_REPORT_NOT_FOUND', 'Inactive administrative cost report not found.');
+        return;
+      }
+
+      await new InactiveAdministrativeCostReportPdfService().storeIssued(report);
+      res.json(InactiveAdministrativeCostService.asInactiveAdministrativeCostReportResponse(report));
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 409, 'COST_REPORT_CANCELLED', 'Inactive administrative cost report is cancelled.');
+        return;
+      }
+      this.logger.error('inactive_administrative_cost.update_report.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * DELETE /inactive-administrative-costs/reports/{id}
+   * @summary Cancel a stored inactive administrative cost report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+   * @operationId deleteInactiveAdministrativeCostReport
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored inactive administrative cost report
+   * @return 204 - Success
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+   * @return {InactiveAdministrativeCostErrorResponse} 409 - Inactive administrative cost report is cancelled (`COST_REPORT_CANCELLED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async deleteInactiveAdministrativeCostReport(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('inactive_administrative_cost.delete_report', { id });
+
+    try {
+      const report = await new InactiveAdministrativeCostService()
+        .deleteInactiveAdministrativeCostReport(Number.parseInt(id, 10), req.token.user);
+      if (!report) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'COST_REPORT_NOT_FOUND', 'Inactive administrative cost report not found.');
+        return;
+      }
+
+      await new InactiveAdministrativeCostReportPdfService().storeIssued(report);
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 409, 'COST_REPORT_CANCELLED', 'Inactive administrative cost report is cancelled.');
+        return;
+      }
+      this.logger.error('inactive_administrative_cost.delete_report.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /inactive-administrative-costs/reports/{id}/pdf
+   * @summary Download the pdf of a stored inactive administrative cost report
+   * @operationId getStoredInactiveAdministrativeCostReportPdf
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored inactive administrative cost report
+   * @returns {string} 200 - The requested inactive administrative cost report PDF - application/pdf
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+   * @return {InactiveAdministrativeCostErrorResponse} 502 - PDF Generator service failed (`PDF_SERVICE_FAILED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getStoredInactiveAdministrativeCostReportPdf(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('inactive_administrative_cost.get_stored_report_pdf', { id });
+
+    try {
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReportById(Number.parseInt(id, 10));
+      if (!report) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'COST_REPORT_NOT_FOUND', 'Inactive administrative cost report not found.');
+        return;
+      }
+
+      const data = await new InactiveAdministrativeCostReportPdfService().download(report);
+      sendPdfOrHtml(res, data, `inactive-cost-report-${report.id}`, ReturnFileType.PDF);
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'COST_REPORT_NOT_FOUND', 'Inactive administrative cost report not found.');
+        return;
+      }
+      this.logger.error('inactive_administrative_cost.get_stored_report_pdf.failed', error);
       if (error instanceof PdfError) {
-        sendError<InactiveAdministrativeCostErrorResponse>(
-          res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.',
-        );
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
       }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
 
+  /**
+   * GET /inactive-administrative-costs/reports/{id}/pdfs
+   * @summary List the stored pdf versions of an inactive administrative cost report, newest first
+   * @operationId getStoredInactiveAdministrativeCostReportPdfs
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored inactive administrative cost report
+   * @return {Array<PdfVersionResponse>} 200 - The stored pdf versions
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getStoredInactiveAdministrativeCostReportPdfs(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('inactive_administrative_cost.get_stored_report_pdfs', { id });
+
+    try {
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReportById(Number.parseInt(id, 10));
+      if (!report) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'COST_REPORT_NOT_FOUND', 'Inactive administrative cost report not found.');
+        return;
+      }
+
+      const versions = await new InactiveAdministrativeCostReportPdfService().getVersions(report.id);
+      res.status(200).json(versions.map(InactiveAdministrativeCostReportPdfService.asPdfVersionResponse) as PdfVersionResponse[]);
+    } catch (error) {
+      this.logger.error('inactive_administrative_cost.get_stored_report_pdfs.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /inactive-administrative-costs/reports/{id}/pdfs/{pdfId}/download
+   * @summary Download a stored pdf version of an inactive administrative cost report
+   * @operationId downloadStoredInactiveAdministrativeCostReportPdfVersion
+   * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the stored inactive administrative cost report
+   * @param {integer} pdfId.path.required - The id of the stored pdf version
+   * @returns {string} 200 - The requested inactive administrative cost report PDF - application/pdf
+   * @return {InactiveAdministrativeCostErrorResponse} 404 - Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`) or pdf not found (`PDF_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async downloadStoredInactiveAdministrativeCostReportPdfVersion(req: RequestWithToken, res: Response): Promise<void> {
+    const { id, pdfId } = req.params;
+    this.logger.trace('inactive_administrative_cost.download_stored_report_pdf_version', { id, pdfId });
+
+    try {
+      const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReportById(Number.parseInt(id, 10));
+      if (!report) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'COST_REPORT_NOT_FOUND', 'Inactive administrative cost report not found.');
+        return;
+      }
+
+      const pdfService = new InactiveAdministrativeCostReportPdfService();
+      const pdf = await pdfService.getVersion(report.id, Number.parseInt(pdfId, 10));
+      if (!pdf) {
+        sendError<InactiveAdministrativeCostErrorResponse>(res, 404, 'PDF_NOT_FOUND', 'Inactive administrative cost report PDF not found.');
+        return;
+      }
+
+      const data = await pdfService.readVersion(pdf);
+      sendPdfOrHtml(res, data, `inactive-cost-report-${report.id}-${pdf.id}`, ReturnFileType.PDF);
+    } catch (error) {
+      this.logger.error('inactive_administrative_cost.download_stored_report_pdf_version.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
 
 }

@@ -20,7 +20,8 @@
 
 /**
  * Reports sum up money over a date range. Sales and purchase reports are computed on request
- * and not stored, while a {@link FineReport} is stored when issued.
+ * and not stored, while a {@link FineReport} or {@link InactiveAdministrativeCostReport} is stored
+ * when issued.
  *
  * ### Sales and purchase reports
  * {@link internal/reports!ReportService | ReportService} builds both from the
@@ -47,8 +48,14 @@
  *   reference can be corrected, which adds a PDF version. Deleting it cancels it: it stays
  *   visible with its PDFs and gets a version with a CANCELLED watermark.
  * - {@link InactiveAdministrativeCostReport}: administrative costs charged to inactive users
- *   (`GET /inactive-administrative-costs/report`). This report is still computed live and has a
- *   `/pdf` variant.
+ *   over a date range. `GET /inactive-administrative-costs/report` is a live preview;
+ *   `POST /inactive-administrative-costs/reports` stores a report
+ *   (`GET /inactive-administrative-costs/reports`, `GET /inactive-administrative-costs/reports/:id`
+ *   and `GET /inactive-administrative-costs/reports/:id/pdf`). A stored report prints
+ *   `SDS-IC-####`; its period, totals and VAT percentage are fixed at creation, and reported
+ *   costs cannot be deleted. Only its reference can be corrected, which adds a PDF version.
+ *   Deleting it cancels it: it stays visible with its PDFs and gets a version with a CANCELLED
+ *   watermark, and its costs are unreported again.
  *
  * @module reports
  * @mergeTarget
