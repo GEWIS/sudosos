@@ -76,28 +76,44 @@ anything it needs to record it must pass explicitly.
 
 ## Audit log
 
-Some financial mutations are recorded in `audit_log_entry`, so it stays answerable
-who changed what: invoices, seller payouts, payout requests, write-offs, products,
-product categories, containers, VAT groups, points of sale, transfers, changed or deleted
-transactions, fine handouts and deletions, fine waivers, payment requests (creation,
-cancellation, marking fulfilled externally) and inactive administrative costs. Changes
-to roles and role assignments are recorded too. `AuditService.log` writes the entry and
-emits the matching log
+Mutations are recorded in `audit_log_entry`, so it stays answerable who changed what.
+`AuditService.log` writes the entry and emits the matching log
 line at the `AUDIT` level. Each entry holds the actor, the name that actor had at
 the time, the action (`invoice.delete`), the kind and id of the mutated object,
-and `changes`. The id is stored as a string, so numeric ids and the uuids of
-payment requests share one filterable column.
+and `changes`. The id is stored as a string, so numeric ids, the uuids of
+payment requests and the keys of server settings share one filterable column.
+
+The actor is usually the signed-in user. A login (which can create or update the account)
+and setting a new password with a reset token have no session yet: there the account owner is
+the actor. Everything else without a user has a `systemActor`:
+
+| `systemActor` | Who made the change |
+|---|---|
+| `LDAP_SYNC` | The LDAP sync (`LdapSyncService`, `ADService`) |
+| `GEWISDB_SYNC` | The GEWISDB sync (`GewisDBSyncService`) |
+| `USER_EXPIRY` | The cron job for expired accounts (`UserExpiryService`) |
+| `STRIPE` | A Stripe webhook event (`StripeWebhookService`) |
+| `PAYMENT_LINK` | Someone who opened the public link of a payment request |
+| `PASSWORD_RESET_REQUEST` | Someone who asked for a password reset, which only takes the email address of the account |
+
+An entry with neither an `actor` nor a `systemActor` belongs to a user that has been removed.
 
 What `changes` holds depends on the kind of action:
 
 - **Updates** hold only the fields that differ, each as `{ before, after }`
-  (`AuditService.diff`). An update that changed nothing stores no `changes`.
+  (`AuditService.diff`). An update that changed nothing stores no `changes`. For users,
+  settings, banners, organ members and automated changes it writes no entry at all, because
+  logins and syncs repeat the same data all day.
 - **Deletes** hold what the deleted object was (amount, users involved), because
-  the row itself is gone afterwards. A deleted seller payout's entry also names
-  the stored PDF files that are kept. A deleted transfer is kept, so its entry
-  also holds the id of the reversal (`reversedById`).
+  the row itself is gone afterwards. A deleted transfer or seller payout is kept, so
+  its entry also holds the id of the reversal (`reversedById`).
 - **Creates** hold the fields that identify the new object, such as its owner and
   amount.
+- **Secrets** are never stored, nor their hashes. An authenticator entry only names the kind
+  (`pin`, `nfc`, `key`, `local` or `ldap`).
+- **Names and email addresses** of a user are only marked as `{ changed: true }`
+  (`UserService.diffForAudit`), and a member number is not stored. `entityId` points to the
+  user, who has the current values.
 
 Read them through `GET /audit-logs`, which filters on actor, action, object and a
 `createdAt` date range. The `AuditLog` permission gates it; only Super admin holds
@@ -123,15 +139,20 @@ failed insert answers 500 and leaves nothing changed. That covers:
 
 - invoices: create, update, delete, and updating or deleting a user's invoice
   defaults (`InvoiceService`)
-- seller payouts: create, update, delete (`SellerPayoutService`)
-- payout requests: create, status update (`PayoutRequestService`)
+- seller payouts: create, update, delete by reversing the transfer (`SellerPayoutService`)
+- payout requests: create, status update (`PayoutRequestService`, including the open
+  requests that are cancelled when their requester is deleted)
 - write-offs: create (`WriteOffService`, including closing the user; the transaction
   starts after open Stripe deposits are resolved)
 - transactions: update, delete (`TransactionService`)
 - transfers: create, delete (`TransferService`)
 - fines: handing out fines, deleting a fine or a fine handout, waiving fines
   (`DebtorService`; fined users are emailed only after commit)
-- payment requests: create, cancel, mark fulfilled (`PaymentRequestService`)
+- payment requests: create, cancel, mark fulfilled, settle after a Stripe payment, refuse
+  a Stripe payment for a request that is already closed (`PaymentRequestService`), start a
+  payment (`PaymentRequestCheckoutService`)
+- Stripe deposits: start, settle (`StripeService`), cancel (`StripeWebhookService`)
+- terminal payments: create, start, cancel, decline, settle (`TerminalPaymentService`)
 - inactive administrative costs: create, hand out, delete
   (`InactiveAdministrativeCostService`; a handout writes one entry per charged user)
 - products: create, update, delete (`ProductService`, including the new container and
@@ -140,12 +161,23 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - containers: create, update, delete (`ContainerService`, including the new point of
   sale revisions it propagates to)
 - VAT groups: create, update (`VatGroupService`)
+- banners: create, update, delete, image upload (`BannerService`)
 - points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
   from a container or product change write no entry of their own)
+- settings of a user (`UserSettingsStore`), an organ (`OrganSettingsStore`) and the server
+  (`ServerSettingsStore.updateSetting`)
+- notification preferences (`UserNotificationPreferenceService`)
 - product images: upload, delete (`ProductService`; the replaced or deleted file is
   removed from storage only after commit)
 - roles: create, update, delete, changing permissions, assigning and unassigning
-  (`RBACService`)
+  (`RBACService`; `RoleManager.setRoleUsers` and `LdapSyncService` for the LDAP sync)
+- users: create, update, delete, change the user type, accept the terms (`UserService`),
+  and accounts created or updated by a login or a sync (`AuthenticationService`, `Gewis`,
+  `ADService`, `UserSyncService`, `UserExpiryService`)
+- authenticators: set, delete, request a password reset, reset a password
+  (`AuthenticationService`)
+- organ members (`AuthenticationService`)
+- a user computing their Wrapped (`WrappedService`)
 
 This only holds if every query the service makes goes through that manager, reads
 included. On MariaDB a read on another connection does not see the transaction's
@@ -161,7 +193,13 @@ points at it.
 
 Purchases are deliberately not recorded. They arrive by the thousand each day and
 would bury the handful of monthly invoice and payout changes that the log exists
-to surface. `Transaction` is recorded only when one is changed or deleted.
+to surface. `Transaction` is recorded only when one is changed or deleted. The `created`,
+`processing` and `failed` events of a Stripe payment are left out too, because
+`stripe_payment_intent_status` already keeps each of them.
+
+A few other writes are left out because nobody decides them: the last login time, a PIN
+hash that is encoded again, default notification preferences, the balance cache and the
+nightly Wrapped.
 
 ## Where correctness is enforced
 

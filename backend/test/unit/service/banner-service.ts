@@ -26,9 +26,12 @@ import Banner from '../../../src/entity/banner';
 import BannerImage from '../../../src/entity/file/banner-image';
 import FileService from '../../../src/service/file-service';
 import { DiskStorage } from '../../../src/files/storage';
+import type { FileUpload } from '../../../src/files/storage';
 import { defaultBefore, finishTestDB } from '../../helpers/test-helpers';
 import BannerSeeder from '../../seed/banner-seeder';
 import User, { UserType } from '../../../src/entity/user/user';
+import BannerRequest from '../../../src/controller/request/banner-request';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('BannerService', () => {
   let ctx: {
@@ -270,6 +273,158 @@ describe('BannerService', () => {
     });
   });
 
+  describe('createBanner', () => {
+    it('should record the creation in the audit log', async () => {
+      const req: BannerRequest = {
+        name: 'Audited Banner',
+        duration: 30,
+        active: true,
+        startDate: '2026-01-01T00:00:00.000Z',
+        endDate: '2026-12-31T00:00:00.000Z',
+      };
+
+      const banner = await new BannerService().createBanner(req, ctx.users[0]);
+      try {
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.BANNER_CREATE,
+            entityType: AuditEntityType.BANNER,
+            entityId: String(banner.id),
+          },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.users[0].id);
+        expect(entry.changes).to.deep.equal({
+          name: req.name,
+          startDate: req.startDate,
+          endDate: req.endDate,
+        });
+      } finally {
+        await Banner.delete(banner.id);
+      }
+    });
+  });
+
+  describe('updateBanner', () => {
+    const createStoredBanner = async () => Banner.save(Object.assign(new Banner(), {
+      name: 'Audit Update Banner',
+      duration: 30,
+      active: true,
+      startDate: new Date('2026-01-01T00:00:00.000Z'),
+      endDate: new Date('2026-12-31T00:00:00.000Z'),
+    }));
+
+    it('should record only the changed fields in the audit log', async () => {
+      const banner = await createStoredBanner();
+      try {
+        const updated = await new BannerService().updateBanner(banner.id, {
+          name: 'Renamed Banner',
+          duration: 45,
+          active: false,
+          startDate: '2026-02-01T00:00:00.000Z',
+          endDate: '2026-11-30T00:00:00.000Z',
+        }, ctx.users[0]);
+        expect(updated.name).to.equal('Renamed Banner');
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.BANNER_UPDATE,
+            entityType: AuditEntityType.BANNER,
+            entityId: String(banner.id),
+          },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.users[0].id);
+        expect(entry.changes).to.deep.equal({
+          name: { before: 'Audit Update Banner', after: 'Renamed Banner' },
+          duration: { before: 30, after: 45 },
+          active: { before: true, after: false },
+          startDate: { before: '2026-01-01T00:00:00.000Z', after: '2026-02-01T00:00:00.000Z' },
+          endDate: { before: '2026-12-31T00:00:00.000Z', after: '2026-11-30T00:00:00.000Z' },
+        });
+      } finally {
+        await Banner.delete(banner.id);
+      }
+    });
+
+    it('should write no audit entry when nothing changed', async () => {
+      const banner = await createStoredBanner();
+      try {
+        const where = {
+          action: AuditAction.BANNER_UPDATE,
+          entityType: AuditEntityType.BANNER,
+          entityId: String(banner.id),
+        };
+        const beforeCount = await AuditLogEntry.count({ where });
+        const updated = await new BannerService().updateBanner(banner.id, {
+          name: banner.name,
+          duration: banner.duration,
+          active: banner.active,
+          startDate: banner.startDate.toISOString(),
+          endDate: banner.endDate.toISOString(),
+        }, ctx.users[0]);
+        expect(updated.name).to.equal(banner.name);
+        expect(await AuditLogEntry.count({ where })).to.equal(beforeCount);
+      } finally {
+        await Banner.delete(banner.id);
+      }
+    });
+  });
+
+  describe('setBannerImage', () => {
+    const fileService = new FileService('./data/banners', 'disk');
+
+    afterEach(() => {
+      sinon.restore();
+    });
+
+    it('should replace the banner image and record the change in the audit log', async () => {
+      const banner = await Banner.save(Object.assign(new Banner(), {
+        name: 'Image Audit Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+      }));
+      const saveFileStub = sinon.stub(DiskStorage.prototype, 'saveFile').resolves('/data/banners/banner-upload.png');
+      try {
+        const uploaded = await new BannerService().setBannerImage(
+          banner.id,
+          { name: 'banner.png', data: Buffer.from('image') } as FileUpload,
+          ctx.users[0],
+          fileService,
+        );
+        expect(uploaded).to.be.true;
+        expect(saveFileStub).to.have.been.calledOnce;
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.BANNER_UPDATE,
+            entityType: AuditEntityType.BANNER,
+            entityId: String(banner.id),
+          },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.users[0].id);
+        expect(entry.changes).to.deep.equal({
+          image: { before: null, after: 'banner-upload.png' },
+        });
+      } finally {
+        const loaded = await Banner.findOne({ where: { id: banner.id }, relations: { image: true } });
+        if (loaded?.image) {
+          const image = loaded.image;
+          loaded.image = null;
+          await loaded.save();
+          await BannerImage.delete(image.id);
+        }
+        await Banner.delete(banner.id);
+      }
+    });
+  });
+
   describe('deleteBanner', () => {
     const fileService = new FileService('./data/banners', 'disk');
 
@@ -300,7 +455,7 @@ describe('BannerService', () => {
         return true;
       });
 
-      const deleted = await new BannerService().deleteBanner(banner.id, fileService);
+      const deleted = await new BannerService().deleteBanner(banner.id, fileService, ctx.users[0]);
 
       expect(deleted.id).to.equal(banner.id);
       expect(deleted.image.id).to.equal(image.id);
@@ -308,6 +463,43 @@ describe('BannerService', () => {
       expect(imageExistedDuringFileDelete).to.be.false;
       expect(deleteFileStub).to.have.been.calledOnce;
       expect(deleteFileStub.firstCall.args[0].location).to.equal(image.location);
+    });
+
+    it('should record the deletion in the audit log', async () => {
+      const image = await BannerImage.save(Object.assign(new BannerImage(), {
+        location: 'fake/storage/banner-audit-delete.png',
+        downloadName: 'banner-audit-delete.png',
+        createdBy: ctx.users[0],
+      }));
+      const banner = await Banner.save(Object.assign(new Banner(), {
+        name: 'Audit Delete Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+        image,
+      }));
+      sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
+
+      const deleted = await new BannerService().deleteBanner(banner.id, fileService, ctx.users[0]);
+
+      expect(deleted.id).to.equal(banner.id);
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.BANNER_DELETE,
+          entityType: AuditEntityType.BANNER,
+          entityId: String(banner.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.users[0].id);
+      expect(entry.changes).to.deep.equal({
+        name: 'Audit Delete Banner',
+        startDate: '2026-01-01T00:00:00.000Z',
+        endDate: '2026-12-31T00:00:00.000Z',
+        image: 'banner-audit-delete.png',
+      });
     });
 
     it('should roll back the banner deletion and keep the file if deleting the image row fails', async () => {
@@ -335,7 +527,7 @@ describe('BannerService', () => {
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
 
       try {
-        await new BannerService().deleteBanner(banner.id, fileService);
+        await new BannerService().deleteBanner(banner.id, fileService, ctx.users[0]);
         expect.fail('Expected deleteBanner to throw');
       } catch (e) {
         expect(e.message).to.equal('BannerImage delete failed');
@@ -368,7 +560,7 @@ describe('BannerService', () => {
 
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').rejects(new Error('Storage unavailable'));
 
-      const deleted = await new BannerService().deleteBanner(banner.id, fileService);
+      const deleted = await new BannerService().deleteBanner(banner.id, fileService, ctx.users[0]);
 
       expect(deleted.id).to.equal(banner.id);
       expect(deleteFileStub).to.have.been.calledOnce;

@@ -32,7 +32,7 @@ import SellerPayoutService from '../service/seller-payout-service';
 import { parseSellerPayoutFilters } from './request/filters/seller-payout-filters';
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
 import ReportService, { SalesReportService } from '../service/report-service';
-import { ConflictError, NotFoundError, PdfError } from '../errors';
+import { ConflictError, NotFoundError, PdfError, TransferNotReversibleError } from '../errors';
 import { PdfUrlResponse, PdfVersionResponse } from './response/simple-file-response';
 import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
@@ -228,6 +228,7 @@ export default class SellerPayoutController extends BaseController {
    * @param {integer} id.path.required - ID of the seller payout that should be returned
    * @return {PdfUrlResponse} 200 - The requested report
    * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
+   * @return {SellerPayoutErrorResponse} 409 - The seller payout was reversed before it got a PDF (`SELLER_PAYOUT_REVERSED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    * @return {SellerPayoutErrorResponse} 502 - PDF generation failed.
    */
@@ -249,6 +250,10 @@ export default class SellerPayoutController extends BaseController {
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
         return;
       }
       this.logger.error('seller_payout.get_report_pdf.failed', error);
@@ -410,6 +415,7 @@ export default class SellerPayoutController extends BaseController {
    * @return {SellerPayoutResponse} 200 - The updated seller payout
    * @return {ValidationResponse} 400 - Validation error.
    * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
+   * @return {SellerPayoutErrorResponse} 409 - The seller payout is reversed (`SELLER_PAYOUT_REVERSED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async updateSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
@@ -426,6 +432,10 @@ export default class SellerPayoutController extends BaseController {
         sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
         return;
       }
+      if (error instanceof ConflictError) {
+        sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
+        return;
+      }
       this.logger.error('seller_payout.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -433,13 +443,14 @@ export default class SellerPayoutController extends BaseController {
 
   /**
    * DELETE /seller-payouts/{id}
-   * @summary Delete an existing seller payout
+   * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
    * @operationId deleteSellerPayout
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be updated
+   * @param {integer} id.path.required - ID of the seller payout that should be undone
    * @return 204 - Success
    * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
+   * @return {SellerPayoutErrorResponse} 409 - The seller payout is already reversed (`SELLER_PAYOUT_REVERSED`), or its seller is deleted (`USER_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async deleteSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
@@ -452,6 +463,14 @@ export default class SellerPayoutController extends BaseController {
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
+        return;
+      }
+      if (error instanceof TransferNotReversibleError && error.code === 'USER_DELETED') {
+        sendError<SellerPayoutErrorResponse>(res, 409, 'USER_DELETED', 'The seller is deleted.');
         return;
       }
       this.logger.error('seller_payout.delete.failed', error);

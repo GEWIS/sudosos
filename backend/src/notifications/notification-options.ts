@@ -240,6 +240,26 @@ export class TransactionNotificationOptions extends TemplateOptions {
 }
 
 /**
+ * Email with the link to pay a payment request
+ */
+export class PaymentRequestCreatedOptions extends TemplateOptions {
+  /**
+   * @param url - The public link where the request can be paid.
+   * @param amount - The amount to pay.
+   * @param expiresAt - When the request stops accepting payments.
+   * @param description - What the request is for, if its creator said so.
+   */
+  constructor(
+    public url: string,
+    public amount: DineroObject,
+    public expiresAt: Date,
+    public description: string | null,
+  ) {
+    super();
+  }
+}
+
+/**
  * Email to notify user that their account will expire soon
  */
 export class UserNearExpirationOptions extends TemplateOptions {

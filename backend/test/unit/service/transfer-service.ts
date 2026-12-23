@@ -692,7 +692,7 @@ describe('TransferService', async (): Promise<void> => {
 
         const results = await Promise.allSettled([
           service.deleteTransfer(credit.id, ctx.users[0]),
-          new UserService().deleteUser(user.id),
+          new UserService().deleteUser(user.id, ctx.users[0]),
         ]);
 
         const fulfilled = results.filter((r) => r.status === 'fulfilled');

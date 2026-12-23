@@ -56,7 +56,7 @@ describe('Seed organ themes migration', () => {
     const ivv = await save('I.V.V.');
     const memberNamedBac = await save('BAC', UserType.MEMBER);
     const configured = await save('GEPWNAGE');
-    await new OrganSettingsStore().setSettings(configured.id, { theme: 'ivv-navy' });
+    await new OrganSettingsStore().setSettings(configured.id, { theme: 'ivv-navy' }, configured);
 
     await migration.up(runner);
 

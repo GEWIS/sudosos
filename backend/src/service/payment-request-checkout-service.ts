@@ -21,8 +21,9 @@
 /**
  * This is the module page of the payment-request-checkout-service.
  *
- * Orchestrator for "start a Stripe payment session for an existing
- * PaymentRequest". Lives outside both {@link stripe!StripeService | StripeService}
+ * Orchestrator for the parts of a PaymentRequest that talk to Stripe: starting
+ * a payment session, and cancelling the open sessions before the request is
+ * closed. Lives outside both {@link stripe!StripeService | StripeService}
  * and {@link stripe/payment-request-service!PaymentRequestService | PaymentRequestService}
  * so the two services do not import each other.
  *
@@ -37,21 +38,24 @@
  */
 
 import { EntityManager } from 'typeorm';
+import log4js from 'log4js';
 import PaymentRequest from '../entity/payment-request/payment-request';
-import { PaymentRequestStatus } from '../entity/payment-request/payment-request-status';
 import PaymentRequestService from './payment-request-service';
 import StripeService from './stripe-service';
 import WithManager from '../database/with-manager';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
-import { IllegalPaymentRequestTransitionError } from '../errors';
+import AuditService, { AuditActor } from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import User from '../entity/user/user';
+import { PaymentInProgressError } from '../errors';
 
 /**
- * Bootstrap a Stripe payment session for a PaymentRequest.
+ * Start Stripe payment sessions for a PaymentRequest, and close a request
+ * without leaving a session behind that can still be paid.
  *
- * Validates the request is still PENDING and the beneficiary is payable, then
- * creates a {@link stripe!StripePaymentIntent | StripePaymentIntent} tied back
- * to the request. Used by both the authenticated "I want to pay my own
- * request" endpoint and the public share-link endpoint.
+ * A session is a {@link stripe!StripePaymentIntent | StripePaymentIntent} tied
+ * back to the request. Starting one is used by both the authenticated "I want
+ * to pay my own request" endpoint and the public share-link endpoint.
  */
 export default class PaymentRequestCheckoutService extends WithManager {
   public constructor(manager?: EntityManager) {
@@ -61,6 +65,8 @@ export default class PaymentRequestCheckoutService extends WithManager {
   /**
    * Start a Stripe payment session for the given PaymentRequest.
    *
+   * @param request - The PaymentRequest to start payment for.
+   * @param actor - The user or system part starting the payment, recorded in the audit log.
    * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
    * @throws {InvalidPaymentRequestBeneficiaryError} if the beneficiary is no
    *   longer payable (soft-deleted, type became invalid, etc.).
@@ -69,13 +75,9 @@ export default class PaymentRequestCheckoutService extends WithManager {
    *   Stripe `client_secret` the caller forwards to the browser.
    */
   public async startPayment(
-    request: PaymentRequest,
+    request: PaymentRequest, actor: AuditActor,
   ): Promise<{ intentId: string; clientSecret: string }> {
-    if (request.status !== PaymentRequestStatus.PENDING) {
-      throw new IllegalPaymentRequestTransitionError(
-        `cannot start payment on request in state ${request.status}`,
-      );
-    }
+    PaymentRequestService.assertPending(request, 'start payment on');
     PaymentRequestService.validatePayable(request.for);
 
     // The attempt is saved in the same transaction as the intent: an intent without one could be
@@ -85,14 +87,101 @@ export default class PaymentRequestCheckoutService extends WithManager {
       request.amount,
       'digital',
       { paymentRequestId: request.id },
-      (manager, paymentIntent) => {
+      async (manager, paymentIntent) => {
         const attempt = new PaymentRequestAttempt();
         attempt.paymentRequest = request;
         attempt.paymentIntent = paymentIntent;
-        return manager.getRepository(PaymentRequestAttempt).save(attempt);
+        const saved = await manager.getRepository(PaymentRequestAttempt).save(attempt);
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.PAYMENT_REQUEST_START,
+          entityType: AuditEntityType.PAYMENT_REQUEST,
+          entityId: request.id,
+          changes: { stripeId: paymentIntent.stripeId, amount: request.amount.toObject() },
+        });
+        return saved;
+      },
+      async (manager) => {
+        // Lock before any read or insert in the transaction: the request may have been closed
+        // while Stripe was called, and closing checks open attempts under the same lock.
+        await new PaymentRequestService(manager).lockPendingRequest(request.id, 'start payment on');
       },
     );
 
     return { intentId: stripePaymentIntent.stripeId, clientSecret };
+  }
+
+  /**
+   * Cancel a PENDING request, after cancelling its open payment sessions at Stripe.
+   *
+   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
+   * @throws {PaymentInProgressError} if a payment for the request may still succeed.
+   */
+  public async cancelPaymentRequest(request: PaymentRequest, cancelledBy: User): Promise<PaymentRequest> {
+    PaymentRequestService.assertPending(request, 'cancel');
+    const resolvedIntentIds = await this.resolveOpenIntents(request.id);
+    return new PaymentRequestService(this.manager).cancelPaymentRequest(request, cancelledBy, resolvedIntentIds);
+  }
+
+  /**
+   * Mark a PENDING request as paid out-of-band, after cancelling its open payment sessions
+   * at Stripe. See {@link PaymentRequestService.markFulfilledExternally}.
+   *
+   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
+   * @throws {InvalidInputError} if the reason is empty or too long.
+   * @throws {PaymentInProgressError} if a payment for the request may still succeed.
+   */
+  public async markFulfilledExternally(
+    request: PaymentRequest, reason: string, actor: User,
+  ): Promise<PaymentRequest> {
+    // Validate first: a refused call must not end the payer's session.
+    PaymentRequestService.assertPending(request, 'mark-fulfilled');
+    PaymentRequestService.describeExternalFulfilment(request, reason, actor);
+    const resolvedIntentIds = await this.resolveOpenIntents(request.id);
+    return new PaymentRequestService(this.manager)
+      .markFulfilledExternally(request, reason, actor, resolvedIntentIds);
+  }
+
+  /**
+   * Cancel whatever checkouts of a paid request are still open at Stripe, so the payer cannot
+   * pay twice from another tab. One that is already being paid is left alone:
+   * {@link PaymentRequestService.settlePaidStripeIntent} flags it when it succeeds.
+   *
+   * This talks to Stripe, so call it after the settlement is committed.
+   */
+  public async cancelRemainingCheckouts(requestId: string): Promise<void> {
+    const open = await new PaymentRequestService(this.manager).getOpenPaymentIntents(requestId);
+    if (open.length === 0) return;
+    const stripeService = new StripeService(this.manager);
+    const logger = log4js.getLogger('PaymentRequestCheckoutService');
+    // One at a time: a single call cancels nothing when any of its intents is being paid,
+    // and one transient Stripe failure must not leave the remaining checkouts open.
+    for (const intent of open) {
+      try {
+        await stripeService.cancelOpenPaymentIntents([intent]);
+      } catch (error) {
+        logger.error('payment_request.cancel_remaining_checkout.failed', {
+          paymentRequestId: requestId,
+          paymentIntentId: intent.id,
+          stripeId: intent.stripeId,
+        }, error);
+      }
+    }
+  }
+
+  /**
+   * Cancel the open payment intents of a request at Stripe, so none of them can be paid
+   * anymore. This talks to Stripe, so call it before opening the transaction that closes
+   * the request.
+   *
+   * @throws {PaymentInProgressError} if an intent is processing or paid. No intent is
+   *   cancelled when this is known up front.
+   * @returns The IDs of the intents that can no longer be paid.
+   */
+  private async resolveOpenIntents(requestId: string): Promise<number[]> {
+    const open = await new PaymentRequestService(this.manager).getOpenPaymentIntents(requestId);
+    if (open.length === 0) return [];
+    const payable = await new StripeService(this.manager).cancelOpenPaymentIntents(open);
+    if (payable.length > 0) throw new PaymentInProgressError(requestId);
+    return open.map((intent) => intent.id);
   }
 }

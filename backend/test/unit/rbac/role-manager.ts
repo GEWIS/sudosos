@@ -34,6 +34,7 @@ import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import User from '../../../src/entity/user/user';
 import Config from '../../../src/config';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 describe('RoleManager', (): void => {
   let ctx: {
@@ -266,7 +267,7 @@ describe('RoleManager', (): void => {
       const keptBefore = await AssignedRole.findOne({ where: { roleId: role.id, userId: kept.id } });
       expect(keptBefore.createdAt.getTime()).to.be.below(Date.now() - 60_000);
 
-      await ctx.manager.setRoleUsers([kept, added, { ...deleted, deleted: true } as User], role.name);
+      await ctx.manager.setRoleUsers([kept, added, { ...deleted, deleted: true } as User], role.name, SystemActor.LDAP_SYNC);
 
       const assignments = await AssignedRole.find({ where: { roleId: role.id } });
       expect(assignments.map((a) => a.userId).sort()).to.deep.equal([kept.id, added.id].sort());
@@ -282,7 +283,7 @@ describe('RoleManager', (): void => {
 
       const saveStub = sinon.stub(EntityManager.prototype, 'save').rejects(new Error('save failed'));
       try {
-        await expect(ctx.manager.setRoleUsers([kept, added], role.name)).to.be.rejectedWith('save failed');
+        await expect(ctx.manager.setRoleUsers([kept, added], role.name, SystemActor.LDAP_SYNC)).to.be.rejectedWith('save failed');
       } finally {
         saveStub.restore();
       }
@@ -298,11 +299,58 @@ describe('RoleManager', (): void => {
       const [user] = await (await UserFactory()).clone(1);
       const role = await Role.save({ name: 'LDAP system role', systemDefault: true });
 
-      const result = await ctx.manager.setRoleUsers([user], role.name);
+      const result = await ctx.manager.setRoleUsers([user], role.name, SystemActor.LDAP_SYNC);
 
       expect(result).to.be.undefined;
       expect(await AssignedRole.count({ where: { roleId: role.id } })).to.equal(0);
       await Role.remove(role);
+    });
+    it('should record role assign and unassign entries with the system actor and skip unchanged calls', async () => {
+      const [removed, added] = await (await UserFactory()).clone(2);
+      const role = await Role.save({ name: 'LDAP audited role' });
+      await AssignedRole.save({ roleId: role.id, userId: removed.id });
+
+      try {
+        await ctx.manager.setRoleUsers([added], role.name, SystemActor.LDAP_SYNC);
+
+        const entries = await AuditLogEntry.find({
+          where: { entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+        });
+        expect(entries).to.have.length(2);
+        const unassign = entries.find((e) => e.action === AuditAction.ROLE_UNASSIGN);
+        const assign = entries.find((e) => e.action === AuditAction.ROLE_ASSIGN);
+        expect(unassign.systemActor).to.equal(SystemActor.LDAP_SYNC);
+        expect(unassign.changes).to.deep.equal({ userId: removed.id });
+        expect(assign.systemActor).to.equal(SystemActor.LDAP_SYNC);
+        expect(assign.changes).to.deep.equal({ userId: added.id });
+
+        await ctx.manager.setRoleUsers([added], role.name, SystemActor.LDAP_SYNC);
+        expect(await AuditLogEntry.count({
+          where: { entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+        })).to.equal(2);
+      } finally {
+        await AuditLogEntry.delete({ entityId: String(role.id) });
+        await Role.remove(role);
+      }
+    });
+    it('should record removed users even when no users are added', async () => {
+      const [removed] = await (await UserFactory()).clone(1);
+      const role = await Role.save({ name: 'LDAP removal only role' });
+      await AssignedRole.save({ roleId: role.id, userId: removed.id });
+
+      try {
+        await ctx.manager.setRoleUsers([], role.name, SystemActor.LDAP_SYNC);
+
+        const entry = await AuditLogEntry.findOne({
+          where: { action: AuditAction.ROLE_UNASSIGN, entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+        expect(entry.changes).to.deep.equal({ userId: removed.id });
+      } finally {
+        await AuditLogEntry.delete({ entityId: String(role.id) });
+        await Role.remove(role);
+      }
     });
   });
 });

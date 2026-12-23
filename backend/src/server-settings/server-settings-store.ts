@@ -29,6 +29,10 @@ import ServerSetting, { ISettings } from '../entity/server-setting';
 import SettingsDefaults from './setting-defaults';
 import { AppDataSource } from '../database/app-data-source';
 import { ConfigurationError, InvariantViolationError, NotFoundError } from '../errors';
+import { runInTransaction } from '../database/with-manager';
+import User from '../entity/user/user';
+import AuditService from '../service/audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * Store of global server settings, which are key-value pairs stored in the database.
@@ -149,7 +153,40 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   }
 
   /**
-   * Update a server setting
+   * Update a server setting, recording the change in the audit log. The in-memory value is only
+   * updated once the transaction commits.
+   * @param key
+   * @param value
+   * @param actor - The user updating the setting, recorded in the audit log.
+   */
+  public async updateSetting(key: T, value: ISettings[T], actor: User) {
+    this.isInitialized();
+    const saved = await runInTransaction(undefined, async (manager) => {
+      const setting = await manager.findOne(ServerSetting, { where: { key } });
+      if (!setting) {
+        throw new NotFoundError(`Setting with key "${key}" does not exist.`);
+      }
+      const before = setting.value;
+      setting.value = value;
+      const result = await manager.save(setting);
+      const changes = AuditService.diff({ [key]: before }, { [key]: value });
+      if (changes) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.SERVER_SETTING_UPDATE,
+          entityType: AuditEntityType.SERVER_SETTING,
+          entityId: key,
+          changes,
+        });
+      }
+      return result;
+    });
+    this.settings[key] = value;
+    return saved;
+  }
+
+  /**
+   * Update a server setting without writing an audit entry. For seeds and tests only; use
+   * {@link updateSetting} for settings changes that must be audited.
    * @param key
    * @param value
    */

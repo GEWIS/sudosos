@@ -36,6 +36,7 @@ import { PaginationResult } from '../../helpers/pagination';
  * @property {string} startDate.required - The lower bound of the time range used for this seller payout (inclusive)
  * @property {string} endDate.required - The upper bound of the time range used for this seller payout (exclusive)
  * @property {string} reference.required - Reference of the payout
+ * @property {string} reversedAt - When the payout was deleted, which reversed it - json:{"nullable":true}
  */
 export interface SellerPayoutResponse extends BaseResponse {
   requestedBy: BaseUserResponse;
@@ -43,6 +44,7 @@ export interface SellerPayoutResponse extends BaseResponse {
   startDate: string;
   endDate: string;
   reference: string;
+  reversedAt?: string | null;
 }
 
 /**

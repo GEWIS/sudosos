@@ -45,6 +45,12 @@ import BalanceService from '../../../src/service/balance-service';
 import { ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import sinon from 'sinon';
+import fs from 'fs';
+import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
+import { PdfError } from '../../../src/errors';
+import { getLatestStatus } from '../../../src/helpers/latest-status';
+import PayoutRequestPdf from '../../../src/entity/file/payout-request-pdf';
+import { PAYOUT_REQUEST_PDF_LOCATION } from '../../../src/files/storage';
 import AuditService from '../../../src/service/audit-service';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
@@ -423,6 +429,19 @@ describe('PayoutRequestController', () => {
       expect(validation.valid).to.be.true;
     });
 
+    it('should return the nickname of the approver', async () => {
+      const { id, approvedBy } = ctx.payoutRequests.find((req) => req.approvedBy != null);
+      await User.update(approvedBy.id, { nickname: 'Penny' });
+
+      const res = await request(ctx.app)
+        .get(`/payout-requests/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const payoutRequest = res.body as PayoutRequestResponse;
+      expect(payoutRequest.approvedBy.id).to.equal(approvedBy.id);
+      expect(payoutRequest.approvedBy.nickname).to.equal('Penny');
+    });
+
     it('should return 403 for own payout request if user has no PayoutRequest permission', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.requestedBy.id === ctx.localUser.id)[0];
       const res = await request(ctx.app)
@@ -451,7 +470,7 @@ describe('PayoutRequestController', () => {
           .send({ forId: ctx.localUser.id });
         expect(res.status).to.equal(403);
         const pdf = await request(ctx.app)
-          .get(`/payout-requests/${id}/pdf`)
+          .get(`/payout-requests/${id}/pdf/download`)
           .set('Authorization', `Bearer ${ctx.userToken}`)
           .send({ forId: ctx.localUser.id });
         expect(pdf.status).to.equal(403);
@@ -470,7 +489,7 @@ describe('PayoutRequestController', () => {
   });
 
   describe('POST /payout-requests', () => {
-    it('should return 400 and save nothing for a deleted user', async () => {
+    it('should return 404 and save nothing for a deleted user', async () => {
       const countBefore = await PayoutRequest.count();
       const { forId } = ctx.validPayoutRequestRequest;
       await User.update(forId, { deleted: true });
@@ -479,7 +498,7 @@ describe('PayoutRequestController', () => {
           .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(ctx.validPayoutRequestRequest);
-        expect(res.status).to.equal(400);
+        expect(res.status).to.equal(404);
         expect(res.body.code).to.equal('USER_NOT_FOUND');
         expect(await PayoutRequest.count()).to.equal(countBefore);
       } finally {
@@ -533,13 +552,126 @@ describe('PayoutRequestController', () => {
       }
     });
 
-    it('should return 400 if forId does not exist', async () => {
+    it('should return 400 INVALID_AMOUNT if the currency or precision is not the system one', async () => {
+      const countBefore = await PayoutRequest.count();
+      const { amount } = ctx.validPayoutRequestRequest;
+      for (const override of [{ currency: 'USD' }, { precision: 0 }, { precision: 3, amount: amount.amount * 10 }]) {
+        const res = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, amount: { ...amount, ...override } });
+        expect(res.status, JSON.stringify(override)).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_AMOUNT');
+      }
+      expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should return 400 VALIDATION_ERROR if the bank details are blank, null or too long', async () => {
+      const countBefore = await PayoutRequest.count();
+      for (const field of ['bankAccountNumber', 'bankAccountName']) {
+        for (const value of ['', '   ', null, 'a'.repeat(256)]) {
+          const res = await request(ctx.app)
+            .post('/payout-requests')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ ...ctx.validPayoutRequestRequest, [field]: value });
+          expect(res.status, `${field} ${JSON.stringify(value)}`).to.equal(400);
+          expect(res.body.code).to.equal('VALIDATION_ERROR');
+          expect(res.body.message).to.include(field);
+        }
+      }
+      expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should return 400 VALIDATION_ERROR if the bank account number is not a valid IBAN', async () => {
+      const countBefore = await PayoutRequest.count();
+      const invalid = [
+        'NL23 ABNA 0528195913', // wrong check digits
+        'NL22 ABNA 0528195931', // swapped digits
+        'NL22 ABNA 052819591', // digit missing
+        'XX22 ABNA 0528195913', // unknown country
+        '0528195913', // no IBAN
+        `NL22${' '.repeat(255)}ABNA0528195913`, // valid, but does not fit the column
+      ];
+      for (const bankAccountNumber of invalid) {
+        const res = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, bankAccountNumber });
+        expect(res.status, bankAccountNumber).to.equal(400);
+        expect(res.body.code).to.equal('VALIDATION_ERROR');
+        expect(res.body.message).to.include('bankAccountNumber');
+      }
+      expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should accept IBANs from other countries, with or without spaces', async () => {
+      const valid = [
+        'NL22ABNA0528195913',
+        'nl22 abna 0528 1959 13',
+        'DE89 3704 0044 0532 0130 00',
+        'GB82 WEST 1234 5698 7654 32',
+        'BE68539007547034',
+        'FR1420041010050500013M02606',
+        'NO9386011117947',
+        'MT84MALT011000012345MTLCAST001S',
+      ];
+      for (const bankAccountNumber of valid) {
+        const res = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validPayoutRequestRequest, bankAccountNumber });
+        expect(res.status, bankAccountNumber).to.equal(201);
+        expect(res.body.bankAccountNumber).to.equal(bankAccountNumber);
+      }
+    });
+
+    it('should accept a bank account name of exactly 255 characters', async () => {
+      const res = await request(ctx.app)
+        .post('/payout-requests')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          ...ctx.validPayoutRequestRequest,
+          bankAccountName: 'a'.repeat(255),
+        });
+      expect(res.status).to.equal(201);
+    });
+
+    const requesterTypes: [UserType, number, string | undefined][] = [
+      [UserType.MEMBER, 201, undefined],
+      [UserType.LOCAL_USER, 201, undefined],
+      [UserType.LOCAL_ADMIN, 201, undefined],
+      [UserType.INVOICE, 400, 'INVALID_USER_TYPE'],
+      [UserType.ORGAN, 400, 'INVALID_USER_TYPE'],
+      [UserType.INTEGRATION, 400, 'INVALID_USER_TYPE'],
+      [UserType.POINT_OF_SALE, 404, 'USER_NOT_FOUND'],
+    ];
+    requesterTypes.forEach(([type, status, code]) => {
+      it(`should return ${status} for a requester of type ${type}`, async () => {
+        const builder = await (await UserFactory()).addBalance(500);
+        await inUserContext([await builder.get()], async (user: User) => {
+          await User.update(user.id, { type });
+          const res = await request(ctx.app)
+            .post('/payout-requests')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({
+              ...ctx.validPayoutRequestRequest,
+              forId: user.id,
+              amount: { amount: 500, precision: 2, currency: 'EUR' },
+            });
+          expect(res.status).to.equal(status);
+          expect(res.body.code).to.equal(code);
+        });
+      });
+    });
+
+    it('should return 404 if forId does not exist', async () => {
       const UNKNOWN_USER_ID = 999999;
       const res = await request(ctx.app)
         .post('/payout-requests')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ ...ctx.validPayoutRequestRequest, forId: UNKNOWN_USER_ID });
-      expect(res.status).to.equal(400);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
     });
 
     it('should return 409 INSUFFICIENT_BALANCE if user balance is lower than requested amount', async () => {
@@ -616,7 +748,24 @@ describe('PayoutRequestController', () => {
         true,
       ).valid).to.be.true;
       const payoutRequest = res.body as PayoutRequestResponse;
-      expect(payoutRequest.statuses.map((status) => status.state)).to.include(PayoutRequestState.DENIED);
+      const denied = payoutRequest.statuses.find((status) => status.state === PayoutRequestState.DENIED);
+      expect(denied?.changedBy?.id).to.equal(ctx.adminUser.id);
+    });
+
+    it('should return 409 USER_DELETED when approving a payout request of a deleted user', async () => {
+      const requester = await User.save({
+        firstName: 'Deleted', lastName: 'Requester', type: UserType.MEMBER, active: false, deleted: true,
+      } as User);
+      const { id } = await new PayoutRequestSeeder().init(requester);
+      await generateBalance(1000, requester.id);
+
+      const res = await request(ctx.app)
+        .post(`/payout-requests/${id}/approve`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_DELETED');
+      expect((await new BalanceService().getBalance(requester.id)).amount.amount).to.equal(1000);
     });
 
     it("should return 409 if admin tries to approve someone else's payout request with insufficient balance", async () => {
@@ -671,6 +820,34 @@ describe('PayoutRequestController', () => {
           .post(`/payout-requests/${created.body.id}/deny`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(denied.status).to.equal(200);
+
+        const repeat = await request(ctx.app)
+          .post(`/payout-requests/${created.body.id}/approve`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(repeat.status).to.equal(409);
+        expect(repeat.body.code).to.equal('INVALID_STATE_TRANSITION');
+      });
+    });
+
+    it('should return 409 INVALID_STATE_TRANSITION when approving an already approved full-balance payout request', async () => {
+      const amount = 500;
+      const builder = await (await UserFactory()).addBalance(amount);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const created = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            amount: { amount, precision: 2, currency: 'EUR' },
+            bankAccountNumber: 'NL22 ABNA 0528195913',
+            bankAccountName: 'Studievereniging GEWIS',
+            forId: user.id,
+          });
+        expect(created.status).to.equal(201);
+
+        const approved = await request(ctx.app)
+          .post(`/payout-requests/${created.body.id}/approve`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(approved.status).to.equal(200);
 
         const repeat = await request(ctx.app)
           .post(`/payout-requests/${created.body.id}/approve`)
@@ -774,6 +951,104 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
       expect(res.body.message).to.be.a('string');
+    });
+  });
+
+  describe('GET /payout-requests/{id}/pdf/download', () => {
+    let compileStub: sinon.SinonStub;
+
+    const download = (id: number, token: string) => request(ctx.app)
+      .get(`/payout-requests/${id}/pdf/download`)
+      .set('Authorization', `Bearer ${token}`)
+      .buffer(true);
+
+    const inState = (state: PayoutRequestState) => ctx.payoutRequests
+      .find((req) => getLatestStatus(req.payoutRequestStatus)?.state === state);
+
+    const storedPdfs = (id: number) => PayoutRequestPdf.find({ where: { payoutRequest: { id } } });
+
+    beforeEach(() => {
+      fs.mkdirSync(PAYOUT_REQUEST_PDF_LOCATION, { recursive: true });
+      compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+    });
+
+    afterEach(async () => {
+      sinon.restore();
+      const pdfs = await PayoutRequestPdf.find();
+      pdfs.forEach((pdf) => fs.rmSync(pdf.location, { force: true }));
+      await PayoutRequestPdf.remove(pdfs);
+    });
+
+    it('should return the stored PDF of an approved request, and render it only once', async () => {
+      const { id } = inState(PayoutRequestState.APPROVED);
+
+      for (const res of [await download(id, ctx.adminToken), await download(id, ctx.adminToken)]) {
+        expect(res.status).to.equal(200);
+        expect(res.header['content-type']).to.equal('application/pdf');
+        expect(res.header['content-disposition']).to.include(`payout-request-${id}.pdf`);
+        expect(Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.text)).to.deep.equal(Buffer.from('PDF content'));
+      }
+      expect(compileStub).to.have.been.calledOnce;
+      expect(await storedPdfs(id)).to.have.length(1);
+    });
+
+    it('should not expose the name of the stored file on the payout request', async () => {
+      const { id } = inState(PayoutRequestState.APPROVED);
+      expect((await download(id, ctx.adminToken)).status).to.equal(200);
+
+      const single = await request(ctx.app)
+        .get(`/payout-requests/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(single.status).to.equal(200);
+      expect(single.body).to.not.have.property('pdf');
+    });
+
+    [PayoutRequestState.CREATED, PayoutRequestState.DENIED, PayoutRequestState.CANCELLED].forEach((state) => {
+      it(`should return 409 and render nothing for a ${state} request`, async () => {
+        const { id } = inState(state);
+        const res = await download(id, ctx.adminToken);
+
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'PAYOUT_REQUEST_NOT_APPROVED',
+          message: 'Only an approved payout request has a PDF.',
+        });
+        expect(compileStub).to.not.have.been.called;
+        expect(await storedPdfs(id)).to.be.empty;
+      });
+    });
+
+    it('should let the requester download their own PDF with only the own permission', async () => {
+      const { id, requestedBy } = inState(PayoutRequestState.APPROVED);
+      const tokenHandler = new TokenHandler({
+        algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+      });
+      const can = sinon.stub(RoleManager.prototype, 'can').resolves(false);
+      can.withArgs(sinon.match.any, 'get', 'own', 'PayoutRequest', ['*']).resolves(true);
+
+      expect((await download(id, await signTokenFor(requestedBy, tokenHandler))).status).to.equal(200);
+    });
+
+    it('should return 403 without permission', async () => {
+      const { id } = inState(PayoutRequestState.APPROVED);
+      expect((await download(id, ctx.userToken)).status).to.equal(403);
+      expect(compileStub).to.not.have.been.called;
+    });
+
+    it('should return 404 if the payout request does not exist', async () => {
+      const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
+      const res = await download(id, ctx.adminToken);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
+    });
+
+    it('should return 502 and store nothing if PDF generation fails', async () => {
+      compileStub.rejects(new PdfError('Failed to generate PDF'));
+      const { id } = inState(PayoutRequestState.APPROVED);
+      const res = await download(id, ctx.adminToken);
+      expect(res.status).to.equal(502);
+      expect(res.body.code).to.equal('PDF_SERVICE_FAILED');
+      expect(await storedPdfs(id)).to.be.empty;
     });
   });
 

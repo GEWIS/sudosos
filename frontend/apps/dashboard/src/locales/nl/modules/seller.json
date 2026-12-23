@@ -89,6 +89,7 @@
           "dates": "Datums",
           "details": "Details",
           "deleted": "Uitbetaling verwijderd",
+          "reversed": "Teruggedraaid",
           "deleteError": "Fout bij het verwijderen van uitbetaling",
           "CreatePayout": "Uitbetaling aanmaken",
           "actions": "Acties",

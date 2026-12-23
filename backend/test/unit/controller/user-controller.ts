@@ -1039,6 +1039,25 @@ describe('UserController', (): void => {
         .send({ ...ctx.user, type: UserType.LOCAL_USER, email });
       expect(res.status).to.equal(201);
     });
+
+    it('should record the creation in the audit log with the caller as actor', async () => {
+      const res = await request(ctx.app)
+        .post('/users')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.user, email: 'audit-create@gewis.nl' });
+      expect(res.status).to.equal(201);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_CREATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(res.body.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.users[6].id);
+      expect(entry.changes).to.deep.equal({ type: UserType[UserType.MEMBER] });
+    });
   });
 
   describe('PATCH /users/:id', () => {
@@ -1329,6 +1348,40 @@ describe('UserController', (): void => {
         .send({ firstName: 'StillDeleted' });
       expect(res.status).to.equal(404);
     });
+
+    it('should record updates to another user with the admin as actor and skip unchanged updates', async () => {
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Audit Before',
+        lastName: 'Patch',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User));
+      const res = await request(ctx.app)
+        .patch(`/users/${target.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ firstName: 'Audit After' });
+      expect(res.status).to.equal(200);
+
+      const filter = {
+        action: AuditAction.USER_UPDATE,
+        entityType: AuditEntityType.USER,
+        entityId: String(target.id),
+      };
+      const entries = await AuditLogEntry.find({ where: filter });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(ctx.users[6].id);
+      expect(entries[0].changes).to.deep.equal({
+        firstName: { changed: true },
+      });
+
+      const unchangedRes = await request(ctx.app)
+        .patch(`/users/${target.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ firstName: 'Audit After' });
+      expect(unchangedRes.status).to.equal(200);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+    });
   });
 
   describe('DELETE /users/:id', () => {
@@ -1456,6 +1509,25 @@ describe('UserController', (): void => {
         .delete(`/users/${user.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res2.status).to.equal(404);
+    });
+
+    it('should record the deletion in the audit log with the caller as actor', async () => {
+      const user = await createUserWithoutBalance();
+      const res = await request(ctx.app)
+        .delete(`/users/${user.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_DELETE,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.users[6].id);
+      expect(entry.changes).to.deep.equal({ type: UserType[UserType.LOCAL_USER] });
     });
   });
 
@@ -2125,6 +2197,46 @@ describe('UserController', (): void => {
       });
       expect(acceptance).to.not.be.null;
     });
+    it('should record the acceptance in the audit log and write none for other results', async () => {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'AuditTos',
+        lastName: 'User',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User));
+      const token = await signTokenFor(user, ctx.tokenHandler);
+      const res = await request(ctx.app)
+        .post('/users/accept-tos')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+      expect(res.status).to.equal(204);
+
+      const filter = {
+        action: AuditAction.USER_ACCEPT_TOS,
+        entityType: AuditEntityType.USER,
+        entityId: String(user.id),
+      };
+      const entries = await AuditLogEntry.find({ where: filter });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(user.id);
+      expect(entries[0].changes).to.deep.equal({
+        version: currentVersion,
+        extensiveDataProcessing: true,
+      });
+
+      const duplicate = await request(ctx.app)
+        .post('/users/accept-tos')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+      expect(duplicate.status).to.equal(409);
+      const outdated = await request(ctx.app)
+        .post('/users/accept-tos')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ ...body, version: '0.1' });
+      expect(outdated.status).to.equal(409);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+    });
     it('should return 409 if ToS version already accepted', async () => {
       const { id } = ctx.users[0];
 
@@ -2316,7 +2428,7 @@ describe('UserController', (): void => {
       expect(pos?.user).to.not.be.undefined;
       const posUser = pos.user;
       const authService = new AuthenticationService();
-      await authService.setUserAuthenticationHash(posUser, 'pos-key', KeyAuthenticator);
+      await authService.setUserAuthenticationHash(posUser, 'pos-key', KeyAuthenticator, ctx.users[6]);
       try {
         const res = await request(ctx.app)
           .get(`/users/${posUser.id}/authenticators`)
@@ -2330,7 +2442,7 @@ describe('UserController', (): void => {
           ldap: false,
         });
       } finally {
-        await authService.deleteKeyAuthenticator(posUser.id);
+        await authService.deleteKeyAuthenticator(posUser.id, ctx.users[6]);
       }
     });
     it('should return HTTP 403 when a non-admin or POS user queries authenticators of a point of sale user', async () => {
@@ -2414,6 +2526,29 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(updatePinRequest);
       expect(res.status).to.equal(404);
+    });
+    it('should record setting the PIN without the PIN in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const pin = '7391';
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticators/pin`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ pin });
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(user.id);
+        expect(entry.changes).to.deep.equal({ authenticator: 'pin' });
+        expect(JSON.stringify(entry)).to.not.include(pin);
+      });
     });
   });
   describe('PUT /users/{id}/authenticators/nfc', () => {
@@ -2513,6 +2648,29 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(updateNfcRequest);
       expect(res.status).to.equal(404);
+    });
+    it('should record setting the NFC code without the code in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const nfcCode = 'audit-nfc-secret-4821';
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticators/nfc`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ nfcCode });
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(user.id);
+        expect(entry.changes).to.deep.equal({ authenticator: 'nfc' });
+        expect(JSON.stringify(entry)).to.not.include(nfcCode);
+      });
     });
   });
   describe('DELETE /users/{id}/authenticators/nfc', () => {
@@ -2614,6 +2772,27 @@ describe('UserController', (): void => {
         expect(await NfcAuthenticator.count({ where: { userId: user.id } })).to.equal(0);
       });
     });
+    it('should record deleting the NFC code in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'audit-nfc-delete' });
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticators/nfc`)
+          .set('Authorization', `Bearer ${userToken}`);
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_DELETE_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(user.id);
+        expect(entry.changes).to.deep.equal({ authenticator: 'nfc' });
+      });
+    });
   });
   describe('DELETE /users/{id}/authenticators/nfc', () => {
     it('should return an HTTP 204 if authorized', async () => {
@@ -2704,6 +2883,30 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(204);
       });
     });
+    it('should record setting the local password without the password in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        user.type = UserType.LOCAL_USER;
+        await user.save();
+        const password = 'Aud1tS3cret!@';
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticators/local`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ password });
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.users[6].id);
+        expect(entry.changes).to.deep.equal({ authenticator: 'local' });
+        expect(JSON.stringify(entry)).to.not.include(password);
+      });
+    });
     it('should return an HTTP 400 when target user is not a local user type', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         expect(user.type).to.equal(UserType.MEMBER);
@@ -2760,7 +2963,7 @@ describe('UserController', (): void => {
           user.type = UserType.LOCAL_USER;
           await user.save();
           if (password) {
-            await new AuthenticationService().setUserAuthenticationHash(user, password, LocalAuthenticator);
+            await new AuthenticationService().setUserAuthenticationHash(user, password, LocalAuthenticator, ctx.users[0]);
           }
           await fn(user, await signTokenFor(user, ctx.tokenHandler));
         });
@@ -2837,7 +3040,7 @@ describe('UserController', (): void => {
         await inUserContext(await (await UserFactory()).clone(1), async (admin: User) => {
           admin.type = UserType.LOCAL_ADMIN;
           await admin.save();
-          await new AuthenticationService().setUserAuthenticationHash(admin, currentPassword, LocalAuthenticator);
+          await new AuthenticationService().setUserAuthenticationHash(admin, currentPassword, LocalAuthenticator, ctx.users[0]);
           const ownAdminToken = await signTokenFor(admin, ctx.tokenHandler);
 
           const res = await request(ctx.app)
@@ -2891,6 +3094,27 @@ describe('UserController', (): void => {
         ).valid).to.be.true;
       });
     });
+    it('should record setting the API key without the key in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const res = await request(ctx.app)
+          .post(`/users/${user.id}/authenticators/key`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(201);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.users[6].id);
+        expect(entry.changes).to.deep.equal({ authenticator: 'key' });
+        expect(JSON.stringify(entry)).to.not.include(res.body.key);
+      });
+    });
     it('should return an 403 if unauthorized', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
@@ -2924,7 +3148,7 @@ describe('UserController', (): void => {
         expect(res.body.key).to.be.a('string').and.not.be.empty;
         expect(await authService.getKeyAuthenticator(posUser.id)).to.not.be.null;
       } finally {
-        await authService.deleteKeyAuthenticator(posUser.id);
+        await authService.deleteKeyAuthenticator(posUser.id, ctx.users[6]);
       }
     });
     it('should return HTTP 404 when minting a key for a soft-deleted point of sale', async () => {
@@ -2974,6 +3198,29 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(204);
       });
     });
+    it('should record deleting the API key in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        await new AuthenticationService().setUserAuthenticationHash(
+          user, 'audit-key-secret', KeyAuthenticator, ctx.users[6],
+        );
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}/authenticators/key`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send();
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_DELETE_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.users[6].id);
+        expect(entry.changes).to.deep.equal({ authenticator: 'key' });
+      });
+    });
     it('should return an 403 if unauthorized', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
         const userToken = await signTokenFor(user, ctx.tokenHandler);
@@ -2998,7 +3245,7 @@ describe('UserController', (): void => {
       expect(pos?.user).to.not.be.undefined;
       const posUser = pos.user;
       const authService = new AuthenticationService();
-      await authService.setUserAuthenticationHash(posUser, 'pos-key', KeyAuthenticator);
+      await authService.setUserAuthenticationHash(posUser, 'pos-key', KeyAuthenticator, ctx.users[6]);
       const res = await request(ctx.app)
         .delete(`/users/${posUser.id}/authenticators/key`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -4150,6 +4397,31 @@ describe('UserController', (): void => {
       expect(res.body.year).to.equal(2023);
     });
 
+    it('should record computing the wrapped and skip reuse of an existing one', async () => {
+      const filter = {
+        action: AuditAction.USER_COMPUTE_WRAPPED,
+        entityType: AuditEntityType.USER,
+        entityId: String(ctx.users[0].id),
+      };
+      const before = await AuditLogEntry.count({ where: filter });
+
+      const res = await request(ctx.app)
+        .post(`/users/${ctx.users[0].id}/wrapped`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(200);
+
+      const entries = await AuditLogEntry.find({ where: filter, order: { id: 'DESC' } });
+      expect(entries).to.have.length(before + 1);
+      expect(entries[0].actor.id).to.equal(ctx.users[0].id);
+      expect(entries[0].changes).to.deep.equal({ year: 2023 });
+
+      const second = await request(ctx.app)
+        .post(`/users/${ctx.users[0].id}/wrapped`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(second.status).to.equal(200);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(before + 1);
+    });
+
     it('should return an existing wrapped without computing it again', async () => {
       await saveWrapped(ctx.users[0].id, 2023);
 
@@ -4436,6 +4708,7 @@ describe('UserController', (): void => {
       await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
         payoutRequest,
         state: PayoutRequestState.APPROVED,
+        changedBy: canary,
       }));
 
       // Invoice addressed to subject with status changed by canary.
@@ -4640,6 +4913,7 @@ describe('UserController', (): void => {
 
       expect(body.payoutRequests).to.have.lengthOf(1);
       expect(body.payoutRequests[0].approvedBy).to.deep.equal(REDACTED_USER);
+      expect(body.payoutRequests[0].statuses[0].changedBy).to.deep.equal(REDACTED_USER);
 
       const exportedInvoiceTransfer = body.transfers.find((t) => t.id === invoiceTransfer.id);
       expect(exportedInvoiceTransfer?.invoice?.currentState.changedBy).to.deep.equal(REDACTED_USER);
@@ -4952,8 +5226,34 @@ describe('UserController', (): void => {
         .to.deep.equal({ theme: 'ivv-navy', themeTier: 'fraternity' });
     });
 
+    it('should record the organ settings change in the audit log', async () => {
+      const filter = {
+        action: AuditAction.ORGAN_UPDATE_SETTINGS,
+        entityType: AuditEntityType.USER,
+        entityId: String(ctx.organ.id),
+      };
+      const before = await AuditLogEntry.count({ where: filter });
+      const res = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy' });
+      expect(res.status).to.equal(200);
+
+      const entries = await AuditLogEntry.find({ where: filter, order: { id: 'DESC' } });
+      expect(entries).to.have.length(before + 1);
+      expect(entries[0].actor.id).to.equal(ctx.users[6].id);
+      expect(entries[0].changes).to.have.property('theme');
+
+      const unchanged = await request(ctx.app)
+        .patch(`/users/${ctx.organ.id}/organ-settings`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ theme: 'ivv-navy' });
+      expect(unchanged.status).to.equal(200);
+      expect(await AuditLogEntry.count({ where: filter })).to.equal(before + 1);
+    });
+
     it('should remove the theme when set to null', async () => {
-      await new OrganSettingsStore().setSettings(ctx.organ.id, { theme: 'ivv-navy' });
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { theme: 'ivv-navy' }, ctx.users[6]);
 
       const res = await request(ctx.app)
         .patch(`/users/${ctx.organ.id}/organ-settings`)
@@ -4965,7 +5265,7 @@ describe('UserController', (): void => {
     });
 
     it('should reset themeTier to committee when set to null', async () => {
-      await new OrganSettingsStore().setSettings(ctx.organ.id, { themeTier: 'fraternity' });
+      await new OrganSettingsStore().setSettings(ctx.organ.id, { themeTier: 'fraternity' }, ctx.users[6]);
 
       const res = await request(ctx.app)
         .patch(`/users/${ctx.organ.id}/organ-settings`)
@@ -5114,6 +5414,41 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
       expect(res.body.betaEnabled).to.equal(true);
       expect(res.body.dashboardTheme).to.be.null;
+    });
+
+    it('should record settings changes in the audit log', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const res = await request(ctx.app)
+          .patch(`/users/${user.id}/settings`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ betaEnabled: true });
+        expect(res.status).to.equal(200);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_UPDATE_SETTINGS,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(user.id);
+        expect(entry.changes).to.have.property('betaEnabled');
+
+        const unchanged = await request(ctx.app)
+          .patch(`/users/${user.id}/settings`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ betaEnabled: true });
+        expect(unchanged.status).to.equal(200);
+        expect(await AuditLogEntry.count({
+          where: {
+            action: AuditAction.USER_UPDATE_SETTINGS,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        })).to.equal(1);
+      });
     });
 
     it('should return HTTP 200 and update multiple settings', async () => {
@@ -5426,6 +5761,49 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ userType: UserType.LOCAL_USER });
       expect(res.status).to.equal(409);
+    });
+
+    it('should record the type change and removed local authenticator', async () => {
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'AuditType',
+        lastName: 'Local',
+        email: 'audit-user-type@local.com',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User));
+      await MemberUser.save(Object.assign(new MemberUser(), {
+        userId: target.id,
+        user: target,
+        memberId: 987001,
+      }));
+      await LocalAuthenticator.save(Object.assign(new LocalAuthenticator(), {
+        userId: target.id,
+        user: target,
+        hash: 'audit-local-hash',
+      }));
+      const res = await request(ctx.app)
+        .patch(`/users/${target.id}/user-type`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ userType: 'MEMBER' });
+      expect(res.status).to.equal(200);
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          entityType: AuditEntityType.USER,
+          entityId: String(target.id),
+        },
+        order: { id: 'ASC' },
+      });
+      expect(entries.map((entry) => entry.action)).to.deep.equal([
+        AuditAction.USER_UPDATE_TYPE,
+        AuditAction.USER_DELETE_AUTHENTICATOR,
+      ]);
+      expect(entries[0].actor.id).to.equal(ctx.users[6].id);
+      expect(entries[0].changes).to.deep.equal({
+        type: { before: 'LOCAL_USER', after: 'MEMBER' },
+      });
+      expect(entries[1].changes).to.deep.equal({ authenticator: 'local' });
     });
   });
 

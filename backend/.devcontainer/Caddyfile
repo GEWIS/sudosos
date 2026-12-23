@@ -34,11 +34,6 @@
 		root * /app/data/banners
 		file_server
 	}
-	handle_path /static/payouts/* {
-		header Cache-Control "max-age=31536000"
-		root * /app/data/payout_requests
-		file_server
-	}
 	handle_path /static/sellerPayouts/* {
 		header Cache-Control "max-age=31536000"
 		root * /app/data/seller_payouts

@@ -22,6 +22,8 @@ import { DataSource } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
+import sinon from 'sinon';
+import Stripe from 'stripe';
 import { request } from '../../helpers/request';
 
 import PaymentRequestPublicController from '../../../src/controller/payment-request-public-controller';
@@ -35,6 +37,8 @@ import { PaymentRequestSeeder } from '../../seed';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import { PublicPaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
+import { StripeFactory } from '../../../src/service/stripe-service';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 describe('PaymentRequestPublicController', (): void => {
   let ctx: {
@@ -147,6 +151,34 @@ describe('PaymentRequestPublicController', (): void => {
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYMENT_REQUEST_NOT_FOUND');
       expect(res.body.message).to.be.a('string');
+    });
+
+    it('should record the start with the payment link system actor and no user', async () => {
+      const pending = ctx.paymentRequests[0];
+      const create = sinon.stub().resolves({ id: 'pi_public_start', client_secret: 'secret_test' });
+      // Only `paymentIntents.create` is exercised by a successful start.
+      const stripeClient = { paymentIntents: { create } } as unknown as Stripe;
+      const factoryStub = sinon.stub(StripeFactory, 'create').returns(stripeClient);
+      try {
+        const res = await request(ctx.app).post(`/public/payment-requests/${pending.id}/start`);
+        expect(res.status).to.equal(200);
+      } finally {
+        factoryStub.restore();
+      }
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYMENT_REQUEST_START, entityId: pending.id },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entry.entityId).to.equal(pending.id);
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.PAYMENT_LINK);
+      expect(entry.changes).to.deep.equal({
+        stripeId: 'pi_public_start',
+        amount: pending.amount.toObject(),
+      });
     });
 
     // The service rejects non-PENDING requests before any Stripe call, so these

@@ -36,6 +36,9 @@ import userIsAsExpected from '../../helpers/authentication-helpers';
 import { finishTestDB, restoreLDAPEnv, storeLDAPEnv } from '../../helpers/test-helpers';
 import HashBasedAuthenticationMethod from '../../../src/entity/authenticator/hash-based-authentication-method';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
+import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import AuthenticationResetTokenRequest from '../../../src/controller/request/authentication-reset-token-request';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
@@ -161,6 +164,62 @@ describe('AuthenticationService', (): void => {
         process.env.LDAP_BIND_USER, process.env.LDAP_BIND_PW,
       );
     });
+    it('should record the new user as actor on a first LDAP login', async () => {
+      const adUser = { ...ctx.validADUser, givenName: 'SelfActor', objectGUID: Buffer.from('33', 'hex') };
+      const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
+      const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({
+        searchReferences: [], searchEntries: [adUser],
+      });
+      stubs.push(clientBindStub);
+      stubs.push(clientSearchStub);
+
+      let user: User;
+      await ctx.connection.transaction(async (manager) => {
+        const service = new AuthenticationService(manager);
+        user = await service.LDAPAuthentication(
+          'm4141', 'This Is Correct', (u) => service.createUserAndBind(u),
+        );
+      });
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_CREATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        },
+      });
+      expect(entry.actor.id).to.equal(user.id);
+      expect(entry.changes).to.deep.equal({ type: 'MEMBER' });
+    });
+    it('should record the LDAP sync when a sync actor creates a user', async () => {
+      const adUser = { ...ctx.validADUser, givenName: 'SyncActor', objectGUID: Buffer.from('44', 'hex') };
+      const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
+      const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({
+        searchReferences: [], searchEntries: [adUser],
+      });
+      stubs.push(clientBindStub);
+      stubs.push(clientSearchStub);
+
+      let user: User;
+      await ctx.connection.transaction(async (manager) => {
+        const service = new AuthenticationService(manager);
+        user = await service.LDAPAuthentication(
+          'm4141', 'This Is Correct',
+          (u) => service.createUserAndBind(u, SystemActor.LDAP_SYNC),
+        );
+      });
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_CREATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        },
+      });
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+      expect(entry.changes).to.deep.equal({ type: 'MEMBER' });
+    });
     it('should search for the given username and escape special characters', async () => {
       const clientBindStub = sinon.stub(Client.prototype, 'bind').resolves(null);
       const clientSearchStub = sinon.stub(Client.prototype, 'search').resolves({
@@ -247,7 +306,7 @@ describe('AuthenticationService', (): void => {
       Type: { new(): T, findOne: any, save: any }, right: string, wrong: string,
     ) {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        await new AuthenticationService().setUserAuthenticationHash(user, right, Type);
+        await new AuthenticationService().setUserAuthenticationHash(user, right, Type, user);
         const auth = await Type.findOne({ where: { user: { id: user.id } } });
         expect(auth).to.not.be.null;
         expect(await new AuthenticationService().compareHash(wrong, auth.hash)).to.be.false;
@@ -271,7 +330,7 @@ describe('AuthenticationService', (): void => {
         const hashPasswordSpy = sinon.spy(service, 'hashPassword');
         
         // Set PIN authentication - should call hashPinPassword
-        await service.setUserAuthenticationHash(user, '1234', PinAuthenticator);
+        await service.setUserAuthenticationHash(user, '1234', PinAuthenticator, user);
         expect(hashPinPasswordSpy).to.have.been.calledOnceWith('1234');
         expect(hashPasswordSpy).to.not.have.been.called;
         
@@ -280,7 +339,7 @@ describe('AuthenticationService', (): void => {
         hashPasswordSpy.resetHistory();
         
         // Set local password authentication - should call hashPassword
-        await service.setUserAuthenticationHash(user, 'password123', LocalAuthenticator);
+        await service.setUserAuthenticationHash(user, 'password123', LocalAuthenticator, user);
         expect(hashPasswordSpy).to.have.been.calledOnceWith('password123');
         expect(hashPinPasswordSpy).to.not.have.been.called;
         
@@ -290,10 +349,97 @@ describe('AuthenticationService', (): void => {
       });
     });
 
+    it('should record setting authenticators with the actor and without the secrets', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (actor: User, user: User) => {
+        const service = new AuthenticationService();
+        const secrets = {
+          pin: '2468',
+          local: `local-${user.id}`,
+          key: `key-${user.id}`,
+          nfc: `nfc-${user.id}`,
+        };
+
+        await service.setUserAuthenticationHash(user, secrets.pin, PinAuthenticator, actor);
+        await service.setUserAuthenticationHash(user, secrets.local, LocalAuthenticator, actor);
+        await service.setUserAuthenticationHash(user, secrets.key, KeyAuthenticator, actor);
+        await service.setUserAuthenticationNfc(user, secrets.nfc, NfcAuthenticator, actor);
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+          order: { id: 'ASC' },
+        });
+
+        expect(entries).to.have.length(4);
+        expect(entries.map((entry) => entry.actor.id)).to.deep.equal([
+          actor.id, actor.id, actor.id, actor.id,
+        ]);
+        expect(entries.map((entry) => entry.changes)).to.deep.equal([
+          { authenticator: 'pin' },
+          { authenticator: 'local' },
+          { authenticator: 'key' },
+          { authenticator: 'nfc' },
+        ]);
+        const serialized = JSON.stringify(entries);
+        Object.values(secrets).forEach((secret) => expect(serialized).to.not.include(secret));
+      });
+    });
+
+    it('should record deleting authenticators without their secrets', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (actor: User, user: User) => {
+        const service = new AuthenticationService();
+        const key = `key-${user.id}`;
+        const nfc = `nfc-${user.id}`;
+        await service.setUserAuthenticationHash(user, key, KeyAuthenticator, actor);
+        await service.setUserAuthenticationNfc(user, nfc, NfcAuthenticator, actor);
+
+        await service.deleteNfcAuthenticator(user.id, actor);
+        await service.deleteKeyAuthenticator(user.id, actor);
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            action: AuditAction.USER_DELETE_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+          order: { id: 'ASC' },
+        });
+
+        expect(entries).to.have.length(2);
+        expect(entries.map((entry) => entry.actor.id)).to.deep.equal([actor.id, actor.id]);
+        expect(entries.map((entry) => entry.changes)).to.deep.equal([
+          { authenticator: 'nfc' },
+          { authenticator: 'key' },
+        ]);
+        const serialized = JSON.stringify(entries);
+        expect(serialized).to.not.include(key);
+        expect(serialized).to.not.include(nfc);
+      });
+    });
+
+    it('should not record deleting missing authenticators', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (actor: User, user: User) => {
+        const service = new AuthenticationService();
+        await service.deleteNfcAuthenticator(user.id, actor);
+        await service.deleteKeyAuthenticator(user.id, actor);
+
+        expect(await AuditLogEntry.count({
+          where: {
+            action: AuditAction.USER_DELETE_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        })).to.equal(0);
+      });
+    });
+
     describe('with posId parameter', () => {
       it('should include posId in token when provided for PIN authentication', async () => {
         await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-          await new AuthenticationService().setUserAuthenticationHash(user, '2000', PinAuthenticator);
+          await new AuthenticationService().setUserAuthenticationHash(user, '2000', PinAuthenticator, user);
           const auth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
 
           const context = {
@@ -316,7 +462,7 @@ describe('AuthenticationService', (): void => {
 
       it('should include posId in token when provided for local authentication', async () => {
         await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-          await new AuthenticationService().setUserAuthenticationHash(user, 'password123', LocalAuthenticator);
+          await new AuthenticationService().setUserAuthenticationHash(user, 'password123', LocalAuthenticator, user);
           const auth = await LocalAuthenticator.findOne({ where: { user: { id: user.id } } });
 
           const context = {
@@ -340,7 +486,7 @@ describe('AuthenticationService', (): void => {
 
       it('should work without posId when not provided', async () => {
         await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-          await new AuthenticationService().setUserAuthenticationHash(user, '2000', PinAuthenticator);
+          await new AuthenticationService().setUserAuthenticationHash(user, '2000', PinAuthenticator, user);
           const auth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
 
           const context = {
@@ -528,7 +674,7 @@ describe('AuthenticationService', (): void => {
     });
     it('should reset password if resetToken is correct and user has password', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        let auth = await new AuthenticationService().setUserAuthenticationHash(user, 'Password2', LocalAuthenticator);
+        let auth = await new AuthenticationService().setUserAuthenticationHash(user, 'Password2', LocalAuthenticator, user);
         await expect(new AuthenticationService().compareHash('Password2', auth.hash)).to.eventually.be.true;
 
         const tokenInfo = await new AuthenticationService().createResetToken(user);
@@ -537,6 +683,28 @@ describe('AuthenticationService', (): void => {
         expect(auth).to.not.be.undefined;
         await expect(new AuthenticationService().compareHash('Password', auth.hash)).to.eventually.be.true;
         await expect(new AuthenticationService().compareHash('Password2', auth.hash)).to.eventually.be.false;
+      });
+    });
+    it('should record one password reset entry with the owner as actor', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const service = new AuthenticationService();
+        const tokenInfo = await service.createResetToken(user);
+        await service.resetLocalUsingToken(tokenInfo.resetToken, tokenInfo.password, 'NewPassword1!');
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            action: AuditAction.USER_RESET_PASSWORD,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(user.id);
+        expect(entries[0].changes).to.be.null;
+        expect(JSON.stringify(entries)).to.not.include('NewPassword1!');
+        expect(await AuditLogEntry.count({
+          where: { action: AuditAction.USER_SET_AUTHENTICATOR, entityId: String(user.id) },
+        })).to.equal(0);
       });
     });
   });
@@ -671,6 +839,28 @@ describe('AuthenticationService', (): void => {
         expect(issued).to.have.lengthOf(1);
       });
     });
+
+    it('should record a reset request once and none when suppressed', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const service = new AuthenticationService();
+        const tokenInfo = await service.requestResetToken(user);
+        expect(tokenInfo).to.not.be.null;
+        expect(await service.requestResetToken(user)).to.be.null;
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            action: AuditAction.USER_REQUEST_PASSWORD_RESET,
+            entityType: AuditEntityType.USER,
+            entityId: String(user.id),
+          },
+        });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor).to.be.null;
+        expect(entries[0].systemActor).to.equal(SystemActor.PASSWORD_RESET_REQUEST);
+        expect(entries[0].changes).to.be.null;
+        expect(JSON.stringify(entries)).to.not.include(tokenInfo.password);
+      });
+    });
   });
 
   describe('getMemberAuthenticators function', () => {
@@ -685,9 +875,9 @@ describe('AuthenticationService', (): void => {
         await nonOrgan.save();
 
         const service = new AuthenticationService();
-        await service.setMemberAuthenticator([member], activeOrgan);
-        await service.setMemberAuthenticator([member], deletedOrgan);
-        await service.setMemberAuthenticator([member], nonOrgan);
+        await service.setMemberAuthenticator([member], activeOrgan, SystemActor.LDAP_SYNC);
+        await service.setMemberAuthenticator([member], deletedOrgan, SystemActor.LDAP_SYNC);
+        await service.setMemberAuthenticator([member], nonOrgan, SystemActor.LDAP_SYNC);
         deletedOrgan.deleted = true;
         await deletedOrgan.save();
 
@@ -709,7 +899,7 @@ describe('AuthenticationService', (): void => {
         organ.type = UserType.ORGAN;
         await organ.save();
         const service = new AuthenticationService();
-        await service.setMemberAuthenticator([staying], organ);
+        await service.setMemberAuthenticator([staying], organ, SystemActor.LDAP_SYNC);
 
         const subscriber: EntitySubscriberInterface<OrganMembership> = {
           listenTo: () => OrganMembership,
@@ -720,7 +910,7 @@ describe('AuthenticationService', (): void => {
         };
         ctx.connection.subscribers.push(subscriber);
         try {
-          await expect(service.setMemberAuthenticator([staying, joining], organ))
+          await expect(service.setMemberAuthenticator([staying, joining], organ, SystemActor.LDAP_SYNC))
             .to.eventually.be.rejectedWith('Membership insert failed');
         } finally {
           ctx.connection.subscribers.splice(ctx.connection.subscribers.indexOf(subscriber), 1);
@@ -745,7 +935,7 @@ describe('AuthenticationService', (): void => {
 
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
-          await service.setMemberAuthenticator(members, organ);
+          await service.setMemberAuthenticator(members, organ, SystemActor.LDAP_SYNC);
         });
 
         const memberships = await OrganMembership.find({
@@ -776,7 +966,7 @@ describe('AuthenticationService', (): void => {
         // First, create initial memberships
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
-          await service.setMemberAuthenticator(initialMembers, organ);
+          await service.setMemberAuthenticator(initialMembers, organ, SystemActor.LDAP_SYNC);
         });
 
         const initialMemberships = await OrganMembership.find({
@@ -793,7 +983,7 @@ describe('AuthenticationService', (): void => {
 
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
-          await service.setMemberAuthenticator(updatedMembers, organ);
+          await service.setMemberAuthenticator(updatedMembers, organ, SystemActor.LDAP_SYNC);
         });
 
         const updatedMemberships = await OrganMembership.find({
@@ -828,13 +1018,13 @@ describe('AuthenticationService', (): void => {
         // Create memberships with users[1], users[2], users[3]
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
-          await service.setMemberAuthenticator([users[1], users[2], users[3]], organ);
+          await service.setMemberAuthenticator([users[1], users[2], users[3]], organ, SystemActor.LDAP_SYNC);
         });
 
         // Remove user[2] (index 1), creating a gap
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
-          await service.setMemberAuthenticator([users[1], users[3]], organ);
+          await service.setMemberAuthenticator([users[1], users[3]], organ, SystemActor.LDAP_SYNC);
         });
 
         let memberships = await OrganMembership.find({
@@ -847,7 +1037,7 @@ describe('AuthenticationService', (): void => {
         // Now add user[4] and user[5] - they should fill gaps starting from 0
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
-          await service.setMemberAuthenticator([users[1], users[3], users[4], users[5]], organ);
+          await service.setMemberAuthenticator([users[1], users[3], users[4], users[5]], organ, SystemActor.LDAP_SYNC);
         });
 
         memberships = await OrganMembership.find({
@@ -871,6 +1061,40 @@ describe('AuthenticationService', (): void => {
         expect(uniqueIndices.size).to.equal(allIndices.length);
 
         // Clean up
+        await OrganMembership.delete({ organId: organ.id });
+      });
+    });
+
+    it('should record a membership change and skip an unchanged one', async () => {
+      await inUserContext(await (await UserFactory()).clone(3), async (organ: User, member: User, other: User) => {
+        organ.type = UserType.ORGAN;
+        await organ.save();
+        const service = new AuthenticationService();
+
+        await service.setMemberAuthenticator([member], organ, SystemActor.LDAP_SYNC);
+        await service.setMemberAuthenticator([member, other], organ, SystemActor.LDAP_SYNC);
+        await service.setMemberAuthenticator([other, member], organ, SystemActor.LDAP_SYNC);
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            action: AuditAction.ORGAN_UPDATE_MEMBERS,
+            entityType: AuditEntityType.USER,
+            entityId: String(organ.id),
+          },
+          order: { id: 'ASC' },
+        });
+        expect(entries).to.have.length(2);
+        expect(entries[0].systemActor).to.equal(SystemActor.LDAP_SYNC);
+        expect(entries[0].changes).to.deep.equal({
+          memberIds: { before: [], after: [member.id] },
+        });
+        expect(entries[1].changes).to.deep.equal({
+          memberIds: {
+            before: [member.id],
+            after: [member.id, other.id].sort((a, b) => a - b),
+          },
+        });
+
         await OrganMembership.delete({ organId: organ.id });
       });
     });
@@ -970,10 +1194,10 @@ describe('AuthenticationService', (): void => {
         }
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
-          await service.setMemberAuthenticator([member], themed);
-          await service.setMemberAuthenticator([member], plain);
+          await service.setMemberAuthenticator([member], themed, SystemActor.LDAP_SYNC);
+          await service.setMemberAuthenticator([member], plain, SystemActor.LDAP_SYNC);
         });
-        await new OrganSettingsStore().setSettings(themed.id, { theme: 'ivv-navy', themeTier: 'fraternity' });
+        await new OrganSettingsStore().setSettings(themed.id, { theme: 'ivv-navy', themeTier: 'fraternity' }, member);
 
         const result = await new AuthenticationService().getSaltedToken({
           user: member,
@@ -996,7 +1220,7 @@ describe('AuthenticationService', (): void => {
   describe('HashAuthentication', () => {
     it('should return undefined for a deleted user', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        await new AuthenticationService().setUserAuthenticationHash(user, '2000', PinAuthenticator);
+        await new AuthenticationService().setUserAuthenticationHash(user, '2000', PinAuthenticator, user);
         const auth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
         auth.user.deleted = true;
 

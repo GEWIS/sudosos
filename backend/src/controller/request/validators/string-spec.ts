@@ -27,7 +27,7 @@
 import {
   Specification, toFail, toPass, ValidationError,
 } from '../../../helpers/specification-validation';
-import { MAX_STRING_SIZE, ZERO_LENGTH_STRING } from './validation-errors';
+import { MAX_STRING_SIZE, NULL_VALUE, ZERO_LENGTH_STRING } from './validation-errors';
 
 /**
  * Checks if the string attribute is not an empty string.
@@ -45,6 +45,23 @@ export const maxLength = (length: number) => (p: string) => {
   }
   return toPass(p);
 };
+
+export const notNull = (p: string) => {
+  if (p === null) return toFail(NULL_VALUE());
+  return toPass(p);
+};
+
+export const notBlank = (p: string) => {
+  if (typeof p === 'string' && p.trim() === '') return toFail(ZERO_LENGTH_STRING());
+  return toPass(p);
+};
+
+/**
+ * Specification for a required, non-empty NOT NULL varchar(255) column.
+ */
+export function requiredNonEmptyColumnSpec(): Specification<string, ValidationError> {
+  return [notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
+}
 
 /**
  * Maximum length of a product, container or point of sale name, matching the `length: 64` columns

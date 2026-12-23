@@ -28,15 +28,20 @@ import log4js, { Logger } from 'log4js';
 import Transfer from '../entity/transactions/transfer';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { withSqliteTransactionLock } from '../helpers/database';
-import { EntityManager } from 'typeorm';
+import { EntityManager, QueryFailedError } from 'typeorm';
 import Stripe from 'stripe';
+import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../entity/stripe/stripe-payment-intent-status';
 import Config from '../config';
 import StripeService, { StripeFactory } from './stripe-service';
 import PaymentRequestService from './payment-request-service';
+import PaymentRequestCheckoutService from './payment-request-checkout-service';
 import TerminalPaymentService from './terminal-payment-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { ConfigurationError, ConflictError, ConflictingPaymentIntentStateError, NotFoundError } from '../errors';
+import { afterCommit } from '../subscriber/after-commit-subscriber';
 
 export default class StripeWebhookService extends WithManager {
   private stripe: Stripe;
@@ -90,56 +95,79 @@ export default class StripeWebhookService extends WithManager {
   public async createNewPaymentIntentStatus(
     paymentIntentId: number, state: StripePaymentIntentState,
   ): Promise<StripePaymentIntentStatus> {
-    const paymentIntent = await this.manager.getRepository(StripePaymentIntent).findOne({
-      where: { id: paymentIntentId },
-      relations: { deposit: { transfer: true }, paymentRequestAttempt: { paymentRequest: true }, terminalPayment: true },
-    });
-    if (!paymentIntent) {
-      throw new NotFoundError(`PaymentIntent with id "${paymentIntentId}" not found.`);
-    }
+    return runInTransaction(this.manager, async (manager) => {
+      const paymentIntent = await manager.getRepository(StripePaymentIntent).findOne({
+        where: { id: paymentIntentId },
+        relations: {
+          deposit: { transfer: true, to: true },
+          paymentRequestAttempt: { paymentRequest: true },
+          terminalPayment: true,
+        },
+      });
+      if (!paymentIntent) {
+        throw new NotFoundError(`PaymentIntent with id "${paymentIntentId}" not found.`);
+      }
 
-    const states = paymentIntent.paymentIntentStatuses?.map((status) => status.state) ?? [];
-    const mutuallyExclusiveStates = [
-      StripePaymentIntentState.SUCCEEDED,
-      StripePaymentIntentState.CANCELLED,
-    ];
-    if (states.includes(state)) throw new ConflictError(`Status ${state} already exists.`);
-    if (mutuallyExclusiveStates.includes(state)) {
-      const forbiddenStates = [...mutuallyExclusiveStates];
-      forbiddenStates.splice(forbiddenStates.indexOf(state), 1);
-      for (const s of forbiddenStates) {
-        if (states.includes(s)) {
-          throw new ConflictingPaymentIntentStateError(`Cannot create status ${StripePaymentIntentState[state]}, because ${StripePaymentIntentState[s]} already exists`);
+      const states = paymentIntent.paymentIntentStatuses?.map((status) => status.state) ?? [];
+      const mutuallyExclusiveStates = [
+        StripePaymentIntentState.SUCCEEDED,
+        StripePaymentIntentState.CANCELLED,
+      ];
+      if (states.includes(state)) throw new ConflictError(`Status ${state} already exists.`);
+      if (mutuallyExclusiveStates.includes(state)) {
+        const forbiddenStates = [...mutuallyExclusiveStates];
+        forbiddenStates.splice(forbiddenStates.indexOf(state), 1);
+        for (const s of forbiddenStates) {
+          if (states.includes(s)) {
+            throw new ConflictingPaymentIntentStateError(`Cannot create status ${StripePaymentIntentState[state]}, because ${StripePaymentIntentState[s]} already exists`);
+          }
         }
       }
-    }
 
-    const paymentIntentStatus = await this.manager.getRepository(StripePaymentIntentStatus)
-      .save({ stripePaymentIntent: paymentIntent, state });
+      const paymentIntentStatus = await manager.getRepository(StripePaymentIntentStatus)
+        .save({ stripePaymentIntent: paymentIntent, state });
 
-    // If payment has succeeded, settle whichever consumer this intent
-    // belongs to. A deposit and a PaymentRequest are mutually exclusive on a
-    // given intent, each with its own settlement path: a deposit already
-    // has a StripeDeposit row, so StripeService.handleStripeDepositPaid
-    // creates its Transfer; a PaymentRequest-originated intent never gets a
-    // StripeDeposit row, so PaymentRequestService.settlePaidStripeIntent
-    // creates its Transfer and marks the request PAID in one step.
-    if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.deposit) {
-      await new StripeService(this.manager).handleStripeDepositPaid(paymentIntent);
-    }
-    if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.paymentRequestAttempt) {
-      await new PaymentRequestService(this.manager).settlePaidStripeIntent(paymentIntent);
-    }
-    if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.terminalPayment) {
-      await new TerminalPaymentService(this.manager).handleTerminalPaymentSuccess(paymentIntent);
-    }
+      // If payment has succeeded, settle whichever consumer this intent
+      // belongs to. A deposit and a PaymentRequest are mutually exclusive on a
+      // given intent, each with its own settlement path: a deposit already
+      // has a StripeDeposit row, so StripeService.handleStripeDepositPaid
+      // creates its Transfer; a PaymentRequest-originated intent never gets a
+      // StripeDeposit row, so PaymentRequestService.settlePaidStripeIntent
+      // creates its Transfer and marks the request PAID in one step.
+      if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.deposit) {
+        await new StripeService(manager).handleStripeDepositPaid(paymentIntent);
+      }
+      if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.paymentRequestAttempt) {
+        await new PaymentRequestService(manager).settlePaidStripeIntent(paymentIntent);
+        const requestId = paymentIntent.paymentRequestAttempt.paymentRequest.id;
+        await afterCommit(manager, () => new PaymentRequestCheckoutService().cancelRemainingCheckouts(requestId));
+      }
+      if (state === StripePaymentIntentState.SUCCEEDED && !!paymentIntent.terminalPayment) {
+        await new TerminalPaymentService(manager).handleTerminalPaymentSuccess(paymentIntent);
+      }
 
-    // If payment is cancelled, propagate this to appropriate entity if cancellation is done by Stripe (and not SudoSOS)
-    if (state === StripePaymentIntentState.CANCELLED && StripeWebhookService.terminalPaymentIsOpen(paymentIntent)) {
-      await new TerminalPaymentService(this.manager).cancelTerminalPayment(paymentIntent.terminalPayment.id, false);
-    }
+      if (state === StripePaymentIntentState.CANCELLED && paymentIntent.deposit) {
+        await new AuditService(manager).log(SystemActor.STRIPE, {
+          action: AuditAction.STRIPE_DEPOSIT_CANCEL,
+          entityType: AuditEntityType.STRIPE_DEPOSIT,
+          entityId: paymentIntent.deposit.id,
+          changes: {
+            toId: paymentIntent.deposit.to.id,
+            amount: paymentIntent.amount.toObject(),
+            cancelledWithAPI: paymentIntent.cancelledWithAPI,
+          },
+        });
+      }
 
-    return paymentIntentStatus;
+      // If payment is cancelled, propagate this to appropriate entity if cancellation is done by Stripe (and not SudoSOS)
+      if (state === StripePaymentIntentState.CANCELLED && StripeWebhookService.terminalPaymentIsOpen(paymentIntent)) {
+        await new TerminalPaymentService(manager).cancelTerminalPayment(
+          paymentIntent.terminalPayment.id, SystemActor.STRIPE, false,
+        );
+      }
+
+      return paymentIntentStatus;
+    });
   }
 
   /**
@@ -203,7 +231,7 @@ export default class StripeWebhookService extends WithManager {
     if (failureCode === 'customer_canceled') {
       // The reader has stopped, but the intent is still open at Stripe. Cancel
       // it there too.
-      const terminalPayment = await service.cancelTerminalPayment(terminalPaymentId, false);
+      const terminalPayment = await service.cancelTerminalPayment(terminalPaymentId, SystemActor.STRIPE, false);
       await new StripeService(this.manager).cancelPaymentIntent(terminalPayment.stripePaymentIntent);
       return;
     }
@@ -280,8 +308,14 @@ export default class StripeWebhookService extends WithManager {
   public async handleWebhookEventByStripeId(
     event: Stripe.Event, stripeId: string,
   ): Promise<StripePaymentIntent | null> {
+    // An intent never moves to another payment request, so this read needs no transaction.
+    const attempt = await this.manager.findOne(PaymentRequestAttempt, { where: { paymentIntent: { stripeId } } });
+
     // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
     return withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
+      // The request may be closed at the same moment. MariaDB refuses to lock a row that
+      // changed after the transaction's first read, so lock the request before anything else.
+      if (attempt) await new PaymentRequestService(manager).findForUpdate(attempt.paymentRequestUuid);
       const stripeService = new StripeService(manager);
       // Overlapping deliveries for one intent must not both settle it.
       await stripeService.lockPaymentIntent({ stripeId });
@@ -348,8 +382,14 @@ export default class StripeWebhookService extends WithManager {
         eventId: event.id, type: event.type, stripeId, paymentIntentId: paymentIntent.id,
       });
     } catch (error) {
-      // A failed settlement must roll back with its transfer so Stripe can retry it.
-      if (event.type === 'payment_intent.succeeded' && !(error instanceof ConflictingPaymentIntentStateError)) {
+      // A failed settlement must roll back with its transfer so Stripe can retry it. A database
+      // failure must roll back too, even for another event, so a change never commits without its
+      // audit entry; Stripe then retries the delivery. Other application errors are logged and
+      // swallowed, so an event that can never apply does not make Stripe retry it forever.
+      if (
+        (event.type === 'payment_intent.succeeded' && !(error instanceof ConflictingPaymentIntentStateError))
+        || error instanceof QueryFailedError
+      ) {
         throw error;
       }
       this.logger.error('stripe_webhook.event_processed.failed', { eventId: event.id, type: event.type }, error);

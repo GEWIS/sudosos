@@ -170,6 +170,12 @@ export interface AuditLogEntryResponse {
      */
     'actorName': string;
     /**
+     * The part of the system that performed the mutation, absent when a user did
+     * @type {string}
+     * @memberof AuditLogEntryResponse
+     */
+    'systemActor'?: AuditLogEntryResponseSystemActorEnum;
+    /**
      * The recorded mutation
      * @type {string}
      * @memberof AuditLogEntryResponse
@@ -195,6 +201,16 @@ export interface AuditLogEntryResponse {
     'changes'?: object;
 }
 
+export const AuditLogEntryResponseSystemActorEnum = {
+    LdapSync: 'LDAP_SYNC',
+    GewisdbSync: 'GEWISDB_SYNC',
+    UserExpiry: 'USER_EXPIRY',
+    Stripe: 'STRIPE',
+    PaymentLink: 'PAYMENT_LINK',
+    PasswordResetRequest: 'PASSWORD_RESET_REQUEST'
+} as const;
+
+export type AuditLogEntryResponseSystemActorEnum = typeof AuditLogEntryResponseSystemActorEnum[keyof typeof AuditLogEntryResponseSystemActorEnum];
 export const AuditLogEntryResponseActionEnum = {
     InvoiceCreate: 'invoice.create',
     InvoiceUpdate: 'invoice.update',
@@ -240,7 +256,36 @@ export const AuditLogEntryResponseActionEnum = {
     RoleAddPermissions: 'role.add_permissions',
     RoleDeletePermission: 'role.delete_permission',
     RoleAssign: 'role.assign',
-    RoleUnassign: 'role.unassign'
+    RoleUnassign: 'role.unassign',
+    UserCreate: 'user.create',
+    UserUpdate: 'user.update',
+    UserUpdateType: 'user.update_type',
+    UserDelete: 'user.delete',
+    UserSetAuthenticator: 'user.set_authenticator',
+    UserDeleteAuthenticator: 'user.delete_authenticator',
+    UserRequestPasswordReset: 'user.request_password_reset',
+    UserResetPassword: 'user.reset_password',
+    UserAcceptTos: 'user.accept_tos',
+    UserUpdateSettings: 'user.update_settings',
+    UserUpdateNotificationPreference: 'user.update_notification_preference',
+    UserComputeWrapped: 'user.compute_wrapped',
+    OrganUpdateSettings: 'organ.update_settings',
+    OrganUpdateMembers: 'organ.update_members',
+    ServerSettingUpdate: 'server_setting.update',
+    BannerCreate: 'banner.create',
+    BannerUpdate: 'banner.update',
+    BannerDelete: 'banner.delete',
+    TerminalPaymentCreate: 'terminal_payment.create',
+    TerminalPaymentStart: 'terminal_payment.start',
+    TerminalPaymentDecline: 'terminal_payment.decline',
+    TerminalPaymentCancel: 'terminal_payment.cancel',
+    TerminalPaymentSettle: 'terminal_payment.settle',
+    StripeDepositCreate: 'stripe_deposit.create',
+    StripeDepositCancel: 'stripe_deposit.cancel',
+    StripeDepositSettle: 'stripe_deposit.settle',
+    PaymentRequestStart: 'payment_request.start',
+    PaymentRequestSettle: 'payment_request.settle',
+    PaymentRequestSettleRefused: 'payment_request.settle_refused'
 } as const;
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
@@ -262,7 +307,12 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    Role: 'Role'
+    Role: 'Role',
+    User: 'User',
+    ServerSetting: 'ServerSetting',
+    Banner: 'Banner',
+    TerminalPayment: 'TerminalPayment',
+    StripeDeposit: 'StripeDeposit'
 } as const;
 
 export type AuditLogEntryResponseEntityTypeEnum = typeof AuditLogEntryResponseEntityTypeEnum[keyof typeof AuditLogEntryResponseEntityTypeEnum];
@@ -1276,12 +1326,6 @@ export interface BasePayoutRequestResponse {
      * @memberof BasePayoutRequestResponse
      */
     'status'?: BasePayoutRequestResponseStatusEnum;
-    /**
-     * The PDF of the payout request
-     * @type {string}
-     * @memberof BasePayoutRequestResponse
-     */
-    'pdf'?: string;
 }
 
 export const BasePayoutRequestResponseStatusEnum = {
@@ -2052,6 +2096,12 @@ export interface CreatePaymentRequestRequest {
     'description'?: string;
 }
 /**
+ * @type CreatePayoutRequest400Response
+ * @export
+ */
+export type CreatePayoutRequest400Response = PayoutRequestErrorResponse | ValidationResponse;
+
+/**
  * 
  * @export
  * @interface CreatePermissionParams
@@ -2288,6 +2338,113 @@ export type CreateWriteOff409Response = OpenDepositsErrorResponse | WriteOffErro
 /**
  * 
  * @export
+ * @interface CreatedPaymentRequestResponse
+ */
+export interface CreatedPaymentRequestResponse {
+    /**
+     * UUID v4 identifier (also the public share-link id).
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'uuid': string;
+    /**
+     * ISO-8601 creation timestamp.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'createdAt'?: string;
+    /**
+     * ISO-8601 last update timestamp.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * Optimistic-locking version.
+     * @type {number}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'version'?: number;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'for': BaseUserResponse;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'amount': DineroObject;
+    /**
+     * ISO-8601 timestamp after which payments stop being accepted.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'expiresAt': string;
+    /**
+     * ISO-8601 timestamp the request was marked paid (null if not paid).
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'paidAt'?: string | null;
+    /**
+     * ISO-8601 timestamp the request was cancelled (null if not cancelled).
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'cancelledAt'?: string | null;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'cancelledBy'?: BaseUserResponse;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'fulfilledBy'?: BaseUserResponse;
+    /**
+     * Optional human-readable description.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'description'?: string | null;
+    /**
+     * Derived lifecycle status.
+     * @type {string}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'status': CreatedPaymentRequestResponseStatusEnum;
+    /**
+     * Whether an email with the payment link was accepted for sending to the beneficiary. False when they have no email address or sending failed.
+     * @type {boolean}
+     * @memberof CreatedPaymentRequestResponse
+     */
+    'emailSent': boolean;
+}
+
+export const CreatedPaymentRequestResponseStatusEnum = {
+    Pending: 'PENDING',
+    Paid: 'PAID',
+    Expired: 'EXPIRED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type CreatedPaymentRequestResponseStatusEnum = typeof CreatedPaymentRequestResponseStatusEnum[keyof typeof CreatedPaymentRequestResponseStatusEnum];
+
+/**
+ * 
+ * @export
  * @interface DebtorErrorResponse
  */
 export interface DebtorErrorResponse {
@@ -2449,7 +2606,36 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     RoleAddPermissions: 'role.add_permissions',
     RoleDeletePermission: 'role.delete_permission',
     RoleAssign: 'role.assign',
-    RoleUnassign: 'role.unassign'
+    RoleUnassign: 'role.unassign',
+    UserCreate: 'user.create',
+    UserUpdate: 'user.update',
+    UserUpdateType: 'user.update_type',
+    UserDelete: 'user.delete',
+    UserSetAuthenticator: 'user.set_authenticator',
+    UserDeleteAuthenticator: 'user.delete_authenticator',
+    UserRequestPasswordReset: 'user.request_password_reset',
+    UserResetPassword: 'user.reset_password',
+    UserAcceptTos: 'user.accept_tos',
+    UserUpdateSettings: 'user.update_settings',
+    UserUpdateNotificationPreference: 'user.update_notification_preference',
+    UserComputeWrapped: 'user.compute_wrapped',
+    OrganUpdateSettings: 'organ.update_settings',
+    OrganUpdateMembers: 'organ.update_members',
+    ServerSettingUpdate: 'server_setting.update',
+    BannerCreate: 'banner.create',
+    BannerUpdate: 'banner.update',
+    BannerDelete: 'banner.delete',
+    TerminalPaymentCreate: 'terminal_payment.create',
+    TerminalPaymentStart: 'terminal_payment.start',
+    TerminalPaymentDecline: 'terminal_payment.decline',
+    TerminalPaymentCancel: 'terminal_payment.cancel',
+    TerminalPaymentSettle: 'terminal_payment.settle',
+    StripeDepositCreate: 'stripe_deposit.create',
+    StripeDepositCancel: 'stripe_deposit.cancel',
+    StripeDepositSettle: 'stripe_deposit.settle',
+    PaymentRequestStart: 'payment_request.start',
+    PaymentRequestSettle: 'payment_request.settle',
+    PaymentRequestSettleRefused: 'payment_request.settle_refused'
 } as const;
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
@@ -2471,7 +2657,12 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    Role: 'Role'
+    Role: 'Role',
+    User: 'User',
+    ServerSetting: 'ServerSetting',
+    Banner: 'Banner',
+    TerminalPayment: 'TerminalPayment',
+    StripeDeposit: 'StripeDeposit'
 } as const;
 
 export type ExportedAuditLogEntryResponseEntityTypeEnum = typeof ExportedAuditLogEntryResponseEntityTypeEnum[keyof typeof ExportedAuditLogEntryResponseEntityTypeEnum];
@@ -4322,6 +4513,7 @@ export const PaymentRequestErrorResponseCodeEnum = {
     InvalidExpiresAt: 'INVALID_EXPIRES_AT',
     InvalidBeneficiary: 'INVALID_BENEFICIARY',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
+    PaymentInProgress: 'PAYMENT_IN_PROGRESS',
     ReasonRequired: 'REASON_REQUIRED'
 } as const;
 
@@ -4376,7 +4568,10 @@ export const PayoutRequestErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     InvalidAmount: 'INVALID_AMOUNT',
     PayoutRequestNotFound: 'PAYOUT_REQUEST_NOT_FOUND',
+    PayoutRequestNotApproved: 'PAYOUT_REQUEST_NOT_APPROVED',
     UserNotFound: 'USER_NOT_FOUND',
+    InvalidUserType: 'INVALID_USER_TYPE',
+    UserDeleted: 'USER_DELETED',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
@@ -4398,7 +4593,7 @@ export interface PayoutRequestRequest {
      */
     'amount': DineroObject;
     /**
-     * The bank account number to transfer the money to
+     * The IBAN of the bank account to transfer the money to
      * @type {string}
      * @memberof PayoutRequestRequest
      */
@@ -4471,12 +4666,6 @@ export interface PayoutRequestResponse {
      */
     'status'?: PayoutRequestResponseStatusEnum;
     /**
-     * The PDF of the payout request
-     * @type {string}
-     * @memberof PayoutRequestResponse
-     */
-    'pdf'?: string;
-    /**
      * Statuses of this payout response over time
      * @type {Array<PayoutRequestStatusResponse>}
      * @memberof PayoutRequestResponse
@@ -4540,8 +4729,24 @@ export interface PayoutRequestStatusResponse {
      * @type {string}
      * @memberof PayoutRequestStatusResponse
      */
-    'state': string;
+    'state': PayoutRequestStatusResponseStateEnum;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof PayoutRequestStatusResponse
+     */
+    'changedBy'?: BaseUserResponse;
 }
+
+export const PayoutRequestStatusResponseStateEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+
+export type PayoutRequestStatusResponseStateEnum = typeof PayoutRequestStatusResponseStateEnum[keyof typeof PayoutRequestStatusResponseStateEnum];
+
 /**
  * 
  * @export
@@ -5884,6 +6089,8 @@ export const SellerPayoutErrorResponseCodeEnum = {
     InvalidDate: 'INVALID_DATE',
     InvalidDateRange: 'INVALID_DATE_RANGE',
     OverlappingWindow: 'OVERLAPPING_WINDOW',
+    SellerPayoutReversed: 'SELLER_PAYOUT_REVERSED',
+    UserDeleted: 'USER_DELETED',
     PdfServiceFailed: 'PDF_SERVICE_FAILED',
     PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
@@ -5950,6 +6157,12 @@ export interface SellerPayoutResponse {
      * @memberof SellerPayoutResponse
      */
     'reference': string;
+    /**
+     * When the payout was deleted, which reversed it
+     * @type {string}
+     * @memberof SellerPayoutResponse
+     */
+    'reversedAt'?: string | null;
 }
 /**
  * 
@@ -9244,7 +9457,7 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
     return {
         /**
          * 
-         * @summary Returns the recorded financial mutations, newest first.
+         * @summary Returns the recorded mutations, newest first.
          * @param {number} [actorId] Filter on the user that performed the mutation
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
@@ -9328,7 +9541,7 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Returns the recorded financial mutations, newest first.
+         * @summary Returns the recorded mutations, newest first.
          * @param {number} [actorId] Filter on the user that performed the mutation
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
@@ -9358,7 +9571,7 @@ export const AuditLogsApiFactory = function (configuration?: Configuration, base
     return {
         /**
          * 
-         * @summary Returns the recorded financial mutations, newest first.
+         * @summary Returns the recorded mutations, newest first.
          * @param {AuditLogsApiGetAllAuditLogEntriesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -9384,14 +9597,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role'}
+     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9441,7 +9654,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 export class AuditLogsApi extends BaseAPI {
     /**
      * 
-     * @summary Returns the recorded financial mutations, newest first.
+     * @summary Returns the recorded mutations, newest first.
      * @param {AuditLogsApiGetAllAuditLogEntriesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -9500,7 +9713,36 @@ export const GetAllAuditLogEntriesActionEnum = {
     RoleAddPermissions: 'role.add_permissions',
     RoleDeletePermission: 'role.delete_permission',
     RoleAssign: 'role.assign',
-    RoleUnassign: 'role.unassign'
+    RoleUnassign: 'role.unassign',
+    UserCreate: 'user.create',
+    UserUpdate: 'user.update',
+    UserUpdateType: 'user.update_type',
+    UserDelete: 'user.delete',
+    UserSetAuthenticator: 'user.set_authenticator',
+    UserDeleteAuthenticator: 'user.delete_authenticator',
+    UserRequestPasswordReset: 'user.request_password_reset',
+    UserResetPassword: 'user.reset_password',
+    UserAcceptTos: 'user.accept_tos',
+    UserUpdateSettings: 'user.update_settings',
+    UserUpdateNotificationPreference: 'user.update_notification_preference',
+    UserComputeWrapped: 'user.compute_wrapped',
+    OrganUpdateSettings: 'organ.update_settings',
+    OrganUpdateMembers: 'organ.update_members',
+    ServerSettingUpdate: 'server_setting.update',
+    BannerCreate: 'banner.create',
+    BannerUpdate: 'banner.update',
+    BannerDelete: 'banner.delete',
+    TerminalPaymentCreate: 'terminal_payment.create',
+    TerminalPaymentStart: 'terminal_payment.start',
+    TerminalPaymentDecline: 'terminal_payment.decline',
+    TerminalPaymentCancel: 'terminal_payment.cancel',
+    TerminalPaymentSettle: 'terminal_payment.settle',
+    StripeDepositCreate: 'stripe_deposit.create',
+    StripeDepositCancel: 'stripe_deposit.cancel',
+    StripeDepositSettle: 'stripe_deposit.settle',
+    PaymentRequestStart: 'payment_request.start',
+    PaymentRequestSettle: 'payment_request.settle',
+    PaymentRequestSettleRefused: 'payment_request.settle_refused'
 } as const;
 export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesActionEnum[keyof typeof GetAllAuditLogEntriesActionEnum];
 /**
@@ -9524,7 +9766,12 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
-    Role: 'Role'
+    Role: 'Role',
+    User: 'User',
+    ServerSetting: 'ServerSetting',
+    Banner: 'Banner',
+    TerminalPayment: 'TerminalPayment',
+    StripeDeposit: 'StripeDeposit'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
 
@@ -17311,7 +17558,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
         },
         /**
          * 
-         * @summary Create a new PaymentRequest.
+         * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
          * @param {CreatePaymentRequestRequest} createPaymentRequestRequest The request to create
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17563,12 +17810,12 @@ export const PaymentRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new PaymentRequest.
+         * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
          * @param {CreatePaymentRequestRequest} createPaymentRequestRequest The request to create
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async createPaymentRequest(createPaymentRequestRequest: CreatePaymentRequestRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<BasePaymentRequestResponse>> {
+        async createPaymentRequest(createPaymentRequestRequest: CreatePaymentRequestRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CreatedPaymentRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.createPaymentRequest(createPaymentRequestRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PaymentRequestsApi.createPaymentRequest']?.[index]?.url;
@@ -17655,12 +17902,12 @@ export const PaymentRequestsApiFactory = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Create a new PaymentRequest.
+         * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
          * @param {PaymentRequestsApiCreatePaymentRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createPaymentRequest(requestParameters: PaymentRequestsApiCreatePaymentRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<BasePaymentRequestResponse> {
+        createPaymentRequest(requestParameters: PaymentRequestsApiCreatePaymentRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<CreatedPaymentRequestResponse> {
             return localVarFp.createPaymentRequest(requestParameters.createPaymentRequestRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -17860,7 +18107,7 @@ export class PaymentRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new PaymentRequest.
+     * @summary Create a new PaymentRequest and email the payment link to the beneficiary.
      * @param {PaymentRequestsApiCreatePaymentRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -18298,18 +18545,56 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
+         * @summary Download the pdf of an approved payout request.
+         * @param {number} id The ID of the payout request to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadPayoutRequestPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadPayoutRequestPdf', 'id', id)
+            const localVarPath = `/payout-requests/{id}/pdf/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns all payout requests given the filter parameters
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
-         * @param {string} [fromDate] Start date for selected transactions (inclusive)
-         * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {Array<string>} [status] Status of the payout requests (OR relation)
+         * @param {string} [fromDate] Start of the creation date range of the payout requests (inclusive)
+         * @param {string} [tillDate] End of the creation date range of the payout requests (exclusive)
+         * @param {Array<GetAllPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPayoutRequests: async (requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<GetAllPayoutRequestsStatusEnum>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payout-requests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -18357,44 +18642,6 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
             }
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Get a payout request pdf
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getPayoutRequestPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'id' is not null or undefined
-            assertParamExists('getPayoutRequestPdf', 'id', id)
-            const localVarPath = `/payout-requests/{id}/pdf`
-                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -18509,34 +18756,34 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download the pdf of an approved payout request.
+         * @param {number} id The ID of the payout request to download
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadPayoutRequestPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadPayoutRequestPdf(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PayoutRequestsApi.downloadPayoutRequestPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns all payout requests given the filter parameters
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [requestedById] ID of user(s) who requested a payout
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [approvedById] ID of user(s) who approved a payout
-         * @param {string} [fromDate] Start date for selected transactions (inclusive)
-         * @param {string} [tillDate] End date for selected transactions (exclusive)
-         * @param {Array<string>} [status] Status of the payout requests (OR relation)
+         * @param {string} [fromDate] Start of the creation date range of the payout requests (inclusive)
+         * @param {string} [tillDate] End of the creation date range of the payout requests (exclusive)
+         * @param {Array<GetAllPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
          * @param {number} [skip] How many payout requests should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<string>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+        async getAllPayoutRequests(requestedById?: GetAllPayoutRequestsRequestedByIdParameter, approvedById?: GetAllPayoutRequestsRequestedByIdParameter, fromDate?: string, tillDate?: string, status?: Array<GetAllPayoutRequestsStatusEnum>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPayoutRequests(requestedById, approvedById, fromDate, tillDate, status, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.getAllPayoutRequests']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Get a payout request pdf
-         * @param {number} id The ID of the payout request object that should be returned
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getPayoutRequestPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PdfUrlResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getPayoutRequestPdf(id, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['PayoutRequestsApi.getPayoutRequestPdf']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -18604,6 +18851,16 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
+         * @summary Download the pdf of an approved payout request.
+         * @param {PayoutRequestsApiDownloadPayoutRequestPdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadPayoutRequestPdf(requestParameters: PayoutRequestsApiDownloadPayoutRequestPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadPayoutRequestPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Returns all payout requests given the filter parameters
          * @param {PayoutRequestsApiGetAllPayoutRequestsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -18611,16 +18868,6 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
          */
         getAllPayoutRequests(requestParameters: PayoutRequestsApiGetAllPayoutRequestsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBasePayoutRequestResponse> {
             return localVarFp.getAllPayoutRequests(requestParameters.requestedById, requestParameters.approvedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get a payout request pdf
-         * @param {PayoutRequestsApiGetPayoutRequestPdfRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<PdfUrlResponse> {
-            return localVarFp.getPayoutRequestPdf(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -18692,6 +18939,20 @@ export interface PayoutRequestsApiDenyPayoutRequestRequest {
 }
 
 /**
+ * Request parameters for downloadPayoutRequestPdf operation in PayoutRequestsApi.
+ * @export
+ * @interface PayoutRequestsApiDownloadPayoutRequestPdfRequest
+ */
+export interface PayoutRequestsApiDownloadPayoutRequestPdfRequest {
+    /**
+     * The ID of the payout request to download
+     * @type {number}
+     * @memberof PayoutRequestsApiDownloadPayoutRequestPdf
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for getAllPayoutRequests operation in PayoutRequestsApi.
  * @export
  * @interface PayoutRequestsApiGetAllPayoutRequestsRequest
@@ -18712,25 +18973,25 @@ export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
     readonly approvedById?: GetAllPayoutRequestsRequestedByIdParameter
 
     /**
-     * Start date for selected transactions (inclusive)
+     * Start of the creation date range of the payout requests (inclusive)
      * @type {string}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
     readonly fromDate?: string
 
     /**
-     * End date for selected transactions (exclusive)
+     * End of the creation date range of the payout requests (exclusive)
      * @type {string}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
     readonly tillDate?: string
 
     /**
-     * Status of the payout requests (OR relation)
-     * @type {Array<string>}
+     * Current status of the payout requests (OR relation)
+     * @type {Array<'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED'>}
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
-    readonly status?: Array<string>
+    readonly status?: Array<GetAllPayoutRequestsStatusEnum>
 
     /**
      * How many payout requests the endpoint should return
@@ -18745,20 +19006,6 @@ export interface PayoutRequestsApiGetAllPayoutRequestsRequest {
      * @memberof PayoutRequestsApiGetAllPayoutRequests
      */
     readonly skip?: number
-}
-
-/**
- * Request parameters for getPayoutRequestPdf operation in PayoutRequestsApi.
- * @export
- * @interface PayoutRequestsApiGetPayoutRequestPdfRequest
- */
-export interface PayoutRequestsApiGetPayoutRequestPdfRequest {
-    /**
-     * The ID of the payout request object that should be returned
-     * @type {number}
-     * @memberof PayoutRequestsApiGetPayoutRequestPdf
-     */
-    readonly id: number
 }
 
 /**
@@ -18832,6 +19079,18 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download the pdf of an approved payout request.
+     * @param {PayoutRequestsApiDownloadPayoutRequestPdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PayoutRequestsApi
+     */
+    public downloadPayoutRequestPdf(requestParameters: PayoutRequestsApiDownloadPayoutRequestPdfRequest, options?: RawAxiosRequestConfig) {
+        return PayoutRequestsApiFp(this.configuration).downloadPayoutRequestPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns all payout requests given the filter parameters
      * @param {PayoutRequestsApiGetAllPayoutRequestsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -18840,18 +19099,6 @@ export class PayoutRequestsApi extends BaseAPI {
      */
     public getAllPayoutRequests(requestParameters: PayoutRequestsApiGetAllPayoutRequestsRequest = {}, options?: RawAxiosRequestConfig) {
         return PayoutRequestsApiFp(this.configuration).getAllPayoutRequests(requestParameters.requestedById, requestParameters.approvedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get a payout request pdf
-     * @param {PayoutRequestsApiGetPayoutRequestPdfRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof PayoutRequestsApi
-     */
-    public getPayoutRequestPdf(requestParameters: PayoutRequestsApiGetPayoutRequestPdfRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).getPayoutRequestPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -18867,6 +19114,16 @@ export class PayoutRequestsApi extends BaseAPI {
     }
 }
 
+/**
+ * @export
+ */
+export const GetAllPayoutRequestsStatusEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+export type GetAllPayoutRequestsStatusEnum = typeof GetAllPayoutRequestsStatusEnum[keyof typeof GetAllPayoutRequestsStatusEnum];
 
 
 /**
@@ -22416,8 +22673,8 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
-         * @summary Delete an existing seller payout
-         * @param {number} id ID of the seller payout that should be updated
+         * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
+         * @param {number} id ID of the seller payout that should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22774,8 +23031,8 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Delete an existing seller payout
-         * @param {number} id ID of the seller payout that should be updated
+         * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
+         * @param {number} id ID of the seller payout that should be undone
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22904,7 +23161,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
-         * @summary Delete an existing seller payout
+         * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
          * @param {SellerPayoutsApiDeleteSellerPayoutRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -23006,7 +23263,7 @@ export interface SellerPayoutsApiCreateSellerPayoutRequest {
  */
 export interface SellerPayoutsApiDeleteSellerPayoutRequest {
     /**
-     * ID of the seller payout that should be updated
+     * ID of the seller payout that should be undone
      * @type {number}
      * @memberof SellerPayoutsApiDeleteSellerPayout
      */
@@ -23174,7 +23431,7 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Delete an existing seller payout
+     * @summary Undo a seller payout. The payout is kept, and a transfer that returns the money to the seller is added.
      * @param {SellerPayoutsApiDeleteSellerPayoutRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

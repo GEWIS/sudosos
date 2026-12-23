@@ -41,6 +41,8 @@ import TokenMiddleware from '../../../src/middleware/token-middleware';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { RbacSeeder } from '../../seed';
 import { LDAPUser } from '../../../src/helpers/ad';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import GewiswebToken from '../../../src/gewis/gewisweb-token';
 
 describe('GEWIS Helper functions', async (): Promise<void> => {
   let ctx: {
@@ -245,6 +247,148 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
           process.env.LDAP_BIND_USER, process.env.LDAP_BIND_PW,
         );
       });
+    });
+  });
+
+  describe('GEWIS LDAP sync', () => {
+    it('should record a new GEWIS member with the member or sync as actor', async () => {
+      const service = new Gewis();
+      const selfAdUser: LDAPUser = {
+        dn: 'CN=Self,DC=gewiswg,DC=gewis,DC=nl',
+        whenChanged: '',
+        memberOfFlattened: [],
+        givenName: 'Self',
+        sn: 'Member',
+        objectGUID: Buffer.from('61', 'hex'),
+        mail: 'self@gewis.nl',
+        displayName: 'Self Member',
+        mNumber: 8801,
+      };
+      const syncAdUser: LDAPUser = {
+        dn: 'CN=Sync,DC=gewiswg,DC=gewis,DC=nl',
+        whenChanged: '',
+        memberOfFlattened: [],
+        givenName: 'Sync',
+        sn: 'Member',
+        objectGUID: Buffer.from('62', 'hex'),
+        mail: 'sync@gewis.nl',
+        displayName: 'Sync Member',
+        mNumber: 8802,
+      };
+
+      const selfUser = await service.findOrCreateGEWISUserAndBind(selfAdUser);
+      const syncUser = await service.findOrCreateGEWISUserAndBind(syncAdUser, SystemActor.LDAP_SYNC);
+
+      const selfEntry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_CREATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(selfUser.id),
+        },
+      });
+      expect(selfEntry.actor.id).to.equal(selfUser.id);
+      expect(selfEntry.changes).to.deep.equal({ type: 'MEMBER' });
+
+      const syncEntry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_CREATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(syncUser.id),
+        },
+      });
+      expect(syncEntry.actor).to.be.null;
+      expect(syncEntry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+      expect(syncEntry.changes).to.deep.equal({ type: 'MEMBER' });
+    });
+
+    it('should record binding an existing GEWIS member', async () => {
+      await inUserContext(await (await UserFactory()).clone(2), async (selfMember: User, syncedMember: User) => {
+        await Object.assign(new MemberUser(), { user: selfMember, memberId: 8803 }).save();
+        await Object.assign(new MemberUser(), { user: syncedMember, memberId: 8804 }).save();
+        const service = new Gewis();
+
+        const boundSelf = await service.findOrCreateGEWISUserAndBind({
+          dn: 'CN=Self,DC=gewiswg,DC=gewis,DC=nl',
+          whenChanged: '',
+          memberOfFlattened: [],
+          givenName: 'Self',
+          sn: 'Member',
+          objectGUID: Buffer.from('63', 'hex'),
+          mail: 'self@gewis.nl',
+          displayName: 'Self Member',
+          mNumber: 8803,
+        });
+        const boundSync = await service.findOrCreateGEWISUserAndBind({
+          dn: 'CN=Sync,DC=gewiswg,DC=gewis,DC=nl',
+          whenChanged: '',
+          memberOfFlattened: [],
+          givenName: 'Sync',
+          sn: 'Member',
+          objectGUID: Buffer.from('64', 'hex'),
+          mail: 'sync@gewis.nl',
+          displayName: 'Sync Member',
+          mNumber: 8804,
+        }, SystemActor.LDAP_SYNC);
+
+        expect(boundSelf.id).to.equal(selfMember.id);
+        expect(boundSync.id).to.equal(syncedMember.id);
+
+        const selfEntry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(selfMember.id),
+          },
+        });
+        expect(selfEntry.actor.id).to.equal(selfMember.id);
+        expect(selfEntry.changes).to.deep.equal({ authenticator: 'ldap' });
+
+        const syncEntry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: String(syncedMember.id),
+          },
+        });
+        expect(syncEntry.actor).to.be.null;
+        expect(syncEntry.systemActor).to.equal(SystemActor.LDAP_SYNC);
+        expect(syncEntry.changes).to.deep.equal({ authenticator: 'ldap' });
+      });
+    });
+  });
+
+  describe('GEWISWeb Authentication', () => {
+    it('should record the user creation on a first login only', async () => {
+      const service = new Gewis();
+      const token = {
+        sub: '8901',
+        given_name: 'Web',
+        family_name: 'Member',
+        email: 'web-member@gewis.nl',
+        is_18_plus: true,
+        nonce: 'nonce',
+      } as GewiswebToken;
+
+      const first = await service.findOrCreateUserFromWeb(token);
+      const entries = await AuditLogEntry.find({
+        where: {
+          entityType: AuditEntityType.USER,
+          entityId: String(first.user.id),
+        },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].action).to.equal(AuditAction.USER_CREATE);
+      expect(entries[0].actor.id).to.equal(first.user.id);
+      expect(entries[0].changes).to.deep.equal({ type: 'MEMBER' });
+
+      const repeat = await service.findOrCreateUserFromWeb(token);
+      expect(repeat.user.id).to.equal(first.user.id);
+      expect(await AuditLogEntry.count({
+        where: {
+          entityType: AuditEntityType.USER,
+          entityId: String(first.user.id),
+        },
+      })).to.equal(1);
     });
   });
 });

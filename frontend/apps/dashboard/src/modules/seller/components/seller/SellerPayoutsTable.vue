@@ -28,7 +28,10 @@
       <Column field="reference" :header="t('modules.seller.payouts.payout.reference')">
         <template #body="{ data }">
           <Skeleton v-if="loading" class="h-1rem my-1 surface-300 w-6" />
-          <span v-else>{{ data.reference }}</span>
+          <span v-else>
+            {{ data.reference }}
+            <Tag v-if="data.reversedAt" severity="danger" :value="t('modules.seller.payouts.payout.reversed')" />
+          </span>
         </template>
       </Column>
 

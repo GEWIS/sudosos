@@ -35,6 +35,7 @@ import UserNotificationPreferenceService from '../../../src/service/user-notific
 import { expect } from 'chai';
 import { NotificationTypeRegistry, NotificationTypes } from '../../../src/notifications/notification-types';
 import { UserFactory } from '../../helpers/user-factory';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 
 describe('UserNotificationPreferenceService', async (): Promise<void> => {
   let ctx: {
@@ -217,11 +218,57 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
         .find(p => p.userId === user.id && !p.isMandatory);
 
       const res = await new UserNotificationPreferenceService().updateUserNotificationPreference(
-        { userNotificationPreferenceId: preference.id, enabled: !preference.enabled },
+        { userNotificationPreferenceId: preference.id, enabled: !preference.enabled }, user,
       );
 
       expect(res.user.id).to.equal(user.id);
       expect(res.enabled).to.equal(!preference.enabled);
+    });
+
+    it('should record the changed preference in the audit log', async () => {
+      const user = ctx.users[1];
+      const preference = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(
+        { userNotificationPreferenceId: preference.id, enabled: !preference.enabled }, user,
+      );
+
+      const entries = await AuditLogEntry.find({
+        where: {
+          action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entries).to.have.length(1);
+      expect(entries[0].actor.id).to.equal(user.id);
+      expect(entries[0].changes).to.deep.equal({
+        type: preference.type,
+        channel: preference.channel,
+        enabled: { before: preference.enabled, after: !preference.enabled },
+      });
+    });
+
+    it('should not record an unchanged preference', async () => {
+      const user = ctx.users[1];
+      const preference = await UserNotificationPreference.findOneByOrFail({
+        userId: user.id,
+        type: NotificationTypes.TransactionNotificationSelf,
+        channel: NotificationChannels.EMAIL,
+      });
+      const count = await AuditLogEntry.count({ where: { action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE } });
+
+      await new UserNotificationPreferenceService().updateUserNotificationPreference(
+        { userNotificationPreferenceId: preference.id, enabled: preference.enabled }, user,
+      );
+
+      expect(await AuditLogEntry.count({ where: { action: AuditAction.USER_UPDATE_NOTIFICATION_PREFERENCE } }))
+        .to.equal(count);
     });
   });
 
@@ -239,7 +286,7 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
       expect(first.records.every(row => !row.enabled)).to.be.true;
 
       const choice = first.records.find(row => row.type === NotificationTypes.TransactionNotificationSelf);
-      await service.updateUserNotificationPreference({ userNotificationPreferenceId: choice.id, enabled: true });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: choice.id, enabled: true }, user);
       // Existing accounts may predate a newly introduced type.
       await UserNotificationPreference.delete({ userId: user.id, type: NotificationTypes.TransactionNotificationChargedByOther });
       await Promise.all([list(), service.syncAllUserNotificationPreferences()]);
@@ -284,7 +331,7 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
         type: NotificationTypes.TransactionNotificationSelf,
         channel: NotificationChannels.EMAIL,
       });
-      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true }, user);
 
       await UserNotificationPreference.insert({
         userId: user.id,
@@ -314,7 +361,7 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
         type: NotificationTypes.TransactionNotificationSelf,
         channel: NotificationChannels.EMAIL,
       });
-      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true }, user);
 
       await UserNotificationPreference.insert({
         userId: user.id,
@@ -344,7 +391,7 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
         type: NotificationTypes.TransactionNotificationSelf,
         channel: NotificationChannels.EMAIL,
       });
-      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true });
+      await service.updateUserNotificationPreference({ userNotificationPreferenceId: kept.id, enabled: true }, user);
 
       await UserNotificationPreference.insert([
         {

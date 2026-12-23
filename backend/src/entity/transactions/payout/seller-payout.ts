@@ -28,7 +28,7 @@
  *
  * ### Paid out sales
  * The paid out sales point at the payout through `SubTransaction.sellerPayoutId`, and
- * cannot be updated or deleted while it exists.
+ * cannot be updated or deleted until the payout is reversed.
  *
  * ### Snapshot at creation
  * Each {@link SellerPayout} covers a `[startDate, endDate]` window of revenue. At creation
@@ -63,9 +63,10 @@
  * creation, typically used to reconcile drift surfaced by the `/report` endpoint. The
  * linked transfer's `amountInclVat` is updated in lockstep, and sales in the window that were
  * not paid out yet are linked to the payout.
- * `DELETE /seller-payouts/{id}` unlinks the sales, so they can be corrected and paid out
- * again, and keeps the stored PDFs, which the audit entry names. It removes the payout row
- * and its transfer; this is an admin escape hatch, not a regular user action.
+ * `DELETE /seller-payouts/{id}` keeps the payout and reverses its transfer, dated now; this is
+ * an admin escape hatch, not a regular user action. Its sales are unlinked, so they can be
+ * corrected and paid out again. A reversed payout no longer blocks its window, and cannot be
+ * changed or reversed again. It keeps the PDFs it had, but never gets a new one.
  *
  * ### Inspecting the window
  * `GET /seller-payouts/{id}/report` returns the live sales report for the stored window

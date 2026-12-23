@@ -25,12 +25,11 @@
  */
 
 import User, { UserType } from '../../../entity/user/user';
-import OrganMembership from '../../../entity/organ/organ-membership';
 import { Client } from 'ldapts';
 import ADService from '../../ad-service';
 import LDAPAuthenticator from '../../../entity/authenticator/ldap-authenticator';
 import RoleManager from '../../../rbac/role-manager';
-import { EntityManager, In } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { getLDAPConnection, LDAPGroup, LDAPUser } from '../../../helpers/ad';
 import RBACService from '../../rbac-service';
 import log4js, { Logger } from 'log4js';
@@ -39,6 +38,10 @@ import Config from '../../../config';
 import Role from '../../../entity/rbac/role';
 import BalanceService from '../../balance-service';
 import UserService from '../../user-service';
+import AuthenticationService from '../../authentication-service';
+import AuditService from '../../audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../../../entity/audit/audit-log-entry';
+import { runInTransaction } from '../../../database/with-manager';
 import { ConfigurationError, OpenDepositsError } from '../../../errors';
 
 export default class LdapSyncService extends UserSyncService {
@@ -100,13 +103,34 @@ export default class LdapSyncService extends UserSyncService {
     if (user.type === UserType.MEMBER) return true;
 
     if (!isDryRun) {
-      this.logger.trace('ldap_sync.update_user', { id: user.id });
-      user.firstName = ldapUser.displayName;
-      user.lastName = '';
-      user.canGoIntoDebt = false;
-      user.tosRequired = false;
-      user.active = true;
-      await this.manager.save(user);
+      const before = {
+        firstName: user.firstName,
+        lastName: user.lastName,
+        canGoIntoDebt: user.canGoIntoDebt,
+        tosRequired: user.tosRequired,
+        active: user.active,
+      };
+      const after = {
+        firstName: ldapUser.displayName ?? user.firstName,
+        lastName: '',
+        canGoIntoDebt: false,
+        tosRequired: false,
+        active: true,
+      };
+      const changes = UserService.diffForAudit(before, after);
+      if (changes) {
+        this.logger.trace('ldap_sync.update_user', { id: user.id });
+        await runInTransaction(this.manager, async (manager) => {
+          Object.assign(user, after);
+          await manager.save(user);
+          await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
+            action: AuditAction.USER_UPDATE,
+            entityType: AuditEntityType.USER,
+            entityId: user.id,
+            changes,
+          });
+        });
+      }
     }
 
     return true;
@@ -121,7 +145,15 @@ export default class LdapSyncService extends UserSyncService {
     this.logger.trace('ldap_sync.down', { id: user.id });
     const ldapAuth = await this.manager.findOne(LDAPAuthenticator, { where: { user: { id: user.id } } });
     if (ldapAuth && !isDryRun) {
-      await this.manager.delete(LDAPAuthenticator, { userId: user.id });
+      await runInTransaction(this.manager, async (manager) => {
+        await manager.delete(LDAPAuthenticator, { userId: user.id });
+        await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
+          action: AuditAction.USER_DELETE_AUTHENTICATOR,
+          entityType: AuditEntityType.USER,
+          entityId: user.id,
+          changes: { authenticator: 'ldap' },
+        });
+      });
     }
 
     // For members, we only remove the authenticator.
@@ -138,17 +170,17 @@ export default class LdapSyncService extends UserSyncService {
 
     if (!isDryRun) {
       if (user.type === UserType.ORGAN) {
-        await this.manager.delete(OrganMembership, { organId: user.id });
+        await new AuthenticationService(this.manager).setMemberAuthenticator([], user, SystemActor.LDAP_SYNC);
       }
       try {
         const resolvedDepositIds = shouldDelete ? await new UserService(this.manager).resolveOpenDeposits(user.id) : [];
-        await new UserService(this.manager).closeUser(user.id, shouldDelete, resolvedDepositIds);
+        await this.closeUser(user, shouldDelete, SystemActor.LDAP_SYNC, resolvedDepositIds);
       } catch (e) {
         if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
         // An open deposit blocks deletion; deactivate the account so it cannot
         // keep being used while the deposit settles.
         this.logger.warn('ldap_sync.down.open_deposits', { id: user.id, depositIds: e.depositIds });
-        await new UserService(this.manager).closeUser(user.id, false);
+        await this.closeUser(user, false, SystemActor.LDAP_SYNC);
       }
     }
   }
@@ -230,16 +262,31 @@ export default class LdapSyncService extends UserSyncService {
   private async updateRoleLdapGroups(dbRoles: Role[], matchedGroups: Set<string>): Promise<void> {
     for (const role of dbRoles) {
       if (!role.systemDefault && matchedGroups.has(role.name) && role.ldapGroup !== role.name) {
-        await this.manager.update(Role, { name: role.name, systemDefault: false }, { ldapGroup: role.name });
+        await runInTransaction(this.manager, async (manager) => {
+          await manager.update(Role, { name: role.name, systemDefault: false }, { ldapGroup: role.name });
+          await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
+            action: AuditAction.ROLE_UPDATE,
+            entityType: AuditEntityType.ROLE,
+            entityId: role.id,
+            changes: AuditService.diff({ ldapGroup: role.ldapGroup }, { ldapGroup: role.name }),
+          });
+        });
       }
     }
 
-    const staleRoleIds = dbRoles
-      .filter((role) => role.ldapGroup != null && (role.systemDefault || !matchedGroups.has(role.name)))
-      .map((role) => role.id);
-    if (staleRoleIds.length > 0) {
-      this.logger.trace('ldap_sync.clear_role_ldap_group', { roleIds: staleRoleIds });
-      await this.manager.update(Role, { id: In(staleRoleIds) }, { ldapGroup: null });
+    const staleRoles = dbRoles
+      .filter((role) => role.ldapGroup != null && (role.systemDefault || !matchedGroups.has(role.name)));
+    for (const role of staleRoles) {
+      this.logger.trace('ldap_sync.clear_role_ldap_group', { roleId: role.id });
+      await runInTransaction(this.manager, async (manager) => {
+        await manager.update(Role, { id: role.id }, { ldapGroup: null });
+        await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
+          action: AuditAction.ROLE_UPDATE,
+          entityType: AuditEntityType.ROLE,
+          entityId: role.id,
+          changes: AuditService.diff({ ldapGroup: role.ldapGroup }, { ldapGroup: null }),
+        });
+      });
     }
   }
 

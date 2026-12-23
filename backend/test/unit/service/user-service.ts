@@ -24,9 +24,10 @@ import Dinero from 'dinero.js';
 import UserService, {
   AcceptTosResult, FinancialMutation, FinancialMutationKind, FinancialMutationsFilterParams,
 } from '../../../src/service/user-service';
+import { CreateUserRequest } from '../../../src/controller/request/user-request';
 import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from '../../../src/controller/request/filters/user-filters';
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
-import { OpenDepositsError, UnknownFinancialMutationCursorError } from '../../../src/errors';
+import { NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
@@ -40,7 +41,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import {
   UserSeeder, PointOfSaleSeeder, ContainerSeeder, ProductSeeder, VatGroupSeeder,
-  ProductCategorySeeder, TransactionSeeder, TransferSeeder,
+  ProductCategorySeeder, TransactionSeeder, TransferSeeder, PayoutRequestSeeder,
 } from '../../seed';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
@@ -57,6 +58,11 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-updated-with-reset';
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import NotificationLog from '../../../src/entity/notifications/notification-log';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
+import PayoutRequestService from '../../../src/service/payout-request-service';
+import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import Wrapped from '../../../src/entity/wrapped';
 import WrappedService from '../../../src/service/wrapped-service';
 import { StripeFactory } from '../../../src/service/stripe-service';
@@ -773,7 +779,7 @@ describe('UserService', async (): Promise<void> => {
         lastName: 'User',
         canGoIntoDebt: false,
         ofAge: true,
-      } as any);
+      }, ctx.users[0]);
 
       expect(result).to.not.be.undefined;
       expect(sendStub.calledOnce).to.be.true;
@@ -792,7 +798,7 @@ describe('UserService', async (): Promise<void> => {
         lastName: 'User',
         canGoIntoDebt: false,
         ofAge: true,
-      } as any);
+      }, ctx.users[0]);
 
       expect(result).to.not.be.undefined;
       expect(sendStub.calledOnce).to.be.true;
@@ -811,7 +817,7 @@ describe('UserService', async (): Promise<void> => {
         lastName: 'User',
         canGoIntoDebt: false,
         ofAge: true,
-      } as any);
+      }, ctx.users[0]);
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.tosRequired).to.equal(true);
@@ -826,7 +832,7 @@ describe('UserService', async (): Promise<void> => {
         lastName: 'User',
         canGoIntoDebt: false,
         ofAge: true,
-      } as any);
+      }, ctx.users[0]);
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.tosRequired).to.equal(false);
@@ -840,7 +846,7 @@ describe('UserService', async (): Promise<void> => {
         firstName: 'Test',
         canGoIntoDebt: false,
         ofAge: true,
-      } as any);
+      }, ctx.users[0]);
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.lastName).to.equal('');
@@ -856,7 +862,7 @@ describe('UserService', async (): Promise<void> => {
           lastName: 'User',
           canGoIntoDebt: false,
           ofAge: true,
-        } as any);
+        }, ctx.users[0]);
 
         const user = await User.findOne({ where: { id: result.id } });
         expect(user.expiryDate).to.not.be.null;
@@ -878,10 +884,35 @@ describe('UserService', async (): Promise<void> => {
         lastName: 'User',
         canGoIntoDebt: false,
         ofAge: true,
-      } as any);
+      }, ctx.users[0]);
 
       const user = await User.findOne({ where: { id: result.id } });
       expect(user.expiryDate).to.be.null;
+    });
+
+    it('should record the creation in the audit log', async () => {
+      const actor = ctx.users[0];
+      const request: CreateUserRequest = {
+        type: UserType.LOCAL_USER,
+        email: 'audit-create@local.com',
+        firstName: 'Audit',
+        lastName: 'Create',
+        canGoIntoDebt: false,
+        ofAge: true,
+      };
+      const result = await new UserService().createUser(request, actor);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.USER_CREATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(result.id),
+        },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(actor.id);
+      expect(entry.changes).to.deep.equal({ type: UserType[UserType.LOCAL_USER] });
+      expect(JSON.stringify(entry)).to.not.include('reset-token');
     });
   });
 
@@ -895,7 +926,7 @@ describe('UserService', async (): Promise<void> => {
       const getBalanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
         .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
 
-      const result = await new UserService().closeUser(user.id, false);
+      const result = await new UserService().closeUser(user.id, ctx.users[0], false);
 
       expect(result).to.not.be.undefined;
       expect(result.deleted).to.be.false;
@@ -917,7 +948,7 @@ describe('UserService', async (): Promise<void> => {
       const getBalanceStub = sinon.stub(BalanceService.prototype, 'getBalance')
         .resolves({ amount: { amount: 0, currency: 'EUR', precision: 2 } } as any);
 
-      const result = await new UserService().closeUser(user.id, true);
+      const result = await new UserService().closeUser(user.id, ctx.users[0], true);
 
       expect(result).to.not.be.undefined;
       expect(result.deleted).to.be.true;
@@ -935,7 +966,7 @@ describe('UserService', async (): Promise<void> => {
         .resolves({ amount: { amount: 100, currency: 'EUR', precision: 2 } } as any);
 
       try {
-        await new UserService().closeUser(user.id, true);
+        await new UserService().closeUser(user.id, ctx.users[0], true);
         expect.fail('Should have thrown error');
       } catch (error) {
         expect(error.message).to.include('non-zero balance');
@@ -945,8 +976,107 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should return undefined for non-existent user', async () => {
-      const result = await new UserService().closeUser(999999);
+      const result = await new UserService().closeUser(999999, ctx.users[0]);
       expect(result).to.be.undefined;
+    });
+
+    describe('with payout requests', () => {
+      const { CREATED, APPROVED, DENIED, CANCELLED } = PayoutRequestState;
+
+      const createMember = () => User.save({
+        firstName: 'Payout', lastName: 'Closure', type: UserType.MEMBER, active: true,
+      } as User);
+      const load = (id: number) => new PayoutRequestService().getSinglePayoutRequest(id);
+      const statesOf = async (id: number) => (await load(id)).payoutRequestStatus.map((s) => s.state);
+
+      it('should cancel only the open payout requests of the deleted user', async () => {
+        const actor = ctx.users[0];
+        const user = await createMember();
+        const seeder = new PayoutRequestSeeder();
+        const open = [await seeder.init(user), await seeder.init(user)];
+        const denied = await seeder.init(user);
+        await new PayoutRequestService().updateStatus(denied.id, DENIED, actor);
+        const ofOther = await seeder.init(await createMember());
+
+        const result = await new UserService().closeUser(user.id, actor, true);
+
+        expect(result.deleted).to.be.true;
+        for (const { id } of open) {
+          const cancelled = (await load(id)).payoutRequestStatus.find((s) => s.state === CANCELLED);
+          expect(cancelled.changedBy.id).to.equal(actor.id);
+          const entry = await AuditLogEntry.findOneOrFail({
+            where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
+          });
+          expect(entry.actor.id).to.equal(actor.id);
+          expect(entry.changes).to.deep.equal({ state: { before: CREATED, after: CANCELLED } });
+        }
+        expect(await statesOf(denied.id)).to.have.members([CREATED, DENIED]);
+        expect(await statesOf(ofOther.id)).to.deep.equal([CREATED]);
+      });
+
+      it('should leave an approved payout request alone', async () => {
+        const user = await createMember();
+        const approved = await new PayoutRequestSeeder().init(user, 1000, ctx.users[0]);
+        await Transfer.save({
+          toId: user.id, amountInclVat: DineroTransformer.Instance.from(1000), description: 'Top-up',
+        } as Transfer);
+
+        await new UserService().closeUser(user.id, ctx.users[0], true);
+
+        expect(await statesOf(approved.id)).to.have.members([CREATED, APPROVED]);
+      });
+
+      it('should record the system as actor when a sync deletes the user', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+
+        await new UserService().closeUser(user.id, SystemActor.GEWISDB_SYNC, true);
+
+        const cancelled = (await load(id)).payoutRequestStatus.find((s) => s.state === CANCELLED);
+        expect(cancelled.changedBy).to.be.null;
+        const entry = await AuditLogEntry.findOneOrFail({
+          where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
+        });
+        expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
+      });
+
+      it('should keep the payout request open when only deactivating the user', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+
+        await new UserService().closeUser(user.id, ctx.users[0], false);
+
+        expect(await statesOf(id)).to.deep.equal([CREATED]);
+      });
+
+      it('should keep the payout request open when the balance blocks deletion', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+        await Transfer.save({
+          toId: user.id, amountInclVat: DineroTransformer.Instance.from(1000), description: 'Top-up',
+        } as Transfer);
+
+        await expect(new UserService().closeUser(user.id, ctx.users[0], true))
+          .to.be.rejectedWith('non-zero balance');
+
+        expect(await statesOf(id)).to.deep.equal([CREATED]);
+      });
+
+      it('should roll the cancellation back when deleting the user fails', async () => {
+        const user = await createMember();
+        const { id } = await new PayoutRequestSeeder().init(user);
+        const log = sinon.stub(AuditService.prototype, 'log').callThrough();
+        log.withArgs(sinon.match.any, sinon.match({ action: AuditAction.USER_DELETE })).rejects(new Error('Audit failed'));
+
+        try {
+          await expect(new UserService().deleteUser(user.id, ctx.users[0])).to.be.rejectedWith('Audit failed');
+        } finally {
+          log.restore();
+        }
+
+        expect(await statesOf(id)).to.deep.equal([CREATED]);
+        expect((await User.findOneByOrFail({ id: user.id })).deleted).to.be.false;
+      });
     });
 
     describe('with Stripe deposits', () => {
@@ -974,7 +1104,7 @@ describe('UserService', async (): Promise<void> => {
 
       /** Delete the way callers do: resolve deposits at Stripe first, then close without Stripe. */
       const deleteUser = async (id: number) => new UserService().closeUser(
-        id, true, await new UserService().resolveOpenDeposits(id),
+        id, ctx.users[0], true, await new UserService().resolveOpenDeposits(id),
       );
 
       beforeEach(() => {
@@ -1103,7 +1233,7 @@ describe('UserService', async (): Promise<void> => {
         const user = await createUserWithoutBalance();
         const deposit = await createDeposit(user, [StripePaymentIntentState.CREATED]);
 
-        const error = await new UserService().closeUser(user.id, true).catch((e) => e);
+        const error = await new UserService().closeUser(user.id, ctx.users[0], true).catch((e) => e);
 
         expect(error).to.be.instanceOf(OpenDepositsError);
         expect(error.depositIds).to.deep.equal([deposit.id]);
@@ -1119,7 +1249,7 @@ describe('UserService', async (): Promise<void> => {
         // The cancellation is recorded, so the resolved deposit is no longer open either way.
         const later = await createDeposit(user, [StripePaymentIntentState.CREATED]);
 
-        const error = await new UserService().closeUser(user.id, true, resolved).catch((e) => e);
+        const error = await new UserService().closeUser(user.id, ctx.users[0], true, resolved).catch((e) => e);
 
         expect(error).to.be.instanceOf(OpenDepositsError);
         expect(error.depositIds).to.deep.equal([later.id]);
@@ -1130,7 +1260,7 @@ describe('UserService', async (): Promise<void> => {
         const user = await createUserWithoutBalance();
         await createDeposit(user, [StripePaymentIntentState.PROCESSING]);
 
-        const result = await new UserService().closeUser(user.id, false);
+        const result = await new UserService().closeUser(user.id, ctx.users[0], false);
 
         expect(result.active).to.be.false;
         expect(result.deleted).to.be.false;
@@ -1139,7 +1269,110 @@ describe('UserService', async (): Promise<void> => {
     });
   });
 
+  describe('deleteUser', () => {
+    it('should close the user and record the deletion', async () => {
+      const actor = ctx.users[0];
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Audit',
+        lastName: 'Delete',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User));
+      try {
+        await new UserService().deleteUser(target.id, actor);
+
+        const closed = await User.findOne({ where: { id: target.id } });
+        expect(closed.deleted).to.be.true;
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.USER_DELETE,
+            entityType: AuditEntityType.USER,
+            entityId: String(target.id),
+          },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(actor.id);
+        expect(entry.changes).to.deep.equal({ type: UserType[UserType.MEMBER] });
+      } finally {
+        await User.delete(target.id);
+      }
+    });
+
+    it('should reject and skip the audit entry if the user is deleted while deposits are resolved', async () => {
+      const actor = ctx.users[0];
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Race',
+        lastName: 'Delete',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User));
+      const service = new UserService();
+      const resolveStub = sinon.stub(service, 'resolveOpenDeposits').callsFake(async () => {
+        await User.update(target.id, { deleted: true });
+        return [];
+      });
+      try {
+        await expect(service.deleteUser(target.id, actor)).to.eventually.be.rejectedWith(NotFoundError);
+        const count = await AuditLogEntry.count({
+          where: {
+            action: AuditAction.USER_DELETE,
+            entityType: AuditEntityType.USER,
+            entityId: String(target.id),
+          },
+        });
+        expect(count).to.equal(0);
+      } finally {
+        resolveStub.restore();
+        await User.delete(target.id);
+      }
+    });
+  });
+
   describe('updateUser', () => {
+    it('should record an update with the caller as actor and skip unchanged updates', async () => {
+      const actor = ctx.users[0];
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'Audit',
+        lastName: 'Update',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: false,
+      } as User));
+      try {
+        await new UserService().updateUser(user.id, { firstName: 'Changed' }, actor);
+
+        const filter = {
+          action: AuditAction.USER_UPDATE,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        };
+        const entries = await AuditLogEntry.find({ where: filter });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(actor.id);
+        expect(entries[0].changes).to.deep.equal({
+          firstName: { changed: true },
+        });
+
+        await new UserService().updateUser(user.id, { firstName: 'Changed' }, actor);
+        expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+
+        await new UserService().updateUser(user.id, {
+          lastName: 'Secretname', nickname: 'Secretnick', email: 'secret@example.com', canGoIntoDebt: !user.canGoIntoDebt,
+        }, actor);
+        const [entry] = await AuditLogEntry.find({ where: filter, order: { id: 'DESC' } });
+        expect(entry.changes).to.deep.equal({
+          lastName: { changed: true },
+          nickname: { changed: true },
+          email: { changed: true },
+          canGoIntoDebt: { before: user.canGoIntoDebt, after: !user.canGoIntoDebt },
+        });
+      } finally {
+        await User.delete(user.id);
+      }
+    });
+
     it('should update user properties', async () => {
       const user = ctx.users[0];
       const updateData = {
@@ -1149,7 +1382,7 @@ describe('UserService', async (): Promise<void> => {
         active: true,
       };
 
-      const result = await new UserService().updateUser(user.id, updateData);
+      const result = await new UserService().updateUser(user.id, updateData, ctx.users[0]);
 
       expect(result.firstName).to.equal('Updated');
       expect(result.lastName).to.equal('Name');
@@ -1161,12 +1394,55 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should return undefined for non-existent user', async () => {
-      const result = await new UserService().updateUser(999999, { firstName: 'Test' });
+      const result = await new UserService().updateUser(999999, { firstName: 'Test' }, ctx.users[0]);
       expect(result).to.be.undefined;
+      expect(await AuditLogEntry.count({
+        where: { action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: '999999' },
+      })).to.equal(0);
     });
   });
 
   describe('acceptToS', () => {
+    it('should record accepting the ToS and write no entry for other results', async () => {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'Audit',
+        lastName: 'ToS',
+        type: UserType.MEMBER,
+        active: true,
+        tosRequired: true,
+      } as User));
+      const version = await TermsOfServiceService.getCurrentVersion();
+      try {
+        expect(await new UserService().acceptToS(user.id, {
+          extensiveDataProcessing: true, version,
+        })).to.equal(AcceptTosResult.SUCCESS);
+
+        const filter = {
+          action: AuditAction.USER_ACCEPT_TOS,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        };
+        const entries = await AuditLogEntry.find({ where: filter });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(user.id);
+        expect(entries[0].changes).to.deep.equal({
+          version,
+          extensiveDataProcessing: true,
+        });
+
+        expect(await new UserService().acceptToS(user.id, {
+          extensiveDataProcessing: true, version,
+        })).to.equal(AcceptTosResult.ALREADY_ACCEPTED);
+        expect(await new UserService().acceptToS(user.id, {
+          extensiveDataProcessing: true, version: '0.1',
+        })).to.equal(AcceptTosResult.NOT_CURRENT_VERSION);
+        expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+      } finally {
+        await TermsOfServiceAcceptance.delete({ userId: user.id });
+        await User.delete(user.id);
+      }
+    });
+
     it('should accept ToS for user', async () => {
       const user = ctx.users[0];
       const currentVersion = await TermsOfServiceService.getCurrentVersion();
@@ -1706,11 +1982,52 @@ describe('UserService', async (): Promise<void> => {
   });
 
   describe('updateUserType', () => {
+    it('should record the type change and removed local authenticator', async () => {
+      const actor = ctx.users[1];
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Audit',
+        lastName: 'Type',
+        email: 'audit-type@local.com',
+        type: UserType.LOCAL_USER,
+        active: true,
+        tosRequired: true,
+      } as User));
+      await LocalAuthenticator.save(Object.assign(new LocalAuthenticator(), {
+        userId: target.id,
+        user: target,
+        hash: 'audit-local-hash',
+      }));
+      try {
+        await new UserService().updateUserType(target, UserType.MEMBER, actor);
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            entityType: AuditEntityType.USER,
+            entityId: String(target.id),
+          },
+          order: { id: 'ASC' },
+        });
+        expect(entries.map((entry) => entry.action)).to.deep.equal([
+          AuditAction.USER_UPDATE_TYPE,
+          AuditAction.USER_DELETE_AUTHENTICATOR,
+        ]);
+        expect(entries[0].actor.id).to.equal(actor.id);
+        expect(entries[0].changes).to.deep.equal({
+          type: { before: 'LOCAL_USER', after: 'MEMBER' },
+        });
+        expect(entries[1].changes).to.deep.equal({ authenticator: 'local' });
+      } finally {
+        const logs = await NotificationLog.find({ where: { user: { id: target.id } } });
+        if (logs.length > 0) await NotificationLog.remove(logs);
+        await User.delete(target.id);
+      }
+    });
+
     it('should update userType', async () => {
       const user = ctx.users[0];
       const newType = UserType.ORGAN;
 
-      await new UserService().updateUserType(user, newType);
+      await new UserService().updateUserType(user, newType, ctx.users[1]);
 
       await user.reload();
 
@@ -1721,7 +2038,7 @@ describe('UserService', async (): Promise<void> => {
         const user = ctx.users[0];
         const newType = UserType.LOCAL_USER;
 
-        await new UserService().updateUserType(user, newType);
+        await new UserService().updateUserType(user, newType, ctx.users[1]);
 
         expect(sendStub.calledOnce).to.be.true;
 
@@ -1735,7 +2052,7 @@ describe('UserService', async (): Promise<void> => {
         const user = ctx.users[0];
         const newType = UserType.MEMBER;
 
-        await new UserService().updateUserType(user, newType);
+        await new UserService().updateUserType(user, newType, ctx.users[1]);
 
         expect(sendStub.calledOnce).to.be.true;
 
@@ -1753,7 +2070,7 @@ describe('UserService', async (): Promise<void> => {
         } });
         expect(localAuth).to.not.be.null;
 
-        await new UserService().updateUserType(user, newType);
+        await new UserService().updateUserType(user, newType, ctx.users[1]);
 
         localAuth = await LocalAuthenticator.findOne({ where: { user: { id: user.id } }, relations: {
           user: true,
@@ -1773,7 +2090,7 @@ describe('UserService', async (): Promise<void> => {
           expiryNotificationSent: true,
         } as User));
 
-        await new UserService().updateUserType(user, UserType.MEMBER);
+        await new UserService().updateUserType(user, UserType.MEMBER, ctx.users[1]);
 
         await user.reload();
         expect(user.type).to.equal(UserType.MEMBER);
@@ -1786,7 +2103,7 @@ describe('UserService', async (): Promise<void> => {
   describe('patchUser', () => {
     it('should be a no-op when called with an empty changes object', async () => {
       const user = ctx.users[0];
-      await expect(new UserService().patchUser(user.id, {})).to.be.fulfilled;
+      await expect(new UserService().patchUser(user.id, {}, ctx.users[0])).to.be.fulfilled;
     });
   });
 });

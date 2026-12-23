@@ -65,7 +65,7 @@
         <Button icon="pi pi-times" :label="t('modules.financial.payout.deny')" severity="danger" @click="denyPayout" />
       </div>
       <Button
-        v-else
+        v-if="isApproved"
         :disabled="downloadingPdf"
         icon="pi pi-file-export"
         :label="t('common.downloadPdf')"
@@ -85,7 +85,6 @@ import { BasePayoutRequestResponseStatusEnum } from '@gewis/sudosos-client';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
 import { handleError } from '@/utils/errorUtils';
-import { getPayoutPdfSrc } from '@/utils/urlUtils';
 import { formatDateFromString, formatPrice } from 'sudosos-dashboard/src/utils/formatterUtils';
 import apiService from '@/services/ApiService';
 import { type PayoutResponse, usePayoutStore } from '@/stores/payout.store';
@@ -179,11 +178,24 @@ const closeModal = () => {
   emits('close');
 };
 
-const downloadPdf = async (id: number) => {
+const downloadPdf = (id: number) => {
   downloadingPdf.value = true;
-  const result = await payoutStore.fetchPdf(id);
-  window.location.href = getPayoutPdfSrc(result);
-  downloadingPdf.value = false;
+  payoutStore
+    .downloadPdf(id)
+    .then((blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `payout-request-${id}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    })
+    .catch((err) => {
+      handleError(err, toast);
+    })
+    .finally(() => {
+      downloadingPdf.value = false;
+    });
 };
 </script>
 

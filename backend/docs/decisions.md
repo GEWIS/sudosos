@@ -45,6 +45,9 @@ How to apply them is in [AGENTS.md](../AGENTS.md).
 ## Audit log
 
 - Every mutation writes an audit entry in the same transaction, except purchases.
+- A change without a signed-in user names a `SystemActor`. So does a request for a password reset, because anyone can make one. Setting the new password or a first login names the account owner.
+- An entry never holds a secret or its hash.
+- A changed name or email address of a user is recorded without its value, because entries are never deleted.
 
 ## Security
 

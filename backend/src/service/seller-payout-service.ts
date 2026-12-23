@@ -40,7 +40,6 @@ import UserService from './user-service';
 import { SellerPayoutResponse } from '../controller/response/seller-payout-response';
 import { SalesReportService } from './report-service';
 import WithManager from '../database/with-manager';
-import SellerPayoutPdf from '../entity/file/seller-payout-pdf';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import { ConflictError, InvariantViolationError, NotFoundError } from '../errors';
 import AuditService from './audit-service';
@@ -53,7 +52,6 @@ export interface SellerPayoutFilterParameters {
   requestedById?: number;
   fromDate?: Date;
   tillDate?: Date;
-  returnTransfer?: boolean;
 }
 
 export interface CreateSellerPayoutParams {
@@ -75,7 +73,16 @@ export default class SellerPayoutService extends WithManager {
       startDate: payout.startDate.toISOString(),
       endDate: payout.endDate.toISOString(),
       reference: payout.reference,
+      reversedAt: payout.transfer?.reversedBy?.createdAt.toISOString() ?? null,
     };
+  }
+
+  /**
+   * Whether the payout was deleted, which reverses its transfer and keeps the payout.
+   * @param payout - The payout, with `transfer.reversedBy` loaded.
+   */
+  public static isReversed(payout: SellerPayout): boolean {
+    return payout.transfer?.reversedBy != null;
   }
 
   /**
@@ -103,14 +110,15 @@ export default class SellerPayoutService extends WithManager {
    * @param params
    * @param actor - The user creating the payout, recorded in the audit log
    * @throws NotFoundError when the seller does not exist or is deleted.
-   * @throws ConflictError when the window overlaps an existing payout of the seller.
+   * @throws ConflictError when the window overlaps a payout of the seller that is not reversed.
    */
   public async createSellerPayout(params: CreateSellerPayoutParams, actor: User): Promise<SellerPayout> {
     return runInTransactionWithLockedUsers(this.manager, [params.requestedById], async (manager) => {
       const service = new SellerPayoutService(manager);
-      const [overlapping] = await service.getSellerPayouts({
+      const [payouts] = await service.getSellerPayouts({
         requestedById: params.requestedById, fromDate: params.startDate, tillDate: params.endDate,
       });
+      const overlapping = payouts.filter((p) => !SellerPayoutService.isReversed(p));
       if (overlapping.length > 0) {
         throw new ConflictError(`New seller payout time window overlaps with the time windows of SellerPayouts ${overlapping.map((r) => `"${r.id}"`).join(', ')}.`);
       }
@@ -155,7 +163,7 @@ export default class SellerPayoutService extends WithManager {
     });
     await this.linkSales(payout);
 
-    const [[dbPayout]] = await this.getSellerPayouts({ sellerPayoutId: payout.id, returnTransfer: true });
+    const [[dbPayout]] = await this.getSellerPayouts({ sellerPayoutId: payout.id });
     return dbPayout;
   }
 
@@ -196,27 +204,45 @@ export default class SellerPayoutService extends WithManager {
   }
 
   /**
+   * Run work on a payout that is about to change. The seller is locked before the payout is
+   * read, as when a payout is created or a sale is corrected, so all of these run one after
+   * another and a concurrent reversal is noticed.
+   * @throws NotFoundError when the payout does not exist.
+   * @throws ConflictError when the payout is reversed.
+   */
+  private async withLockedSellerPayout<T>(
+    id: number, work: (service: SellerPayoutService, payout: SellerPayout) => Promise<T>,
+  ): Promise<T> {
+    const [[existing]] = await this.getSellerPayouts({ sellerPayoutId: id });
+    if (!existing) throw new NotFoundError(`Payout with ID "${id}" not found.`);
+
+    return runInTransactionWithLockedUsers(this.manager, [existing.requestedBy.id], async (manager) => {
+      await lockRows(manager, SellerPayout, [id]);
+      const service = new SellerPayoutService(manager);
+      const [[payout]] = await service.getSellerPayouts({ sellerPayoutId: id });
+      if (!payout) throw new NotFoundError(`Payout with ID "${id}" not found.`);
+      if (SellerPayoutService.isReversed(payout)) throw new ConflictError('Seller payout is reversed.');
+      return work(service, payout);
+    });
+  }
+
+  /**
    * Update an existing seller payout, together with the audit entry for it. The new amount
    * settles the whole window, so sales in it that were not paid out yet are linked too.
    * @param id
    * @param params
    * @param actor - The user updating the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
+   * @throws ConflictError when the payout is reversed.
    */
   public async updateSellerPayout(id: number, params: UpdateSellerPayoutRequest, actor: User): Promise<SellerPayout> {
-    const [[existing]] = await this.getSellerPayouts({ sellerPayoutId: id });
-    if (!existing) throw new NotFoundError(`Payout with ID "${id}" not found.`);
-
-    return runInTransactionWithLockedUsers(this.manager, [existing.requestedBy.id],
-      (manager) => new SellerPayoutService(manager).updateInTransaction(id, params, actor));
+    return this.withLockedSellerPayout(id, (service, payout) => service.updateInTransaction(payout, params, actor));
   }
 
-  private async updateInTransaction(id: number, params: UpdateSellerPayoutRequest, actor: User): Promise<SellerPayout> {
-    let [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
-    if (!payout) {
-      throw new NotFoundError(`Payout with ID "${id}" not found.`);
-    }
-
+  private async updateInTransaction(
+    payout: SellerPayout, params: UpdateSellerPayoutRequest, actor: User,
+  ): Promise<SellerPayout> {
+    const { id, transfer } = payout;
     const before = { amount: payout.amount.toObject() };
     const { amount: amountReq, ...rest } = params;
     const amount = Dinero(amountReq);
@@ -225,62 +251,40 @@ export default class SellerPayoutService extends WithManager {
       ...rest,
     });
 
-    const { transfer } = payout;
     transfer.amountInclVat = amount;
     await this.manager.save(transfer);
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     await this.linkSales(payout);
 
-    [[payout]] = await this.getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
+    const [[updated]] = await this.getSellerPayouts({ sellerPayoutId: id });
     await new AuditService(this.manager).log(actor, {
       action: AuditAction.SELLER_PAYOUT_UPDATE,
       entityType: AuditEntityType.SELLER_PAYOUT,
       entityId: id,
-      changes: AuditService.diff(before, { amount: payout.amount.toObject() }),
+      changes: AuditService.diff(before, { amount: updated.amount.toObject() }),
     });
-    return payout;
+    return updated;
   }
 
   /**
-   * Delete an existing seller payout (with its corresponding transfer), together with
-   * the audit entry for it. Its sales are unlinked, so they can then be corrected and
-   * paid out again; the stored PDFs are kept.
+   * Undo a seller payout by reversing its transfer, together with the audit entry for it.
+   * The payout, its transfer and its stored PDFs are kept. Its sales are unlinked, so they
+   * can be corrected, and its window can be paid out again with a new payout.
    * @param id
    * @param actor - The user deleting the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
+   * @throws ConflictError when the payout is already reversed.
+   * @throws TransferNotReversibleError when the seller is deleted.
    */
   public async deleteSellerPayout(id: number, actor: User): Promise<void> {
-    const [[existing]] = await this.getSellerPayouts({ sellerPayoutId: id });
-    if (!existing) {
-      throw new NotFoundError(`Payout with ID "${id}" not found.`);
-    }
-
-    await runInTransactionWithLockedUsers(this.manager, [existing.requestedBy.id], async (manager) => {
-      await lockRows(manager, SellerPayout, [id]);
-      const [[payout]] = await new SellerPayoutService(manager).getSellerPayouts({ sellerPayoutId: id, returnTransfer: true });
-      if (!payout) {
-        throw new NotFoundError(`Payout with ID "${id}" not found.`);
-      }
-
-      const pdfs = await manager.find(SellerPayoutPdf, {
-        where: { sellerPayout: { id } },
-        order: { documentVersion: 'ASC' },
-      });
+    await this.withLockedSellerPayout(id, async ({ manager }, { amount, reference, transfer }) => {
+      const { reversal } = await new TransferService(manager).reverseTransfer(transfer.id);
       await manager.update(SubTransaction, { sellerPayoutId: id }, { sellerPayoutId: null });
-
-      const { amount, reference, transfer } = payout;
-      await manager.remove(payout);
-      await manager.remove(transfer);
-      await new TransferService(manager).invalidateBalanceCaches(transfer);
       await new AuditService(manager).log(actor, {
         action: AuditAction.SELLER_PAYOUT_DELETE,
         entityType: AuditEntityType.SELLER_PAYOUT,
         entityId: id,
-        changes: {
-          amount: amount.toObject(),
-          reference,
-          ...(pdfs.length > 0 ? { pdfs: pdfs.map((pdf) => pdf.downloadName) } : {}),
-        },
+        changes: { amount: amount.toObject(), reference, reversedById: reversal.id },
       });
     });
   }
@@ -297,7 +301,7 @@ export default class SellerPayoutService extends WithManager {
 
     const relations: FindOptionsRelations<SellerPayout> = {
       requestedBy: true,
-      transfer: params.returnTransfer ? { from: true, to: true } : false,
+      transfer: { from: true, to: true, reversedBy: true },
     };
 
     const whereOptions: FindOptionsWhere<SellerPayout> = QueryFilter.createFilterWhereClause(filterMapping, params);
@@ -316,7 +320,7 @@ export default class SellerPayoutService extends WithManager {
     return {
       where,
       relations,
-      order: { endDate: 'DESC' },
+      order: { endDate: 'DESC', id: 'DESC' },
     };
   }
 }

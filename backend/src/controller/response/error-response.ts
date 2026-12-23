@@ -246,7 +246,7 @@ export type InvoiceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PaymentRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_BENEFICIARY,INVALID_STATE_TRANSITION,REASON_REQUIRED - Reason the payment request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_BENEFICIARY,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED - Reason the payment request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PaymentRequestErrorResponse = ErrorResponse<
@@ -256,19 +256,23 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 | 'INVALID_EXPIRES_AT'
 | 'INVALID_BENEFICIARY'
 | 'INVALID_STATE_TRANSITION'
+| 'PAYMENT_IN_PROGRESS'
 | 'REASON_REQUIRED'
 >;
 
 /**
  * @typedef {object} PayoutRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,USER_NOT_FOUND,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,PAYOUT_REQUEST_NOT_APPROVED,USER_NOT_FOUND,INVALID_USER_TYPE,USER_DELETED,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PayoutRequestErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'INVALID_AMOUNT'
 | 'PAYOUT_REQUEST_NOT_FOUND'
+| 'PAYOUT_REQUEST_NOT_APPROVED'
 | 'USER_NOT_FOUND'
+| 'INVALID_USER_TYPE'
+| 'USER_DELETED'
 | 'INSUFFICIENT_BALANCE'
 | 'FORBIDDEN_STATE_CHANGE'
 | 'INVALID_STATE_TRANSITION'
@@ -277,7 +281,7 @@ export type PayoutRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} SellerPayoutErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the seller payout operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,SELLER_PAYOUT_REVERSED,USER_DELETED,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the seller payout operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type SellerPayoutErrorResponse = ErrorResponse<
@@ -287,6 +291,8 @@ export type SellerPayoutErrorResponse = ErrorResponse<
 | 'INVALID_DATE'
 | 'INVALID_DATE_RANGE'
 | 'OVERLAPPING_WINDOW'
+| 'SELLER_PAYOUT_REVERSED'
+| 'USER_DELETED'
 | 'PDF_SERVICE_FAILED'
 | 'PDF_NOT_FOUND'
 >;

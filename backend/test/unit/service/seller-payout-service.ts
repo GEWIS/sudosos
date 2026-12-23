@@ -36,7 +36,8 @@ import { SellerPayoutSeeder, TransactionSeeder, TransferSeeder, UserSeeder } fro
 import SellerPayoutPdf from '../../../src/entity/file/seller-payout-pdf';
 import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
-import { NotFoundError } from '../../../src/errors';
+import TransferService from '../../../src/service/transfer-service';
+import { ConflictError } from '../../../src/errors';
 
 describe('SellerPayoutService', () => {
   let ctx: {
@@ -123,9 +124,6 @@ describe('SellerPayoutService', () => {
       expect(sellerPayouts).to.be.lengthOf(count);
       const ids = sellerPayouts.map((s) => s.id);
       expect(ids).to.deep.equalInAnyOrder(ctx.sellerPayouts.map((s) => s.id));
-      sellerPayouts.forEach((sellerPayout) => {
-        expect(sellerPayout.transfer).to.be.undefined;
-      });
     });
     it('should return seller payouts by filtered by id', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
@@ -329,16 +327,6 @@ describe('SellerPayoutService', () => {
         expect(ids).to.include(sellerPayout.id);
       });
     });
-    it('should return seller payouts with transfers', async () => {
-      const service = new SellerPayoutService();
-      const [sellerPayouts] = await service.getSellerPayouts({
-        returnTransfer: true,
-      });
-
-      sellerPayouts.forEach((sellerPayout) => {
-        expect(sellerPayout.transfer).to.not.be.undefined;
-      });
-    });
   });
 
   describe('#createSellerPayout', async () => {
@@ -483,7 +471,18 @@ describe('SellerPayoutService', () => {
   });
 
   describe('#deleteSellerPayout', () => {
-    it('should delete a seller payout with its transfer', async () => {
+    it('should not reverse the payout of a deleted seller', async () => {
+      const payout = ctx.sellerPayouts[0];
+      await User.update(payout.requestedBy.id, { deleted: true });
+
+      await expect(new SellerPayoutService().deleteSellerPayout(payout.id, ctx.users[0]))
+        .to.be.rejected.and.eventually.have.property('code', 'USER_DELETED');
+      expect(await Transfer.count({ where: { reversesId: payout.transfer.id } })).to.equal(0);
+
+      // Cleanup
+      await User.update(payout.requestedBy.id, { deleted: false });
+    });
+    it('should keep the payout and return the money to the seller', async () => {
       const payout = ctx.sellerPayouts[0];
       const sellerId = payout.requestedBy.id;
       await new BalanceService().updateBalances({ ids: [sellerId] });
@@ -495,12 +494,52 @@ describe('SellerPayoutService', () => {
       expect((await new BalanceService().getBalance(sellerId)).amount.amount)
         .to.equal(balanceBefore + amountInclVat.getAmount());
 
-      const dbPayout = await SellerPayout.findOne({ where: { id: payout.id } });
-      const dbTransfer = await Transfer.findOne({ where: { id: payout.transfer.id } });
-      expect(dbPayout).to.be.null;
-      expect(dbTransfer).to.be.null;
+      const [[dbPayout]] = await service.getSellerPayouts({ sellerPayoutId: payout.id });
+      expect(dbPayout.transfer.id).to.equal(payout.transfer.id);
+      const { reversedBy } = dbPayout.transfer;
+      expect(reversedBy.toId).to.equal(sellerId);
+      expect(reversedBy.fromId).to.be.null;
+      expect(reversedBy.amountInclVat.getAmount()).to.equal(amountInclVat.getAmount());
+
+      const reversedAt = reversedBy.createdAt.toISOString();
+      expect(SellerPayoutService.asSellerPayoutResponse(dbPayout).reversedAt).to.equal(reversedAt);
+      const [[transfer]] = await new TransferService().getTransfers({ id: payout.transfer.id });
+      expect(TransferService.asTransferResponse(transfer).sellerPayout.reversedAt).to.equal(reversedAt);
     });
-    it('should unlink the sales, keep the stored PDF and name it in the audit entry', async () => {
+    it('should not change or reverse a reversed payout', async () => {
+      const { id, amount, transfer } = ctx.sellerPayouts[0];
+      const service = new SellerPayoutService();
+
+      await expect(service.updateSellerPayout(id, { amount: amount.toObject() }, ctx.users[0]))
+        .to.be.rejectedWith(ConflictError);
+      await expect(service.deleteSellerPayout(id, ctx.users[0])).to.be.rejectedWith(ConflictError);
+      expect(await Transfer.count({ where: { reversesId: transfer.id } })).to.equal(1);
+    });
+    it('should allow paying out the window of a reversed payout again, but only once', async () => {
+      const { startDate, endDate, requestedBy } = ctx.sellerPayouts[0];
+      const service = new SellerPayoutService();
+      const params: CreateSellerPayoutParams = { startDate, endDate, requestedById: requestedBy.id, reference: 'AGAIN' };
+
+      const again = await service.createSellerPayout(params, ctx.users[0]);
+      expect(SellerPayoutService.isReversed(again)).to.be.false;
+      const [windowPayouts] = await service.getSellerPayouts({
+        requestedById: requestedBy.id, fromDate: startDate, tillDate: endDate,
+      });
+      expect(windowPayouts.map((p) => p.id)).to.deep.equal([again.id, ctx.sellerPayouts[0].id]);
+      await expect(service.createSellerPayout(params, ctx.users[0]))
+        .to.be.rejectedWith(ConflictError, `SellerPayouts "${again.id}".`);
+    });
+    it('should reverse a payout once when two requests come in at the same time', async () => {
+      const { id, transfer } = ctx.sellerPayouts[1];
+
+      const results = await Promise.allSettled([1, 2].map(() => (
+        new SellerPayoutService().deleteSellerPayout(id, ctx.users[0]))));
+
+      const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      expect(failures.map((r) => r.reason.message)).to.deep.equal(['Seller payout is reversed.']);
+      expect(await Transfer.count({ where: { reversesId: transfer.id } })).to.equal(1);
+    });
+    it('should unlink the sales and keep the stored PDF of the payout', async () => {
       const startDate = new Date('2031-01-01T00:00:00.000Z');
       const endDate = new Date('2031-02-01T00:00:00.000Z');
       const seller = await createParty('DeleteSeller');
@@ -532,15 +571,15 @@ describe('SellerPayoutService', () => {
         where: { id: pdf.id },
         relations: { sellerPayout: true },
       });
-      expect(kept).to.not.be.null;
-      expect(kept.sellerPayout).to.be.null;
+      expect(kept.sellerPayout.id).to.equal(payout.id);
+      const { reversedBy } = (await new SellerPayoutService().getSellerPayouts({ sellerPayoutId: payout.id }))[0][0].transfer;
       const entry = await ctx.connection.manager.findOne(AuditLogEntry, {
         where: { action: AuditAction.SELLER_PAYOUT_DELETE, entityId: String(payout.id) },
       });
       expect(entry.changes).to.deep.equal({
         amount: payout.amount.toObject(),
         reference: 'DELETE',
-        pdfs: ['delete-payout.pdf'],
+        reversedById: reversedBy.id,
       });
     });
     it('should allow the same window to be paid out again after a delete with the new total', async () => {
@@ -605,9 +644,10 @@ describe('SellerPayoutService', () => {
 
       expect(delResult.status).to.equal('fulfilled');
       if (updResult.status === 'rejected') {
-        expect(updResult.reason).to.be.instanceOf(NotFoundError);
+        expect(updResult.reason).to.be.instanceOf(ConflictError);
       }
-      expect(await SellerPayout.findOne({ where: { id: payout.id } })).to.be.null;
+      const [[dbPayout]] = await service.getSellerPayouts({ sellerPayoutId: payout.id });
+      expect(SellerPayoutService.isReversed(dbPayout)).to.be.true;
       expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: sale.id } })).sellerPayoutId)
         .to.be.null;
     });
