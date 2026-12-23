@@ -112,7 +112,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
     return years;
   }
 
-  private static getAdministrativeCostValue(): number {
+  /** The configured fee per user in cents, before it is capped to a balance. */
+  public static getAdministrativeCostValue(): number {
     return ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as ISettings['administrativeCostValue'];
   }
 

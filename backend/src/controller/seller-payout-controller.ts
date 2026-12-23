@@ -31,8 +31,11 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import SellerPayoutService, { SellerPayoutWindow } from '../service/seller-payout-service';
 import { parseSellerPayoutFilters, parseSellerPayoutWindow } from './request/filters/seller-payout-filters';
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
-import ReportService, { SalesReportService } from '../service/report-service';
-import { ConflictError, NotFoundError, PdfError, TransferNotReversibleError } from '../errors';
+import { sellerPayoutRequestSpec } from './request/validators/seller-payout-request-spec';
+import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
+import {
+  ConflictError, NotFoundError, PdfError, SellerPayoutNotAllowedError, TransferNotReversibleError,
+} from '../errors';
 import { PdfVersionResponse } from './response/simple-file-response';
 import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
@@ -57,6 +60,8 @@ export default class SellerPayoutController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
+    globalAsyncValidatorRegistry.register('CreateSellerPayoutRequest', sellerPayoutRequestSpec);
+    globalAsyncValidatorRegistry.register('UpdateSellerPayoutRequest', sellerPayoutRequestSpec);
   }
 
   public getPolicy(): Policy {
@@ -87,7 +92,7 @@ export default class SellerPayoutController extends BaseController {
         PATCH: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'SellerPayout', ['*']),
           handler: this.updateSellerPayout.bind(this),
-          body: { modelName: 'UpdateSellerPayoutRequest' },
+          body: { modelName: 'UpdateSellerPayoutRequest', allowBlankTarget: true },
         },
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'SellerPayout', ['*']),
@@ -172,7 +177,7 @@ export default class SellerPayoutController extends BaseController {
    * @param {string} startDate.query.required - Start of the window (inclusive)
    * @param {string} endDate.query.required - End of the window (exclusive), which may be in the future
    * @return {SellerPayoutPreviewResponse} 200 - The sales report of the window, and the days with sales
-   * @return {SellerPayoutErrorResponse} 400 - A parameter is missing or invalid (`INVALID_FILTER`), the window is empty (`INVALID_DATE_RANGE`), or the seller does not exist or is deleted (`USER_NOT_FOUND`)
+   * @return {SellerPayoutErrorResponse} 400 - A parameter is missing or invalid (`INVALID_FILTER`), the window is empty (`INVALID_DATE_RANGE`), the seller does not exist or is deleted (`USER_NOT_FOUND`), or the seller is not an organ (`INVALID_USER_TYPE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async previewSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
@@ -196,6 +201,10 @@ export default class SellerPayoutController extends BaseController {
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
+        return;
+      }
+      if (error instanceof SellerPayoutNotAllowedError) {
+        sendError<SellerPayoutErrorResponse>(res, 400, error.code, error.message);
         return;
       }
       this.logger.error('seller_payout.preview.failed', error);
@@ -235,13 +244,14 @@ export default class SellerPayoutController extends BaseController {
 
   /**
    * GET /seller-payouts/{id}/report
-   * @summary Get a single seller payout's sales report
+   * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
    * @operationId getSellerPayoutReport
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout whose report should be returned
-   * @return {ReportResponse} 200 - The sales report that belongs to the given seller payout
+   * @return {SellerPayoutReportResponse} 200 - The sales report that belongs to the given seller payout
    * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
+   * @return {SellerPayoutErrorResponse} 409 - The seller payout is reversed, so it has no sales anymore (`SELLER_PAYOUT_REVERSED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async getSellerPayoutReport(req: RequestWithToken, res: Response): Promise<void> {
@@ -257,13 +267,13 @@ export default class SellerPayoutController extends BaseController {
         return;
       }
 
-      const report = await new SalesReportService().getReport({
-        forId: sellerPayout.requestedBy.id,
-        fromDate: sellerPayout.startDate,
-        tillDate: sellerPayout.endDate,
-      });
-      res.json(ReportService.asReportResponse(report));
+      const report = await service.getSellerPayoutReport(sellerPayout);
+      res.json(SellerPayoutService.asSellerPayoutReportResponse(report));
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
+        return;
+      }
       this.logger.error('seller_payout.get_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -399,7 +409,7 @@ export default class SellerPayoutController extends BaseController {
    * @security JWT
    * @param {CreateSellerPayoutRequest} request.body.required - New seller payout
    * @return {SellerPayoutResponse} 201 - The created seller payout
-   * @return {SellerPayoutErrorResponse} 400 - Validation error.
+   * @return {ValidationResponse|SellerPayoutErrorResponse} 400 - Validation error, the seller does not exist or is deleted (`USER_NOT_FOUND`) or is not an organ (`INVALID_USER_TYPE`), a date is invalid (`INVALID_DATE`), the window is empty, reversed or in the future (`INVALID_DATE_RANGE`), or it has no sales (`EMPTY_WINDOW`)
    * @return {SellerPayoutErrorResponse} 409 - The time window overlaps an existing seller payout (`OVERLAPPING_WINDOW`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
@@ -418,8 +428,8 @@ export default class SellerPayoutController extends BaseController {
         sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE', 'EndDate is not a valid date.');
         return;
       }
-      if (startDate.getTime() > endDate.getTime()) {
-        sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'EndDate cannot be before startDate.');
+      if (startDate.getTime() >= endDate.getTime()) {
+        sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'EndDate must be after startDate.');
         return;
       }
       if (startDate > new Date()) {
@@ -445,6 +455,10 @@ export default class SellerPayoutController extends BaseController {
         sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
         return;
       }
+      if (error instanceof SellerPayoutNotAllowedError) {
+        sendError<SellerPayoutErrorResponse>(res, 400, error.code, error.message);
+        return;
+      }
       if (error instanceof ConflictError) {
         sendError<SellerPayoutErrorResponse>(res, 409, 'OVERLAPPING_WINDOW', error.message);
         return;
@@ -456,16 +470,17 @@ export default class SellerPayoutController extends BaseController {
 
   /**
    * PATCH /seller-payouts/{id}
-   * @summary Update an existing seller payout
+   * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid
+   * out yet are added to the payout, and the amount becomes the total of its sales.
    * @operationId updateSellerPayout
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout that should be updated
    * @param {UpdateSellerPayoutRequest} request.body.required - Updated seller payout
    * @return {SellerPayoutResponse} 200 - The updated seller payout
-   * @return {ValidationResponse} 400 - Validation error.
+   * @return {ValidationResponse|SellerPayoutErrorResponse} 400 - Validation error, or the payout has no sales (`EMPTY_WINDOW`)
    * @return {SellerPayoutErrorResponse} 404 - Seller payout not found.
-   * @return {SellerPayoutErrorResponse} 409 - The seller payout is reversed (`SELLER_PAYOUT_REVERSED`)
+   * @return {SellerPayoutErrorResponse} 409 - The seller payout is reversed (`SELLER_PAYOUT_REVERSED`), or its seller is deleted (`USER_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async updateSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
@@ -484,6 +499,10 @@ export default class SellerPayoutController extends BaseController {
       }
       if (error instanceof ConflictError) {
         sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
+        return;
+      }
+      if (error instanceof SellerPayoutNotAllowedError) {
+        sendError<SellerPayoutErrorResponse>(res, error.code === 'USER_DELETED' ? 409 : 400, error.code, error.message);
         return;
       }
       this.logger.error('seller_payout.update.failed', error);

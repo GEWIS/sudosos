@@ -297,15 +297,17 @@ export type PayoutRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} SellerPayoutErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_DATE,INVALID_DATE_RANGE,OVERLAPPING_WINDOW,SELLER_PAYOUT_REVERSED,USER_DELETED,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the seller payout operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,SELLER_PAYOUT_NOT_FOUND,USER_NOT_FOUND,INVALID_USER_TYPE,INVALID_DATE,INVALID_DATE_RANGE,EMPTY_WINDOW,OVERLAPPING_WINDOW,SELLER_PAYOUT_REVERSED,USER_DELETED,PDF_SERVICE_FAILED,PDF_NOT_FOUND - Reason the seller payout operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type SellerPayoutErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'SELLER_PAYOUT_NOT_FOUND'
 | 'USER_NOT_FOUND'
+| 'INVALID_USER_TYPE'
 | 'INVALID_DATE'
 | 'INVALID_DATE_RANGE'
+| 'EMPTY_WINDOW'
 | 'OVERLAPPING_WINDOW'
 | 'SELLER_PAYOUT_REVERSED'
 | 'USER_DELETED'

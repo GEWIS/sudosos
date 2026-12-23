@@ -25,8 +25,9 @@ import { InactiveAdministrativeCostReport } from '../../../../src/entity/report/
 import User from '../../../../src/entity/user/user';
 
 describe('InactiveAdministrativeCostReportPdfService', () => {
-  const fromDate = new Date('2026-01-01T00:00:00Z');
-  const toDate = new Date('2026-01-31T00:00:00Z');
+  // March 2026 in Amsterdam time; the clock moves to summer time on 29 March.
+  const fromDate = new Date('2026-03-01T00:00:00+01:00');
+  const toDate = new Date('2026-04-01T00:00:00+02:00');
   const reference = 'Q1 costs';
   const totalInclVat = dinero({ amount: 12100 });
   const totalExclVat = dinero({ amount: 10000 });
@@ -60,8 +61,8 @@ describe('InactiveAdministrativeCostReportPdfService', () => {
 
       expect(params.number).to.equal('SDS-IC-0007');
       expect(params.reference).to.equal(reference);
-      expect(params.fromDate).to.equal(fromDate.toLocaleDateString('nl-NL'));
-      expect(params.toDate).to.equal(toDate.toLocaleDateString('nl-NL'));
+      expect(params.fromDate).to.equal('1-3-2026');
+      expect(params.toDate).to.equal('31-3-2026');
       expect(params.totalAmountInclVat).to.equal(totalInclVat.toFormat());
       expect(params.totalAmountExclVat).to.equal(totalExclVat.toFormat());
       expect(params.vatAmount).to.equal(vatAmount.toFormat());

@@ -1405,6 +1405,7 @@ describe('TransactionService', (): void => {
 
     it('should refuse to update or delete a transaction with a paid out sub-transaction', async () => {
       await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(seller.id, { type: UserType.ORGAN });
         await User.update(buyer.id, { canGoIntoDebt: true });
         const req = await createValidTransactionRequest(buyer.id, seller.id);
         const saved = await create(req);
@@ -1431,6 +1432,7 @@ describe('TransactionService', (): void => {
 
     it('should allow deleting a transaction after its payout is deleted and leave it out of a new payout', async () => {
       await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(seller.id, { type: UserType.ORGAN });
         await User.update(buyer.id, { canGoIntoDebt: true });
         const startDate = new Date(0);
         const endDate = new Date(Date.now() + 60_000);
@@ -1460,15 +1462,20 @@ describe('TransactionService', (): void => {
 
     it('should allow changing a transaction outside an already paid out window', async () => {
       await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(seller.id, { type: UserType.ORGAN });
         await User.update(buyer.id, { canGoIntoDebt: true });
         const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const paidOut = await create(req);
+        await AppDataSource.query(
+          'UPDATE `transaction` SET createdAt = ? WHERE id = ?',
+          [toMySQLString(new Date(Date.now() - 2 * 86_400_000)), paidOut.id],
+        );
         const saved = await create(req);
-        const startDate = new Date(Date.now() + 86_400_000);
         await new SellerPayoutService().createSellerPayout({
           requestedById: seller.id,
-          startDate,
-          endDate: new Date(startDate.getTime() + 86_400_000),
-          reference: 'FUTURE',
+          startDate: new Date(0),
+          endDate: new Date(Date.now() - 86_400_000),
+          reference: 'EARLIER',
         }, seller);
 
         const updated = await new TransactionService().updateTransaction(
@@ -1480,9 +1487,11 @@ describe('TransactionService', (): void => {
 
     it('should allow adding a seller whose window was already paid out without linking the new sub-transaction', async () => {
       await inUserContext((await UserFactory()).clone(3), async (seller: User, otherSeller: User, buyer: User) => {
+        await User.update(otherSeller.id, { type: UserType.ORGAN });
         await User.update(buyer.id, { canGoIntoDebt: true });
         const req = await createValidTransactionRequest(buyer.id, seller.id);
         const otherReq = await createValidTransactionRequest(buyer.id, otherSeller.id);
+        await create(otherReq);
 
         const currentPos = await PointOfSaleRevision.findOne({
           where: { pointOfSale: { id: req.pointOfSale.id }, revision: req.pointOfSale.revision },

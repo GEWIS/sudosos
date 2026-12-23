@@ -655,17 +655,22 @@ describe('DebtorController', () => {
       const validation = ctx.specification.validateModel('FineHandoutResponse', fineHandoutEventResponse, false, true);
       expect(validation.valid).to.be.true;
       expect(fineHandoutEventResponse.createdBy.id).to.equal(ctx.adminUser.id);
+      const total = fineHandoutEventResponse.fines.reduce((sum, fine) => sum + fine.amount.amount, 0);
+      expect(total).to.be.greaterThan(0);
+      expect(fineHandoutEventResponse.totalAmount.amount).to.equal(total);
 
       const single = await request(ctx.app)
         .get(`/fines/handouts/${fineHandoutEventResponse.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(single.body.createdBy.id).to.equal(ctx.adminUser.id);
+      expect(single.body.totalAmount).to.deep.equal(fineHandoutEventResponse.totalAmount);
       const all = await request(ctx.app)
         .get('/fines/handouts')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       const listed = (all.body.records as BaseFineHandoutEventResponse[])
         .find((event) => event.id === fineHandoutEventResponse.id);
       expect(listed.createdBy.id).to.equal(ctx.adminUser.id);
+      expect(listed.totalAmount).to.deep.equal(fineHandoutEventResponse.totalAmount);
     });
     it('should record the handout in the audit log', async () => {
       const userIds = ctx.users.map((u) => u.id);
