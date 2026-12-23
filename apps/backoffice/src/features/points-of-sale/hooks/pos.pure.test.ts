@@ -222,6 +222,7 @@ describe('editing', () => {
 
   it('leaves cashier roles out of the update unless they changed in cashier mode', () => {
     expect(toPosUpdate({ ...saved, name: ' New ' }, saved)).toEqual({
+      revision: saved.revision,
       name: 'New',
       useAuthentication: false,
       containers: [1],
@@ -258,10 +259,11 @@ describe('editing', () => {
 
 describe('display', () => {
   it('maps failures to a message by status', () => {
-    expect([400, 403, 404, 500].map((status) => posErrorKey(apiError(status)))).toEqual([
+    expect([400, 403, 404, 409, 500].map((status) => posErrorKey(apiError(status)))).toEqual([
       'rejected',
       'forbidden',
       'gone',
+      'outdated',
       'failed',
     ]);
     expect(posErrorKey(new Error('offline'))).toBe('failed');

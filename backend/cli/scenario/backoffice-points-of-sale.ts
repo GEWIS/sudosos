@@ -139,7 +139,7 @@ export function register(program: Command): void {
         const request = oneOfEverything(pos, buyer.id, buyer.id);
         const transactions = new TransactionService(manager);
         const { valid, context } = await transactions.verifyTransaction(
-          request, false, undefined, undefined, { skipPosAuthorization: true },
+          request, false, undefined, undefined, { skipPosAuthorization: true, allowPointOfSaleBuyer: opts.card },
         );
         if (!valid || !context) throw new Error('Invalid scenario purchase');
 

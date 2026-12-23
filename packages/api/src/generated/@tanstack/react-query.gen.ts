@@ -1042,8 +1042,8 @@ export const getInactiveAdministrativeCostsOptions = (options: Options<GetInacti
 export const getInactiveAdministrativeCostsEligibleUsersQueryKey = (options?: Options<GetInactiveAdministrativeCostsEligibleUsersData>) => createQueryKey('getInactiveAdministrativeCostsEligibleUsers', options);
 
 /**
- * Find all users who are eligible for notification or creation of inactive administrative cost, with the
- * configured fee
+ * Find all users who are eligible for notification or creation of inactive administrative cost, with their
+ * balance, last activity and the amount a charge would deduct now
  */
 export const getInactiveAdministrativeCostsEligibleUsersOptions = (options?: Options<GetInactiveAdministrativeCostsEligibleUsersData>) => queryOptions<GetInactiveAdministrativeCostsEligibleUsersResponse, GetInactiveAdministrativeCostsEligibleUsersError, GetInactiveAdministrativeCostsEligibleUsersResponse, ReturnType<typeof getInactiveAdministrativeCostsEligibleUsersQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

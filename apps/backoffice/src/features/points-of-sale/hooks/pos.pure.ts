@@ -50,6 +50,7 @@ export type AttachedContainer = Pick<ContainerResponse, 'id' | 'name' | 'public'
 };
 
 export interface PosDraft {
+  revision: number;
   name: string;
   useAuthentication: boolean;
   containers: readonly AttachedContainer[];
@@ -218,6 +219,7 @@ export function attachableTo(
 
 export function toPosDraft(pointOfSale: PointOfSaleWithContainersResponse): PosDraft {
   return {
+    revision: pointOfSale.revision,
     name: pointOfSale.name,
     useAuthentication: pointOfSale.useAuthentication,
     containers: pointOfSale.containers.map((container) => ({
@@ -255,6 +257,7 @@ export function isPosDraftDirty(draft: PosDraft, saved: PosDraft): boolean {
 
 export function toPosUpdate(draft: PosDraft, saved: PosDraft): UpdatePointOfSaleRequest {
   return {
+    revision: draft.revision,
     name: draft.name.trim(),
     useAuthentication: draft.useAuthentication,
     containers: containerIds(draft),
@@ -276,13 +279,14 @@ export const createPosSchema = z.object({
 
 export type CreatePosValues = z.infer<typeof createPosSchema>;
 
-export type PosErrorKey = 'gone' | 'rejected' | 'forbidden' | 'failed';
+export type PosErrorKey = 'gone' | 'rejected' | 'outdated' | 'forbidden' | 'failed';
 
 export function posErrorKey(error: unknown): PosErrorKey {
   if (!(error instanceof ApiError)) return 'failed';
   if (error.status === 400) return 'rejected';
   if (error.status === 403) return 'forbidden';
   if (error.status === 404) return 'gone';
+  if (error.status === 409) return 'outdated';
   return 'failed';
 }
 

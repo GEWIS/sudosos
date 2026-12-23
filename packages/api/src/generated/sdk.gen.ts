@@ -602,8 +602,8 @@ export const getInactiveAdministrativeCosts = <ThrowOnError extends boolean = fa
 });
 
 /**
- * Find all users who are eligible for notification or creation of inactive administrative cost, with the
- * configured fee
+ * Find all users who are eligible for notification or creation of inactive administrative cost, with their
+ * balance, last activity and the amount a charge would deduct now
  */
 export const getInactiveAdministrativeCostsEligibleUsers = <ThrowOnError extends boolean = false>(options?: Options<GetInactiveAdministrativeCostsEligibleUsersData, ThrowOnError>): RequestResult<GetInactiveAdministrativeCostsEligibleUsersResponses, GetInactiveAdministrativeCostsEligibleUsersErrors, ThrowOnError> => (options?.client ?? client).get<GetInactiveAdministrativeCostsEligibleUsersResponses, GetInactiveAdministrativeCostsEligibleUsersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

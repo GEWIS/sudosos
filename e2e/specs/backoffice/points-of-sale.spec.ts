@@ -257,6 +257,7 @@ test.describe('backoffice/points-of-sale', () => {
 
     const patch = calls.find((call) => call.method === 'PATCH');
     expect(patch?.body).toEqual({
+      revision: 1,
       name: 'S3 Bar Updated',
       useAuthentication: true,
       containers: [drinks.container.id, snacks.container.id],
@@ -512,6 +513,7 @@ test.describe('backoffice/points-of-sale', () => {
     });
 
     expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+      revision: 1,
       name: 'S8 Bar Renamed',
       useAuthentication: false,
       containers: [container.id],

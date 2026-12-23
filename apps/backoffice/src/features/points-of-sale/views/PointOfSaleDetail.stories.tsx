@@ -182,6 +182,7 @@ export const Loaded: Story = {
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Event volunteer' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Save changes' }));
     await expect(onSave).toHaveBeenCalledWith({
+      revision: 3,
       name: 'Borrel Bar',
       useAuthentication: false,
       containers: [1, 2, 3],

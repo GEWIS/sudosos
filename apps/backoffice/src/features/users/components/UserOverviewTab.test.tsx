@@ -128,6 +128,7 @@ function makeBalance(overrides: Partial<BalanceResponse> = {}): BalanceResponse 
     lastName: 'Lovelace',
     type: 'LOCAL_USER',
     active: true,
+    deleted: false,
     date: '2026-04-01T10:00:00.000Z',
     amount: { amount: 750, currency: 'EUR', precision: 2 },
     nrFines: 0,
