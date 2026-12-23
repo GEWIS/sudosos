@@ -405,7 +405,6 @@ export default class AuthenticationService extends WithManager {
         });
       }
 
-      // Save and return
       // TypeORM asks for DeepPartial even when saving a loaded entity.
       await repo.save(authenticator as unknown as DeepPartial<T>);
       await new AuditService(manager).log(actor, {
