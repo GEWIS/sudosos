@@ -114,6 +114,7 @@ export default class BalanceService extends WithManager {
       nickname: rawBalance.nickname,
       type: rawBalance.type,
       active: Boolean(rawBalance.active),
+      deleted: Boolean(rawBalance.deleted),
       date: date.toISOString(),
       amount: DineroTransformer.Instance.from(rawBalance.amount).toObject(),
       lastTransactionId: rawBalance.lastTransactionId,
@@ -258,6 +259,7 @@ export default class BalanceService extends WithManager {
       + 'userBalance.cachedAmount as cachedAmount, '
       + 'lt.createdAt as lastTransactionDate, '
       + 'u.active as active, '
+      + 'u.deleted as deleted, '
       + 'f.fine as fine, '
       + 'f.fineSince as fineSince, '
       + 'f.fineWaived as fineWaived, '
