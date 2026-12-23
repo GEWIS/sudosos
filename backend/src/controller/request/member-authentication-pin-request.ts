@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the member-authentication-pin-request.
- *
  * @module authentication
  */
 

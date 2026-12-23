@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-settings store.
- *
  * @module internal/user-settings
  */
 

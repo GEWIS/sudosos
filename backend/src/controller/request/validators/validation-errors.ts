@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the validation-errors.
- *
  * @module internal/spec/validation-errors
  */
 

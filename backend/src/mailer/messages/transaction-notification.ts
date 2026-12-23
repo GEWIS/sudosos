@@ -27,8 +27,6 @@ import { TransactionNotificationOptions } from '../../notifications/notification
 import { escapeHtml } from '../../html/escape';
 
 /**
- * This is the module page of the transaction notification.
- *
  * @module internal/mailer
  */
 

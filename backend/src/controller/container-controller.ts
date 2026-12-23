@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of container-controller.
- *
  * @module catalogue/containers
  */
 

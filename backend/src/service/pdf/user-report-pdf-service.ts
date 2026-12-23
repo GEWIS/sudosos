@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of user-report-pdf-service.
- *
  * @module internal/pdf/user-report-pdf-service
  */
 

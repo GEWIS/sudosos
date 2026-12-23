@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the point-of-sale-service.
- *
  * @module catalogue/point-of-sale
  */
 

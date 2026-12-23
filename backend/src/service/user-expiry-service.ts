@@ -31,10 +31,7 @@ import { getConfiguredLogger } from '../helpers/logging';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
 
 /**
- * This is the module page of the user-expiry-service.
- *
  * @module users
- *
  */
 
 export default class UserExpiryService extends WithManager {

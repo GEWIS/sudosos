@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the gewis-db-sync-service.
- *
  * @module GEWIS/gewis-db-sync-service
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the transaction-subscriber.
- *
  * @module internal/subscribers/transaction-subscriber
  */
 

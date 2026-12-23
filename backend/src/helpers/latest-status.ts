@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the latest-status helper.
- *
  * @module helpers
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-will-get-fined.
- *
  * @module internal/mailer
  */
 

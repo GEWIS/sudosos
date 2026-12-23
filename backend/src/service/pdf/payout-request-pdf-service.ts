@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of payout-request-pdf-service.
- *
  * @module internal/pdf/payout-request-pdf-service
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the container-service.
- *
  * @module catalogue/containers
  */
 

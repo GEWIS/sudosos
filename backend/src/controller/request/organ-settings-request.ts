@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the organ-settings-request.
- *
  * @module internal/organ-settings
  */
 

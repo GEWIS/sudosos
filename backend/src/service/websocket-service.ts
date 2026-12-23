@@ -70,8 +70,6 @@ export interface WebSocketServiceOptions {
 }
 
 /**
- * This is the module page of the websocket-service.
- *
  * @module websocket
  */
 export default class WebSocketService {

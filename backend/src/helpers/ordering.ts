@@ -21,8 +21,6 @@
 import { InvalidInputError } from '../errors';
 
 /**
- * This is the module page of the ordering.
- *
  * @module helpers
  */
 

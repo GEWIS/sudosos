@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the string-spec.
- *
  * @module internal/spec/string-spec
  */
 

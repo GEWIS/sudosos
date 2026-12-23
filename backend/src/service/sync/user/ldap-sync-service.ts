@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the ldap-sync-service.
- *
  * @module internal/ldap-sync-service
  */
 

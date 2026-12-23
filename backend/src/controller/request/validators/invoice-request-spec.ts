@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the invoice-request-spec.
- *
  * @module internal/spec/invoice-request-spec
  */
 

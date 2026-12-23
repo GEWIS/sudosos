@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the test-controller.
- *
  * @module internal/controllers
  */
 

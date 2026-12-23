@@ -39,10 +39,7 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
- * This is the module page of the notification-service.
- *
  * @module notification
- *
  */
 
 /**

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the sub-transaction-row.
- *
  * @module transactions/sub-transactions
  */
 

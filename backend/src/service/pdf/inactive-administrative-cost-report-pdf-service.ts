@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of inactive-administrative-cost-report-pdf-service.
- *
  * @module internal/pdf/inactive-administrative-cost-report-pdf-service
  */
 

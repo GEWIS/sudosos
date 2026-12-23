@@ -19,7 +19,11 @@
  */
 
 /**
- * This is the module page of the mailer.
+ * Builds emails from the templates in `src/mailer/messages/` and sends them over SMTP. With a Redis
+ * connection, the `Mailer` queues each email and the mail worker sends it, with up to five attempts.
+ * Without Redis, it sends the email directly and does not retry.
+ *
+ * To notify a user, use the `Notifier` in `src/notifications/`. It applies the preferences of the user.
  *
  * @module internal/mailer
  * @mergeTarget

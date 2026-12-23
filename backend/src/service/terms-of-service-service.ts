@@ -29,8 +29,6 @@ import { ConfigurationError, NotFoundError } from '../errors';
 import WithManager from '../database/with-manager';
 
 /**
- * This is the module page of the terms-of-service-service.
- *
  * @module terms-of-service
  */
 

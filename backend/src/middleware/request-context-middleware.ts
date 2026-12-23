@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the request-context-middleware.
- *
  * @module internal/middleware
  */
 

@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the illegal-payment-request-transition-error.
- *
  * @module internal/errors
  */
 

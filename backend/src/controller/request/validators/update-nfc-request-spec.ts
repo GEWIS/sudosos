@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the update-nfc-request-spec.
- *
  * @module internal/spec/update-nfc-request-spec
  */
 

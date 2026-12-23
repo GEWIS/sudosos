@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the role-response.
- *
  * @module rbac
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of product-category-controller.
- *
  * @module catalogue/product-categories
  */
 

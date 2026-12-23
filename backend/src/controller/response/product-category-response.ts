@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-category-response.
- *
  * @module catalogue/product-categories
  */
 

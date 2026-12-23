@@ -42,10 +42,7 @@ import { asNumber } from '../helpers/validators';
 import { MandatoryNotificationPreferenceError } from '../errors';
 
 /**
- * This is the module page of the notification-service.
- *
  * @module notifications
- *
  */
 
 export default class UserNotificationController extends BaseController {

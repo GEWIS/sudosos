@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the fine-report.
- *
  * @module reports
  */
 

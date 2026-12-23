@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request-checkout-service.
- *
  * Orchestrator for the parts of a PaymentRequest that talk to Stripe: starting
  * a payment session, and cancelling the open sessions before the request is
  * closed. Lives outside both {@link stripe!StripeService | StripeService}

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the update-pin-request-spec.
- *
  * @module internal/spec/update-pin-request-spec
  */
 

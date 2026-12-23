@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of point-of-sale-controller.
- *
  * @module catalogue/point-of-sale
  */
 

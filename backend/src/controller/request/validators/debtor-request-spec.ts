@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the debtor-request-spec.
- *
  * @module internal/spec/debtor-request-spec
  */
 

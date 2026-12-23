@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the after-commit subscriber.
- *
  * @module internal/subscribers
  */
 

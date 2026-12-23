@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the terms-of-service-controller.
- *
  * @module terms-of-service
  */
 

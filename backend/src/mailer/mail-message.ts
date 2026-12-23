@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the mail-message.
- *
  * @module internal/mailer
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the simple-file-controller.
- *
  * @module internal/files
  */
 

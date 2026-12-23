@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request-public-controller.
- *
  * Unauthenticated share-link surface for {@link stripe/payment-request!PaymentRequest | PaymentRequest}.
  * Mirrors the pattern of {@link stripe!StripeWebhookController | StripeWebhookController}:
  * mounted *before* `setupAuthentication` in `src/index.ts`, with an

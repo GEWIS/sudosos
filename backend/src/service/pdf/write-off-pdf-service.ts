@@ -20,8 +20,6 @@
 
 
 /**
- * This is the page of write-off-pdf-service.
- *
  * @module internal/pdf/write-off-pdf-service
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the update-local-request-spec.
- *
  * @module internal/spec/update-local-request-spec
  */
 

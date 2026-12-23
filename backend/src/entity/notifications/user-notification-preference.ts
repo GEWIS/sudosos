@@ -21,8 +21,6 @@
 import BaseEntity from '../base-entity';
 
 /**
- * This is the module page of the user-notification-preference.
- *
  * @module notifications
  */
 

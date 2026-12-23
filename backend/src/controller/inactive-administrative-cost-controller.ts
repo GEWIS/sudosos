@@ -19,7 +19,6 @@
  */
 
 /**
- * This is the module page of the inactive-administrative-cost-controller
  * @module internal/controllers
  */
 

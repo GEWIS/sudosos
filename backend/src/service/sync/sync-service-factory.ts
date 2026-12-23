@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the sync-service-factory.
- *
  * @module internal/sync-service-factory
  */
 
