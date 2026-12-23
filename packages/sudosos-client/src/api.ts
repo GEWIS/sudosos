@@ -2319,19 +2319,25 @@ export interface CreateProductRequest {
     'ownerId': number;
 }
 /**
+ * @type CreateSellerPayout400Response
+ * @export
+ */
+export type CreateSellerPayout400Response = SellerPayoutErrorResponse | ValidationResponse;
+
+/**
  * 
  * @export
  * @interface CreateSellerPayoutRequest
  */
 export interface CreateSellerPayoutRequest {
     /**
-     * The user to create the Seller Payout for
+     * The organ to create the Seller Payout for
      * @type {number}
      * @memberof CreateSellerPayoutRequest
      */
     'requestedById': number;
     /**
-     * Reference of the seller payout
+     * Reference of the seller payout, at most 240 characters
      * @type {string}
      * @memberof CreateSellerPayoutRequest
      */
@@ -6521,8 +6527,10 @@ export const SellerPayoutErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     SellerPayoutNotFound: 'SELLER_PAYOUT_NOT_FOUND',
     UserNotFound: 'USER_NOT_FOUND',
+    InvalidUserType: 'INVALID_USER_TYPE',
     InvalidDate: 'INVALID_DATE',
     InvalidDateRange: 'INVALID_DATE_RANGE',
+    EmptyWindow: 'EMPTY_WINDOW',
     OverlappingWindow: 'OVERLAPPING_WINDOW',
     SellerPayoutReversed: 'SELLER_PAYOUT_REVERSED',
     UserDeleted: 'USER_DELETED',
@@ -8489,11 +8497,11 @@ export interface UpdateRoleRequest {
  */
 export interface UpdateSellerPayoutRequest {
     /**
-     * 
-     * @type {DineroObject}
+     * The new reference, at most 240 characters. Kept when omitted.
+     * @type {string}
      * @memberof UpdateSellerPayoutRequest
      */
-    'amount': DineroObject;
+    'reference'?: string;
 }
 /**
  * 
@@ -24803,7 +24811,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
-         * @summary Update an existing seller payout
+         * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
          * @param {number} id ID of the seller payout that should be updated
          * @param {UpdateSellerPayoutRequest} updateSellerPayoutRequest Updated seller payout
          * @param {*} [options] Override http request option.
@@ -24981,7 +24989,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Update an existing seller payout
+         * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
          * @param {number} id ID of the seller payout that should be updated
          * @param {UpdateSellerPayoutRequest} updateSellerPayoutRequest Updated seller payout
          * @param {*} [options] Override http request option.
@@ -25095,7 +25103,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
-         * @summary Update an existing seller payout
+         * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
          * @param {SellerPayoutsApiUpdateSellerPayoutRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -25419,7 +25427,7 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Update an existing seller payout
+     * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
      * @param {SellerPayoutsApiUpdateSellerPayoutRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
