@@ -1,0 +1,541 @@
+{
+  "nav": "Schulden & boetes",
+  "title": "Schulden & boetes",
+  "noAccess": {
+    "title": "Geen toegang tot schulden & boetes",
+    "description": "Je account mag geen schulden, boetes, afschrijvingen of administratiekosten bekijken."
+  },
+  "tabs": {
+    "fines": "Boetes",
+    "write-offs": "Afschrijvingen",
+    "administrative-costs": "Administratiekosten"
+  },
+  "common": {
+    "retry": "Probeer opnieuw",
+    "back": "Ga terug",
+    "close": "Sluiten",
+    "working": "Bezig…",
+    "wizard": {
+      "progress": "Voortgang",
+      "stepDone": "klaar",
+      "back": "Terug",
+      "continue": "Verder"
+    },
+    "whatHappens": "Wat er gebeurt",
+    "cannotUndo": "Dit kan niet ongedaan worden gemaakt",
+    "clearFilters": "Filters wissen",
+    "downloadPdf": "PDF downloaden",
+    "downloading": "Downloaden…",
+    "accountTypes": {
+      "MEMBER": "Lid",
+      "LOCAL_USER": "Lokale gebruiker"
+    },
+    "reported": {
+      "mark": "In een rapport",
+      "reason": "Dit staat in een opgeslagen rapport. Annuleer eerst dat rapport.",
+      "link": "Naar rapporten"
+    },
+    "pagination": {
+      "summary": "Pagina {{page}} van {{totalPages}} ({{count}} totaal)",
+      "pageSize": "Rijen per pagina",
+      "navigation": "Pagina's",
+      "previous": "Vorige",
+      "next": "Volgende",
+      "goToPage": "Ga naar pagina {{page}}"
+    },
+    "searchName": "Zoek op naam",
+    "datePicker": {
+      "datePlaceholder": "dd/mm/jjjj",
+      "dateTimePlaceholder": "dd/mm/jjjj uu:mm",
+      "open": "Kalender openen",
+      "calendar": "Kies een datum",
+      "previousYear": "Vorig jaar",
+      "previousMonth": "Vorige maand",
+      "nextMonth": "Volgende maand",
+      "nextYear": "Volgend jaar",
+      "time": "Tijd"
+    }
+  },
+  "errors": {
+    "INVALID_FILTER": "Deze filters zijn ongeldig. Pas ze aan en probeer het opnieuw.",
+    "FINE_HANDOUT_EVENT_NOT_FOUND": "Deze boeteronde bestaat niet meer.",
+    "FINE_NOT_FOUND": "Deze boete bestaat niet meer.",
+    "USER_DELETED": "Dit account is gesloten, dus er kan niets meer aan worden gewijzigd.",
+    "FINES_ALREADY_HANDED_OUT": "Voor deze periode is al een boeteronde uitgedeeld.",
+    "REPORTED_FINE": "Deze boete staat in een opgeslagen rapport. Annuleer eerst dat rapport.",
+    "REPORTED_FINE_HANDOUT": "Minstens één boete in deze ronde staat in een opgeslagen rapport. Annuleer eerst dat rapport.",
+    "REPORTED_WAIVER": "Een kwijtschelding voor deze persoon staat in een opgeslagen rapport. Annuleer eerst dat rapport.",
+    "REPORTED_COST": "Deze kosten staan in een opgeslagen rapport. Annuleer eerst dat rapport.",
+    "INVALID_DATE_RANGE": "Deze periode is ongeldig. De periode kan niet in de toekomst eindigen.",
+    "OVERLAPPING_REPORT": "Deze periode overlapt met een opgeslagen rapport. Kies een andere periode.",
+    "VAT_GROUP_NOT_CONFIGURED": "De hoge btw-groep is niet ingesteld in de serverinstellingen.",
+    "FINE_REPORT_NOT_FOUND": "Dit rapport bestaat niet.",
+    "FINE_REPORT_CANCELLED": "Dit rapport is al geannuleerd en kan niet meer veranderen.",
+    "COST_NOT_FOUND": "Deze administratiekosten bestaan niet meer.",
+    "COST_REPORT_NOT_FOUND": "Dit rapport bestaat niet.",
+    "COST_REPORT_CANCELLED": "Dit rapport is al geannuleerd en kan niet meer veranderen.",
+    "PDF_NOT_FOUND": "Deze PDF bestaat niet.",
+    "PDF_SERVICE_FAILED": "De PDF kon niet worden gemaakt. Probeer het later opnieuw.",
+    "WRITE_OFF_NOT_FOUND": "Deze afschrijving bestaat niet.",
+    "USER_NOT_FOUND": "Dit account bestaat niet meer.",
+    "CANNOT_WRITE_OFF_SELF": "Je kunt je eigen schuld niet afschrijven.",
+    "INVALID_USER_TYPE": "Alleen schulden van leden en lokale gebruikers kunnen worden afgeschreven.",
+    "USER_HAS_BALANCE": "Deze persoon heeft geen schuld meer. Er is niets afgeschreven.",
+    "DEPOSIT_PENDING": "Een opwaardering van deze persoon wordt nog verwerkt. Er is niets gewijzigd. Probeer het later opnieuw.",
+    "validation": "De server weigerde dit verzoek, bijvoorbeeld omdat een account is gesloten. De lijst is opnieuw geladen.",
+    "forbidden": "Je hebt hier geen rechten voor.",
+    "maintenance": "SudoSOS is in onderhoud. Probeer het later opnieuw.",
+    "network": "Geen antwoord van de server. Controleer of het is gelukt voordat je het opnieuw probeert.",
+    "generic": "Er ging iets mis. Probeer het opnieuw."
+  },
+  "debtors": {
+    "title": "Actieve schuldenaren",
+    "table": {
+      "name": "Naam",
+      "type": "Accounttype",
+      "balance": "Saldo",
+      "unpaidFines": "Onbetaalde boetes",
+      "fineCount": "Boetes",
+      "finedSince": "Beboet sinds",
+      "lastPurchase": "Laatste aankoop",
+      "actions": "Acties"
+    },
+    "filters": {
+      "type": "Accounttype",
+      "allTypes": "Alle accounttypes",
+      "members": "Leden",
+      "localUsers": "Lokale gebruikers",
+      "hasFine": "Heeft onbetaalde boetes",
+      "hideSmall": "Verberg schulden onder €5"
+    },
+    "empty": "Geen actief account heeft schuld.",
+    "noMatches": "Geen actieve schuldenaar past bij deze filters.",
+    "loadError": "Kon niet laden wie schuld heeft.",
+    "selection": {
+      "all": "Selecteer iedereen in de lijst",
+      "person": "Selecteer {{name}}",
+      "clear": "Selectie wissen"
+    },
+    "reminder": {
+      "title_one": "Mail {{count}} persoon dat het saldo negatief is",
+      "title_other": "Mail {{count}} personen dat hun saldo negatief is",
+      "noFines": "De mail noemt geen boetes.",
+      "skipped": "Wie geen schuld meer heeft, wordt overgeslagen.",
+      "submit": "Mail versturen",
+      "sent": "Verstuurd naar iedereen die nog schuld heeft",
+      "everyone": "Dit gaat naar elke actieve schuldenaar in de lijst, op alle pagina's.",
+      "open": {
+        "none": "Mail schuldenaren",
+        "all_one": "Mail {{count}} schuldenaar",
+        "all_other": "Mail alle {{count}} schuldenaren",
+        "selected_one": "Mail {{count}} geselecteerde schuldenaar",
+        "selected_other": "Mail {{count}} geselecteerde schuldenaren"
+      }
+    },
+    "summary_one": "{{count}} persoon, {{amount}} schuld",
+    "summary_other": "{{count}} personen, {{amount}} schuld"
+  },
+  "writeOffs": {
+    "title": "Eerdere afschrijvingen",
+    "downloadPdfOf": "PDF downloaden voor {{name}}",
+    "table": {
+      "number": "Nummer",
+      "person": "Persoon",
+      "amount": "Bedrag",
+      "date": "Datum"
+    },
+    "filters": {
+      "from": "Van",
+      "till": "Tot en met"
+    },
+    "empty": "Er zijn nog geen schulden afgeschreven.",
+    "noMatches": "Geen afschrijvingen passen bij deze filters.",
+    "loadError": "Kon de afschrijvingen niet laden.",
+    "confirm": {
+      "title": "Schuld afschrijven",
+      "description": "Je schrijft de {{amount}} af die {{name}} schuldig is.",
+      "accountClosed": "Het account wordt gesloten en verwijderd.",
+      "noSignIn": "Met een gesloten account kun je niet meer inloggen.",
+      "topUpsCancelled": "Openstaande online opwaarderingen worden geannuleerd.",
+      "noEmail": "Deze persoon krijgt geen e-mail.",
+      "understood": "Ik begrijp dat dit niet ongedaan kan worden gemaakt",
+      "submit": "Schuld afschrijven"
+    },
+    "detail": {
+      "title": "Afschrijving",
+      "card": "Details",
+      "transfer": "Overboeking",
+      "backToList": "Terug naar afschrijvingen",
+      "loadError": "Kon deze afschrijving niet laden.",
+      "notFound": {
+        "title": "Afschrijving niet gevonden",
+        "description": "Deze afschrijving bestaat niet."
+      },
+      "noAccess": {
+        "title": "Geen toegang tot afschrijvingen",
+        "description": "Je account mag geen afschrijvingen bekijken."
+      }
+    },
+    "inactive": {
+      "title": "Inactieve schuldenaren",
+      "explanation": "Schrijf alleen een schuld af die nooit meer wordt betaald. Het account wordt daarbij ook definitief gesloten.",
+      "empty": "Geen inactief account heeft schuld.",
+      "action": "Schuld afschrijven",
+      "actionFor": "Schuld afschrijven van {{name}}",
+      "done": "{{amount}} afgeschreven voor {{name}}. Het account is gesloten.",
+      "open": "Open de afschrijving"
+    },
+    "summary_one": "{{count}} afschrijving, {{amount}} in totaal",
+    "summary_other": "{{count}} afschrijvingen, {{amount}} in totaal"
+  },
+  "fineRounds": {
+    "title": "Boeterondes",
+    "start": "Boeteronde starten",
+    "fields": {
+      "createdAt": "Uitgedeeld op",
+      "referenceDate": "Vorige peildatum",
+      "createdBy": "Uitgedeeld door",
+      "count": "Boetes",
+      "total": "Totaal",
+      "name": "Naam",
+      "previousBalance": "Saldo op vorige datum",
+      "currentBalance": "Saldo nu",
+      "fine": "Boete",
+      "actions": "Acties",
+      "measurementDate": "Peildatum",
+      "measuredBalance": "Saldo op peildatum"
+    },
+    "list": {
+      "empty": "Nog geen boeterondes.",
+      "failed": "Kon de boeterondes niet laden."
+    },
+    "wizard": {
+      "steps": {
+        "dates": "Datums",
+        "review": "Controleren",
+        "confirm": "Bevestigen"
+      },
+      "noAccessTitle": "Je kunt geen boeteronde starten",
+      "noAccessDescription": "Je account mag geen boetes uitdelen en waarschuwingen sturen."
+    },
+    "dates": {
+      "title": "Datums en accounts",
+      "afterRound": "De laatste boeteronde was op {{time}}.",
+      "firstRound": "Er is geen eerdere boeteronde, dus kies een datum.",
+      "failed": "Kon de laatste boeteronde niet laden.",
+      "alreadyHandedOut": "Er is al een boeteronde uitgedeeld op {{time}}. Er zijn geen waarschuwingen verstuurd.",
+      "accountTypes": "Accounttypes",
+      "types": {
+        "MEMBER": "Leden",
+        "LOCAL_USER": "Lokale gebruikers"
+      },
+      "errors": {
+        "required": "Kies een datum en tijd.",
+        "notPast": "Kies een moment voor nu.",
+        "beforeNewest": "Kies een moment op of na de laatste boeteronde ({{time}}).",
+        "noTypes": "Kies minstens één accounttype."
+      },
+      "measuredNow": "Standaard nu, op het moment dat je verdergaat.",
+      "measuredEarlier": "Wie sindsdien heeft betaald, telt niet mee.",
+      "useNow": "Gebruik nu",
+      "measurementErrors": {
+        "required": "Kies een datum en tijd.",
+        "future": "De peildatum kan niet in de toekomst liggen.",
+        "notAfterPrevious": "Kies een moment na de vorige peildatum."
+      }
+    },
+    "review": {
+      "fined": "Krijgt een boete",
+      "finedDescription": "€5 of meer schuld op de vorige datum en nu.",
+      "finedEmpty": "Niemand krijgt een boete.",
+      "finedSummary_one": "{{selected}} van {{count}} persoon, {{amount}} in totaal",
+      "finedSummary_other": "{{selected}} van {{count}} personen, {{amount}} in totaal",
+      "fineEveryone": "Iedereen beboeten",
+      "finePerson": "{{name}} beboeten",
+      "warned": "Alleen waarschuwing",
+      "warnedDescription": "Nu €5 of meer schuld, maar niet op de vorige datum.",
+      "warnedEmpty": "Niemand krijgt een waarschuwing.",
+      "warnedSummary_one": "{{selected}} van {{count}} persoon",
+      "warnedSummary_other": "{{selected}} van {{count}} personen",
+      "warnEveryone": "Iedereen waarschuwen",
+      "warnPerson": "{{name}} waarschuwen",
+      "failed": "Kon niet laden wie er schuld heeft.",
+      "finedDescriptionPast": "€5 of meer schuld op beide datums en nog steeds.",
+      "warnedDescriptionPast": "€5 of meer schuld op de peildatum en nog steeds, maar niet op de vorige datum."
+    },
+    "confirm": {
+      "title": "Bevestig de ronde",
+      "sentence": "{{fine}} en {{warn}}",
+      "fine_one": "Geef {{count}} persoon een boete van in totaal {{amount}}",
+      "fine_other": "Geef {{count}} personen een boete van in totaal {{amount}}",
+      "fineNobody": "Geef niemand een boete",
+      "warn_one": "waarschuw {{count}} persoon",
+      "warn_other": "waarschuw {{count}} personen",
+      "warnNobody": "waarschuw niemand",
+      "period": "Deze ronde gaat over de tijd van {{time}} tot nu.",
+      "money": "Boetes gaan direct van het saldo af, dus deze personen krijgen meer schuld.",
+      "emails": "Iedereen die een boete of waarschuwing krijgt, krijgt een e-mail.",
+      "paid": "Wie intussen heeft betaald, wordt overgeslagen.",
+      "stillRecorded": "De ronde wordt wel opgeslagen, dus de volgende begint vanaf nu.",
+      "submit": "Ronde uitdelen",
+      "refusedTitle": "Er is niets uitgedeeld en niemand is gewaarschuwd",
+      "validation": "De server weigerde deze ronde, bijvoorbeeld omdat een account is gesloten. Ga terug om de personen opnieuw te controleren.",
+      "unknownTitle": "Het is onbekend of de ronde is uitgedeeld",
+      "unknown": "De server gaf geen antwoord, dus er zijn geen waarschuwingen verstuurd. Bekijk de boeterondes voordat je het opnieuw probeert.",
+      "checkRounds": "Naar boeterondes",
+      "measured": "De schulden worden vergeleken tussen {{time}} en {{measured}}.",
+      "nextRound": "De volgende ronde begint vanaf nu, niet vanaf de peildatum."
+    },
+    "detail": {
+      "title": "Boeteronde van {{time}}",
+      "fallbackTitle": "Boeteronde",
+      "fines": "Boetes",
+      "empty": "Niemand kreeg een boete in deze ronde.",
+      "failed": "Kon deze boeteronde niet laden.",
+      "backToList": "Terug naar boeterondes",
+      "notFound": {
+        "title": "Boeteronde niet gevonden",
+        "description": "Deze boeteronde bestaat niet of is verwijderd."
+      },
+      "noAccess": {
+        "title": "Geen toegang tot boeterondes",
+        "description": "Je account mag geen boetes bekijken."
+      },
+      "skipped_one": "{{count}} persoon betaalde na je controle en kreeg geen boete",
+      "skipped_other": "{{count}} personen betaalden na je controle en kregen geen boete",
+      "warningsNotSent": "De waarschuwingen zijn niet verstuurd",
+      "warningsUnsent_one": "{{count}} persoon moet nog worden gewaarschuwd. De ronde zelf is wel uitgedeeld.",
+      "warningsUnsent_other": "{{count}} personen moeten nog worden gewaarschuwd. De ronde zelf is wel uitgedeeld.",
+      "warningsRefused": "De server weigerde de waarschuwingen, bijvoorbeeld omdat een account is gesloten.",
+      "sendWarnings": "Waarschuwingen opnieuw versturen",
+      "warningsSent": "De waarschuwingen zijn verstuurd.",
+      "deleteFine": "Boete verwijderen",
+      "deleteFineOf": "Boete verwijderen van {{name}}",
+      "deleteRound": "Boeteronde verwijderen"
+    },
+    "deleteFine": {
+      "title": "Deze boete verwijderen?",
+      "description": "Dit verwijdert de boete van {{amount}} voor {{name}}.",
+      "restored": "Het saldo wordt hersteld. Een kwijtschelding van deze boete vervalt ook.",
+      "noEmail": "Niemand krijgt een e-mail."
+    },
+    "deleteRound": {
+      "title": "Deze boeteronde verwijderen?",
+      "description_one": "Dit verwijdert {{count}} boete van in totaal {{amount}}.",
+      "description_other": "Dit verwijdert {{count}} boetes van in totaal {{amount}}.",
+      "emptyDescription": "Dit verwijdert een ronde zonder boetes.",
+      "nextRound": "De volgende boeteronde begint vanaf de ronde hiervoor.",
+      "restored": "Alle saldo's worden hersteld. Kwijtscheldingen van deze boetes vervallen ook."
+    }
+  },
+  "administrativeCosts": {
+    "start": "Administratiekosten starten",
+    "waiting": "{{notification}} voor een notificatie, {{handout}} om uit te delen ({{amount}})",
+    "nobodyWaiting": "Er zijn nu geen notificaties of kosten om uit te delen.",
+    "waitingLoadError": "Kon de wachtende accounts niet laden.",
+    "wizard": {
+      "steps": {
+        "notification": "Notificatie",
+        "handout": "Uitdelen",
+        "confirm": "Bevestigen"
+      },
+      "done": "Resultaat",
+      "backToList": "Terug naar administratiekosten",
+      "noAccessTitle": "Je kunt geen administratiekosten starten",
+      "noAccessDescription": "Je account mag geen notificaties sturen en administratiekosten uitdelen."
+    },
+    "confirm": {
+      "title": "Bevestig de administratiekosten",
+      "sentence": "{{notify}} en {{handOut}}",
+      "notify_one": "Stuur {{count}} persoon een notificatie",
+      "notify_other": "Stuur {{count}} personen een notificatie",
+      "notifyNobody": "Stuur niemand een notificatie",
+      "handOut_one": "haal {{amount}} van het saldo van {{count}} persoon",
+      "handOut_other": "haal in totaal {{amount}} van de saldo's van {{count}} personen",
+      "handOutNobody": "deel geen kosten uit",
+      "announces": "In de notificatie staat dat er over een jaar kosten volgen als het account tot die tijd niet wordt gebruikt.",
+      "notificationIsFree": "Wie alleen een notificatie krijgt, betaalt nu niets.",
+      "capped": "De kosten zijn {{fee}} per persoon. Wie minder heeft, betaalt wat er over is, dus niemand komt onder €0.",
+      "yearly": "De kosten kunnen elk jaar opnieuw worden uitgedeeld tot het saldo €0 is.",
+      "emails": "Iedereen in deze ronde krijgt een e-mail.",
+      "skipped": "Wie intussen het account heeft gebruikt, wordt overgeslagen.",
+      "nobody": "Er is niemand geselecteerd, dus er valt niets te doen. Ga terug om personen te selecteren.",
+      "submit": "Versturen en uitdelen",
+      "refusedTitle": "Er is niets uitgedeeld en niemand kreeg een notificatie",
+      "validation": "De server weigerde dit, bijvoorbeeld omdat een account is gesloten. Ga terug om de personen opnieuw te controleren.",
+      "unknownTitle": "Het is onbekend of de kosten zijn uitgedeeld",
+      "unknown": "De server gaf geen antwoord, dus er zijn geen notificaties verstuurd. Je kunt het opnieuw proberen: niemand betaalt dubbel."
+    },
+    "columns": {
+      "name": "Naam",
+      "person": "Persoon",
+      "handedOutOn": "Uitgedeeld op",
+      "lastActivity": "Laatste activiteit",
+      "balance": "Saldo",
+      "costs": "Kosten",
+      "amount": "Bedrag"
+    },
+    "select": "Selecteer {{name}}",
+    "selected_one": "{{selected}} van {{count}} geselecteerd",
+    "selected_other": "{{selected}} van {{count}} geselecteerd",
+    "selectedAmount_one": "{{selected}} van {{count}} geselecteerd, {{amount}}",
+    "selectedAmount_other": "{{selected}} van {{count}} geselecteerd, {{amount}}",
+    "notification": {
+      "title": "Notificatie",
+      "explanation": "Twee jaar niet gebruikt. Ze moeten een jaar voordat je kosten kunt uitdelen een notificatie krijgen.",
+      "action": "Notificaties versturen",
+      "selectAll": "Selecteer iedereen voor een notificatie",
+      "empty": "Niemand heeft een notificatie nodig.",
+      "loadError": "Kon niet laden wie een notificatie nodig heeft.",
+      "sent": "De notificaties zijn verstuurd.",
+      "sentUnchecked": "De notificaties zijn verstuurd, maar er kon niet worden gecontroleerd of iedereen een e-mail kreeg. Wie is gemist, staat de volgende keer weer in de lijst.",
+      "notEmailed_one": "{{count}} persoon kon geen e-mail krijgen en staat de volgende keer weer in de lijst.",
+      "notEmailed_other": "{{count}} personen konden geen e-mail krijgen en staan de volgende keer weer in de lijst.",
+      "notSent": "De notificaties zijn niet verstuurd",
+      "unsent_one": "{{count}} persoon heeft nog een notificatie nodig.",
+      "unsent_other": "{{count}} personen hebben nog een notificatie nodig.",
+      "sendAgain": "Notificaties opnieuw versturen"
+    },
+    "handout": {
+      "title": "Uitdelen",
+      "explanation": "Drie jaar niet gebruikt, en minstens een jaar geleden een notificatie gekregen. Uitdelen haalt geld van hun saldo.",
+      "action": "Kosten uitdelen",
+      "selectAll": "Selecteer iedereen om kosten aan uit te delen",
+      "empty": "Er hoeven aan niemand kosten te worden uitgedeeld.",
+      "loadError": "Kon niet laden wie kosten krijgt.",
+      "noneHandedOut": "Er zijn geen kosten uitgedeeld.",
+      "done_one": "Kosten uitgedeeld aan {{count}} persoon, {{total}} in totaal.",
+      "done_other": "Kosten uitgedeeld aan {{count}} personen, {{total}} in totaal.",
+      "skipped_one": "{{count}} persoon is overgeslagen, omdat de kosten niet meer voor die persoon gelden.",
+      "skipped_other": "{{count}} personen zijn overgeslagen, omdat de kosten niet meer voor hen gelden."
+    },
+    "handedOut": {
+      "title": "Uitgedeeld",
+      "empty": "Er zijn nog geen administratiekosten uitgedeeld.",
+      "noMatches": "Geen administratiekosten gevonden voor deze naam.",
+      "loadError": "Kon de administratiekosten niet laden.",
+      "summary_one": "{{count}} keer uitgedeeld, {{amount}} in totaal",
+      "summary_other": "{{count}} keer uitgedeeld, {{amount}} in totaal"
+    },
+    "delete": {
+      "action": "Kosten verwijderen",
+      "label": "Kosten van {{amount}} verwijderen voor {{name}}",
+      "title": "Deze kosten verwijderen?",
+      "description": "Dit verwijdert de administratiekosten van {{amount}} voor {{name}}.",
+      "balance": "Het bedrag komt direct terug op het saldo.",
+      "listedAgain": "Als het account nog steeds niet wordt gebruikt, kan deze persoon weer onder Uitdelen komen te staan.",
+      "noEmail": "Er wordt geen e-mail verstuurd.",
+      "done": "De kosten van {{amount}} voor {{name}} zijn verwijderd."
+    }
+  },
+  "reports": {
+    "listTitle": {
+      "fines": "Boeterapporten",
+      "administrativeCosts": "Rapporten administratiekosten"
+    },
+    "cancelled": "Geannuleerd",
+    "cancelledOn": "Geannuleerd op {{date}}",
+    "table": {
+      "number": "Nummer",
+      "period": "Periode",
+      "reference": "Referentie",
+      "storedBy": "Opgeslagen door",
+      "storedOn": "Opgeslagen op",
+      "total": "Totaal incl. btw",
+      "empty": {
+        "fines": "Nog geen boeterapporten opgeslagen.",
+        "administrativeCosts": "Nog geen rapporten administratiekosten opgeslagen."
+      },
+      "loadError": "Kon de rapporten niet laden."
+    },
+    "figures": {
+      "count": {
+        "fines": "Aantal boetes",
+        "administrativeCosts": "Aantal keer uitgedeeld"
+      },
+      "handedOut": "Uitgedeeld",
+      "waived": "Kwijtgescholden",
+      "waivedFor_one": "Kwijtgescholden voor {{count}} persoon",
+      "waivedFor_other": "Kwijtgescholden voor {{count}} personen",
+      "total": "Totaal incl. btw",
+      "exclVat": "Exclusief btw",
+      "vat": "Btw",
+      "vatWithPercentage": "Btw ({{percentage}}%)"
+    },
+    "preview": {
+      "make": "Rapport maken",
+      "title": "Bekijk een periode",
+      "description": {
+        "fines": "Bekijk de boetes en kwijtscheldingen in een periode.",
+        "administrativeCosts": "Bekijk de uitgedeelde administratiekosten in een periode."
+      },
+      "from": "Van",
+      "until": "Tot",
+      "afterReport": "Het laatste rapport eindigde op {{time}}.",
+      "firstReport": "Er is geen eerder rapport, dus kies een datum.",
+      "untilNow": "Standaard nu, op het moment dat je de cijfers toont.",
+      "untilEarlier": "Kies voor een hele laatste dag 00:00 op de dag erna.",
+      "useNow": "Gebruik nu",
+      "show": "Toon cijfers",
+      "problems": {
+        "incomplete": "Kies beide datums.",
+        "future": "De periode kan niet in de toekomst eindigen.",
+        "reversed": "De periode moet eindigen nadat die begint."
+      },
+      "loadError": "Kon de cijfers niet laden. Probeer het opnieuw.",
+      "note": "Deze cijfers kunnen nog veranderen totdat het rapport is opgeslagen.",
+      "consequence": {
+        "fines": "Alle boetes in deze periode staan vast. Ze kunnen pas worden verwijderd nadat het hele rapport is geannuleerd.",
+        "administrativeCosts": "Alle kosten in deze periode staan vast. Ze kunnen pas worden verwijderd nadat het hele rapport is geannuleerd."
+      },
+      "frozen": "De periode en cijfers kunnen nooit meer veranderen. Alleen de referentie is aan te passen.",
+      "store": "Rapport opslaan"
+    },
+    "reference": {
+      "label": "Referentie",
+      "problems": {
+        "required": "Vul een referentie in.",
+        "tooLong": "Gebruik maximaal 255 tekens."
+      },
+      "edit": "Referentie wijzigen",
+      "editDescription": "Alleen de referentie verandert. De periode en cijfers blijven gelijk.",
+      "save": "Referentie opslaan"
+    },
+    "cancel": {
+      "action": "Rapport annuleren",
+      "title": "{{number}} annuleren?",
+      "summary": "Dit rapport telt niet meer mee.",
+      "stays": "Het rapport blijft zichtbaar en het nummer wordt niet opnieuw gebruikt.",
+      "released": {
+        "fines": "De boetes erin kunnen weer worden verwijderd.",
+        "administrativeCosts": "De kosten erin kunnen weer worden verwijderd."
+      }
+    },
+    "versions": {
+      "title": "PDF-versies",
+      "name": "Versie {{version}}",
+      "download": "Downloaden",
+      "downloadLabel": "Versie {{version}} downloaden",
+      "empty": "Nog geen PDF opgeslagen.",
+      "loadError": "Kon de PDF-versies niet laden."
+    },
+    "detail": {
+      "title": {
+        "fines": "Boeterapport",
+        "administrativeCosts": "Rapport administratiekosten"
+      },
+      "figures": "Cijfers",
+      "actions": "Acties",
+      "loadError": "Kon dit rapport niet laden.",
+      "backToList": "Terug naar rapporten",
+      "notFound": {
+        "title": "Rapport niet gevonden",
+        "description": "Dit rapport bestaat niet of de link is ongeldig."
+      },
+      "noAccess": {
+        "title": "Geen toegang tot dit rapport",
+        "description": "Je account mag dit soort rapport niet bekijken."
+      }
+    }
+  }
+}
