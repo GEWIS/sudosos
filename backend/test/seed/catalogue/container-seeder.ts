@@ -51,16 +51,7 @@ export default class ContainerSeeder extends WithManager {
     return containers;
   }
 
-  /**
-   * Defines container revisions based on the parameters passed.
-   *
-   * @param start - The number of container revisions that already exist.
-   * @param count - The number of container revisions to generate.
-   * @param container - The container that the container revisions belong to.
-   * @param productRevisions - The product revisions that will be added to the container revisions.
-   */
   private defineContainerRevisions(
-    start: number,
     count: number,
     container: Container,
     productRevisions: ProductRevision[],
@@ -142,7 +133,6 @@ export default class ContainerSeeder extends WithManager {
       for (let o = 0; o < con.length; o += 1) {
         con[o].currentRevision = (con[o].id % 3) + 1;
         rev = rev.concat(this.defineContainerRevisions(
-          containerRevisions.length,
           con[o].currentRevision,
           con[o],
           productRevisions1,

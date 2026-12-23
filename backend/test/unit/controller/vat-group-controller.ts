@@ -194,7 +194,7 @@ describe('VatGroupController', () => {
         expect(g.percentage).to.equal(percentage);
       });
     });
-    it('should filter on VAT group hide if zero', async () => {
+    it('should filter on VAT group deleted', async () => {
       const deleted = true;
       const actualNrOfGroups = ctx.vatGroups.filter((g) => g.deleted === deleted).length;
 

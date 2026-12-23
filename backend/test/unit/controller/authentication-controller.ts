@@ -434,7 +434,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         }
       });
 
-      it('should call HashAuthentication with correct posId when user is a POS', async () => {
+      it('should call HashAuthentication without a posId when user is a POS', async () => {
         await PointOfSale.save({
           owner: ctx.user,
           user: ctx.posUser,
@@ -461,6 +461,8 @@ describe('AuthenticationController', async (): Promise<void> => {
         const callArgs = hashAuthStub.getCall(0).args;
         expect(callArgs[0]).to.equal('1');
         expect(callArgs[2]).to.deep.include({ roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler });
+        // A posId would make this a lesser token, but the point of sale itself needs a full one.
+        expect(callArgs[3]).to.be.undefined;
       });
 
       it('should call HashAuthentication without a posId when user is not a POS', async () => {

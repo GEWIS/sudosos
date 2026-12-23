@@ -317,8 +317,8 @@ describe('DebtorService', (): void => {
 
       // Remove the deleted group from the shared context so later tests do not see it.
       ctx.userFineGroups.splice(userFineGroupIndex, 1);
-      ctx.fines.filter((f) => f.id !== fine.id);
-      ctx.transfers.filter((t) => !t.fine || t.fine.id !== fine.id);
+      ctx.fines = ctx.fines.filter((f) => f.id !== fine.id);
+      ctx.transfersInclFines = ctx.transfersInclFines.filter((t) => t.id !== fine.transfer.id);
     });
     it('should correctly delete a single fine in a larger fineUserGroup', async () => {
       const userFineGroupIndex = ctx.userFineGroups.findIndex((g) => g.fines.length > 1);
@@ -343,8 +343,8 @@ describe('DebtorService', (): void => {
 
       // Remove the deleted fine from its group in the shared context so later tests do not see it.
       ctx.userFineGroups[userFineGroupIndex].fines.splice(0, 1);
-      ctx.fines.filter((f) => f.id !== fine.id);
-      ctx.transfers.filter((t) => !t.fine || t.fine.id !== fine.id);
+      ctx.fines = ctx.fines.filter((f) => f.id !== fine.id);
+      ctx.transfersInclFines = ctx.transfersInclFines.filter((t) => t.id !== fine.transfer.id);
     });
 
     /**
@@ -406,8 +406,8 @@ describe('DebtorService', (): void => {
 
       // Remove the deleted fine from its group in the shared context so later tests do not see it.
       ctx.userFineGroups[userFineGroupIndex].fines.splice(0, 1);
-      ctx.fines.filter((f) => f.id !== fine.id);
-      ctx.transfers.filter((t) => !t.fine || t.fine.id !== fine.id);
+      ctx.fines = ctx.fines.filter((f) => f.id !== fine.id);
+      ctx.transfersInclFines = ctx.transfersInclFines.filter((t) => t.id !== fine.transfer.id);
     }
 
     it('should correctly delete currentFines reference when user tops up after being fined the second time', async () => {

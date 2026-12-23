@@ -70,7 +70,8 @@ export default class RbacSeeder extends WithManager {
 
     if (users && users.length > 0) {
       for (let i = 0; i < users.length; i += 1) {
-        const rolesToAssign = seededRoles.filter(() => i % 2);
+        // Alternate the roles over the users, so each role has some users and lacks others.
+        const rolesToAssign = seededRoles.filter((_, j) => (i + j) % 2 === 1);
 
         await this.assignRoles(users[i], rolesToAssign);
       }

@@ -60,17 +60,10 @@ export default class PointOfSaleSeeder extends WithManager {
   }
 
   /**
-   * Defines pointsofsale revisions based on the parameters passed.
-   *
-   * @param start - The number of pointsofsale revisions that already exist.
-   * @param count - The number of pointsofsale revisions to generate.
-   * @param dateOffset - The date offset from 2000-1-1, where 0 is before, 1 is during, 2 is after.
-   * @param pointOfSale - The pointsofsale that the pointsofsale revisions belong to.
-   * @param containerRevisions - The container revisions that will be added to
-   * the pointsofsale revisions.
+   * Defines point-of-sale revisions with one-day periods: `dateOffset` 0 starts
+   * two days after 1 January 2020, 1 on the date, and 2 two days before.
    */
   private definePointOfSaleRevisions(
-    start: number,
     count: number,
     dateOffset: number,
     pointOfSale: PointOfSale,
@@ -159,7 +152,6 @@ export default class PointOfSaleSeeder extends WithManager {
       for (let o = 0; o < pos.length; o += 1) {
         pos[o].currentRevision = (pos[o].id % 3) + 1;
         rev = rev.concat(this.definePointOfSaleRevisions(
-          pointOfSaleRevisions.length,
           pos[o].currentRevision,
           pos[o].currentRevision - 1,
           pos[o],
