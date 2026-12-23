@@ -191,15 +191,14 @@ export default class VatGroupController extends BaseController {
 
   /**
    * PUT /vat-groups/{id}
-   * @summary Create a new VAT group
+   * @summary Update an existing VAT group
    * @operationId updateVatGroup
    * @tags vatGroups - Operations of the VAT group controller
    * @param {integer} id.path.required - The ID of the VAT group which should be updated
    * @param {UpdateVatGroupRequest} request.body.required - The VAT group information
    * @security JWT
-   * @return {VatGroupResponse} 200 - The created VAT group entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`)
+   * @return {VatGroupResponse} 200 - The updated VAT group entity
+   * @return {ValidationResponse|VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`)
    * @return {VatGroupErrorResponse} 404 - Not found error
    * @return {VatGroupErrorResponse} 409 - The VAT group is still used by one or more products (`VAT_GROUP_IN_USE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error

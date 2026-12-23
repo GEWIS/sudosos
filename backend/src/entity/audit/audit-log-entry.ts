@@ -168,7 +168,8 @@ export enum SystemActor {
 
 /**
  * A single mutation, recorded so that it stays answerable who changed
- * what. Entries are append-only: nothing updates or deletes them.
+ * what. Entries are append-only: nothing updates or deletes them, except that removing a
+ * user clears the `actor` of their entries.
  *
  * @typedef {allOf|BaseEntity} AuditLogEntry
  * @property {User} actor - The user that performed the mutation, absent when the
