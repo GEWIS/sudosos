@@ -29,8 +29,6 @@ import { ConfigurationError, NotFoundError } from '../errors';
 import WithManager from '../database/with-manager';
 
 /**
- * This is the module page of the terms-of-service-service.
- *
  * @module terms-of-service
  */
 
@@ -81,7 +79,6 @@ export default class TermsOfServiceService extends WithManager {
     const statuses = new Map<number, TermsOfServiceStatus>();
     const requiredIds = [...new Set(users.filter((u) => u.tosRequired).map((u) => u.id))];
 
-    // Users that do not need the TOS are immediately NOT_REQUIRED.
     users.filter((u) => !u.tosRequired).forEach((u) => statuses.set(u.id, TermsOfServiceStatus.NOT_REQUIRED));
     if (requiredIds.length === 0) return statuses;
 
@@ -142,9 +139,6 @@ export default class TermsOfServiceService extends WithManager {
     };
   }
 
-  /**
-   * Convert a TermsOfService data object to a TermsOfServiceResponse.
-   */
   public static asTermsOfServiceResponse(tos: TermsOfService): TermsOfServiceResponse {
     return {
       versionNumber: tos.versionNumber,
@@ -176,7 +170,8 @@ export default class TermsOfServiceService extends WithManager {
     const files = await fs.readdir(TOS_DIR);
     return files
       .filter((f) => f.endsWith('.md'))
-      .map((f) => f.slice(0, -3)) // strip ".md"
+      // Strip the ".md" extension.
+      .map((f) => f.slice(0, -3))
       .sort((a, b) => {
         const aParts = a.split('.').map((p) => Number(p));
         const bParts = b.split('.').map((p) => Number(p));
@@ -197,7 +192,7 @@ export default class TermsOfServiceService extends WithManager {
    * Throws an error if the version does not exist.
    */
   public static async getTermsOfService(version: string): Promise<TermsOfService> {
-    // Check whether the version string is safe (no path traversal)
+    // Reject path separators and ".." so the version cannot escape the TOS directory.
     if (/[/\\]|\.\./.test(version)) {
       throw new NotFoundError(`Terms of service version v${version} not found`);
     }

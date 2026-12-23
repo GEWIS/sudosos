@@ -223,7 +223,9 @@ public createdBy: User;
 
 The compiler does not check the string: keep it equal to the property's type. Elsewhere, use a string target only when loading an entity crashes without one (as for `StripePaymentIntent.terminalPayment`).
 
-### JSDoc & Swagger
+### Comments, JSDoc & Swagger
+
+Comments follow **[docs/content/comment-writing.md](./docs/content/comment-writing.md)**: TSDoc syntax, no types, and no comment that only restates the name. Swagger blocks are the exception, because the API spec is generated from the types in them.
 
 **`@typedef` JSDoc blocks are load-bearing for Swagger spec generation — never remove them.** Extra prose goes above the `@typedef` line, not as a replacement.
 
@@ -275,6 +277,12 @@ What stops each rule from being broken. **Prose** means that only you and the re
 | Services import only DTO types from the HTTP layer | ESLint and ratchet |
 | `throw new ...Error(...)`, never without `new` | ESLint |
 | No unhandled promises | ESLint |
+| Ordinary comments have no types, stale `@param` names, empty tags, `@return` or `@inheritdoc` | ESLint |
+| Comments do not only restate the name | ESLint outside controllers and entities, otherwise prose |
+| No `@ts-ignore`, and every `@ts-expect-error` has a description | ESLint |
+| No `eslint-disable` that is no longer needed | ESLint |
+| Comments inside code explain why, without narration or commented-out code | Prose |
+| Every `eslint-disable` gives a reason, and every `TODO` links an issue | Prose |
 | No plain `throw new Error(...)` | Ratchet (`genericErrorThrows`) |
 | User lookups use `UserService.getOptions()` | Ratchet (`rawUserLookups`) |
 | Permission checks and default roles match `PERMISSION_VOCABULARY` | Test (`test/unit/rbac/permission-vocabulary.ts`) |

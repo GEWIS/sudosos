@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the transfer-controller.
- *
  * @module transfers
  */
 
@@ -81,10 +79,6 @@ function verificationFailureMessage(reason: TransferVerificationFailureReason): 
 export default class TransferController extends BaseController {
   private logger: Logger = log4js.getLogger('TransferController');
 
-  /**
-   * Creates a new transfer controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -135,12 +129,11 @@ export default class TransferController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get transaction
-   *        all if user is not connected to transaction
-   *        own if user is connected to transaction
-   *        organ if user is connected to transaction via organ
-   * @param req
-   * @return whether transaction is connected to used token
+   * Determines which relation the caller has to the transfer with the id in the request params,
+   * for policy checks: 'organ' when the from or to user is an organ in the caller's token, 'own'
+   * when the caller is the from or to user, and 'all' otherwise.
+   * @param req - Request with the transfer id as param.
+   * @returns The relation to the transfer: `'organ'`, `'own'` or `'all'`.
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const transfer = await new TransferService().getTransfer(parseInt(req.params.id, 10));
@@ -260,8 +253,7 @@ export default class TransferController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllTransfers(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('transfer.list', { filters: body });
+    this.logger.trace('transfer.list', { query: req.query });
 
     let filters;
     let take;
@@ -349,17 +341,17 @@ export default class TransferController extends BaseController {
   }
 
   /**
-     * DELETE /transfers/{id}
-     * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
-     * @operationId deleteTransfer
-     * @tags transfers - Operations of the transfer controller
-     * @param {integer} id.path.required - The id of the transfer which should be undone
-     * @security JWT
-     * @return 204 - Transfer successfully reversed
-     * @return {TransferErrorResponse} 404 - Not found error
-     * @return {TransferErrorResponse} 409 - The transfer is referenced by another entity (`TRANSFER_REFERENCED`), already reversed (`TRANSFER_ALREADY_REVERSED`), a reversal itself (`TRANSFER_IS_REVERSAL`), or belongs to a deleted user (`USER_DELETED`)
-     * @return {InternalServerErrorResponse} 500 - Internal server error
-     */
+   * DELETE /transfers/{id}
+   * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
+   * @operationId deleteTransfer
+   * @tags transfers - Operations of the transfer controller
+   * @param {integer} id.path.required - The id of the transfer which should be undone
+   * @security JWT
+   * @return 204 - Transfer successfully reversed
+   * @return {TransferErrorResponse} 404 - Not found error
+   * @return {TransferErrorResponse} 409 - The transfer is referenced by another entity (`TRANSFER_REFERENCED`), already reversed (`TRANSFER_ALREADY_REVERSED`), a reversal itself (`TRANSFER_IS_REVERSAL`), or belongs to a deleted user (`USER_DELETED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
   public async deleteTransfer(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transfer.delete', { id });

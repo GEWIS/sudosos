@@ -102,12 +102,14 @@ describe('BalanceService', (): void => {
     expect(balance.nrFines).to.equal(fines.length);
     expect(new Date(balance.fineSince).getTime()).to.equal(user.currentFines.createdAt.getTime());
 
-    if (user.currentFines.waivedTransfer == null) {
+    const waivedTransfers = user.currentFines.waivedTransfers ?? [];
+    if (waivedTransfers.length === 0) {
       expect(balance.fineWaived).to.be.null;
     } else {
       expect(balance.fineWaived).to.not.be.null;
       expect(balance.fineWaived).to.not.be.undefined;
-      expect(balance.fineWaived.amount).to.equal(user.currentFines.waivedTransfer.amountInclVat.getAmount());
+      const waivedAmount = waivedTransfers.reduce((sum, t) => sum + t.amountInclVat.getAmount(), 0);
+      expect(balance.fineWaived.amount).to.equal(waivedAmount);
     }
   }
 
@@ -127,6 +129,37 @@ describe('BalanceService', (): void => {
       });
 
       expect(records.some((b) => b.fine), 'At least one user has a fine').to.be.true;
+    });
+    it('should sum multiple waiver transfers in fineWaived', async () => {
+      const user = ctx.users.find((u) => u.currentFines != null);
+      expect(user).to.not.be.undefined;
+      const currentFines = user.currentFines!;
+      const existingAmount = (currentFines.waivedTransfers ?? [])
+        .reduce((sum, t) => sum + t.amountInclVat.getAmount(), 0);
+      const firstAmount = 123;
+      const secondAmount = 77;
+      const firstTransfer = await Transfer.save({
+        to: user,
+        toId: user.id,
+        amountInclVat: DineroTransformer.Instance.from(firstAmount),
+        description: 'Additional waiver 1',
+        waivedFines: currentFines,
+      } as DeepPartial<Transfer>);
+      const secondTransfer = await Transfer.save({
+        to: user,
+        toId: user.id,
+        amountInclVat: DineroTransformer.Instance.from(secondAmount),
+        description: 'Additional waiver 2',
+        waivedFines: currentFines,
+      } as DeepPartial<Transfer>);
+
+      try {
+        const balance = await new BalanceService().getBalance(user.id);
+        expect(balance.fineWaived).to.not.be.null;
+        expect(balance.fineWaived.amount).to.equal(existingAmount + firstAmount + secondAmount);
+      } finally {
+        await Transfer.remove([firstTransfer, secondTransfer]);
+      }
     });
     it('should return balances on certain date', async () => {
       const date = new Date('2021-01-01');
@@ -238,7 +271,6 @@ describe('BalanceService', (): void => {
       const balance = await new BalanceService().getBalance(user.id);
       expect(balance.amount.amount).to.equal(totalPriceInclVat.amount * -1);
 
-      // Cleanup
       await Transaction.delete(transaction.id);
       await SubTransaction.delete(subTransaction.id);
       await SubTransactionRow.delete(subTransactionRow.id);
@@ -272,7 +304,6 @@ describe('BalanceService', (): void => {
       const balance = await new BalanceService().getBalance(user.id);
       expect(balance.amount.amount).to.equal(totalPriceInclVat.amount * -1);
 
-      // Cleanup
       await Transaction.delete(transaction.id);
       await SubTransaction.delete(subTransaction.id);
       await SubTransactionRow.delete(subTransactionRow.id);
@@ -306,7 +337,6 @@ describe('BalanceService', (): void => {
       const balance = await new BalanceService().getBalance(user.id);
       expect(balance.amount.amount).to.equal(totalPriceInclVat.amount * -1);
 
-      // Cleanup
       await Transaction.delete(transaction.id);
       await SubTransaction.delete(subTransaction.id);
       await SubTransactionRow.delete(subTransactionRow.id);
@@ -483,14 +513,12 @@ describe('BalanceService', (): void => {
         const user = ctx.users[i];
         const actualBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers);
 
-        // eslint-disable-next-line no-await-in-loop
         const cachedBalance = await Balance.findOne({ where: { userId: user.id }, relations: {
           user: true,
           lastTransaction: true,
           lastTransfer: true,
         } });
         expect(cachedBalance).to.not.be.undefined;
-        // eslint-disable-next-line no-await-in-loop
         const balance = await new BalanceService().getBalance(user.id);
 
         if (cachedBalance.lastTransaction) {
@@ -556,11 +584,9 @@ describe('BalanceService', (): void => {
           lastTransfer: true,
         },
       });
-      // Sanity check
       expect(oldBalanceCache).to.not.be.undefined;
 
       const { transaction, amount } = await addTransaction(user, ctx.pointOfSaleRevisions, false);
-      // Sanity check
       const dbTransaction = await Transaction.findOne({ where: { id: transaction.id } });
       expect(dbTransaction).to.not.be.undefined;
 
@@ -813,9 +839,7 @@ describe('BalanceService', (): void => {
       for (let i = 0; i < ctx.users.length; i += 1) {
         const user = ctx.users[i];
         const expectedBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers, date);
-        // sanity check
         expect(expectedBalance.amount.getAmount()).to.equal(0);
-        // eslint-disable-next-line no-await-in-loop
         const actualBalance = await new BalanceService().getBalance(user.id, date);
         expect(actualBalance.amount.amount).to.equal(0);
       }
@@ -828,9 +852,7 @@ describe('BalanceService', (): void => {
       ) + 1000);
       for (let i = 0; i < ctx.users.length; i += 1) {
         const user = ctx.users[i];
-        // eslint-disable-next-line no-await-in-loop
         const expectedBalance = await new BalanceService().getBalance(user.id);
-        // eslint-disable-next-line no-await-in-loop
         const actualBalance = await new BalanceService().getBalance(user.id, date);
         expect(actualBalance.amount.amount).to.equal(expectedBalance.amount.amount);
       }
@@ -840,7 +862,6 @@ describe('BalanceService', (): void => {
       for (let i = 0; i < ctx.users.length; i += 1) {
         const user = ctx.users[i];
         const expectedBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers, date);
-        // eslint-disable-next-line no-await-in-loop
         const actualBalance = await new BalanceService().getBalance(user.id, date);
         expect(actualBalance.amount.amount).to.equal(expectedBalance.amount.getAmount());
       }

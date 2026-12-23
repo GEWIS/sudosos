@@ -36,8 +36,6 @@ import { applyConfiguredLogLevel } from '../helpers/logging';
 import { NoNotificationChannelError, NotFoundError } from '../errors';
 
 /**
- * This is the module page of the notifier.
- *
  * @module notifications
  */
 

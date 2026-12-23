@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the invariant-violation-error.
- *
  * @module internal/errors
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of container-controller.
- *
  * @module catalogue/containers
  */
 
@@ -48,16 +46,9 @@ import UserService from '../service/user-service';
 import ProductService from '../service/product-service';
 import { NotFoundError } from '../errors';
 
-/**
- * Controller for managing all routes related to the `container` entity.
- */
 export default class ContainerController extends BaseController {
   private logger: Logger = log4js.getLogger('ContainerController');
 
-  /**
-   * Creates a new product controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -66,7 +57,7 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {
@@ -142,7 +133,6 @@ export default class ContainerController extends BaseController {
 
     this.logger.trace('container.list', { filters });
 
-    // Handle request
     try {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
@@ -173,7 +163,6 @@ export default class ContainerController extends BaseController {
 
     const containerId = parseInt(id, 10);
 
-    // Handle request
     try {
       const [revisions] = await new ContainerService()
         .getContainers({ containerId, returnProducts: true });
@@ -251,7 +240,6 @@ export default class ContainerController extends BaseController {
     const body = req.body as CreateContainerRequest;
     this.logger.trace('container.create', { request: body });
 
-    // handle request
     try {
       const request: CreateContainerParams = {
         ...body,
@@ -304,7 +292,6 @@ export default class ContainerController extends BaseController {
 
     this.logger.trace('container.list_public', { filters });
 
-    // Handle request
     try {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
@@ -337,7 +324,6 @@ export default class ContainerController extends BaseController {
     const containerId = Number.parseInt(id, 10);
     this.logger.trace('container.update', { id, request: body });
 
-    // handle request
     try {
       const request: UpdateContainerParams = {
         ...body,
@@ -388,12 +374,12 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to create a container
+   * Determines which credentials are needed to create a container
    *          'all' if user is not connected to the target organ
    *          'organ' if user is connected to the target organ via an organ that allows product self-service
    *          'own' if the target organ is the requesting user itself
    * @param req - Request with CreateContainerRequest as body
-   * @return whether container is connected to user token
+   * @returns whether container is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
     const request = getRequestBody<CreateContainerRequest>(req);
@@ -406,13 +392,13 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get container
+   * Determines which credentials are needed to get container
    *          'all' if user is not connected to container, or the container does not exist
    *          'organ' if user is a member of the organ that owns the container
    *          'own' if user owns the container
    *          'public' if the container is public
-   * @param req
-   * @return whether container is connected to used token
+   * @param req - Request with container id as param
+   * @returns whether container is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const containerId = asNumber(req.params.id);
@@ -430,14 +416,14 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to update or delete container
+   * Determines which credentials are needed to update or delete container
    *          'all' if user is not connected to container
    *          'organ' if user is connected to container via an organ that allows product self-service,
    *                  or if the container does not exist (or is soft deleted), so the handler can return 404
    *          'own' if user owns the container
    * Unlike {@link getRelation}, this never returns 'public': being public only grants read access.
-   * @param req
-   * @return whether container is connected to used token
+   * @param req - Request with container id as param
+   * @returns whether container is connected to used token
    */
   static async mutateRelation(req: RequestWithToken): Promise<string> {
     const containerId = asNumber(req.params.id);

@@ -22,6 +22,8 @@ import { escapeHtml } from './escape';
 import { createBasePdf } from './base.html';
 
 export interface IInactiveAdministrativeCostReportPdf {
+  number: string;
+  reference: string;
   fromDate: string;
   toDate: string;
   totalAmountInclVat: string;
@@ -29,10 +31,17 @@ export interface IInactiveAdministrativeCostReportPdf {
   vatAmount: string;
   vatPercentage: number;
   count: number;
+  /** Stamp on every page of a cancelled report. */
+  watermark?: string;
 }
 
 export function createInactiveAdministrativeCostReportPdf(options: IInactiveAdministrativeCostReportPdf): string {
   const meta = `
+    <div class="card">
+      <h3>Report</h3>
+      <p>Number ${escapeHtml(options.number)}</p>
+      <p>Reference ${escapeHtml(options.reference)}</p>
+    </div>
     <div class="card">
       <h3>Report Period</h3>
       <p>From ${escapeHtml(options.fromDate)} till ${escapeHtml(options.toDate)}</p>
@@ -50,7 +59,6 @@ export function createInactiveAdministrativeCostReportPdf(options: IInactiveAdmi
       <p style="margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted);">
         This report provides an overview of all administrative costs deducted during the specified period.
         These costs are deducted when an account is unused to compensate for the administrative costs of keeping an account active.
-        Please recreate the report to reflect any adjustments for administrative costs that were accidentally issued and later deleted.
         VAT is applied when administrative costs are deducted and should be recorded for accounting purposes on the last day of this reporting period.
       </p>
     </div>
@@ -113,5 +121,6 @@ export function createInactiveAdministrativeCostReportPdf(options: IInactiveAdmi
     headerRightSub: `${escapeHtml(options.fromDate)} - ${escapeHtml(options.toDate)}`,
     meta,
     details,
+    watermark: options.watermark,
   });
 }

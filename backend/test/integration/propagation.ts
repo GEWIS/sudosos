@@ -121,7 +121,6 @@ describe('Propagation between products, containers, POSs', () => {
     }]);
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });

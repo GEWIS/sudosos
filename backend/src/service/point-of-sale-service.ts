@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the point-of-sale-service.
- *
  * @module catalogue/point-of-sale
  */
 
@@ -56,25 +54,10 @@ import ProductOrdering from '../entity/point-of-sale/product-ordering';
 import QRService from './qr-service';
 import { currentRevisionSubQuery, nextRevision } from '../helpers/revisions';
 
-/**
- * Define point of sale filtering parameters used to filter query results.
- */
 export interface PointOfSaleParameters {
-  /**
-   * Filter based on point of sale id.
-   */
   pointOfSaleId?: number;
-  /**
-   * Filter based on point of sale revision.
-   */
   pointOfSaleRevision?: number;
-  /**
-   * Filter based on a partial match of the point of sale name.
-   */
   name?: string;
-  /**
-   * Filter based on point of sale owner.
-   */
   ownerId?: number | number[];
   /**
    * Filter based on whether buyers have to authenticate themselves.
@@ -95,18 +78,12 @@ export interface PointOfSaleParameters {
  */
 export interface PointOfSaleDetails {
   /**
-   * The theme of the POS owner, or null if it has none or the POS does not use the owner theme.
+   * The theme of the POS owner, or null when it has none or was not looked up.
    */
   ownerTheme: string | null;
-  /**
-   * The number of containers of the POS.
-   */
   containerCount: number;
 }
 
-/**
- * Service class for the `point of sale` entity.
- */
 export default class PointOfSaleService extends WithManager {
 
   public static asBasePointOfSaleInfoResponse(pos: PointOfSale): BasePointOfSaleInfoResponse {
@@ -127,7 +104,7 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Transforms a point of sale revision into a response.
-   * @param revision
+   * @param revision - The revision to convert, with its point of sale, owner, user and cashier roles loaded.
    * @param details - The theme of the POS owner and the number of containers. See
    * {@link getDetails} to load them for a list of revisions.
    * @private
@@ -178,8 +155,8 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Loads the theme of the POS owner and the number of containers for each point of sale
-   * revision. Uses one query for all themes and one for all counts. Owners of POSs with
-   * authentication are not looked up.
+   * revision. Uses one query for all themes and one for all counts. The theme query only looks
+   * up owners of POSs without authentication.
    * @param revisions - The revisions to load details for
    */
   public async getDetails(
@@ -224,8 +201,8 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * Raw sql to deal with current revision.
-   * @param revision
+   * SQL for the current revision id of a point of sale, or the given revision when one is supplied.
+   * @param revision - An explicit revision to use instead of the current one.
    */
   public static revisionSubQuery(revision?: number): string {
     return currentRevisionSubQuery(PointOfSale, 'PointOfSaleRevision.pointOfSaleId', revision);
@@ -234,8 +211,8 @@ export default class PointOfSaleService extends WithManager {
   /**
    * Query to return current point of sales, sorted by name.
    * @param filters - Parameters to query the point of sales with.
-   * @param pagination
-   * @param user
+   * @param pagination - Page to return; the count covers all pages.
+   * @param user - Only return points of sale owned by this user or their organs. Overrides `filters.ownerId`.
    */
   public async getPointsOfSale(
     filters: PointOfSaleParameters = {}, pagination: PaginationParameters = {}, user?: User,
@@ -301,7 +278,6 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Returns the point of sale a point of sale user authenticates for.
-   * @param userId - The point of sale user.
    */
   public async getPointOfSaleByUserId(userId: number): Promise<PointOfSale | undefined> {
     return this.manager.findOne(PointOfSale, { where: { user: { id: userId } } });
@@ -403,19 +379,15 @@ export default class PointOfSaleService extends WithManager {
         pointOfSale: base,
         containers: containerRevisions,
         name: update.name,
-        // Increment revision.
         revision,
         useAuthentication: update.useAuthentication,
       });
 
-      // First save revision.
       await m.save(pointOfSaleRevision);
 
-      // Set roles
       if (Array.isArray(update.cashierRoleIds)) {
         base.cashierRoles = await m.find(Role, { where: { id: In(update.cashierRoleIds) } });
       }
-      // Increment current revision.
       base.currentRevision = revision;
       await m.save(base);
 
@@ -451,7 +423,6 @@ export default class PointOfSaleService extends WithManager {
         user: posUser,
       });
 
-      // Save the base and update.
       await m.save(base);
       const update: UpdatePointOfSaleParams = {
         ...posRequest,
@@ -507,9 +478,7 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * Test to see if the user can view a specified Point of Sale
-   * @param userId - The User to test
-   * @param pointOfSale - The Point of Sale to view
+   * A user can view a point of sale when they own it or are its POS user.
    */
   public static async canViewPointOfSale(userId: number, pointOfSale: PointOfSale)
   : Promise<boolean> {

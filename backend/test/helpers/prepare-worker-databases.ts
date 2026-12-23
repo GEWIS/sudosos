@@ -37,8 +37,9 @@ function requireIdentifier(name: string, value: string | undefined): string {
  * Creates and migrates one MariaDB database per Vitest worker slot:
  * `<TYPEORM_DATABASE>-w1` .. `<TYPEORM_DATABASE>-w<TYPEORM_TEST_WORKERS>`.
  *
- * When `MARIADB_ADMIN_USER`/`MARIADB_ADMIN_PASSWORD` are set, connects with those
- * credentials to create the databases and grant privileges to `TYPEORM_USERNAME`.
+ * Uses `MARIADB_ADMIN_USER` and `MARIADB_ADMIN_PASSWORD` when set, falling back
+ * to `TYPEORM_USERNAME` and `TYPEORM_PASSWORD`. When connecting as a separate
+ * admin user, grants `TYPEORM_USERNAME` all privileges on every worker database.
  */
 async function prepareWorkerDatabases(): Promise<void> {
   loadEnv({ quiet: true });

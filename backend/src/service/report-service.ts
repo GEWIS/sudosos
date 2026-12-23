@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the report-service.
- *
  * @module internal/reports
  */
 
@@ -137,12 +135,12 @@ export default abstract class ReportService extends WithManager {
   protected abstract addSubTransactionRowFilter<T>(query: SelectQueryBuilder<T>, forId: number, fromDate: Date, tillDate: Date): SelectQueryBuilder<T>;
 
   /**
-     * Adds the totals to the given query
-     * Note that the VAT is rounded per product, not per transaction. The formula must give the
-     * same cents as `splitVat`, or invoices and seller payouts no longer agree.
-     * @param query - The query to add the totals to
-     * @private
-     */
+   * Adds the totals to the given query
+   * Note that the VAT is rounded per product, not per transaction. The formula must give the
+   * same cents as `splitVat`, or invoices and seller payouts no longer agree.
+   * @param query - The query to add the totals to
+   * @private
+   */
   private addSelectTotals<T>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> {
     return query
       .addSelect('sum(subTransactionRow.amount * ROUND(productRevision.priceInclVat / (1 + (vatGroup.percentage / 100))))', 'total_excl_vat')
@@ -151,12 +149,11 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the product report for the given user
-     * @param forId - The user ID to get the entries for
-     * @param fromDate - The from date to get the entries for (inclusive)
-     * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportProductEntry[]>} - The product report
-     */
+   * Gets the product report for the given user
+   * @param forId - The user ID to get the entries for
+   * @param fromDate - The from date to get the entries for (inclusive)
+   * @param tillDate - The till date to get the entries for (exclusive)
+   */
   public async getProductEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportProductEntry[]> {
     const query = this.manager.createQueryBuilder(ProductRevision, 'productRevision')
       .withDeleted()
@@ -190,12 +187,11 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the VAT report for the given user
-     * @param forId - The user ID to get the entries for
-     * @param fromDate - The from date to get the entries for (inclusive)
-     * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportVatEntry[]>} - The VAT report
-     */
+   * Gets the VAT report for the given user
+   * @param forId - The user ID to get the entries for
+   * @param fromDate - The from date to get the entries for (inclusive)
+   * @param tillDate - The till date to get the entries for (exclusive)
+   */
   public async getVatEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportVatEntry[]> {
     const query = this.manager.createQueryBuilder(VatGroup, 'vatGroup')
       .innerJoin(ProductRevision, 'productRevision', 'productRevision.vat = vatGroup.id')
@@ -220,14 +216,13 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the category report for the given user
-     * @param forId - The user ID to get the entries for
-     * @param fromDate - The from date to get the entries for (inclusive)
-     * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportCategoryEntry[]>} - The category report
-     */
+   * Gets the category report for the given user
+   * @param forId - The user ID to get the entries for
+   * @param fromDate - The from date to get the entries for (inclusive)
+   * @param tillDate - The till date to get the entries for (exclusive)
+   */
   public async getCategoryEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportCategoryEntry[]> {
-    // withDeleted: sales stay in the report after their category is deleted.
+    // Sales stay in the report after their category is deleted.
     const query = this.manager.createQueryBuilder(ProductCategory, 'productCategory')
       .withDeleted()
       .innerJoin(ProductRevision, 'productRevision', 'productRevision.category = productCategory.id')
@@ -257,7 +252,6 @@ export default abstract class ReportService extends WithManager {
    * @param forId - The user ID to get the entries for
    * @param fromDate - The from date to get the entries for (inclusive)
    * @param tillDate - The till date to get the entries for (exclusive)
-   * @returns {Promise<ReportPosEntry[]>} - The POS report
    */
   public async getPosEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportPosEntry[]> {
     const query = this.manager.createQueryBuilder(PointOfSaleRevision, 'pointOfSaleRevision')
@@ -288,7 +282,6 @@ export default abstract class ReportService extends WithManager {
    * @param forId - The user ID to get the entries for
    * @param fromDate - The from date to get the entries for (inclusive)
    * @param tillDate - The till date to get the entries for (exclusive)
-   * @returns {Promise<ReportContainerEntry[]>} - The container report
    */
   public async getContainerEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportContainerEntry[]> {
     const query = this.manager.createQueryBuilder(ContainerRevision, 'containerRevision')
@@ -324,12 +317,11 @@ export default abstract class ReportService extends WithManager {
   }
 
   /**
-     * Gets the totals for the given user
-     * @param forId - The user ID to get the totals for
-     * @param fromDate - The from date to get the totals for (inclusive)
-     * @param tillDate - The till date to get the totals for (exclusive)
-     * @returns {Promise<{ totalExclVat: Dinero.Dinero, totalInclVat: Dinero.Dinero, transactionCount: number }>} - The totals
-     */
+   * Gets the totals for the given user
+   * @param forId - The user ID to get the totals for
+   * @param fromDate - The from date to get the totals for (inclusive)
+   * @param tillDate - The till date to get the totals for (exclusive)
+   */
   public async getTotals(forId: number, fromDate: Date, tillDate: Date): Promise<{ totalExclVat: Dinero.Dinero, totalInclVat: Dinero.Dinero, transactionCount: number }> {
     const query = this.manager.createQueryBuilder(ProductRevision, 'productRevision')
       .innerJoin('productRevision.vat', 'vatGroup')
@@ -379,11 +371,6 @@ export default abstract class ReportService extends WithManager {
     };
   }
 
-  /**
-   * Gets the report for the given user
-   * @param parameters - The parameters to get the report for
-   * @returns {Promise<Report>} - The report
-   */
   abstract getReport(parameters: ReportParameters): Promise<Report>;
 }
 

@@ -64,7 +64,6 @@ describe('ServerSettingsController', () => {
     ServerSettingsStore.deleteInstance();
     await ServerSettingsStore.getInstance().initialize();
 
-    // Initialize WebSocketService for tests that need it
     const mockTokenHandler = {} as TokenHandler;
     const mockRoleManager = {} as RoleManager;
     const webSocketService = new WebSocketService({
@@ -104,7 +103,6 @@ describe('ServerSettingsController', () => {
       expect(store.getSetting('maintenanceMode')).to.equal(!enabled);
       await expect(store.getSettingFromDatabase('maintenanceMode')).to.eventually.equal(!enabled);
 
-      // Cleanup
       await store.setSetting('maintenanceMode', enabled);
     });
     it('should return 400 if invalid request', async () => {
@@ -256,7 +254,6 @@ describe('ServerSettingsController', () => {
       expect(store.getSetting('wrappedEnabled')).to.equal(!enabled);
       await expect(store.getSettingFromDatabase('wrappedEnabled')).to.eventually.equal(!enabled);
 
-      // Cleanup
       await store.setSetting('wrappedEnabled', enabled);
     });
     it('should return 400 if invalid request', async () => {

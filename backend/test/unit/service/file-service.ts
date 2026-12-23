@@ -59,7 +59,7 @@ describe('FileService', async (): Promise<void> => {
 
   const uploadedFile: UploadedFile = {
     name: 'file.txt',
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- UploadedFile requires mv; fixture ignores the path.
     mv: (filePath: string) => (Promise.resolve()),
     encoding: '',
     mimetype: 'text/plain',
@@ -73,7 +73,7 @@ describe('FileService', async (): Promise<void> => {
   const imageBuffer = fs.readFileSync(path.join(__dirname, '../../static/product.png'));
   const uploadedImageFile: UploadedFile = {
     name: 'product.png',
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- UploadedFile requires mv; fixture ignores the path.
     mv: (filePath: string) => (Promise.resolve()),
     encoding: '',
     mimetype: 'image/png',
@@ -203,7 +203,7 @@ describe('FileService', async (): Promise<void> => {
         .onFirstCall().resolvesArg(1)
         .onSecondCall().throwsException(error);
       stubs.push(saveFileObjStub);
-      // Because the second save is stubbed to fail, the file is not saved to the database.
+      // The second save is stubbed to fail, so createFile deletes the base file row.
       const deleteBaseFileStub = sinon.stub(AppDataSource.manager, 'delete').resolves();
       stubs.push(deleteBaseFileStub);
 

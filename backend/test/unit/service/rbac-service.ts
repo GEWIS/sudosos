@@ -380,7 +380,6 @@ describe('RBACService', () => {
       expect(dbRole).to.not.be.null;
       expect(dbRole.name).to.equal(role.name);
 
-      // Cleanup
       await Role.delete(role.id);
     });
   });
@@ -399,7 +398,6 @@ describe('RBACService', () => {
       expect(dbRole).to.not.be.null;
       expect(dbRole.name).to.equal(role.name);
 
-      // Cleanup
       await Role.update(role.id, { name: existingRole.name });
     });
     it('should clear ldapGroup when renaming an LDAP-managed role', async () => {
@@ -480,7 +478,6 @@ describe('RBACService', () => {
         expect(perm.relation).to.deep.equal(match.relation);
       }));
 
-      // Cleanup
       await Role.delete(role.id);
     });
     it('should throw when role does not exist', async () => {
@@ -559,7 +556,6 @@ describe('RBACService', () => {
       const { role } = ctx.roles.filter((r) => !r.role.systemDefault)[0];
       const permission = role.permissions[0];
 
-      // Sanity check
       let dbRole = await Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
       expect(dbRole).to.not.be.null;
       expect(dbRole.permissions).to.be.length(role.permissions.length);

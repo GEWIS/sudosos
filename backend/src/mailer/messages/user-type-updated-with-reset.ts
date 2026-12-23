@@ -27,8 +27,6 @@ import Config from '../../config';
 import passwordResetLink from '../password-reset-link';
 
 /**
- * This is the module page of the user-type-updated.
- *
  * @module internal/mailer
  */
 

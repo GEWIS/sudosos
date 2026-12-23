@@ -99,11 +99,17 @@ describe('Pagination', (): void => {
     it('should return false when take is a float', async () => {
       const req = { ...ctx.req } as any as RequestWithToken;
       req.query.take = '12.345';
+
+      const response = validateRequestPagination(req);
+      expect(response).to.be.false;
     });
 
     it('should return false when skip is a float', async () => {
       const req = { ...ctx.req } as any as RequestWithToken;
       req.query.skip = '12.345';
+
+      const response = validateRequestPagination(req);
+      expect(response).to.be.false;
     });
 
     it('should return false when both take and skip are strings', async () => {
@@ -186,7 +192,6 @@ describe('Pagination', (): void => {
     });
 
     it('should keep a null cursor on the last page', () => {
-      // eslint-disable-next-line no-underscore-dangle
       expect(toCursorResponse([], 0, { take: 2, skip: 0 }, null)._pagination.nextCursor).to.be.null;
     });
   });

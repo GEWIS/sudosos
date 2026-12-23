@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the DineroTransformer.
- *
  * @module internal/transformers
  */
 
@@ -35,14 +33,8 @@ import { ValueTransformer } from 'typeorm';
 export default class DineroTransformer implements ValueTransformer {
   private static instance: DineroTransformer;
 
-  /**
-   * Private constructor for Singleton pattern.
-   */
   private constructor() { }
 
-  /**
-   * Get Singleton instance of the transformer.
-   */
   public static get Instance() {
     if (!this.instance) {
       this.instance = new DineroTransformer();
@@ -52,8 +44,8 @@ export default class DineroTransformer implements ValueTransformer {
 
   /**
    * Converts a monetary value to its Dinero object representation.
-   * @param {Number} value - The monetary value represented as an integer.
-   * @throws {TypeError} If value is non-integer.
+   * @param value - The monetary value represented as an integer.
+   * @throws If the value is not an integer.
    */
   public from(value: number | string | null): Dinero {
     if (value == null) return dinero({ amount: 0 });
@@ -62,10 +54,9 @@ export default class DineroTransformer implements ValueTransformer {
   }
 
   /**
-   * Converts a monetary value to it's database integer representation.
+   * Converts a monetary value to its database integer representation.
    * @param value - the monetary value represented in a Dinero object.
-   * @throws {AssertionError} if precision is not the default precision.
-   * @throws {AssertionError} if currency is not the default currency.
+   * @throws If the precision or currency is not the default.
    */
   public to(value: Dinero): number {
     assert(value.getPrecision() === dinero.defaultPrecision, 'Unsupported precision supplied.');

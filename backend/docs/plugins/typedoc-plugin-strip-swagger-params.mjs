@@ -1,6 +1,9 @@
 import { Converter } from 'typedoc';
 
 /**
+ * Strips swagger-jsdoc-style `@param` tags from comments in controller files
+ * before TypeDoc's validation runs.
+ *
  * Controller files in this repo document HTTP endpoints using swagger-jsdoc syntax:
  *
  *   @param {integer} take.query - How many items to return
@@ -12,10 +15,8 @@ import { Converter } from 'typedoc';
  * against the real TS signature, and emits one "has an @param with name X, which was
  * not used" warning per tag (~700 in total).
  *
- * This plugin strips those swagger-jsdoc-style `@param` tags from comments in
- * controller files before TypeDoc's validation runs. We deliberately keep `@param`
- * tags whose name does NOT contain a `.` — those are genuine TypeScript param docs,
- * and if they drift, we want the warning to fire.
+ * We deliberately keep `@param` tags whose name does NOT contain a `.` — those are
+ * genuine TypeScript param docs, and if they drift, we want the warning to fire.
  *
  * Scope: files under `src/controller/` and `src/gewis/controller/`.
  */

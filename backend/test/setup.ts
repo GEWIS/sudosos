@@ -21,7 +21,7 @@
 /**
  * Vitest setup file.
  *
- * Loaded once per test run via `setupFiles` in `vitest.config.mts`. This
+ * Loaded before every test file via `setupFiles` in `vitest.config.mts`. This
  * file is intentionally side-effect-only and must NOT be imported by
  * non-test code. Pure utilities (truncateAllTables, generateKeys) live in
  * `test/helpers/`.
@@ -100,7 +100,7 @@ if (!process.env.JWT_KEY_PATH) {
   process.env.JWT_KEY_PATH = jwtKeyPath;
 
   process.on('exit', () => {
-    try { fs.unlinkSync(jwtKeyPath); } catch { /* already removed */ }
+    try { fs.unlinkSync(jwtKeyPath); } catch { /* Already removed */ }
   });
 }
 if (!process.env.TYPEORM_CONNECTION || (process.env.TYPEORM_CONNECTION === 'better-sqlite3' && !(process.env.SKIP_SQLITE_DEFAULTS === 'true'))) {
@@ -135,13 +135,11 @@ process.env = new Proxy(originalEnv, {
   set(target, property, value) {
     Config.reset();
     // Node stores environment values as strings.
-    // eslint-disable-next-line no-param-reassign
     target[property as string] = value as string;
     return true;
   },
   deleteProperty(target, property) {
     Config.reset();
-    // eslint-disable-next-line no-param-reassign
     delete target[property as string];
     return true;
   },

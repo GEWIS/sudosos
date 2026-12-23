@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the sync-response.
- *
  * @module internal/sync
  */
 

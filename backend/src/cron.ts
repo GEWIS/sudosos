@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page the cron job service.
- *
  * @module internal/cron
  */
 
@@ -86,7 +84,6 @@ async function createCronTasks(): Promise<CronApplication> {
   const logger = getAppLogger('Console (cron)');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-  // Set up monetary value configuration.
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
 
@@ -94,14 +91,11 @@ async function createCronTasks(): Promise<CronApplication> {
 
   application.mailer = new Mailer(application.redisConnection);
 
-  // Initialize database-stored settings
   const store = ServerSettingsStore.getInstance();
   if (!store.initialized) await store.initialize();
 
-  // Setup RBAC.
   application.roleManager = await new RoleManager().initialize();
 
-  // Synchronize SudoSOS system roles
   await DefaultRoles.synchronize();
 
   await new BalanceService().updateBalances({});
@@ -150,7 +144,6 @@ async function createCronTasks(): Promise<CronApplication> {
 
   application.tasks = [syncBalances, syncWrapped, closeWrapped, syncUserNotificationPreferences, deactivateExpiredUsers, notifyNearExpirationUsers];
 
-  // Create sync services using the factory
   const syncServiceFactory = new UserSyncServiceFactory();
   const syncServices = syncServiceFactory.createSyncServices({
     roleManager: application.roleManager,
@@ -195,7 +188,6 @@ async function createCronTasks(): Promise<CronApplication> {
 }
 
 if (require.main === module) {
-  // Only execute the application directly if this is the main execution file.
   createCronTasks().then((application) => {
     registerShutdownHandlers(() => application.stop(), application.logger);
   }).catch((e) => {

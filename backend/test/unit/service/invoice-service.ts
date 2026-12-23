@@ -88,12 +88,10 @@ describe('InvoiceService', () => {
     const { transactions } = await new TransactionSeeder().seed(users);
     const { invoices } = await new InvoiceSeeder().seed(users, transactions);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
     app.use(express.json());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -103,7 +101,6 @@ describe('InvoiceService', () => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
@@ -315,7 +312,6 @@ describe('InvoiceService', () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-          // Spent more money.
           const transactionRequestsBeforeDate: TransactionRequest[] =
             await createTransactionRequest(debtor.id, creditor.id, 2);
           const transactionsBeforeDate = await requestToTransaction(
@@ -327,7 +323,6 @@ describe('InvoiceService', () => {
 
           await new Promise((f) => setTimeout(f, 1000));
 
-          // Spent more money.
           const transactionRequestsAfterDate: TransactionRequest[] =
             await createTransactionRequest(debtor.id, creditor.id, 2);
           const transactionsAfterDate = await requestToTransaction(
@@ -375,7 +370,6 @@ describe('InvoiceService', () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-          // Spent money
           const transactionRequests: TransactionRequest[] =
             await createTransactionRequest(debtor.id, creditor.id, 5);
 
@@ -595,7 +589,6 @@ describe('InvoiceService', () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-          // First create an Invoice.
           const invoice = await createInvoiceWithTransfers(
             debtor.id,
             creditor.id,
@@ -609,7 +602,6 @@ describe('InvoiceService', () => {
             invoiceId: invoice.id,
           };
 
-          // Test if attributes were updated
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
               validUpdateInvoiceParams, ctx.users[0],
@@ -622,7 +614,6 @@ describe('InvoiceService', () => {
             validUpdateInvoiceParams.addressee,
           );
 
-          // Sanity check
           const fromDB = await Invoice.findOne({ where: { id: invoice.id } });
           expect(fromDB.description).to.equal(
             validUpdateInvoiceParams.description,
@@ -777,7 +768,6 @@ describe('InvoiceService', () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-          // First create an Invoice.
           const invoice = await createInvoiceWithTransfers(
             debtor.id,
             creditor.id,
@@ -793,7 +783,6 @@ describe('InvoiceService', () => {
             state: InvoiceState.SENT,
           };
 
-          // Test if attributes were updated
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
               validUpdateInvoiceParams, ctx.users[0],
@@ -807,7 +796,6 @@ describe('InvoiceService', () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-          // First create an Invoice.
           const invoice = await createInvoiceWithTransfers(
             debtor.id,
             creditor.id,
@@ -823,7 +811,6 @@ describe('InvoiceService', () => {
             state,
           });
 
-          // Test if attributes were updated
           let updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).updateInvoice(
               makeParamsState(InvoiceState.SENT), ctx.users[0],
@@ -900,20 +887,17 @@ describe('InvoiceService', () => {
       await inUserContext(
         await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-          // First create an Invoice.
           const invoice = await createInvoiceWithTransfers(
             debtor.id,
             creditor.id,
             1,
           );
 
-          // Test if attributes were updated
           const updatedInvoice = await AppDataSource.manager.transaction(async (manager) => {
             return new InvoiceService(manager).deleteInvoice(invoice.id, creditor);
           });
           expect(InvoiceService.isState(updatedInvoice, InvoiceState.DELETED)).to.be.true;
 
-          // Check if the balance has been decreased
           expect(
             (await new BalanceService().getBalance(debtor.id)).amount.amount,
           ).is.equal(-1 * invoice.transfer.amountInclVat.getAmount());
@@ -1032,7 +1016,6 @@ describe('InvoiceService', () => {
           });
           expect(transactions).to.not.be.empty;
           for (const transaction of transactions) {
-            // eslint-disable-next-line no-await-in-loop
             await new TransactionService().deleteTransaction(transaction.id, creditor);
           }
 
@@ -1204,10 +1187,8 @@ describe('InvoiceService', () => {
   describe('getTransactionInvoices', () => {
     it('should return invoices containing subtransaction rows from the transaction', async () => {
       await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-        // Create invoice with transfers - this creates transactions and then an invoice from them
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
 
-        // Get the transaction from the invoice's subtransaction rows
         const subTransactionRow = await SubTransactionRow.findOne({
           where: { id: invoice.subTransactionRows[0].id },
           relations: {
@@ -1218,10 +1199,8 @@ describe('InvoiceService', () => {
         });
         const transaction = subTransactionRow.subTransaction.transaction;
 
-        // Call getTransactionInvoices
         const invoices = await new InvoiceService().getTransactionInvoices(transaction.id);
 
-        // Verify the invoice is returned
         expect(invoices).to.be.an('array');
         expect(invoices.length).to.equal(1);
         expect(invoices[0].id).to.equal(invoice.id);
@@ -1231,13 +1210,10 @@ describe('InvoiceService', () => {
 
     it('should return empty array when transaction has no invoices', async () => {
       await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-        // Create a transaction without creating an invoice
         const { transactions } = await createTransactions(debtor.id, creditor.id, 1);
 
-        // Call getTransactionInvoices
         const invoices = await new InvoiceService().getTransactionInvoices(transactions[0].tId);
 
-        // Verify empty array is returned
         expect(invoices).to.be.an('array');
         expect(invoices.length).to.equal(0);
       });
@@ -1245,10 +1221,8 @@ describe('InvoiceService', () => {
 
     it('should not return duplicate invoices when multiple rows from same transaction belong to same invoice', async () => {
       await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-        // Create invoice with multiple transactions (which will have multiple subtransaction rows)
         const invoice = await createInvoiceWithTransfers(debtor.id, creditor.id, 3);
 
-        // Get one of the transactions
         const subTransactionRow = await SubTransactionRow.findOne({
           where: { id: invoice.subTransactionRows[0].id },
           relations: {
@@ -1259,7 +1233,6 @@ describe('InvoiceService', () => {
         });
         const transaction = subTransactionRow.subTransaction.transaction;
 
-        // Verify this transaction has multiple subtransaction rows
         const transactionWithRows = await Transaction.findOne({
           where: { id: transaction.id },
           relations: {
@@ -1273,10 +1246,8 @@ describe('InvoiceService', () => {
           .reduce((sum, count) => sum + count, 0);
         expect(totalRows).to.be.greaterThan(0);
 
-        // Call getTransactionInvoices
         const invoices = await new InvoiceService().getTransactionInvoices(transaction.id);
 
-        // Verify the invoice appears only once, even though multiple rows are in the invoice
         expect(invoices).to.be.an('array');
         expect(invoices.length).to.equal(1);
         expect(invoices[0].id).to.equal(invoice.id);
@@ -1310,7 +1281,6 @@ describe('InvoiceService', () => {
         expect(invoices).to.be.an('array');
         expect(invoices.length).to.equal(1);
 
-        // Verify all required relations are loaded on the Invoice entity
         const returnedInvoice = invoices[0];
         expect(returnedInvoice.id).to.be.a('number');
         expect(returnedInvoice.to).to.not.be.undefined;
@@ -1319,7 +1289,6 @@ describe('InvoiceService', () => {
         expect(returnedInvoice.invoiceStatus.length).to.be.greaterThan(0);
         expect(returnedInvoice.transfer).to.not.be.undefined;
 
-        // Verify the entity can be successfully converted to BaseInvoiceResponse
         const response = InvoiceService.asBaseInvoiceResponse(returnedInvoice);
         expect(response.currentState).to.not.be.undefined;
         expect(response.to.id).to.equal(debtor.id);
@@ -1468,7 +1437,6 @@ describe('InvoiceService', () => {
           const second = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
           for (const invoice of [first, second]) {
             const cents = invoice.transfer.amountInclVat.getAmount();
-            // eslint-disable-next-line no-await-in-loop
             await Transfer.update(invoice.transfer.id, {
               amountInclVat: DineroTransformer.Instance.from(cents + 100),
             });
@@ -1801,7 +1769,6 @@ describe('InvoiceService', () => {
             .deleteInvoice(invoice.id, creditor));
 
           for (const transactionId of transactionIds) {
-            // eslint-disable-next-line no-await-in-loop
             await new TransactionService().deleteTransaction(transactionId, creditor);
           }
 

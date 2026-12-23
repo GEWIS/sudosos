@@ -19,15 +19,14 @@
  */
 
 /**
- * This is the module page of the write-off-not-allowed-error.
- *
  * @module internal/errors
  */
 
 export type WriteOffNotAllowedCode = 'CANNOT_WRITE_OFF_SELF' | 'INVALID_USER_TYPE';
 
 /**
- * Thrown when an account can never be written off by this caller, whatever its balance.
+ * Thrown when the user cannot be written off: they are the actor, or their type
+ * does not allow write-offs.
  * Carries the machine-readable code the controller answers with.
  */
 export class WriteOffNotAllowedError extends Error {

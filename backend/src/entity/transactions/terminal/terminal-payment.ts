@@ -40,7 +40,7 @@
  * keeping the user's balance the same.
  *
  * ### Temporary Transactions
- * Before the payment on the terminal starst, the transaction must be
+ * Before the payment on the terminal starts, the transaction must be
  * immutable. Otherwise, SudoSOS could create a transaction for something the
  * customer did not pay for. Therefore
  * {@link TmpTransaction | Temporary Transactions} have been introduced. These
@@ -84,24 +84,9 @@ import TmpTransaction from './tmp-transaction';
 import User from '../../user/user';
 
 export enum TerminalPaymentState {
-  /**
-   * Transaction is created, not yet paid
-   */
   CREATED = 'created',
-
-  /**
-   * Transaction is being paid
-   */
   PROCESSING = 'processing',
-
-  /**
-   * Transaction is paid
-   */
   PAID = 'paid',
-
-  /**
-   * Transaction has been aborted
-   */
   CANCELLED = 'cancelled',
 
   /**
@@ -136,30 +121,18 @@ export default class TerminalPayment extends BaseEntity {
   @JoinColumn()
   public transfer?: Transfer | null;
 
-  /**
-   * Transaction that was paid with this payment
-   */
   @OneToOne(() => Transaction, { nullable: true, eager: true })
   @JoinColumn()
   public finalTransaction?: Transaction | null;
 
-  /**
-   * Transaction to be created when the payment is successful
-   */
   @OneToOne(() => TmpTransaction, { nullable: true, eager: true })
   @JoinColumn()
   public temporaryTransaction?: TmpTransaction | null;
 
-  /**
-   * The user who created this TerminalPayment
-   */
   @ManyToOne(() => User, { nullable: false })
   @JoinColumn()
   public createdBy: User;
 
-  /**
-   * The terminal ID that is processing this payment
-   */
   @Column({ type: 'varchar', nullable: true })
   public processedByTerminal?: string | null;
 
@@ -170,7 +143,7 @@ export default class TerminalPayment extends BaseEntity {
    *
    * Requires `createdBy`, `temporaryTransaction` and `finalTransaction` (with
    * their `from` and `createdBy`) to be loaded.
-   * @param userId ID of the user to check.
+   * @param userId - ID of the user to check.
    */
   public isRelatedToUser(userId: number): boolean {
     return this.createdBy?.id === userId
@@ -189,9 +162,6 @@ export default class TerminalPayment extends BaseEntity {
       .includes(this.getState());
   }
 
-  /**
-   * Determine the terminal payment's state based on the entity's properties
-   */
   public getState(): TerminalPaymentState {
     if (this.finalTransaction) return TerminalPaymentState.PAID;
 

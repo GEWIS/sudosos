@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the schema.
- *
  * @module internal/database
  */
 
@@ -42,7 +40,6 @@ export default async function createApp() {
   const logger = getAppLogger('Console');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-  // Set up monetary value configuration.
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
 
@@ -55,7 +52,6 @@ export default async function createApp() {
 }
 
 if (require.main === module) {
-  // Only execute the application directly if this is the main execution file.
   createApp().catch((e) => {
     getAppLogger('Seeder').error('database.schema_sync.failed', e);
     // Non-zero exit so callers (CI, `init:schema`) stop instead of continuing on an incomplete schema.

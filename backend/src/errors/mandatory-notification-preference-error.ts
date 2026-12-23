@@ -20,13 +20,11 @@
 
 
 /**
- * This is the module page of the mandatory-notification-preference-error.
- *
  * @module internal/errors
  */
 
 /**
- * Thrown when a mandatory notification preference is disabled.
+ * Thrown when a mandatory notification preference is updated.
  */
 export class MandatoryNotificationPreferenceError extends Error {
   constructor(message?: string) {

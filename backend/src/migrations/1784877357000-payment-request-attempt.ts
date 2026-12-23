@@ -113,7 +113,6 @@ export class PaymentRequestAttempt1784877357000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // Restore the direct reference on stripe_payment_intent.
     await queryRunner.addColumn('stripe_payment_intent', new TableColumn({
       name: 'paymentRequestId',
       type: 'varchar',

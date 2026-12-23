@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of pdf-service.
- *
  * @module internal/pdf
  */
 

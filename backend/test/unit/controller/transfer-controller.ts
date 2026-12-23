@@ -77,10 +77,8 @@ describe('TransferController', async (): Promise<void> => {
   let invalidRequest: TransferRequest;
 
   beforeAll(async () => {
-    // initialize test database
     connection = await Database.initialize();
 
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -117,7 +115,6 @@ describe('TransferController', async (): Promise<void> => {
     adminAccountWithdraw = await Transfer.findOne({ where: { from: { id: adminUser.id } } });
     localAccountWithdraw = await Transfer.findOne({ where: { from: { id: localUser.id } } });
 
-    // create valid and invaled request
     validRequest = {
       amount: {
         amount: 10,
@@ -140,14 +137,12 @@ describe('TransferController', async (): Promise<void> => {
       toId: null,
     };
 
-    // start app
     app = express();
     specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -160,7 +155,6 @@ describe('TransferController', async (): Promise<void> => {
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/transfers', controller.getRouter());
 
-    // initialize context
     ctx = {
       users,
       transfers: await Transfer.find(),
@@ -192,9 +186,7 @@ describe('TransferController', async (): Promise<void> => {
         .query({ take, skip })
         .set('Authorization', `Bearer ${adminToken}`);
 
-      // number of banners returned is number of banners in database
       const transfers = res.body.records as TransferResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const TransferCount = await Transfer.count();
@@ -226,7 +218,6 @@ describe('TransferController', async (): Promise<void> => {
       expect(res.status).to.equal(403);
     });
 
-    // New tests for fromDate and tillDate filtering
     it('should return correct transfers when fromDate is set', async () => {
       let fromDate = new Date(ctx.transfers[0].createdAt.getTime() - 1000 * 60 * 60 * 24);
       let res = await request(app)
@@ -818,7 +809,6 @@ describe('TransferController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       expect(res.header['content-type']).to.include('application/pdf');
       
-      // Restore the compile stub
       if (compileStub) compileStub.restore();
       // Re-stub pdf for other tests
       createPdfStub = sinon.stub(TransferPdfService.prototype, 'pdf').resolves(Buffer.from('PDF content'));

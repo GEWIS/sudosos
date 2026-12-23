@@ -19,20 +19,9 @@
  */
 
 /**
- * This is the module page of the role-definitions.
- *
  * @module rbac
  */
 
-import User from '../entity/user/user';
-
-/**
- * The assignment check is a predicate performed on a user to determine
- * whether or not the user has the given role. This predicate could perform
- * database queries or other API calls, but should resolve swiftly as it delays
- * login requests et cetera.
- */
-export type AssignmentCheck = (user: User) => Promise<boolean>;
 /**
  * The allowed attribute is a string defining what attributes/properties of the
  * entity are allowed to be accessed.
@@ -42,11 +31,8 @@ export type AssignmentCheck = (user: User) => Promise<boolean>;
 export type AllowedAttribute = string;
 
 /**
- * The action definition interface defines a mapping from ownership relation
- * of the subject entity to the allowed attributes. The ownership relations are
- * 'own', 'organ', and 'all'.
- *
- * Using the 'all' relation defines access regardless of ownership.
+ * Maps an ownership relation to the attributes the role may access through it. Using the
+ * 'all' relation grants access regardless of ownership.
  */
 export interface ActionDefinition {
   [relation: string]: Set<AllowedAttribute>;
@@ -68,23 +54,4 @@ export interface EntityDefinition {
  */
 export interface PermissionDefinition {
   [entity: string]: EntityDefinition;
-}
-
-/**
- * A role definition contains a unique name, permission definitions, and
- * an assignment predicate which determines if a supplied user has the role.
- */
-export interface RoleDefinition {
-  /**
-   * The unique name of the role.
-   */
-  name: string;
-  /**
-   * The list containing the permissions set that this role has.
-   */
-  permissions: PermissionDefinition;
-  /**
-   * The assignment check predicate for this role.
-   */
-  assignmentCheck: AssignmentCheck
 }

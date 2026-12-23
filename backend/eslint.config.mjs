@@ -6,6 +6,7 @@ import importPlugin from 'eslint-plugin-import';
 import chaiExpect from 'eslint-plugin-chai-expect';
 import chaiFriendly from 'eslint-plugin-chai-friendly';
 import headerPlugin from 'eslint-plugin-header';
+import jsdoc from 'eslint-plugin-jsdoc';
 import githubCommitHash from 'eslint-plugin-github-commit-hash';
 import * as jsoncParser from 'jsonc-eslint-parser';
 
@@ -42,13 +43,18 @@ const serviceToHttp = [{
   message: 'Services must not send HTTP errors. Throw an error from src/errors and map it in the controller.',
 }];
 
+// Comment rules (see docs/content/comment-writing.md). Swagger blocks need types and use `@return`, so the
+// rules skip every block with one of these tags. Autofixing those blocks would change the API spec.
+const ordinaryBlock = 'JsdocBlock:not(:has(JsdocTag[tag=/^(operationId|typedef)$/]))';
+const ordinaryBlocks = { contexts: [{ context: 'any', comment: ordinaryBlock }] };
+
 // ESLint 9 rejects options for a rule without meta.schema.
 headerPlugin.rules.header.meta.schema = false;
 
 export default defineConfig([
   {
     linterOptions: {
-      reportUnusedDisableDirectives: 'off',
+      reportUnusedDisableDirectives: 'error',
     },
   },
   {
@@ -95,12 +101,10 @@ export default defineConfig([
       'import/external-module-folders': ['node_modules', 'node_modules/@types'],
     },
     rules: {
-      // Environment-dependent rules.
       'no-console': process.env.NODE_ENV === 'production' ? 'error' : 'off',
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
       '@stylistic/linebreak-style': process.env.NODE_ENV === 'production' ? ['error', 'windows'] : ['off', 'windows'],
 
-      // Core rules.
       'class-methods-use-this': 'off',
       'no-loss-of-precision': 'error',
       'no-restricted-syntax': ['error', {
@@ -108,17 +112,14 @@ export default defineConfig([
         message: 'Use `throw new ...Error(...)`.',
       }],
 
-      // Chai rules.
       'chai-friendly/no-unused-expressions': 'error',
       'chai-expect/no-inner-compare': 'error',
       'chai-expect/no-inner-literal': 'error',
       'chai-expect/missing-assertion': 'error',
       'chai-expect/terminating-properties': 'error',
 
-      // Header rule.
       'header/header': ['error', 'NOTICE'],
 
-      // Import rules.
       'import/extensions': ['error', 'ignorePackages', {
         js: 'never',
         mjs: 'never',
@@ -174,10 +175,10 @@ export default defineConfig([
         zones: [srcFromTest, ...serviceToHttp],
       }],
 
-      // TypeScript rules.
       '@typescript-eslint/no-empty-function': ['error', { allow: ['constructors'] }],
       '@typescript-eslint/no-floating-promises': ['error', { checkThenables: true }],
       '@typescript-eslint/await-thenable': ['warn', { allowMixedPromiseArrays: true }],
+      '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description', 'ts-ignore': true }],
       '@typescript-eslint/naming-convention': ['error', {
         selector: 'variable',
         format: ['camelCase', 'PascalCase', 'UPPER_CASE'],
@@ -220,7 +221,6 @@ export default defineConfig([
       '@typescript-eslint/no-useless-constructor': 'error',
       '@typescript-eslint/return-await': ['error', 'in-try-catch'],
 
-      // Formatting rules moved from @typescript-eslint.
       '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: true }],
       '@stylistic/comma-dangle': ['error', {
         arrays: 'always-multiline',
@@ -290,6 +290,44 @@ export default defineConfig([
       }],
       '@stylistic/space-infix-ops': 'error',
       '@stylistic/object-curly-spacing': ['error', 'always'],
+    },
+  },
+  {
+    files: ['src/**/*.ts', 'test/**/*.ts'],
+    plugins: { jsdoc },
+    settings: { jsdoc: { mode: 'typescript' } },
+    rules: {
+      'jsdoc/check-alignment': 'error',
+      'jsdoc/no-types': ['error', ordinaryBlocks],
+      'jsdoc/require-param-description': ['error', ordinaryBlocks],
+      'jsdoc/require-returns-description': ['error', ordinaryBlocks],
+      'jsdoc/check-param-names': ['error', { checkDestructured: false, disableMissingParamChecks: true }],
+      'jsdoc/no-restricted-syntax': ['error', {
+        contexts: [{
+          context: 'any',
+          comment: `${ordinaryBlock}:has(JsdocTag[tag="return"])`,
+          message: 'Use `@returns`.',
+        }, {
+          context: 'any',
+          comment: `${ordinaryBlock}:has(JsdocTag[tag="inheritdoc"])`,
+          message: 'Use `@inheritDoc`.',
+        }, {
+          context: 'any',
+          comment: `${ordinaryBlock}:has(JsdocTag[tag="param"][description=/^[^-\\s]/])`,
+          message: 'Write `@param name - Description`, with a hyphen.',
+        }],
+      }],
+    },
+  },
+  {
+    // This rule cannot skip single blocks, so it leaves out the files that contain Swagger blocks.
+    files: ['src/**/*.ts', 'test/**/*.ts'],
+    ignores: [
+      'src/**/controller/**', 'src/entity/**', 'src/helpers/pagination.ts',
+      'test/unit/entity/transformer/test-model.ts',
+    ],
+    rules: {
+      'jsdoc/informative-docs': 'error',
     },
   },
   {

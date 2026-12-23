@@ -80,12 +80,10 @@ describe('PayoutRequestPdfService', async () => {
     const users = await new UserSeeder().seed();
     const { payoutRequests } = await new PayoutRequestSeeder().seed(users);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
     app.use(express.json());
 
-    // initialize context
     ctx = {
       connection,
       app,

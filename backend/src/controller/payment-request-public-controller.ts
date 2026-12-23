@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request-public-controller.
- *
  * Unauthenticated share-link surface for {@link stripe/payment-request!PaymentRequest | PaymentRequest}.
  * Mirrors the pattern of {@link stripe!StripeWebhookController | StripeWebhookController}:
  * mounted *before* `setupAuthentication` in `src/index.ts`, with an
@@ -59,10 +57,8 @@ export default class PaymentRequestPublicController extends BaseController {
   }
 
   /**
-   * Returns the routing policy for this controller.
-   *
-   * All endpoints here bypass authentication (policy is `async () => true`).
-   * The controller is mounted before `setupAuthentication` in `src/index.ts`.
+   * All endpoints here bypass authentication (policy is `async () => true`), and the
+   * controller is mounted before `setupAuthentication` in `src/index.ts`.
    */
   public getPolicy(): Policy {
     return {

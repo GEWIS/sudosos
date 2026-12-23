@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the stripe-webhook-service.
- *
  * @module stripe
  */
 
@@ -56,9 +54,9 @@ export default class StripeWebhookService extends WithManager {
   }
 
   /**
-   * Validate a Stripe webhook event
-   * @param body
-   * @param signature
+   * Constructs the webhook event after verifying its signature.
+   * @param body - The raw, unparsed request body, because the signature is calculated over it.
+   * @param signature - The signature header that Stripe sent with the event.
    */
   public async constructWebhookEvent(
     body: any, signature: string | string[],
@@ -88,8 +86,8 @@ export default class StripeWebhookService extends WithManager {
    * Rejects when the intent does not exist, when the status already exists, or
    * when it would conflict with a final state already present
    * (SUCCEEDED/CANCELLED).
-   * @param paymentIntentId The local (database) ID of the payment intent.
-   * @param state The new state to record.
+   * @param paymentIntentId - The local (database) ID of the payment intent.
+   * @param state - The new state to record.
    * @returns The persisted {@link StripePaymentIntentStatus}.
    */
   public async createNewPaymentIntentStatus(
@@ -159,7 +157,7 @@ export default class StripeWebhookService extends WithManager {
         });
       }
 
-      // If payment is cancelled, propagate this to appropriate entity if cancellation is done by Stripe (and not SudoSOS)
+      // Cancel an open terminal payment when Stripe cancels its intent; SudoSOS cancels its own directly.
       if (state === StripePaymentIntentState.CANCELLED && StripeWebhookService.terminalPaymentIsOpen(paymentIntent)) {
         await new TerminalPaymentService(manager).cancelTerminalPayment(
           paymentIntent.terminalPayment.id, SystemActor.STRIPE, false,
@@ -196,9 +194,9 @@ export default class StripeWebhookService extends WithManager {
    *   send it to a reader again or cancel it. A late success still pays it.
    * - Anything else: the payment stays open, as the money might have been
    *   taken. The cashier cancels it, which also cancels the intent at Stripe.
-   * @param paymentIntent The payment intent the reader was processing, with its
+   * @param paymentIntent - The payment intent the reader was processing, with its
    * statuses and terminal payment.
-   * @param reader The reader from the `terminal.reader.action_failed` event.
+   * @param reader - The reader from the `terminal.reader.action_failed` event.
    */
   private async handleReaderActionFailed(paymentIntent: StripePaymentIntent, reader: Stripe.Terminal.Reader): Promise<void> {
     // Webhooks for intents SudoSOS ended itself, or that are not terminal payments
@@ -258,7 +256,7 @@ export default class StripeWebhookService extends WithManager {
    * inserting. The insert is ignored rather than rejected by the unique index,
    * so the handler that loses this race still declines the terminal payment.
    * A second decline of the same intent, after a retry, is ignored the same way.
-   * @param paymentIntentId The local (database) ID of the payment intent.
+   * @param paymentIntentId - The local (database) ID of the payment intent.
    */
   private async recordDecline(paymentIntentId: number): Promise<void> {
     await this.manager.createQueryBuilder()
@@ -273,7 +271,7 @@ export default class StripeWebhookService extends WithManager {
    * Whether the payment intent belongs to a terminal payment that can still be
    * paid. Only such a payment can still be cancelled or declined; this also
    * skips the webhooks caused by SudoSOS ending a payment itself.
-   * @param paymentIntent The payment intent, with its terminal payment.
+   * @param paymentIntent - The payment intent, with its terminal payment.
    */
   private static terminalPaymentIsOpen(paymentIntent: StripePaymentIntent): boolean {
     return !!paymentIntent.terminalPayment && paymentIntent.terminalPayment.isOpen();
@@ -283,7 +281,7 @@ export default class StripeWebhookService extends WithManager {
    * Get the Stripe ID of the payment intent a webhook event is about. For a
    * `terminal.reader.action_failed` event, this is the intent the reader was
    * processing.
-   * @param event Event received from the Stripe webhook.
+   * @param event - Event received from the Stripe webhook.
    * @returns The Stripe ID, or `undefined` if the event is not about a payment intent.
    */
   public static getPaymentIntentStripeId(event: Stripe.Event): string | undefined {
@@ -301,8 +299,8 @@ export default class StripeWebhookService extends WithManager {
    * Handle a webhook event for the payment intent with the given Stripe ID in
    * its own transaction, locking the intent so overlapping deliveries settle
    * it one at a time.
-   * @param event Event received from Stripe.
-   * @param stripeId Stripe ID of the payment intent the event is about.
+   * @param event - Event received from Stripe.
+   * @param stripeId - Stripe ID of the payment intent the event is about.
    * @returns The settled payment intent, or null when it is not known here.
    */
   public async handleWebhookEventByStripeId(
@@ -328,9 +326,11 @@ export default class StripeWebhookService extends WithManager {
   }
 
   /**
-   * Handle the event by making the appropriate database additions
-   * @param event {Stripe.Event} Event received from Stripe webhook
-   * @param paymentIntent Intent loaded with its deposit and transfer in the webhook transaction.
+   * Applies the event to the payment intent: records its new status, settles
+   * a success and updates terminal payments.
+   * @param event - Event received from Stripe webhook.
+   * @param paymentIntent - Intent loaded with its deposit, transfer and
+   * terminal payment in the webhook transaction.
    */
   public async handleWebhookEvent(event: Stripe.Event, paymentIntent: StripePaymentIntent) {
     const stripeId = StripeWebhookService.getPaymentIntentStripeId(event)

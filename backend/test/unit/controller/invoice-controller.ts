@@ -119,7 +119,6 @@ describe('InvoiceController', async () => {
 
     await new UserSeeder().seed();
 
-    // create dummy users
     const adminUser = {
       firstName: 'Admin',
       type: UserType.LOCAL_ADMIN,
@@ -180,7 +179,6 @@ describe('InvoiceController', async () => {
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -254,7 +252,6 @@ describe('InvoiceController', async () => {
       expect(res.status).to.equal(200);
 
       const invoices = res.body.records as BaseInvoiceResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const invoiceCount = await Invoice.count();
@@ -284,7 +281,6 @@ describe('InvoiceController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       const invoices = res.body.records as BaseInvoiceResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const invoiceCount = await Invoice.count();
@@ -354,7 +350,7 @@ describe('InvoiceController', async () => {
   });
   async function testValidationOnRoute(type:any, route: string) {
     async function expectError(req: CreateInvoiceRequest | CreateInvoiceParams, error: string) {
-      // @ts-ignore
+      // @ts-expect-error - `type` is not typed as an HTTP method name
       const res = await ((request(ctx.app)[type])(route)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(req));
@@ -546,7 +542,6 @@ describe('InvoiceController', async () => {
     it('should create an Invoice and return an HTTP 201 if admin', async () => {
       await inUserContext(await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-        // Spent money.
           const transactionRequests: TransactionRequest[] = await createTransactionRequest(
             debtor.id, creditor.id, 2,
           );
@@ -725,7 +720,6 @@ describe('InvoiceController', async () => {
           for (const testCase of cases) {
             const stub = sinon.stub(InvoiceService.prototype, 'createInvoice').rejects(testCase.error);
             try {
-              // eslint-disable-next-line no-await-in-loop
               const res = await request(ctx.app)
                 .post('/invoices')
                 .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -1539,7 +1533,6 @@ describe('InvoiceController', async () => {
         expect(paid.status).to.equal(200);
 
         for (const backwardState of ['SENT', 'CREATED'] as const) {
-          // eslint-disable-next-line no-await-in-loop
           const backward = await request(ctx.app)
             .patch(`/invoices/${invoice.id}`)
             .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -1716,7 +1709,6 @@ describe('InvoiceController', async () => {
           expect(ctx.specification.validateModel(
             'PaginatedInvoiceDriftResponse', res.body, false, true,
           ).valid).to.be.true;
-          // eslint-disable-next-line no-underscore-dangle
           const pagination = res.body._pagination as PaginationResult;
           expect(pagination.take).to.equal(1);
           expect(pagination.skip).to.equal(0);
@@ -2006,7 +1998,6 @@ describe('InvoiceController', async () => {
         compileStub.resolves(Buffer.from('PDF content'));
 
         for (const id of [otherInvoice.id, invoice.id]) {
-          // eslint-disable-next-line no-await-in-loop
           const sent = await request(ctx.app)
             .patch(`/invoices/${id}`)
             .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -2180,7 +2171,6 @@ describe('InvoiceController', async () => {
       it('should return an HTTP 204 and delete the InvoiceUser', async () => {
         await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
           async (user: User) => {
-            // Create invoice User
             const invoiceUser = Object.assign(new InvoiceUser(), {
               automatic: false,
               city: 'city',
@@ -2326,7 +2316,7 @@ describe('InvoiceController', async () => {
         expect(validation.valid).to.be.true;
 
         for (let updateKey in update) {
-          // @ts-ignore
+          // @ts-expect-error - `updateKey` is a plain string, not a key of the request
           expect(update[updateKey]).to.equal(res.body[updateKey]);
         }
       });
@@ -2380,7 +2370,7 @@ describe('InvoiceController', async () => {
             expect(invoiceUser).to.not.be.null;
 
             for (let updateKey in update) {
-              // @ts-ignore
+              // @ts-expect-error - `updateKey` is a plain string, not a key of the request
               expect(update[updateKey]).to.equal(res.body[updateKey]);
             }
           });
@@ -2472,7 +2462,6 @@ describe('InvoiceController', async () => {
               street: 'street',
             };
             for (const field of ['street', 'postalCode', 'city', 'country'] as const) {
-              // eslint-disable-next-line no-await-in-loop
               const res = await request(ctx.app)
                 .put(`/invoices/users/${user.id}`)
                 .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -2502,7 +2491,6 @@ describe('InvoiceController', async () => {
               street: 'street',
             };
             for (const field of ['street', 'postalCode', 'city', 'country'] as const) {
-              // eslint-disable-next-line no-await-in-loop
               const res = await request(ctx.app)
                 .put(`/invoices/users/${user.id}`)
                 .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -2531,7 +2519,6 @@ describe('InvoiceController', async () => {
               street: 'street',
             };
             for (const field of ['street', 'postalCode', 'city', 'country'] as const) {
-              // eslint-disable-next-line no-await-in-loop
               const res = await request(ctx.app)
                 .put(`/invoices/users/${user.id}`)
                 .set('Authorization', `Bearer ${ctx.adminToken}`)

@@ -46,7 +46,6 @@ describe('BannerService', () => {
       ...(await defaultBefore()),
     } as any;
     
-    // Create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -101,7 +100,6 @@ describe('BannerService', () => {
     });
 
     it('should filter by expired=true', async () => {
-      // Create an expired banner
       const expiredBanner = Object.assign(new Banner(), {
         name: 'Expired Banner',
         duration: 10,
@@ -119,12 +117,10 @@ describe('BannerService', () => {
         expect(dbBanner.endDate.getTime()).to.be.at.most(new Date().getTime());
       }
 
-      // Cleanup
       await Banner.delete(expiredBanner.id);
     });
 
     it('should filter by expired=false', async () => {
-      // Create a future banner
       const futureBanner = Object.assign(new Banner(), {
         name: 'Future Banner',
         duration: 10,
@@ -142,7 +138,6 @@ describe('BannerService', () => {
         expect(dbBanner.endDate.getTime()).to.be.greaterThan(new Date().getTime());
       }
 
-      // Cleanup
       await Banner.delete(futureBanner.id);
     });
 
@@ -216,7 +211,6 @@ describe('BannerService', () => {
     });
 
     it('should combine active and expired filters', async () => {
-      // Create an active, non-expired banner
       const activeFutureBanner = Object.assign(new Banner(), {
         name: 'Active Future Banner',
         duration: 10,
@@ -235,7 +229,6 @@ describe('BannerService', () => {
         expect(dbBanner.endDate.getTime()).to.be.greaterThan(new Date().getTime());
       }
 
-      // Cleanup
       await Banner.delete(activeFutureBanner.id);
     });
 
@@ -297,6 +290,8 @@ describe('BannerService', () => {
         expect(entry.actor.id).to.equal(ctx.users[0].id);
         expect(entry.changes).to.deep.equal({
           name: req.name,
+          duration: req.duration,
+          active: req.active,
           startDate: req.startDate,
           endDate: req.endDate,
         });
@@ -496,6 +491,8 @@ describe('BannerService', () => {
       expect(entry.actor.id).to.equal(ctx.users[0].id);
       expect(entry.changes).to.deep.equal({
         name: 'Audit Delete Banner',
+        duration: 10,
+        active: true,
         startDate: '2026-01-01T00:00:00.000Z',
         endDate: '2026-12-31T00:00:00.000Z',
         image: 'banner-audit-delete.png',

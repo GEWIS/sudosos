@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the query-filter.
- *
  * @module helpers
  */
 
@@ -31,6 +29,7 @@ import {
 } from 'typeorm';
 import { asNumber } from './validators';
 import { toMySQLString } from './timestamps';
+import Config from '../config';
 
 type KeyOfType<T, V> = keyof {
   [P in keyof T as T[P] extends V ? P : never]: any
@@ -44,9 +43,6 @@ export interface FilterMapping {
   [key: string]: string;
 }
 
-/**
- * Defines the filtering parameters to which can be mapped.
- */
 export interface FilterParameters {
   [key: string]: any;
 }
@@ -58,7 +54,7 @@ export default class QueryFilter {
    * @param mapping - The mapping of property names on the parameters object to
    *  property names in the query.
    * @param params - The object containing the actual parameter values.
-   * @returns The resulting query bulider.
+   * @returns The resulting query builder.
    */
   public static applyFilter(
     query: SelectQueryBuilder<any>,
@@ -81,7 +77,7 @@ export default class QueryFilter {
   }
 
   /**
-   * Creates a FindManyOptions object containing the conditions needed to apply the given filter.
+   * Creates the where clause for the given filter, including nested properties.
    * @param mapping - The mapping of property names on the parameters object to
    *  property names in the query.
    * @param params - The object containing the actual parameter values.
@@ -102,11 +98,8 @@ export default class QueryFilter {
           // No dot, so no nested where clause. However, search starts with a "%"
           where[property.replace(/^%|%$/g, '')] = this.contains(param, value);
         } else if (split.length === 1) {
-          // No dot, so no nested where clause and no LIKE-search
           where[property] = value;
-          // No
         } else {
-          // Where clause is nested, so where clause should be an object
           const newMapping: any = {};
           newMapping[param] = split.slice(1).join('.');
           where[split[0]] = {
@@ -137,8 +130,8 @@ export default class QueryFilter {
   }
 
   /**
-   * Extract the given query field and parse it to either undefined, a number or an array of numbers
-   * @param query
+   * Parses each element with {@link asNumber} when the query parameter is an array.
+   * @param query - The raw query parameter, which is an array when it is repeated in the URL
    */
   public static extractUndefinedNumberOrArray(query: any): undefined | number | number[] {
     if (query === undefined) return undefined;
@@ -148,33 +141,37 @@ export default class QueryFilter {
 
   /**
    * Given a time range, return a find options filter that filters based on this range
-   * @param fromDate
-   * @param tillDate
+   * @param fromDate - Inclusive start of the range
+   * @param tillDate - Exclusive end of the range
    */
   public static createFilterWhereDate(fromDate?: Date, tillDate?: Date): FindOptionsWhereProperty<Date> | undefined {
+    // SQLite stores `createdAt` without milliseconds, so compare in the `toMySQLString` format.
+    const column = (alias: string) => Config.get().database.isSqlite
+      ? `strftime('%Y-%m-%d %H:%M:%f', ${alias})`
+      : alias;
     if (fromDate && tillDate) return Raw(
-      (alias) => `${alias} >= :fromDate AND ${alias} < :tillDate`,
+      (alias) => `${column(alias)} >= :fromDate AND ${column(alias)} < :tillDate`,
       { fromDate: toMySQLString(fromDate), tillDate: toMySQLString(tillDate) },
     );
     if (fromDate) return Raw(
-      (alias) => `${alias} >= :fromDate`,
+      (alias) => `${column(alias)} >= :fromDate`,
       { fromDate: toMySQLString(fromDate) },
     );
     if (tillDate) return Raw(
-      (alias) => `${alias} < :tillDate`,
+      (alias) => `${column(alias)} < :tillDate`,
       { tillDate: toMySQLString(tillDate) },
     );
   }
 
   /**
-   * Return a filter options that only returns the attributes
-   * whose timeframe partially overlaps with the given timeframe
-   * @param rangeStartAttributeName Name of the entity's attribute that defines
+   * Returns where clauses matching entities whose timeframe partially overlaps with
+   * the given timeframe.
+   * @param rangeStartAttributeName - Name of the entity's attribute that defines
    * the start of the timeframe
-   * @param rangeEndAttributeName Name of the entity's attribute that defines
+   * @param rangeEndAttributeName - Name of the entity's attribute that defines
    * the end of the timeframe
-   * @param rangeFromDate Optional start of the selecting timeframe
-   * @param rangeTillDate Optional end of the selecting timeframe
+   * @param rangeFromDate - Optional start of the selecting timeframe
+   * @param rangeTillDate - Optional end of the selecting timeframe
    */
   public static createFilterWhereDateRange<Entity extends BaseEntity>(
     rangeStartAttributeName: KeyOfType<Entity, Date>,
@@ -206,13 +203,13 @@ export default class QueryFilter {
      */
 
     if (fromDate && tillDate) return [
-      { // EndDate contained && SellerPayout within range
+      { // End date in (fromDate, tillDate]
         [rangeEndAttributeName]: Raw((alias) => `${alias} > :fromDate AND ${alias} <= :tillDate`, { fromDate, tillDate }),
       },
-      { // StartDate contained && SellerPayout within range
+      { // Start date in [fromDate, tillDate)
         [rangeStartAttributeName]: Raw((alias) => `${alias} >= :fromDate AND ${alias} < :tillDate`, { fromDate, tillDate }),
       },
-      { // Range within SellerPayout
+      { // The timeframe spans the whole range
         [rangeStartAttributeName]: Raw((alias) => `${alias} <= :fromDate`, { fromDate }),
         [rangeEndAttributeName]: Raw((alias) => `${alias} >= :tillDate`, { tillDate }),
       },
@@ -234,7 +231,7 @@ export default class QueryFilter {
      * If the endDate equals the fromDate, the entry is not returned
      */
     if (fromDate) return [
-      { // StartDate after (endDate before) && Completely after
+      { // Matches any timeframe extending past fromDate
         [rangeEndAttributeName]: Raw((alias) => `${alias} > :fromDate`, { fromDate }),
       },
     ] as FindOptionsWhere<Entity>[];
@@ -256,7 +253,7 @@ export default class QueryFilter {
      * If the startDate equals the tillDate, the entry is not returned
      */
     if (tillDate) return [
-      { // StartDate after (endDate before) && Completely before
+      { // Matches any timeframe starting before tillDate
         [rangeStartAttributeName]: Raw((alias) => `${alias} < :tillDate`, { tillDate }),
       },
     ] as FindOptionsWhere<Entity>[];

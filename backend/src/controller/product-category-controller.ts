@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of product-category-controller.
- *
  * @module catalogue/product-categories
  */
 
@@ -34,23 +32,16 @@ import ProductCategoryRequest from './request/product-category-request';
 import { InternalServerErrorResponse, ProductCategoryErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 
-/**
- * Controller for managing all routes related to the `product category` entity.
- */
 export default class ProductCategoryController extends BaseController {
   private logger: Logger = log4js.getLogger('ProductCategoryController');
 
-  /**
-     * Creates a new productcategory controller instance.
-     * @param options - The options passed to the base controller.
-     */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {
@@ -98,8 +89,7 @@ export default class ProductCategoryController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllProductCategories(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('product_category.list', { filters: body });
+    this.logger.trace('product_category.list', { query: req.query });
 
     let take;
     let skip;
@@ -112,7 +102,6 @@ export default class ProductCategoryController extends BaseController {
       return;
     }
 
-    // Handle request
     try {
       const [categories, count] = await new ProductCategoryService()
         .getProductCategories({
@@ -173,9 +162,7 @@ export default class ProductCategoryController extends BaseController {
     const { id } = req.params;
     this.logger.trace('product_category.get', { id });
 
-    // handle request
     try {
-      // check if product in database
       const parsedId = parseInt(id, 10);
       const [categories] = await new ProductCategoryService().getProductCategories({ id: parsedId });
       if (categories.length > 0) {
@@ -208,7 +195,6 @@ export default class ProductCategoryController extends BaseController {
     const { id } = req.params;
     this.logger.trace('product_category.update', { id, request: body });
 
-    // handle request
     try {
       const parsedId = Number.parseInt(id, 10);
       const [existing] = await new ProductCategoryService().getProductCategories({ id: parsedId });

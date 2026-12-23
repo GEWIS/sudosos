@@ -39,7 +39,6 @@ describe('Swagger', (): void => {
 
   afterAll(async () => {
     await ctx.app.stop();
-    // Verify webSocketService was closed
     expect(ctx.app.webSocketService).to.not.be.undefined;
     expect(ctx.app.webSocketService.server.listening).to.be.false;
   });

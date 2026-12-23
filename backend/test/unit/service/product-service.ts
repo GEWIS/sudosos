@@ -55,7 +55,6 @@ import { InvalidInputError } from '../../../src/errors';
 
 /**
  * Test if the price excluding VAT in the response is correct
- * @param response
  */
 function correctPriceExclVat(response: ProductResponse) {
   const priceInclVat = Math.round(
@@ -68,8 +67,6 @@ function correctPriceExclVat(response: ProductResponse) {
 
 /**
  * Test if all the product responses are part of the product set array.
- * @param response
- * @param superset
  */
 function returnsAll(response: ProductResponse[], superset: Product[]) {
   expect(response).to.not.be.empty;
@@ -87,9 +84,7 @@ interface ProductWithRevision {
 }
 
 /**
- * Test if all the product responses are part of the product set array.
- * @param response
- * @param superset
+ * Test if the product responses match the given product revisions.
  */
 function returnsAllRevisions(response: ProductResponse[], superset: ProductWithRevision[]) {
   expect(response).to.not.be.empty;
@@ -161,12 +156,10 @@ describe('ProductService', async (): Promise<void> => {
       pointOfSaleRevisions,
     } = await new PointOfSaleSeeder().seed(users, containerRevisions);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
     app.use(express.json());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -185,7 +178,6 @@ describe('ProductService', async (): Promise<void> => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
@@ -203,7 +195,6 @@ describe('ProductService', async (): Promise<void> => {
         if (p.vat !== undefined || p.priceExclVat !== undefined) {
           correctPriceExclVat(p);
         } else {
-          // eslint-disable-next-line no-await-in-loop
           const productRevision = await ProductRevision.findOne({
             where: { product: { id: p.id }, revision: p.revision },
             relations: {
@@ -492,7 +483,6 @@ describe('ProductService', async (): Promise<void> => {
         expect(ownerIds).to.include(prod.owner.id);
       });
 
-      // Cleanup
       await OrganMembership.delete({ user: { id: owner.id } });
     });
     it('should return products which are featured', async () => {
@@ -566,7 +556,6 @@ describe('ProductService', async (): Promise<void> => {
       const entity = await Product.findOne({ where: { id: response.id } });
       expect(entity.currentRevision).to.eq(1);
 
-      // Cleanup
       await ProductRevision.delete({ productId: response.id });
       await Product.delete({ id: response.id });
     });
@@ -618,7 +607,6 @@ describe('ProductService', async (): Promise<void> => {
       response = ProductService.asProductResponse(revision);
       validateProductProperties(response, update2);
 
-      // Cleanup
       await ProductRevision.delete({ productId: product.id });
       await Product.delete({ id: product.id });
     });
@@ -754,7 +742,6 @@ describe('ProductService', async (): Promise<void> => {
       expect(productInContainer.priceInclVat.getAmount()).to.eq(update.priceInclVat.amount);
       expect(productInContainer.category.id).to.eq(update.category);
 
-      // Cleanup
       await ContainerRevision.delete({ containerId: containerRev.containerId });
       await Container.delete({ id: containerRev.containerId });
       await ProductRevision.delete({ productId: product.id });
@@ -828,10 +815,8 @@ describe('ProductService', async (): Promise<void> => {
 
       expect(productFromPos.name).to.eq(productUpdate.name);
       expect(productFromPos.category.id).to.eq(productUpdate.category);
-      expect(productFromPos.name).to.eq(productUpdate.name);
       expect(productFromPos.priceInclVat.getAmount()).to.eq(productUpdate.priceInclVat.amount);
 
-      // Cleanup
       await PointOfSaleRevision.delete({ pointOfSaleId: pos.pointOfSaleId });
       await PointOfSale.delete({ id: pos.pointOfSaleId });
       await ContainerRevision.delete({ containerId: containerRev.containerId });
@@ -895,7 +880,6 @@ describe('ProductService', async (): Promise<void> => {
       expect(await ContainerRevision.count({ where: { containerId: containerRev.containerId } }))
         .to.equal(containerBefore.currentRevision);
 
-      // Cleanup
       await PointOfSaleRevision.delete({ pointOfSaleId: pos.pointOfSaleId });
       await PointOfSale.delete({ id: pos.pointOfSaleId });
       await ContainerRevision.delete({ containerId: containerRev.containerId });
@@ -942,7 +926,6 @@ describe('ProductService', async (): Promise<void> => {
         expect(base.currentRevision).to.equal(container.revision);
       }
 
-      // Cleanup
       await ContainerRevision.delete({ containerId: In([containerA.containerId, containerB.containerId]) });
       await Container.delete({ id: In([containerA.containerId, containerB.containerId]) });
       await ProductRevision.delete({ productId: productRevision.productId });
@@ -974,7 +957,6 @@ describe('ProductService', async (): Promise<void> => {
       const deletedProducts = await Product.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedProducts.length).to.equal(ctx.deletedProducts.length + 1);
 
-      // Propagated update
       // Read from the database, as earlier tests may have updated this product after seeding
       const containerRevisions = (await ContainerRevision.find({ relations: { products: true }, withDeleted: true }))
         .filter((c) => c.products.some((p) => p.productId === product.id && p.revision === dbProduct.currentRevision))
@@ -996,7 +978,7 @@ describe('ProductService', async (): Promise<void> => {
             .map((p) => p.productId),
         });
       }
-      // Revert state
+      // Restore the product so later tests start from the seeded state.
       await dbProduct.recover();
       stub.restore();
     });
@@ -1026,7 +1008,7 @@ describe('ProductService', async (): Promise<void> => {
 
       await expect(new ProductService().deleteProduct(product.id, ctx.users[0])).to.eventually.be.rejectedWith('Product not found!');
 
-      // Revert state
+      // Restore the product so later tests start from the seeded state.
       await dbProduct.recover();
     });
   });

@@ -19,12 +19,10 @@
  */
 
 /**
- * This is the module page of the payment-request-service.
- *
  * Service layer for {@link stripe/payment-request!PaymentRequest | PaymentRequest}.
- * Owns creation, lookup, cancellation, payment session bootstrap, and the
+ * Owns creation, lookup, cancellation, external fulfilment, and the
  * settlement-time hook invoked from the Stripe webhook flow in
- * {@link stripe!StripeService | StripeService}.
+ * {@link stripe!StripeWebhookService | StripeWebhookService}.
  *
  * @module stripe/payment-request-service
  */
@@ -73,10 +71,8 @@ import {
  * - `POINT_OF_SALE` -- synthetic POS account, no human.
  * - `INTEGRATION` -- bot/service account, no human.
  *
- * Returned via a function (not a top-level const) to sidestep the residual
- * circular import chain `user.ts -> ... -> stripe-service.ts ->
- * payment-request-service.ts -> user.ts` that leaves `UserType` temporarily
- * undefined at module-evaluation time.
+ * Returned via a function rather than a top-level const because a circular import
+ * leaves `UserType` undefined at module-evaluation time.
  */
 export const validPaymentRequestBeneficiaryTypes = (): UserType[] => [
   UserType.MEMBER,
@@ -141,9 +137,7 @@ export interface PaymentRequestFilterParameters {
  * Lives in
  * {@link stripe/payment-request-checkout-service!PaymentRequestCheckoutService | PaymentRequestCheckoutService}
  * to keep this service free of any direct dependency on
- * {@link stripe!StripeService | StripeService}. That separation is what lets
- * `StripeService` import `PaymentRequestService` (for the webhook settlement
- * hook) without forming a cycle.
+ * {@link stripe!StripeService | StripeService}.
  *
  * ## State transitions
  *
@@ -154,8 +148,9 @@ export interface PaymentRequestFilterParameters {
  * - `markFulfilledExternally` is the admin escape hatch when a user paid
  *   out-of-band (e.g. bank transfer). Creates the void→user credit Transfer
  *   manually and marks the request PAID.
- * - `markPaid` is called from the Stripe webhook when a linked payment intent
- *   reaches SUCCEEDED. Idempotent — already-PAID requests are left alone.
+ * - `settlePaidStripeIntent` is called from the Stripe webhook when a linked
+ *   payment intent reaches SUCCEEDED. It creates the credit Transfer for an
+ *   open request and calls `markPaid`, which leaves already-PAID requests alone.
  */
 export default class PaymentRequestService extends WithManager {
   public constructor(manager?: EntityManager) {
@@ -173,7 +168,7 @@ export default class PaymentRequestService extends WithManager {
    * - Inactive users are allowed (the whole point is that they can still
    *   settle outstanding balances).
    *
-   * @throws {InvalidPaymentRequestBeneficiaryError} when the user is ineligible.
+   * @throws InvalidPaymentRequestBeneficiaryError when the user is ineligible.
    */
   public static validatePayable(user: User): void {
     if (!user) {
@@ -231,8 +226,8 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Create and persist a new PaymentRequest, together with the audit entry for it,
    * which records `params.createdBy` as the actor. Amount is immutable after this.
-   * @throws {InvalidPaymentRequestBeneficiaryError} if `params.for` is ineligible.
-   * @throws {InvalidInputError} if `params.expiresAt` is not strictly in the future, if
+   * @throws InvalidPaymentRequestBeneficiaryError if `params.for` is ineligible.
+   * @throws InvalidInputError if `params.expiresAt` is not strictly in the future, if
    *   `params.amount` is not strictly positive, or if `params.description`
    *   exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
    */
@@ -385,8 +380,8 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Applies the OR-combined derived-status predicate group to `qb` in a
    * single bracketed clause so it composes correctly with the outer AND
-   * filters. Each status is re-parameterised (`now_<i>`) because TypeORM
-   * requires unique parameter names within a single query.
+   * filters. Each expiry comparison gets its own parameter (`now_<i>`) because
+   * TypeORM requires unique parameter names within a single query.
    */
   private static applyStatusFilter(
     qb: SelectQueryBuilder<PaymentRequest>,
@@ -440,7 +435,7 @@ export default class PaymentRequestService extends WithManager {
   /**
    * @param request - The request to check.
    * @param action - What the caller wants to do, for the error message.
-   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
+   * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
    */
   public static assertPending(request: PaymentRequest, action: string): void {
     if (request.status !== PaymentRequestStatus.PENDING) {
@@ -450,9 +445,9 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Lock a request for the rest of the open transaction and check that it is still PENDING.
-   * @param id - The id of the request.
+   * @param id - UUID of the request, as used in the payment link.
    * @param action - What the caller wants to do, for the error message.
-   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
+   * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
    */
   public async lockPendingRequest(id: string, action: string): Promise<PaymentRequest> {
     const request = await this.findForUpdate(id);
@@ -466,7 +461,7 @@ export default class PaymentRequestService extends WithManager {
    * {@link lockPendingRequest}, which starting a payment takes too.
    * @param requestId - The id of the locked request.
    * @param resolvedIntentIds - Intents already known to be cancelled at Stripe.
-   * @throws {PaymentInProgressError} if any other intent is open.
+   * @throws PaymentInProgressError if any other intent is open.
    */
   private async assertNoOpenIntents(requestId: string, resolvedIntentIds: number[]): Promise<void> {
     const open = await this.getOpenPaymentIntents(requestId);
@@ -482,7 +477,7 @@ export default class PaymentRequestService extends WithManager {
    * @param request - The request to cancel. Its state is read again under a lock.
    * @param cancelledBy - The user that cancels the request.
    * @param resolvedIntentIds - Open intents that were already cancelled at Stripe.
-   * @throws {PaymentInProgressError} if any other intent of the request is open.
+   * @throws PaymentInProgressError if any other intent of the request is open.
    */
   public async cancelPaymentRequest(
     request: PaymentRequest,
@@ -519,7 +514,7 @@ export default class PaymentRequestService extends WithManager {
    * @param actor - The admin performing the escape hatch. Persisted as
    *   `fulfilledBy` so the audit trail shows who flipped the request.
    * @param resolvedIntentIds - Open intents that were already cancelled at Stripe.
-   * @throws {PaymentInProgressError} if any other intent of the request is open.
+   * @throws PaymentInProgressError if any other intent of the request is open.
    */
   public async markFulfilledExternally(
     request: PaymentRequest,
@@ -545,8 +540,9 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Read a payment request with a write lock for the rest of the open transaction.
-   * A locking read sees settlements committed by concurrent requests or Stripe
-   * webhooks, and holds them off until this transaction ends.
+   * Takes no lock on SQLite, which has no row locks. A locking read sees settlements
+   * committed by concurrent requests or Stripe webhooks, and holds them off until
+   * this transaction ends.
    */
   public async findForUpdate(id: string): Promise<PaymentRequest | null> {
     return this.manager.findOne(PaymentRequest, {
@@ -557,7 +553,7 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Description of the credit transfer for an external fulfilment.
-   * @throws {InvalidInputError} if the reason is empty, does not fit, or there is no actor.
+   * @throws InvalidInputError if the reason is empty, does not fit, or there is no actor.
    */
   public static describeExternalFulfilment(request: PaymentRequest, reason: string, actor: User): string {
     const trimmedReason = reason?.trim();
@@ -607,12 +603,13 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Idempotent: already-PAID requests are left unchanged.
    *
-   * Does **not** create a credit Transfer itself — callers own that. For a
+   * Does **not** create a credit Transfer itself; callers own that. For a
    * StripeDeposit-backed intent, {@link stripe!StripeService.handleStripeDepositPaid
    * | StripeService.handleStripeDepositPaid} creates it; for a PaymentRequest-
    * originated intent (which never gets a StripeDeposit row), {@link
    * settlePaidStripeIntent} creates it before calling this. This method only
    * records the `paidAt` timestamp.
+   * @throws IllegalPaymentRequestTransitionError if the request is CANCELLED.
    */
   public async markPaid(request: PaymentRequest): Promise<PaymentRequest> {
     if (request.status === PaymentRequestStatus.PAID) {
@@ -632,7 +629,7 @@ export default class PaymentRequestService extends WithManager {
   /**
    * Called by the Stripe webhook ingestion path
    * ({@link stripe!StripeWebhookService.createNewPaymentIntentStatus}) when a
-   * linked payment intent reaches SUCCEEDED. Returns `null` when no request
+   * linked payment intent reaches SUCCEEDED. Returns `undefined` when no request
    * is linked.
    *
    * A PaymentRequest-originated payment intent never gets a StripeDeposit

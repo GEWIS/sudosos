@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the point-of-sale-filters.
- *
  * @module internal/request-filters
  */
 
@@ -28,9 +26,6 @@ import { RequestWithToken } from '../../../middleware/token-middleware';
 import { asBoolean, asNumber, asString } from '../../../helpers/validators';
 import { PointOfSaleParameters } from '../../../service/point-of-sale-service';
 
-/**
- * Parse point of sale filter parameters from the query string of an HTTP GET request.
- */
 export function parseGetPointOfSaleFilters(req: RequestWithToken): PointOfSaleParameters {
   return {
     name: asString(req.query.name)?.trim() || undefined,

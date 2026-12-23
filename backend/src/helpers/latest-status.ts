@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the latest-status helper.
- *
  * @module helpers
  */
 
@@ -29,7 +27,7 @@ import { AppDataSource } from '../database/app-data-source';
 
 /**
  * Returns the newest status row, ordered by createdAt and then by id because
- * createdAt alone can tie (MariaDB stores it with second precision).
+ * createdAt alone can tie (SQLite stores it with second precision).
  * Must order the same way as {@link latestStatusSubQuery}.
  */
 export function getLatestStatus<T extends { id: number; createdAt: Date }>(statuses: T[] | undefined): T | undefined {

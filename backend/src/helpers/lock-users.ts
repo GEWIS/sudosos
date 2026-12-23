@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the helpers/lock-users.
- *
  * @module helpers
  */
 
@@ -56,17 +54,18 @@ export async function lockRows(
   }
 }
 
-/**
- * @param manager - The manager of the open transaction.
- * @param userIds - The users to lock.
- */
 export async function lockUsers(manager: EntityManager, userIds: (number | undefined)[]): Promise<void> {
   await lockRows(manager, User, userIds);
 }
 
 /**
- * Like {@link runWithLockedUsers}, but joins the caller's transaction when
- * `manager` belongs to one: the users are then locked inside it.
+ * Run work in a transaction that first locks the given users' rows.
+ * Use it for check-then-write money paths, such as checking a balance before
+ * charging it, so concurrent requests for the same user run one after another.
+ *
+ * Joins the caller's transaction when `manager` belongs to one, and starts a new
+ * one otherwise. Inside a transaction, always pass its manager: on SQLite a new
+ * transaction waits for every earlier one started through {@link runInSerialTransaction}.
  * @param manager - The manager of the caller's transaction, if any.
  * @param userIds - The users whose rows to lock.
  * @param work - The work to run with the transaction's manager.
@@ -80,22 +79,4 @@ export async function runInTransactionWithLockedUsers<T>(
     await lockUsers(m, userIds);
     return work(m);
   });
-}
-
-/**
- * Run work in a new database transaction that first locks the given users' rows.
- * Use it for check-then-write money paths, such as checking a balance before
- * charging it, so concurrent requests for the same user run one after another.
- *
- * Never call it from inside another transaction: on SQLite it waits for every
- * earlier transaction started through {@link runInSerialTransaction}. Services
- * use {@link runInTransactionWithLockedUsers}, which joins the caller's transaction.
- * @param userIds - The users whose rows to lock.
- * @param work - The work to run with the transaction's manager.
- */
-export async function runWithLockedUsers<T>(
-  userIds: (number | undefined)[],
-  work: (manager: EntityManager) => Promise<T>,
-): Promise<T> {
-  return runInTransactionWithLockedUsers(undefined, userIds, work);
 }

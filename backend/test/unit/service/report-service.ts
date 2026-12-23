@@ -56,11 +56,9 @@ describe('ReportService', () => {
   });
 
   /**
-   * Checks if the report agrees with itself.
-   * i.e. all the totals are the same across all categories.
+   * Checks that each populated breakdown sums to the report totals.
    */
   function checkReport<T extends Report>(report: T) {
-    // Check products
     if (report.data.products) {
       let sumExclVat = 0;
       let sumInclVat = 0;
@@ -73,7 +71,6 @@ describe('ReportService', () => {
       expect(sumExclVat).to.equal(report.totalExclVat.getAmount());
       expect(sumInclVat).to.equal(report.totalInclVat.getAmount());
     }
-    // Check categories
     if (report.data.categories) {
       let sumExclVat = 0;
       let sumInclVat = 0;
@@ -84,7 +81,6 @@ describe('ReportService', () => {
       expect(sumExclVat).to.equal(report.totalExclVat.getAmount());
       expect(sumInclVat).to.equal(report.totalInclVat.getAmount());
     }
-    // Check POS
     if (report.data.pos) {
       let sumExclVat = 0;
       let sumInclVat = 0;
@@ -95,7 +91,6 @@ describe('ReportService', () => {
       expect(sumExclVat).to.equal(report.totalExclVat.getAmount());
       expect(sumInclVat).to.equal(report.totalInclVat.getAmount());
     }
-    // Check containers
     if (report.data.containers) {
       let sumExclVat = 0;
       let sumInclVat = 0;
@@ -106,7 +101,6 @@ describe('ReportService', () => {
       expect(sumExclVat).to.equal(report.totalExclVat.getAmount());
       expect(sumInclVat).to.equal(report.totalInclVat.getAmount());
     }
-    // Check VAT
     if (report.data.vat) {
       let sumExclVat = 0;
       let sumInclVat = 0;
@@ -232,9 +226,11 @@ describe('ReportService', () => {
 
       it('should return the total income of a user with mixed transactions before and after the fromDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          await createTransactions(debtor.id, creditor.id, 2, -4000);  // Before fromDate
+          // Before fromDate.
+          await createTransactions(debtor.id, creditor.id, 2, -4000);
           const fromDate = new Date(new Date().getTime() - 1000);
-          const transactions = await createTransactions(debtor.id, creditor.id, 3); // After fromDate
+          // After fromDate.
+          const transactions = await createTransactions(debtor.id, creditor.id, 3);
           await checkTransactionsSalesReport(transactions.transactions, {
             fromDate,
             tillDate: new Date(2050, 0, 0),
@@ -294,9 +290,11 @@ describe('ReportService', () => {
 
       it('should return the total income of a user with mixed transactions before and after the tillDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const transactions = await createTransactions(debtor.id, creditor.id, 3); // Before tillDate
+          // Before tillDate.
+          const transactions = await createTransactions(debtor.id, creditor.id, 3);
           const tillDate = new Date(new Date().getTime() + 2000);
-          await createTransactions(debtor.id, creditor.id, 2, 4000);  // After tillDate
+          // After tillDate.
+          await createTransactions(debtor.id, creditor.id, 2, 4000);
           await checkTransactionsSalesReport(transactions.transactions, {
             fromDate: new Date(2000, 0, 0),
             tillDate,
@@ -322,9 +320,11 @@ describe('ReportService', () => {
       await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
         await createTransactions(debtor.id, creditor.id, 2, -5000);
         const fromDate = new Date(new Date().getTime() - 4000);
-        const transactionsWithin = await createTransactions(debtor.id, creditor.id, 3, -3000);  // Within range
+        // Within range.
+        const transactionsWithin = await createTransactions(debtor.id, creditor.id, 3, -3000);
         const tillDate = new Date(new Date().getTime() - 1000);
-        await createTransactions(debtor.id, creditor.id, 2); // After tillDate
+        // After tillDate.
+        await createTransactions(debtor.id, creditor.id, 2);
 
         await checkTransactionsSalesReport(transactionsWithin.transactions, {
           fromDate,
@@ -459,7 +459,8 @@ describe('ReportService', () => {
     describe('fromDate filter', () => {
       it('should return the total expenditure of a user with a transactions in the past', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const transactions = await createTransactions(debtor.id, creditor.id, 3, -5000); // Transactions in the past
+          // Transactions in the past.
+          const transactions = await createTransactions(debtor.id, creditor.id, 3, -5000);
           await checkTransactionsBuyerReport(transactions.transactions, {
             fromDate: new Date(2000, 0, 0),
             tillDate: new Date(2050, 0, 0),
@@ -470,8 +471,10 @@ describe('ReportService', () => {
 
       it('should return the total expenditure of a user with transactions right before the fromDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const fromDate = new Date(new Date().getTime() - 1000); // Set fromDate to 1 second before current time
-          await createTransactions(debtor.id, creditor.id, 3, -3000); // Transactions 3 seconds in the past
+          // One second before now.
+          const fromDate = new Date(new Date().getTime() - 1000);
+          // Transactions 3 seconds in the past.
+          await createTransactions(debtor.id, creditor.id, 3, -3000);
           await checkTransactionsBuyerReport([{ tId: 0, amount: 0 }], {
             fromDate,
             tillDate: new Date(2050, 0, 0),
@@ -482,8 +485,10 @@ describe('ReportService', () => {
 
       it('should return the total expenditure of a user with transactions right after the fromDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const fromDate = new Date(new Date().getTime() - 2000); // Set fromDate to 2 seconds before current time
-          const transactions = await createTransactions(debtor.id, creditor.id, 3, -1000); // Transactions 1 second in the past
+          // Two seconds before now.
+          const fromDate = new Date(new Date().getTime() - 2000);
+          // Transactions 1 second in the past.
+          const transactions = await createTransactions(debtor.id, creditor.id, 3, -1000);
           await checkTransactionsBuyerReport(transactions.transactions, {
             fromDate,
             tillDate: new Date(2050, 0, 0),
@@ -494,9 +499,11 @@ describe('ReportService', () => {
 
       it('should return the total expenditure of a user with mixed transactions before and after the fromDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          await createTransactions(debtor.id, creditor.id, 2, -2000);  // (before fromDate)
+          // Before fromDate.
+          await createTransactions(debtor.id, creditor.id, 2, -2000);
           const fromDate = new Date(new Date().getTime());
-          const transactions = await createTransactions(debtor.id, creditor.id, 3, 2000); // (after fromDate)
+          // After fromDate.
+          const transactions = await createTransactions(debtor.id, creditor.id, 3, 2000);
           await checkTransactionsBuyerReport(transactions.transactions, {
             fromDate,
             tillDate: new Date(2050, 0, 0),
@@ -507,7 +514,8 @@ describe('ReportService', () => {
 
       it('should return the total expenditure of a user from the exact fromDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const fromDate = new Date(new Date().getTime() - 1000); // Set fromDate to 1 second before current time
+          // One second before now.
+          const fromDate = new Date(new Date().getTime() - 1000);
           const transactions = await createTransactions(debtor.id, creditor.id, 3);
           await checkTransactionsBuyerReport(transactions.transactions, {
             fromDate,
@@ -521,7 +529,8 @@ describe('ReportService', () => {
     describe('tillDate filter', () => {
       it('should return the total expenditure of a user with transactions before the tillDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const tillDate = new Date(new Date().getTime() + 1000); // Set tillDate to 1 second after current time
+          // One second after now.
+          const tillDate = new Date(new Date().getTime() + 1000);
           const transactions = await createTransactions(debtor.id, creditor.id, 3);
           await checkTransactionsBuyerReport(transactions.transactions, {
             fromDate: new Date(2000, 0, 0),
@@ -533,8 +542,10 @@ describe('ReportService', () => {
 
       it('should return the total expenditure of a user with transactions right after the tillDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const tillDate = new Date(new Date().getTime() + 1000); // Set tillDate to 1 second after current time
-          await createTransactions(debtor.id, creditor.id, 3, 2000); // Transactions 2 seconds in the future
+          // One second after now.
+          const tillDate = new Date(new Date().getTime() + 1000);
+          // Transactions 2 seconds in the future.
+          await createTransactions(debtor.id, creditor.id, 3, 2000);
           await checkTransactionsBuyerReport([{ tId: 0, amount: 0 }], {
             fromDate: new Date(2000, 0, 0),
             tillDate,
@@ -545,8 +556,10 @@ describe('ReportService', () => {
 
       it('should return the total expenditure of a user with transactions right before the tillDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const tillDate = new Date(new Date().getTime() + 2000); // Set tillDate to 2 seconds after current time
-          const transactions = await createTransactions(debtor.id, creditor.id, 3, 1000); // Transactions 1 second in the future
+          // Two seconds after now.
+          const tillDate = new Date(new Date().getTime() + 2000);
+          // Transactions 1 second in the future.
+          const transactions = await createTransactions(debtor.id, creditor.id, 3, 1000);
           await checkTransactionsBuyerReport(transactions.transactions, {
             fromDate: new Date(2000, 0, 0),
             tillDate,
@@ -570,7 +583,8 @@ describe('ReportService', () => {
 
       it('should return the total expenditure of a user till the exact tillDate', async () => {
         await inUserContext((await UserFactory()).clone(2), async (debtor: User, creditor: User) => {
-          const tillDate = new Date(new Date().getTime() + 1000); // Set tillDate to 1 second after current time
+          // One second after now.
+          const tillDate = new Date(new Date().getTime() + 1000);
           const transactions = await createTransactions(debtor.id, creditor.id, 3);
           await checkTransactionsBuyerReport(transactions.transactions, {
             fromDate: new Date(2000, 0, 0),

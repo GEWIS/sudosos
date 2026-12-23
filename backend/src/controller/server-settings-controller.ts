@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the server-settings-controller.
- *
  * @module internal/server-settings
  */
 

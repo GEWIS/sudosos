@@ -18,9 +18,6 @@
  *  @license
  */
 
-/**
- * Represents a parsed room name with its components.
- */
 export interface ParsedRoom {
   entityType: string;
   entityId: number | null;
@@ -34,7 +31,7 @@ export interface ParsedRoom {
  * - {entity_type}:{entity_id}:{event_type} (e.g., "pos:123:transactions")
  * - {entity_type}:{event_type} (e.g., "transactions:all") for global listeners
  * - Pattern with {id} placeholder (e.g., "pos:{id}:transactions") for matching
- * 
+ *
  * @param room - The room name to parse, or a pattern with {id} placeholder.
  * @returns Parsed room information or null if invalid format.
  */
@@ -66,7 +63,8 @@ export function parseRoom(room: string): ParsedRoom | null {
   if (patternMatch) {
     return {
       entityType: patternMatch[1],
-      entityId: null, // Placeholder, will be resolved later
+      // The {id} placeholder has no numeric id.
+      entityId: null,
       eventType: patternMatch[2],
       isGlobal: false,
     };
@@ -78,17 +76,12 @@ export function parseRoom(room: string): ParsedRoom | null {
 /**
  * Checks if a room name matches a pattern.
  * Supports exact matches and patterns with {id} placeholder.
- * @param pattern - The pattern (may contain {id} placeholder).
- * @param room - The room name to match.
- * @returns True if the room matches the pattern.
  */
 export function matchesRoomPattern(pattern: string, room: string): boolean {
-  // Exact match
   if (pattern === room) {
     return true;
   }
 
-  // Pattern match with {id} placeholder
   const regexPattern = pattern.replace(/\{id\}/g, '(\\d+)');
   const regex = new RegExp(`^${regexPattern}$`);
   return regex.test(room);

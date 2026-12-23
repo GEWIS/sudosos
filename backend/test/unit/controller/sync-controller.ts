@@ -173,9 +173,7 @@ describe('SyncController', () => {
     });
 
     it('should return correct model when services are available', async () => {
-      // This test would need actual sync services to be configured
-      // For now, we test the error case which is the expected behavior
-      // when no sync services are configured in the test environment
+      // No sync services are configured in the test environment, so only the error case is tested.
       const res = await request(ctx.app)
         .get('/sync/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -193,14 +191,12 @@ describe('SyncController', () => {
     let originalEnableLdap: string | undefined;
 
     beforeEach(() => {
-      // Store original values of specific environment variables
       originalGewisdbApiKey = process.env.GEWISDB_API_KEY;
       originalGewisdbApiUrl = process.env.GEWISDB_API_URL;
       originalEnableLdap = process.env.ENABLE_LDAP;
     });
 
     afterEach(() => {
-      // Restore original values of specific environment variables
       if (originalGewisdbApiKey === undefined) {
         delete process.env.GEWISDB_API_KEY;
       } else {
@@ -219,7 +215,6 @@ describe('SyncController', () => {
     });
 
     it('should work with GEWISDB service enabled', async () => {
-      // Enable GEWISDB service
       process.env.GEWISDB_API_KEY = 'test-key';
       process.env.GEWISDB_API_URL = 'http://test-url.com';
 
@@ -273,7 +268,6 @@ describe('SyncController', () => {
     });
 
     it('should use all available services when no service filter is provided', async () => {
-      // Enable both services
       process.env.ENABLE_LDAP = 'true';
       process.env.GEWISDB_API_KEY = 'test-key';
       process.env.GEWISDB_API_URL = 'http://test-url.com';

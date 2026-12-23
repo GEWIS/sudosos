@@ -25,8 +25,6 @@ import { UserGotInactiveAdministrativeCostOptions } from '../../notifications/no
 
 
 /**
- * This is the module page of the user-got-inactive-administrative-cost.
- *
  * @module internal/mailer
  */
 

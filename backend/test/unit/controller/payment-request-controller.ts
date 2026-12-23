@@ -96,14 +96,12 @@ describe('PaymentRequestController', (): void => {
     // so the "own vs all" relation checks are exercisable.
     const paymentRequests = await new PaymentRequestSeeder().seed([localUser], adminUser, 8);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -112,7 +110,7 @@ describe('PaymentRequestController', (): void => {
     const otherUserToken = await signTokenFor(otherUser, tokenHandler, 'nonce other');
 
     const controller = new PaymentRequestController({ specification, roleManager });
-    const userController = new UserController({ specification, roleManager }, tokenHandler);
+    const userController = new UserController({ specification, roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/payment-requests', controller.getRouter());

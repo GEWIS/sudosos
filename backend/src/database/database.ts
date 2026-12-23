@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the database.
- *
  * @module internal/database
  */
 
@@ -169,9 +167,15 @@ import {
   InactiveNotificationSentAt1798900000001,
 } from '../migrations/1798900000001-inactive-notification-sent-at';
 import { AuditLogSystemActor1798900000002 } from '../migrations/1798900000002-audit-log-system-actor';
+import { FineReports1798900000003 } from '../migrations/1798900000003-fine-reports';
 import {
   PayoutRequestStatusChangedBy1798900000004,
 } from '../migrations/1798900000004-payout-request-status-changed-by';
+import { InactiveCostReports1798900000005 } from '../migrations/1798900000005-inactive-cost-reports';
+import FineReport from '../entity/report/fine-report';
+import FineReportPdf from '../entity/file/fine-report-pdf';
+import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
+import InactiveAdministrativeCostReportPdf from '../entity/file/inactive-administrative-cost-report-pdf';
 
 function getDataSourceOptions(): DataSourceOptions {
   const config = Config.get();
@@ -253,7 +257,9 @@ function getDataSourceOptions(): DataSourceOptions {
       TransferReversesId1798900000000,
       InactiveNotificationSentAt1798900000001,
       AuditLogSystemActor1798900000002,
+      FineReports1798900000003,
       PayoutRequestStatusChangedBy1798900000004,
+      InactiveCostReports1798900000005,
     ],
     extra: {
       authPlugins: {
@@ -288,6 +294,10 @@ function getDataSourceOptions(): DataSourceOptions {
       Fine,
       FineHandoutEvent,
       UserFineGroup,
+      FineReport,
+      FineReportPdf,
+      InactiveAdministrativeCostReport,
+      InactiveAdministrativeCostReportPdf,
       Transaction,
       SubTransaction,
       SubTransactionRow,

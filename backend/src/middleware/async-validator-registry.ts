@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the async-validator-registry.
- *
  * @module internal/middleware
  */
 
@@ -65,10 +63,6 @@ export default class AsyncValidatorRegistry {
     this.registry.set(modelName, { factory, buildTarget });
   }
 
-  /**
-   * Retrieve the registry entry for the given model name, or undefined if none.
-   * @param modelName - The Swagger model name to look up.
-   */
   public get(modelName: string): RegistryEntry | undefined {
     return this.registry.get(modelName);
   }

@@ -201,7 +201,7 @@ export type BalanceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} DebtorErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,USER_DELETED,FINES_ALREADY_HANDED_OUT,PDF_SERVICE_FAILED - Reason the debtor request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,FINE_HANDOUT_EVENT_NOT_FOUND,FINE_NOT_FOUND,USER_DELETED,FINES_ALREADY_HANDED_OUT,PDF_SERVICE_FAILED,INVALID_DATE_RANGE,FINE_REPORT_NOT_FOUND,OVERLAPPING_REPORT,REPORTED_FINE,REPORTED_FINE_HANDOUT,REPORTED_WAIVER,VAT_GROUP_NOT_CONFIGURED,FINE_REPORT_CANCELLED,PDF_NOT_FOUND - Reason the debtor request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type DebtorErrorResponse = ErrorResponse<
@@ -211,11 +211,20 @@ export type DebtorErrorResponse = ErrorResponse<
 | 'USER_DELETED'
 | 'FINES_ALREADY_HANDED_OUT'
 | 'PDF_SERVICE_FAILED'
+| 'INVALID_DATE_RANGE'
+| 'FINE_REPORT_NOT_FOUND'
+| 'OVERLAPPING_REPORT'
+| 'REPORTED_FINE'
+| 'REPORTED_FINE_HANDOUT'
+| 'REPORTED_WAIVER'
+| 'VAT_GROUP_NOT_CONFIGURED'
+| 'FINE_REPORT_CANCELLED'
+| 'PDF_NOT_FOUND'
 >;
 
 /**
  * @typedef {object} InactiveAdministrativeCostErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,USER_DELETED,INSUFFICIENT_BALANCE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED - Reason the inactive administrative cost request was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,COST_NOT_FOUND,USER_DELETED,INSUFFICIENT_BALANCE,NOT_IMPLEMENTED,PDF_SERVICE_FAILED,INVALID_DATE_RANGE,COST_REPORT_NOT_FOUND,OVERLAPPING_REPORT,REPORTED_COST,VAT_GROUP_NOT_CONFIGURED,COST_REPORT_CANCELLED,PDF_NOT_FOUND - Reason the inactive administrative cost request was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
@@ -225,6 +234,13 @@ export type InactiveAdministrativeCostErrorResponse = ErrorResponse<
 | 'INSUFFICIENT_BALANCE'
 | 'NOT_IMPLEMENTED'
 | 'PDF_SERVICE_FAILED'
+| 'INVALID_DATE_RANGE'
+| 'COST_REPORT_NOT_FOUND'
+| 'COST_REPORT_CANCELLED'
+| 'PDF_NOT_FOUND'
+| 'OVERLAPPING_REPORT'
+| 'REPORTED_COST'
+| 'VAT_GROUP_NOT_CONFIGURED'
 >;
 
 /**
@@ -435,7 +451,7 @@ export type UserNotificationPreferenceErrorResponse = ErrorResponse<
  * `VALIDATION_ERROR` comes from request body validation and is a
  * `ValidationResponse`, which also carries `valid` and `errors`.
  * @typedef {object} UserErrorResponse
- * @property {string} code.required - enum:VALIDATION_ERROR,INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,SYSTEM_DEFAULT_ROLE,NO_SAVED_NFC,NFC_NOT_FOUND,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT - Reason the user operation was rejected
+ * @property {string} code.required - enum:VALIDATION_ERROR,INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,SYSTEM_DEFAULT_ROLE,NO_SAVED_NFC,NFC_NOT_FOUND,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT,REPORTED_WAIVER - Reason the user operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type UserErrorResponse = ErrorResponse<
@@ -466,6 +482,7 @@ export type UserErrorResponse = ErrorResponse<
 | 'PDF_SERVICE_FAILED'
 | 'ROLE_ESCALATION'
 | 'ROLE_MANAGEMENT_LOCKOUT'
+| 'REPORTED_WAIVER'
 >;
 
 /**
@@ -567,8 +584,7 @@ const RBAC_ERROR_STATUS: Record<RbacErrorCode | RbacAssignmentErrorCode, 400 | 4
 };
 
 /**
- * The HTTP status an RBAC error code is answered with.
- * @param code - the RBAC error code.
+ * Returns the HTTP status an RBAC error code is answered with.
  */
 export function rbacErrorStatus(code: RbacErrorCode | RbacAssignmentErrorCode): 400 | 403 | 404 | 409 {
   return RBAC_ERROR_STATUS[code];

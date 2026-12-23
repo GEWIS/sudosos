@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the specification-validation.
- *
  * @module helpers
  */
 
@@ -54,51 +52,38 @@ export class ValidationError implements Joinable {
   }
 }
 
-// Type representing a failed validation.
 export type Fail<F> = { fail: F };
-// Type representing a successful validation
 export type Pass<P> = { pass: P };
-// A validation can either Pass or Fail
 export type Either<F, P> = Fail<F> | Pass<P>;
-// A validation is a function that evaluates 'val' such that it either Passes or Fails.
 export type ValidationRule<T, F> = (val: T) => Either<F, T> | Promise<Either<F, T>>;
-// A subspecification is the notion that we can verify properties of an object
-// by giving a key and the specification for that property.
 export type SubSpecification<T, F> = [Specification<T[any], F>, keyof T, F];
-// A specification is a array of rules or a subspecification for one of its parameters.
 export type Specification<T, F> = (ValidationRule<T, F> | SubSpecification<T, F>)[];
 
-// Test if result is fail.
 export function isFail<L, R>(value: Either<L, R>): value is Fail<L> {
   return 'fail' in value;
 }
 
-// Test is if result is pass.
 export function isPass<L, R>(value: Either<L, R>): value is Pass<R> {
   return 'pass' in value;
 }
 
-// Shorthand for making a Fail.
 export function toFail<L>(fail: L): Fail<L> {
   return { fail };
 }
 
-// Shorthand for making a Pass.
 export function toPass<R>(pass: R): Pass<R> {
   return { pass };
 }
 
 /**
- * Function that validates the given param against a specification.
- * @param target - Object to verify
- * @param specifications - Specification to use
+ * Validates `target` against the given specifications in order, stops at the
+ * first failure and returns the target when all pass.
  */
 export async function validateSpecification<T, F extends Joinable>(target: T,
   specifications: Specification<T, F>): Promise<Either<Joinable, T>> {
   for (let i = 0; i < specifications.length; i += 1) {
     const spec = specifications[i];
     if (Array.isArray(spec)) {
-      // Recurse on Specification
       const [subSpec, property, trace] = spec as SubSpecification<T, F>;
       const result = await validateSpecification(target[property], subSpec);
 
@@ -106,7 +91,6 @@ export async function validateSpecification<T, F extends Joinable>(target: T,
         return toFail(trace.join(result.fail));
       }
     } else {
-      // Check rule
       const result = await spec(target);
       if (isFail(result)) return result;
     }
@@ -115,8 +99,8 @@ export async function validateSpecification<T, F extends Joinable>(target: T,
 }
 
 /**
- * Turn a specification for an property into a specification for an array of that property.
- * @param spec
+ * Creates a validation rule that checks every element of an array against
+ * `spec`. A missing array passes.
  */
 export function createArrayRule<T>(spec: Specification<T, Joinable>)
 : ValidationRule<T[], Joinable> {

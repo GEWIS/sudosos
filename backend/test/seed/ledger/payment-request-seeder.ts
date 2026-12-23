@@ -24,17 +24,15 @@ import PaymentRequest from '../../../src/entity/payment-request/payment-request'
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 
 /**
- * Seeds a mix of PaymentRequest rows covering the four derived statuses:
- * PENDING, PAID, CANCELLED, EXPIRED. Used by the test suite to assert
- * filtering/pagination and by dev seeding to give the dashboard something
- * to render.
+ * Seeds PaymentRequest rows covering the four derived statuses: PENDING, PAID,
+ * CANCELLED and EXPIRED.
  *
- * Rows are created by index % 4 so the distribution is deterministic and
- * independent of the order `users` is passed in.
+ * Rows are assigned a status by index % 4, so the distribution is deterministic
+ * and independent of the order `users` is passed in.
  */
 export default class PaymentRequestSeeder extends WithManager {
   /**
-   * Seed `count` (default 8) PaymentRequest rows spread across the given
+   * Seeds `count` (default 8) PaymentRequest rows spread across the given
    * users. Each user gets at least one request when `count >= users.length`.
    *
    * @param users - Candidate beneficiaries that receive the seeded payment
@@ -82,7 +80,6 @@ export default class PaymentRequestSeeder extends WithManager {
           break;
       }
 
-      // eslint-disable-next-line no-await-in-loop
       const saved = await this.manager.getRepository(PaymentRequest).save(r);
       rows.push(saved);
     }

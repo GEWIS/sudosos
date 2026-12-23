@@ -47,8 +47,6 @@ import {
 } from '../templates/notification-email-templates';
 
 /**
- * This is the module page of the mail-channel.
- *
  * @module notifications
  */
 

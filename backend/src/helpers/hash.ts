@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the hash.
- *
  * @module helpers
  */
 
@@ -28,7 +26,6 @@ import crypto from 'crypto';
 
 /**
  * Returns the sha256 hash of an object.
- * @param jsonObject
  */
 export function hashJSON(jsonObject: object): string {
   const jsonString = JSON.stringify(jsonObject);

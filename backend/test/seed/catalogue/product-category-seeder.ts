@@ -38,9 +38,6 @@ export default class ProductCategorySeeder extends WithManager {
     return { beer, softDrinks };
   }
 
-  /**
-   * Seeds a default dataset of product categories, and stores them in the database.
-   */
   public async seed(): Promise<ProductCategory[]> {
     const rootCategories = await this.manager.save(ProductCategory, [
       {

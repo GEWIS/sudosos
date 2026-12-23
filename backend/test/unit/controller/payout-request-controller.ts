@@ -30,6 +30,8 @@ import PayoutRequest from '../../../src/entity/transactions/payout/payout-reques
 import Database from '../../../src/database/database';
 import PayoutRequestRequest from '../../../src/controller/request/payout-request-request';
 import TokenHandler from '../../../src/authentication/token-handler';
+import { payoutRequestRequestSpec } from '../../../src/controller/request/validators/payout-request-request-spec';
+import { isFail, validateSpecification } from '../../../src/helpers/specification-validation';
 import RoleManager from '../../../src/rbac/role-manager';
 import Swagger from '../../../src/start/swagger';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -93,14 +95,12 @@ describe('PayoutRequestController', () => {
     const adminUser = users.filter((u) => u.type === UserType.LOCAL_ADMIN)[0];
     const localUser = users.filter((u) => u.type === UserType.LOCAL_USER)[0];
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -157,7 +157,6 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(200);
 
       const payoutRequests = res.body.records as BasePayoutRequestResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(payoutRequests.length).to.equal(pagination.take);
@@ -582,6 +581,15 @@ describe('PayoutRequestController', () => {
       expect(await PayoutRequest.count()).to.equal(countBefore);
     });
 
+    it('should reject missing bank details in the specification itself', async () => {
+      for (const field of ['bankAccountNumber', 'bankAccountName']) {
+        const result = await validateSpecification(
+          { ...ctx.validPayoutRequestRequest, [field]: undefined }, payoutRequestRequestSpec(),
+        );
+        expect(isFail(result), field).to.be.true;
+      }
+    });
+
     it('should return 400 VALIDATION_ERROR if the bank account number is not a valid IBAN', async () => {
       const countBefore = await PayoutRequest.count();
       const invalid = [
@@ -778,7 +786,6 @@ describe('PayoutRequestController', () => {
           currency: 'EUR',
         }, bankAccountNumber: 'NL22 ABNA 0528195913', bankAccountName: 'Studievereniging GEWIS', forId: user.id };
 
-        // POST new payout request
         let res = await request(ctx.app)
           .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -789,7 +796,6 @@ describe('PayoutRequestController', () => {
         const balance = await new BalanceService().getBalance(user.id);
         expect(balance.amount.amount).to.be.lessThan(amount);
 
-        // Try to approve payout request
         res = await request(ctx.app)
           .post(`/payout-requests/${res.body.id}/approve`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);

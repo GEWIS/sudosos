@@ -6,52 +6,123 @@
     modal
     :visible="visible"
     @hide="emit('close')"
-    @show="addListenerOnDialogueOverlay(dialog)"
+    @show="handleShow"
     @update:visible="emit('update:visible', $event)"
   >
-    <div class="flex flex-col gap-4">
-      <div class="flex flex-col gap-2">
-        <label class="font-semibold">{{ t('modules.financial.administrative.report.fromDate') }}</label>
-        <DatePicker
-          v-model="fromDate"
-          date-format="dd-mm-yy"
-          :max-date="toDate || undefined"
-          :placeholder="t('common.placeholders.selectFromDate')"
-        />
-      </div>
-      <div class="flex flex-col gap-2">
-        <label class="font-semibold">{{ t('modules.financial.administrative.report.toDate') }}</label>
-        <DatePicker
-          v-model="toDate"
-          date-format="dd-mm-yy"
-          :min-date="fromDate || undefined"
-          :placeholder="t('common.placeholders.selectToDate')"
-        />
-      </div>
-    </div>
-    <template #footer>
-      <div class="flex flex-row gap-2 justify-end">
-        <Button :label="t('common.cancel')" outlined @click="handleClose" />
+    <div class="flex flex-col gap-6">
+      <div v-if="canCreate" class="flex flex-col gap-4">
+        <div class="flex flex-col gap-2">
+          <label class="font-semibold">{{ t('modules.financial.administrative.report.fromDate') }}</label>
+          <DatePicker
+            v-model="fromDate"
+            date-format="dd-mm-yy"
+            :max-date="toDate || undefined"
+            :placeholder="t('common.placeholders.selectFromDate')"
+          />
+        </div>
+        <div class="flex flex-col gap-2">
+          <label class="font-semibold">{{ t('modules.financial.administrative.report.toDate') }}</label>
+          <DatePicker
+            v-model="toDate"
+            date-format="dd-mm-yy"
+            :min-date="fromDate || undefined"
+            :placeholder="t('common.placeholders.selectToDate')"
+          />
+        </div>
+        <div class="flex flex-col gap-2">
+          <label class="font-semibold" for="administrative-cost-report-reference">
+            {{ t('modules.financial.administrative.report.reference') }}
+          </label>
+          <InputText
+            id="administrative-cost-report-reference"
+            v-model="reference"
+            :placeholder="t('modules.financial.administrative.report.reference')"
+            type="text"
+          />
+        </div>
         <Button
-          :disabled="!canDownload || pdfLoading"
+          class="self-end"
+          :disabled="!isComplete || isCreating"
           icon="pi pi-file-export"
-          :label="t('common.downloadPdf')"
-          :loading="pdfLoading"
-          @click="downloadReport"
+          :label="t('modules.financial.administrative.report.create')"
+          :loading="isCreating"
+          @click="createReport"
         />
       </div>
-    </template>
+
+      <DataTable
+        data-key="id"
+        :first="skip"
+        lazy
+        :loading="isLoading"
+        paginator
+        :rows="ROWS"
+        :total-records="count"
+        :value="reports"
+        @page="onPage"
+      >
+        <template #empty>{{ t('modules.financial.administrative.report.empty') }}</template>
+        <Column field="id" :header="t('common.id')">
+          <template #body="{ data }">
+            <span class="flex flex-row items-center gap-2">
+              {{ reportNumber(data.id) }}
+              <Tag
+                v-if="data.cancelledAt"
+                severity="danger"
+                :value="t('modules.financial.administrative.report.cancelled')"
+              />
+            </span>
+          </template>
+        </Column>
+        <Column :header="t('modules.financial.administrative.report.period')">
+          <template #body="{ data }">
+            {{ `${formatDateFromString(data.fromDate)} – ${formatDateFromString(data.toDate)}` }}
+          </template>
+        </Column>
+        <Column field="reference" :header="t('modules.financial.administrative.report.reference')" />
+        <Column :header="t('common.amount')">
+          <template #body="{ data }">{{ formatDineroObject(data.totalAmountInclVat) }}</template>
+        </Column>
+        <Column :header="t('common.actions')">
+          <template #body="{ data }">
+            <span class="flex flex-row gap-2">
+              <Button
+                v-tooltip.top="t('common.downloadPdf')"
+                :aria-label="t('common.downloadPdf')"
+                class="p-button-rounded p-button-text p-button-plain"
+                icon="pi pi-download"
+                type="button"
+                @click="downloadReport(data.id)"
+              />
+              <Button
+                v-if="canDelete && !data.cancelledAt"
+                v-tooltip.top="t('common.delete')"
+                :aria-label="t('common.delete')"
+                class="p-button-rounded p-button-text p-button-plain"
+                icon="pi pi-trash"
+                type="button"
+                @click="confirmDelete(data.id)"
+              />
+            </span>
+          </template>
+        </Column>
+      </DataTable>
+    </div>
   </Dialog>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { addListenerOnDialogueOverlay } from '@sudosos/sudosos-frontend-common';
+import type { InactiveAdministrativeCostReportResponse } from '@gewis/sudosos-client';
+import { addListenerOnDialogueOverlay, isAllowed } from '@sudosos/sudosos-frontend-common';
 import { useI18n } from 'vue-i18n';
+import type { DataTablePageEvent } from 'openvue/datatable';
+import { useConfirm } from 'openvue/useconfirm';
 import { useToast } from 'openvue/usetoast';
-import { AxiosError } from 'axios';
+import type { AxiosError } from 'axios';
 import apiService from '@/services/ApiService';
 import { handleError } from '@/utils/errorUtils';
+import { formatDateFromString, formatDineroObject } from '@/utils/formatterUtils';
 
 interface Props {
   visible?: boolean;
@@ -66,21 +137,59 @@ const emit = defineEmits<{
   close: [];
 }>();
 
+const ROWS = 5;
+
 const { t } = useI18n();
 const toast = useToast();
+const confirm = useConfirm();
 const dialog = ref();
+
+const canCreate = computed(() => isAllowed('create', ['all'], 'InactiveAdministrativeCost', ['any']));
+const canDelete = computed(() => isAllowed('delete', ['all'], 'InactiveAdministrativeCost', ['any']));
 
 const fromDate = ref<Date | null>(null);
 const toDate = ref<Date | null>(null);
-const pdfLoading = ref(false);
+const reference = ref('');
+const isCreating = ref(false);
 
-const canDownload = computed(() => fromDate.value !== null && toDate.value !== null);
+const reports = ref<InactiveAdministrativeCostReportResponse[]>([]);
+const count = ref(0);
+const skip = ref(0);
+const isLoading = ref(false);
 
-function handleClose() {
-  fromDate.value = null;
-  toDate.value = null;
-  emit('update:visible', false);
-  emit('close');
+const isComplete = computed(
+  () => fromDate.value !== null && toDate.value !== null && reference.value.trim().length > 0,
+);
+
+function handleShow() {
+  addListenerOnDialogueOverlay(dialog.value);
+  skip.value = 0;
+  void fetchReports();
+}
+
+function onPage(event: DataTablePageEvent) {
+  skip.value = event.first;
+  void fetchReports();
+}
+
+async function fetchReports() {
+  isLoading.value = true;
+  try {
+    const { data } = await apiService.inactiveAdministrativeCosts.listInactiveAdministrativeCostReports({
+      take: ROWS,
+      skip: skip.value,
+    });
+    reports.value = data.records;
+    count.value = data._pagination.count ?? 0;
+  } catch (err) {
+    handleError(err as AxiosError, toast);
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+function reportNumber(id: number): string {
+  return `SDS-IC-${String(id).padStart(4, '0')}`;
 }
 
 function formatDateToYYYYMMDD(date: Date): string {
@@ -90,63 +199,70 @@ function formatDateToYYYYMMDD(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-async function downloadReport() {
-  if (!fromDate.value || !toDate.value) return;
+async function createReport() {
+  if (!fromDate.value || !toDate.value || !isComplete.value) return;
 
-  pdfLoading.value = true;
+  isCreating.value = true;
   try {
-    // Format dates as YYYY-MM-DD (date only, no time)
-    const fromDateStr = formatDateToYYYYMMDD(fromDate.value);
-    const toDateStr = formatDateToYYYYMMDD(toDate.value);
-
-    const report = await apiService.inactiveAdministrativeCosts.getInactiveAdministrativeCostReportPdf(
-      { fromDate: fromDateStr, tillDate: toDateStr },
-      { responseType: 'arraybuffer' },
-    );
-
-    // Create a Blob from the PDF buffer data
-    const blob = new Blob([report.data], { type: 'application/pdf' });
-
-    // Create a URL for the Blob
-    const url = URL.createObjectURL(blob);
-
-    // Create a link element
-    const link = document.createElement('a');
-    link.href = url;
-
-    // Set the file name for the download
-    link.download = `AdministrativeCostReport_${fromDateStr}_${toDateStr}.pdf`;
-
-    // Programmatically click the link to trigger the download
-    link.click();
-
-    // Clean up by revoking the object URL
-    URL.revokeObjectURL(url);
-
-    toast.add({
-      summary: t('common.toast.success.success'),
-      detail: t('modules.financial.administrative.report.downloadSuccess'),
-      severity: 'success',
-      life: 3000,
+    const { data: report } = await apiService.inactiveAdministrativeCosts.createInactiveAdministrativeCostReport({
+      createInactiveAdministrativeCostReportRequest: {
+        fromDate: formatDateToYYYYMMDD(fromDate.value),
+        toDate: formatDateToYYYYMMDD(toDate.value),
+        reference: reference.value.trim(),
+      },
     });
-
-    handleClose();
+    fromDate.value = null;
+    toDate.value = null;
+    reference.value = '';
+    showSuccess(t('modules.financial.administrative.report.createSuccess'));
+    skip.value = 0;
+    // The report exists now, so a failed download is retried from the list.
+    await Promise.all([fetchReports(), downloadReport(report.id)]);
   } catch (err) {
-    if (err instanceof AxiosError) {
-      handleError(err, toast);
-    } else {
-      console.error('Error downloading PDF:', err);
-      toast.add({
-        summary: t('common.toast.error.error'),
-        detail: t('modules.financial.administrative.report.downloadError'),
-        severity: 'error',
-        life: 3000,
-      });
-    }
+    handleError(err as AxiosError, toast);
   } finally {
-    pdfLoading.value = false;
+    isCreating.value = false;
   }
 }
-</script>
 
-<style scoped lang="scss"></style>
+async function downloadReport(id: number) {
+  try {
+    const { data } = await apiService.inactiveAdministrativeCosts.getStoredInactiveAdministrativeCostReportPdf(
+      { id },
+      { responseType: 'arraybuffer' },
+    );
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${reportNumber(id)}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    handleError(err as AxiosError, toast);
+  }
+}
+
+function confirmDelete(id: number) {
+  confirm.require({
+    header: t('common.areYouSure'),
+    message: t('modules.financial.administrative.report.confirmDelete', { number: reportNumber(id) }),
+    acceptLabel: t('common.delete'),
+    rejectLabel: t('common.cancel'),
+    accept: () => void deleteReport(id),
+  });
+}
+
+async function deleteReport(id: number) {
+  try {
+    await apiService.inactiveAdministrativeCosts.deleteInactiveAdministrativeCostReport({ id });
+    showSuccess(t('modules.financial.administrative.report.deleteSuccess'));
+    await fetchReports();
+  } catch (err) {
+    handleError(err as AxiosError, toast);
+  }
+}
+
+function showSuccess(detail: string) {
+  toast.add({ summary: t('common.toast.success.success'), detail, severity: 'success', life: 3000 });
+}
+</script>

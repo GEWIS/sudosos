@@ -41,8 +41,6 @@ import { ProductCategorySeeder } from '../../seed';
 
 /**
  * Test if the set of productCategories is equal to the full set of productCategories.
- * @param result
- * @param equalset
  */
 function productCategoryEqualset(
   result: ProductCategory[],
@@ -78,11 +76,9 @@ describe('ProductCategoryService', async (): Promise<void> => {
       firstName: 'Audit', lastName: 'Actor', type: UserType.LOCAL_USER, active: true, tosRequired: false,
     } as User);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
-    // initialize context
     ctx = {
       connection,
       specification,
@@ -189,7 +185,6 @@ describe('ProductCategoryService', async (): Promise<void> => {
       expect(categories.length).to.equal(1);
       expect(categories[0].name).to.equal(c1.name);
 
-      // Cleanup
       await ctx.connection.manager.getRepository(ProductCategory).delete(c2.id);
     });
     it('should be able to create a new productCategory with parent', async () => {
@@ -210,7 +205,6 @@ describe('ProductCategoryService', async (): Promise<void> => {
       expect(categories[0].parent).to.not.be.undefined;
       expect(categories[0].parent.id).to.equal(parent.id);
 
-      // Cleanup
       await ctx.connection.manager.getRepository(ProductCategory).delete(c2.id);
     });
     it('should trim whitespace and create a 3-level nested hierarchy', async () => {
@@ -262,7 +256,6 @@ describe('ProductCategoryService', async (): Promise<void> => {
       expect(categories).to.not.be.null;
       expect(categories[0].name).to.equal(c1.name);
 
-      // Cleanup
       await ctx.connection.manager.save(ProductCategory, category);
     });
     it('should not be able to patch an invalid productCategory id', async () => {
@@ -506,11 +499,9 @@ describe('ProductCategoryService', async (): Promise<void> => {
 
     const cleanUp = async (ids: number[]) => {
       for (const id of ids) {
-        // eslint-disable-next-line no-await-in-loop
         await ctx.connection.manager.getRepository(AuditLogEntry).delete({
           entityType: AuditEntityType.PRODUCT_CATEGORY, entityId: String(id),
         });
-        // eslint-disable-next-line no-await-in-loop
         await ctx.connection.manager.getRepository(ProductCategory).delete(id);
       }
     };

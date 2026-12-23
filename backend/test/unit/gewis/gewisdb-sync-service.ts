@@ -29,6 +29,7 @@ import MemberUser from '../../../src/entity/user/member-user';
 import User from '../../../src/entity/user/user';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
+import UserService from '../../../src/service/user-service';
 import Redis from 'ioredis';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
@@ -104,7 +105,6 @@ describe('GewisDBSyncService', () => {
   });
 
   beforeEach(async () => {
-    // Restore the default stub
     rootStubs?.mail.restore();
     await serverSettingsStore.setSetting('allowGewisSyncDelete', false);
     try {
@@ -133,9 +133,9 @@ describe('GewisDBSyncService', () => {
       syncService = new GewisDBSyncService();
       membersApiStub = sinon.createStubInstance(MembersApi);
       basicApiStub = sinon.createStubInstance(BasicApi);
-      // @ts-ignore
+      // @ts-expect-error - `api` is private
       syncService.api = membersApiStub as any;
-      // @ts-ignore
+      // @ts-expect-error - `pinger` is private
       syncService.pinger = basicApiStub as any;
 
       basicApiStub.healthGet.resolves({ data: { healthy: true, sync_paused: false } } as any);
@@ -276,7 +276,6 @@ describe('GewisDBSyncService', () => {
           const result = await syncService.sync(memberUser.user, true);
           expect(result).to.be.true;
 
-          // Check that the user was not actually updated in the database
           const dbUser = await MemberUser.findOne({ where: { userId: memberUser.user.id }, relations: {
             user: true,
           } });
@@ -418,6 +417,24 @@ describe('GewisDBSyncService', () => {
             const dbUser = await User.findOne({ where: { id: memberUser.user.id } });
             await syncService.down(dbUser);
             expect(rootStubs.queueAdd.callCount).to.be.equal(1);
+          },
+        );
+      });
+      it('should not fail or notify when the user was removed during the sync', async () => {
+        await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+        await inUserContext(
+          await (await UserFactory()).clone(1),
+          async (user: User) => {
+            const memberUser = await createMemberUser(user, user.id);
+            await generateBalance(100, memberUser.user.id);
+            sandbox.stub(UserService.prototype, 'closeUser').resolves(undefined);
+            // eslint-disable-next-line @typescript-eslint/dot-notation -- `logger` is private
+            const errorStub = sandbox.stub(syncService['logger'], 'error');
+
+            await syncService.down(memberUser.user);
+
+            expect(errorStub.called).to.be.false;
+            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
           },
         );
       });

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-revision.
- *
  * @module catalogue/products
  */
 
@@ -113,7 +111,7 @@ export default class ProductRevision extends BaseEntityWithoutId {
   public  preferred: boolean;
 
   /**
-   * If shown of narrowcasting screens
+   * Whether this product should appear on narrowcasting screens.
    */
   @Column({
     default: false,

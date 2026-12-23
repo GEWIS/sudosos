@@ -19,19 +19,14 @@
  */
 
 /**
- * This is the module page of the payment-request-checkout-service.
- *
  * Orchestrator for the parts of a PaymentRequest that talk to Stripe: starting
  * a payment session, and cancelling the open sessions before the request is
  * closed. Lives outside both {@link stripe!StripeService | StripeService}
  * and {@link stripe/payment-request-service!PaymentRequestService | PaymentRequestService}
- * so the two services do not import each other.
+ * so `PaymentRequestService` does not depend on `StripeService`.
  *
- * The cross-edge that used to live inside `PaymentRequestService.startPayment`
- * (a `new StripeService(...)` call) is hoisted here. That keeps
- * `PaymentRequestService` as a pure CRUD + state-machine module and lets
- * `StripeService` import `PaymentRequestService` normally for the webhook
- * settlement hook in
+ * `PaymentRequestService` stays a pure CRUD and state-machine module, while
+ * `StripeWebhookService` imports it for the settlement hook in
  * {@link stripe!StripeWebhookService.createNewPaymentIntentStatus | createNewPaymentIntentStatus}.
  *
  * @module stripe/payment-request-checkout-service
@@ -67,8 +62,8 @@ export default class PaymentRequestCheckoutService extends WithManager {
    *
    * @param request - The PaymentRequest to start payment for.
    * @param actor - The user or system part starting the payment, recorded in the audit log.
-   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
-   * @throws {InvalidPaymentRequestBeneficiaryError} if the beneficiary is no
+   * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
+   * @throws InvalidPaymentRequestBeneficiaryError if the beneficiary is no
    *   longer payable (soft-deleted, type became invalid, etc.).
    *
    * @returns the created Stripe PaymentIntent's ID and the
@@ -113,8 +108,8 @@ export default class PaymentRequestCheckoutService extends WithManager {
   /**
    * Cancel a PENDING request, after cancelling its open payment sessions at Stripe.
    *
-   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
-   * @throws {PaymentInProgressError} if a payment for the request may still succeed.
+   * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
+   * @throws PaymentInProgressError if a payment for the request may still succeed.
    */
   public async cancelPaymentRequest(request: PaymentRequest, cancelledBy: User): Promise<PaymentRequest> {
     PaymentRequestService.assertPending(request, 'cancel');
@@ -126,9 +121,9 @@ export default class PaymentRequestCheckoutService extends WithManager {
    * Mark a PENDING request as paid out-of-band, after cancelling its open payment sessions
    * at Stripe. See {@link PaymentRequestService.markFulfilledExternally}.
    *
-   * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
-   * @throws {InvalidInputError} if the reason is empty or too long.
-   * @throws {PaymentInProgressError} if a payment for the request may still succeed.
+   * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
+   * @throws InvalidInputError if the reason is empty or too long.
+   * @throws PaymentInProgressError if a payment for the request may still succeed.
    */
   public async markFulfilledExternally(
     request: PaymentRequest, reason: string, actor: User,
@@ -173,7 +168,7 @@ export default class PaymentRequestCheckoutService extends WithManager {
    * anymore. This talks to Stripe, so call it before opening the transaction that closes
    * the request.
    *
-   * @throws {PaymentInProgressError} if an intent is processing or paid. No intent is
+   * @throws PaymentInProgressError if an intent is processing or paid. No intent is
    *   cancelled when this is known up front.
    * @returns The IDs of the intents that can no longer be paid.
    */

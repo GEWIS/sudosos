@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request-response.
- *
  * @module stripe/payment-request
  */
 

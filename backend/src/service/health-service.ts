@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the health-service.
- *
  * @module internal/health
  */
 
@@ -51,7 +49,7 @@ export default class HealthService {
     const [databaseUp, redisUp] = await Promise.all([
       passesWithin(() => AppDataSource.query('SELECT 1'), READINESS_CHECK_TIMEOUT_MS),
       redisConnection
-        // ioredis queues commands while disconnected (maxRetriesPerRequest: null),
+        // The ioredis client queues commands while disconnected (maxRetriesPerRequest: null),
         // so only ping when the connection is ready, or the check would hang.
         ? passesWithin(async () => {
           if (redisConnection.status !== 'ready') throw new Error('Redis connection is not ready');

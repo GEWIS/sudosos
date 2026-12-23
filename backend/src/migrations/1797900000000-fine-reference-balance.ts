@@ -49,9 +49,8 @@ export function parseFineDescriptionBalance(description: string | null): number 
 
 /**
  * Adds `referenceBalance` to `fine`: the user's balance on the handout's reference date.
- * Until now this value only existed inside the English transfer description, so clients
- * had to parse prose. Existing fines are backfilled from that description; fines whose
- * description does not match keep `NULL`.
+ * The value otherwise exists only inside the transfer description prose. Existing fines
+ * are backfilled from that description; fines whose description does not match keep `NULL`.
  */
 export class FineReferenceBalance1797900000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {

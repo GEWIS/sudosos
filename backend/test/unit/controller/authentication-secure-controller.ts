@@ -149,9 +149,7 @@ describe('AuthenticationSecureController', () => {
     });
 
     it('should handle refresh token request with POS token', async () => {
-      // Bug report: When requesting a refresh token of a POS token, the backend returns a 500.
-      // Error: TypeError: Cannot read properties of null (reading 'id') at RoleManager.getRoles
-      // This test triages the bug by attempting to refresh a POS token.
+      // Regression test: refreshing a POS token must not fail in RoleManager.getRoles.
       
       const pos = ctx.pointsOfSale[0];
       const posUser = pos.user;
@@ -174,7 +172,6 @@ describe('AuthenticationSecureController', () => {
       const pos = ctx.pointsOfSale[0];
       const posUser = pos.user;
 
-      // Remove posId from the token
       const tokenWithoutPosId = await ctx.tokenHandler.signToken({
         ...await tokenFor(posUser),
         posId: undefined,
@@ -227,12 +224,11 @@ describe('AuthenticationSecureController', () => {
       expect(body.user.id).to.equal(pos.user.id);
       expect(body.rolesWithPermissions.some((r) => r.name === 'Point of Sale')).to.be.true;
 
-      // JWT should have longer expiry compare to standard JWT tokens
+      // JWT should have a longer expiry than a standard JWT token
       const payload = await ctx.tokenHandler.verifyToken(body.token);
       expect(payload.exp - payload.iat).to.equal(settingDefaults.jwtExpiryPointOfSale);
     });
     it('should return a token for a point of sale if owner', async () => {
-      // User owns the POS
       const pos = ctx.pointsOfSale.find((p) => p.owner.id === ctx.memberUser.id);
       expect(pos).to.not.be.undefined;
 
@@ -253,7 +249,6 @@ describe('AuthenticationSecureController', () => {
       expect(body.rolesWithPermissions.some((r) => r.name === 'Point of Sale')).to.be.true;
     });
     it('should return a token for a point of sale if part of organ', async () => {
-      // User part of the organ of POS
       const pos = ctx.pointsOfSale.find((p) => p.owner.id === ctx.organUser.id);
       expect(pos).to.not.be.undefined;
 
@@ -320,7 +315,6 @@ describe('AuthenticationSecureController', () => {
     let mockEmitMethod: sinon.SinonStub;
 
     beforeEach(() => {
-      // Create comprehensive WebSocket mocking
       mockEmitMethod = sinon.stub();
       mockToMethod = sinon.stub().returns({
         emit: mockEmitMethod,
@@ -336,7 +330,6 @@ describe('AuthenticationSecureController', () => {
         on: sinon.stub(),
       };
 
-      // Create a mock WebSocketService instance
       const mockWebSocketService = {
         io: mockSocketIO,
         emitQRConfirmed: (qr: QRAuthenticator, token: AuthenticationResponse) => {
@@ -347,14 +340,11 @@ describe('AuthenticationSecureController', () => {
         },
       } as any;
 
-      // Mock getInstance to return our mock instance
       sinon.stub(WebSocketService, 'getInstance').returns(mockWebSocketService);
 
-      // Setup service stubs
       qrServiceStub = sinon.createStubInstance(QRService);
       authenticationServiceStub = sinon.createStubInstance(AuthenticationService);
 
-      // Stub the service constructors
       sinon.stub(QRService.prototype, 'get').callsFake(qrServiceStub.get);
       sinon.stub(QRService.prototype, 'confirm').callsFake(qrServiceStub.confirm);
       sinon.stub(AuthenticationService.prototype, 'getSaltedToken').callsFake(authenticationServiceStub.getSaltedToken);
@@ -376,7 +366,6 @@ describe('AuthenticationSecureController', () => {
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
       };
 
-      // Setup stubs
       qrServiceStub.get.resolves(pendingQr);
       qrServiceStub.confirm.resolves(true);
       authenticationServiceStub.getSaltedToken.resolves(mockToken);
@@ -388,12 +377,10 @@ describe('AuthenticationSecureController', () => {
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
 
-      // Verify service calls
       expect(qrServiceStub.get.calledOnceWith(pendingQr.sessionId)).to.be.true;
       expect(qrServiceStub.confirm.calledWithMatch(pendingQr, sinon.match({ id: ctx.memberUser.id }))).to.be.true;
       expect(authenticationServiceStub.getSaltedToken.calledOnce).to.be.true;
 
-      // Verify WebSocket emission through mocked Socket.IO
       const expectedAuthResponse = AuthenticationService.asAuthenticationResponse(mockToken);
       expect(mockToMethod.calledOnceWith(`qr-session-${pendingQr.sessionId}`)).to.be.true;
       expect(mockEmitMethod.calledOnceWith('qr-confirmed', {
@@ -416,7 +403,6 @@ describe('AuthenticationSecureController', () => {
         message: 'Session not found.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -438,7 +424,6 @@ describe('AuthenticationSecureController', () => {
         message: 'User not found.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -459,7 +444,6 @@ describe('AuthenticationSecureController', () => {
         message: 'Session has expired.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -480,7 +464,6 @@ describe('AuthenticationSecureController', () => {
         message: 'Session is no longer pending.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -501,7 +484,6 @@ describe('AuthenticationSecureController', () => {
         message: 'Session is no longer pending.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -520,7 +502,6 @@ describe('AuthenticationSecureController', () => {
         message: 'Internal server error.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -541,7 +522,6 @@ describe('AuthenticationSecureController', () => {
         message: 'Internal server error.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -571,7 +551,6 @@ describe('AuthenticationSecureController', () => {
         message: 'Internal server error.',
       });
 
-      // Verify no WebSocket emission
       expect(mockToMethod.called).to.be.false;
       expect(mockEmitMethod.called).to.be.false;
     });
@@ -599,7 +578,6 @@ describe('AuthenticationSecureController', () => {
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
 
-      // Verify WebSocket emission with admin user
       const expectedAuthResponse = AuthenticationService.asAuthenticationResponse(mockToken);
       expect(mockToMethod.calledOnceWith(`qr-session-${pendingQr.sessionId}`)).to.be.true;
       expect(mockEmitMethod.calledOnceWith('qr-confirmed', {
@@ -624,7 +602,6 @@ describe('AuthenticationSecureController', () => {
       qrServiceStub.confirm.resolves(true);
       authenticationServiceStub.getSaltedToken.resolves(mockToken);
 
-      // Make WebSocket emission throw an error
       mockEmitMethod.throws(new Error('WebSocket error'));
 
       const res = await request(ctx.app)
@@ -661,7 +638,6 @@ describe('AuthenticationSecureController', () => {
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
 
-      // Verify authentication service was called with correct parameters
       expect(authenticationServiceStub.getSaltedToken.calledOnce).to.be.true;
       const params = authenticationServiceStub.getSaltedToken.getCall(0).args[0];
       expect(params.user.id).to.equal(ctx.memberUser.id);
@@ -715,10 +691,8 @@ describe('AuthenticationSecureController', () => {
         acceptedToS: TermsOfServiceStatus.ACCEPTED,
       });
 
-      // Call WebSocketService.emitQRConfirmed directly
       await WebSocketService.emitQRConfirmed(pendingQr, mockToken);
 
-      // Verify the WebSocket methods were called correctly
       expect(mockToMethod.calledOnceWith(`qr-session-${pendingQr.sessionId}`)).to.be.true;
       expect(mockEmitMethod.calledOnceWith('qr-confirmed', {
         sessionId: pendingQr.sessionId,
@@ -732,11 +706,9 @@ describe('AuthenticationSecureController', () => {
     let memberUserWithPin: User;
 
     beforeAll(async () => {
-      // Set up PIN authenticator for a member user
       memberUserWithPin = ctx.users.find((u) => u.type === UserType.MEMBER && u.id !== ctx.memberUser.id) || ctx.memberUser;
       await new AuthenticationService().setUserAuthenticationHash(memberUserWithPin, '1234', PinAuthenticator, memberUserWithPin);
 
-      // Create token for POS user
       const posUser = ctx.pointOfSaleUsers[0];
       posUserToken = await signTokenFor(posUser, ctx.tokenHandler);
     });
@@ -772,7 +744,6 @@ describe('AuthenticationSecureController', () => {
       expect(auth.user.id).to.equal(memberUserWithPin.id);
       expect(auth.token).to.be.a('string');
 
-      // Verify the token contains posId
       const decoded = await ctx.tokenHandler.verifyToken(auth.token);
       expect(decoded.posId).to.equal(pos.id);
     });
@@ -859,7 +830,6 @@ describe('AuthenticationSecureController', () => {
     });
 
     it('should return HTTP 401 when user does not have a PIN authenticator', async () => {
-      // Find a user without PIN
       const userWithoutPin = ctx.users.find((u) => {
         return u.type === UserType.MEMBER && u.id !== memberUserWithPin.id;
       });
@@ -890,14 +860,12 @@ describe('AuthenticationSecureController', () => {
     let memberUserWithNfc: User;
 
     beforeAll(async () => {
-      // Set up NFC authenticator for a member user
       memberUserWithNfc = ctx.users.find((u) => u.type === UserType.MEMBER && u.id !== ctx.memberUser.id) || ctx.memberUser;
       const nfcAuth = new NfcAuthenticator();
       nfcAuth.user = memberUserWithNfc;
       nfcAuth.nfcCode = 'secure-nfc-code-1234';
       await nfcAuth.save();
 
-      // Create token for POS user
       const posUser = ctx.pointOfSaleUsers[0];
       posUserToken = await signTokenFor(posUser, ctx.tokenHandler);
     });
@@ -931,7 +899,6 @@ describe('AuthenticationSecureController', () => {
       expect(auth.user.id).to.equal(memberUserWithNfc.id);
       expect(auth.token).to.be.a('string');
 
-      // Verify the token contains posId
       const decoded = await ctx.tokenHandler.verifyToken(auth.token);
       expect(decoded.posId).to.equal(pos.id);
     });
@@ -1019,14 +986,12 @@ describe('AuthenticationSecureController', () => {
     let memberUserWithEan: User;
 
     beforeAll(async () => {
-      // Set up EAN authenticator for a member user
       memberUserWithEan = ctx.users.find((u) => u.type === UserType.MEMBER && u.id !== ctx.memberUser.id) || ctx.memberUser;
       const eanAuth = new EanAuthenticator();
       eanAuth.user = memberUserWithEan;
       eanAuth.eanCode = 'secure-ean-code-1234';
       await eanAuth.save();
 
-      // Create token for POS user
       const posUser = ctx.pointOfSaleUsers[0];
       posUserToken = await signTokenFor(posUser, ctx.tokenHandler);
     });
@@ -1060,7 +1025,6 @@ describe('AuthenticationSecureController', () => {
       expect(auth.user.id).to.equal(memberUserWithEan.id);
       expect(auth.token).to.be.a('string');
 
-      // Verify the token contains posId
       const decoded = await ctx.tokenHandler.verifyToken(auth.token);
       expect(decoded.posId).to.equal(pos.id);
     });

@@ -19,15 +19,21 @@
  */
 
 /**
- * This is the module page of the debtor-request-spec.
- *
  * @module internal/spec/debtor-request-spec
  */
 
-import { Specification, ValidationError } from '../../../helpers/specification-validation';
-import { HandoutFinesRequest, NotifyDebtRequest } from '../debtor-request';
-import { usersMustExist } from './general-validators';
-import { validDate } from './duration-spec';
+import {
+  Specification,
+  ValidationError,
+} from '../../../helpers/specification-validation';
+import {
+  CreateFineReportRequest,
+  HandoutFinesRequest,
+  NotifyDebtRequest,
+  UpdateFineReportRequest,
+} from '../debtor-request';
+import { nonEmptyReference, usersMustExist } from './general-validators';
+import { validDate, validIsoDate } from './duration-spec';
 
 /**
  * Specification for a HandoutFinesRequest (used by both POST /fines/handouts and POST /fines/notify).
@@ -47,5 +53,27 @@ export function handoutFinesRequestSpec(): Specification<HandoutFinesRequest, Va
 export function notifyDebtRequestSpec(): Specification<NotifyDebtRequest, ValidationError> {
   return [
     [[usersMustExist], 'userIds', new ValidationError('userIds:')],
+  ];
+}
+
+/**
+ * Specification for a CreateFineReportRequest.
+ * Validates that both dates are valid date strings and that the reference is non-empty.
+ */
+export function createFineReportRequestSpec(): Specification<CreateFineReportRequest, ValidationError> {
+  return [
+    [[validIsoDate], 'fromDate', new ValidationError('fromDate:')],
+    [[validIsoDate], 'toDate', new ValidationError('toDate:')],
+    [[nonEmptyReference], 'reference', new ValidationError('reference:')],
+  ];
+}
+
+/**
+ * Specification for an UpdateFineReportRequest.
+ * Validates that the reference is non-empty.
+ */
+export function updateFineReportRequestSpec(): Specification<UpdateFineReportRequest, ValidationError> {
+  return [
+    [[nonEmptyReference], 'reference', new ValidationError('reference:')],
   ];
 }

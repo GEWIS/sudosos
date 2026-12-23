@@ -19,10 +19,11 @@
  */
 
 import { expect } from 'chai';
-import { DataSource } from 'typeorm';
+import { DataSource, FindOptionsWhereProperty } from 'typeorm';
 import Database from '../../../src/database/database';
 import User, { UserType } from '../../../src/entity/user/user';
 import QueryFilter from '../../../src/helpers/query-filter';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 import BalanceService, { BalanceOrderColumn } from '../../../src/service/balance-service';
 import { OrderingDirection } from '../../../src/helpers/ordering';
 import PayoutRequestService from '../../../src/service/payout-request-service';
@@ -58,6 +59,60 @@ describe('SQL built from filter values', () => {
 
     it('should match nothing for an empty array', async () => {
       expect(await find([])).to.be.empty;
+    });
+  });
+
+  describe('QueryFilter.createFilterWhereDate', () => {
+    const fromDate = new Date(2025, 0, 15, 12, 0, 0);
+    const middleDate = new Date(2025, 0, 15, 12, 30, 0);
+    const tillDate = new Date(2025, 0, 15, 13, 0, 0);
+    let rows: User[];
+
+    beforeAll(async () => {
+      rows = await User.save([
+        { firstName: 'BoundaryFrom', type: UserType.MEMBER, active: true },
+        { firstName: 'BoundaryMiddle', type: UserType.MEMBER, active: true },
+        { firstName: 'BoundaryTill', type: UserType.MEMBER, active: true },
+      ] as User[]);
+    });
+
+    const setCreatedAt = async (user: User, date: Date, withMilliseconds: boolean) => {
+      const value = toMySQLString(date);
+      const stored = withMilliseconds ? value : value.slice(0, 19);
+      const table = connection.driver.escape('user');
+      const column = connection.driver.escape('createdAt');
+      await connection.query(`UPDATE ${table} SET ${column} = ? WHERE id = ?`, [stored, user.id]);
+    };
+
+    const matchingRows = async (where: NonNullable<FindOptionsWhereProperty<Date>>) => {
+      const found = await User.find({ where: { createdAt: where } });
+      return rows.filter((row) => found.some((user) => user.id === row.id)).map((row) => row.firstName);
+    };
+
+    describe.each([
+      { stored: 'without milliseconds', withMilliseconds: false },
+      { stored: 'with milliseconds', withMilliseconds: true },
+    ])('stored $stored', ({ withMilliseconds }) => {
+      beforeEach(async () => {
+        await setCreatedAt(rows[0], fromDate, withMilliseconds);
+        await setCreatedAt(rows[1], middleDate, withMilliseconds);
+        await setCreatedAt(rows[2], tillDate, withMilliseconds);
+      });
+
+      it('should include fromDate and exclude tillDate when both are given', async () => {
+        const where = QueryFilter.createFilterWhereDate(fromDate, tillDate)!;
+        expect(await matchingRows(where)).to.deep.equal(['BoundaryFrom', 'BoundaryMiddle']);
+      });
+
+      it('should include fromDate when only fromDate is given', async () => {
+        const where = QueryFilter.createFilterWhereDate(fromDate)!;
+        expect(await matchingRows(where)).to.deep.equal(['BoundaryFrom', 'BoundaryMiddle', 'BoundaryTill']);
+      });
+
+      it('should exclude tillDate when only tillDate is given', async () => {
+        const where = QueryFilter.createFilterWhereDate(undefined, tillDate)!;
+        expect(await matchingRows(where)).to.deep.equal(['BoundaryFrom', 'BoundaryMiddle']);
+      });
     });
   });
 

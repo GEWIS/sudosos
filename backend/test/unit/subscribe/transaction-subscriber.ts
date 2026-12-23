@@ -91,7 +91,6 @@ describe('TransactionSubscriber', () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -137,12 +136,10 @@ describe('TransactionSubscriber', () => {
     env = process.env.NODE_ENV;
     process.env.NODE_ENV = 'test-transactions';
 
-    // Sanity check
     expect(ctx.usersInDebt.length).to.be.at.least(3);
   });
 
   beforeEach(() => {
-    // Restore the default stub
     rootStubs?.mail.restore();
 
     // Reset the mailer, because it was created with an old, expired stub
@@ -368,21 +365,19 @@ describe('TransactionSubscriber', () => {
       const notificationConstructorSpy = sandbox.spy();
       const origGetOptions = UserDebtNotification.prototype.getOptions;
       sandbox.stub(UserDebtNotification.prototype, 'getOptions').callsFake(function (to, language) {
-        // record the constructor options passed when the message was created
+        // Record the constructor options passed when the message was created
         notificationConstructorSpy((this as any).contentOptions);
-        // return the original getOptions result so sendMail receives a proper options object
+        // Return the original getOptions result so sendMail receives a proper options object
         return origGetOptions.apply(this, [to, language]);
       });
 
-
-      const builder = await (await UserFactory()).addBalance(pricePerItemDinero.getAmount()); // ensure enough balance to buy one item
+      // Ensure enough balance to buy one item
+      const builder = await (await UserFactory()).addBalance(pricePerItemDinero.getAmount());
       const newUser = await builder.get();
       // Ensure user has an email so the mailer receives a valid recipient
       newUser.email = 'test@example.com';
       await User.save(newUser);
       await inUserContext([newUser], async function (u: User) {
-        
-        // test case goes here
         const balance = await new BalanceService().getBalance(u.id);
         const balanceCents = balance.amount.amount;
 
@@ -411,8 +406,8 @@ describe('TransactionSubscriber', () => {
           },
           to: product.product.owner.id,
           totalPriceInclVat,
-          subTransactionRows: [ subTransactionRow, subTransactionRow ], // buy two items
-          // User should go into debt after second item
+          // Buy two items so the user goes into debt after the second.
+          subTransactionRows: [ subTransactionRow, subTransactionRow ],
         };
 
         const transactionService3 = new TransactionService();
@@ -432,7 +427,6 @@ describe('TransactionSubscriber', () => {
         }
         await transactionService3.createTransaction(transactionRequest3, verification3.context);
 
-        // Query user balance after transaction
         const newBalance = await new BalanceService().getBalance(u.id);
 
         expect(newBalance.amount.amount).to.be.below(0);
@@ -441,8 +435,8 @@ describe('TransactionSubscriber', () => {
     });
     it('should not throw when the transaction is from a point of sale user', async () => {
       // Anonymous terminal payments create a transaction whose `from` is the point of
-      // sale user. Those users are excluded from balance reporting, so getBalance
-      // returns undefined and the subscriber used to throw a TypeError.
+      // sale user. Those users are excluded from balance reporting, so `getBalance`
+      // returns undefined.
       const posUser = await User.findOne({ where: { type: UserType.POINT_OF_SALE, active: true } });
       expect(posUser).to.not.be.null;
 
@@ -489,7 +483,6 @@ describe('TransactionSubscriber', () => {
       expect(transaction).to.not.be.undefined;
     });
     it('should send a notification email if the user wants from itself', async () => {
-      // Find a user that is not in debt and has the notification preference
       let user: User | undefined;
       let notificationPreference: UserNotificationPreference | undefined;
       
@@ -524,7 +517,6 @@ describe('TransactionSubscriber', () => {
 
       expect(currentBalance.amount).to.be.at.least(0);
 
-      // Find another user to be the seller (product owner)
       // The transaction is "from itself" meaning user initiated it, but they're buying from someone else
       const seller = ctx.users.find((u) => u.id !== user.id && u.active);
       expect(seller).to.not.be.undefined;
@@ -533,8 +525,7 @@ describe('TransactionSubscriber', () => {
         throw new Error('Could not find a seller for the transaction');
       }
 
-      // Use the transaction factory helper to create a valid transaction request
-      // This ensures we have a POS with containers and products
+      // The transaction factory ensures a POS with containers and products.
       // byId = user.id (buyer and creator), toId = seller.id (product owner/seller)
       const transactionRequest = await createValidTransactionRequest(user.id, seller.id);
 
@@ -737,8 +728,9 @@ describe('TransactionSubscriber', () => {
     });
     it('should reload the buyer when the inserted entity has no sub transactions loaded', async () => {
       const existing = ctx.transactions[0];
-      // An entity without relations forces the subscriber to reload it from the database.
-      // The reload used to omit `from`, so reading `entity.from.id` threw a TypeError.
+      // An entity without relations forces the subscriber to reload it from the
+      // database. The reload must include `from`, since the subscriber reads
+      // `entity.from.id`.
       const event = {
         entity: { id: existing.id } as Transaction,
         manager: ctx.connection.manager,

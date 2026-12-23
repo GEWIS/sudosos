@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the application.
- *
  * @module internal/application
  */
 
@@ -143,17 +141,12 @@ export class Application {
   }
 }
 
-/**
- * Sets up the token handler to be used by the application.
- */
 async function createTokenHandler(): Promise<TokenHandler> {
   const config = Config.get();
-  // Import JWT key
   const jwtContent = await fs.readFile(config.auth.jwtKeyPath);
   const jwtPrivate = crypto.createPrivateKey(jwtContent);
   const jwtPublic = crypto.createPublicKey(jwtPrivate);
 
-  // Define middleware
   return new TokenHandler({
     algorithm: 'RS512',
     publicKey: jwtPublic.export({ type: 'spki', format: 'pem' }),
@@ -171,7 +164,7 @@ async function createTokenHandler(): Promise<TokenHandler> {
  */
 async function setupAuthentication(tokenHandler: TokenHandler, application: Application) {
   const config = Config.get();
-  // Define authentication controller and bind before middleware.
+  // Registered before the token middleware, so these routes stay public.
   const controller = new AuthenticationController(
     {
       specification: application.specification,
@@ -181,7 +174,7 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
   );
   application.app.use('/v1/authentication', controller.getRouter());
 
-  // Define GEWIS authentication controller and bind before middleware.
+  // Registered before the token middleware, so these routes stay public.
   const gewisController = new GewisAuthenticationController(
     {
       specification: application.specification,
@@ -192,7 +185,7 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
   );
   application.app.use('/v1/authentication', gewisController.getRouter());
 
-  // Define middleware to be used by any other route.
+  // Requires a valid token on every route registered after this point.
   const tokenMiddleware = new TokenMiddleware({
     refreshFactor: 0.5,
     tokenHandler,
@@ -225,7 +218,6 @@ export default async function createApp(): Promise<Application> {
   application.logger = getAppLogger();
   application.logger.info('application.starting');
 
-  // Create folders for disk storage
   initializeDiskStorage();
 
   application.connection = await Database.initialize();
@@ -234,16 +226,13 @@ export default async function createApp(): Promise<Application> {
   const logger = getAppLogger('Console');
   console.log = (message: any, ...additional: any[]) => logger.debug(message, ...additional);
 
-  // Set up monetary value configuration.
   dinero.globalLocale = 'nl-NL';
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
 
-  // Initialize database-stored settings
   const store = ServerSettingsStore.getInstance();
   if (!store.initialized) await store.initialize();
 
-  // Create express application.
   application.app = express();
   // Keep Express 4's extended query parsing for repeated and bracketed array parameters.
   application.app.set('query parser', 'extended');
@@ -280,7 +269,6 @@ export default async function createApp(): Promise<Application> {
     next();
   });
 
-  // Product images
   if (config.app.isDevelopment) {
     application.app.use('/static/products', express.static('data/products'));
     application.app.use('/static/banners', express.static('data/banners'));
@@ -305,10 +293,8 @@ export default async function createApp(): Promise<Application> {
   }
 
   const tokenHandler = await createTokenHandler();
-  // Setup token handler and authentication controller.
   await setupAuthentication(tokenHandler, application);
 
-  // Initialize WebSocket service
   // Close existing instance's server if it exists (e.g., in tests)
   try {
     const existingInstance = WebSocketService.getInstance();
@@ -319,7 +305,7 @@ export default async function createApp(): Promise<Application> {
       });
     }
   } catch {
-    // No existing instance, continue
+    // getInstance throws when no instance exists yet.
   }
 
   const webSocketService = new WebSocketService({
@@ -338,7 +324,7 @@ export default async function createApp(): Promise<Application> {
   application.app.use('/v1/authentication', new MemberAuthenticationSecureController(options, tokenHandler).getRouter());
   application.app.use('/v1/balances', new BalanceController(options).getRouter());
   application.app.use('/v1/banners', new BannerController(options).getRouter());
-  application.app.use('/v1/users', new UserController(options, tokenHandler).getRouter());
+  application.app.use('/v1/users', new UserController(options).getRouter());
   application.app.use('/v1/vat-groups', new VatGroupController(options).getRouter());
   application.app.use('/v1/products', new ProductController(options).getRouter());
   application.app.use('/v1/product-categories', new ProductCategoryController(options).getRouter());
@@ -376,7 +362,6 @@ export default async function createApp(): Promise<Application> {
     ? [startMailWorker(application.redisConnection)]
     : [];
 
-  // Start express application.
   application.logger.info('application.listening', { port: config.app.httpPort });
   application.server = application.app.listen(config.app.httpPort);
   application.logger.info('application.started');
@@ -384,7 +369,6 @@ export default async function createApp(): Promise<Application> {
 }
 
 if (require.main === module) {
-  // Only execute the application directly if this is the main execution file.
   createApp().then((application) => {
     registerShutdownHandlers(() => application.stop(), application.logger);
   }).catch((e) => {

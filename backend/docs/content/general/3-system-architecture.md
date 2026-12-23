@@ -108,7 +108,9 @@ What `changes` holds depends on the kind of action:
   the row itself is gone afterwards. A deleted transfer or seller payout is kept, so
   its entry also holds the id of the reversal (`reversedById`).
 - **Creates** hold the fields that identify the new object, such as its owner and
-  amount.
+  amount. A stored fine report or inactive administrative cost report records its period,
+  reference and totals; a change records only its reference before and after, and a
+  cancellation is recorded too.
 - **Secrets** are never stored, nor their hashes. An authenticator entry only names the kind
   (`pin`, `nfc`, `key`, `local` or `ldap`).
 - **Names and email addresses** of a user are only marked as `{ changed: true }`
@@ -147,14 +149,19 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - transactions: update, delete (`TransactionService`)
 - transfers: create, delete (`TransferService`)
 - fines: handing out fines, deleting a fine or a fine handout, waiving fines
-  (`DebtorService`; fined users are emailed only after commit)
+  (`DebtorService`; fined users are emailed only after commit), and creating, changing or
+  cancelling a stored fine report (`FineReport` / `fine_report.create`,
+  `fine_report.update` and `fine_report.delete`, in the same transaction as the report)
 - payment requests: create, cancel, mark fulfilled, settle after a Stripe payment, refuse
   a Stripe payment for a request that is already closed (`PaymentRequestService`), start a
   payment (`PaymentRequestCheckoutService`)
 - Stripe deposits: start, settle (`StripeService`), cancel (`StripeWebhookService`)
 - terminal payments: create, start, cancel, decline, settle (`TerminalPaymentService`)
 - inactive administrative costs: create, hand out, delete
-  (`InactiveAdministrativeCostService`; a handout writes one entry per charged user)
+  (`InactiveAdministrativeCostService`; a handout writes one entry per charged user), and
+  creating, changing or cancelling a stored cost report (`InactiveAdministrativeCostReport` /
+  `inactive_administrative_cost_report.create`, `inactive_administrative_cost_report.update`
+  and `inactive_administrative_cost_report.delete`, in the same transaction as the report)
 - products: create, update, delete (`ProductService`, including the new container and
   point of sale revisions it propagates to)
 - product categories: create, update, delete (`ProductCategoryService`)

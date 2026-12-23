@@ -96,8 +96,8 @@ export default class StripeDeposit extends BaseEntity {
   public stripePaymentIntent: StripePaymentIntent;
 
   /**
-   * The `Idempotency-Key` header of the request that created this deposit, unique per recipient.
-   * Null for deposits created without one.
+   * Hex SHA-256 digest of the `Idempotency-Key` header of the request that created this
+   * deposit, unique per recipient. Null for deposits created without one.
    */
   @Column({ type: 'varchar', length: 255, nullable: true })
   public idempotencyKey?: string | null;

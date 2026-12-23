@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the seller-payout-filters.
- *
  * @module internal/request-filters
  */
 

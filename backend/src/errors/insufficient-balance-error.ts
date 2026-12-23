@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the insufficient-balance-error.
- *
  * @module internal/errors
  */
 

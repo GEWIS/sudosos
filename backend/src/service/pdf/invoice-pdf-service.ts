@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of invoice-pdf-service.
- *
  * @module internal/pdf/invoice-pdf-service
  */
 

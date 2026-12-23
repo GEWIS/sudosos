@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the seller-payout-response.
- *
  * @module seller-payouts
  */
 

@@ -17,6 +17,7 @@
  *
  *  @license
  */
+/* eslint-disable @typescript-eslint/dot-notation -- Tests override private middleware options and methods via bracket notation. */
 
 import * as util from 'util';
 import jwt from 'jsonwebtoken';
@@ -46,10 +47,8 @@ describe('TokenMiddleware', (): void => {
   };
 
   beforeAll(async () => {
-    // Generate RSA keypair
     const { publicKey, privateKey } = await generateKeys();
 
-    // Initialize context
     ctx = {
       handler: new TokenHandler({
         algorithm: 'RS512',
@@ -143,7 +142,6 @@ describe('TokenMiddleware', (): void => {
       });
     });
     it('should give an HTTP 401 and not refresh when the token user is deleted', async () => {
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
       ctx.deletedUserIds.add(ctx.user.id);
       try {
@@ -160,14 +158,11 @@ describe('TokenMiddleware', (): void => {
         expect(ctx.req).to.be.undefined;
       } finally {
         ctx.deletedUserIds.clear();
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['refreshFactor'] = 0.5;
       }
     });
     it('should give an HTTP 500 when the deleted check fails', async () => {
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       const original = ctx.middleware['options']['isUserDeleted'];
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['isUserDeleted'] = async () => { throw new Error('Database down'); };
       try {
         const res = await request(ctx.app)
@@ -181,7 +176,6 @@ describe('TokenMiddleware', (): void => {
         });
         expect(ctx.req).to.be.undefined;
       } finally {
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['isUserDeleted'] = original;
       }
     });
@@ -194,7 +188,6 @@ describe('TokenMiddleware', (): void => {
       expect(res.header.Authorization).to.not.exist;
     });
     it('should place new token in Set-Authorization response header', async () => {
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
 
       const res = await request(ctx.app)
@@ -204,11 +197,9 @@ describe('TokenMiddleware', (): void => {
       expect(res.status).to.equal(200);
       expect(res.header['set-authorization']).to.exist;
 
-      // Verify the token in response header
       const promise = ctx.handler.verifyToken.bind(ctx.handler, res.header['set-authorization'])();
       await expect(promise).to.eventually.be.fulfilled;
 
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0.5;
     });
   });
@@ -254,9 +245,7 @@ describe('TokenMiddleware', (): void => {
 
   describe('sliding refresh claim resolution', () => {
     it('should re-derive claims via resolveRefreshPayload on refresh', async () => {
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['resolveRefreshPayload'] = async (token) => ({
         ...token,
         roles: ['UpdatedRole'],
@@ -273,17 +262,13 @@ describe('TokenMiddleware', (): void => {
         expect(refreshed.roles).to.deep.equal(['UpdatedRole']);
         expect(refreshed.overrideMaintenance).to.equal(true);
       } finally {
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['refreshFactor'] = 0.5;
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['resolveRefreshPayload'] = undefined;
       }
     });
 
     it('should return 401 and omit Set-Authorization when resolveRefreshPayload returns null', async () => {
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['resolveRefreshPayload'] = async () => null;
       try {
         const res = await request(ctx.app)
@@ -296,17 +281,13 @@ describe('TokenMiddleware', (): void => {
         });
         expect(res.header['set-authorization']).to.not.exist;
       } finally {
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['refreshFactor'] = 0.5;
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['resolveRefreshPayload'] = undefined;
       }
     });
 
     it('should return 500 and omit Set-Authorization when resolveRefreshPayload throws', async () => {
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['resolveRefreshPayload'] = async () => { throw new Error('Database down'); };
       try {
         const res = await request(ctx.app)
@@ -320,16 +301,13 @@ describe('TokenMiddleware', (): void => {
         expect(res.header['set-authorization']).to.not.exist;
         expect(ctx.req).to.be.undefined;
       } finally {
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['refreshFactor'] = 0.5;
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['resolveRefreshPayload'] = undefined;
       }
     });
   });
   describe('refresh failures', () => {
     it('should return 500 and omit Set-Authorization when signing the refreshed token fails', async () => {
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       ctx.middleware['options']['refreshFactor'] = 0;
       const original = ctx.handler.refreshToken;
       ctx.handler.refreshToken = async () => { throw new Error('Signing failed'); };
@@ -346,7 +324,6 @@ describe('TokenMiddleware', (): void => {
         expect(ctx.req).to.be.undefined;
       } finally {
         ctx.handler.refreshToken = original;
-        // eslint-disable-next-line @typescript-eslint/dot-notation
         ctx.middleware['options']['refreshFactor'] = 0.5;
       }
     });
@@ -358,7 +335,6 @@ describe('TokenMiddleware', (): void => {
         isUserDeleted: async () => false,
       });
       // Make the authentication itself reject, as an unexpected bug would.
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       middleware['authenticate'] = async () => { throw new Error('Unexpected'); };
       app.use(middleware.getMiddleware());
       app.use(new ErrorMiddleware().getMiddleware());

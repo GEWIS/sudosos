@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payout-request-request.
- *
  * @module payout-requests
  */
 

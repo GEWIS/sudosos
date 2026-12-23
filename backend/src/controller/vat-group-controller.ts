@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the vat-group-controller.
- *
  * @module catalogue/vat
  */
 
@@ -46,16 +44,9 @@ function verifyVatGroup(vr: VatGroupRequest): boolean {
     && vr.percentage >= 0;
 }
 
-/**
- * Controller for managing all routes related to the `vat group` entity.
- */
 export default class VatGroupController extends BaseController {
   private logger: Logger = log4js.getLogger('VatGroupController');
 
-  /**
-   * Creates a new VAT Group controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -111,8 +102,6 @@ export default class VatGroupController extends BaseController {
   public async getAllVatGroups(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('vat_group.list');
 
-    // Parse the filters given in the query parameters. If there are any issues,
-    // the parse method will throw an exception. We will then return a 400 error.
     let filters;
     let take;
     let skip;
@@ -202,15 +191,14 @@ export default class VatGroupController extends BaseController {
 
   /**
    * PUT /vat-groups/{id}
-   * @summary Create a new VAT group
+   * @summary Update an existing VAT group
    * @operationId updateVatGroup
    * @tags vatGroups - Operations of the VAT group controller
    * @param {integer} id.path.required - The ID of the VAT group which should be updated
    * @param {UpdateVatGroupRequest} request.body.required - The VAT group information
    * @security JWT
-   * @return {VatGroupResponse} 200 - The created VAT group entity
-   * @return {ValidationResponse} 400 - Validation error
-   * @return {VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`)
+   * @return {VatGroupResponse} 200 - The updated VAT group entity
+   * @return {ValidationResponse|VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`)
    * @return {VatGroupErrorResponse} 404 - Not found error
    * @return {VatGroupErrorResponse} 409 - The VAT group is still used by one or more products (`VAT_GROUP_IN_USE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error

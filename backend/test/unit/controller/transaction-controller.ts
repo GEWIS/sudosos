@@ -85,7 +85,6 @@ describe('TransactionController', (): void => {
     tokenHandler: TokenHandler,
   };
 
-  // eslint-disable-next-line func-names
   beforeAll(async function test(): Promise<void> {
     const logger: Logger = log4js.getLogger('TransactionControllerTest');
     logger.level = 'ALL';
@@ -153,7 +152,6 @@ describe('TransactionController', (): void => {
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
 
-    // Initialize ServerSettingsStore
     const settingsStore = ServerSettingsStore.getInstance();
     await settingsStore.initialize();
 
@@ -242,7 +240,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(transactions.length).to.equal(pagination.take);
@@ -531,7 +528,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(take);
@@ -561,7 +557,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
 
@@ -664,7 +659,6 @@ describe('TransactionController', (): void => {
         .query({ fromId });
       expect(res.status).to.equal(200);
 
-      // Only transactions where user is from
       const expected = ctx.transactions.filter(
         (t) => t.from.id === fromId,
       );
@@ -685,7 +679,6 @@ describe('TransactionController', (): void => {
     });
 
     it('should return transactions where user is directly connected by to', async () => {
-      // ctx.users[0] is the test user, adjust index if not!
       const toId = ctx.users[0].id;
       const res = await request(ctx.app)
         .get('/transactions')
@@ -693,7 +686,6 @@ describe('TransactionController', (): void => {
         .query({ toId });
       expect(res.status).to.equal(200);
 
-      // Only transactions where user is to
       const expected = ctx.transactions.filter(
         (t) => t.subTransactions.some((st) => st.to.id === toId),
       );
@@ -754,7 +746,6 @@ describe('TransactionController', (): void => {
         .query({ createdById });
       expect(res.status).to.equal(200);
 
-      // Only transactions where user is createdBy
       const expected = ctx.transactions.filter(
         (t) => t.createdBy.id === createdById,
       );
@@ -1092,8 +1083,7 @@ describe('TransactionController', (): void => {
     });
 
     describe('POS token verification for lesser tokens', () => {
-      it('should return HTTP 403 when token with posId has no posId and strictPosToken is true', async () => {
-        // Set strict mode
+      it('should return HTTP 201 when the token has no posId and strictPosToken is true', async () => {
         await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
         
         const token = await ctx.tokenHandler.signToken({
@@ -1121,7 +1111,6 @@ describe('TransactionController', (): void => {
       });
 
       it('should return HTTP 403 when lesser token posId does not match transaction posId', async () => {
-        // Create a lesser token with posId 999
         const lesserToken = await ctx.tokenHandler.signToken({
           user: ctx.users[0],
           roles: ['Buyer'],
@@ -1135,10 +1124,11 @@ describe('TransactionController', (): void => {
           createdBy: ctx.users[0].id,
         };
 
+        // The token's posId 999 does not match the request's point of sale.
         const res = await request(ctx.app)
           .post('/transactions')
           .set('Authorization', `Bearer ${lesserToken}`)
-          .send(testReq); // This has posId 1
+          .send(testReq);
         
         expect(res.status).to.equal(403);
         expect(res.body).to.deep.equal({
@@ -1148,14 +1138,11 @@ describe('TransactionController', (): void => {
       });
 
       it('should allow lesser token with matching posId when strictPosToken is true', async () => {
-        // Set strict mode
         await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
         
-        // Ensure user can go into debt
         ctx.users[0].canGoIntoDebt = true;
         await ctx.users[0].save();
         
-        // Create a token with matching posId
         const lesserToken = await ctx.tokenHandler.signToken({
           user: ctx.users[0],
           roles: ['Buyer'],
@@ -1178,10 +1165,8 @@ describe('TransactionController', (): void => {
       });
 
       it('should allow non-lesser token (without posId) when strictPosToken is false', async () => {
-        // Set non-strict mode
         await ServerSettingsStore.getInstance().setSetting('strictPosToken', false);
         
-        // Ensure user can go into debt
         ctx.users[0].canGoIntoDebt = true;
         await ctx.users[0].save();
         
@@ -1206,10 +1191,8 @@ describe('TransactionController', (): void => {
       });
 
       it('should not verify POS token for non-lesser tokens', async () => {
-        // Set strict mode
         await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
         
-        // Create a token without posId
         const adminToken = await ctx.tokenHandler.signToken({
           user: ctx.users[6],
           roles: ['Super admin', 'User'],
@@ -1528,7 +1511,6 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       const toUpdate = res.body;
 
-      // incorrectly update the first transaction in the database
       const badReq = {
         ...ctx.validTransReq,
         from: 0,
@@ -1540,7 +1522,6 @@ describe('TransactionController', (): void => {
         .send(badReq);
       expect(res.status).to.equal(400);
 
-      // check if vtransaction indeed not updated
       res = await request(ctx.app)
         .get('/transactions/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -1594,7 +1575,6 @@ describe('TransactionController', (): void => {
       }
     });
     it('should return an HTTP 404 if the transaction does not exist', async () => {
-      // update a nonexistent transaction in the database
       const res = await request(ctx.app)
         .put('/transactions/0')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -1606,7 +1586,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
-      // update a transaction in the database with non admin token
       const res = await request(ctx.app)
         .put('/transactions/1')
         .set('Authorization', `Bearer ${ctx.userToken}`)
@@ -1631,14 +1610,12 @@ describe('TransactionController', (): void => {
 
     describe('Lesser token restriction', () => {
       it('should return HTTP 403 when trying to update with lesser token', async () => {
-        // Create a transaction first as admin
         const createRes = await request(ctx.app)
           .post('/transactions')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send(ctx.validTransReq);
         const transactionId = createRes.body.id;
 
-        // Create a lesser admin token
         const lesserAdminToken = await ctx.tokenHandler.signToken({
           user: ctx.users[6],
           roles: ['Super admin', 'User'],
@@ -1710,7 +1687,6 @@ describe('TransactionController', (): void => {
         .get('/transactions/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // delete the first transaction in the database
       res = await request(ctx.app)
         .delete('/transactions/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -1742,7 +1718,6 @@ describe('TransactionController', (): void => {
       });
     });
     it('should return an HTTP 404 if the transaction does not exist', async () => {
-      // delete a nonexistent transaction in the database
       const res = await request(ctx.app)
         .delete('/transactions/0')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -1753,7 +1728,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
-      // delete the first transaction in the database
       const res = await request(ctx.app)
         .delete('/transactions/1')
         .set('Authorization', `Bearer ${ctx.userToken}`);
@@ -1858,7 +1832,6 @@ describe('TransactionController', (): void => {
     let testTransaction: Transaction;
 
     beforeAll(async () => {
-      // Create a transaction for testing
       const createRes = await request(ctx.app)
         .post('/transactions')
         .set('Authorization', `Bearer ${ctx.adminToken}`)

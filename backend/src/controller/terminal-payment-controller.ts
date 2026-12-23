@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the terminal payment controller
- *
  * @module stripe/terminal-payment
  */
 
@@ -45,10 +43,6 @@ import {
 export default class TerminalPaymentController extends BaseController {
   private logger: Logger = log4js.getLogger('TerminalPaymentController');
 
-  /**
-   * Create a new stripe controller instance
-   * @param options
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -288,16 +282,16 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-  * POST /terminal-payments/{id}/cancel
-  * @summary Cancel a Terminal Payment that is created/processing/declined
-  * @operationId cancelTerminalPayment
-  * @tags terminalPayments - Operations of the terminal payment controller
-  * @security JWT
-  * @param {integer} id.path.required - The ID of the terminal payment
-  * @return {TerminalPaymentResponse} 200 - Terminal Payment
-  * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-  * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
-  * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   * POST /terminal-payments/{id}/cancel
+   * @summary Cancel a Terminal Payment that is created/processing/declined
+   * @operationId cancelTerminalPayment
+   * @tags terminalPayments - Operations of the terminal payment controller
+   * @security JWT
+   * @param {integer} id.path.required - The ID of the terminal payment
+   * @return {TerminalPaymentResponse} 200 - Terminal Payment
+   * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
+   * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.cancel', { id: req.params.id });
@@ -337,14 +331,14 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-  * GET /terminal-payments/terminals
-  * @summary Get all Stripe terminals
-  * @operationId getStripeTerminals
-  * @tags terminalPayments - Operations of the terminal payment controller
-  * @security JWT
-  * @return {Array<StripePaymentTerminalResponse>} 200 - Stripe Terminals
-  * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-  */
+   * GET /terminal-payments/terminals
+   * @summary Get all Stripe terminals
+   * @operationId getStripeTerminals
+   * @tags terminalPayments - Operations of the terminal payment controller
+   * @security JWT
+   * @return {Array<StripePaymentTerminalResponse>} 200 - Stripe Terminals
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   */
   public async getStripeTerminals(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.list_terminals');
 
@@ -361,11 +355,11 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get terminalPayments:
-   *   - all if user is not connected
-   *   - own if user is connected
+   * Determines which credentials are needed to get a terminal payment:
+   *   - `own` if the user created it, or is the buyer or creator of its transaction
+   *   - `all` otherwise, and when the terminal payment does not exist
    * @param req - Request with terminalPayment ID as param
-   * @return whether terminalPayment is connected to user token
+   * @returns whether terminalPayment is connected to user token
    */
   private static async getRelation(req: RequestWithToken): Promise<'all' | 'own'> {
     const id = asNumber(req.params.id);
@@ -386,7 +380,7 @@ export default class TerminalPaymentController extends BaseController {
    * and swallowed here, so a websocket problem affects neither the HTTP
    * response nor the payment, and a slow emit does not add latency to the
    * response. This mirrors how TransactionService emits `transaction:created`.
-   * @param id ID of the TerminalPayment whose state changed.
+   * @param id - ID of the TerminalPayment whose state changed.
    */
   private async emitStateChange(id: number): Promise<void> {
     try {

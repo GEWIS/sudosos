@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of base-file.
- *
  * @module internal/files
  */
 

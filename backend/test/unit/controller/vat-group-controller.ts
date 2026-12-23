@@ -89,7 +89,6 @@ describe('VatGroupController', () => {
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -129,7 +128,6 @@ describe('VatGroupController', () => {
       expect(validation1.valid).to.be.true;
 
       const vatGroups = res.body.records as VatGroup[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(vatGroups.length).to.equal(ctx.vatGroups.length);
@@ -152,9 +150,7 @@ describe('VatGroupController', () => {
 
       expect(res.status).to.equal(200);
 
-      // number of VAT groups returned is number of banners in database
       const vatGroups = res.body.records as VatGroup[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -198,7 +194,7 @@ describe('VatGroupController', () => {
         expect(g.percentage).to.equal(percentage);
       });
     });
-    it('should filter on VAT group hide if zero', async () => {
+    it('should filter on VAT group deleted', async () => {
       const deleted = true;
       const actualNrOfGroups = ctx.vatGroups.filter((g) => g.deleted === deleted).length;
 

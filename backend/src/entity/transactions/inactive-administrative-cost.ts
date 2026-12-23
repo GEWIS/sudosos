@@ -30,9 +30,17 @@ import Transfer from './transfer';
  * @property {User.model} from - The user from which the administrative cost is transferred.
  * @property {Dinero.model} amount.required - The amount to be transferred.
  * @property {Transfer.model} transfer - The transfer which is linked to this inactive administrative cost.
+ * @property {boolean} reported - Whether a stored {@link reports!InactiveAdministrativeCostReport | InactiveAdministrativeCostReport} that is not cancelled covers this cost's transfer.
  */
 @Entity()
 export default class InactiveAdministrativeCost extends BaseEntity {
+  /**
+   * Whether a stored inactive administrative cost report that is not cancelled covers this
+   * cost's transfer. Set on loaded costs by the service before responding; not stored,
+   * because stored reports define it.
+   */
+  public reported = false;
+
   @Column({ nullable: false })
   public fromId: number;
 

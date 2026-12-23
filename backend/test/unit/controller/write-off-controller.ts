@@ -145,17 +145,18 @@ describe('WriteOffController', () => {
     });
 
     it('should filter by tillDate', async () => {
-      const tillDate = new Date(ctx.writeOffs[1].createdAt).getTime();
+      // The till date is exclusive.
+      const tillDate = new Date(ctx.writeOffs[1].createdAt).getTime() + 1000;
       const res = await request(ctx.app)
         .get('/write-offs')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .query({ tillDate: ctx.writeOffs[1].createdAt.toISOString() });
+        .query({ tillDate: new Date(tillDate).toISOString() });
       expect(res.status).to.equal(200);
       const records = res.body.records as WriteOffResponse[];
       expect(records.length).to.be.greaterThan(0);
       records.forEach(r => {
         const created = new Date(r.createdAt).getTime();
-        expect(created).to.be.at.most(tillDate);
+        expect(created).to.be.lessThan(tillDate);
       });
     });
 

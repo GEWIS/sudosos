@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the container-filters.
- *
  * @module internal/request-filters
  */
 
@@ -28,9 +26,6 @@ import { RequestWithToken } from '../../../middleware/token-middleware';
 import { asBoolean, asNumber, asString } from '../../../helpers/validators';
 import { ContainerFilterParameters } from '../../../service/container-service';
 
-/**
- * Parse container filter parameters from the query string of an HTTP GET request.
- */
 export function parseGetContainerFilters(
   req: RequestWithToken,
   options: { includeOwnerId?: boolean; includePublic?: boolean } = {},

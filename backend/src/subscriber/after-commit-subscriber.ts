@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the after-commit subscriber.
- *
  * @module internal/subscribers
  */
 
@@ -33,7 +31,7 @@ import {
   TransactionRollbackEvent,
   TransactionStartEvent,
 } from 'typeorm';
-import log4js from 'log4js';
+import { getConfiguredLogger } from '../helpers/logging';
 
 type Work = () => unknown;
 
@@ -42,8 +40,6 @@ type Work = () => unknown;
  * the outer transaction and every savepoint inside it.
  */
 const frames = new WeakMap<QueryRunner, Work[][]>();
-
-const logger = log4js.getLogger('AfterCommit');
 
 /**
  * Runs work registered with {@link afterCommit} once the outermost transaction commits.
@@ -73,7 +69,7 @@ export default class AfterCommitSubscriber implements EntitySubscriberInterface 
     frames.delete(queryRunner);
     // Not awaited: the commit has happened, and a failure here must not reach its caller.
     for (const work of frame) {
-      Promise.resolve().then(work).catch((error) => logger.error('after_commit.failed', error));
+      Promise.resolve().then(work).catch((error) => getConfiguredLogger('AfterCommit').error('after_commit.failed', error));
     }
   }
 
