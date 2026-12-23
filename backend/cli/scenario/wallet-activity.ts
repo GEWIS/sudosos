@@ -324,7 +324,9 @@ class History {
     if (!fine || fine.amount.getAmount() <= 0) throw new Error('Expected a fine');
     this.add('fine', fine.transfer, -fine.amount.getAmount());
     const group = await debtors.waiveFines(this.account.id, { amount: fine.amount.toObject() }, this.admin);
-    this.add('finesWaived', group.waivedTransfer, fine.amount.getAmount());
+    const waivedTransfer = group.waivedTransfers?.[group.waivedTransfers.length - 1];
+    if (!waivedTransfer) throw new Error('Expected a waiver transfer');
+    this.add('finesWaived', waivedTransfer, fine.amount.getAmount());
   }
 
   async between(cents: number, description: string): Promise<void> {

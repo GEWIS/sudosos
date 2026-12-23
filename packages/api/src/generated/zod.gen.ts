@@ -115,6 +115,16 @@ export const zNotifyDebtRequest = z.object({
     userIds: z.array(z.int())
 });
 
+export const zCreateFineReportRequest = z.object({
+    fromDate: z.string(),
+    toDate: z.string(),
+    reference: z.string()
+});
+
+export const zUpdateFineReportRequest = z.object({
+    reference: z.string()
+});
+
 /**
  * Multipart body for image uploads. The file goes in the `file` form field.
  * `format: binary` is how OpenAPI 3 describes a file in multipart/form-data.
@@ -129,6 +139,16 @@ export const zCreateInactiveAdministrativeCostRequest = z.object({
 
 export const zHandoutInactiveAdministrativeCostsRequest = z.object({
     userIds: z.array(z.int())
+});
+
+export const zCreateInactiveAdministrativeCostReportRequest = z.object({
+    fromDate: z.string(),
+    toDate: z.string(),
+    reference: z.string()
+});
+
+export const zUpdateInactiveAdministrativeCostReportRequest = z.object({
+    reference: z.string()
 });
 
 export const zUpdateInvoiceRequest = z.object({
@@ -533,9 +553,13 @@ export const zTotalBalanceResponse = z.object({
     userTypeBalances: z.array(zUserTypeTotalBalanceResponse)
 });
 
-export const zFineReportResponse = z.object({
+export const zFineReportPreviewResponse = z.object({
     fromDate: z.string(),
     toDate: z.string(),
+    totalInclVat: zDineroObject,
+    totalExclVat: zDineroObject,
+    vatAmount: zDineroObject,
+    vatPercentage: z.number(),
     count: z.number(),
     handedOut: zDineroObject,
     waivedCount: z.number(),
@@ -683,7 +707,16 @@ export const zDebtorErrorResponse = z.object({
         'FINE_NOT_FOUND',
         'USER_DELETED',
         'FINES_ALREADY_HANDED_OUT',
-        'PDF_SERVICE_FAILED'
+        'PDF_SERVICE_FAILED',
+        'INVALID_DATE_RANGE',
+        'FINE_REPORT_NOT_FOUND',
+        'OVERLAPPING_REPORT',
+        'REPORTED_FINE',
+        'REPORTED_FINE_HANDOUT',
+        'REPORTED_WAIVER',
+        'VAT_GROUP_NOT_CONFIGURED',
+        'FINE_REPORT_CANCELLED',
+        'PDF_NOT_FOUND'
     ]),
     message: z.string()
 });
@@ -695,7 +728,14 @@ export const zInactiveAdministrativeCostErrorResponse = z.object({
         'USER_DELETED',
         'INSUFFICIENT_BALANCE',
         'NOT_IMPLEMENTED',
-        'PDF_SERVICE_FAILED'
+        'PDF_SERVICE_FAILED',
+        'INVALID_DATE_RANGE',
+        'COST_REPORT_NOT_FOUND',
+        'OVERLAPPING_REPORT',
+        'REPORTED_COST',
+        'VAT_GROUP_NOT_CONFIGURED',
+        'COST_REPORT_CANCELLED',
+        'PDF_NOT_FOUND'
     ]),
     message: z.string()
 });
@@ -923,7 +963,8 @@ export const zUserErrorResponse = z.object({
         'MISSING_MEMBER_ID',
         'PDF_SERVICE_FAILED',
         'ROLE_ESCALATION',
-        'ROLE_MANAGEMENT_LOCKOUT'
+        'ROLE_MANAGEMENT_LOCKOUT',
+        'REPORTED_WAIVER'
     ]),
     message: z.string()
 });
@@ -983,7 +1024,7 @@ export const zFinancialMutationPaginationResult = z.object({
     nextCursor: z.string().nullable()
 });
 
-export const zInactiveAdministrativeCostReportResponse = z.object({
+export const zInactiveAdministrativeCostReportPreviewResponse = z.object({
     fromDate: z.string(),
     toDate: z.string(),
     totalAmountInclVat: zDineroObject,
@@ -1282,6 +1323,12 @@ export const zExportedAuditLogEntryResponse = z.object({
         'fine.delete',
         'fine.delete_handout',
         'fine.waive',
+        'fine_report.create',
+        'fine_report.update',
+        'fine_report.delete',
+        'inactive_administrative_cost_report.create',
+        'inactive_administrative_cost_report.update',
+        'inactive_administrative_cost_report.delete',
         'payment_request.create',
         'payment_request.cancel',
         'payment_request.mark_fulfilled',
@@ -1338,10 +1385,12 @@ export const zExportedAuditLogEntryResponse = z.object({
         'VatGroup',
         'PointOfSale',
         'Fine',
+        'FineReport',
         'FineHandoutEvent',
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
+        'InactiveAdministrativeCostReport',
         'Role',
         'User',
         'ServerSetting',
@@ -1438,6 +1487,12 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'fine.delete',
         'fine.delete_handout',
         'fine.waive',
+        'fine_report.create',
+        'fine_report.update',
+        'fine_report.delete',
+        'inactive_administrative_cost_report.create',
+        'inactive_administrative_cost_report.update',
+        'inactive_administrative_cost_report.delete',
         'payment_request.create',
         'payment_request.cancel',
         'payment_request.mark_fulfilled',
@@ -1494,10 +1549,12 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'VatGroup',
         'PointOfSale',
         'Fine',
+        'FineReport',
         'FineHandoutEvent',
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
+        'InactiveAdministrativeCostReport',
         'Role',
         'User',
         'ServerSetting',
@@ -1555,18 +1612,41 @@ export const zUserToFineResponse = z.object({
     balances: z.array(zBalanceResponse)
 });
 
+export const zFineReportResponse = zBaseResponse.and(z.object({
+    fromDate: z.string(),
+    toDate: z.string(),
+    reference: z.string(),
+    createdBy: zBaseUserResponse,
+    totalInclVat: zDineroObject,
+    totalExclVat: zDineroObject,
+    vatAmount: zDineroObject,
+    vatPercentage: z.number(),
+    count: z.number(),
+    handedOut: zDineroObject,
+    waivedCount: z.number(),
+    waived: zDineroObject,
+    cancelledAt: z.string().nullish()
+}));
+
+export const zPaginatedFineReportResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zFineReportResponse)
+});
+
 export const zFineResponse = zBaseResponse.and(z.object({
     amount: zDineroObject,
     user: zBaseUserResponse,
     fineHandoutEventId: z.int().optional(),
     referenceDate: z.string().optional(),
-    referenceBalance: zDineroObject.optional()
+    referenceBalance: zDineroObject.optional(),
+    reported: z.boolean()
 }));
 
 export const zBaseFineHandoutEventResponse = zBaseResponse.and(z.object({
     referenceDate: z.string(),
     createdBy: zBaseUserResponse,
-    count: z.number()
+    count: z.number(),
+    reported: z.boolean()
 }));
 
 export const zFineHandoutEventResponse = zBaseFineHandoutEventResponse.and(z.object({
@@ -1589,7 +1669,8 @@ export const zUserFineGroupResponse = z.object({
 
 export const zBaseInactiveAdministrativeCostResponse = zBaseResponse.and(z.object({
     from: zBaseUserResponse,
-    amount: zDineroObject
+    amount: zDineroObject,
+    reported: z.boolean()
 }));
 
 export const zUserToInactiveAdministrativeCostResponse = zBaseUserResponse;
@@ -1597,6 +1678,24 @@ export const zUserToInactiveAdministrativeCostResponse = zBaseUserResponse;
 export const zPaginatedUserToInactiveAdministrativeCostResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zUserToInactiveAdministrativeCostResponse)
+});
+
+export const zInactiveAdministrativeCostReportResponse = zBaseResponse.and(z.object({
+    fromDate: z.string(),
+    toDate: z.string(),
+    reference: z.string(),
+    createdBy: zBaseUserResponse,
+    totalAmountInclVat: zDineroObject,
+    totalAmountExclVat: zDineroObject,
+    vatAmount: zDineroObject,
+    vatPercentage: z.number(),
+    count: z.number(),
+    cancelledAt: z.string().nullish()
+}));
+
+export const zPaginatedInactiveAdministrativeCostReportResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zInactiveAdministrativeCostReportResponse)
 });
 
 export const zInvoiceStatusResponse = z.object({
@@ -2303,6 +2402,12 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'fine.delete',
         'fine.delete_handout',
         'fine.waive',
+        'fine_report.create',
+        'fine_report.update',
+        'fine_report.delete',
+        'inactive_administrative_cost_report.create',
+        'inactive_administrative_cost_report.update',
+        'inactive_administrative_cost_report.delete',
         'payment_request.create',
         'payment_request.cancel',
         'payment_request.mark_fulfilled',
@@ -2359,10 +2464,12 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'VatGroup',
         'PointOfSale',
         'Fine',
+        'FineReport',
         'FineHandoutEvent',
         'UserFineGroup',
         'PaymentRequest',
         'InactiveAdministrativeCost',
+        'InactiveAdministrativeCostReport',
         'Role',
         'User',
         'ServerSetting',
@@ -2805,25 +2912,94 @@ export const zNotifyAboutDebtBody = zNotifyDebtRequest;
 export const zNotifyAboutDebtResponse = z.void();
 
 export const zGetFineReportQuery = z.object({
-    fromDate: z.string().optional(),
-    tillDate: z.string().optional()
-});
-
-/**
- * The requested report
- */
-export const zGetFineReportResponse = zFineReportResponse;
-
-export const zGetFineReportPdfQuery = z.object({
     fromDate: z.string(),
-    tillDate: z.string(),
-    fileType: z.enum(['PDF', 'HTML']).optional()
+    tillDate: z.string()
 });
 
 /**
  * The requested report
  */
-export const zGetFineReportPdfResponse = z.string();
+export const zGetFineReportResponse = zFineReportPreviewResponse;
+
+export const zListFineReportsQuery = z.object({
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
+/**
+ * Stored fine reports
+ */
+export const zListFineReportsResponse = zPaginatedFineReportResponse;
+
+/**
+ * The period and reference of the report
+ */
+export const zCreateFineReportBody = zCreateFineReportRequest;
+
+/**
+ * The stored report
+ */
+export const zCreateFineReportResponse = zFineReportResponse;
+
+export const zDeleteFineReportPath = z.object({
+    id: z.int()
+});
+
+/**
+ * Success
+ */
+export const zDeleteFineReportResponse = z.void();
+
+export const zGetStoredFineReportPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The stored report
+ */
+export const zGetStoredFineReportResponse = zFineReportResponse;
+
+/**
+ * The new reference
+ */
+export const zUpdateFineReportBody = zUpdateFineReportRequest;
+
+export const zUpdateFineReportPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The updated fine report
+ */
+export const zUpdateFineReportResponse = zFineReportResponse;
+
+export const zGetStoredFineReportPdfPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The requested fine report PDF
+ */
+export const zGetStoredFineReportPdfResponse = z.string();
+
+export const zGetStoredFineReportPdfsPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The stored pdf versions
+ */
+export const zGetStoredFineReportPdfsResponse = z.array(zPdfVersionResponse);
+
+export const zDownloadStoredFineReportPdfVersionPath = z.object({
+    id: z.int(),
+    pdfId: z.int()
+});
+
+/**
+ * The requested fine report PDF
+ */
+export const zDownloadStoredFineReportPdfVersionResponse = z.string();
 
 export const zDeleteInactiveAdministrativeCostPath = z.object({
     id: z.int()
@@ -2856,16 +3032,6 @@ export const zNotifyInactiveAdministrativeCostsUsersBody = zHandoutInactiveAdmin
 export const zNotifyInactiveAdministrativeCostsUsersResponse = z.void();
 
 export const zGetInactiveAdministrativeCostReportQuery = z.object({
-    fromDate: z.string().optional(),
-    tillDate: z.string().optional()
-});
-
-/**
- * The requested report
- */
-export const zGetInactiveAdministrativeCostReportResponse = zInactiveAdministrativeCostReportResponse;
-
-export const zGetInactiveAdministrativeCostReportPdfQuery = z.object({
     fromDate: z.string(),
     tillDate: z.string()
 });
@@ -2873,7 +3039,87 @@ export const zGetInactiveAdministrativeCostReportPdfQuery = z.object({
 /**
  * The requested report
  */
-export const zGetInactiveAdministrativeCostReportPdfResponse = z.string();
+export const zGetInactiveAdministrativeCostReportResponse = zInactiveAdministrativeCostReportPreviewResponse;
+
+export const zListInactiveAdministrativeCostReportsQuery = z.object({
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
+/**
+ * Stored inactive administrative cost reports
+ */
+export const zListInactiveAdministrativeCostReportsResponse = zPaginatedInactiveAdministrativeCostReportResponse;
+
+/**
+ * The period and reference of the report
+ */
+export const zCreateInactiveAdministrativeCostReportBody = zCreateInactiveAdministrativeCostReportRequest;
+
+/**
+ * The stored report
+ */
+export const zCreateInactiveAdministrativeCostReportResponse = zInactiveAdministrativeCostReportResponse;
+
+export const zDeleteInactiveAdministrativeCostReportPath = z.object({
+    id: z.int()
+});
+
+/**
+ * Success
+ */
+export const zDeleteInactiveAdministrativeCostReportResponse = z.void();
+
+export const zGetStoredInactiveAdministrativeCostReportPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The stored report
+ */
+export const zGetStoredInactiveAdministrativeCostReportResponse = zInactiveAdministrativeCostReportResponse;
+
+/**
+ * The new reference
+ */
+export const zUpdateInactiveAdministrativeCostReportBody = zUpdateInactiveAdministrativeCostReportRequest;
+
+export const zUpdateInactiveAdministrativeCostReportPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The updated report
+ */
+export const zUpdateInactiveAdministrativeCostReportResponse = zInactiveAdministrativeCostReportResponse;
+
+export const zGetStoredInactiveAdministrativeCostReportPdfPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The requested inactive administrative cost report PDF
+ */
+export const zGetStoredInactiveAdministrativeCostReportPdfResponse = z.string();
+
+export const zGetStoredInactiveAdministrativeCostReportPdfsPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The stored pdf versions
+ */
+export const zGetStoredInactiveAdministrativeCostReportPdfsResponse = z.array(zPdfVersionResponse);
+
+export const zDownloadStoredInactiveAdministrativeCostReportPdfVersionPath = z.object({
+    id: z.int(),
+    pdfId: z.int()
+});
+
+/**
+ * The requested inactive administrative cost report PDF
+ */
+export const zDownloadStoredInactiveAdministrativeCostReportPdfVersionResponse = z.string();
 
 export const zDeleteInvoicePath = z.object({
     id: z.int()
@@ -3382,7 +3628,7 @@ export const zUpdateProductPath = z.object({
 });
 
 /**
- * The created product entity
+ * The updated product entity
  */
 export const zUpdateProductResponse = zProductResponse;
 
@@ -4462,7 +4708,7 @@ export const zUpdateVatGroupPath = z.object({
 });
 
 /**
- * The created VAT group entity
+ * The updated VAT group entity
  */
 export const zUpdateVatGroupResponse = zVatGroupResponse;
 

@@ -237,6 +237,28 @@ export type WaiveFinesRequest = {
     amount?: DineroObject;
 };
 
+export type CreateFineReportRequest = {
+    /**
+     * Start date of the report, inclusive
+     */
+    fromDate: string;
+    /**
+     * End date of the report, exclusive
+     */
+    toDate: string;
+    /**
+     * Reference text printed on the report
+     */
+    reference: string;
+};
+
+export type UpdateFineReportRequest = {
+    /**
+     * New reference text printed on the report
+     */
+    reference: string;
+};
+
 /**
  * Multipart body for image uploads. The file goes in the `file` form field.
  * `format: binary` is how OpenAPI 3 describes a file in multipart/form-data.
@@ -260,6 +282,28 @@ export type HandoutInactiveAdministrativeCostsRequest = {
      * The users that should be handed an inactive administrative cost request.
      */
     userIds: Array<number>;
+};
+
+export type CreateInactiveAdministrativeCostReportRequest = {
+    /**
+     * Start date of the report, inclusive
+     */
+    fromDate: string;
+    /**
+     * End date of the report, exclusive
+     */
+    toDate: string;
+    /**
+     * Reference text printed on the report
+     */
+    reference: string;
+};
+
+export type UpdateInactiveAdministrativeCostReportRequest = {
+    /**
+     * New reference text printed on the report
+     */
+    reference: string;
 };
 
 export type InvoiceEntryRequest = {
@@ -930,11 +974,11 @@ export type AuditLogEntryResponse = BaseResponse & {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
+    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
     /**
      * The id of the object that was mutated
      */
@@ -1256,7 +1300,35 @@ export type UserToFineResponse = {
     balances: Array<BalanceResponse>;
 };
 
-export type FineReportResponse = {
+export type FineReportPreviewResponse = {
+    /**
+     * From date of the report
+     */
+    fromDate: string;
+    /**
+     * To date of the report
+     */
+    toDate: string;
+    totalInclVat: DineroObject;
+    totalExclVat: DineroObject;
+    vatAmount: DineroObject;
+    /**
+     * VAT percentage applied to the fine report
+     */
+    vatPercentage: number;
+    /**
+     * Number of fines
+     */
+    count: number;
+    handedOut: DineroObject;
+    /**
+     * Number of fine groups with a waiver in the period
+     */
+    waivedCount: number;
+    waived: DineroObject;
+};
+
+export type FineReportResponse = BaseResponse & {
     /**
      * From date of the report
      */
@@ -1266,15 +1338,39 @@ export type FineReportResponse = {
      */
     toDate: string;
     /**
+     * Reference text of the report
+     */
+    reference: string;
+    createdBy: BaseUserResponse;
+    totalInclVat: DineroObject;
+    totalExclVat: DineroObject;
+    vatAmount: DineroObject;
+    /**
+     * VAT percentage applied to the fine report
+     */
+    vatPercentage: number;
+    /**
      * Number of fines
      */
     count: number;
     handedOut: DineroObject;
     /**
-     * Number of fines waived
+     * Number of fine groups with a waiver in the period
      */
     waivedCount: number;
     waived: DineroObject;
+    /**
+     * When the report was deleted, which cancelled it
+     */
+    cancelledAt?: string | null;
+};
+
+export type PaginatedFineReportResponse = {
+    _pagination: PaginationResult;
+    /**
+     * Returned fine reports
+     */
+    records: Array<FineReportResponse>;
 };
 
 export type FineResponse = BaseResponse & {
@@ -1289,6 +1385,10 @@ export type FineResponse = BaseResponse & {
      */
     referenceDate?: string;
     referenceBalance?: DineroObject;
+    /**
+     * Whether this fine is covered by a stored fine report
+     */
+    reported: boolean;
 };
 
 export type BaseFineHandoutEventResponse = BaseResponse & {
@@ -1301,6 +1401,10 @@ export type BaseFineHandoutEventResponse = BaseResponse & {
      * The amount of fines that were handed out
      */
     count: number;
+    /**
+     * Whether any fine in this handout event is covered by a stored fine report
+     */
+    reported: boolean;
 };
 
 export type FineHandoutEventResponse = BaseFineHandoutEventResponse & {
@@ -1539,7 +1643,7 @@ export type DebtorErrorResponse = {
     /**
      * Reason the debtor request was rejected
      */
-    code: 'INVALID_FILTER' | 'FINE_HANDOUT_EVENT_NOT_FOUND' | 'FINE_NOT_FOUND' | 'USER_DELETED' | 'FINES_ALREADY_HANDED_OUT' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'FINE_HANDOUT_EVENT_NOT_FOUND' | 'FINE_NOT_FOUND' | 'USER_DELETED' | 'FINES_ALREADY_HANDED_OUT' | 'PDF_SERVICE_FAILED' | 'INVALID_DATE_RANGE' | 'FINE_REPORT_NOT_FOUND' | 'OVERLAPPING_REPORT' | 'REPORTED_FINE' | 'REPORTED_FINE_HANDOUT' | 'REPORTED_WAIVER' | 'VAT_GROUP_NOT_CONFIGURED' | 'FINE_REPORT_CANCELLED' | 'PDF_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -1550,7 +1654,7 @@ export type InactiveAdministrativeCostErrorResponse = {
     /**
      * Reason the inactive administrative cost request was rejected
      */
-    code: 'INVALID_FILTER' | 'COST_NOT_FOUND' | 'USER_DELETED' | 'INSUFFICIENT_BALANCE' | 'NOT_IMPLEMENTED' | 'PDF_SERVICE_FAILED';
+    code: 'INVALID_FILTER' | 'COST_NOT_FOUND' | 'USER_DELETED' | 'INSUFFICIENT_BALANCE' | 'NOT_IMPLEMENTED' | 'PDF_SERVICE_FAILED' | 'INVALID_DATE_RANGE' | 'COST_REPORT_NOT_FOUND' | 'OVERLAPPING_REPORT' | 'REPORTED_COST' | 'VAT_GROUP_NOT_CONFIGURED' | 'COST_REPORT_CANCELLED' | 'PDF_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -1723,7 +1827,7 @@ export type UserErrorResponse = {
     /**
      * Reason the user operation was rejected
      */
-    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT';
+    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT' | 'REPORTED_WAIVER';
     /**
      * Human-readable error message
      */
@@ -1859,6 +1963,10 @@ export type PaginatedFinancialMutationResponse = {
 export type BaseInactiveAdministrativeCostResponse = BaseResponse & {
     from: BaseUserResponse;
     amount: DineroObject;
+    /**
+     * Whether the cost is covered by a stored report
+     */
+    reported: boolean;
 };
 
 export type InactiveAdministrativeCostResponse = BaseInactiveAdministrativeCostResponse & {
@@ -1883,7 +1991,7 @@ export type PaginatedInactiveAdministrativeCostResponse = {
     records: Array<InactiveAdministrativeCostResponse>;
 };
 
-export type InactiveAdministrativeCostReportResponse = {
+export type InactiveAdministrativeCostReportPreviewResponse = {
     /**
      * The start date of the report (ISO string)
      */
@@ -1903,6 +2011,45 @@ export type InactiveAdministrativeCostReportResponse = {
      * Number of inactive administrative costs transactions in the report
      */
     count: number;
+};
+
+export type InactiveAdministrativeCostReportResponse = BaseResponse & {
+    /**
+     * The start date of the report (ISO string)
+     */
+    fromDate: string;
+    /**
+     * The end date of the report (ISO string)
+     */
+    toDate: string;
+    /**
+     * Reference text of the report
+     */
+    reference: string;
+    createdBy: BaseUserResponse;
+    totalAmountInclVat: DineroObject;
+    totalAmountExclVat: DineroObject;
+    vatAmount: DineroObject;
+    /**
+     * VAT percentage
+     */
+    vatPercentage: number;
+    /**
+     * Number of inactive administrative costs transactions in the report
+     */
+    count: number;
+    /**
+     * When the report was deleted, which cancelled it
+     */
+    cancelledAt?: string | null;
+};
+
+export type PaginatedInactiveAdministrativeCostReportResponse = {
+    _pagination: PaginationResult;
+    /**
+     * Returned inactive administrative cost reports
+     */
+    records: Array<InactiveAdministrativeCostReportResponse>;
 };
 
 export type InvoiceStatusResponse = {
@@ -2920,11 +3067,11 @@ export type ExportedAuditLogEntryResponse = {
     /**
      * The recorded mutation
      */
-    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
+    action: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
     /**
      * The kind of object that was mutated
      */
-    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
+    entityType: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
     /**
      * The id of the object that was mutated
      */
@@ -3607,11 +3754,11 @@ export type GetAllAuditLogEntriesData = {
         /**
          * Filter on the recorded mutation
          */
-        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
+        action?: 'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused';
         /**
          * Filter on the kind of object that was mutated
          */
-        entityType?: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
+        entityType?: 'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit';
         /**
          * Filter on the id of the object that was mutated
          */
@@ -5067,7 +5214,7 @@ export type DeleteFineHandoutErrors = {
      */
     404: DebtorErrorResponse;
     /**
-     * One of the fined users is deleted (`USER_DELETED`)
+     * One of the fined users is deleted (`USER_DELETED`), the handout is included in a stored fine report (`REPORTED_FINE_HANDOUT`), or deleting it would lower a waiver covered by a stored fine report (`REPORTED_WAIVER`)
      */
     409: DebtorErrorResponse;
     /**
@@ -5139,7 +5286,7 @@ export type DeleteFineErrors = {
      */
     404: DebtorErrorResponse;
     /**
-     * The fined user is deleted (`USER_DELETED`)
+     * The fined user is deleted (`USER_DELETED`), the fine is included in a stored fine report (`REPORTED_FINE`), or deleting it would lower a waiver covered by a stored fine report (`REPORTED_WAIVER`)
      */
     409: DebtorErrorResponse;
     /**
@@ -5271,24 +5418,28 @@ export type NotifyAboutDebtResponse = NotifyAboutDebtResponses[keyof NotifyAbout
 export type GetFineReportData = {
     body?: never;
     path?: never;
-    query?: {
+    query: {
         /**
          * The start date of the report, inclusive
          */
-        fromDate?: string;
+        fromDate: string;
         /**
          * The end date of the report, exclusive
          */
-        tillDate?: string;
+        tillDate: string;
     };
     url: '/fines/report';
 };
 
 export type GetFineReportErrors = {
     /**
-     * Validation error
+     * Validation error (`INVALID_FILTER`)
      */
     400: DebtorErrorResponse;
+    /**
+     * The high VAT group is not set in the server settings, or it is deleted (`VAT_GROUP_NOT_CONFIGURED`)
+     */
+    409: DebtorErrorResponse;
     /**
      * Internal server error
      */
@@ -5301,56 +5452,311 @@ export type GetFineReportResponses = {
     /**
      * The requested report
      */
-    200: FineReportResponse;
+    200: FineReportPreviewResponse;
 };
 
 export type GetFineReportResponse = GetFineReportResponses[keyof GetFineReportResponses];
 
-export type GetFineReportPdfData = {
+export type ListFineReportsData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         /**
-         * The start date of the report, inclusive
+         * How many fine reports the endpoint should return
          */
-        fromDate: string;
+        take?: number;
         /**
-         * The end date of the report, exclusive
+         * How many fine reports should be skipped (for pagination)
          */
-        tillDate: string;
-        /**
-         * The file type of the report (default PDF)
-         */
-        fileType?: 'PDF' | 'HTML';
+        skip?: number;
     };
-    url: '/fines/report/pdf';
+    url: '/fines/reports';
 };
 
-export type GetFineReportPdfErrors = {
+export type ListFineReportsErrors = {
     /**
-     * Validation error
+     * Validation error (`INVALID_FILTER`)
      */
     400: DebtorErrorResponse;
     /**
      * Internal server error
      */
     500: InternalServerErrorResponse;
+};
+
+export type ListFineReportsError = ListFineReportsErrors[keyof ListFineReportsErrors];
+
+export type ListFineReportsResponses = {
     /**
-     * PDF Generator service failed
+     * Stored fine reports
+     */
+    200: PaginatedFineReportResponse;
+};
+
+export type ListFineReportsResponse = ListFineReportsResponses[keyof ListFineReportsResponses];
+
+export type CreateFineReportData = {
+    /**
+     * The period and reference of the report
+     */
+    body: CreateFineReportRequest;
+    path?: never;
+    query?: never;
+    url: '/fines/reports';
+};
+
+export type CreateFineReportErrors = {
+    /**
+     * Validation error, invalid date range (`INVALID_DATE_RANGE`) or invalid date filter (`INVALID_FILTER`)
+     */
+    400: ValidationResponse | DebtorErrorResponse;
+    /**
+     * The period overlaps a stored report (`OVERLAPPING_REPORT`) or the high VAT group is not set in the server settings, or it is deleted (`VAT_GROUP_NOT_CONFIGURED`)
+     */
+    409: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type CreateFineReportError = CreateFineReportErrors[keyof CreateFineReportErrors];
+
+export type CreateFineReportResponses = {
+    /**
+     * The stored report
+     */
+    201: FineReportResponse;
+};
+
+export type CreateFineReportResponse = CreateFineReportResponses[keyof CreateFineReportResponses];
+
+export type DeleteFineReportData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored fine report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/fines/reports/{id}';
+};
+
+export type DeleteFineReportErrors = {
+    /**
+     * Fine report not found (`FINE_REPORT_NOT_FOUND`)
+     */
+    404: DebtorErrorResponse;
+    /**
+     * Fine report is cancelled (`FINE_REPORT_CANCELLED`)
+     */
+    409: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DeleteFineReportError = DeleteFineReportErrors[keyof DeleteFineReportErrors];
+
+export type DeleteFineReportResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type DeleteFineReportResponse = DeleteFineReportResponses[keyof DeleteFineReportResponses];
+
+export type GetStoredFineReportData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored fine report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/fines/reports/{id}';
+};
+
+export type GetStoredFineReportErrors = {
+    /**
+     * Fine report not found (`FINE_REPORT_NOT_FOUND`)
+     */
+    404: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetStoredFineReportError = GetStoredFineReportErrors[keyof GetStoredFineReportErrors];
+
+export type GetStoredFineReportResponses = {
+    /**
+     * The stored report
+     */
+    200: FineReportResponse;
+};
+
+export type GetStoredFineReportResponse = GetStoredFineReportResponses[keyof GetStoredFineReportResponses];
+
+export type UpdateFineReportData = {
+    /**
+     * The new reference
+     */
+    body: UpdateFineReportRequest;
+    path: {
+        /**
+         * The id of the stored fine report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/fines/reports/{id}';
+};
+
+export type UpdateFineReportErrors = {
+    /**
+     * Validation error
+     */
+    400: ValidationResponse | DebtorErrorResponse;
+    /**
+     * Fine report not found (`FINE_REPORT_NOT_FOUND`)
+     */
+    404: DebtorErrorResponse;
+    /**
+     * Fine report is cancelled (`FINE_REPORT_CANCELLED`)
+     */
+    409: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type UpdateFineReportError = UpdateFineReportErrors[keyof UpdateFineReportErrors];
+
+export type UpdateFineReportResponses = {
+    /**
+     * The updated fine report
+     */
+    200: FineReportResponse;
+};
+
+export type UpdateFineReportResponse = UpdateFineReportResponses[keyof UpdateFineReportResponses];
+
+export type GetStoredFineReportPdfData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored fine report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/fines/reports/{id}/pdf';
+};
+
+export type GetStoredFineReportPdfErrors = {
+    /**
+     * Fine report not found (`FINE_REPORT_NOT_FOUND`)
+     */
+    404: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+    /**
+     * PDF Generator service failed (`PDF_SERVICE_FAILED`)
      */
     502: DebtorErrorResponse;
 };
 
-export type GetFineReportPdfError = GetFineReportPdfErrors[keyof GetFineReportPdfErrors];
+export type GetStoredFineReportPdfError = GetStoredFineReportPdfErrors[keyof GetStoredFineReportPdfErrors];
 
-export type GetFineReportPdfResponses = {
+export type GetStoredFineReportPdfResponses = {
     /**
-     * The requested report
+     * The requested fine report PDF
      */
     200: Blob | File;
 };
 
-export type GetFineReportPdfResponse = GetFineReportPdfResponses[keyof GetFineReportPdfResponses];
+export type GetStoredFineReportPdfResponse = GetStoredFineReportPdfResponses[keyof GetStoredFineReportPdfResponses];
+
+export type GetStoredFineReportPdfsData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored fine report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/fines/reports/{id}/pdfs';
+};
+
+export type GetStoredFineReportPdfsErrors = {
+    /**
+     * Fine report not found (`FINE_REPORT_NOT_FOUND`)
+     */
+    404: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetStoredFineReportPdfsError = GetStoredFineReportPdfsErrors[keyof GetStoredFineReportPdfsErrors];
+
+export type GetStoredFineReportPdfsResponses = {
+    /**
+     * The stored pdf versions
+     */
+    200: Array<PdfVersionResponse>;
+};
+
+export type GetStoredFineReportPdfsResponse = GetStoredFineReportPdfsResponses[keyof GetStoredFineReportPdfsResponses];
+
+export type DownloadStoredFineReportPdfVersionData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored fine report
+         */
+        id: number;
+        /**
+         * The id of the stored pdf version
+         */
+        pdfId: number;
+    };
+    query?: never;
+    url: '/fines/reports/{id}/pdfs/{pdfId}/download';
+};
+
+export type DownloadStoredFineReportPdfVersionErrors = {
+    /**
+     * Fine report not found (`FINE_REPORT_NOT_FOUND`) or pdf not found (`PDF_NOT_FOUND`)
+     */
+    404: DebtorErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DownloadStoredFineReportPdfVersionError = DownloadStoredFineReportPdfVersionErrors[keyof DownloadStoredFineReportPdfVersionErrors];
+
+export type DownloadStoredFineReportPdfVersionResponses = {
+    /**
+     * The requested fine report PDF
+     */
+    200: Blob | File;
+};
+
+export type DownloadStoredFineReportPdfVersionResponse = DownloadStoredFineReportPdfVersionResponses[keyof DownloadStoredFineReportPdfVersionResponses];
 
 export type GetAllInactiveAdministrativeCostsData = {
     body?: never;
@@ -5456,7 +5862,7 @@ export type DeleteInactiveAdministrativeCostErrors = {
      */
     404: InactiveAdministrativeCostErrorResponse;
     /**
-     * The charged user is deleted (`USER_DELETED`)
+     * The charged user is deleted (`USER_DELETED`) or the cost is included in a stored report (`REPORTED_COST`)
      */
     409: InactiveAdministrativeCostErrorResponse;
     /**
@@ -5621,24 +6027,28 @@ export type HandoutInactiveAdministrativeCostsUsersResponse = HandoutInactiveAdm
 export type GetInactiveAdministrativeCostReportData = {
     body?: never;
     path?: never;
-    query?: {
+    query: {
         /**
          * The start date of the report, inclusive
          */
-        fromDate?: string;
+        fromDate: string;
         /**
          * The end date of the report, exclusive
          */
-        tillDate?: string;
+        tillDate: string;
     };
     url: '/inactive-administrative-costs/report';
 };
 
 export type GetInactiveAdministrativeCostReportErrors = {
     /**
-     * Validation error
+     * Validation error (`INVALID_FILTER`)
      */
     400: InactiveAdministrativeCostErrorResponse;
+    /**
+     * The high VAT group is not set or deleted (`VAT_GROUP_NOT_CONFIGURED`)
+     */
+    409: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
@@ -5651,52 +6061,311 @@ export type GetInactiveAdministrativeCostReportResponses = {
     /**
      * The requested report
      */
-    200: InactiveAdministrativeCostReportResponse;
+    200: InactiveAdministrativeCostReportPreviewResponse;
 };
 
 export type GetInactiveAdministrativeCostReportResponse = GetInactiveAdministrativeCostReportResponses[keyof GetInactiveAdministrativeCostReportResponses];
 
-export type GetInactiveAdministrativeCostReportPdfData = {
+export type ListInactiveAdministrativeCostReportsData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         /**
-         * The start date of the report, inclusive
+         * How many reports the endpoint should return
          */
-        fromDate: string;
+        take?: number;
         /**
-         * The end date of the report, exclusive
+         * How many reports should be skipped (for pagination)
          */
-        tillDate: string;
+        skip?: number;
     };
-    url: '/inactive-administrative-costs/report/pdf';
+    url: '/inactive-administrative-costs/reports';
 };
 
-export type GetInactiveAdministrativeCostReportPdfErrors = {
+export type ListInactiveAdministrativeCostReportsErrors = {
     /**
-     * Validation error
+     * Validation error (`INVALID_FILTER`)
      */
     400: InactiveAdministrativeCostErrorResponse;
     /**
      * Internal server error
      */
     500: InternalServerErrorResponse;
+};
+
+export type ListInactiveAdministrativeCostReportsError = ListInactiveAdministrativeCostReportsErrors[keyof ListInactiveAdministrativeCostReportsErrors];
+
+export type ListInactiveAdministrativeCostReportsResponses = {
     /**
-     * PDF Generator service failed
+     * Stored inactive administrative cost reports
+     */
+    200: PaginatedInactiveAdministrativeCostReportResponse;
+};
+
+export type ListInactiveAdministrativeCostReportsResponse = ListInactiveAdministrativeCostReportsResponses[keyof ListInactiveAdministrativeCostReportsResponses];
+
+export type CreateInactiveAdministrativeCostReportData = {
+    /**
+     * The period and reference of the report
+     */
+    body: CreateInactiveAdministrativeCostReportRequest;
+    path?: never;
+    query?: never;
+    url: '/inactive-administrative-costs/reports';
+};
+
+export type CreateInactiveAdministrativeCostReportErrors = {
+    /**
+     * Validation error, invalid date range (`INVALID_DATE_RANGE`) or invalid date filter (`INVALID_FILTER`)
+     */
+    400: ValidationResponse | InactiveAdministrativeCostErrorResponse;
+    /**
+     * The period overlaps a stored report (`OVERLAPPING_REPORT`), or the high VAT group is not set or deleted (`VAT_GROUP_NOT_CONFIGURED`)
+     */
+    409: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type CreateInactiveAdministrativeCostReportError = CreateInactiveAdministrativeCostReportErrors[keyof CreateInactiveAdministrativeCostReportErrors];
+
+export type CreateInactiveAdministrativeCostReportResponses = {
+    /**
+     * The stored report
+     */
+    201: InactiveAdministrativeCostReportResponse;
+};
+
+export type CreateInactiveAdministrativeCostReportResponse = CreateInactiveAdministrativeCostReportResponses[keyof CreateInactiveAdministrativeCostReportResponses];
+
+export type DeleteInactiveAdministrativeCostReportData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored inactive administrative cost report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/inactive-administrative-costs/reports/{id}';
+};
+
+export type DeleteInactiveAdministrativeCostReportErrors = {
+    /**
+     * Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+     */
+    404: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Inactive administrative cost report is cancelled (`COST_REPORT_CANCELLED`)
+     */
+    409: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DeleteInactiveAdministrativeCostReportError = DeleteInactiveAdministrativeCostReportErrors[keyof DeleteInactiveAdministrativeCostReportErrors];
+
+export type DeleteInactiveAdministrativeCostReportResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type DeleteInactiveAdministrativeCostReportResponse = DeleteInactiveAdministrativeCostReportResponses[keyof DeleteInactiveAdministrativeCostReportResponses];
+
+export type GetStoredInactiveAdministrativeCostReportData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored inactive administrative cost report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/inactive-administrative-costs/reports/{id}';
+};
+
+export type GetStoredInactiveAdministrativeCostReportErrors = {
+    /**
+     * Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+     */
+    404: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetStoredInactiveAdministrativeCostReportError = GetStoredInactiveAdministrativeCostReportErrors[keyof GetStoredInactiveAdministrativeCostReportErrors];
+
+export type GetStoredInactiveAdministrativeCostReportResponses = {
+    /**
+     * The stored report
+     */
+    200: InactiveAdministrativeCostReportResponse;
+};
+
+export type GetStoredInactiveAdministrativeCostReportResponse = GetStoredInactiveAdministrativeCostReportResponses[keyof GetStoredInactiveAdministrativeCostReportResponses];
+
+export type UpdateInactiveAdministrativeCostReportData = {
+    /**
+     * The new reference
+     */
+    body: UpdateInactiveAdministrativeCostReportRequest;
+    path: {
+        /**
+         * The id of the stored inactive administrative cost report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/inactive-administrative-costs/reports/{id}';
+};
+
+export type UpdateInactiveAdministrativeCostReportErrors = {
+    /**
+     * Validation error
+     */
+    400: ValidationResponse | InactiveAdministrativeCostErrorResponse;
+    /**
+     * Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+     */
+    404: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Inactive administrative cost report is cancelled (`COST_REPORT_CANCELLED`)
+     */
+    409: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type UpdateInactiveAdministrativeCostReportError = UpdateInactiveAdministrativeCostReportErrors[keyof UpdateInactiveAdministrativeCostReportErrors];
+
+export type UpdateInactiveAdministrativeCostReportResponses = {
+    /**
+     * The updated report
+     */
+    200: InactiveAdministrativeCostReportResponse;
+};
+
+export type UpdateInactiveAdministrativeCostReportResponse = UpdateInactiveAdministrativeCostReportResponses[keyof UpdateInactiveAdministrativeCostReportResponses];
+
+export type GetStoredInactiveAdministrativeCostReportPdfData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored inactive administrative cost report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/inactive-administrative-costs/reports/{id}/pdf';
+};
+
+export type GetStoredInactiveAdministrativeCostReportPdfErrors = {
+    /**
+     * Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+     */
+    404: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+    /**
+     * PDF Generator service failed (`PDF_SERVICE_FAILED`)
      */
     502: InactiveAdministrativeCostErrorResponse;
 };
 
-export type GetInactiveAdministrativeCostReportPdfError = GetInactiveAdministrativeCostReportPdfErrors[keyof GetInactiveAdministrativeCostReportPdfErrors];
+export type GetStoredInactiveAdministrativeCostReportPdfError = GetStoredInactiveAdministrativeCostReportPdfErrors[keyof GetStoredInactiveAdministrativeCostReportPdfErrors];
 
-export type GetInactiveAdministrativeCostReportPdfResponses = {
+export type GetStoredInactiveAdministrativeCostReportPdfResponses = {
     /**
-     * The requested report
+     * The requested inactive administrative cost report PDF
      */
     200: Blob | File;
 };
 
-export type GetInactiveAdministrativeCostReportPdfResponse = GetInactiveAdministrativeCostReportPdfResponses[keyof GetInactiveAdministrativeCostReportPdfResponses];
+export type GetStoredInactiveAdministrativeCostReportPdfResponse = GetStoredInactiveAdministrativeCostReportPdfResponses[keyof GetStoredInactiveAdministrativeCostReportPdfResponses];
+
+export type GetStoredInactiveAdministrativeCostReportPdfsData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored inactive administrative cost report
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/inactive-administrative-costs/reports/{id}/pdfs';
+};
+
+export type GetStoredInactiveAdministrativeCostReportPdfsErrors = {
+    /**
+     * Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`)
+     */
+    404: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type GetStoredInactiveAdministrativeCostReportPdfsError = GetStoredInactiveAdministrativeCostReportPdfsErrors[keyof GetStoredInactiveAdministrativeCostReportPdfsErrors];
+
+export type GetStoredInactiveAdministrativeCostReportPdfsResponses = {
+    /**
+     * The stored pdf versions
+     */
+    200: Array<PdfVersionResponse>;
+};
+
+export type GetStoredInactiveAdministrativeCostReportPdfsResponse = GetStoredInactiveAdministrativeCostReportPdfsResponses[keyof GetStoredInactiveAdministrativeCostReportPdfsResponses];
+
+export type DownloadStoredInactiveAdministrativeCostReportPdfVersionData = {
+    body?: never;
+    path: {
+        /**
+         * The id of the stored inactive administrative cost report
+         */
+        id: number;
+        /**
+         * The id of the stored pdf version
+         */
+        pdfId: number;
+    };
+    query?: never;
+    url: '/inactive-administrative-costs/reports/{id}/pdfs/{pdfId}/download';
+};
+
+export type DownloadStoredInactiveAdministrativeCostReportPdfVersionErrors = {
+    /**
+     * Inactive administrative cost report not found (`COST_REPORT_NOT_FOUND`) or pdf not found (`PDF_NOT_FOUND`)
+     */
+    404: InactiveAdministrativeCostErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type DownloadStoredInactiveAdministrativeCostReportPdfVersionError = DownloadStoredInactiveAdministrativeCostReportPdfVersionErrors[keyof DownloadStoredInactiveAdministrativeCostReportPdfVersionErrors];
+
+export type DownloadStoredInactiveAdministrativeCostReportPdfVersionResponses = {
+    /**
+     * The requested inactive administrative cost report PDF
+     */
+    200: Blob | File;
+};
+
+export type DownloadStoredInactiveAdministrativeCostReportPdfVersionResponse = DownloadStoredInactiveAdministrativeCostReportPdfVersionResponses[keyof DownloadStoredInactiveAdministrativeCostReportPdfVersionResponses];
 
 export type GetAllInvoicesData = {
     body?: never;
@@ -7762,7 +8431,7 @@ export type UpdateProductError = UpdateProductErrors[keyof UpdateProductErrors];
 
 export type UpdateProductResponses = {
     /**
-     * The created product entity
+     * The updated product entity
      */
     200: ProductResponse;
 };
@@ -7810,7 +8479,7 @@ export type UpdateProductImageData = {
     body: FileRequest;
     path: {
         /**
-         * The id of the product which should be returned
+         * The id of the product whose image should be updated
          */
         id: number;
     };
@@ -8318,11 +8987,11 @@ export type GetAllSellerPayoutsData = {
          */
         tillDate?: string;
         /**
-         * Number of write-offs to return
+         * Number of seller payouts to return
          */
         take?: number;
         /**
-         * Number of write-offs to skip
+         * Number of seller payouts to skip
          */
         skip?: number;
     };
@@ -8508,7 +9177,7 @@ export type GetSellerPayoutReportData = {
     body?: never;
     path: {
         /**
-         * ID of the seller payout that should be returned
+         * ID of the seller payout whose report should be returned
          */
         id: number;
     };
@@ -8542,7 +9211,7 @@ export type GetSellerPayoutReportPdfData = {
     body?: never;
     path: {
         /**
-         * ID of the seller payout that should be returned
+         * ID of the seller payout whose report should be returned
          */
         id: number;
     };
@@ -11483,7 +12152,7 @@ export type WaiveUserFinesErrors = {
      */
     404: UserErrorResponse;
     /**
-     * User has no fines (`NO_FINES`)
+     * User has no fines (`NO_FINES`) or the waiver would remove a reported waiver (`REPORTED_WAIVER`)
      */
     409: UserErrorResponse;
     /**
@@ -12139,7 +12808,7 @@ export type UpdateVatGroupErrors = {
     /**
      * Validation error (`INVALID_VAT_GROUP`)
      */
-    400: VatGroupErrorResponse;
+    400: ValidationResponse | VatGroupErrorResponse;
     /**
      * Not found error
      */
@@ -12158,7 +12827,7 @@ export type UpdateVatGroupError = UpdateVatGroupErrors[keyof UpdateVatGroupError
 
 export type UpdateVatGroupResponses = {
     /**
-     * The created VAT group entity
+     * The updated VAT group entity
      */
     200: VatGroupResponse;
 };
