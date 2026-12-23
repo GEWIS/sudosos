@@ -156,11 +156,13 @@ export const PayoutRequestUserTypes: UserType[] = [
 
 /**
  * **Inactive** (`active: false`): the user can only log in and top up their balance.
- * Intended for e.g. alumni who have graduated but still have an outstanding debt.
+ * Intended for e.g. alumni who have graduated but still have an outstanding debt. An inactive
+ * local admin cannot log in at all.
  *
  * **Soft-deleted** (`deleted: true`): the account is archived but the database record
  * is preserved for transaction history. A user can only be soft-deleted once their
- * balance is exactly €0.00; otherwise the account should first be set to inactive.
+ * balance is exactly €0.00; otherwise the account should first be set to inactive. The user
+ * of a point of sale has no balance, and is soft-deleted together with the point of sale.
  *
  * @typedef {BaseEntity} User
  * @property {string} firstName.required - First name of the user.

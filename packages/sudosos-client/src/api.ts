@@ -8465,6 +8465,12 @@ export interface UpdateUserRequest {
     'productSelfService'?: boolean;
 }
 /**
+ * @type UpdateVatGroup400Response
+ * @export
+ */
+export type UpdateVatGroup400Response = ValidationResponse | VatGroupErrorResponse;
+
+/**
  * API Request for updating an existing `vat group` entity. Only mutable fields; the rate itself cannot change on an existing group.
  * @export
  * @interface UpdateVatGroupRequest
@@ -22714,7 +22720,7 @@ export const ProductsApiAxiosParamCreator = function (configuration?: Configurat
         /**
          * 
          * @summary Upload a new image for a product
-         * @param {number} id The id of the product which should be returned
+         * @param {number} id The id of the product whose image should be updated
          * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -22866,7 +22872,7 @@ export const ProductsApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Upload a new image for a product
-         * @param {number} id The id of the product which should be returned
+         * @param {number} id The id of the product whose image should be updated
          * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -23156,7 +23162,7 @@ export interface ProductsApiUpdateProductRequest {
  */
 export interface ProductsApiUpdateProductImageRequest {
     /**
-     * The id of the product which should be returned
+     * The id of the product whose image should be updated
      * @type {number}
      * @memberof ProductsApiUpdateProductImage
      */
@@ -24431,8 +24437,8 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
-         * @param {number} [take] Number of write-offs to return
-         * @param {number} [skip] Number of write-offs to skip
+         * @param {number} [take] Number of seller payouts to return
+         * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -24487,7 +24493,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         /**
          * 
          * @summary Get a single seller payout\'s sales report
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -24525,7 +24531,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         /**
          * 
          * @summary Get a single seller payout\'s sales report as PDF
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -24736,8 +24742,8 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
-         * @param {number} [take] Number of write-offs to return
-         * @param {number} [skip] Number of write-offs to skip
+         * @param {number} [take] Number of seller payouts to return
+         * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -24750,7 +24756,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Get a single seller payout\'s sales report
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -24763,7 +24769,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Get a single seller payout\'s sales report as PDF
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -24993,14 +24999,14 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
     readonly tillDate?: string
 
     /**
-     * Number of write-offs to return
+     * Number of seller payouts to return
      * @type {number}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
     readonly take?: number
 
     /**
-     * Number of write-offs to skip
+     * Number of seller payouts to skip
      * @type {number}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
@@ -25014,7 +25020,7 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
  */
 export interface SellerPayoutsApiGetSellerPayoutReportRequest {
     /**
-     * ID of the seller payout that should be returned
+     * ID of the seller payout whose report should be returned
      * @type {number}
      * @memberof SellerPayoutsApiGetSellerPayoutReport
      */
@@ -25028,7 +25034,7 @@ export interface SellerPayoutsApiGetSellerPayoutReportRequest {
  */
 export interface SellerPayoutsApiGetSellerPayoutReportPdfRequest {
     /**
-     * ID of the seller payout that should be returned
+     * ID of the seller payout whose report should be returned
      * @type {number}
      * @memberof SellerPayoutsApiGetSellerPayoutReportPdf
      */
@@ -33909,7 +33915,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
-         * @summary Create a new VAT group
+         * @summary Update an existing VAT group
          * @param {number} id The ID of the VAT group which should be updated
          * @param {UpdateVatGroupRequest} updateVatGroupRequest The VAT group information
          * @param {*} [options] Override http request option.
@@ -34008,7 +34014,7 @@ export const VatGroupsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new VAT group
+         * @summary Update an existing VAT group
          * @param {number} id The ID of the VAT group which should be updated
          * @param {UpdateVatGroupRequest} updateVatGroupRequest The VAT group information
          * @param {*} [options] Override http request option.
@@ -34062,7 +34068,7 @@ export const VatGroupsApiFactory = function (configuration?: Configuration, base
         },
         /**
          * 
-         * @summary Create a new VAT group
+         * @summary Update an existing VAT group
          * @param {VatGroupsApiUpdateVatGroupRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -34223,7 +34229,7 @@ export class VatGroupsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new VAT group
+     * @summary Update an existing VAT group
      * @param {VatGroupsApiUpdateVatGroupRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

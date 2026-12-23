@@ -215,7 +215,7 @@ export default class ProductController extends BaseController {
    * @param {integer} id.path.required - The id of the product which should be updated
    * @param {UpdateProductRequest} request.body.required - The product which should be updated
    * @security JWT
-   * @return {ProductResponse} 200 - The created product entity
+   * @return {ProductResponse} 200 - The updated product entity
    * @return {ValidationResponse} 400 - Validation error
    * @return {ProductErrorResponse} 404 - Product not found error
    * @return {InternalServerErrorResponse} 500 - Could not update product or internal server error
@@ -281,7 +281,7 @@ export default class ProductController extends BaseController {
    * @operationId updateProductImage
    * @tags products - Operations of the product controller
    * @consumes multipart/form-data
-   * @param {integer} id.path.required - The id of the product which should be returned
+   * @param {integer} id.path.required - The id of the product whose image should be updated
    * @param {FileRequest} request.body.required - product image - multipart/form-data
    * @security JWT
    * @return 204 - Success

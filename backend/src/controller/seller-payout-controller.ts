@@ -121,8 +121,8 @@ export default class SellerPayoutController extends BaseController {
    * @param {integer} requestedById.query - Requested by user ID
    * @param {string} fromDate.query - Only return seller payouts whose endDate is after this date (exclusive)
    * @param {string} tillDate.query - Only return seller payouts whose startDate is before this date (exclusive)
-   * @param {integer} take.query - Number of write-offs to return
-   * @param {integer} skip.query - Number of write-offs to skip
+   * @param {integer} take.query - Number of seller payouts to return
+   * @param {integer} skip.query - Number of seller payouts to skip
    * @return {PaginatedSellerPayoutResponse} 200 - Requested seller payouts
    * @return {SellerPayoutErrorResponse} 400 - Validation error
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -189,7 +189,7 @@ export default class SellerPayoutController extends BaseController {
    * @operationId getSellerPayoutReport
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be returned
+   * @param {integer} id.path.required - ID of the seller payout whose report should be returned
    * @return {ReportResponse} 200 - The sales report that belongs to the given seller payout
    * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
    * @return {InternalServerErrorResponse} 500 - Internal server error.
@@ -225,7 +225,7 @@ export default class SellerPayoutController extends BaseController {
    * @operationId getSellerPayoutReportPdf
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
-   * @param {integer} id.path.required - ID of the seller payout that should be returned
+   * @param {integer} id.path.required - ID of the seller payout whose report should be returned
    * @return {PdfUrlResponse} 200 - The requested report
    * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
    * @return {SellerPayoutErrorResponse} 409 - The seller payout was reversed before it got a PDF (`SELLER_PAYOUT_REVERSED`)
