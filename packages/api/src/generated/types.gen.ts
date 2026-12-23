@@ -670,11 +670,11 @@ export type RevisionRequest = {
 
 export type CreateSellerPayoutRequest = {
     /**
-     * The user to create the Seller Payout for
+     * The organ to create the Seller Payout for
      */
     requestedById: number;
     /**
-     * Reference of the seller payout
+     * Reference of the seller payout, at most 240 characters
      */
     reference: string;
     /**
@@ -690,7 +690,10 @@ export type CreateSellerPayoutRequest = {
 };
 
 export type UpdateSellerPayoutRequest = {
-    amount: DineroObject;
+    /**
+     * The new reference, at most 240 characters. Kept when omitted.
+     */
+    reference?: string;
 };
 
 export type SimpleFileRequest = {
@@ -1401,6 +1404,7 @@ export type BaseFineHandoutEventResponse = BaseResponse & {
      * The amount of fines that were handed out
      */
     count: number;
+    totalAmount: DineroObject;
     /**
      * Whether any fine in this handout event is covered by a stored fine report
      */
@@ -1698,7 +1702,7 @@ export type SellerPayoutErrorResponse = {
     /**
      * Reason the seller payout operation was rejected
      */
-    code: 'INVALID_FILTER' | 'SELLER_PAYOUT_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVALID_DATE' | 'INVALID_DATE_RANGE' | 'OVERLAPPING_WINDOW' | 'SELLER_PAYOUT_REVERSED' | 'USER_DELETED' | 'PDF_SERVICE_FAILED' | 'PDF_NOT_FOUND';
+    code: 'INVALID_FILTER' | 'SELLER_PAYOUT_NOT_FOUND' | 'USER_NOT_FOUND' | 'INVALID_USER_TYPE' | 'INVALID_DATE' | 'INVALID_DATE_RANGE' | 'EMPTY_WINDOW' | 'OVERLAPPING_WINDOW' | 'SELLER_PAYOUT_REVERSED' | 'USER_DELETED' | 'PDF_SERVICE_FAILED' | 'PDF_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -1981,6 +1985,7 @@ export type PaginatedUserToInactiveAdministrativeCostResponse = {
      * Returned eligible users
      */
     records: Array<UserToInactiveAdministrativeCostResponse>;
+    administrativeCostValue: DineroObject;
 };
 
 export type PaginatedInactiveAdministrativeCostResponse = {
@@ -2671,6 +2676,19 @@ export type SellerPayoutResponse = BaseResponse & {
 export type PaginatedSellerPayoutResponse = {
     _pagination: PaginationResult;
     records: Array<SellerPayoutResponse>;
+};
+
+export type LinkedSalesResponse = {
+    /**
+     * Number of transactions with these sales
+     */
+    transactionCount: number;
+    totalExclVat: DineroObject;
+    totalInclVat: DineroObject;
+};
+
+export type SellerPayoutReportResponse = ReportResponse & {
+    linkedSales: LinkedSalesResponse;
 };
 
 export type SalesDayTotalResponse = {
@@ -5970,7 +5988,7 @@ export type GetInactiveAdministrativeCostsEligibleUsersError = GetInactiveAdmini
 
 export type GetInactiveAdministrativeCostsEligibleUsersResponses = {
     /**
-     * List of eligible users
+     * List of eligible users and the configured fee
      */
     200: PaginatedUserToInactiveAdministrativeCostResponse;
 };
@@ -9049,9 +9067,9 @@ export type CreateSellerPayoutData = {
 
 export type CreateSellerPayoutErrors = {
     /**
-     * Validation error.
+     * Validation error, the seller does not exist or is deleted (`USER_NOT_FOUND`) or is not an organ (`INVALID_USER_TYPE`), a date is invalid (`INVALID_DATE`), the window is empty, reversed or in the future (`INVALID_DATE_RANGE`), or it has no sales (`EMPTY_WINDOW`)
      */
-    400: SellerPayoutErrorResponse;
+    400: ValidationResponse | SellerPayoutErrorResponse;
     /**
      * The time window overlaps an existing seller payout (`OVERLAPPING_WINDOW`)
      */
@@ -9095,7 +9113,7 @@ export type PreviewSellerPayoutData = {
 
 export type PreviewSellerPayoutErrors = {
     /**
-     * A parameter is missing or invalid (`INVALID_FILTER`), the window is empty (`INVALID_DATE_RANGE`), or the seller does not exist or is deleted (`USER_NOT_FOUND`)
+     * A parameter is missing or invalid (`INVALID_FILTER`), the window is empty (`INVALID_DATE_RANGE`), the seller does not exist or is deleted (`USER_NOT_FOUND`), or the seller is not an organ (`INVALID_USER_TYPE`)
      */
     400: SellerPayoutErrorResponse;
     /**
@@ -9204,15 +9222,15 @@ export type UpdateSellerPayoutData = {
 
 export type UpdateSellerPayoutErrors = {
     /**
-     * Validation error.
+     * Validation error, or the payout has no sales (`EMPTY_WINDOW`)
      */
-    400: ValidationResponse;
+    400: ValidationResponse | SellerPayoutErrorResponse;
     /**
      * Seller payout not found.
      */
     404: SellerPayoutErrorResponse;
     /**
-     * The seller payout is reversed (`SELLER_PAYOUT_REVERSED`)
+     * The seller payout is reversed (`SELLER_PAYOUT_REVERSED`), or its seller is deleted (`USER_DELETED`)
      */
     409: SellerPayoutErrorResponse;
     /**
@@ -9250,6 +9268,10 @@ export type GetSellerPayoutReportErrors = {
      */
     404: SellerPayoutErrorResponse;
     /**
+     * The seller payout is reversed, so it has no sales anymore (`SELLER_PAYOUT_REVERSED`)
+     */
+    409: SellerPayoutErrorResponse;
+    /**
      * Internal server error.
      */
     500: InternalServerErrorResponse;
@@ -9261,7 +9283,7 @@ export type GetSellerPayoutReportResponses = {
     /**
      * The sales report that belongs to the given seller payout
      */
-    200: ReportResponse;
+    200: SellerPayoutReportResponse;
 };
 
 export type GetSellerPayoutReportResponse = GetSellerPayoutReportResponses[keyof GetSellerPayoutReportResponses];

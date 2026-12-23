@@ -242,6 +242,10 @@ export const zCreateSellerPayoutRequest = z.object({
     endDate: z.string()
 });
 
+export const zUpdateSellerPayoutRequest = z.object({
+    reference: z.string().optional()
+});
+
 export const zSimpleFileRequest = z.object({
     name: z.string().optional()
 });
@@ -496,10 +500,6 @@ export const zUpdateProductRequest = z.object({
     featured: z.boolean().optional(),
     preferred: z.boolean().optional(),
     priceList: z.boolean().optional()
-});
-
-export const zUpdateSellerPayoutRequest = z.object({
-    amount: zDineroObject
 });
 
 export const zStripeRequest = z.object({
@@ -791,8 +791,10 @@ export const zSellerPayoutErrorResponse = z.object({
         'INVALID_FILTER',
         'SELLER_PAYOUT_NOT_FOUND',
         'USER_NOT_FOUND',
+        'INVALID_USER_TYPE',
         'INVALID_DATE',
         'INVALID_DATE_RANGE',
+        'EMPTY_WINDOW',
         'OVERLAPPING_WINDOW',
         'SELLER_PAYOUT_REVERSED',
         'USER_DELETED',
@@ -1134,6 +1136,12 @@ export const zReportPosEntryResponse = zReportEntryResponse.and(z.object({
 export const zReportContainerEntryResponse = zReportEntryResponse.and(z.object({
     container: zBaseContainerResponse
 }));
+
+export const zLinkedSalesResponse = z.object({
+    transactionCount: z.int(),
+    totalExclVat: zDineroObject,
+    totalInclVat: zDineroObject
+});
 
 export const zSalesDayTotalResponse = z.object({
     transactionCount: z.int(),
@@ -1653,6 +1661,7 @@ export const zBaseFineHandoutEventResponse = zBaseResponse.and(z.object({
     referenceDate: z.string(),
     createdBy: zBaseUserResponse,
     count: z.number(),
+    totalAmount: zDineroObject,
     reported: z.boolean()
 }));
 
@@ -1684,7 +1693,8 @@ export const zUserToInactiveAdministrativeCostResponse = zBaseUserResponse;
 
 export const zPaginatedUserToInactiveAdministrativeCostResponse = z.object({
     _pagination: zPaginationResult,
-    records: z.array(zUserToInactiveAdministrativeCostResponse)
+    records: z.array(zUserToInactiveAdministrativeCostResponse),
+    administrativeCostValue: zDineroObject
 });
 
 export const zInactiveAdministrativeCostReportResponse = zBaseResponse.and(z.object({
@@ -2078,6 +2088,10 @@ export const zReportResponse = z.object({
     totalInclVat: zDineroObject,
     transactionCount: z.int().optional()
 });
+
+export const zSellerPayoutReportResponse = zReportResponse.and(z.object({
+    linkedSales: zLinkedSalesResponse
+}));
 
 export const zSellerPayoutPreviewResponse = zReportResponse.and(z.object({
     days: z.array(zSalesDayResponse)
@@ -3028,7 +3042,7 @@ export const zGetInactiveAdministrativeCostsEligibleUsersQuery = z.object({
 });
 
 /**
- * List of eligible users
+ * List of eligible users and the configured fee
  */
 export const zGetInactiveAdministrativeCostsEligibleUsersResponse = zPaginatedUserToInactiveAdministrativeCostResponse;
 
@@ -3856,7 +3870,7 @@ export const zGetSellerPayoutReportPath = z.object({
 /**
  * The sales report that belongs to the given seller payout
  */
-export const zGetSellerPayoutReportResponse = zReportResponse;
+export const zGetSellerPayoutReportResponse = zSellerPayoutReportResponse;
 
 export const zDownloadSellerPayoutReportPdfPath = z.object({
     id: z.int()
