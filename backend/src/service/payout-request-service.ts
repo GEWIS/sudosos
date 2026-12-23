@@ -176,10 +176,12 @@ export default class PayoutRequestService extends WithManager {
 
   /**
    * Verify that the status of the payout request with given id can be changed to the given state
+   * @throws NotFoundError if the payout request does not exist
    * @throws InvalidStateTransitionError if the payout request cannot move to the given state
    */
   public async canUpdateStatus(id: number, state: PayoutRequestState) {
     const payoutRequest = await this.getSinglePayoutRequest(id);
+    if (!payoutRequest) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
     const currentStates = payoutRequest.payoutRequestStatus.map((s) => s.state as PayoutRequestState);
     const allStatuses = Object.values(PayoutRequestState);
 

@@ -34,7 +34,7 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
-import { ConflictError, InsufficientBalanceError, InvalidStateTransitionError } from '../../../src/errors';
+import { ConflictError, InsufficientBalanceError, InvalidStateTransitionError, NotFoundError } from '../../../src/errors';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 import { toMySQLString } from '../../../src/helpers/timestamps';
@@ -353,6 +353,11 @@ describe('PayoutRequestService', () => {
       await expect(new PayoutRequestService().canUpdateStatus(id, state))
         .to.eventually.be.rejectedWith(`status ${reason} already exists.`);
     };
+
+    it('should reject an unknown payout request', async () => {
+      await expect(new PayoutRequestService().canUpdateStatus(999999, PayoutRequestState.APPROVED))
+        .to.eventually.be.rejectedWith(NotFoundError);
+    });
 
     it('should correctly allow CREATED status', async () => {
       const { id } = ctx.payoutRequests.filter((req) => req.payoutRequestStatus.length === 0)[0];
