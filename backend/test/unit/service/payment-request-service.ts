@@ -22,12 +22,13 @@ import { DataSource } from 'typeorm';
 import { expect } from 'chai';
 import log4js from 'log4js';
 import sinon from 'sinon';
+import dinero from 'dinero.js';
 
 import User, { UserType } from '../../../src/entity/user/user';
 import Database from '../../../src/database/database';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
-import PaymentRequestService from '../../../src/service/payment-request-service';
+import PaymentRequestService, { CreatePaymentRequestParams } from '../../../src/service/payment-request-service';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
@@ -37,7 +38,13 @@ import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-r
 import { PaymentRequestSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
-import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../../../src/errors';
+import {
+  ConflictError,
+  IllegalPaymentRequestTransitionError,
+  InvalidPaymentRequestBeneficiaryError,
+  InvalidPaymentRequestError,
+} from '../../../src/errors';
+import { toMySQLString } from '../../../src/helpers/timestamps';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
@@ -133,6 +140,18 @@ describe('PaymentRequestService', async (): Promise<void> => {
     const futureDate = (): Date => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const pastDate = (): Date => new Date(Date.now() - 1000);
 
+    const expectCreateError = async (
+      params: CreatePaymentRequestParams,
+      code: InvalidPaymentRequestError['code'],
+    ): Promise<void> => {
+      const before = await PaymentRequest.count();
+      const error = await ctx.service.createPaymentRequest(params)
+        .then((): unknown => undefined, (e: unknown) => e);
+      expect(error).to.be.instanceOf(InvalidPaymentRequestError);
+      expect((error as InvalidPaymentRequestError).code).to.equal(code);
+      expect(await PaymentRequest.count()).to.equal(before);
+    };
+
     it('persists a new PENDING request with immutable amount', async () => {
       const amount = DineroTransformer.Instance.from(1234);
       const created = await ctx.service.createPaymentRequest({
@@ -155,21 +174,42 @@ describe('PaymentRequestService', async (): Promise<void> => {
     });
 
     it('rejects past expiresAt', async () => {
-      await expect(ctx.service.createPaymentRequest({
+      await expectCreateError({
         for: ctx.member,
         createdBy: ctx.admin,
         amount: DineroTransformer.Instance.from(100),
         expiresAt: pastDate(),
-      })).to.be.rejectedWith(/expiresAt/);
+      }, 'INVALID_EXPIRES_AT');
     });
 
-    it('rejects zero or negative amount', async () => {
-      await expect(ctx.service.createPaymentRequest({
-        for: ctx.member,
-        createdBy: ctx.admin,
-        amount: DineroTransformer.Instance.from(0),
-        expiresAt: futureDate(),
-      })).to.be.rejectedWith(/amount/);
+    it('rejects a zero or negative amount', async () => {
+      const amounts = [
+        DineroTransformer.Instance.from(0),
+        DineroTransformer.Instance.from(-100),
+      ];
+      for (const amount of amounts) {
+        await expectCreateError({
+          for: ctx.member,
+          createdBy: ctx.admin,
+          amount,
+          expiresAt: futureDate(),
+        }, 'INVALID_AMOUNT');
+      }
+    });
+
+    it('rejects a non-default precision or currency', async () => {
+      const amounts = [
+        dinero({ amount: 500, precision: 3, currency: 'EUR' }),
+        dinero({ amount: 500, precision: 2, currency: 'USD' }),
+      ];
+      for (const amount of amounts) {
+        await expectCreateError({
+          for: ctx.member,
+          createdBy: ctx.admin,
+          amount,
+          expiresAt: futureDate(),
+        }, 'INVALID_AMOUNT');
+      }
     });
 
     it('rejects ineligible beneficiary (POS)', async () => {
@@ -182,13 +222,13 @@ describe('PaymentRequestService', async (): Promise<void> => {
     });
 
     it('rejects a description longer than the column limit', async () => {
-      await expect(ctx.service.createPaymentRequest({
+      await expectCreateError({
         for: ctx.member,
         createdBy: ctx.admin,
         amount: DineroTransformer.Instance.from(500),
         expiresAt: futureDate(),
         description: 'x'.repeat(256),
-      })).to.be.rejectedWith(/255 characters/);
+      }, 'DESCRIPTION_TOO_LONG');
     });
 
     it('rejects soft-deleted beneficiary', async () => {
@@ -421,8 +461,10 @@ describe('PaymentRequestService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(100),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      await expect(fulfillExternally(r, '   ', ctx.admin))
-        .to.be.rejectedWith(/reason/);
+      const error = await fulfillExternally(r, '   ', ctx.admin)
+        .then((): unknown => undefined, (e: unknown) => e);
+      expect(error).to.be.instanceOf(InvalidPaymentRequestError);
+      expect((error as InvalidPaymentRequestError).code).to.equal('REASON_REQUIRED');
     });
 
     it('refuses to run without an actor', async () => {
@@ -444,8 +486,38 @@ describe('PaymentRequestService', async (): Promise<void> => {
         expiresAt: new Date(Date.now() + 86400000),
       });
       // Reason of 255 chars guarantees overflow once combined with the prefix.
-      await expect(fulfillExternally(r, 'x'.repeat(255), ctx.admin))
-        .to.be.rejectedWith(/transfer description limit/);
+      const error = await fulfillExternally(r, 'x'.repeat(255), ctx.admin)
+        .then((): unknown => undefined, (e: unknown) => e);
+      expect(error).to.be.instanceOf(InvalidPaymentRequestError);
+      expect((error as InvalidPaymentRequestError).code).to.equal('REASON_TOO_LONG');
+    });
+
+    it('refuses to credit a soft-deleted beneficiary', async () => {
+      const beneficiary = await User.save({
+        firstName: 'Deleted Mark Fulfilled',
+        type: UserType.MEMBER,
+        active: true,
+      } as User);
+      let requestId: string | undefined;
+      try {
+        const r = await ctx.service.createPaymentRequest({
+          for: beneficiary,
+          createdBy: ctx.admin,
+          amount: DineroTransformer.Instance.from(100),
+          expiresAt: new Date(Date.now() + 86400000),
+        });
+        requestId = r.id;
+        await User.update(beneficiary.id, { deleted: true });
+        const transferCountBefore = await Transfer.count();
+        await expect(fulfillExternally(r, 'cash', ctx.admin))
+          .to.be.rejectedWith(ConflictError);
+        expect(await Transfer.count()).to.equal(transferCountBefore);
+        expect((await ctx.service.getPaymentRequest(r.id))!.status)
+          .to.equal(PaymentRequestStatus.PENDING);
+      } finally {
+        if (requestId) await PaymentRequest.delete({ id: requestId });
+        await User.delete(beneficiary.id);
+      }
     });
 
     it('refuses a non-PENDING source', async () => {
@@ -682,6 +754,44 @@ describe('PaymentRequestService', async (): Promise<void> => {
     it('filters by forId', async () => {
       const [rows] = await ctx.service.getPaymentRequests({ forId: ctx.member.id });
       expect(rows.every((r) => r.for.id === ctx.member.id)).to.equal(true);
+    });
+
+    it('orders requests with the same createdAt by descending id across pages', async () => {
+      const createdAt = new Date('2021-01-01T00:00:00.000Z');
+      const ids = [
+        '00000000-0000-0000-0000-00000000000a',
+        '00000000-0000-0000-0000-00000000000b',
+        '00000000-0000-0000-0000-00000000000c',
+        '00000000-0000-0000-0000-00000000000d',
+      ];
+      for (const id of ids) {
+        const created = await ctx.service.createPaymentRequest({
+          for: ctx.member,
+          createdBy: ctx.admin,
+          amount: DineroTransformer.Instance.from(500),
+          expiresAt: new Date(Date.now() + 86400000),
+        });
+        await ctx.connection.query(
+          'UPDATE payment_request SET id = ?, createdAt = ? WHERE id = ?',
+          [id, toMySQLString(createdAt), created.id],
+        );
+      }
+      try {
+        const filter = {
+          forId: ctx.member.id,
+          fromDate: new Date('2020-12-31T00:00:00.000Z'),
+          tillDate: new Date('2021-01-02T00:00:00.000Z'),
+        };
+        const paged: string[] = [];
+        for (let skip = 0; skip < ids.length; skip += 1) {
+          const [page, total] = await ctx.service.getPaymentRequests(filter, { take: 1, skip });
+          expect(total).to.equal(ids.length);
+          paged.push(...page.map((r) => r.id));
+        }
+        expect(paged).to.deep.equal([...ids].reverse());
+      } finally {
+        await PaymentRequest.createQueryBuilder().delete().whereInIds(ids).execute();
+      }
     });
   });
 });

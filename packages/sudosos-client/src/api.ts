@@ -4946,10 +4946,14 @@ export const PaymentRequestErrorResponseCodeEnum = {
     PaymentRequestNotFound: 'PAYMENT_REQUEST_NOT_FOUND',
     BeneficiaryNotFound: 'BENEFICIARY_NOT_FOUND',
     InvalidExpiresAt: 'INVALID_EXPIRES_AT',
+    InvalidAmount: 'INVALID_AMOUNT',
+    DescriptionTooLong: 'DESCRIPTION_TOO_LONG',
     InvalidBeneficiary: 'INVALID_BENEFICIARY',
+    UserDeleted: 'USER_DELETED',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
     PaymentInProgress: 'PAYMENT_IN_PROGRESS',
-    ReasonRequired: 'REASON_REQUIRED'
+    ReasonRequired: 'REASON_REQUIRED',
+    ReasonTooLong: 'REASON_TOO_LONG'
 } as const;
 
 export type PaymentRequestErrorResponseCodeEnum = typeof PaymentRequestErrorResponseCodeEnum[keyof typeof PaymentRequestErrorResponseCodeEnum];
@@ -19473,7 +19477,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
          * @summary List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)
          * @param {number} [forId] Filter by beneficiary user id.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetAllPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetAllPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -19481,7 +19485,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPaymentRequests: async (forId?: number, createdById?: number, status?: GetAllPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPaymentRequests: async (forId?: number, createdById?: number, status?: Array<GetAllPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payment-requests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -19506,7 +19510,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
                 localVarQueryParameter['createdById'] = createdById;
             }
 
-            if (status !== undefined) {
+            if (status) {
                 localVarQueryParameter['status'] = status;
             }
 
@@ -19698,7 +19702,7 @@ export const PaymentRequestsApiFp = function(configuration?: Configuration) {
          * @summary List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)
          * @param {number} [forId] Filter by beneficiary user id.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetAllPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetAllPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -19706,7 +19710,7 @@ export const PaymentRequestsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPaymentRequests(forId?: number, createdById?: number, status?: GetAllPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
+        async getAllPaymentRequests(forId?: number, createdById?: number, status?: Array<GetAllPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPaymentRequests(forId, createdById, status, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PaymentRequestsApi.getAllPaymentRequests']?.[index]?.url;
@@ -19874,11 +19878,11 @@ export interface PaymentRequestsApiGetAllPaymentRequestsRequest {
     readonly createdById?: number
 
     /**
-     * Comma-separated list of derived statuses.
-     * @type {'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'}
+     * Derived statuses of the payment requests (OR relation)
+     * @type {Array<'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'>}
      * @memberof PaymentRequestsApiGetAllPaymentRequests
      */
-    readonly status?: GetAllPaymentRequestsStatusEnum
+    readonly status?: Array<GetAllPaymentRequestsStatusEnum>
 
     /**
      * Filter requests created on or after this ISO date (inclusive).
@@ -30153,7 +30157,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
          * @param {number} id The id of the beneficiary user.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetUsersPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetUsersPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -30161,7 +30165,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersPaymentRequests: async (id: number, createdById?: number, status?: GetUsersPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersPaymentRequests: async (id: number, createdById?: number, status?: Array<GetUsersPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersPaymentRequests', 'id', id)
             const localVarPath = `/users/{id}/payment-requests`
@@ -30185,7 +30189,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
                 localVarQueryParameter['createdById'] = createdById;
             }
 
-            if (status !== undefined) {
+            if (status) {
                 localVarQueryParameter['status'] = status;
             }
 
@@ -31569,7 +31573,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
          * @param {number} id The id of the beneficiary user.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetUsersPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetUsersPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -31577,7 +31581,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersPaymentRequests(id: number, createdById?: number, status?: GetUsersPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
+        async getUsersPaymentRequests(id: number, createdById?: number, status?: Array<GetUsersPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersPaymentRequests(id, createdById, status, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersPaymentRequests']?.[index]?.url;
@@ -32824,11 +32828,11 @@ export interface UsersApiGetUsersPaymentRequestsRequest {
     readonly createdById?: number
 
     /**
-     * Comma-separated list of derived statuses.
-     * @type {'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'}
+     * Derived statuses of the payment requests (OR relation)
+     * @type {Array<'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'>}
      * @memberof UsersApiGetUsersPaymentRequests
      */
-    readonly status?: GetUsersPaymentRequestsStatusEnum
+    readonly status?: Array<GetUsersPaymentRequestsStatusEnum>
 
     /**
      * Filter requests created on or after this ISO date (inclusive).

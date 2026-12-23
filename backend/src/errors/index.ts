@@ -33,6 +33,7 @@ export { IllegalPaymentRequestTransitionError } from './illegal-payment-request-
 export { InsufficientBalanceError } from './insufficient-balance-error';
 export { InvalidInputError } from './invalid-input-error';
 export { InvalidPaymentRequestBeneficiaryError } from './invalid-payment-request-beneficiary-error';
+export { InvalidPaymentRequestError } from './invalid-payment-request-error';
 export { InvalidStateTransitionError } from './invalid-state-transition-error';
 export { InvariantViolationError } from './invariant-violation-error';
 export { MandatoryNotificationPreferenceError } from './mandatory-notification-preference-error';
