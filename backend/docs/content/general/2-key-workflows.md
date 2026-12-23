@@ -110,6 +110,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - webhook event authenticity (signature verification)
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
+- a success that cannot be booked: the credit and the `SUCCEEDED` status roll back together, the webhook answers 500 and Stripe delivers the event again. `StripePaymentIntent.settlementFailedAt` holds the first failure until a delivery books the payment, and the audit log gets one `stripe_deposit.settle_failed`, `terminal_payment.settle_failed` or `payment_request.settle_failed` with the Stripe id. A success after a stored cancellation is recorded the same way, but it answers 204 and is never booked, so it needs a manual refund in Stripe
 - account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit that is still open, such as one started since. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /write-offs` with 409 `DEPOSIT_PENDING`. `POST /write-offs` checks the account, its balance and the high VAT group first, so a write-off refused for one of those cancels no deposits. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
 
 ## Terminal Payment (Stripe physical payment)
