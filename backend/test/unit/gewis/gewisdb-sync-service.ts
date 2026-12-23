@@ -29,6 +29,7 @@ import MemberUser from '../../../src/entity/user/member-user';
 import User from '../../../src/entity/user/user';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
+import UserService from '../../../src/service/user-service';
 import Redis from 'ioredis';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
@@ -416,6 +417,24 @@ describe('GewisDBSyncService', () => {
             const dbUser = await User.findOne({ where: { id: memberUser.user.id } });
             await syncService.down(dbUser);
             expect(rootStubs.queueAdd.callCount).to.be.equal(1);
+          },
+        );
+      });
+      it('should not fail or notify when the user was removed during the sync', async () => {
+        await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+        await inUserContext(
+          await (await UserFactory()).clone(1),
+          async (user: User) => {
+            const memberUser = await createMemberUser(user, user.id);
+            await generateBalance(100, memberUser.user.id);
+            sandbox.stub(UserService.prototype, 'closeUser').resolves(undefined);
+            // eslint-disable-next-line @typescript-eslint/dot-notation -- `logger` is private
+            const errorStub = sandbox.stub(syncService['logger'], 'error');
+
+            await syncService.down(memberUser.user);
+
+            expect(errorStub.called).to.be.false;
+            expect(rootStubs.queueAdd.callCount).to.be.equal(0);
           },
         );
       });

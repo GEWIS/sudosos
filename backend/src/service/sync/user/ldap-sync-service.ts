@@ -190,8 +190,11 @@ export default class LdapSyncService extends UserSyncService {
     this.logger.debug('ldap_sync.fetch_shared_accounts');
     const sharedAccounts = await this.adService.getLDAPGroups<LDAPGroup>(
       this.ldapClient, Config.get().ldap.sharedAccountFilter);
+    if (!sharedAccounts) {
+      this.logger.warn('ldap_sync.fetch_shared_accounts.none_found');
+      return;
+    }
 
-    // If there are new shared accounts, we create them.
     const newSharedAccounts = (await this.adService.filterUnboundGUID(sharedAccounts)) as LDAPGroup[];
     this.logger.trace('ldap_sync.fetch_shared_accounts.found', { count: newSharedAccounts.length });
     for (const sharedAccount of newSharedAccounts) {

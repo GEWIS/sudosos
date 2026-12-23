@@ -167,8 +167,9 @@ export default class GewisDBSyncService extends UserSyncService {
           u = await this.closeUser(entity, false, SystemActor.GEWISDB_SYNC);
           deleted = false;
         }
+        // The user was removed after this sync loaded them, so there is nobody to notify.
+        if (!u) return;
 
-        // If the user was active, and is now inactive, we send a notification
         const isFallingEdge = oldActive !== u.active && u.active === false;
 
         if (!deleted && isFallingEdge) {
