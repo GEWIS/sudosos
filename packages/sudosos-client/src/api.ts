@@ -4113,6 +4113,31 @@ export interface InvoiceUserResponse {
 /**
  * 
  * @export
+ * @interface LinkedSalesResponse
+ */
+export interface LinkedSalesResponse {
+    /**
+     * Number of transactions with these sales
+     * @type {number}
+     * @memberof LinkedSalesResponse
+     */
+    'transactionCount': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof LinkedSalesResponse
+     */
+    'totalExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof LinkedSalesResponse
+     */
+    'totalInclVat': DineroObject;
+}
+/**
+ * 
+ * @export
  * @interface MarkFulfilledExternallyRequest
  */
 export interface MarkFulfilledExternallyRequest {
@@ -6594,6 +6619,61 @@ export interface SellerPayoutPreviewResponse {
      * @memberof SellerPayoutPreviewResponse
      */
     'days': Array<SalesDayResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface SellerPayoutReportResponse
+ */
+export interface SellerPayoutReportResponse {
+    /**
+     * forId
+     * @type {number}
+     * @memberof SellerPayoutReportResponse
+     */
+    'forId': number;
+    /**
+     * fromDate
+     * @type {string}
+     * @memberof SellerPayoutReportResponse
+     */
+    'fromDate': string;
+    /**
+     * tillDate
+     * @type {string}
+     * @memberof SellerPayoutReportResponse
+     */
+    'tillDate': string;
+    /**
+     * 
+     * @type {ReportDataResponse}
+     * @memberof SellerPayoutReportResponse
+     */
+    'data': ReportDataResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof SellerPayoutReportResponse
+     */
+    'totalExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof SellerPayoutReportResponse
+     */
+    'totalInclVat': DineroObject;
+    /**
+     * transactionCount
+     * @type {number}
+     * @memberof SellerPayoutReportResponse
+     */
+    'transactionCount'?: number;
+    /**
+     * 
+     * @type {LinkedSalesResponse}
+     * @memberof SellerPayoutReportResponse
+     */
+    'linkedSales': LinkedSalesResponse;
 }
 /**
  * 
@@ -24642,7 +24722,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
-         * @summary Get a single seller payout\'s sales report
+         * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
          * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -24935,12 +25015,12 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get a single seller payout\'s sales report
+         * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
          * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getSellerPayoutReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ReportResponse>> {
+        async getSellerPayoutReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SellerPayoutReportResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReport(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReport']?.[index]?.url;
@@ -25063,12 +25143,12 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
-         * @summary Get a single seller payout\'s sales report
+         * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
          * @param {SellerPayoutsApiGetSellerPayoutReportRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSellerPayoutReport(requestParameters: SellerPayoutsApiGetSellerPayoutReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<ReportResponse> {
+        getSellerPayoutReport(requestParameters: SellerPayoutsApiGetSellerPayoutReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<SellerPayoutReportResponse> {
             return localVarFp.getSellerPayoutReport(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -25379,7 +25459,7 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get a single seller payout\'s sales report
+     * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
      * @param {SellerPayoutsApiGetSellerPayoutReportRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
