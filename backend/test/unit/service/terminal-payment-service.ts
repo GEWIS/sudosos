@@ -921,6 +921,28 @@ describe('TerminalPaymentService', () => {
         await User.update(buyerId, { active: true });
       }
     });
+    it('should settle a payment bought by the account of the point of sale', async () => {
+      const processing = (await TerminalPayment.find()).find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING && t.temporaryTransaction,
+      );
+      expect(processing, 'no processing terminal payment left to settle').to.not.be.undefined;
+      const till = await User.findOneByOrFail({ id: ctx.validTransactionRequest.from });
+      expect(till.type).to.equal(UserType.POINT_OF_SALE);
+
+      // Roll the settlement back so later tests can still use this processing payment.
+      const rollback = new Error('rollback');
+      await expect(ctx.connection.manager.transaction(async (manager) => {
+        await manager.update(TmpTransaction, processing.temporaryTransaction.id, { from: till, createdBy: till });
+        const service = new TerminalPaymentService(manager);
+        const tp = await service.getTerminalPayment(processing.id);
+        tp.stripePaymentIntent.terminalPayment = tp;
+
+        const res = await service.handleTerminalPaymentSuccess(tp.stripePaymentIntent);
+        expect(res.finalTransaction.from.id).to.equal(till.id);
+        expect(res.transfer.to.id).to.equal(till.id);
+        throw rollback;
+      })).to.eventually.be.rejectedWith(rollback);
+    });
     it.each(['point of sale', 'container', 'product', 'all'])('should settle a captured payment even if its %s was deleted meanwhile', async (deleted) => {
       const processing = (await TerminalPayment.find()).find(
         (t) => t.getState() === TerminalPaymentState.PROCESSING && t.temporaryTransaction,

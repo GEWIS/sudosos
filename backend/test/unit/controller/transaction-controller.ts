@@ -205,6 +205,16 @@ describe('TransactionController', (): void => {
     return transaction.id;
   }
 
+  async function createTillAccount(canGoIntoDebt: boolean): Promise<User> {
+    return User.save({
+      firstName: 'Point of Sale',
+      type: UserType.POINT_OF_SALE,
+      active: true,
+      tosRequired: false,
+      canGoIntoDebt,
+    } as User);
+  }
+
   describe('GET /transactions', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
@@ -1058,6 +1068,35 @@ describe('TransactionController', (): void => {
       });
     });
 
+    it.each([false, true])('should return an HTTP 400 if the buyer is a till account with canGoIntoDebt %s', async (canGoIntoDebt) => {
+      const till = await createTillAccount(canGoIntoDebt);
+      for (const createdBy of [ctx.validTransReq.createdBy, till.id]) {
+        const res = await request(ctx.app)
+          .post('/transactions')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...ctx.validTransReq, from: till.id, createdBy });
+        expect(res.status).to.equal(400);
+        expect(res.body).to.deep.equal({ code: 'INVALID_TRANSACTION', message: 'Invalid transaction.' });
+      }
+      expect(await Transaction.countBy({ from: { id: till.id } })).to.equal(0);
+    });
+
+    it('should return an HTTP 400 if the buyer is an integration account', async () => {
+      const integration = await User.save({
+        firstName: 'Integration',
+        type: UserType.INTEGRATION,
+        active: true,
+        tosRequired: false,
+        canGoIntoDebt: true,
+      } as User);
+      const res = await request(ctx.app)
+        .post('/transactions')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validTransReq, from: integration.id });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({ code: 'INVALID_TRANSACTION', message: 'Invalid transaction.' });
+    });
+
     // Only MariaDB (the coverage-mariadb CI job) interleaves these requests; SQLite runs them one by one.
     it('should let only one of several parallel purchases spend the same balance', async () => {
       const buyer = await User.save({
@@ -1527,6 +1566,22 @@ describe('TransactionController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.body).to.eql(toUpdate);
     });
+    it.each([false, true])('should return an HTTP 400 if the correction moves it onto a till account with canGoIntoDebt %s', async (canGoIntoDebt) => {
+      const id = await createTransaction();
+      const till = await createTillAccount(canGoIntoDebt);
+      const res = await request(ctx.app)
+        .put(`/transactions/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validTransReq, from: till.id });
+      expect(res.status).to.equal(400);
+      expect(res.body).to.deep.equal({ code: 'INVALID_TRANSACTION', message: 'Invalid transaction.' });
+
+      const unchanged = await Transaction.findOneOrFail({
+        where: { id }, relations: { from: true, subTransactions: true },
+      });
+      expect(unchanged.from.id).to.equal(ctx.validTransReq.from);
+      expect(unchanged.subTransactions).to.have.length(ctx.validTransReq.subTransactions.length);
+    });
     it('should return an HTTP 400 if the correction changes who rang it up', async () => {
       const id = await createTransaction();
       const res = await request(ctx.app)
@@ -1757,6 +1812,16 @@ describe('TransactionController', (): void => {
         message: 'Transaction is invalid.',
       });
       expect(res.status).to.equal(400);
+    });
+
+    it('should return HTTP 400 if the buyer is a till account', async () => {
+      const till = await createTillAccount(false);
+      const res = await request(ctx.app)
+        .post('/transactions/validate')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validTransReq, from: till.id });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_TRANSACTION');
     });
 
     it('requires a full token even when the buyer is signed in at the matching till', async () => {
