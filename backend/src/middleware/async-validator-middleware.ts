@@ -43,11 +43,6 @@ export default class AsyncValidatorMiddleware {
 
   private readonly validator: BodyValidator;
 
-  /**
-   * Creates a new async validator middleware instance.
-   * @param registry - The registry to look up specs from.
-   * @param validator - The BodyValidator containing the model name to look up.
-   */
   public constructor(registry: AsyncValidatorRegistry, validator: BodyValidator) {
     this.registry = registry;
     this.validator = validator;

@@ -27,10 +27,10 @@ import { randomUUID } from 'node:crypto';
 import { runWithRequestContext } from '../helpers/request-context';
 
 /**
- * This class is responsible for binding a {@link RequestContext} to every request,
- * so that log lines can be correlated per request. It should be registered before
- * any router, as requests that are rejected by other middleware are the ones that
- * benefit the most from being correlatable.
+ * Binds a {@link internal/helpers!RequestContext | RequestContext} to every request, so that log lines can be
+ * correlated per request. It should be registered before any router, as requests
+ * that are rejected by other middleware are the ones that benefit the most from
+ * being correlatable.
  */
 export default class RequestContextMiddleware {
   /**

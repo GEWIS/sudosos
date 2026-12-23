@@ -21,9 +21,8 @@
 /**
  * BAC GEWIS letterhead and payment details.
  *
- * Single source of truth for the BAC-as-sender data that appears on the
- * Invoice PDF (and any future PDF that needs to render BAC's letterhead).
- * Edit here when GEWIS moves office, changes IBAN, etc.
+ * Single source of truth for the BAC-as-sender data in the PDF footers and
+ * invoice payment details. Edit here when GEWIS moves office, changes IBAN, etc.
  */
 export const BAC = {
   name: 'BAr Commissie GEWIS',

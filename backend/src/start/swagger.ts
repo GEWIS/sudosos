@@ -39,7 +39,7 @@ export default class Swagger {
    * Generate Swagger specification on-demand and serve it.
    * @param app - The express application to mount on.
    * @param filesPattern - Glob pattern to find your jsdoc files
-   * @returns The Swagger specification with model validator.
+   * @returns The generated Swagger specification with the model validator attached.
    */
   public static generateSpecification(app: express.Application, filesPattern: string[]): Promise<SwaggerSpecification> {
     const config = Config.get();
@@ -69,9 +69,8 @@ export default class Swagger {
           },
         },
         baseDir: __dirname,
-        // Glob pattern to find your jsdoc files
         filesPattern,
-        exposeApiDocs: true, // Expose API Docs JSON
+        exposeApiDocs: true,
         apiDocsPath: '/api-docs.json',
       };
 
@@ -103,13 +102,13 @@ export default class Swagger {
           Swagger.logger.error('swagger.write.failed', e);
         });
         instance.removeAllListeners();
-        resolve(swaggerObject); // Resolve the promise with the swaggerObject
+        resolve(swaggerObject);
       });
 
       instance.on('error', (error) => {
         Swagger.logger.error('swagger.generate.failed', error);
         instance.removeAllListeners();
-        reject(error); // Reject the promise in case of an error
+        reject(error);
       });
     });
   }
@@ -127,9 +126,9 @@ export default class Swagger {
   }
 
   /**
-   * Initializes the Swagger specification for the current environment and serve it.
-   * Depending on the NODE_ENV, it will be generated on-demand or import a pre-generated
-   * specification.
+   * Initializes the Swagger specification for the current environment and serves it.
+   * In production or compiled JavaScript it imports a pre-generated specification;
+   * otherwise it generates one on demand.
    * @param app - The express application which will serve the specification.
    */
   public static async initialize(app: express.Application): Promise<SwaggerSpecification> {
@@ -139,8 +138,6 @@ export default class Swagger {
     // only do so in production so developers get a live-generated spec locally.
     const isCompiledJs = __filename.endsWith('.js');
     if (isCompiledJs || config.app.isProduction) {
-      // Import a pre-generated spec when running in production or when running compiled JS
-      // (where ts-node is not available to scan .ts source files on the fly).
       const specification = await Swagger.importSpecification();
       specification.info = {
         version: process.env.npm_package_version ? process.env.npm_package_version : 'v1.0.0',
@@ -171,7 +168,6 @@ export default class Swagger {
 }
 
 if (require.main === module) {
-  // Only execute directly if this is the main execution file.
   const app = express();
 
   void fs.mkdir('out', { recursive: true })

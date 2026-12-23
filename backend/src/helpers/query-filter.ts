@@ -43,9 +43,6 @@ export interface FilterMapping {
   [key: string]: string;
 }
 
-/**
- * Defines the filtering parameters to which can be mapped.
- */
 export interface FilterParameters {
   [key: string]: any;
 }
@@ -57,7 +54,7 @@ export default class QueryFilter {
    * @param mapping - The mapping of property names on the parameters object to
    *  property names in the query.
    * @param params - The object containing the actual parameter values.
-   * @returns The resulting query bulider.
+   * @returns The resulting query builder.
    */
   public static applyFilter(
     query: SelectQueryBuilder<any>,
@@ -80,7 +77,7 @@ export default class QueryFilter {
   }
 
   /**
-   * Creates a FindManyOptions object containing the conditions needed to apply the given filter.
+   * Creates the where clause for the given filter, including nested properties.
    * @param mapping - The mapping of property names on the parameters object to
    *  property names in the query.
    * @param params - The object containing the actual parameter values.
@@ -101,11 +98,8 @@ export default class QueryFilter {
           // No dot, so no nested where clause. However, search starts with a "%"
           where[property.replace(/^%|%$/g, '')] = this.contains(param, value);
         } else if (split.length === 1) {
-          // No dot, so no nested where clause and no LIKE-search
           where[property] = value;
-          // No
         } else {
-          // Where clause is nested, so where clause should be an object
           const newMapping: any = {};
           newMapping[param] = split.slice(1).join('.');
           where[split[0]] = {
@@ -136,7 +130,7 @@ export default class QueryFilter {
   }
 
   /**
-   * Extract the given query field and parse it to either undefined, a number or an array of numbers
+   * Parses each element with {@link asNumber} when the query parameter is an array.
    * @param query - The raw query parameter, which is an array when it is repeated in the URL
    */
   public static extractUndefinedNumberOrArray(query: any): undefined | number | number[] {
@@ -170,8 +164,8 @@ export default class QueryFilter {
   }
 
   /**
-   * Return a filter options that only returns the attributes
-   * whose timeframe partially overlaps with the given timeframe
+   * Returns where clauses matching entities whose timeframe partially overlaps with
+   * the given timeframe.
    * @param rangeStartAttributeName - Name of the entity's attribute that defines
    * the start of the timeframe
    * @param rangeEndAttributeName - Name of the entity's attribute that defines
@@ -209,13 +203,13 @@ export default class QueryFilter {
      */
 
     if (fromDate && tillDate) return [
-      { // EndDate contained && SellerPayout within range
+      { // End date in (fromDate, tillDate]
         [rangeEndAttributeName]: Raw((alias) => `${alias} > :fromDate AND ${alias} <= :tillDate`, { fromDate, tillDate }),
       },
-      { // StartDate contained && SellerPayout within range
+      { // Start date in [fromDate, tillDate)
         [rangeStartAttributeName]: Raw((alias) => `${alias} >= :fromDate AND ${alias} < :tillDate`, { fromDate, tillDate }),
       },
-      { // Range within SellerPayout
+      { // The timeframe spans the whole range
         [rangeStartAttributeName]: Raw((alias) => `${alias} <= :fromDate`, { fromDate }),
         [rangeEndAttributeName]: Raw((alias) => `${alias} >= :tillDate`, { tillDate }),
       },
@@ -237,7 +231,7 @@ export default class QueryFilter {
      * If the endDate equals the fromDate, the entry is not returned
      */
     if (fromDate) return [
-      { // StartDate after (endDate before) && Completely after
+      { // Matches any timeframe extending past fromDate
         [rangeEndAttributeName]: Raw((alias) => `${alias} > :fromDate`, { fromDate }),
       },
     ] as FindOptionsWhere<Entity>[];
@@ -259,7 +253,7 @@ export default class QueryFilter {
      * If the startDate equals the tillDate, the entry is not returned
      */
     if (tillDate) return [
-      { // StartDate after (endDate before) && Completely before
+      { // Matches any timeframe starting before tillDate
         [rangeStartAttributeName]: Raw((alias) => `${alias} < :tillDate`, { tillDate }),
       },
     ] as FindOptionsWhere<Entity>[];

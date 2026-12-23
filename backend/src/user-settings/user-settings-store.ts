@@ -79,7 +79,6 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
    * This writes no audit entry; use {@link setSettings} for settings changes that must be audited.
    */
   public async setSetting(userId: number, key: T, value: IUserSettings[T]): Promise<UserSetting | void> {
-    // If value is undefined, delete the setting to distinguish from null
     if (value === undefined) {
       const setting = await this.manager.findOne(UserSetting, {
         where: { userId, key },
@@ -120,7 +119,6 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
       const results: UserSetting[] = [];
 
       for (const [key, value] of Object.entries(settings) as [keyof IUserSettings, IUserSettings[keyof IUserSettings] | undefined][]) {
-        // Ignore undefined values in batch updates
         if (value === undefined) continue;
         const saved = await store.setSetting(userId, key as T, value as IUserSettings[T]);
         if (saved) results.push(saved);
@@ -141,10 +139,6 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
     });
   }
 
-  /**
-   * Convert IUserSettings to UserSettingsResponse
-   * @param settings - The user settings to convert
-   */
   public static asUserSettingsResponse(settings: IUserSettings): UserSettingsResponse {
     return {
       betaEnabled: settings.betaEnabled,

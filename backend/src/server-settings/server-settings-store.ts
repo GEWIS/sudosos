@@ -72,7 +72,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   }
 
   /**
-   * Fetch all key-value pairs from the database
+   * Loads all settings from the database, adding any missing defaults.
    */
   public async initialize() {
     if (this._initialized) {
@@ -82,25 +82,21 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
     const settings = await this.repo.find();
     const promises: Promise<ServerSetting>[] = [];
 
-    // Save any new key-value pairs to the database if they don't yet exist
     Object.entries(SettingsDefaults).forEach((entry) => {
       const key = entry[0] as keyof ISettings;
       const value = entry[1];
       const setting = settings.find((s) => s.key === key);
       if (!setting) {
         const promise = this.repo.save({ key, value });
-        // Add the missing setting key with its default value
         promises.push(promise);
       }
     });
 
-    // The settings object now contains all key-value pairs
     settings.push(...(await Promise.all(promises)));
 
     const map = new Map<ServerSetting['key'], ServerSetting['value']>();
     Object.keys(SettingsDefaults).forEach((key) => {
       const setting = settings.find((s) => s.key === key);
-      // Sanity check
       if (!setting) throw new ConfigurationError(`Setting "${key}" missing during initialization`);
       map.set(setting.key, setting.value);
     });
@@ -139,7 +135,7 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
 
   /**
    * Get a server setting from the database. Returns null if it does not exist.
-   * Compared to the class method, this method does not update the internal cache.
+   * Compared to the instance method, this method does not update the internal cache.
    */
   public static async getSettingFromDatabase<T extends keyof ISettings>(key: T): Promise<ISettings[T] | null> {
     const record = await AppDataSource.manager.findOne(ServerSetting, { where: { key } });

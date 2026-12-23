@@ -24,7 +24,7 @@
  */
 
 /**
- * Thrown when a financial mutation cursor cannot be decoded or points to nothing.
+ * Thrown when a financial mutation cursor refers to a mutation that does not exist for the user.
  */
 export class UnknownFinancialMutationCursorError extends Error {
   constructor() {

@@ -47,14 +47,14 @@ export function utcToDate(date: string | Date): Date {
 }
 
 /**
- * Pad a string of the given integer
+ * Pads the integer to the given number of digits with leading zeroes.
  */
 function ts(i: number, pad = 2): string {
   return i.toString().padStart(pad, '0');
 }
 
 /**
- * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss), but convert it to UTC
+ * Formats the date as a MySQL datetime in UTC (`YYYY-MM-DD HH:mm:ss.SSS`).
  */
 export function toUTCMySQLString(date: Date): string {
   return date.toJSON().slice(0, 19)
@@ -62,15 +62,16 @@ export function toUTCMySQLString(date: Date): string {
 }
 
 /**
- * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss), but keep it in
- * the local timezone
+ * Formats the date as a MySQL datetime in the local timezone
+ * (`YYYY-MM-DD HH:mm:ss.SSS`).
  */
 export function toLocalMySQLString(date: Date): string {
   return `${date.getFullYear()}-${ts(date.getMonth() + 1)}-${ts(date.getDate())} ${ts(date.getHours())}:${ts(date.getMinutes())}:${ts(date.getSeconds())}.${ts(date.getMilliseconds(), 3)}`;
 }
 
 /**
- * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss)
+ * Formats the date as a MySQL datetime: UTC when the database is SQLite, local
+ * time otherwise.
  */
 export function toMySQLString(date: Date): string {
   return Config.get().database.isSqlite ? toUTCMySQLString(date) : toLocalMySQLString(date);

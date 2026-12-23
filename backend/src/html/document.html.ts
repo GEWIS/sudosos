@@ -22,8 +22,8 @@
  * Shared HTML skeleton for the BAC "F6c" two-section financial document: an
  * AH-style cover page (band header, recipient block, meta-list, total
  * headline + note, VAT specification, footer) followed by one or more
- * line-items pages. The Invoice and the Seller Payout PDFs are both this
- * document with a different band label, meta rows and note text.
+ * line-items pages. The Invoice, Seller Payout and User Report PDFs are all
+ * this document with a different band label, meta rows and note text.
  *
  * Compiled to a PDF by `pdf-compiler` via `PdfService`.
  */

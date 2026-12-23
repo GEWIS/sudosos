@@ -359,7 +359,7 @@ async function commandWatch(options: { terminal?: string; interval?: string }) {
   let lastState: string | null = null;
   let polling = false;
 
-  // Retrieve the reader and emit a line only when its state changed.
+  // Retrieve the reader and emit its state only when it changed, or when forced.
   const poll = async (force = false) => {
     if (polling) return;
     polling = true;
@@ -397,7 +397,6 @@ async function commandWatch(options: { terminal?: string; interval?: string }) {
     ].join('\n'));
   };
 
-  // Handle a typed command, then refresh the displayed state.
   const handle = async (input: string) => {
     const [cmd, ...rest] = input.trim().split(/\s+/);
     try {
@@ -434,7 +433,6 @@ async function commandWatch(options: { terminal?: string; interval?: string }) {
           emit(`Unknown command "${cmd}". Type "help" for the list of commands.`);
           return;
       }
-      // Reflect the result of the action immediately.
       await poll(true);
     } catch (e) {
       emit(`[error] ${e instanceof Error ? e.message : e}`);
@@ -445,12 +443,12 @@ async function commandWatch(options: { terminal?: string; interval?: string }) {
   await poll(true);
 
   const timer = setInterval(() => {
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- poll() reports its own errors.
     poll();
   }, intervalMs);
 
   rl.on('line', (line) => {
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- handle() reports its own errors.
     handle(line).then(() => rl.prompt());
   });
 

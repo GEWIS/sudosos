@@ -33,9 +33,6 @@ export interface RequestWithRawBody extends Request<Record<string, string>> {
   rawBody: Buffer;
 }
 
-/**
- * Put the raw, unparsed body also in the request object
- */
 export function extractRawBody(req: IncomingMessage, res: ServerResponse, buf: Buffer) {
   // @ts-expect-error - `IncomingMessage` has no `rawBody`. `RequestWithRawBody` declares it for the code that reads it
   req.rawBody = buf;

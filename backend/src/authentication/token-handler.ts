@@ -27,12 +27,9 @@ import * as util from 'util';
 import * as jwt from 'jsonwebtoken';
 import JsonWebToken from './json-web-token';
 
-/**
- * The configuration options for the token handler.
- */
 export interface HandlerOptions {
   /**
-   * The algorithm used for signing the tokens.
+   * The algorithm used for signing and verifying tokens.
    */
   readonly algorithm: jwt.Algorithm;
   /**
@@ -50,18 +47,11 @@ export interface HandlerOptions {
 }
 
 /**
- * This class is responsible for key management, the signing, validation, and refreshing of JWT.
+ * Signs, verifies and refreshes JWTs using the configured keys.
  */
 export default class TokenHandler {
-  /**
-   * A reference to the options to be used by this handler instance.
-   */
   private readonly options: HandlerOptions;
 
-  /**
-   * Creates a new token handler instance.
-   * @param options - the options to be used by this handler.
-   */
   public constructor(options: HandlerOptions) {
     this.options = options;
   }
@@ -100,7 +90,7 @@ export default class TokenHandler {
   }
 
   /**
-   * Refreshes the given token to extend it's expiry time.
+   * Refreshes the given token to extend its expiry time.
    * @param token - the token string to be refreshed.
    * @param nonce - the cryptographically secure nonce to be used.
    * @param resolvedPayload - optional freshly derived payload replacing the old JWT claims.
@@ -120,9 +110,6 @@ export default class TokenHandler {
     return this.signToken(nextPayload, nonce, expiry);
   }
 
-  /**
-   * @returns the options used by this token handler.
-   */
   public getOptions(): HandlerOptions {
     return this.options;
   }

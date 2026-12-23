@@ -30,14 +30,14 @@ import Config from '../config';
 import { ExternalServiceError } from '../errors';
 
 /**
- * Try to connect to Redis. If it is unreachable in non-production environments,
+ * Connects to Redis. If it is unreachable in non-production environments,
  * resolves to `undefined` so callers can fall back to direct SMTP sending.
- * In production a missing Redis connection is a hard failure.
+ * In production a missing Redis connection throws an `ExternalServiceError`.
  *
- * Mirrors the behaviour previously inlined in `src/index.ts`: wait for the
- * connection to become ready, attach a persistent error handler so post-startup
- * Redis errors are logged rather than crashing the process, and clean up the
- * client on failure so the event loop is not kept alive unnecessarily.
+ * Waits for the connection to become ready, attaches a persistent error handler
+ * so post-startup Redis errors are logged rather than crashing the process, and
+ * disconnects the client on failure so the event loop is not kept alive
+ * unnecessarily.
  */
 export async function initRedisConnection(logger: Logger): Promise<Redis | undefined> {
   const config = Config.get();

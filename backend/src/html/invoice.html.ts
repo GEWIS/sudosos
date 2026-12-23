@@ -42,7 +42,7 @@ export interface IInvoiceAddress {
   country: string;
 }
 
-/** One row in the cover-page BTW specification matrix (per-VAT-band totals). */
+/** One row in the cover-page VAT specification matrix (per-VAT-band totals). */
 export interface IInvoiceVatBand extends IDocumentVatBand {}
 
 /** One row in the line-items page (a single sub_transaction_row). */
@@ -64,13 +64,13 @@ export interface IInvoiceLineItem {
 export interface IInvoicePdf {
   /** Human-facing invoice reference (e.g. BAC-0). */
   reference: string;
-  /** Numeric identifier (Invoice.id), shown as "Sequence number". */
+  /** Invoice.id, shown as "Sequence number"; "DRAFT" for a preview invoice. */
   identifier: string;
-  /** Watermark stamped on every page of a cancelled invoice. */
+  /** Watermark stamped on every page of a deleted invoice. */
   watermark?: string;
-  /** ISO date string, displayed as the issue date. */
+  /** Localized nl-NL date string, shown in the Date meta rows. */
   date: string;
-  /** ISO date string, displayed as the payment due date. */
+  /** Localized nl-NL date string, shown in the Due date meta row and payment note. */
   dueDate: string;
   /** The recipient User.id, shown as "Customer number". */
   customerNumber: string;
@@ -82,7 +82,7 @@ export interface IInvoicePdf {
    *  the addressee and the street, omitted entirely when empty. */
   attention: string;
   address: IInvoiceAddress;
-  /** Cover-page totals: 3-row matrix per VAT band. */
+  /** Cover-page VAT specification matrix: one row per VAT band. */
   vatBreakdown: IInvoiceVatBand[];
   /** Line-items page: one row per sub_transaction_row, sorted by id. */
   lineItems: IInvoiceLineItem[];

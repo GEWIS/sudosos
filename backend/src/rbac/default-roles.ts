@@ -144,9 +144,6 @@ export default class DefaultRoles {
         },
       },
     }, {
-      /**
-       * Invoice users
-       */
       name: 'Invoice',
       userTypes: [UserType.INVOICE],
       permissions: {
@@ -283,17 +280,13 @@ export default class DefaultRoles {
 
     const permissions = role.permissions ?? [];
 
-    // Get a list of all user types that are currently missing from the role
     const userTypesToAdd = roleDefinition.userTypes.filter((t) => !role.userTypes?.includes(t));
-    // Get a list of all user types that should not be linked to this role
     const userTypesToDelete = role.userTypes?.filter((t) => !roleDefinition.userTypes.includes(t));
-    // In parallel, add the new user types and remove any old user types from this role
     await Promise.all([
       RoleUserType.save(userTypesToAdd.map((userType): DeepPartial<RoleUserType> => ({ role, roleId: role.id, userType }))),
       RoleUserType.delete({ roleId: role.id, userType: In(userTypesToDelete ?? []) }),
     ]);
 
-    // Convert the user-readable permissions object to a list of individual permissions.
     // A permission row is keyed by (entity, action, relation); attributes are not part of the key.
     const rules = RBACService.definitionToRules(roleDefinition.permissions);
     const sameKey = (a: PermissionRule, b: PermissionRule) => a.entity === b.entity
@@ -305,7 +298,6 @@ export default class DefaultRoles {
     // Rows whose key is no longer in the definition are removed
     const rulesToRemove = permissions.filter((r1) => !rules.some((r2) => sameKey(r1, r2)));
 
-    // In parallel, save the new or changed permissions and remove any old ones
     await Promise.all([
       Permission.save(rulesToSave.map((p): DeepPartial<Permission> => ({
         ...p,
@@ -315,16 +307,11 @@ export default class DefaultRoles {
       Permission.remove(rulesToRemove),
     ]);
 
-    // Return the updated role with its permissions
     return Role.findOne({ where: { id: role.id }, relations: { permissions: true } });
   }
 
-  /**
-   * Synchronize all default roles with the database
-   */
   public static async synchronize(): Promise<Role[]> {
     const roleNames = this.definitions.map((d) => d.name);
-    // Delete all roles that are no longer system default
     await Role.delete({ name: Not(In(roleNames)), systemDefault: true });
 
     const roles = await Promise.all(this.definitions.map(async (d) => this.synchronizeRole(d)));

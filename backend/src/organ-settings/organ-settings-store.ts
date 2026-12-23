@@ -146,10 +146,6 @@ export default class OrganSettingsStore extends WithManager {
       .sort((a, b) => a.organId - b.organId);
   }
 
-  /**
-   * Convert IOrganSettings to OrganSettingsResponse
-   * @param settings - The organ settings to convert
-   */
   public static asOrganSettingsResponse(settings: IOrganSettings): OrganSettingsResponse {
     return {
       theme: settings.theme,
@@ -157,10 +153,6 @@ export default class OrganSettingsStore extends WithManager {
     };
   }
 
-  /**
-   * Convert OrganBranding to OrganBrandingResponse
-   * @param branding - The branding to convert
-   */
   public static asOrganBrandingResponse(branding: OrganBranding): OrganBrandingResponse {
     return {
       organId: branding.organId,

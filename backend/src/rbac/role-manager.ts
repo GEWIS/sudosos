@@ -36,10 +36,6 @@ import AuditService, { AuditActor } from '../service/audit-service';
 import RBACService from '../service/rbac-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
-/**
- * The role manager is responsible for the management of registered roles in the system,
- * and performing access checks based on user roles and user access.
- */
 export default class RoleManager {
   private logger: Logger;
 
@@ -55,17 +51,17 @@ export default class RoleManager {
   /**
    * Performs an access check for the given parameters.
    * This method can be used to verify if a user with the given role(s)
-   * is permitted to perform the given action (eg. create, read, update, delete) on the given
+   * is permitted to perform the given action (eg. create, get, update, delete) on the given
    * properties of the given data entity, to which the user has the given relations.
    *
    * @param roles - The role name or list of role names to perform the check for.
    *    If a single role is supplied as string, it is converted to a list.
    * @param action - The action on the entity to check access for.
-   *    Commonly used actions are 'create', 'read', 'update', and 'delete'.
+   *    Commonly used actions are 'create', 'get', 'update', and 'delete'.
    * @param relations - The ownership relations towards the object.
    *    The ownership relations describes the status of the user related to the object:
    *    the user can be the owner, creator, editor, or not related at all.
-   *    Commonly used ownership relations are 'own', 'created' and 'all'.
+   *    Commonly used ownership relations are 'own', 'organ' and 'all'.
    * @param entity - The entity type name of the object. Most often this is a
    *    database entity, but it could also be a computed entity such as 'balance'.
    * @param attributes - The list of attributes to access. The wildcard '*' can be
@@ -82,7 +78,6 @@ export default class RoleManager {
     attributes: AllowedAttribute[],
     manager?: EntityManager,
   ): Promise<boolean> {
-    // Convert roles to array if a single role is given.
     let rolesArray: string[];
     if (typeof roles === 'string') {
       rolesArray = [roles];
@@ -98,8 +93,6 @@ export default class RoleManager {
       relationsArray.push('all');
     }
 
-    // Given the entity, action and relation, try to find whether such a permission exists for the
-    // given roles.
     const findOptions = { where: {
       entity, action, relation: In(relationsArray), role: { name: In(rolesArray) },
     } };
@@ -112,23 +105,19 @@ export default class RoleManager {
       return false;
     }
 
-    // For all found permission records, get a single list of all attributes the user is allowed to access
     const allAttributes = applicablePermissions.map((perm) => perm.attributes).flat();
 
-    // If the user has a wildcard as attribute, they are allowed to access everything, so return true.
     const hasStar = allAttributes.some((a) => a === '*');
     if (hasStar) {
       return true;
     }
 
-    // Find all attributes that the user should have, but the current set of permissions does not provide
     const disallowedAttributes = attributes.filter((a) => !allAttributes.includes(a));
-    // Return whether the user is allowed to access all attributes
     return disallowedAttributes.length === 0;
   }
 
   /**
-   * Returns all the ORGANS the user has rights over
+   * Returns the organs the user is a member of, excluding deleted ones and non-organ user records.
    */
   public async getUserOrgans(user: User) {
     const organs = (await OrganMembership.find({ where: { user: { id: user.id } }, relations: {
@@ -138,11 +127,12 @@ export default class RoleManager {
   }
 
   /**
-   * Get all role names for which the given user passes the assignment check.
+   * Returns the roles the user holds: roles assigned directly to the user, roles bound to the
+   * user's type, and the Seller role when the user is a member of an organ.
    * @param user - The user for which role checking is performed.
-   * @param getPermissions - Whether the permissions of each role should also be returned
-   * @param knownOrgans - Optional pre-fetched organ memberships for the user.
-   * @returns a list of role names.
+   * @param getPermissions - Whether to load the permissions relation on each role.
+   * @param knownOrgans - Optional pre-fetched organs of the user, to avoid querying memberships.
+   * @returns The roles the user holds.
    */
   public async getRoles(user: User, getPermissions = false, knownOrgans?: User[]): Promise<Role[]> {
     const roles = await Role.find({ where: [{
@@ -152,7 +142,7 @@ export default class RoleManager {
     }], relations: { permissions: getPermissions } });
 
     const organs = knownOrgans ?? await this.getUserOrgans(user);
-    // If a user is part of an organ he gains seller rights.
+    // A user who is a member of an organ also gets the Seller role.
     if (organs.length > 0) {
       const sellerRole = await Role.findOne({
         where: { name: SELLER_ROLE, systemDefault: true },

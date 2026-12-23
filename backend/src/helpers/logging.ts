@@ -29,7 +29,7 @@ import { getRequestContext } from './request-context';
 declare module 'log4js' {
   interface Logger {
     /**
-     * Log a recorded financial mutation. See the audit module.
+     * Log a mutation recorded in the audit log.
      */
     audit(message: any, ...args: any[]): void;
   }

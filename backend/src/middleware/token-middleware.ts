@@ -39,24 +39,18 @@ import {
   TokenErrorResponse,
 } from '../controller/response/error-response';
 
-/**
- * The configuration options for the token middleware.
- */
 export interface MiddlewareOptions {
-  /**
-   * The token handler instance internally used by the middleware.
-   */
   tokenHandler: TokenHandler;
   /**
    * The factor of the configured expiry of the token handler at which the token will be refreshed.
    * Set to `0.0` for refreshing on every request. Setting to `1.0` or higher will prevent
-   * refeshing, as tokens will expire before a possible refresh.
+   * refreshing, as tokens will expire before a possible refresh.
    */
   refreshFactor: number;
   /**
    * Checks whether the user with the given id has been soft-deleted. Tokens of deleted users
    * are rejected, so deleting a user also revokes their existing tokens.
-   * Defaults to a database lookup.
+   * Defaults to a database lookup, which also matches inactive local admins.
    */
   isUserDeleted?: (userId: number) => Promise<boolean>;
   /**
@@ -77,31 +71,18 @@ export interface MiddlewareOptions {
  * middleware.
  */
 export interface RequestWithToken extends RequestWithRawBody {
-  /**
-   * The parsed JWT in the request header.
-   */
   token: JsonWebToken;
 }
 
 /**
- * This class is responsible for:
- * - parsing JWT tokens in the request Authorization header.
- * - validating parsed JWT tokens.
- * - rejecting tokens of deleted users.
- * - refreshing the JWT tokens in the request header allowing sliding expiration.
+ * Parses and validates JWT tokens from the request Authorization header, rejects tokens of
+ * deleted users and refreshes tokens for sliding expiration.
  */
 export default class TokenMiddleware {
-  /**
-   * A reference to the options to be used by this middleware instance.
-   */
   private readonly options: MiddlewareOptions;
 
   private readonly logger = log4js.getLogger('TokenMiddleware');
 
-  /**
-   * Creates a new token middleware instance.
-   * @param options - the options to be used by this middleware.
-   */
   public constructor(options: MiddlewareOptions) {
     this.options = {
       ...options,
@@ -121,11 +102,8 @@ export default class TokenMiddleware {
   }
 
   /**
-   * Middleware handler for parsing and validating JWT tokens.
-   * Any unexpected error is passed to `next` instead of leaving the request hanging.
-   * @param req - the express request to handle.
-   * @param res - the express response object.
-   * @param next - the express next function to continue processing of the request.
+   * Parses and validates the JWT token of the request. Any unexpected error is passed to
+   * `next` instead of leaving the request hanging.
    */
   public async handle(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -137,19 +115,14 @@ export default class TokenMiddleware {
 
   /**
    * Parses, validates and (if needed) refreshes the JWT token of the request.
-   * @param req - the express request to handle.
-   * @param res - the express response object.
-   * @param next - the express next function to continue processing of the request.
    */
   private async authenticate(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
-    // Check that a token exist in the request headers.
     let tokenString = req.headers.authorization;
     if (!tokenString || !tokenString.startsWith('Bearer ')) {
       sendError<TokenErrorResponse>(res, 401, 'MISSING_TOKEN', 'No token in Authorization header.');
       return;
     }
 
-    // Validate the request token.
     try {
       tokenString = tokenString.slice('Bearer '.length);
       req.token = await this.options.tokenHandler.verifyToken(tokenString);
@@ -184,7 +157,6 @@ export default class TokenMiddleware {
       }
     }
 
-    // Refresh the token if needed.
     // There is no need to check if now is after the expiry, as verification would've failed.
     const now = Math.round(new Date().getTime() / 1000);
     const { expiry } = this.options.tokenHandler.getOptions();
@@ -228,9 +200,6 @@ export default class TokenMiddleware {
     next();
   }
 
-  /**
-   * @returns a middleware handler to be used by express.
-   */
   public getMiddleware(): RequestHandler {
     return this.handle.bind(this);
   }

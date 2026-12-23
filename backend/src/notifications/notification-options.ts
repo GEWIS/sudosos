@@ -22,9 +22,6 @@ import { Dinero } from 'dinero.js';
 import { ResetTokenInfo } from '../service/authentication-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 
-/**
- * Options for notifying a user that they will receive a fine.
- */
 export class UserWillGetFinedOptions extends TemplateOptions {
   constructor(
     public referenceDate: Date,
@@ -35,19 +32,10 @@ export class UserWillGetFinedOptions extends TemplateOptions {
   }
 }
 
-/**
- * Options for a notification when the user's PIN has been changed.
- */
 export class ChangedPinOptions extends TemplateOptions {
 }
 
-/**
- * Options for a simple "Hello World" notification.
- */
 export class HelloWorldOptions extends TemplateOptions {
-  /**
-   * @param name - The user's name.
-   */
   constructor(
     public name: string,
   ) {
@@ -55,10 +43,6 @@ export class HelloWorldOptions extends TemplateOptions {
   }
 }
 
-
-/**
- * Notification about administrative costs due to inactivity.
- */
 export class InactiveAdministrativeCostNotificationOptions extends TemplateOptions {
   /**
    * @param administrativeCostValue - The configured administrative cost value.
@@ -72,13 +56,7 @@ export class InactiveAdministrativeCostNotificationOptions extends TemplateOptio
   }
 }
 
-/**
- * Options for notifying a user that their membership is expiring.
- */
 export class MembershipExpiryNotificationOptions extends TemplateOptions {
-  /**
-   * @param balance - The user's current balance.
-   */
   constructor(
     public balance: Dinero,
   ) {
@@ -86,15 +64,7 @@ export class MembershipExpiryNotificationOptions extends TemplateOptions {
   }
 }
 
-/**
- * Welcome email with a password reset link.
- */
 export class WelcomeWithResetOptions extends TemplateOptions {
-  /**
-   * @param email - The user's email address.
-   * @param resetTokenInfo - Reset token information object.
-   * @param url - Optional password reset URL.
-   */
   constructor(
     public email: string,
     public resetTokenInfo: ResetTokenInfo,
@@ -104,9 +74,6 @@ export class WelcomeWithResetOptions extends TemplateOptions {
   }
 }
 
-/**
- * User type updated notification with a password reset link.
- */
 export class UserTypeUpdatedWithResetOptions extends TemplateOptions {
   /**
    * @param email - The user's email address.
@@ -124,9 +91,6 @@ export class UserTypeUpdatedWithResetOptions extends TemplateOptions {
   }
 }
 
-/**
- * User type updated notification.
- */
 export class UserTypeUpdatedOptions extends TemplateOptions {
   /**
    * @param fromType - The old user type.
@@ -140,9 +104,6 @@ export class UserTypeUpdatedOptions extends TemplateOptions {
   }
 }
 
-/**
- * Notification about a user's debt.
- */
 export class UserDebtNotificationOptions extends TemplateOptions {
   /**
    * @param url - URL to resolve or pay the debt.
@@ -172,10 +133,6 @@ export class UserDebtReminderOptions extends TemplateOptions {
   }
 }
 
-
-/**
- * Options for notifying a user that they have received a fine.
- */
 export class UserGotFinedOptions extends TemplateOptions {
   /**
    * @param referenceDate - The date the fine is based on.
@@ -193,10 +150,6 @@ export class UserGotFinedOptions extends TemplateOptions {
   }
 }
 
-
-/**
- * Notification for inactive administrative cost charges.
- */
 export class UserGotInactiveAdministrativeCostOptions extends TemplateOptions {
   /**
    * @param amount - The cost that was deducted.
@@ -210,9 +163,6 @@ export class UserGotInactiveAdministrativeCostOptions extends TemplateOptions {
   }
 }
 
-/**
- * Welcome email for new Sudosos users.
- */
 export class WelcomeToSudososOptions extends TemplateOptions {
   /**
    * @param url - Optional onboarding URL.
@@ -227,9 +177,6 @@ export class WelcomeToSudososOptions extends TemplateOptions {
 // We make it a type to use Dinero itself for declarations
 type DineroObject = Dinero.Dinero;
 
-/**
- * Email to notify user about a just made transaction
- */
 export class TransactionNotificationOptions extends TemplateOptions {
   constructor(
     public transaction: TransactionResponse,
@@ -239,9 +186,6 @@ export class TransactionNotificationOptions extends TemplateOptions {
   }
 }
 
-/**
- * Email with the link to pay a payment request
- */
 export class PaymentRequestCreatedOptions extends TemplateOptions {
   /**
    * @param url - The public link where the request can be paid.
@@ -259,13 +203,7 @@ export class PaymentRequestCreatedOptions extends TemplateOptions {
   }
 }
 
-/**
- * Email to notify user that their account will expire soon
- */
 export class UserNearExpirationOptions extends TemplateOptions {
-  /**
-   * @param expiryDate - The date on which the account will expire.
-   */
   constructor(
     public expiryDate: Date,
   ) {
@@ -273,13 +211,7 @@ export class UserNearExpirationOptions extends TemplateOptions {
   }
 }
 
-/**
- * Email to notify user that their account has expired
- */
 export class UserAccountExpiredOptions extends TemplateOptions {
-  /**
-   * @param expiryDate - The date on which the account expired.
-   */
   constructor(
     public expiryDate: Date,
   ) {

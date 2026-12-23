@@ -24,7 +24,7 @@
  */
 
 /**
- * Thrown when a write conflicts with the current state of a record, such as deleting one that others still reference.
+ * Thrown when an operation conflicts with the current state of a record.
  */
 export class ConflictError extends Error {
   constructor(message?: string) {

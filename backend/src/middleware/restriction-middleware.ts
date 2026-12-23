@@ -19,8 +19,6 @@
  */
 
 /**
- * is the module page of the restriction-middleware.
- *
  * @module internal/middleware
  */
 
@@ -67,9 +65,6 @@ export interface TokenRestrictions {
 }
 
 export default class RestrictionMiddleware {
-  /**
-   * A reference to the restrictions used by this middleware instance.
-   */
   private readonly restrictionsImpl: () => Partial<TokenRestrictions>;
 
   public constructor(restrictionsImplementation?: () => Partial<TokenRestrictions>) {
@@ -118,7 +113,7 @@ export default class RestrictionMiddleware {
       }
     }
 
-    // No token middleware has been processed before, so skip the restrictions below this snippet
+    // No token middleware ran before this point, so there is no token to restrict.
     if (!req.token) {
       next();
       return;

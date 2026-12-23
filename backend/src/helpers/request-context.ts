@@ -38,9 +38,6 @@ export interface RequestContext {
    */
   requestId: string;
 
-  /**
-   * The HTTP method of the request.
-   */
   method: string;
 
   /**

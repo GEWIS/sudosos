@@ -27,9 +27,7 @@ import { IDocumentLineItem, IDocumentVatBand } from '../html/document.html';
 import Pdf from '../entity/file/pdf-file';
 
 /**
- * Format a date to YYYYMMDD string format for use in PDF filenames and titles
- * @param date - The date to format
- * @returns Formatted date string in YYYYMMDD format
+ * Formats a date as YYYYMMDD.
  */
 export function formatTitleDate(date: Date): string {
   return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
@@ -48,9 +46,6 @@ export function currentPdf<S extends Pdf>(pdfs: S[] | undefined): S | undefined 
   return current;
 }
 
-/**
- * Enum for the type of user report (sales or purchases).
- */
 export enum UserReportType {
   Sales = 'sales',
   Purchases = 'purchases',
@@ -112,7 +107,7 @@ export function reportToDocumentLines(report: Report): IReportDocumentLines {
 
 /**
  * File type a PDF-able document can be returned as: the compiled PDF, or the
- * raw HTML that is sent to pdf-compiler (useful for previews and debugging).
+ * raw HTML that is compiled into it (useful for previews and debugging).
  */
 export enum ReturnFileType {
   PDF = 'PDF',

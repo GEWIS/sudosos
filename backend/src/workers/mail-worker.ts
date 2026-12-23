@@ -65,16 +65,10 @@ export const handleWorkerError = (err: Error): void => {
   logger.error('mail_worker.error', err);
 };
 
-/**
- * Event handler invoked when a mail job completes.
- */
 export const handleJobCompleted = (job: Job<SendMailOptions>): void => {
   logger.info('mail_worker.job_completed', { jobId: job.id });
 };
 
-/**
- * Event handler invoked when a mail job fails after all retries.
- */
 export const handleJobFailed = (
   job: Job<SendMailOptions> | undefined,
   err: Error,
