@@ -267,7 +267,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - the charge's transfer (user → void)
 
 **Critical checks**
-- the amount is the `administrativeCostValue` server setting, capped at the balance; users without a positive balance are never warned or charged. `GET /inactive-administrative-costs/eligible-users` returns the setting as `administrativeCostValue`, so the admin sees the fee before charging it
+- the amount is the `administrativeCostValue` server setting, capped at the balance; users without a positive balance are never warned or charged. `GET /inactive-administrative-costs/eligible-users` returns the setting as `administrativeCostValue`, and the balance, last activity and capped fee (`chargeAmount`) of each user, so the admin sees what will be charged
 - both `POST` endpoints check eligibility again with the users locked, and skip users that are not eligible, so a second run charges nobody twice
 - `POST /inactive-administrative-costs` charges one user by hand: it skips the inactivity and warning checks, but refuses a user without a positive balance with `409 INSUFFICIENT_BALANCE`
 
