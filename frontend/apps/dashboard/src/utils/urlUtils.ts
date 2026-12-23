@@ -25,10 +25,6 @@ export function getBannerImageSrc(banner: BannerResponse): string {
   return resolveImageUrl(banner.image, '/static/banners', 'https://imgur.com/CS0aauU.png');
 }
 
-export function getSellerPayoutPdfSrc(pdf: string): string {
-  return `${window.location.origin}/static/sellerPayouts/${pdf}`;
-}
-
 /**
  * Link to a member's profile on the GEWIS website.
  */
