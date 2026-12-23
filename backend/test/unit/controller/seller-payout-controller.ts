@@ -240,7 +240,9 @@ describe('SellerPayoutController', () => {
       const { requestedById, startDate, endDate } = window();
       const queries = [
         { startDate, endDate }, { requestedById, endDate }, { requestedById, startDate },
-        { requestedById: 'abc', startDate, endDate }, { requestedById, startDate: 'yesterday', endDate },
+        { requestedById: 'abc', startDate, endDate }, { requestedById: 0, startDate, endDate },
+        { requestedById: -1, startDate, endDate }, { requestedById: 1.5, startDate, endDate },
+        { requestedById, startDate: 'yesterday', endDate },
       ];
       for (const query of queries) {
         const res = await preview(query);
@@ -260,6 +262,12 @@ describe('SellerPayoutController', () => {
       const res = await preview({ ...window(), requestedById: 99999 });
       expect(res.status).to.equal(400);
       expect(res.body.code).to.equal('USER_NOT_FOUND');
+    });
+    it('should return HTTP 400 INVALID_USER_TYPE if the seller is not an organ', async () => {
+      const member = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+      const res = await preview({ ...window(), requestedById: member.id });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_USER_TYPE');
     });
     it('should return HTTP 403 if not admin', async () => {
       const res = await preview(window(), ctx.userToken);
@@ -588,7 +596,7 @@ describe('SellerPayoutController', () => {
       const res = await request(ctx.app)
         .patch(`/seller-payouts/${ctx.sellerPayouts[0].id}`)
         .set('Authorization', `Bearer ${memberToken}`)
-        .send({ amount: { amount: 100, precision: 2, currency: 'EUR' } });
+        .send({ reference: 'NEW' });
       expect(res.status).to.equal(403);
     });
     it('should return HTTP 403 when deleting the organ\'s seller payout', async () => {
@@ -743,8 +751,54 @@ describe('SellerPayoutController', () => {
       expect(res.status).to.equal(400);
       expect(res.body).to.deep.equal({
         code: 'INVALID_DATE_RANGE',
-        message: 'EndDate cannot be before startDate.',
+        message: 'EndDate must be after startDate.',
       });
+    });
+    it('should return an HTTP 400 if startDate equals endDate', async () => {
+      const res = await request(ctx.app)
+        .post('/seller-payouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...req, startDate: req.endDate });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_DATE_RANGE');
+    });
+    it('should return an HTTP 400 if the reference is missing, blank or too long', async () => {
+      for (const reference of [undefined, '', '   ', 'a'.repeat(241)]) {
+        const res = await request(ctx.app)
+          .post('/seller-payouts')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ ...req, reference });
+        expect(res.status, `reference of length ${reference?.length}`).to.equal(400);
+        expect(res.body.code).to.equal('VALIDATION_ERROR');
+      }
+    });
+    it('should accept a reference of 240 characters', async () => {
+      const reference = 'a'.repeat(240);
+      const res = await request(ctx.app)
+        .post('/seller-payouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...req, reference });
+      expect(res.status).to.equal(201);
+      const body = res.body as SellerPayoutResponse;
+      expect(body.reference).to.equal(reference);
+
+      await new SellerPayoutService().deleteSellerPayout(body.id, ctx.admin);
+    });
+    it('should return an HTTP 400 INVALID_USER_TYPE if the seller is not an organ', async () => {
+      const res = await request(ctx.app)
+        .post('/seller-payouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...req, requestedById: ctx.user.id });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_USER_TYPE');
+    });
+    it('should return an HTTP 400 EMPTY_WINDOW if there are no sales in the window', async () => {
+      const res = await request(ctx.app)
+        .post('/seller-payouts')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...req, startDate: '1970-01-01T00:00:00.000Z', endDate: '1970-01-02T00:00:00.000Z' });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('EMPTY_WINDOW');
     });
     it('should return an HTTP 400 if endDate is in the future', async () => {
       const invalidReq: CreateSellerPayoutRequest = {
@@ -790,13 +844,7 @@ describe('SellerPayoutController', () => {
   });
 
   describe('PATCH /seller-payouts/{id}', () => {
-    const req: UpdateSellerPayoutRequest = {
-      amount: {
-        amount: 3900,
-        precision: 2,
-        currency: 'EUR',
-      },
-    };
+    const req: UpdateSellerPayoutRequest = { reference: 'NEW REFERENCE' };
     let compileStub: sinon.SinonStub;
 
     beforeEach(() => {
@@ -823,12 +871,47 @@ describe('SellerPayoutController', () => {
       expect(body.requestedBy.id).to.equal(sellerPayout.requestedBy.id);
       expect(body.startDate).to.equal(sellerPayout.startDate.toISOString());
       expect(body.endDate).to.equal(sellerPayout.endDate.toISOString());
-      expect(body.reference).to.equal(sellerPayout.reference);
-      expect(body.amount).to.deep.equal(req.amount);
+      expect(body.reference).to.equal(req.reference);
+      expect(body.amount).to.deep.equal(sellerPayout.amount.toObject());
 
       await SellerPayout.save(sellerPayout);
     });
-    it('should record the amount change in the audit log', async () => {
+    it('should return HTTP 200 without a body', async () => {
+      const { id, amount } = ctx.sellerPayouts[0];
+      const res = await request(ctx.app)
+        .patch(`/seller-payouts/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.amount).to.deep.equal(amount.toObject());
+    });
+    it('should return HTTP 400 if an amount is given or the reference is blank, null or too long', async () => {
+      const bodies = [
+        { amount: { amount: 3900, precision: 2, currency: 'EUR' } }, { reference: null }, { reference: ' ' }, { reference: 'a'.repeat(241) },
+      ];
+      for (const body of bodies) {
+        const res = await request(ctx.app)
+          .patch(`/seller-payouts/${ctx.sellerPayouts[0].id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(body);
+        expect(res.status, JSON.stringify(body).slice(0, 40)).to.equal(400);
+        expect(res.body.code).to.equal('VALIDATION_ERROR');
+      }
+    });
+    it('should return HTTP 409 USER_DELETED if the seller is deleted', async () => {
+      const { id, requestedBy } = ctx.sellerPayouts[0];
+      await User.update(requestedBy.id, { deleted: true });
+      try {
+        const res = await request(ctx.app)
+          .patch(`/seller-payouts/${id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(req);
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({ code: 'USER_DELETED', message: 'The seller is deleted.' });
+      } finally {
+        await User.update(requestedBy.id, { deleted: false });
+      }
+    });
+    it('should record the change in the audit log', async () => {
       const sellerPayout = ctx.sellerPayouts[1];
       const res = await request(ctx.app)
         .patch(`/seller-payouts/${sellerPayout.id}`)
@@ -844,7 +927,7 @@ describe('SellerPayoutController', () => {
       expect(entry.entityType).to.equal(AuditEntityType.SELLER_PAYOUT);
       expect(entry.actor.id).to.equal(ctx.admin.id);
       expect(entry.changes).to.deep.equal({
-        amount: { before: sellerPayout.amount.toObject(), after: req.amount },
+        reference: { before: sellerPayout.reference, after: req.reference },
       });
 
       await SellerPayout.save(sellerPayout);
@@ -919,8 +1002,12 @@ describe('SellerPayoutController', () => {
         const patched = await request(ctx.app)
           .patch(`/seller-payouts/${payoutId}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ amount: { amount: 1234, precision: 2, currency: 'EUR' } });
+          .send({});
         expect(patched.status).to.equal(200);
+        const live = await request(ctx.app)
+          .get(`/seller-payouts/${payoutId}/report`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(patched.body.amount).to.deep.equal(live.body.totalInclVat);
 
         const list = await request(ctx.app)
           .get(`/seller-payouts/${payoutId}/report/pdfs`)
@@ -965,13 +1052,13 @@ describe('SellerPayoutController', () => {
       expect(ctx.specification.validateModel('SellerPayoutResponse', reversed.body, false, true).valid).to.be.true;
     });
     it('should return HTTP 409 when changing or deleting a reversed seller payout', async () => {
-      const { id, amount } = ctx.sellerPayouts[0];
+      const { id } = ctx.sellerPayouts[0];
       const body = { code: 'SELLER_PAYOUT_REVERSED', message: 'Seller payout is reversed.' };
 
       const patched = await request(ctx.app)
         .patch(`/seller-payouts/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
-        .send({ amount: amount.toObject() });
+        .send({});
       expect(patched.status).to.equal(409);
       expect(patched.body).to.deep.equal(body);
 

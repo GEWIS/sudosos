@@ -65,10 +65,10 @@
  * is the seller being paid out, despite the name carried over from payout-requests.
  *
  * ### Editing and deleting
- * `PATCH /seller-payouts/{id}` lets the treasurer adjust `amount` and `reference` after
- * creation, typically used to reconcile drift surfaced by the `/report` endpoint. The
- * linked transfer's `amountInclVat` is updated in lockstep, and sales in the window that were
- * not paid out yet are linked to the payout.
+ * `PATCH /seller-payouts/{id}` reconciles drift surfaced by the `/report` endpoint, and can
+ * change the `reference`. Sales in the window that were not paid out yet are linked to the
+ * payout, and the amount becomes the total of the linked sales. The amount cannot be set by
+ * hand, so the payout, its transfer and its PDF always agree.
  * `DELETE /seller-payouts/{id}` keeps the payout and reverses its transfer, dated now; this is
  * an admin escape hatch, not a regular user action. Its sales are unlinked, so they can be
  * corrected and paid out again. A reversed payout no longer blocks its window, and cannot be
