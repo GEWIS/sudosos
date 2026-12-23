@@ -64,6 +64,7 @@
   "errors": {
     "gone": "This point of sale no longer exists. Someone may have deleted it.",
     "rejected": "The server did not accept these settings. A container or role may have changed; reload the page and try again.",
+    "outdated": "Someone else updated this point of sale while you were editing it. Reload the page to see the latest settings and try again.",
     "forbidden": "You do not have permission to do this.",
     "failed": "Something went wrong. Check your connection and try again."
   },

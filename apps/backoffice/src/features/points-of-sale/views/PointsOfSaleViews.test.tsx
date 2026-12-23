@@ -312,7 +312,7 @@ describe('points of sale views', () => {
     await click(button('Save changes'));
     expect(update).toHaveBeenCalledWith({
       path: { id: 7 },
-      body: { name: 'Terrace', useAuthentication: false, containers: [] },
+      body: { revision: 3, name: 'Terrace', useAuthentication: false, containers: [] },
     });
     expect(container.textContent).toContain('Point of sale saved.');
   });

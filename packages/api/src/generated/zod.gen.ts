@@ -202,7 +202,8 @@ export const zUpdatePointOfSaleRequest = z.object({
     name: z.string(),
     useAuthentication: z.boolean(),
     containers: z.array(z.int()),
-    cashierRoleIds: z.array(z.int()).optional()
+    cashierRoleIds: z.array(z.int()).optional(),
+    revision: z.int()
 });
 
 /**
@@ -761,10 +762,14 @@ export const zPaymentRequestErrorResponse = z.object({
         'PAYMENT_REQUEST_NOT_FOUND',
         'BENEFICIARY_NOT_FOUND',
         'INVALID_EXPIRES_AT',
+        'INVALID_AMOUNT',
+        'DESCRIPTION_TOO_LONG',
         'INVALID_BENEFICIARY',
+        'USER_DELETED',
         'INVALID_STATE_TRANSITION',
         'PAYMENT_IN_PROGRESS',
-        'REASON_REQUIRED'
+        'REASON_REQUIRED',
+        'REASON_TOO_LONG'
     ]),
     message: z.string()
 });
@@ -833,7 +838,8 @@ export const zVatGroupErrorResponse = z.object({
         'VAT_GROUP_NOT_FOUND',
         'INVALID_VAT_GROUP',
         'CANNOT_CREATE_DELETED',
-        'VAT_GROUP_IN_USE'
+        'VAT_GROUP_IN_USE',
+        'VAT_GROUP_CONFIGURED'
     ]),
     message: z.string()
 });
@@ -875,6 +881,7 @@ export const zPointOfSaleErrorResponse = z.object({
         'INVALID_FILTER',
         'POS_NOT_FOUND',
         'POS_REVISION_NOT_FOUND',
+        'POS_REVISION_OUTDATED',
         'OWNER_NOT_FOUND'
     ]),
     message: z.string()
@@ -896,7 +903,8 @@ export const zProductErrorResponse = z.object({
         'INVALID_FILTER',
         'OWNER_NOT_FOUND',
         'PRODUCT_NOT_FOUND',
-        'INVALID_UPLOAD'
+        'INVALID_UPLOAD',
+        'INVALID_VAT_GROUP'
     ]),
     message: z.string()
 });
@@ -1384,7 +1392,10 @@ export const zExportedAuditLogEntryResponse = z.object({
         'stripe_deposit.settle',
         'payment_request.start',
         'payment_request.settle',
-        'payment_request.settle_refused'
+        'payment_request.settle_refused',
+        'stripe_deposit.settle_failed',
+        'terminal_payment.settle_failed',
+        'payment_request.settle_failed'
     ]),
     entityType: z.enum([
         'Invoice',
@@ -1548,7 +1559,10 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'stripe_deposit.settle',
         'payment_request.start',
         'payment_request.settle',
-        'payment_request.settle_refused'
+        'payment_request.settle_refused',
+        'stripe_deposit.settle_failed',
+        'terminal_payment.settle_failed',
+        'payment_request.settle_failed'
     ]),
     entityType: z.enum([
         'Invoice',
@@ -1589,6 +1603,7 @@ export const zPaginatedAuditLogEntryResponse = z.object({
 export const zBalanceResponse = zBaseUserResponse.and(z.object({
     type: z.string(),
     active: z.boolean(),
+    deleted: z.boolean(),
     date: z.string(),
     amount: zDineroObject,
     fine: zDineroObject.optional(),
@@ -1689,7 +1704,11 @@ export const zBaseInactiveAdministrativeCostResponse = zBaseResponse.and(z.objec
     reported: z.boolean()
 }));
 
-export const zUserToInactiveAdministrativeCostResponse = zBaseUserResponse;
+export const zUserToInactiveAdministrativeCostResponse = zBaseUserResponse.and(z.object({
+    balance: zDineroObject,
+    lastActivityAt: z.string(),
+    chargeAmount: zDineroObject
+}));
 
 export const zPaginatedUserToInactiveAdministrativeCostResponse = z.object({
     _pagination: zPaginationResult,
@@ -2473,7 +2492,10 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'stripe_deposit.settle',
         'payment_request.start',
         'payment_request.settle',
-        'payment_request.settle_refused'
+        'payment_request.settle_refused',
+        'stripe_deposit.settle_failed',
+        'terminal_payment.settle_failed',
+        'payment_request.settle_failed'
     ]).optional(),
     entityType: z.enum([
         'Invoice',
@@ -2503,6 +2525,15 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'StripeDeposit'
     ]).optional(),
     entityId: z.string().optional(),
+    systemActor: z.enum([
+        'LDAP_SYNC',
+        'GEWISDB_SYNC',
+        'USER_EXPIRY',
+        'STRIPE',
+        'PAYMENT_LINK',
+        'PASSWORD_RESET_REQUEST'
+    ]).optional(),
+    automated: z.boolean().optional(),
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     take: z.int().optional(),
@@ -3042,7 +3073,7 @@ export const zGetInactiveAdministrativeCostsEligibleUsersQuery = z.object({
 });
 
 /**
- * List of eligible users and the configured fee
+ * List of eligible users with their balance, last activity and charge amount, and the configured fee
  */
 export const zGetInactiveAdministrativeCostsEligibleUsersResponse = zPaginatedUserToInactiveAdministrativeCostResponse;
 
@@ -3255,12 +3286,12 @@ export const zMemberPinAuthenticationResponse = zAuthenticationResponse;
 export const zGetAllPaymentRequestsQuery = z.object({
     forId: z.int().optional(),
     createdById: z.int().optional(),
-    status: z.enum([
+    status: z.array(z.enum([
         'PENDING',
         'PAID',
         'EXPIRED',
         'CANCELLED'
-    ]).optional(),
+    ])).optional(),
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     take: z.int().optional(),
@@ -3801,6 +3832,8 @@ export const zGetAllSellerPayoutsQuery = z.object({
     requestedById: z.int().optional(),
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
+    reference: z.string().optional(),
+    reversed: z.boolean().optional(),
     take: z.int().optional(),
     skip: z.int().optional()
 });
@@ -4499,12 +4532,12 @@ export const zGetUsersPaymentRequestsPath = z.object({
 
 export const zGetUsersPaymentRequestsQuery = z.object({
     createdById: z.int().optional(),
-    status: z.enum([
+    status: z.array(z.enum([
         'PENDING',
         'PAID',
         'EXPIRED',
         'CANCELLED'
-    ]).optional(),
+    ])).optional(),
     fromDate: z.string().optional(),
     tillDate: z.string().optional(),
     take: z.int().optional(),

@@ -266,6 +266,7 @@ const sampleBalance: BalanceResponse = {
   lastName: 'Lovelace',
   type: 'MEMBER',
   active: true,
+  deleted: false,
   date: '2026-11-12T10:00:00Z',
   lastTransactionDate: '2026-11-10T15:30:00Z',
   amount: { amount: 750, currency: 'EUR', precision: 2 },

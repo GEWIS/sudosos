@@ -1214,6 +1214,7 @@ describe('InvoiceCreateView workflow enhancements', () => {
         lastName: 'Jansen',
         type: 'INVOICE',
         active: true,
+        deleted: false,
         date: '2026-04-15T12:00:00.000Z',
         amount: money(-5432),
         nrFines: 0,

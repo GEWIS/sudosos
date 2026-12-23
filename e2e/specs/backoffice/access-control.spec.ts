@@ -886,6 +886,19 @@ test.describe('backoffice/access-control', () => {
     await scenario.arrangeCustomRole({ email: anna.user.email, roleName: 'Network admins' });
     const { driver } = await signedInDriver(page, sam.credentials);
 
+    await page.route(`**/api/v1/rbac/roles/${synced.id}`, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({
+        response,
+        json: { ...body, ldapGroup: 'Network admins' },
+      });
+    });
+
     const traffic = driver.recordApiTimeline();
     await driver.openRole(synced.id);
     await expect(

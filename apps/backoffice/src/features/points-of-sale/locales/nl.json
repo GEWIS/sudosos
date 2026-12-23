@@ -64,6 +64,7 @@
   "errors": {
     "gone": "Deze kassa bestaat niet meer. Misschien heeft iemand hem verwijderd.",
     "rejected": "De server accepteert deze instellingen niet. Misschien is een container of rol gewijzigd; laad de pagina opnieuw en probeer het nog eens.",
+    "outdated": "Iemand anders heeft deze kassa aangepast terwijl je hem bewerkte. Laad de pagina opnieuw voor de laatste instellingen en probeer het nog eens.",
     "forbidden": "Je hebt geen rechten om dit te doen.",
     "failed": "Er ging iets mis. Controleer je verbinding en probeer het opnieuw."
   },
