@@ -18,7 +18,7 @@
  *  @license
  */
 
-import log4js from 'log4js';
+import { Logger } from 'log4js';
 import { createServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -34,18 +34,14 @@ import UserService from './user-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
 import { parseRoom } from './websocket/room-parser';
-import {
-  RoomPolicyRegistry,
-  RoomRegistration,
-  WebSocketRequestContext,
-} from './websocket/room-policy';
+import { RoomPolicyRegistry, RoomRegistration } from './websocket/room-policy';
 import { InPosGuard, ForUserGuard, ForTerminalPaymentGuard } from './websocket/event-guards';
 import { EventRegistry, ResolvedRoom } from './websocket/event-registry';
 import { getPointOfSaleRelation } from './websocket/pos-relation-helper';
 import { getTerminalPaymentRelation } from './websocket/terminal-payment-relation-helper';
 import RoleManager from '../rbac/role-manager';
 import Config from '../config';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import { getConfiguredLogger } from '../helpers/logging';
 import { ConfigurationError } from '../errors';
 
 const SYSTEM_ROOM = 'system';
@@ -55,11 +51,8 @@ interface SocketData {
   token: JsonWebToken;
 }
 
-interface FreshUserAuth {
-  user: User;
-  roles: string[];
-  organs: User[];
-}
+/** The claims of a token that can change after the socket connected. */
+type FreshUserAuth = Pick<JsonWebToken, 'user' | 'roles' | 'organs'>;
 
 export interface WebSocketServiceOptions {
   tokenHandler: TokenHandler;
@@ -77,7 +70,7 @@ export default class WebSocketService {
 
   public readonly io = new Server(this.server);
 
-  public readonly logger = log4js.getLogger('WebSocket');
+  public readonly logger = getConfiguredLogger('WebSocket');
 
   private readonly tokenHandler: TokenHandler;
 
@@ -94,8 +87,8 @@ export default class WebSocketService {
   constructor(options: WebSocketServiceOptions) {
     this.tokenHandler = options.tokenHandler;
     this.roleManager = options.roleManager;
-    applyConfiguredLogLevel(this.logger);
-    this.initializeRoomsAndHandlers();
+    this.registerTransactionRooms();
+    this.registerTerminalPaymentRooms();
     WebSocketService.instance = this;
   }
 
@@ -123,7 +116,7 @@ export default class WebSocketService {
    * @returns The logger instance.
    * @throws ConfigurationError if WebSocketService has not been initialized.
    */
-  public static get logger(): log4js.Logger {
+  public static get logger(): Logger {
     return this.getInstance().logger;
   }
 
@@ -164,25 +157,15 @@ export default class WebSocketService {
     this.logger.info('websocket.redis_adapter_initialized');
   }
 
-  private initializeRoomsAndHandlers(): void {
+  private registerTransactionRooms(): void {
     this.registerRoom({
       pattern: 'pos:{id}:transactions',
       policy: async (context) => {
         const posId = context.parsedRoom?.entityId;
         if (!posId) return false;
-        
-        const relation = await getPointOfSaleRelation(
-          context.user.id,
-          context.token,
-          posId,
-        );
-        return this.roleManager.can(
-          context.token.roles,
-          'get',
-          relation,
-          'Transaction',
-          ['*'],
-        );
+
+        const relation = await getPointOfSaleRelation(context.user.id, context.token, posId);
+        return this.roleManager.can(context.token.roles, 'get', relation, 'Transaction', ['*']);
       },
     });
 
@@ -193,25 +176,13 @@ export default class WebSocketService {
         if (!userId) return false;
 
         const relation = context.user.id === userId ? 'own' : 'all';
-        return this.roleManager.can(
-          context.token.roles,
-          'get',
-          relation,
-          'Transaction',
-          ['*'],
-        );
+        return this.roleManager.can(context.token.roles, 'get', relation, 'Transaction', ['*']);
       },
     });
 
     this.registerRoom({
       pattern: 'transactions:all',
-      policy: async (context) => this.roleManager.can(
-        context.token.roles,
-        'get',
-        'all',
-        'Transaction',
-        ['*'],
-      ),
+      policy: async (context) => this.roleManager.can(context.token.roles, 'get', 'all', 'Transaction', ['*']),
     });
 
     this.eventRegistry.register<TransactionResponse>('transaction:created', {
@@ -252,10 +223,14 @@ export default class WebSocketService {
         }
       },
     });
+  }
 
-    // These rooms are scoped to a single payment rather than to a point of sale,
-    // because a cancelled terminal payment has no transaction reference and
-    // therefore no point of sale to route updates by.
+  /**
+   * These rooms are scoped to a single payment rather than to a point of sale,
+   * because a cancelled terminal payment has no transaction reference and
+   * therefore no point of sale to route updates by.
+   */
+  private registerTerminalPaymentRooms(): void {
     this.registerRoom({
       pattern: 'terminal_payment:{id}:updates',
       policy: async (context) => {
@@ -263,13 +238,7 @@ export default class WebSocketService {
         if (!terminalPaymentId) return false;
 
         const relation = await getTerminalPaymentRelation(context.user.id, terminalPaymentId);
-        return this.roleManager.can(
-          context.token.roles,
-          'get',
-          relation,
-          'TerminalPayment',
-          ['*'],
-        );
+        return this.roleManager.can(context.token.roles, 'get', relation, 'TerminalPayment', ['*']);
       },
     });
 
@@ -367,9 +336,9 @@ export default class WebSocketService {
 
     try {
       const token = await this.tokenHandler.verifyToken(tokenString);
-      const user = await new UserService().getSingleUser(token.user.id, { allowPos: true });
+      const user = await this.loadAllowedUser(token.user.id);
 
-      if (user && !(user.type === UserType.LOCAL_ADMIN && !user.active)) {
+      if (user) {
         client.data.user = user;
         client.data.token = token;
         this.logger.trace('websocket.client_connected', { clientId: client.id, authenticated: true, userId: user.id });
@@ -426,32 +395,27 @@ export default class WebSocketService {
       return;
     }
 
-    const socketData = client.data as Partial<SocketData>;
-    
-    if (registration.policy) {
-      if (!socketData.user || !socketData.token) {
-        this.logger.warn('websocket.room_subscription_rejected', { clientId: client.id, room, reason: 'unauthenticated' });
-        client.emit('error', { message: 'Authentication required for this room.' });
-        return;
-      }
+    const { user, token } = client.data as Partial<SocketData>;
+    if (!user || !token) {
+      this.logger.warn('websocket.room_subscription_rejected', { clientId: client.id, room, reason: 'unauthenticated' });
+      client.emit('error', { message: 'Authentication required for this room.' });
+      return;
+    }
 
-      let authorized = false;
-      try {
-        authorized = await this.isAuthorizedForRoom(socketData as SocketData, room, registration);
-      } catch (error) {
-        this.logger.error('websocket.subscribe.policy_failed', {
-          clientId: client.id, userId: socketData.user.id, room,
-        }, error);
-        client.emit('error', { message: 'Failed to check room authorization.' });
-        return;
-      }
-      if (!authorized) {
-        this.logger.warn('websocket.room_subscription_rejected', {
-          clientId: client.id, userId: socketData.user.id, room, reason: 'policy',
-        });
-        client.emit('error', { message: 'Unauthorized to subscribe to this room.' });
-        return;
-      }
+    let authorized: boolean;
+    try {
+      authorized = await this.isAuthorizedForRoom({ user, token }, room, registration);
+    } catch (error) {
+      this.logger.error('websocket.subscribe.policy_failed', { clientId: client.id, userId: user.id, room }, error);
+      client.emit('error', { message: 'Failed to check room authorization.' });
+      return;
+    }
+    if (!authorized) {
+      this.logger.warn('websocket.room_subscription_rejected', {
+        clientId: client.id, userId: user.id, room, reason: 'policy',
+      });
+      client.emit('error', { message: 'Unauthorized to subscribe to this room.' });
+      return;
     }
 
     this.logger.trace('websocket.room_join', { clientId: client.id, room });
@@ -536,10 +500,18 @@ export default class WebSocketService {
     return token.exp !== undefined && token.exp * 1000 <= Date.now();
   }
 
-  private async isSocketAuthValid(socketData: Partial<SocketData>): Promise<boolean> {
-    if (!socketData.user || !socketData.token || WebSocketService.isTokenExpired(socketData.token)) return false;
-    const user = await new UserService().getSingleUser(socketData.user.id, { allowPos: true });
-    return !!user && !(user.type === UserType.LOCAL_ADMIN && !user.active);
+  /**
+   * Returns the current record of a user, or undefined when they may not use the websocket:
+   * they do not exist, are deleted, or are an inactive local admin.
+   */
+  private async loadAllowedUser(userId: number): Promise<User | undefined> {
+    const user = await new UserService().getSingleUser(userId, { allowPos: true });
+    return user?.type === UserType.LOCAL_ADMIN && !user.active ? undefined : user;
+  }
+
+  private async isSocketAuthValid({ user, token }: Partial<SocketData>): Promise<boolean> {
+    if (!user || !token || WebSocketService.isTokenExpired(token)) return false;
+    return !!(await this.loadAllowedUser(user.id));
   }
 
   /**
@@ -578,23 +550,23 @@ export default class WebSocketService {
     }
 
     this.logger.trace('websocket.emit', { eventType, rooms: Array.from(roomsToEmit) });
-    const contexts = new Map<number, Promise<FreshUserAuth | null>>();
+    const freshAuths = new Map<number, Promise<FreshUserAuth | null>>();
     for (const room of roomsToEmit) {
-      await this.emitToRoom(room, eventType, eventData, contexts);
+      await this.emitToRoom(room, eventType, eventData, freshAuths);
     }
   }
 
   /**
    * Loads the user's current record, role names, and organ memberships, or null
-   * when the user does not exist, is deleted, or is an inactive local admin.
+   * when they may not use the websocket (see {@link loadAllowedUser}).
    * Room policies check this instead of the token the socket connected with, so
    * a role or organ membership that was removed after the socket connected does
    * not grant access.
    * @param userId - the authenticated user's id.
    */
   private async loadFreshUserAuth(userId: number): Promise<FreshUserAuth | null> {
-    const user = await new UserService().getSingleUser(userId, { allowPos: true });
-    if (!user || (user.type === UserType.LOCAL_ADMIN && !user.active)) return null;
+    const user = await this.loadAllowedUser(userId);
+    if (!user) return null;
     const organs = await this.roleManager.getUserOrgans(user);
     const froles = await this.roleManager.getRoles(user, false, organs);
     const roles = froles.filter((r) => r).map((r) => r.name);
@@ -602,52 +574,39 @@ export default class WebSocketService {
   }
 
   /**
-   * Combines a socket's own token claims (such as posId and exp) with the
-   * user's freshly loaded user record, roles, and organ memberships.
-   * @param socketData - the data of an authenticated socket.
-   * @param auth - the freshly loaded user authorization state.
-   */
-  private buildFreshSocketData(socketData: SocketData, auth: FreshUserAuth): SocketData {
-    return {
-      user: auth.user,
-      token: {
-        ...socketData.token,
-        user: auth.user,
-        roles: auth.roles,
-        organs: auth.organs,
-      },
-    };
-  }
-
-  /**
    * Checks a room's policy for a socket against the socket user's current roles.
    * @param socketData - the data of an authenticated socket.
    * @param room - the room name.
-   * @param registration - the pattern and policy that match the room; without a policy, everyone passes.
-   * @param userAuth - the user's fresh authorization state, when already resolved.
+   * @param registration - the pattern and policy that match the room.
+   * @param freshAuths - the fresh user auth per user id that is already loaded; a missing one is added.
    */
   private async isAuthorizedForRoom(
-    socketData: SocketData,
+    { user, token }: SocketData,
     room: string,
     registration: RoomRegistration,
-    userAuth?: Promise<FreshUserAuth | null>,
+    freshAuths = new Map<number, Promise<FreshUserAuth | null>>(),
   ): Promise<boolean> {
-    if (!registration.policy) return true;
-    if (WebSocketService.isTokenExpired(socketData.token)) return false;
-    const auth = await (userAuth ?? this.loadFreshUserAuth(socketData.user.id));
+    if (WebSocketService.isTokenExpired(token)) return false;
+
+    let loading = freshAuths.get(user.id);
+    if (!loading) {
+      loading = this.loadFreshUserAuth(user.id);
+      freshAuths.set(user.id, loading);
+    }
+    const auth = await loading;
     if (!auth) return false;
-    const fresh = this.buildFreshSocketData(socketData, auth);
-    const context: WebSocketRequestContext = {
-      user: fresh.user,
-      token: fresh.token,
+
+    return registration.policy({
+      user: auth.user,
+      // The other claims, such as posId and exp, belong to the socket's own login.
+      token: { ...token, ...auth },
       room,
       parsedRoom: parseRoom(room) || undefined,
-    };
-    return registration.policy(context);
+    });
   }
 
   /**
-   * Emits an event to a room. For a room with a policy, the policy is checked
+   * Emits an event to a room. The policy of the room is checked
    * again for every socket in it, because a socket joins once but its user's
    * roles can change afterwards. A socket that fails the policy is removed from
    * the room instead of receiving the event; a policy error sends nothing and
@@ -655,39 +614,33 @@ export default class WebSocketService {
    * @param room - the room name.
    * @param eventType - name of the socket event that clients listen for.
    * @param eventData - payload to send, the same for every socket.
-   * @param contexts - the fresh user auth per user id, shared between rooms of one emit.
+   * @param freshAuths - the fresh user auth per user id, shared between rooms of one emit.
    */
   private async emitToRoom<T>(
-    room: string, eventType: string, eventData: T, contexts: Map<number, Promise<FreshUserAuth | null>>,
+    room: string, eventType: string, eventData: T, freshAuths: Map<number, Promise<FreshUserAuth | null>>,
   ): Promise<void> {
     const registration = this.roomPolicyRegistry.findRegistration(room);
-    if (!registration?.policy) {
+    if (!registration) {
       this.io.to(room).emit(eventType, eventData);
       return;
     }
 
     const sockets = await this.io.in(room).fetchSockets();
     await Promise.all(sockets.map(async (socket) => {
-      const socketData = socket.data as Partial<SocketData>;
-      let authorized = false;
-      let policyError = false;
-      if (socketData.user && socketData.token) {
-        const userId = socketData.user.id;
-        if (!contexts.has(userId)) contexts.set(userId, this.loadFreshUserAuth(userId));
-        try {
-          authorized = await this.isAuthorizedForRoom(
-            socketData as SocketData, room, registration, contexts.get(userId),
-          );
-        } catch (error) {
-          policyError = true;
-          this.logger.error('websocket.emit.policy_failed', { room, clientId: socket.id }, error);
-        }
+      const { user, token } = socket.data as Partial<SocketData>;
+      let authorized: boolean;
+      try {
+        authorized = !!user && !!token
+          && await this.isAuthorizedForRoom({ user, token }, room, registration, freshAuths);
+      } catch (error) {
+        this.logger.error('websocket.emit.policy_failed', { room, clientId: socket.id }, error);
+        return;
       }
 
       if (authorized) {
         socket.emit(eventType, eventData);
-      } else if (!policyError) {
-        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socketData.user?.id, room });
+      } else {
+        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: user?.id, room });
         void socket.leave(room);
       }
     }));
@@ -749,44 +702,24 @@ export default class WebSocketService {
    * @returns Promise that resolves when the server is closed.
    */
   public async close(): Promise<void> {
-    await this.closeServer();
-    if (this.subClient) {
-      await this.subClient.quit();
-      this.subClient = undefined;
-    }
-  }
-
-  private async closeServer(): Promise<void> {
-    return new Promise<void>((resolve) => {
-      if (!this.server.listening) {
-        resolve();
-        return;
+    try {
+      if (this.server.listening) {
+        // Closes the HTTP server too.
+        await this.io.close();
+        this.logger.info('websocket.closed');
       }
-
-      void this.io.close(() => {
-        // Socket.IO's close() already closes the underlying HTTP server,
-        // but we check if it's still listening before trying to close it again
-        if (this.server.listening) {
-          this.server.close((err) => {
-            if (err) {
-              const nodeErr = err as NodeJS.ErrnoException;
-              if (nodeErr.code !== 'ERR_SERVER_NOT_RUNNING') {
-                this.logger.error('websocket.close.failed', err);
-              } else {
-                this.logger.info('websocket.closed');
-              }
-            } else {
-              this.logger.info('websocket.closed');
-            }
-            resolve();
-          });
-        } else {
-          // Server was already closed by io.close()
-          this.logger.info('websocket.closed');
-          resolve();
-        }
-      });
-    });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === 'ERR_SERVER_NOT_RUNNING') {
+        this.logger.info('websocket.closed');
+      } else {
+        this.logger.error('websocket.close.failed', err);
+      }
+    } finally {
+      if (this.subClient) {
+        await this.subClient.quit();
+        this.subClient = undefined;
+      }
+    }
   }
 
   /**

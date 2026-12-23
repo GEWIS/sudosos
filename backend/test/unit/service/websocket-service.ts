@@ -751,6 +751,59 @@ describe('WebSocketService', () => {
 
       expect(server.listening).to.be.false;
     });
+
+    it('should ignore ERR_SERVER_NOT_RUNNING and still quit subClient', async () => {
+      const testService = new WebSocketService({
+        tokenHandler: {} as TokenHandler,
+        roleManager: {} as RoleManager,
+      });
+      const quitStub = sinon.stub().resolves('OK');
+      (testService as any).subClient = { quit: quitStub };
+      const listeningStub = sinon.stub(testService.server, 'listening').get(() => true);
+      const notRunningErr = Object.assign(new Error('Server is not running'), { code: 'ERR_SERVER_NOT_RUNNING' });
+      const ioCloseStub = sinon.stub(testService.io, 'close').rejects(notRunningErr);
+      const errorSpy = sinon.spy(testService.logger, 'error');
+      const infoSpy = sinon.spy(testService.logger, 'info');
+
+      try {
+        await testService.close();
+
+        expect(errorSpy).to.not.have.been.called;
+        expect(infoSpy).to.have.been.calledWith('websocket.closed');
+        expect(quitStub).to.have.been.calledOnce;
+        expect((testService as any).subClient).to.be.undefined;
+      } finally {
+        listeningStub.restore();
+        ioCloseStub.restore();
+        errorSpy.restore();
+        infoSpy.restore();
+      }
+    });
+
+    it('should log unexpected close errors and still quit subClient', async () => {
+      const testService = new WebSocketService({
+        tokenHandler: {} as TokenHandler,
+        roleManager: {} as RoleManager,
+      });
+      const quitStub = sinon.stub().resolves('OK');
+      (testService as any).subClient = { quit: quitStub };
+      const listeningStub = sinon.stub(testService.server, 'listening').get(() => true);
+      const unexpectedErr = new Error('close failed');
+      const ioCloseStub = sinon.stub(testService.io, 'close').rejects(unexpectedErr);
+      const errorSpy = sinon.spy(testService.logger, 'error');
+
+      try {
+        await testService.close();
+
+        expect(errorSpy).to.have.been.calledOnceWith('websocket.close.failed', unexpectedErr);
+        expect(quitStub).to.have.been.calledOnce;
+        expect((testService as any).subClient).to.be.undefined;
+      } finally {
+        listeningStub.restore();
+        ioCloseStub.restore();
+        errorSpy.restore();
+      }
+    });
   });
 
   describe('authentication handling', () => {
@@ -1047,6 +1100,44 @@ describe('WebSocketService', () => {
 
       authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
     }));
+
+    it('should not leave a rejection unhandled when a token is expired and the database fails', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [], exp: Math.floor(Date.now() / 1000) + 3600 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
+      const room = 'expiry_failure:1:events';
+      webSocketService.registerRoom({ pattern: 'expiry_failure:{id}:events', policy: async () => true });
+      (webSocketService as any).eventRegistry.register('expiry_failure:event', {
+        resolver: () => [{ roomName: room, entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), { auth: { token: 'test-token' }, reconnection: false, forceNew: true });
+      // An unhandled rejection shuts the whole API down, see registerShutdownHandlers.
+      const unhandledRejection = sinon.stub();
+      process.on('unhandledRejection', unhandledRejection);
+      try {
+        authClient.emit('subscribe', room);
+        await vi.waitFor(async () => {
+          expect(await WebSocketService.io.in(room).fetchSockets()).to.have.length(1);
+        });
+
+        const [socket] = await WebSocketService.io.in(room).fetchSockets();
+        socket.data.token.exp = Math.floor(Date.now() / 1000) - 1;
+        findUserStub.rejects(new Error('database down'));
+        findUserStub.resetHistory();
+        await webSocketService.emit('expiry_failure:event', {});
+        // Node reports an unhandled rejection only after the current work is done.
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(unhandledRejection).to.not.have.been.called;
+        expect(findUserStub).to.not.have.been.called;
+        expect(await WebSocketService.io.in(room).fetchSockets()).to.have.length(0);
+      } finally {
+        process.off('unhandledRejection', unhandledRejection);
+        authClient.disconnect();
+        findUserStub.restore();
+      }
+    });
 
     it('should refresh organ memberships on emit and keep sockets subscribed on transient errors', asPromise((done) => {
       const token = { user: { id: 2 }, roles: ['Seller'], organs: [{ id: 42 }] } as any;
