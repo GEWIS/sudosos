@@ -34,8 +34,14 @@ import { UpdateSellerPayoutRequest } from '../controller/request/seller-payout-r
 import TransferService from './transfer-service';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
-import { SellerPayoutPreviewResponse, SellerPayoutResponse } from '../controller/response/seller-payout-response';
-import ReportService, { SalesDay, SalesReportService, SellerPayoutReportService } from './report-service';
+import {
+  SellerPayoutPreviewResponse,
+  SellerPayoutReportResponse,
+  SellerPayoutResponse,
+} from '../controller/response/seller-payout-response';
+import ReportService, {
+  ReportTotals, SalesDay, SalesReportService, SellerPayoutReportService,
+} from './report-service';
 import { SalesReport } from '../entity/report/report';
 import WithManager from '../database/with-manager';
 import SubTransaction from '../entity/transactions/sub-transaction';
@@ -71,6 +77,13 @@ export interface SellerPayoutPreview {
   days: SalesDay[];
 }
 
+export interface SellerPayoutReport {
+  /** All sales of the seller in the window of the payout, as they are now. */
+  report: SalesReport;
+  /** The sales that the payout paid out. */
+  linkedSales: ReportTotals;
+}
+
 export default class SellerPayoutService extends WithManager {
   public static asSellerPayoutResponse(payout: SellerPayout): SellerPayoutResponse {
     return {
@@ -95,6 +108,17 @@ export default class SellerPayoutService extends WithManager {
         paid: { ...paid, totalInclVat: paid.totalInclVat.toObject() },
         unpaid: { ...unpaid, totalInclVat: unpaid.totalInclVat.toObject() },
       })),
+    };
+  }
+
+  public static asSellerPayoutReportResponse({ report, linkedSales }: SellerPayoutReport): SellerPayoutReportResponse {
+    return {
+      ...ReportService.asReportResponse(report),
+      linkedSales: {
+        transactionCount: linkedSales.transactionCount,
+        totalExclVat: linkedSales.totalExclVat.toObject(),
+        totalInclVat: linkedSales.totalInclVat.toObject(),
+      },
     };
   }
 
@@ -138,6 +162,24 @@ export default class SellerPayoutService extends WithManager {
     return {
       report: await service.getReport(parameters),
       days: await service.getSalesDays(parameters),
+    };
+  }
+
+  /**
+   * Get the live sales report over the window of a payout, and the totals of the sales it paid out.
+   * @param payout - The payout, with `requestedBy` and `transfer.reversedBy` loaded.
+   * @throws ConflictError when the payout is reversed. Its sales are unlinked, and its window
+   * can hold the sales of the payout that replaced it.
+   */
+  public async getSellerPayoutReport(payout: SellerPayout): Promise<SellerPayoutReport> {
+    if (SellerPayoutService.isReversed(payout)) throw new ConflictError('Seller payout is reversed.');
+
+    const { id, requestedBy, startDate, endDate } = payout;
+    return {
+      report: await new SalesReportService(this.manager)
+        .getReport({ forId: requestedBy.id, fromDate: startDate, tillDate: endDate }),
+      linkedSales: await new SellerPayoutReportService(id, this.manager)
+        .getTotals(requestedBy.id, startDate, endDate),
     };
   }
 

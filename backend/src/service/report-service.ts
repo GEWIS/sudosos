@@ -69,6 +69,12 @@ export interface ReportParameters {
   forId: number,
 }
 
+export interface ReportTotals {
+  totalExclVat: Dinero.Dinero,
+  totalInclVat: Dinero.Dinero,
+  transactionCount: number,
+}
+
 export interface SalesDayTotal {
   transactionCount: number,
   totalInclVat: Dinero.Dinero,
@@ -341,7 +347,7 @@ export default abstract class ReportService extends WithManager {
    * @param fromDate - The from date to get the totals for (inclusive)
    * @param tillDate - The till date to get the totals for (exclusive)
    */
-  public async getTotals(forId: number, fromDate: Date, tillDate: Date): Promise<{ totalExclVat: Dinero.Dinero, totalInclVat: Dinero.Dinero, transactionCount: number }> {
+  public async getTotals(forId: number, fromDate: Date, tillDate: Date): Promise<ReportTotals> {
     const query = this.manager.createQueryBuilder(ProductRevision, 'productRevision')
       .innerJoin('productRevision.vat', 'vatGroup')
       .innerJoin(SubTransactionRow, 'subTransactionRow', 'subTransactionRow.productProductId = productRevision.productId AND subTransactionRow.productRevision = productRevision.revision')
