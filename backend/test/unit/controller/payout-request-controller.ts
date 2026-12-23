@@ -30,6 +30,8 @@ import PayoutRequest from '../../../src/entity/transactions/payout/payout-reques
 import Database from '../../../src/database/database';
 import PayoutRequestRequest from '../../../src/controller/request/payout-request-request';
 import TokenHandler from '../../../src/authentication/token-handler';
+import { payoutRequestRequestSpec } from '../../../src/controller/request/validators/payout-request-request-spec';
+import { isFail, validateSpecification } from '../../../src/helpers/specification-validation';
 import RoleManager from '../../../src/rbac/role-manager';
 import Swagger from '../../../src/start/swagger';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -577,6 +579,15 @@ describe('PayoutRequestController', () => {
         }
       }
       expect(await PayoutRequest.count()).to.equal(countBefore);
+    });
+
+    it('should reject missing bank details in the specification itself', async () => {
+      for (const field of ['bankAccountNumber', 'bankAccountName']) {
+        const result = await validateSpecification(
+          { ...ctx.validPayoutRequestRequest, [field]: undefined }, payoutRequestRequestSpec(),
+        );
+        expect(isFail(result), field).to.be.true;
+      }
     });
 
     it('should return 400 VALIDATION_ERROR if the bank account number is not a valid IBAN', async () => {

@@ -46,7 +46,6 @@ import {
   INVALID_TRANSACTION_OWNER,
   INVALID_USER_ID,
   INVOICE_IS_DELETED, INVOICE_IS_PAID, NO_TRANSACTION_IDS,
-  REQUIRED_VALUE,
   SAME_INVOICE_STATE, SUBTRANSACTION_ALREADY_INVOICED,
   TRANSACTION_PAID_BY_TERMINAL,
 } from './validation-errors';
@@ -137,11 +136,6 @@ const userMustExistIfProvided = async (p: number | undefined) => {
   return userMustExist(p);
 };
 
-const notUndefined = (p: string) => {
-  if (p === undefined) return toFail(REQUIRED_VALUE());
-  return toPass(p);
-};
-
 /**
  * Specification for an optional update of a non-empty varchar(255) column.
  */
@@ -154,13 +148,6 @@ function requiredColumnSpec(): Specification<string, ValidationError> {
  */
 function nullableColumnSpec(): Specification<string, ValidationError> {
   return [notNull, maxLength(255)] as Specification<string, ValidationError>;
-}
-
-/**
- * Specification for a required non-empty varchar(255) column on create.
- */
-function requiredCreateColumnSpec(): Specification<string, ValidationError> {
-  return [notUndefined, notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
 }
 
 /**
@@ -195,13 +182,13 @@ export function createInvoiceRequestSpec(): Specification<CreateInvoiceRequest, 
   return [
     [[validInvoiceRecipient], 'forId', new ValidationError('forId:')],
     [[userMustExistIfProvided], 'byId', new ValidationError('byId:')],
-    [requiredCreateColumnSpec(), 'addressee', new ValidationError('addressee:')],
-    [requiredCreateColumnSpec(), 'street', new ValidationError('street:')],
-    [requiredCreateColumnSpec(), 'postalCode', new ValidationError('postalCode:')],
-    [requiredCreateColumnSpec(), 'city', new ValidationError('city:')],
-    [requiredCreateColumnSpec(), 'country', new ValidationError('country:')],
-    [requiredCreateColumnSpec(), 'reference', new ValidationError('reference:')],
-    [requiredCreateColumnSpec(), 'description', new ValidationError('description:')],
+    [requiredNonEmptyColumnSpec(), 'addressee', new ValidationError('addressee:')],
+    [requiredNonEmptyColumnSpec(), 'street', new ValidationError('street:')],
+    [requiredNonEmptyColumnSpec(), 'postalCode', new ValidationError('postalCode:')],
+    [requiredNonEmptyColumnSpec(), 'city', new ValidationError('city:')],
+    [requiredNonEmptyColumnSpec(), 'country', new ValidationError('country:')],
+    [requiredNonEmptyColumnSpec(), 'reference', new ValidationError('reference:')],
+    [requiredNonEmptyColumnSpec(), 'description', new ValidationError('description:')],
     [nullableColumnSpec(), 'attention', new ValidationError('attention:')],
     [[notNull, validOrUndefinedDate], 'date', new ValidationError('date:')],
     validTransactionIds,

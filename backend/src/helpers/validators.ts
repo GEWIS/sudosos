@@ -202,8 +202,8 @@ export function asArrayOfDates(input: any): Date[] | undefined {
 }
 
 /**
- * Converts the inputs to a from and till date.
- * @throws InvalidInputError when `tillDate` is before or equal to `fromDate`.
+ * Converts the inputs to a from and till date. Both are required.
+ * @throws InvalidInputError when a date is missing, or when `tillDate` is before or equal to `fromDate`.
  * @throws InvalidInputError when `asDate` rejects either input.
  */
 export function asFromAndTillDate(fromDate: any, tillDate: any): { fromDate: Date, tillDate: Date } {
@@ -211,6 +211,9 @@ export function asFromAndTillDate(fromDate: any, tillDate: any): { fromDate: Dat
     fromDate: asDate(fromDate),
     tillDate: asDate(tillDate),
   };
+  if (filters.fromDate === undefined || filters.tillDate === undefined) {
+    throw new InvalidInputError('fromDate and tillDate are required.');
+  }
   if (filters.fromDate >= filters.tillDate) {
     throw new InvalidInputError('tillDate must be after fromDate');
   }
