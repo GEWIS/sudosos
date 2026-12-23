@@ -14,17 +14,9 @@
         </span>
         <span
           ><strong>{{ `${t('modules.seller.payouts.payout.amount')}:` }} </strong>
-          <InputNumber
-            v-model="payoutAmount as number"
-            currency="EUR"
-            :disabled="!!payout.reversedAt || verifySuccess === null || verifySuccess"
-            locale="nl-NL"
-            :min="0.0"
-            mode="currency"
-            @update:model-value="touched = true"
-          />
+          {{ formatPrice(payout.amount) }}
         </span>
-        <span v-if="!payout.reversedAt && verifySuccess === false && verifyAmount" class="font-bold text-red-500">
+        <span v-if="canReconcile && verifyAmount" class="font-bold text-red-500">
           <i class="pi pi-exclamation-triangle text-red-500"></i>
           {{ `${t('modules.seller.payouts.payout.report')}: `
           }}{{ formatPrice({ amount: verifyAmount, currency: 'EUR', precision: 2 }) }}
@@ -65,11 +57,11 @@
         </div>
         <div class="flex flex-row gap-2 justify-end w-full">
           <ActionButton
-            v-if="touched && !payout?.reversedAt"
+            v-if="canReconcile"
             :label="t('modules.seller.payouts.payout.update')"
             :result="result"
             :submitting="submitting"
-            @click="updatePayoutAmount"
+            @click="reconcilePayout"
           />
           <Button
             v-else-if="!payout?.reversedAt"
@@ -96,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, type ComputedRef, watch } from 'vue';
+import { computed, onMounted, ref, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
 import type { PdfVersionResponse, SellerPayoutResponse } from '@gewis/sudosos-client';
@@ -134,18 +126,7 @@ const payout: ComputedRef<SellerPayoutResponse | undefined> = computed(() =>
   sellerPayoutStore.getPayout(props.payoutId),
 );
 
-const payoutAmount = ref<number | null>(payout?.value?.amount?.amount ? payout.value.amount.amount / 100 : null);
-const touched = ref(false);
-
-watch(
-  () => payout?.value?.amount?.amount,
-  () => {
-    if (payout?.value?.amount?.amount) {
-      payoutAmount.value = payout.value.amount.amount / 100;
-      touched.value = false;
-    }
-  },
-);
+const canReconcile = computed(() => !payout.value?.reversedAt && verifySuccess.value === false && !!verifyAmount.value);
 
 const downloadingPdf = ref<boolean>(false);
 const versions = ref<PdfVersionResponse[]>([]);
@@ -174,7 +155,6 @@ const deletePayout = async () => {
   await sellerPayoutStore
     .deletePayout(props.payoutId)
     .then(() => {
-      touched.value = false;
       toast.add({
         severity: 'success',
         summary: t('common.toast.success'),
@@ -191,14 +171,14 @@ const deletePayout = async () => {
 const submitting = ref(false);
 const result = ref<boolean | undefined>(undefined);
 
-const updatePayoutAmount = async () => {
-  if (!payoutAmount.value) return;
-
+const reconcilePayout = async () => {
   submitting.value = true;
   result.value = undefined;
   await sellerPayoutStore
-    .updatePayoutAmount(props.payoutId, payoutAmount.value)
+    .reconcilePayout(props.payoutId)
     .then(() => {
+      verifySuccess.value = null;
+      verifyAmount.value = null;
       toast.add({
         severity: 'success',
         summary: t('common.toast.success.success'),
