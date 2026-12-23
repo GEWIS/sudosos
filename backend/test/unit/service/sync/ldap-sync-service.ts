@@ -749,6 +749,15 @@ describe('LdapSyncService', () => {
           expect(mockAdService.updateSharedAccountMembership.calledWith(sinon.match.any, sharedAccountsMock[0] as unknown as LDAPResponse)).to.be.true;
           expect(mockAdService.updateSharedAccountMembership.calledWith(sinon.match.any, sharedAccountsMock[1] as unknown as LDAPResponse)).to.be.true;
         });
+        it('should change nothing when the shared accounts cannot be fetched', async () => {
+          mockAdService.getLDAPGroups.resolves(undefined);
+
+          await ldapSyncService['fetchSharedAccounts']();
+
+          expect(mockAdService.filterUnboundGUID.called).to.be.false;
+          expect(mockAdService.toSharedUser.called).to.be.false;
+          expect(mockAdService.updateSharedAccountMembership.called).to.be.false;
+        });
       });
       describe('fetchUserRoles function', () => {
         it('should update membership of all existing roles', async () => {
