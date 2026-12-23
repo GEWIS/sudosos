@@ -24,7 +24,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import log4js, { Logger } from 'log4js';
-import { FindManyOptions, FindOptionsWhereProperty } from 'typeorm';
+import { And, Equal, FindManyOptions, FindOperator, FindOptionsWhereProperty, IsNull, Not } from 'typeorm';
 import WithManager from '../database/with-manager';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
@@ -79,6 +79,9 @@ export interface AuditFieldChange {
 
 export interface AuditLogFilterParameters {
   actorId?: number;
+  systemActor?: SystemActor;
+  /** Only mutations by the system (true), or only the others (false), which include those of removed users. */
+  automated?: boolean;
   action?: AuditAction;
   entityType?: AuditEntityType;
   entityId?: string;
@@ -197,9 +200,14 @@ export default class AuditService extends WithManager {
   }
 
   public static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {
+    const systemActor: FindOperator<SystemActor>[] = [];
+    if (filters.systemActor !== undefined) systemActor.push(Equal(filters.systemActor));
+    if (filters.automated !== undefined) systemActor.push(filters.automated ? Not(IsNull()) : IsNull());
+
     return {
       where: {
         actor: { id: filters.actorId },
+        systemActor: systemActor.length > 0 ? And(...systemActor) : undefined,
         action: filters.action,
         entityType: filters.entityType,
         entityId: filters.entityId,

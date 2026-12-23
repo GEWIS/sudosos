@@ -36,6 +36,8 @@ import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import UserService from '../../../src/service/user-service';
 import RoleManager from '../../../src/rbac/role-manager';
 import { RbacError } from '../../../src/errors';
+import Config from '../../../src/config';
+import sinon from 'sinon';
 
 const all = { all: new Set<string>(['*']) };
 const own = { own: new Set<string>(['*']) };
@@ -413,6 +415,20 @@ describe('RBACService', () => {
         await Role.delete(managedRole.id);
       }
     });
+    it('should keep ldapGroup when renaming only the case of an LDAP-managed role', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'Board',
+        ldapGroup: 'BOARD',
+      }));
+      try {
+        const updated = await new RBACService().updateRole(managedRole.id, { name: 'board' }, ctx.users[0]);
+        expect(updated.name).to.equal('board');
+        expect(updated.ldapGroup).to.equal('BOARD');
+      } finally {
+        await AuditLogEntry.delete({ entityType: AuditEntityType.ROLE, entityId: String(managedRole.id) });
+        await Role.delete(managedRole.id);
+      }
+    });
     it('should throw when role does not exist', async () => {
       const roleId = ctx.roles.length + 1;
       await expect(new RBACService().updateRole(roleId, { name: 'yee' }, ctx.users[0]))
@@ -642,31 +658,44 @@ describe('RBACService', () => {
         await Role.remove(role);
       }
     });
-    it('should refuse to unassign the last active manager even when an inactive user holds the role', async () => {
+    it('should refuse to unassign the last manager when the only holder is an inactive LOCAL_USER', async () => {
       const [actor] = ctx.users;
-      const role = await Role.save({ name: 'Active vs inactive managers' });
-      const [activeManager, inactiveManager] = await User.save([
-        Object.assign(new User(), {
-          firstName: 'Active Manager', type: UserType.LOCAL_USER, active: true, deleted: false, tosRequired: false,
-        }),
+      const role = await Role.save({ name: 'Inactive manager role' });
+      const [inactiveManager] = await User.save([
         Object.assign(new User(), {
           firstName: 'Inactive Manager', type: UserType.LOCAL_USER, active: false, deleted: false, tosRequired: false,
         }),
       ]);
       await Permission.save({ roleId: role.id, entity: 'Role', action: 'update', relation: 'all', attributes: ['*'] });
-      await AssignedRole.save([
-        { roleId: role.id, userId: activeManager.id },
-        { roleId: role.id, userId: inactiveManager.id },
-      ]);
+      await AssignedRole.save({ roleId: role.id, userId: inactiveManager.id });
 
       try {
-        await expect(new RBACService().unassignRoleFromUser(activeManager.id, role.id, actor))
+        await expect(new RBACService().unassignRoleFromUser(inactiveManager.id, role.id, actor))
           .to.eventually.be.rejectedWith(RbacError, /Role:update/)
           .and.include({ code: 'ROLE_MANAGEMENT_LOCKOUT' });
-        expect(await AssignedRole.findOne({ where: { userId: activeManager.id, roleId: role.id } })).to.not.be.null;
+        expect(await AssignedRole.findOne({ where: { userId: inactiveManager.id, roleId: role.id } })).to.not.be.null;
       } finally {
         await Role.remove(role);
-        await User.remove([activeManager, inactiveManager]);
+        await User.remove(inactiveManager);
+      }
+    });
+    it('should allow unassigning the only holder when it is an inactive LOCAL_ADMIN', async () => {
+      const [actor] = ctx.users;
+      const role = await Role.save({ name: 'Inactive admin role' });
+      const [inactiveAdmin] = await User.save([
+        Object.assign(new User(), {
+          firstName: 'Inactive Admin', type: UserType.LOCAL_ADMIN, active: false, deleted: false, tosRequired: false,
+        }),
+      ]);
+      await Permission.save({ roleId: role.id, entity: 'Role', action: 'update', relation: 'all', attributes: ['*'] });
+      await AssignedRole.save({ roleId: role.id, userId: inactiveAdmin.id });
+
+      try {
+        await new RBACService().unassignRoleFromUser(inactiveAdmin.id, role.id, actor);
+        expect(await AssignedRole.findOne({ where: { userId: inactiveAdmin.id, roleId: role.id } })).to.be.null;
+      } finally {
+        await Role.remove(role);
+        await User.remove(inactiveAdmin);
       }
     });
     it('should refuse to assign a system default role', async () => {
@@ -827,6 +856,56 @@ describe('RBACService', () => {
         await AssignedRole.delete({ userId: deletedUser.id, roleId: role.id });
         await Role.remove(role);
         await User.remove(deletedUser);
+      }
+    });
+  });
+
+  describe('#asRoleResponse', () => {
+    const role = {
+      id: 1,
+      createdAt: new Date('2020-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2020-01-01T00:00:00.000Z'),
+      version: 1,
+      name: 'Board',
+      systemDefault: false,
+      userTypes: [],
+      ldapGroup: 'BOARD',
+    } as Role;
+
+    it('should hide ldapGroup when the LDAP role sync is disabled', () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: false, roleFilter: 'OU=SudoSOS Roles' },
+      });
+      try {
+        expect(RBACService.asRoleResponse(role).ldapGroup).to.be.null;
+      } finally {
+        stub.restore();
+      }
+    });
+    it('should hide ldapGroup when the role filter is not configured', () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true, roleFilter: undefined },
+      });
+      try {
+        expect(RBACService.asRoleResponse(role).ldapGroup).to.be.null;
+      } finally {
+        stub.restore();
+      }
+    });
+    it('should expose ldapGroup when LDAP role sync is enabled and configured', () => {
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true, roleFilter: 'OU=SudoSOS Roles' },
+      });
+      try {
+        expect(RBACService.asRoleResponse(role).ldapGroup).to.equal('BOARD');
+      } finally {
+        stub.restore();
       }
     });
   });

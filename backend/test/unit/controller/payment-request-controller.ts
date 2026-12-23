@@ -52,6 +52,7 @@ import { StripeFactory } from '../../../src/service/stripe-service';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import Transfer from '../../../src/entity/transactions/transfer';
 import { stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('PaymentRequestController', (): void => {
@@ -192,6 +193,31 @@ describe('PaymentRequestController', (): void => {
         .query({ status: 'BOGUS' })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
+    });
+
+    it('should treat repeated status parameters as a union', async () => {
+      const res = await request(ctx.app)
+        .get('/payment-requests?status=PENDING&status=PAID')
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const records = res.body.records as BasePaymentRequestResponse[];
+      const allowed = [PaymentRequestStatus.PENDING, PaymentRequestStatus.PAID];
+      expect(records.every((r) => allowed.includes(r.status as PaymentRequestStatus))).to.be.true;
+      const expected = ctx.paymentRequests.filter(
+        (p) => allowed.includes(p.status),
+      ).length;
+      expect(records.length).to.equal(expected);
+    });
+
+    it('should return 400 for comma-separated or lowercase statuses', async () => {
+      for (const status of ['PENDING,PAID', 'pending']) {
+        const res = await request(ctx.app)
+          .get('/payment-requests')
+          .query({ status })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      }
     });
 
     it('should return 401 without bearer token', async () => {
@@ -499,6 +525,99 @@ describe('PaymentRequestController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body);
       expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_EXPIRES_AT');
+    });
+
+    describe('validation rejects without creating a request', () => {
+      const validBody = () => ({
+        forId: ctx.localUser.id,
+        amount: { amount: 500, precision: 2, currency: 'EUR' },
+        expiresAt: futureDate(),
+      });
+
+      const expectRejected = async (
+        body: object,
+        code: string,
+      ): Promise<void> => {
+        const before = await PaymentRequest.count();
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(body);
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal(code);
+        expect(await PaymentRequest.count()).to.equal(before);
+      };
+
+      it('should reject a past expiry with INVALID_EXPIRES_AT', async () => {
+        await expectRejected({
+          ...validBody(),
+          expiresAt: new Date(Date.now() - 1000).toISOString(),
+        }, 'INVALID_EXPIRES_AT');
+      });
+
+      it('should reject invalid amounts with INVALID_AMOUNT', async () => {
+        const invalidAmounts = [
+          { amount: 0, precision: 2, currency: 'EUR' },
+          { amount: -100, precision: 2, currency: 'EUR' },
+          { amount: 1000, precision: 3, currency: 'EUR' },
+          { amount: 1000, precision: 2, currency: 'USD' },
+        ];
+        for (const amount of invalidAmounts) {
+          await expectRejected({ ...validBody(), amount }, 'INVALID_AMOUNT');
+        }
+      });
+
+      it('should answer 400 for a non-integer or malformed amount', async () => {
+        const malformedAmounts: unknown[] = [
+          { amount: 12.5, precision: 2, currency: 'EUR' },
+          { amount: '100', precision: 2, currency: 'EUR' },
+          null,
+        ];
+        for (const amount of malformedAmounts) {
+          const before = await PaymentRequest.count();
+          const res = await request(ctx.app)
+            .post('/payment-requests')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ ...validBody(), amount });
+          expect(res.status).to.equal(400);
+          expect(await PaymentRequest.count()).to.equal(before);
+        }
+      });
+
+      it('should reject a description over 255 characters with DESCRIPTION_TOO_LONG', async () => {
+        await expectRejected({
+          ...validBody(),
+          description: 'x'.repeat(256),
+        }, 'DESCRIPTION_TOO_LONG');
+      });
+
+      it('should reject a soft-deleted beneficiary with INVALID_BENEFICIARY', async () => {
+        const beneficiary = await User.save({
+          firstName: 'Deleted Beneficiary',
+          type: UserType.MEMBER,
+          active: true,
+          deleted: true,
+        } as User);
+        try {
+          await expectRejected({ ...validBody(), forId: beneficiary.id }, 'INVALID_BENEFICIARY');
+        } finally {
+          await User.delete(beneficiary.id);
+        }
+      });
+
+      it('should reject a POINT_OF_SALE beneficiary with INVALID_BENEFICIARY', async () => {
+        const beneficiary = await User.save({
+          firstName: 'POS Beneficiary',
+          type: UserType.POINT_OF_SALE,
+          active: true,
+        } as User);
+        try {
+          await expectRejected({ ...validBody(), forId: beneficiary.id }, 'INVALID_BENEFICIARY');
+        } finally {
+          await User.delete(beneficiary.id);
+        }
+      });
     });
   });
 
@@ -631,6 +750,33 @@ describe('PaymentRequestController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(404);
     });
+
+    it('should allow a beneficiary to cancel a request they created for themselves', async () => {
+      const created = await request(ctx.app)
+        .post('/payment-requests')
+        .set('Authorization', `Bearer ${ctx.userToken}`)
+        .send({
+          forId: ctx.localUser.id,
+          amount: { amount: 900, precision: 2, currency: 'EUR' },
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+        });
+      expect(created.status).to.equal(201);
+
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${created.body.uuid}/cancel`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.status).to.equal(PaymentRequestStatus.CANCELLED);
+      expect(res.body.cancelledBy.id).to.equal(ctx.localUser.id);
+    });
+
+    it('should forbid a beneficiary from cancelling a request an admin made for them', async () => {
+      const created = await createPendingRequest();
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${created.uuid}/cancel`)
+        .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
   });
 
   describe('POST /payment-requests/:id/mark-fulfilled', () => {
@@ -702,6 +848,76 @@ describe('PaymentRequestController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({ reason: 'late fallback' });
       expect(res.status).to.equal(409);
+    });
+
+    it('should return 400 REASON_TOO_LONG when the reason does not fit the transfer description', async () => {
+      const created = await createPendingRequest();
+      const transferCountBefore = await Transfer.count();
+      const res = await request(ctx.app)
+        .post(`/payment-requests/${created.uuid}/mark-fulfilled`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ reason: 'x'.repeat(255) });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('REASON_TOO_LONG');
+      expect(await Transfer.count()).to.equal(transferCountBefore);
+      const reloaded = await PaymentRequest.findOneByOrFail({ id: created.uuid });
+      expect(reloaded.status).to.equal(PaymentRequestStatus.PENDING);
+    });
+
+    it('should return 409 USER_DELETED for a soft-deleted beneficiary without cancelling checkouts', async () => {
+      const beneficiary = await User.save({
+        firstName: 'Deleted Mark Fulfilled',
+        type: UserType.MEMBER,
+        active: true,
+      } as User);
+      let requestId: string | undefined;
+      let intentId: number | undefined;
+      const stripe = stubStripeClient();
+      try {
+        const created = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            forId: beneficiary.id,
+            amount: { amount: 900, precision: 2, currency: 'EUR' },
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          });
+        expect(created.status).to.equal(201);
+        requestId = created.body.uuid;
+
+        const intent = await StripePaymentIntent.save({
+          stripeId: 'pi_deleted_beneficiary',
+          amount: DineroTransformer.Instance.from(900),
+        } as StripePaymentIntent);
+        intentId = intent.id;
+        await PaymentRequestAttempt.save({
+          paymentRequestUuid: requestId,
+          paymentIntentId: intent.id,
+        });
+        await User.update(beneficiary.id, { deleted: true });
+        stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+
+        const transferCountBefore = await Transfer.count();
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${requestId}/mark-fulfilled`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ reason: 'bank transfer' });
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('USER_DELETED');
+        expect(await Transfer.count()).to.equal(transferCountBefore);
+        const reloaded = await PaymentRequest.findOneByOrFail({ id: requestId });
+        expect(reloaded.status).to.equal(PaymentRequestStatus.PENDING);
+        expect(stripe.paymentIntentsCancel.called).to.equal(false);
+        expect(stripe.paymentIntentsRetrieve.called).to.equal(false);
+      } finally {
+        stripe.factory.restore();
+        if (requestId) {
+          await PaymentRequestAttempt.delete({ paymentRequestUuid: requestId });
+          await PaymentRequest.delete({ id: requestId });
+        }
+        if (intentId !== undefined) await StripePaymentIntent.delete({ id: intentId });
+        await User.delete(beneficiary.id);
+      }
     });
   });
 });

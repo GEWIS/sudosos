@@ -69,17 +69,12 @@ export default class AsyncValidatorMiddleware {
     // body and the incoming body is empty/undefined, skip async validation — but
     // only when no buildTarget is registered, since buildTarget may construct a
     // valid target from route params or token data even with an empty body.
-    if (this.validator.allowBlankTarget && !entry.buildTarget) {
-      const body = req.body;
-      const isEmptyObject =
-        typeof body === 'object' &&
-        !Array.isArray(body) &&
-        Object.keys(body).length === 0;
-
-      if (isEmptyObject) {
-        next();
-        return;
-      }
+    const isBlankBody = typeof req.body === 'object'
+      && !Array.isArray(req.body)
+      && Object.keys(req.body).length === 0;
+    if (this.validator.allowBlankTarget && !entry.buildTarget && isBlankBody) {
+      next();
+      return;
     }
 
     try {

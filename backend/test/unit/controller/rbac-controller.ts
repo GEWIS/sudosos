@@ -42,6 +42,8 @@ import Permission from '../../../src/entity/rbac/permission';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import { signTokenFor } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import Config from '../../../src/config';
+import sinon from 'sinon';
 
 describe('RbacController', async (): Promise<void> => {
   let ctx: {
@@ -161,6 +163,11 @@ describe('RbacController', async (): Promise<void> => {
         name: 'LDAP managed role',
         ldapGroup: 'LDAP managed role',
       }));
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true, roleFilter: 'OU=SudoSOS Roles' },
+      });
       try {
         const res = await request(ctx.app)
           .get('/rbac/roles')
@@ -179,6 +186,7 @@ describe('RbacController', async (): Promise<void> => {
         expect(unmanagedRoles).to.not.be.empty;
         unmanagedRoles.forEach((r) => expect(r.ldapGroup).to.be.null);
       } finally {
+        stub.restore();
         await Role.remove(managedRole);
       }
     });
@@ -242,6 +250,11 @@ describe('RbacController', async (): Promise<void> => {
         name: 'LDAP managed role',
         ldapGroup: 'LDAP managed role',
       }));
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: true, roleFilter: 'OU=SudoSOS Roles' },
+      });
       try {
         const res = await request(ctx.app)
           .get(`/rbac/roles/${managedRole.id}`)
@@ -256,6 +269,29 @@ describe('RbacController', async (): Promise<void> => {
         ).valid).to.be.true;
         expect((res.body as RoleResponse).ldapGroup).to.equal('LDAP managed role');
       } finally {
+        stub.restore();
+        await Role.remove(managedRole);
+      }
+    });
+    it('should hide the AD group when the LDAP role sync is disabled', async () => {
+      const managedRole = await Role.save(Object.assign(new Role(), {
+        name: 'Stale LDAP managed role',
+        ldapGroup: 'BOARD',
+      }));
+      const original = Config.get();
+      const stub = sinon.stub(Config, 'get').returns({
+        ...original,
+        ldap: { ...original.ldap, enabled: false, roleFilter: 'OU=SudoSOS Roles' },
+      });
+      try {
+        const res = await request(ctx.app)
+          .get(`/rbac/roles/${managedRole.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect((res.body as RoleResponse).ldapGroup).to.be.null;
+      } finally {
+        stub.restore();
         await Role.remove(managedRole);
       }
     });
@@ -1158,7 +1194,7 @@ describe('RbacController', async (): Promise<void> => {
         await User.remove(deletedUser);
       }
     });
-    it('should not count an inactive user as someone who can manage roles', async () => {
+    it('should count an inactive LOCAL_USER as someone who can manage roles', async () => {
       const other = await Role.save({ name: 'Other managers' });
       await Permission.save(managementRules.map((r) => Object.assign(new Permission(), { ...r, roleId: other.id })));
       const [inactiveUser] = await User.save([{
@@ -1170,10 +1206,28 @@ describe('RbacController', async (): Promise<void> => {
         const res = await request(ctx.app)
           .delete(`/rbac/roles/${managers.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(204);
+        expect(await Role.findOne({ where: { id: managers.id } })).to.be.null;
+      } finally {
+        await User.remove(inactiveUser);
+      }
+    });
+    it('should not count an inactive LOCAL_ADMIN as someone who can manage roles', async () => {
+      const other = await Role.save({ name: 'Other managers' });
+      await Permission.save(managementRules.map((r) => Object.assign(new Permission(), { ...r, roleId: other.id })));
+      const [inactiveAdmin] = await User.save([{
+        firstName: 'Inactive Admin', type: UserType.LOCAL_ADMIN, active: false, deleted: false,
+      }]);
+      await AssignedRole.save({ roleId: other.id, userId: inactiveAdmin.id });
+
+      try {
+        const res = await request(ctx.app)
+          .delete(`/rbac/roles/${managers.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(409);
         expect(res.body.code).to.equal('ROLE_MANAGEMENT_LOCKOUT');
       } finally {
-        await User.remove(inactiveUser);
+        await User.remove(inactiveAdmin);
       }
     });
   });

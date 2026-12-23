@@ -28,7 +28,7 @@ import log4js, { Logger } from 'log4js';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import SellerPayoutService, { SellerPayoutWindow } from '../service/seller-payout-service';
+import SellerPayoutService, { SellerPayoutFilterParameters, SellerPayoutWindow } from '../service/seller-payout-service';
 import { parseSellerPayoutFilters, parseSellerPayoutWindow } from './request/filters/seller-payout-filters';
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
 import { sellerPayoutRequestSpec } from './request/validators/seller-payout-request-spec';
@@ -135,18 +135,22 @@ export default class SellerPayoutController extends BaseController {
    * @param {integer} requestedById.query - Requested by user ID
    * @param {string} fromDate.query - Only return seller payouts whose endDate is after this date (exclusive)
    * @param {string} tillDate.query - Only return seller payouts whose startDate is before this date (exclusive)
+   * @param {string} reference.query - Only return seller payouts whose reference contains this text
+   * @param {boolean} reversed.query - Only return reversed (`true`) or active (`false`) seller payouts
    * @param {integer} take.query - Number of seller payouts to return
    * @param {integer} skip.query - Number of seller payouts to skip
    * @return {PaginatedSellerPayoutResponse} 200 - Requested seller payouts
-   * @return {SellerPayoutErrorResponse} 400 - Validation error
+   * @return {SellerPayoutErrorResponse} 400 - A filter or pagination parameter is invalid, or `fromDate` is after `tillDate` (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllSellerPayouts(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('seller_payout.list');
 
+    let filters: SellerPayoutFilterParameters;
     let take;
     let skip;
     try {
+      filters = parseSellerPayoutFilters(req);
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
@@ -156,7 +160,6 @@ export default class SellerPayoutController extends BaseController {
     }
 
     try {
-      const filters = parseSellerPayoutFilters(req);
       const service = new SellerPayoutService();
       const [records, count] = await service.getSellerPayouts(filters, { take, skip });
 

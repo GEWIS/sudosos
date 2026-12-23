@@ -25,6 +25,7 @@ import VatGroup from '../../../src/entity/vat-group';
 import User from '../../../src/entity/user/user';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { VatGroupRequest } from '../../../src/controller/request/vat-group-request';
 import Database from '../../../src/database/database';
 import VatGroupService from '../../../src/service/vat-group-service';
@@ -46,6 +47,8 @@ describe('VatGroupService', () => {
     await truncateAllTables(connection);
     const actor = await (await UserFactory()).get();
     const vatGroups = await new VatGroupSeeder().seed();
+    ServerSettingsStore.deleteInstance();
+    await ServerSettingsStore.getInstance().initialize();
 
     const validVatCreateReq: VatGroupRequest = {
       name: 'Extreem hoog tarief',
@@ -136,6 +139,7 @@ describe('VatGroupService', () => {
       expect(entries[0].changes).to.deep.equal({
         name: ctx.validVatCreateReq.name,
         percentage: ctx.validVatCreateReq.percentage,
+        hidden: ctx.validVatCreateReq.hidden,
       });
     });
     it('should roll back the creation when the audit entry cannot be written', async () => {

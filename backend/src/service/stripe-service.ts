@@ -182,6 +182,8 @@ export default class StripeService extends WithManager {
       const states = new Set(d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state));
       // Stripe accepted a cancellation through the API before the webhook records its status.
       if (d.stripePaymentIntent.cancelledWithAPI || states.has(StripePaymentIntentState.CANCELLED)) return false;
+      // A paid deposit whose settlement failed is still waiting for Stripe's retry or recovery.
+      if (d.stripePaymentIntent.settlementFailedAt) return true;
       if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)
         && !states.has(StripePaymentIntentState.FAILED)) return true;
       return d.createdAt.getTime() >= since;

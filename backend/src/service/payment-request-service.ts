@@ -29,7 +29,7 @@
 
 import Config from '../config';
 import log4js from 'log4js';
-import { Dinero } from 'dinero.js';
+import dinero, { Dinero, DineroObject } from 'dinero.js';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../entity/payment-request/payment-request-status';
@@ -39,6 +39,7 @@ import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import { StripePaymentIntentState } from '../entity/stripe/stripe-payment-intent-status';
 import TransferService from './transfer-service';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService from './audit-service';
 import UserService from './user-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
@@ -53,9 +54,11 @@ import {
   PublicPaymentRequestResponse,
 } from '../controller/response/payment-request-response';
 import {
+  ConflictError,
   IllegalPaymentRequestTransitionError,
   InvalidInputError,
   InvalidPaymentRequestBeneficiaryError,
+  InvalidPaymentRequestError,
   InvariantViolationError,
   NotFoundError,
   PaymentInProgressError,
@@ -185,6 +188,16 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
+   * Whether an amount can be requested: a positive integer in the system currency and
+   * precision. Any other precision would be stored as a different amount.
+   */
+  public static isPayableAmount(amount: DineroObject): boolean {
+    return Number.isInteger(amount.amount) && amount.amount > 0
+      && amount.precision === dinero.defaultPrecision
+      && amount.currency === dinero.defaultCurrency;
+  }
+
+  /**
    * Convert a PaymentRequest entity into the standard authenticated response.
    */
   public static asBasePaymentRequestResponse(request: PaymentRequest): BasePaymentRequestResponse {
@@ -227,24 +240,31 @@ export default class PaymentRequestService extends WithManager {
    * Create and persist a new PaymentRequest, together with the audit entry for it,
    * which records `params.createdBy` as the actor. Amount is immutable after this.
    * @throws InvalidPaymentRequestBeneficiaryError if `params.for` is ineligible.
-   * @throws InvalidInputError if `params.expiresAt` is not strictly in the future, if
-   *   `params.amount` is not strictly positive, or if `params.description`
-   *   exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
+   * @throws InvalidPaymentRequestError if `params.expiresAt` is not strictly in the future,
+   *   `params.amount` is not a positive integer in the default currency and precision, or
+   *   `params.description` exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
    */
   public async createPaymentRequest(params: CreatePaymentRequestParams): Promise<PaymentRequest> {
     PaymentRequestService.validatePayable(params.for);
 
     if (!params.expiresAt || params.expiresAt.getTime() <= Date.now()) {
-      throw new InvalidInputError('PaymentRequest expiresAt must be strictly in the future.');
+      throw new InvalidPaymentRequestError(
+        'INVALID_EXPIRES_AT',
+        'PaymentRequest expiresAt must be strictly in the future.',
+      );
     }
-    if (!params.amount || params.amount.getAmount() <= 0) {
-      throw new InvalidInputError('PaymentRequest amount must be strictly positive.');
+    if (!params.amount || !PaymentRequestService.isPayableAmount(params.amount.toObject())) {
+      throw new InvalidPaymentRequestError(
+        'INVALID_AMOUNT',
+        `PaymentRequest amount must be a positive integer in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`,
+      );
     }
     if (
       params.description != null
       && params.description.length > PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH
     ) {
-      throw new InvalidInputError(
+      throw new InvalidPaymentRequestError(
+        'DESCRIPTION_TOO_LONG',
         `PaymentRequest description must be at most ${PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH} characters.`,
       );
     }
@@ -370,7 +390,7 @@ export default class PaymentRequestService extends WithManager {
       PaymentRequestService.applyStatusFilter(qb, filters.status);
     }
 
-    qb.orderBy('pr.createdAt', 'DESC');
+    qb.orderBy('pr.createdAt', 'DESC').addOrderBy('pr.id', 'DESC');
     if (take !== undefined) qb.take(take);
     if (skip !== undefined) qb.skip(skip);
 
@@ -507,7 +527,8 @@ export default class PaymentRequestService extends WithManager {
    * to PAID. A `reason` is required for the audit description; the acting
    * admin is persisted on the request as `fulfilledBy` for audit.
    *
-   * Rejects any non-PENDING source state.
+   * Rejects any non-PENDING source state and a soft-deleted beneficiary, after
+   * locking the beneficiary row so a concurrent deletion cannot slip in.
    *
    * @param request - The PENDING PaymentRequest to fulfill.
    * @param reason - Non-empty audit reason (included in the Transfer description).
@@ -522,9 +543,17 @@ export default class PaymentRequestService extends WithManager {
     actor: User,
     resolvedIntentIds: number[] = [],
   ): Promise<PaymentRequest> {
-    return runInSerialTransaction(this.manager, async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, [request.for.id], async (manager) => {
       const service = new PaymentRequestService(manager);
       const current = await service.lockPendingRequest(request.id, 'mark-fulfilled');
+      const beneficiary = await manager.findOne(User, UserService.getOptions({
+        id: current.for.id,
+        allowDeleted: true,
+        allowPos: true,
+      }));
+      if (beneficiary?.deleted) {
+        throw new ConflictError(`Beneficiary user ${current.for.id} is deleted.`);
+      }
       await service.assertNoOpenIntents(current.id, resolvedIntentIds);
       const fulfilled = await service.fulfillExternally(current, reason, actor);
       await new AuditService(manager).log(actor, {
@@ -553,12 +582,16 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Description of the credit transfer for an external fulfilment.
-   * @throws InvalidInputError if the reason is empty, does not fit, or there is no actor.
+   * @throws InvalidPaymentRequestError if the reason is empty or does not fit.
+   * @throws InvalidInputError if there is no actor.
    */
   public static describeExternalFulfilment(request: PaymentRequest, reason: string, actor: User): string {
     const trimmedReason = reason?.trim();
     if (!trimmedReason) {
-      throw new InvalidInputError('markFulfilledExternally requires a non-empty reason for audit.');
+      throw new InvalidPaymentRequestError(
+        'REASON_REQUIRED',
+        'markFulfilledExternally requires a non-empty reason for audit.',
+      );
     }
     if (!actor) {
       throw new InvalidInputError('markFulfilledExternally requires an actor (the admin performing the action).');
@@ -576,7 +609,8 @@ export default class PaymentRequestService extends WithManager {
       );
     }
     if (trimmedReason.length > maxReasonLength) {
-      throw new InvalidInputError(
+      throw new InvalidPaymentRequestError(
+        'REASON_TOO_LONG',
         `markFulfilledExternally reason must be at most ${maxReasonLength} characters to fit within the transfer description limit.`,
       );
     }

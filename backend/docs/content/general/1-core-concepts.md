@@ -19,6 +19,8 @@ Amounts are handled as integers via Dinero (no floating-point money). When you s
 
 VAT is explicit. A `ProductRevision` carries a VAT group, and transaction rows reference the product revision that was current when the purchase was made.
 
+A VAT group cannot be deleted while a product uses it (`409 VAT_GROUP_IN_USE`) or while it is the `highVatGroupId` server setting (`409 VAT_GROUP_CONFIGURED`). Deleting one locks the setting and the group first; creating or changing a product takes a shared lock on its group, so a product never ends up with a deleted group.
+
 VAT is rounded to whole cents **per unit** and then multiplied by the quantity, not “per transaction” (see `splitVat` in `src/helpers/vat.ts` and `ReportService.addSelectTotals`). Invoices, seller payouts, sales reports and transaction PDFs all use this, so their amounts agree. The fine report and the inactive administrative cost report split the total of the period instead. Do not change either rule: it would change the amounts of documents that are already issued.
 
 ## Transactions (purchases)
@@ -93,6 +95,8 @@ Some catalogue configuration is immutable and versioned:
 Revisions are immutable (updates are rejected). When configuration changes, a new revision is created. Transactions and their rows keep referencing the revision numbers that were current at the time.
 
 A new revision propagates upwards. A new product revision gives every container that holds the product a new revision, and each of those gives every point of sale that holds the container a new revision. Deleting a product or container does the same, without the deleted item. `ProductService` and `ContainerService` run the change and all its propagation in one database transaction, so a failure leaves no half-updated catalogue.
+
+`PATCH /points-of-sale/{id}` replaces the name, mode and container list, so it takes the `revision` the caller edited. It answers `409 POS_REVISION_OUTDATED` when the point of sale has a newer one, also when that came from a changed product or container.
 
 A new point of sale must be owned by an organ. A point of sale can only get a container that is public (`Container.public`) or owned by the owner of the point of sale. Making a public container private removes it from the points of sale of other owners: each of those gets a new revision without the container.
 
@@ -191,7 +195,8 @@ Role writes are guarded on the server (`RBACService` in `src/service/rbac-servic
 - Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role.
 - A permission is identified by its entity, action and relation. Adding one that the role already has is refused; it is never merged or overwritten.
 - `POST /users/{id}/roles` and `POST /rbac/roles/{id}/permissions` only grant roles or permissions the requester already has (`ROLE_ESCALATION` otherwise).
-- A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to an active user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`). The LDAP role sync does not fail on this; it keeps the current users of the role and logs a warning.
+- A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to a user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`). Deleted users and inactive local admins do not count, because their tokens are refused; other inactive users keep their roles and do count. The LDAP role sync does not fail on this; it keeps the current users of the role and logs a warning.
+- System default roles follow from the user type or organ membership. They cannot be assigned to or removed from a user (`SYSTEM_DEFAULT_ROLE`).
 - Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
 
 Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.

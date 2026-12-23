@@ -28,7 +28,12 @@ import {
   toPass,
   ValidationError,
 } from '../../../helpers/specification-validation';
-import { BasePointOfSaleParams, CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../point-of-sale-request';
+import {
+  BasePointOfSaleParams,
+  CreatePointOfSaleParams,
+  UpdatePointOfSaleParams,
+  UpdatePointOfSaleWithRevisionParams,
+} from '../point-of-sale-request';
 import { catalogNameSpec } from './string-spec';
 import {
   CONTAINER_NOT_PUBLIC,
@@ -98,9 +103,9 @@ export function createPointOfSaleRequestSpecFactory(): Specification<CreatePoint
   ];
 }
 
-export function updatePointOfSaleRequestSpecFactory(): Specification<UpdatePointOfSaleParams, ValidationError> {
+export function updatePointOfSaleRequestSpecFactory(): Specification<UpdatePointOfSaleWithRevisionParams, ValidationError> {
   return [
-    ...(basePointOfSaleRequestSpec<UpdatePointOfSaleParams>()),
+    ...(basePointOfSaleRequestSpec<UpdatePointOfSaleWithRevisionParams>()),
     updateContainersAttachable,
   ];
 }

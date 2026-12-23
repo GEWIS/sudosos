@@ -29,7 +29,7 @@ import Container from '../../../src/entity/container/container';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import Product from '../../../src/entity/product/product';
-import { NotFoundError } from '../../../src/errors';
+import { ConflictError, NotFoundError } from '../../../src/errors';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
 import {
@@ -37,7 +37,11 @@ import {
   PointOfSaleWithContainersResponse,
 } from '../../../src/controller/response/point-of-sale-response';
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
-import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../../../src/controller/request/point-of-sale-request';
+import {
+  CreatePointOfSaleParams,
+  UpdatePointOfSaleParams,
+  UpdatePointOfSaleWithRevisionParams,
+} from '../../../src/controller/request/point-of-sale-request';
 import AuthenticationService from '../../../src/service/authentication-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import PointOfSaleRevision from '../../../src/entity/point-of-sale/point-of-sale-revision';
@@ -418,14 +422,28 @@ describe('PointOfSaleService', async (): Promise<void> => {
     });
   });
   describe('directPointOfSaleUpdate function', () => {
+    async function createEmptyPointOfSale() {
+      const created = await new PointOfSaleService().createPointOfSale({
+        ...ctx.validPOSParams, containers: [], cashierRoleIds: [],
+      }, ctx.users[0]);
+      return {
+        created,
+        cleanup: async () => {
+          await PointOfSaleRevision.delete({ pointOfSaleId: created.pointOfSale.id });
+          await PointOfSale.delete({ id: created.pointOfSale.id });
+          await User.delete(created.pointOfSale.user.id);
+        },
+      };
+    }
     it('should revise the point of sale without creating a UpdatedPointOfSale', async () => {
       const pointOfSale = await PointOfSale.findOne({ where: {} });
-      const update: UpdatePointOfSaleParams = {
+      const update: UpdatePointOfSaleWithRevisionParams = {
         containers: [3],
         id: pointOfSale.id,
         name: 'Pos Updated Name',
         useAuthentication: true,
         cashierRoleIds: [ctx.roles[1].role.id],
+        revision: pointOfSale.currentRevision,
       };
 
       const revision = await new PointOfSaleService().updatePointOfSale(update, ctx.users[0]);
@@ -433,22 +451,24 @@ describe('PointOfSaleService', async (): Promise<void> => {
       updateResponseEqual(update, response);
     });
     it('should throw NotFoundError if the point of sale does not exist', async () => {
-      const update: UpdatePointOfSaleParams = {
+      const update: UpdatePointOfSaleWithRevisionParams = {
         containers: [],
         id: (await PointOfSale.count({ withDeleted: true })) + 1000,
         name: 'Missing POS',
         useAuthentication: false,
+        revision: 1,
       };
       await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError);
     });
     it('should throw NotFoundError and create no revision for a missing container', async () => {
       const pointOfSale = await PointOfSale.findOne({ where: {} });
       const missingId = (await Container.count({ withDeleted: true })) + 1000;
-      const update: UpdatePointOfSaleParams = {
+      const update: UpdatePointOfSaleWithRevisionParams = {
         containers: [3, missingId],
         id: pointOfSale.id,
         name: 'Pos With Missing Container',
         useAuthentication: false,
+        revision: pointOfSale.currentRevision,
       };
 
       await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError, String(missingId));
@@ -459,14 +479,75 @@ describe('PointOfSaleService', async (): Promise<void> => {
       const pointOfSale = await PointOfSale.findOne({ where: {} });
       const deleted = await Container.findOne({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deleted).to.not.be.null;
-      const update: UpdatePointOfSaleParams = {
+      const update: UpdatePointOfSaleWithRevisionParams = {
         containers: [deleted.id],
         id: pointOfSale.id,
         name: 'Pos With Deleted Container',
         useAuthentication: false,
+        revision: pointOfSale.currentRevision,
       };
 
       await expect(new PointOfSaleService().updatePointOfSale(update, ctx.users[0])).to.be.rejectedWith(NotFoundError);
+    });
+    it('should throw ConflictError and keep the current revision when the revision is outdated', async () => {
+      const { created, cleanup } = await createEmptyPointOfSale();
+      try {
+        await new PointOfSaleService().updatePointOfSale({
+          id: created.pointOfSale.id,
+          name: 'Fresh POS',
+          containers: [],
+          useAuthentication: false,
+          revision: created.revision,
+        }, ctx.users[0]);
+
+        const stale: UpdatePointOfSaleWithRevisionParams = {
+          id: created.pointOfSale.id,
+          name: 'Stale POS',
+          containers: [],
+          useAuthentication: true,
+          revision: created.revision,
+        };
+        await expect(new PointOfSaleService().updatePointOfSale(stale, ctx.users[0]))
+          .to.be.rejectedWith(ConflictError);
+
+        const reloaded = await PointOfSale.findOne({ where: { id: created.pointOfSale.id } });
+        expect(reloaded.currentRevision).to.equal(created.revision + 1);
+        const current = await PointOfSaleRevision.findOne({
+          where: { pointOfSaleId: created.pointOfSale.id, revision: reloaded.currentRevision },
+        });
+        expect(current.name).to.equal('Fresh POS');
+        expect(current.useAuthentication).to.be.false;
+      } finally {
+        await cleanup();
+      }
+    });
+    it('should apply only one of two simultaneous updates with the same revision', async () => {
+      const { created, cleanup } = await createEmptyPointOfSale();
+      const update = (name: string): UpdatePointOfSaleWithRevisionParams => ({
+        id: created.pointOfSale.id,
+        name,
+        containers: [],
+        useAuthentication: false,
+        revision: created.revision,
+      });
+      try {
+        const results = await Promise.allSettled([
+          new PointOfSaleService().updatePointOfSale(update('First update'), ctx.users[0]),
+          new PointOfSaleService().updatePointOfSale(update('Second update'), ctx.users[0]),
+        ]);
+
+        const fulfilled = results.filter((result) => result.status === 'fulfilled');
+        const rejected = results.filter((result) => result.status === 'rejected');
+        expect(fulfilled).to.have.lengthOf(1);
+        expect(rejected).to.have.lengthOf(1);
+        if (rejected[0].status === 'rejected') {
+          expect(rejected[0].reason).to.be.instanceOf(ConflictError);
+        }
+        const reloaded = await PointOfSale.findOne({ where: { id: created.pointOfSale.id } });
+        expect(reloaded.currentRevision).to.equal(created.revision + 1);
+      } finally {
+        await cleanup();
+      }
     });
   });
   describe('deletePointOfSale function', () => {
@@ -599,12 +680,13 @@ describe('PointOfSaleService', async (): Promise<void> => {
   describe('point of sale without containers', () => {
     it('should not attach any containers when updating with an empty container list', async () => {
       const created = await new PointOfSaleService().createPointOfSale(ctx.validPOSParams, ctx.users[0]);
-      const update: UpdatePointOfSaleParams = {
+      const update: UpdatePointOfSaleWithRevisionParams = {
         containers: [],
         id: created.pointOfSale.id,
         name: 'Empty POS',
         useAuthentication: true,
         cashierRoleIds: [],
+        revision: created.revision,
       };
 
       const revision = await new PointOfSaleService().updatePointOfSale(update, ctx.users[0]);

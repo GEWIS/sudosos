@@ -425,8 +425,8 @@ describe('InactiveAdministrativeCostService', () => {
         await new BalanceService().updateBalances({});
 
         const service = new InactiveAdministrativeCostService();
-        const notifyIds = (await service.checkInactiveUsers({ notification: true })).map(u => u.id);
-        const handoutIds = (await service.checkInactiveUsers({ notification: false })).map(u => u.id);
+        const notifyIds = (await service.checkInactiveUsers({ notification: true })).map((eligible) => eligible.user.id);
+        const handoutIds = (await service.checkInactiveUsers({ notification: false })).map(({ user }) => user.id);
 
         cases.forEach((c, i) => {
           expect(notifyIds.includes(users[i].id), `notification for ${JSON.stringify(c)}`).to.eq(c.notification);
@@ -456,7 +456,7 @@ describe('InactiveAdministrativeCostService', () => {
 
         const users = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification: true });
 
-        const userIds = users.map(u => u.id);
+        const userIds = users.map((eligible) => eligible.user.id);
         expect(userIds).to.not.include(user.id);
       });
     });
@@ -469,7 +469,7 @@ describe('InactiveAdministrativeCostService', () => {
         toId: user.id,
       });
       const eligibleIds = async () => (
-        await new InactiveAdministrativeCostService().checkInactiveUsers({ notification: true })).map((u) => u.id);
+        await new InactiveAdministrativeCostService().checkInactiveUsers({ notification: true })).map((eligible) => eligible.user.id);
       expect(await eligibleIds()).to.not.include(user.id);
 
       await new TransferService().deleteTransfer(mistake.id, user);
@@ -498,8 +498,66 @@ describe('InactiveAdministrativeCostService', () => {
 
         const users = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification: true });
 
-        const userIds = users.map(u => u.id);
+        const userIds = users.map((eligible) => eligible.user.id);
         expect(userIds).to.not.include(user.id);
+      });
+    });
+    it('should report the balance, last activity and the fee capped to the balance', async () => {
+      const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
+      const rich = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS, administrativeCostValue + 500);
+      const low = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS, Math.floor(administrativeCostValue / 2));
+      const withPurchase = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS + 5, administrativeCostValue + 500);
+      const transactionDate = monthsAgo(NOTIFY_INACTIVE_MONTHS + 1);
+      await AppDataSource.manager.save(Transaction, Object.assign(new Transaction(), {
+        createdAt: transactionDate,
+        from: withPurchase,
+        createdBy: withPurchase,
+        pointOfSale: ctx.pointsOfSale[0],
+      }));
+
+      await inUserContext([rich, low, withPurchase], async () => {
+        await new BalanceService().updateBalances({ ids: [rich.id, low.id, withPurchase.id] });
+        const eligible = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification: true });
+        const responses = new Map(eligible.map((entry) => [
+          entry.user.id,
+          InactiveAdministrativeCostService.asUserToInactiveAdministrativeCostResponse(entry),
+        ]));
+
+        const richResponse = responses.get(rich.id);
+        expect(richResponse.balance).to.deep.equal(dinero({ amount: administrativeCostValue + 500 }).toObject());
+        expect(richResponse.chargeAmount).to.deep.equal(dinero({ amount: administrativeCostValue }).toObject());
+
+        const lowResponse = responses.get(low.id);
+        expect(lowResponse.balance).to.deep.equal(dinero({ amount: Math.floor(administrativeCostValue / 2) }).toObject());
+        expect(lowResponse.chargeAmount).to.deep.equal(lowResponse.balance);
+
+        const purchaseResponse = responses.get(withPurchase.id);
+        expect(Math.abs(new Date(purchaseResponse.lastActivityAt).getTime() - transactionDate.getTime()))
+          .to.be.lessThan(1000);
+      });
+    });
+    it('should ignore an earlier inactivity fee and a reversal in the reported last activity', async () => {
+      const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
+      const user = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, administrativeCostValue * 2);
+      await User.update(user.id, { inactiveNotificationSentAt: monthsAgo(HANDOUT_WARNED_MONTHS) });
+      await new BalanceService().updateBalances({ ids: [user.id] });
+      const cost = await new InactiveAdministrativeCostService()
+        .createInactiveAdministrativeCost({ forId: user.id }, ctx.users[0]);
+      await backdateCost(cost, HANDOUT_WARNED_MONTHS);
+      const reversed = await new TransferService().createTransfer({
+        amount: { amount: 100, precision: dinero.defaultPrecision, currency: dinero.defaultCurrency },
+        description: 'reversed',
+        fromId: 0,
+        toId: user.id,
+      });
+      await new TransferService().deleteTransfer(reversed.id, user);
+      await new BalanceService().updateBalances({ ids: [user.id] });
+
+      await inUserContext([user], async () => {
+        const eligible = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification: false });
+        const entry = eligible.find(({ user: eligibleUser }) => eligibleUser.id === user.id);
+        expect(entry).to.not.be.undefined;
+        expect(entry.lastActivityAt.getTime()).to.be.lessThan(monthsAgo(40).getTime());
       });
     });
   });

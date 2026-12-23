@@ -38,7 +38,11 @@ import ContainerRevision from '../entity/container/container-revision';
 import ProductRevision from '../entity/product/product-revision';
 import ContainerService from './container-service';
 import { PaginationParameters } from '../helpers/pagination';
-import { CreatePointOfSaleParams, UpdatePointOfSaleParams } from '../controller/request/point-of-sale-request';
+import {
+  CreatePointOfSaleParams,
+  UpdatePointOfSaleParams,
+  UpdatePointOfSaleWithRevisionParams,
+} from '../controller/request/point-of-sale-request';
 import AuthenticationService from './authentication-service';
 import { ContainerWithProductsResponse } from '../controller/response/container-response';
 import Role from '../entity/rbac/role';
@@ -46,13 +50,14 @@ import RBACService from './rbac-service';
 import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import OrganMembership from '../entity/organ/organ-membership';
 import UserService from './user-service';
-import WithManager, { runInTransaction } from '../database/with-manager';
-import { NotFoundError } from '../errors';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
+import { ConflictError, NotFoundError } from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import ProductOrdering from '../entity/point-of-sale/product-ordering';
 import QRService from './qr-service';
 import { currentRevisionSubQuery, nextRevision } from '../helpers/revisions';
+import { lockRows } from '../helpers/lock-users';
 
 export interface PointOfSaleParameters {
   pointOfSaleId?: number;
@@ -330,13 +335,18 @@ export default class PointOfSaleService extends WithManager {
    * @param update - The update to apply
    * @param actor - The user updating the point of sale, recorded in the audit log.
    * @throws NotFoundError when the point of sale or one of the containers does not exist.
+   * @throws ConflictError when the point of sale has a newer revision than the update.
    */
-  public async updatePointOfSale(update: UpdatePointOfSaleParams, actor: User): Promise<PointOfSaleRevision> {
-    return runInTransaction(this.manager, async (m) => {
+  public async updatePointOfSale(update: UpdatePointOfSaleWithRevisionParams, actor: User): Promise<PointOfSaleRevision> {
+    return runInSerialTransaction(this.manager, async (m) => {
+      await lockRows(m, PointOfSale, [update.id]);
       const pointOfSale = await m.findOne(PointOfSale, {
         where: { id: update.id }, relations: { cashierRoles: true },
       });
       if (!pointOfSale) throw new NotFoundError('Point of sale not found.');
+      if (pointOfSale.currentRevision !== update.revision) {
+        throw new ConflictError('Point of sale was updated by someone else. Reload it and try again.');
+      }
 
       const service = new PointOfSaleService(m);
       const previous = await service.auditedFields(pointOfSale);

@@ -117,8 +117,9 @@ What `changes` holds depends on the kind of action:
   (`UserService.diffForAudit`), and a member number is not stored. `entityId` points to the
   user, who has the current values.
 
-Read them through `GET /audit-logs`, which filters on actor, action, object and a
-`createdAt` date range. The `AuditLog` permission gates it; only Super admin holds
+Read them through `GET /audit-logs`, which filters on actor, system actor, action, object
+and a `createdAt` date range. `automated=false` leaves out the entries with a `systemActor`,
+but keeps those of removed users. The `AuditLog` permission gates it; only Super admin holds
 it by default.
 
 Two rules keep the trail trustworthy:
@@ -156,6 +157,9 @@ failed insert answers 500 and leaves nothing changed. That covers:
   a Stripe payment for a request that is already closed (`PaymentRequestService`), start a
   payment (`PaymentRequestCheckoutService`)
 - Stripe deposits: start, settle (`StripeService`), cancel (`StripeWebhookService`)
+- Stripe payments that succeeded but could not be booked, recorded on the deposit, terminal
+  payment or payment request (`StripeWebhookService`). The entry is written after the
+  settlement rolled back, in its own transaction
 - terminal payments: create, start, cancel, decline, settle (`TerminalPaymentService`)
 - inactive administrative costs: create, hand out, delete
   (`InactiveAdministrativeCostService`; a handout writes one entry per charged user), and

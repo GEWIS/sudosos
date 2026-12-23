@@ -342,11 +342,13 @@ describe('PointOfSaleController', async () => {
       it('should keep the order and only match the current name after an update', async () => {
         await new PointOfSaleService().updatePointOfSale({
           id: bar, name: 'qzlist 100% Bar', useAuthentication: false, containers: [],
+          revision: (await PointOfSale.findOne({ where: { id: bar } })).currentRevision,
         }, ctx.adminUser);
         expect(await idsOf({ name: 'qzlist' })).to.deep.equal([bar, secondBar, kiosk]);
 
         await new PointOfSaleService().updatePointOfSale({
           id: kiosk, name: 'qzlist Annex', useAuthentication: true, containers: [],
+          revision: (await PointOfSale.findOne({ where: { id: kiosk } })).currentRevision,
         }, ctx.adminUser);
         expect(await idsOf({ name: 'qzlist Kiosk' })).to.be.empty;
       });
@@ -521,13 +523,13 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validPOSRequest);
       expect(create.status).to.equal(201);
-      const { id } = create.body as PointOfSaleResponse;
+      const { id, revision } = create.body as PointOfSaleResponse;
 
       const update = await request(ctx.app)
         .patch(`/points-of-sale/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send({
-          containers: [], name: ctx.validPOSRequest.name, useAuthentication: true,
+          containers: [], name: ctx.validPOSRequest.name, useAuthentication: true, revision,
         } as UpdatePointOfSaleRequest);
       expect(update.status).to.equal(200);
 
@@ -584,6 +586,7 @@ describe('PointOfSaleController', async () => {
           name: 'Updated Name',
           containers: ctx.validPOSRequest.containers,
           useAuthentication: true,
+          revision: pos.currentRevision,
         };
         await request(ctx.app)
           .patch(`/points-of-sale/${pos.id}`)
@@ -1421,6 +1424,7 @@ describe('PointOfSaleController', async () => {
             containers: [...pos.containers.map((c) => c.id), container.id],
             name: pos.name,
             useAuthentication: pos.useAuthentication,
+            revision: pos.revision,
           });
 
         expect(res.status).to.equal(400);
@@ -1444,6 +1448,7 @@ describe('PointOfSaleController', async () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`)
           .send({
             containers: [container.id], name: 'POS renamed', useAuthentication: true,
+            revision: created.revision,
           });
 
         expect(res.status).to.equal(400);
@@ -1458,7 +1463,7 @@ describe('PointOfSaleController', async () => {
   });
   describe('PATCH /points-of-sale/{id}', () => {
     describe('verifyPointOfSaleRequest Specification', async (): Promise<void> => {
-      testValidationOnRoute('patch', '/points-of-sale/1', false, {}, ['ownerId']);
+      testValidationOnRoute('patch', '/points-of-sale/1', false, { revision: 1 }, ['ownerId']);
     });
     it('should patch the use authentication', async () => {
       const { id } = ctx.pointsOfSale[0];
@@ -1470,6 +1475,7 @@ describe('PointOfSaleController', async () => {
         containers: pos.containers.map((c) => c.id),
         name: pos.name,
         useAuthentication: !pos.useAuthentication,
+        revision: pos.revision,
       };
       res = await request(ctx.app)
         .patch(`/points-of-sale/${id}`)
@@ -1488,6 +1494,7 @@ describe('PointOfSaleController', async () => {
         containers: [ctx.validPOSRequest.containers[0]],
         name: pos.name,
         useAuthentication: pos.useAuthentication,
+        revision: pos.revision,
       };
       res = await request(ctx.app)
         .patch(`/points-of-sale/${id}`)
@@ -1506,6 +1513,7 @@ describe('PointOfSaleController', async () => {
         containers: pos.containers.map((c) => c.id),
         name: 'New name',
         useAuthentication: pos.useAuthentication,
+        revision: pos.revision,
       };
       res = await request(ctx.app)
         .patch(`/points-of-sale/${id}`)
@@ -1529,8 +1537,149 @@ describe('PointOfSaleController', async () => {
           containers: pos.containers.map((c) => c.id),
           name: pos.name,
           useAuthentication: pos.useAuthentication,
+          revision: pos.revision,
         });
       expect(res.status).to.eq(400);
+    });
+    it('should return 400 when revision is missing', async () => {
+      const { id } = ctx.pointsOfSale[0];
+      const getRes = await request(ctx.app)
+        .get(`/points-of-sale/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const pos = getRes.body as PointOfSaleWithContainersResponse;
+
+      const res = await request(ctx.app)
+        .patch(`/points-of-sale/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          containers: pos.containers.map((c) => c.id),
+          name: pos.name,
+          useAuthentication: pos.useAuthentication,
+        });
+      expect(res.status).to.eq(400);
+    });
+    it('should accept the current revision and return the next revision', async () => {
+      const create = await request(ctx.app)
+        .post('/points-of-sale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validPOSRequest);
+      expect(create.status).to.equal(201);
+      const pos = create.body as PointOfSaleWithContainersResponse;
+
+      try {
+        const res = await request(ctx.app)
+          .patch(`/points-of-sale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            containers: pos.containers.map((c) => c.id),
+            name: pos.name,
+            useAuthentication: pos.useAuthentication,
+            revision: pos.revision,
+          });
+        expect(res.status).to.equal(200);
+        expect((res.body as PointOfSaleWithContainersResponse).revision).to.equal(pos.revision + 1);
+      } finally {
+        await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+        await PointOfSale.delete({ id: pos.id });
+      }
+    });
+    it('should reject an outdated revision and change nothing', async () => {
+      const create = await request(ctx.app)
+        .post('/points-of-sale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validPOSRequest);
+      expect(create.status).to.equal(201);
+      const pos = create.body as PointOfSaleWithContainersResponse;
+
+      try {
+        const first = await request(ctx.app)
+          .patch(`/points-of-sale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            containers: pos.containers.map((c) => c.id),
+            name: 'Fresh name',
+            useAuthentication: pos.useAuthentication,
+            cashierRoleIds: [ctx.bestuurRole.id],
+            revision: pos.revision,
+          });
+        expect(first.status).to.equal(200);
+        const current = first.body as PointOfSaleWithContainersResponse;
+        const where = {
+          action: AuditAction.POINT_OF_SALE_UPDATE,
+          entityType: AuditEntityType.POINT_OF_SALE,
+          entityId: String(pos.id),
+        };
+        const auditCount = await AuditLogEntry.count({ where });
+
+        const rejected = await request(ctx.app)
+          .patch(`/points-of-sale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            containers: [],
+            name: 'Stale name',
+            useAuthentication: !current.useAuthentication,
+            cashierRoleIds: [ctx.bacFeutenRole.id],
+            revision: pos.revision,
+          });
+        expect(rejected.status).to.equal(409);
+        expect(rejected.body).to.deep.equal({
+          code: 'POS_REVISION_OUTDATED',
+          message: 'Point of sale was updated by someone else. Reload it and try again.',
+        });
+
+        const reloaded = await request(ctx.app)
+          .get(`/points-of-sale/${pos.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(reloaded.status).to.equal(200);
+        const body = reloaded.body as PointOfSaleWithContainersResponse;
+        expect(body.name).to.equal('Fresh name');
+        expect(body.useAuthentication).to.equal(current.useAuthentication);
+        expect(body.containers.map((c) => c.id)).to.deep.equalInAnyOrder(current.containers.map((c) => c.id));
+        expect(body.cashierRoles.map((r) => r.id)).to.deep.equal([ctx.bestuurRole.id]);
+        expect(body.revision).to.equal(current.revision);
+        expect(await AuditLogEntry.count({ where })).to.equal(auditCount);
+      } finally {
+        await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+        await PointOfSale.delete({ id: pos.id });
+      }
+    });
+    it('should let only one of two simultaneous updates with the same revision succeed', async () => {
+      const create = await request(ctx.app)
+        .post('/points-of-sale')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validPOSRequest);
+      expect(create.status).to.equal(201);
+      const pos = create.body as PointOfSaleWithContainersResponse;
+
+      try {
+        const update = (name: string) => ({
+          containers: pos.containers.map((c) => c.id),
+          name,
+          useAuthentication: pos.useAuthentication,
+          cashierRoleIds: pos.cashierRoles.map((r) => r.id),
+          revision: pos.revision,
+        });
+        const [first, second] = await Promise.all([
+          request(ctx.app)
+            .patch(`/points-of-sale/${pos.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(update('First name')),
+          request(ctx.app)
+            .patch(`/points-of-sale/${pos.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(update('Second name')),
+        ]);
+
+        expect([first.status, second.status].sort((a, b) => a - b)).to.deep.equal([200, 409]);
+        const rejected = first.status === 409 ? first : second;
+        expect(rejected.body.code).to.equal('POS_REVISION_OUTDATED');
+        const base = await PointOfSale.findOne({ where: { id: pos.id } });
+        expect(base.currentRevision).to.equal(pos.revision + 1);
+        expect(await PointOfSaleRevision.count({ where: { pointOfSaleId: pos.id } })).to.equal(2);
+      } finally {
+        await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+        await PointOfSale.delete({ id: pos.id });
+      }
     });
   });
   describe('relations', () => {
@@ -1586,7 +1735,7 @@ describe('PointOfSaleController', async () => {
         const responses = [
           await request(ctx.app).get(`/points-of-sale/${id}`).set('Authorization', `Bearer ${managerToken}`),
           await request(ctx.app).patch(`/points-of-sale/${id}`).set('Authorization', `Bearer ${managerToken}`)
-            .send({ name, containers, useAuthentication }),
+            .send({ name, containers, useAuthentication, revision: 1 }),
           await request(ctx.app).delete(`/points-of-sale/${id}`).set('Authorization', `Bearer ${managerToken}`),
           // The default Seller role reads transactions with organ rights only.
           await request(ctx.app).get(`/points-of-sale/${id}/transactions`).set('Authorization', `Bearer ${ctx.organMemberToken}`),
@@ -1602,7 +1751,7 @@ describe('PointOfSaleController', async () => {
       const { name, containers, useAuthentication } = ctx.validPOSRequest;
       const patch = await request(ctx.app).patch(`/points-of-sale/${other.id}`)
         .set('Authorization', `Bearer ${managerToken}`)
-        .send({ name, containers, useAuthentication });
+        .send({ name, containers, useAuthentication, revision: other.currentRevision });
       const remove = await request(ctx.app).delete(`/points-of-sale/${other.id}`)
         .set('Authorization', `Bearer ${managerToken}`);
       expect([patch.status, remove.status]).to.deep.equal([403, 403]);
@@ -1654,6 +1803,7 @@ describe('PointOfSaleController', async () => {
           useAuthentication: pos.useAuthentication,
           containers: kept,
           cashierRoleIds: [ctx.bestuurRole.id],
+          revision: pos.revision,
         });
       expect(res.status).to.equal(200);
 
@@ -1704,7 +1854,7 @@ describe('PointOfSaleController', async () => {
         const updated = await request(ctx.app)
           .patch(`/points-of-sale/${pos.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ name: 'Rolled back', useAuthentication: true, containers: [] });
+          .send({ name: 'Rolled back', useAuthentication: true, containers: [], revision: pos.revision });
         const deleted = await request(ctx.app)
           .delete(`/points-of-sale/${pos.id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -1751,6 +1901,7 @@ describe('PointOfSaleController', async () => {
         containers: containerIds,
         name: oldPos.name,
         useAuthentication: oldPos.useAuthentication,
+        revision: oldPos.revision,
       };
 
       res = await request(ctx.app)
@@ -1776,6 +1927,7 @@ describe('PointOfSaleController', async () => {
       const newerPos = res.body as PointOfSaleWithContainersResponse;
       const newContainer = newerPos.containers.find((c) => c.id === containerId);
 
+      expect(newerPos.revision).to.equal(newPos.revision + 1);
       expect(newContainer.name).to.eq(containerUpdate.name);
       expect(newContainer.products.map((p) => p.id)).to.deep.equalInAnyOrder(containerUpdate.products);
     });

@@ -42,6 +42,7 @@ setSubmit(
         useAuthentication: props.associatedPos.useAuthentication,
         containers: [values.container, ...props.associatedPos.containers].map((c) => c.id),
         cashierRoleIds: props.associatedPos.cashierRoles.map((c) => c.id),
+        revision: props.associatedPos.revision,
       })
       .then(() => {
         toast.add({

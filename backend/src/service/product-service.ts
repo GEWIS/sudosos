@@ -51,8 +51,10 @@ import { UpdateContainerParams } from '../controller/request/container-request';
 import AuthenticationService from './authentication-service';
 import ContainerRevision from '../entity/container/container-revision';
 import UserService from './user-service';
-import WithManager, { runInTransaction } from '../database/with-manager';
-import { NotFoundError } from '../errors';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
+import { InvalidVatGroupError, NotFoundError } from '../errors';
+import VatGroup from '../entity/vat-group';
+import Config from '../config';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import FileService from './file-service';
@@ -184,15 +186,34 @@ export default class ProductService extends WithManager {
   }
 
   /**
+   * Keep the VAT group from being deleted for the rest of the open transaction. The request
+   * validation checks it too, but the group can be deleted between that check and the save.
+   *
+   * The lock is shared, so products can take the same group at the same time. Call this before
+   * any other read in the transaction. On SQLite, which has no row locks, start the transaction
+   * with {@link runInSerialTransaction}.
+   * @throws InvalidVatGroupError when the VAT group does not exist or is deleted.
+   */
+  private async lockVatGroupForUse(id: number): Promise<void> {
+    const query = this.manager.createQueryBuilder(VatGroup, 'vatGroup')
+      .where('vatGroup.id = :id', { id });
+    if (!Config.get().database.isSqlite) query.setLock('pessimistic_read');
+    const vatGroup = await query.getOne();
+    if (!vatGroup || vatGroup.deleted) throw new InvalidVatGroupError(id);
+  }
+
+  /**
    * Creates a new product, together with the audit entry for it.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param product - The product to be created.
    * @param actor - The user creating the product, recorded in the audit log.
    * @returns The first revision of the product, or undefined if the owner does not exist.
+   * @throws InvalidVatGroupError when the VAT group does not exist or is deleted.
    */
   public async createProduct(product: CreateProductParams, actor: User): Promise<ProductRevision | undefined> {
-    return runInTransaction(this.manager, async (m) => {
+    return runInSerialTransaction(this.manager, async (m) => {
+      await new ProductService(m).lockVatGroupForUse(product.vat);
       const owner = await m.findOne(User, UserService.getOptions({ id: product.ownerId }));
 
       if (!owner) return undefined;
@@ -235,9 +256,11 @@ export default class ProductService extends WithManager {
    * @param update - The new product fields. Omitted display flags keep their current value.
    * @param actor - The user updating the product, recorded in the audit log.
    * @returns The new revision, or undefined if the product does not exist.
+   * @throws InvalidVatGroupError when the VAT group does not exist or is deleted.
    */
   public async updateProduct(update: UpdateProductParams, actor: User): Promise<ProductRevision | undefined> {
-    return runInTransaction(this.manager, async (m) => {
+    return runInSerialTransaction(this.manager, async (m) => {
+      await new ProductService(m).lockVatGroupForUse(update.vat);
       const product = await m.findOne(Product, { where: { id: update.id } });
       if (!product) return undefined;
 

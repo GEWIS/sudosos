@@ -33,7 +33,7 @@ import { RbacSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
 import Permission from '../../../src/entity/rbac/permission';
-import User from '../../../src/entity/user/user';
+import User, { UserType } from '../../../src/entity/user/user';
 import Config from '../../../src/config';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
@@ -255,6 +255,17 @@ describe('RoleManager', (): void => {
     });
   });
   describe('#setRoleUsers', () => {
+    it('should find the role by name ignoring case', async () => {
+      const [user] = await (await UserFactory()).clone(1);
+      const role = await Role.save({ name: 'LDAP case role' });
+      try {
+        await ctx.manager.setRoleUsers([user], 'ldap CASE role', SystemActor.LDAP_SYNC);
+        expect(await AssignedRole.findOne({ where: { roleId: role.id, userId: user.id } })).to.not.be.null;
+      } finally {
+        await AuditLogEntry.delete({ entityType: AuditEntityType.ROLE, entityId: String(role.id) });
+        await Role.remove(role);
+      }
+    });
     it('should replace the assignments of a custom role with only the difference, skipping deleted users', async () => {
       const [kept, removed, added, deleted] = await (await UserFactory()).clone(4);
       await User.update(deleted.id, { deleted: true });
@@ -378,14 +389,26 @@ describe('RoleManager', (): void => {
           await cleanUp(role);
         }
       });
-      it('should add an inactive user but keep the last active role manager', async () => {
+      it('should replace the last role manager by an inactive MEMBER', async () => {
         const [previous, inactive] = await (await UserFactory()).clone(2);
         await User.update(inactive.id, { active: false });
         const role = await makeManagerRole('LDAP inactive manager', [previous]);
         try {
           await ctx.manager.setRoleUsers([inactive], role.name, SystemActor.LDAP_SYNC);
 
-          expect(await holderIds(role)).to.have.members([previous.id, inactive.id]);
+          expect(await holderIds(role)).to.deep.equal([inactive.id]);
+        } finally {
+          await cleanUp(role);
+        }
+      });
+      it('should keep the last active role manager when the replacement is an inactive LOCAL_ADMIN', async () => {
+        const [previous, inactiveAdmin] = await (await UserFactory()).clone(2);
+        await User.update(inactiveAdmin.id, { type: UserType.LOCAL_ADMIN, active: false });
+        const role = await makeManagerRole('LDAP inactive admin manager', [previous]);
+        try {
+          await ctx.manager.setRoleUsers([inactiveAdmin], role.name, SystemActor.LDAP_SYNC);
+
+          expect(await holderIds(role)).to.have.members([previous.id, inactiveAdmin.id]);
         } finally {
           await cleanUp(role);
         }

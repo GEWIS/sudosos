@@ -262,7 +262,7 @@ export type InvoiceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PaymentRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_BENEFICIARY,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED - Reason the payment request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_AMOUNT,DESCRIPTION_TOO_LONG,INVALID_BENEFICIARY,USER_DELETED,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED,REASON_TOO_LONG - Reason the payment request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PaymentRequestErrorResponse = ErrorResponse<
@@ -270,10 +270,14 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 | 'PAYMENT_REQUEST_NOT_FOUND'
 | 'BENEFICIARY_NOT_FOUND'
 | 'INVALID_EXPIRES_AT'
+| 'INVALID_AMOUNT'
+| 'DESCRIPTION_TOO_LONG'
 | 'INVALID_BENEFICIARY'
+| 'USER_DELETED'
 | 'INVALID_STATE_TRANSITION'
 | 'PAYMENT_IN_PROGRESS'
 | 'REASON_REQUIRED'
+| 'REASON_TOO_LONG'
 >;
 
 /**
@@ -342,7 +346,7 @@ export type TransferErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} VatGroupErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE - Reason the VAT group operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE,VAT_GROUP_CONFIGURED - Reason the VAT group operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type VatGroupErrorResponse = ErrorResponse<
@@ -351,6 +355,7 @@ export type VatGroupErrorResponse = ErrorResponse<
 | 'INVALID_VAT_GROUP'
 | 'CANNOT_CREATE_DELETED'
 | 'VAT_GROUP_IN_USE'
+| 'VAT_GROUP_CONFIGURED'
 >;
 
 /**
@@ -393,13 +398,14 @@ export type ContainerErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PointOfSaleErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,POS_NOT_FOUND,POS_REVISION_NOT_FOUND,OWNER_NOT_FOUND - Reason the point of sale operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,POS_NOT_FOUND,POS_REVISION_NOT_FOUND,POS_REVISION_OUTDATED,OWNER_NOT_FOUND - Reason the point of sale operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PointOfSaleErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'POS_NOT_FOUND'
 | 'POS_REVISION_NOT_FOUND'
+| 'POS_REVISION_OUTDATED'
 | 'OWNER_NOT_FOUND'
 >;
 
@@ -418,7 +424,7 @@ export type ProductCategoryErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} ProductErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,OWNER_NOT_FOUND,PRODUCT_NOT_FOUND,INVALID_UPLOAD - Reason the product operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,OWNER_NOT_FOUND,PRODUCT_NOT_FOUND,INVALID_UPLOAD,INVALID_VAT_GROUP - Reason the product operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type ProductErrorResponse = ErrorResponse<
@@ -426,6 +432,7 @@ export type ProductErrorResponse = ErrorResponse<
 | 'OWNER_NOT_FOUND'
 | 'PRODUCT_NOT_FOUND'
 | 'INVALID_UPLOAD'
+| 'INVALID_VAT_GROUP'
 >;
 
 /**
