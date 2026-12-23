@@ -32,6 +32,7 @@ import User from '../../entity/user/user';
 import { SELLER_PAYOUT_PDF_LOCATION } from '../../files/storage';
 import { reportToDocumentLines } from '../../helpers/pdf';
 import { ConflictError } from '../../errors';
+import { formatDutchDate, formatLastIncludedDutchDate } from '../../helpers/timestamps';
 
 export default class SellerPayoutPdfService extends StoredPdfService<SellerPayout, SellerPayoutPdf, ISellerPayoutPdf> {
   readonly location = SELLER_PAYOUT_PDF_LOCATION;
@@ -75,8 +76,8 @@ export default class SellerPayoutPdfService extends StoredPdfService<SellerPayou
       description: reference,
       account: [requestedBy.firstName, requestedBy.lastName].filter(Boolean).join(' '),
       customerNumber: String(requestedBy.id),
-      startDate: startDate.toLocaleDateString('nl-NL'),
-      endDate: endDate.toLocaleDateString('nl-NL'),
+      startDate: formatDutchDate(startDate),
+      endDate: formatLastIncludedDutchDate(endDate),
       ...reportToDocumentLines(report),
     };
   }

@@ -120,7 +120,7 @@ A **seller payout** is a payout transfer for a seller over a time range:
 - link those sales to the payout (`SubTransaction.sellerPayoutId`)
 - create a **User → void** transfer for the total amount (`description: Seller payout: <reference>`)
 
-The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, and `GET /seller-payouts/:id/report` is the live report over the window.
+The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, `GET /seller-payouts/:id/report/pdf/download` returns the current one, and `GET /seller-payouts/:id/report` is the live report over the window. The PDF prints the first and last day of the window in Dutch time.
 
 A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version.
 

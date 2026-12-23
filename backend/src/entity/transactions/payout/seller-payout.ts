@@ -70,10 +70,11 @@
  *
  * ### Inspecting the window
  * `GET /seller-payouts/{id}/report` returns the live sales report for the stored window
- * (see the drift note above). `GET /seller-payouts/{id}/report/pdf` stores the printable
- * version using `SellerPayoutPdfService`, with the period and the `reference` printed on
- * it. It prints the linked sales. A `PATCH` that links more sales adds a new version, and
- * earlier versions are kept (`GET /seller-payouts/{id}/report/pdfs`).
+ * (see the drift note above). `GET /seller-payouts/{id}/report/pdf/download` returns the
+ * printable version that `SellerPayoutPdfService` stores, with the first and last day of the
+ * period in Dutch time and the `reference` printed on it. It prints the linked sales. A
+ * `PATCH` that links more sales adds a new version, and earlier versions are kept
+ * (`GET /seller-payouts/{id}/report/pdfs`).
  *
  * @module seller-payouts
  * @mergeTarget
