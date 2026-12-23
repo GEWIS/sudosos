@@ -136,6 +136,7 @@ describe('VatGroupService', () => {
       expect(entries[0].changes).to.deep.equal({
         name: ctx.validVatCreateReq.name,
         percentage: ctx.validVatCreateReq.percentage,
+        hidden: ctx.validVatCreateReq.hidden,
       });
     });
     it('should roll back the creation when the audit entry cannot be written', async () => {

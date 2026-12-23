@@ -2421,6 +2421,12 @@ export interface CreateUserRequest {
     'type': string;
 }
 /**
+ * @type CreateVatGroup400Response
+ * @export
+ */
+export type CreateVatGroup400Response = ValidationResponse | VatGroupErrorResponse;
+
+/**
  * @type CreateWriteOff400Response
  * @export
  */
@@ -8674,25 +8680,19 @@ export interface UpdateUserRequest {
     'productSelfService'?: boolean;
 }
 /**
- * @type UpdateVatGroup400Response
- * @export
- */
-export type UpdateVatGroup400Response = ValidationResponse | VatGroupErrorResponse;
-
-/**
  * API Request for updating an existing `vat group` entity. Only mutable fields; the rate itself cannot change on an existing group.
  * @export
  * @interface UpdateVatGroupRequest
  */
 export interface UpdateVatGroupRequest {
     /**
-     * Name of the VAT group
+     * Name of the VAT group, not blank and at most 255 characters. Surrounding whitespace is removed
      * @type {string}
      * @memberof UpdateVatGroupRequest
      */
     'name': string;
     /**
-     * Whether this group should be hidden in the financial overviews when its value is zero
+     * Whether this group is soft-deleted. Must be false for a new group, and cannot become true while a product uses the group
      * @type {boolean}
      * @memberof UpdateVatGroupRequest
      */
@@ -9557,13 +9557,13 @@ export type VatGroupErrorResponseCodeEnum = typeof VatGroupErrorResponseCodeEnum
  */
 export interface VatGroupRequest {
     /**
-     * Name of the VAT group
+     * Name of the VAT group, not blank and at most 255 characters. Surrounding whitespace is removed
      * @type {string}
      * @memberof VatGroupRequest
      */
     'name': string;
     /**
-     * Whether this group should be hidden in the financial overviews when its value is zero
+     * Whether this group is soft-deleted. Must be false for a new group, and cannot become true while a product uses the group
      * @type {boolean}
      * @memberof VatGroupRequest
      */
@@ -9575,7 +9575,7 @@ export interface VatGroupRequest {
      */
     'hidden': boolean;
     /**
-     * VAT percentage
+     * VAT percentage, from 0 to 100
      * @type {number}
      * @memberof VatGroupRequest
      */

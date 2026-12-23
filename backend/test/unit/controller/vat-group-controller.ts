@@ -116,6 +116,13 @@ describe('VatGroupController', () => {
     await finishTestDB(ctx.connection);
   });
 
+  const invalidNames = [
+    { name: '   ', reason: 'blank' },
+    { name: 'a'.repeat(256), reason: 'over 255 characters' },
+    { name: null, reason: 'null' },
+  ];
+  const longestName = 'a'.repeat(255);
+
   describe('GET /vat-groups', () => {
     it('should return an HTTP 200 and all VAT groups', async () => {
       const res = await request(ctx.app)
@@ -295,6 +302,45 @@ describe('VatGroupController', () => {
         message: 'Invalid VAT group.',
       });
     });
+    it.each(invalidNames)('should return an HTTP 400 if the name is $reason', async ({ name }) => {
+      const count = await VatGroup.count();
+      const res = await request(ctx.app)
+        .post('/vat-groups')
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send({ ...ctx.validVatGroupReq, name });
+
+      expect(res.status).to.equal(400);
+      expect(await VatGroup.count()).to.equal(count);
+    });
+    it('should return an HTTP 400 if the percentage is above 100', async () => {
+      const res = await request(ctx.app)
+        .post('/vat-groups')
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send({ ...ctx.validVatGroupReq, percentage: 100.01 });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_VAT_GROUP');
+    });
+    it.each([0, 100])('should accept a percentage of %i', async (percentage) => {
+      const res = await request(ctx.app)
+        .post('/vat-groups')
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send({ ...ctx.validVatGroupReq, percentage });
+
+      expect(res.status).to.equal(201);
+      expect(res.body.percentage).to.equal(percentage);
+    });
+    it('should store the trimmed name and the hidden flag', async () => {
+      const res = await request(ctx.app)
+        .post('/vat-groups')
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send({ ...ctx.validVatGroupReq, name: `  ${longestName} `, hidden: true });
+
+      expect(res.status).to.equal(201);
+      const stored = await VatGroup.findOneByOrFail({ id: res.body.id });
+      expect(stored.name).to.equal(longestName);
+      expect(stored.hidden).to.be.true;
+    });
     it('should return an HTTP 400 if property missing', async () => {
       const invalidVatGroupReq: VatGroupRequest = {
         ...ctx.validVatGroupReq,
@@ -395,22 +441,27 @@ describe('VatGroupController', () => {
       vatGroup = res.body as VatGroup;
       expect(vatGroup.deleted).to.equal(true);
     });
-    it('should return HTTP 400 if VAT group has empty name', async () => {
-      const invalidVatGroupReq = {
-        ...ctx.validVatGroupReq,
-        name: '',
-      };
+    it.each([{ name: '', reason: 'empty' }, ...invalidNames])('should return HTTP 400 if the name is $reason', async ({ name }) => {
+      const { id } = ctx.vatGroups[1];
+      const before = await VatGroup.findOneByOrFail({ id });
 
       const res = await request(ctx.app)
-        .post('/vat-groups')
+        .put(`/vat-groups/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`)
-        .send(invalidVatGroupReq);
+        .send({ ...ctx.validUpdateVatGroupReq, name });
 
       expect(res.status).to.equal(400);
-      expect(res.body).to.deep.equal({
-        code: 'INVALID_VAT_GROUP',
-        message: 'Invalid VAT group.',
-      });
+      expect((await VatGroup.findOneByOrFail({ id })).name).to.equal(before.name);
+    });
+    it('should store the trimmed name', async () => {
+      const { id } = ctx.vatGroups[1];
+      const res = await request(ctx.app)
+        .put(`/vat-groups/${id}`)
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send({ ...ctx.validUpdateVatGroupReq, name: `  ${longestName} ` });
+
+      expect(res.status).to.equal(200);
+      expect((await VatGroup.findOneByOrFail({ id })).name).to.equal(longestName);
     });
     it('should return HTTP 400 VALIDATION_ERROR if a required field is missing', async () => {
       const { id } = ctx.vatGroups[1];

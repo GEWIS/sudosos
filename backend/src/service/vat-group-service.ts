@@ -119,7 +119,7 @@ export default class VatGroupService extends WithManager {
 
   /**
    * Save a new VAT group to the database, together with the audit entry for it.
-   * @param vatGroupReq - The name and percentage of the new VAT group.
+   * @param vatGroupReq - The name, percentage and visibility of the new VAT group.
    * @param actor - The user recorded in the audit log.
    */
   public async createVatGroup(vatGroupReq: VatGroupRequest, actor: User): Promise<VatGroup> {
@@ -127,6 +127,7 @@ export default class VatGroupService extends WithManager {
       const vatGroup = Object.assign(new VatGroup(), {
         name: vatGroupReq.name,
         percentage: vatGroupReq.percentage,
+        hidden: vatGroupReq.hidden,
       });
 
       const saved = await m.save(VatGroup, vatGroup);
@@ -134,7 +135,7 @@ export default class VatGroupService extends WithManager {
         action: AuditAction.VAT_GROUP_CREATE,
         entityType: AuditEntityType.VAT_GROUP,
         entityId: saved.id,
-        changes: { name: saved.name, percentage: saved.percentage },
+        changes: { name: saved.name, percentage: saved.percentage, hidden: saved.hidden },
       });
       return saved;
     });
