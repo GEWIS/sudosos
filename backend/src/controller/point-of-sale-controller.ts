@@ -34,7 +34,7 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
   CreatePointOfSaleParams,
   CreatePointOfSaleRequest,
-  UpdatePointOfSaleParams,
+  UpdatePointOfSaleWithRevisionParams,
   UpdatePointOfSaleRequest,
 } from './request/point-of-sale-request';
 import {
@@ -54,7 +54,7 @@ import UserService from '../service/user-service';
 import ProductService from '../service/product-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { getRequestBody } from '../helpers/request-body';
-import { NotFoundError } from '../errors';
+import { ConflictError, NotFoundError } from '../errors';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import User from '../entity/user/user';
 
@@ -313,6 +313,7 @@ export default class PointOfSaleController extends BaseController {
    * @return {PointOfSaleWithContainersResponse} 200 - The updated Point of Sale entity
    * @return {ValidationResponse} 400 - Validation error
    * @return {PointOfSaleErrorResponse} 404 - Point of Sale not found error
+   * @return {PointOfSaleErrorResponse} 409 - Point of sale has a newer revision (`POS_REVISION_OUTDATED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updatePointOfSale(req: RequestWithToken, res: Response): Promise<void> {
@@ -322,7 +323,7 @@ export default class PointOfSaleController extends BaseController {
     this.logger.trace('point_of_sale.update', { id, request: body });
 
     try {
-      const params: UpdatePointOfSaleParams = {
+      const params: UpdatePointOfSaleWithRevisionParams = {
         ...body,
         name: body.name.trim(),
         id: pointOfSaleId,
@@ -333,6 +334,10 @@ export default class PointOfSaleController extends BaseController {
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<PointOfSaleErrorResponse>(res, 409, 'POS_REVISION_OUTDATED', 'Point of sale was updated by someone else. Reload it and try again.');
         return;
       }
       this.logger.error('point_of_sale.update.failed', { id }, error);

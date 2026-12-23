@@ -393,13 +393,14 @@ export type ContainerErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PointOfSaleErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,POS_NOT_FOUND,POS_REVISION_NOT_FOUND,OWNER_NOT_FOUND - Reason the point of sale operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,POS_NOT_FOUND,POS_REVISION_NOT_FOUND,POS_REVISION_OUTDATED,OWNER_NOT_FOUND - Reason the point of sale operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PointOfSaleErrorResponse = ErrorResponse<
 | 'INVALID_FILTER'
 | 'POS_NOT_FOUND'
 | 'POS_REVISION_NOT_FOUND'
+| 'POS_REVISION_OUTDATED'
 | 'OWNER_NOT_FOUND'
 >;
 
