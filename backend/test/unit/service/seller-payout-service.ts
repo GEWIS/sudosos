@@ -28,8 +28,8 @@ import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import { expect } from 'chai';
 import SellerPayoutService, { CreateSellerPayoutParams } from '../../../src/service/seller-payout-service';
+import { ReportTotals } from '../../../src/service/report-service';
 import { calculateBalance } from '../../helpers/balance';
-import { DineroObject } from '../../../src/controller/response/dinero-object';
 import dinero from 'dinero.js';
 import BalanceService from '../../../src/service/balance-service';
 import { SellerPayoutSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
@@ -113,6 +113,22 @@ describe('SellerPayoutService', () => {
         })],
       })),
     }));
+  };
+
+  /** A payout over one sale, with a second sale in its window that is not paid out yet. */
+  const createDriftedPayout = async (name: string): Promise<{ payout: SellerPayout, price: number }> => {
+    const seller = await createParty(name);
+    const buyer = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+    const price = (await loadTemplate()).subTransactionRows[0].product.priceInclVat.getAmount();
+    await createSale(new Date('2015-01-10T12:00:00.000Z'), buyer, [seller]);
+    const payout = await new SellerPayoutService().createSellerPayout({
+      startDate: new Date('2015-01-01T00:00:00.000Z'),
+      endDate: new Date('2015-02-01T00:00:00.000Z'),
+      requestedById: seller.id,
+      reference: 'DRIFT',
+    }, ctx.users[0]);
+    await createSale(new Date('2015-01-20T12:00:00.000Z'), buyer, [seller]);
+    return { payout, price };
   };
 
   describe('#previewSellerPayout', () => {
@@ -441,6 +457,31 @@ describe('SellerPayoutService', () => {
       expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: otherSale.id } })).sellerPayoutId).to.be.null;
       expect((await ctx.connection.manager.findOneOrFail(SubTransaction, { where: { id: endSale.id } })).sellerPayoutId).to.be.null;
     });
+    it('should refuse a seller that is not an organ', async () => {
+      const seller = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+      await createSale(new Date('2016-01-15T12:00:00.000Z'), seller, [seller]);
+      await expect(new SellerPayoutService().createSellerPayout({
+        startDate: new Date('2016-01-01'), endDate: new Date('2016-02-01'), requestedById: seller.id, reference: 'TEST',
+      }, ctx.users[0])).to.be.rejected.and.eventually.have.property('code', 'INVALID_USER_TYPE');
+    });
+    it('should allow an organ that is not active', async () => {
+      const seller = await createParty('InactiveSeller');
+      await User.update(seller.id, { active: false });
+      await createSale(new Date('2016-01-15T12:00:00.000Z'), ctx.users[0], [seller]);
+      const payout = await new SellerPayoutService().createSellerPayout({
+        startDate: new Date('2016-01-01'), endDate: new Date('2016-02-01'), requestedById: seller.id, reference: ' TEST ',
+      }, ctx.users[0]);
+      expect(payout.reference).to.equal('TEST');
+      expect(payout.transfer.description).to.equal('Seller payout: TEST');
+    });
+    it('should refuse a window without sales and create nothing', async () => {
+      const seller = await createParty('SellerWithoutSales');
+      await expect(new SellerPayoutService().createSellerPayout({
+        startDate: new Date('2016-01-01'), endDate: new Date('2016-02-01'), requestedById: seller.id, reference: 'TEST',
+      }, ctx.users[0])).to.be.rejected.and.eventually.have.property('code', 'EMPTY_WINDOW');
+      expect(await SellerPayout.count({ where: { requestedBy: { id: seller.id } } })).to.equal(0);
+      expect(await Transfer.count({ where: { fromId: seller.id } })).to.equal(0);
+    });
     it('should throw an error when user does not exist', async () => {
       const service = new SellerPayoutService();
       const params: CreateSellerPayoutParams = {
@@ -455,41 +496,61 @@ describe('SellerPayoutService', () => {
   });
 
   describe('#updateSellerPayout', () => {
-    it('should update seller payout', async () => {
-      const oldSellerPayout = ctx.sellerPayouts[0];
+    it('should pay out the sales that were not paid out yet and keep the reference', async () => {
+      const { payout, price } = await createDriftedPayout('ReconcileSeller');
+      expect(payout.amount.getAmount()).to.equal(price);
 
-      const amount: DineroObject = oldSellerPayout.amount.add(dinero({ amount: 100 })).toObject();
+      const updated = await new SellerPayoutService().updateSellerPayout(payout.id, {}, ctx.users[0]);
 
-      const service = new SellerPayoutService();
-      const sellerPayout = await service.updateSellerPayout(oldSellerPayout.id, {
-        amount,
-      }, ctx.users[0]);
+      expect(updated.amount.getAmount()).to.equal(2 * price);
+      expect(updated.transfer.amountInclVat.getAmount()).to.equal(2 * price);
+      expect(updated.reference).to.equal('DRIFT');
+      expect(await SubTransaction.count({ where: { sellerPayoutId: payout.id } })).to.equal(2);
+    });
+    it('should change the reference of the payout and its transfer', async () => {
+      const { payout } = await createDriftedPayout('ReferenceSeller');
 
-      expect(sellerPayout.amount.getAmount()).to.equal(amount.amount);
-      expect(sellerPayout.transfer.amountInclVat.getAmount()).to.equal(amount.amount);
+      const updated = await new SellerPayoutService().updateSellerPayout(payout.id, { reference: ' NEW ' }, ctx.users[0]);
 
-      await SellerPayout.save(oldSellerPayout);
+      expect(updated.reference).to.equal('NEW');
+      expect(updated.transfer.description).to.equal('Seller payout: NEW');
     });
     it("should keep the seller's cached balance in step with the new amount", async () => {
-      const payout = ctx.sellerPayouts[1];
+      const { payout, price } = await createDriftedPayout('BalanceSeller');
       const sellerId = payout.requestedBy.id;
       await new BalanceService().updateBalances({ ids: [sellerId] });
-      const before = (await new BalanceService().getBalance(sellerId)).amount.amount;
+      expect((await new BalanceService().getBalance(sellerId)).amount.amount).to.equal(price);
 
-      await new SellerPayoutService().updateSellerPayout(payout.id, {
-        amount: payout.amount.add(dinero({ amount: 100 })).toObject(),
-      }, ctx.users[0]);
+      await new SellerPayoutService().updateSellerPayout(payout.id, {}, ctx.users[0]);
 
-      expect((await new BalanceService().getBalance(sellerId)).amount.amount).to.equal(before - 100);
-      await new SellerPayoutService().updateSellerPayout(payout.id, { amount: payout.amount.toObject() }, ctx.users[0]);
+      expect((await new BalanceService().getBalance(sellerId)).amount.amount).to.equal(0);
+    });
+    it('should not change the payout of a deleted seller', async () => {
+      const { payout, price } = await createDriftedPayout('DeletedSeller');
+      await User.update(payout.requestedBy.id, { deleted: true });
+
+      await expect(new SellerPayoutService().updateSellerPayout(payout.id, { reference: 'NEW' }, ctx.users[0]))
+        .to.be.rejected.and.eventually.have.property('code', 'USER_DELETED');
+
+      const stored = await SellerPayout.findOneOrFail({ where: { id: payout.id }, relations: { transfer: true } });
+      expect(stored.reference).to.equal('DRIFT');
+      expect(stored.amount.getAmount()).to.equal(price);
+      expect(stored.transfer.amountInclVat.getAmount()).to.equal(price);
+    });
+    it('should refuse to lower a payout to zero when it has no sales left', async () => {
+      const { payout, price } = await createDriftedPayout('NoSalesLeftSeller');
+      const other = await createParty('NewSeller');
+      await SubTransaction.update({ to: { id: payout.requestedBy.id } }, { to: other, sellerPayoutId: null });
+
+      await expect(new SellerPayoutService().updateSellerPayout(payout.id, {}, ctx.users[0]))
+        .to.be.rejected.and.eventually.have.property('code', 'EMPTY_WINDOW');
+      expect((await SellerPayout.findOneByOrFail({ id: payout.id })).amount.getAmount()).to.equal(price);
     });
     it('should raise the version of the seller payout', async () => {
       const payout = ctx.sellerPayouts[0];
       const before = (await SellerPayout.findOneOrFail({ where: { id: payout.id } })).version;
 
-      const updated = await new SellerPayoutService().updateSellerPayout(payout.id, {
-        amount: payout.amount.toObject(),
-      }, ctx.users[0]);
+      const updated = await new SellerPayoutService().updateSellerPayout(payout.id, {}, ctx.users[0]);
 
       expect(updated.version).to.equal(before + 1);
     });
@@ -497,7 +558,7 @@ describe('SellerPayoutService', () => {
       const id = (await SellerPayout.count()) + 41;
       expect(await SellerPayout.findOne({ where: { id } })).to.be.null;
       const service = new SellerPayoutService();
-      await expect(service.updateSellerPayout(id, { amount: ctx.sellerPayouts[0].amount.toObject() }, ctx.users[0]))
+      await expect(service.updateSellerPayout(id, {}, ctx.users[0]))
         .to.eventually.be.rejectedWith(`Payout with ID "${id}" not found.`);
     });
   });
@@ -537,11 +598,35 @@ describe('SellerPayoutService', () => {
       const [[transfer]] = await new TransferService().getTransfers({ id: payout.transfer.id });
       expect(TransferService.asTransferResponse(transfer).sellerPayout.reversedAt).to.equal(reversedAt);
     });
+    it('should return the money to a seller whose cached balance includes a payout dated in the future', async () => {
+      const day = 86400000;
+      const seller = await createParty('FutureWindowSeller');
+      const buyer = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+      await createSale(new Date(), buyer, [seller]);
+      const balanceOf = async () => (await new BalanceService().getBalance(seller.id)).amount.amount;
+      const earned = await balanceOf();
+      expect(earned).to.be.greaterThan(0);
+
+      // The transfer of the payout is dated at the end of the window, so after its reversal.
+      const service = new SellerPayoutService();
+      const payout = await service.createSellerPayout({
+        startDate: new Date(Date.now() - day),
+        endDate: new Date(Date.now() + day),
+        requestedById: seller.id,
+        reference: 'FUTURE',
+      }, ctx.users[0]);
+      await new BalanceService().updateBalances({ ids: [seller.id] });
+      expect(await balanceOf()).to.equal(0);
+
+      await service.deleteSellerPayout(payout.id, ctx.users[0]);
+
+      expect(await balanceOf()).to.equal(earned);
+    });
     it('should not change or reverse a reversed payout', async () => {
-      const { id, amount, transfer } = ctx.sellerPayouts[0];
+      const { id, transfer } = ctx.sellerPayouts[0];
       const service = new SellerPayoutService();
 
-      await expect(service.updateSellerPayout(id, { amount: amount.toObject() }, ctx.users[0]))
+      await expect(service.updateSellerPayout(id, {}, ctx.users[0]))
         .to.be.rejectedWith(ConflictError);
       await expect(service.deleteSellerPayout(id, ctx.users[0])).to.be.rejectedWith(ConflictError);
       expect(await Transfer.count({ where: { reversesId: transfer.id } })).to.equal(1);
@@ -670,7 +755,7 @@ describe('SellerPayoutService', () => {
 
       const [delResult, updResult] = await Promise.allSettled([
         service.deleteSellerPayout(payout.id, ctx.users[0]),
-        service.updateSellerPayout(payout.id, { amount: payout.amount.toObject() }, ctx.users[0]),
+        service.updateSellerPayout(payout.id, {}, ctx.users[0]),
       ]);
 
       expect(delResult.status).to.equal('fulfilled');
@@ -688,6 +773,41 @@ describe('SellerPayoutService', () => {
       expect(await SellerPayout.findOne({ where: { id } })).to.be.null;
       await expect(service.deleteSellerPayout(id, ctx.users[0])).to.eventually.be
         .rejectedWith(`Payout with ID "${id}" not found.`);
+    });
+  });
+
+  describe('#getSellerPayoutReport', () => {
+    it('should report the live window next to the linked sales, and refuse a reversed payout', async () => {
+      const buyer = await createParty('Report buyer');
+      const seller = await createParty('Report seller');
+      const price = (await loadTemplate()).subTransactionRows[0].product.priceInclVat.getAmount();
+      const service = new SellerPayoutService();
+      const totals = ({ transactionCount, totalInclVat }: ReportTotals) => [transactionCount, totalInclVat.getAmount()];
+      const params = {
+        requestedById: seller.id,
+        startDate: new Date('2023-03-01T00:00:00.000Z'),
+        endDate: new Date('2023-04-01T00:00:00.000Z'),
+        reference: 'REPORT',
+      };
+
+      await createSale(new Date('2023-03-10T00:00:00.000Z'), buyer, [seller]);
+      const payout = await service.createSellerPayout(params, ctx.users[0]);
+      const before = await service.getSellerPayoutReport(payout);
+      expect(totals(before.report)).to.deep.equal([1, price]);
+      expect(totals(before.linkedSales)).to.deep.equal([1, price]);
+      expect(before.linkedSales.totalExclVat.getAmount()).to.equal(before.report.totalExclVat.getAmount());
+
+      // A sale that ends up in the window after it was paid out.
+      await createSale(new Date('2023-03-20T00:00:00.000Z'), buyer, [seller]);
+      const drifted = await service.getSellerPayoutReport(payout);
+      expect(totals(drifted.report)).to.deep.equal([2, 2 * price]);
+      expect(totals(drifted.linkedSales)).to.deep.equal([1, price]);
+
+      await service.deleteSellerPayout(payout.id, ctx.users[0]);
+      const replacement = await service.createSellerPayout(params, ctx.users[0]);
+      const [[reversed]] = await service.getSellerPayouts({ sellerPayoutId: payout.id });
+      await expect(service.getSellerPayoutReport(reversed)).to.be.rejectedWith(ConflictError);
+      expect(totals((await service.getSellerPayoutReport(replacement)).linkedSales)).to.deep.equal([2, 2 * price]);
     });
   });
 });

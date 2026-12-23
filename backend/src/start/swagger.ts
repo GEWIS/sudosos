@@ -22,6 +22,7 @@
  * @module internal/swagger
  */
 
+import { randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import express from 'express';
@@ -76,7 +77,7 @@ export default class Swagger {
 
       const instance = expressJSDocSwagger(app)(options);
 
-      instance.on('finish', async (swaggerObject) => {
+      instance.on('finish', (swaggerObject) => {
         Swagger.logger.trace('swagger.generate.finished');
 
         // Fix express-jsdoc-swagger bug: enum is emitted on the array schema instead of on items,
@@ -94,13 +95,6 @@ export default class Swagger {
         }
 
         new Validator(swaggerObject);
-        await fs.writeFile(
-          path.join(process.cwd(), 'out/swagger.json'),
-          JSON.stringify(swaggerObject),
-          { encoding: 'utf-8' },
-        ).catch((e) => {
-          Swagger.logger.error('swagger.write.failed', e);
-        });
         instance.removeAllListeners();
         resolve(swaggerObject);
       });
@@ -111,6 +105,21 @@ export default class Swagger {
         reject(error);
       });
     });
+  }
+
+  /**
+   * Writes the specification to `out/swagger.json`. The file is replaced in one step, because
+   * other processes, such as parallel test workers, can read it at the same time.
+   */
+  private static async writeSpecification(specification: SwaggerSpecification): Promise<void> {
+    const file = path.join(process.cwd(), 'out/swagger.json');
+    const temporary = `${file}.${randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(temporary, JSON.stringify(specification), { encoding: 'utf-8' });
+      await fs.rename(temporary, file);
+    } catch (e) {
+      Swagger.logger.error('swagger.write.failed', e);
+    }
   }
 
   /**
@@ -128,7 +137,7 @@ export default class Swagger {
   /**
    * Initializes the Swagger specification for the current environment and serves it.
    * In production or compiled JavaScript it imports a pre-generated specification;
-   * otherwise it generates one on demand.
+   * otherwise it generates one on demand and writes it to `out/swagger.json`.
    * @param app - The express application which will serve the specification.
    */
   public static async initialize(app: express.Application): Promise<SwaggerSpecification> {
@@ -155,7 +164,7 @@ export default class Swagger {
       return specification;
     }
 
-    return Swagger.generateSpecification(app, [
+    const specification = await Swagger.generateSpecification(app, [
       '../controller/*.ts',
       '../helpers/pagination.ts',
 
@@ -164,6 +173,8 @@ export default class Swagger {
       '../controller/response/**/*.ts',
       '../gewis/controller/**/*.ts',
     ]);
+    await Swagger.writeSpecification(specification);
+    return specification;
   }
 }
 

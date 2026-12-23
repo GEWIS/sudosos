@@ -53,6 +53,7 @@ export {
 } from './rbac-error';
 export type { RbacAssignmentErrorCode, RbacErrorCode } from './rbac-error';
 export { TerminalPaidTransactionError } from './terminal-paid-transaction-error';
+export { SellerPayoutNotAllowedError } from './seller-payout-not-allowed-error';
 export { TransferNotReversibleError } from './transfer-not-reversible-error';
 export { UnknownFinancialMutationCursorError } from './unknown-financial-mutation-cursor-error';
 export { WriteOffNotAllowedError } from './write-off-not-allowed-error';

@@ -42,7 +42,9 @@ export function parseSellerPayoutWindow(req: RequestWithToken): SellerPayoutWind
   const requestedById = asNumber(req.query.requestedById);
   const startDate = asDate(req.query.startDate);
   const endDate = asDate(req.query.endDate);
-  if (!requestedById) throw new InvalidInputError('requestedById is required.');
+  if (!Number.isInteger(requestedById) || requestedById <= 0) {
+    throw new InvalidInputError('requestedById must be a positive integer.');
+  }
   if (!startDate) throw new InvalidInputError('startDate is required.');
   if (!endDate) throw new InvalidInputError('endDate is required.');
   return { requestedById, startDate, endDate };

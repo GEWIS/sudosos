@@ -1009,6 +1009,12 @@ export interface BaseFineHandoutEventResponse {
      */
     'count': number;
     /**
+     * 
+     * @type {DineroObject}
+     * @memberof BaseFineHandoutEventResponse
+     */
+    'totalAmount': DineroObject;
+    /**
      * Whether any fine in this handout event is covered by a stored fine report
      * @type {boolean}
      * @memberof BaseFineHandoutEventResponse
@@ -2313,19 +2319,25 @@ export interface CreateProductRequest {
     'ownerId': number;
 }
 /**
+ * @type CreateSellerPayout400Response
+ * @export
+ */
+export type CreateSellerPayout400Response = SellerPayoutErrorResponse | ValidationResponse;
+
+/**
  * 
  * @export
  * @interface CreateSellerPayoutRequest
  */
 export interface CreateSellerPayoutRequest {
     /**
-     * The user to create the Seller Payout for
+     * The organ to create the Seller Payout for
      * @type {number}
      * @memberof CreateSellerPayoutRequest
      */
     'requestedById': number;
     /**
-     * Reference of the seller payout
+     * Reference of the seller payout, at most 240 characters
      * @type {string}
      * @memberof CreateSellerPayoutRequest
      */
@@ -2995,6 +3007,12 @@ export interface FineHandoutEventResponse {
      * @memberof FineHandoutEventResponse
      */
     'count': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineHandoutEventResponse
+     */
+    'totalAmount': DineroObject;
     /**
      * Whether any fine in this handout event is covered by a stored fine report
      * @type {boolean}
@@ -4095,6 +4113,31 @@ export interface InvoiceUserResponse {
 /**
  * 
  * @export
+ * @interface LinkedSalesResponse
+ */
+export interface LinkedSalesResponse {
+    /**
+     * Number of transactions with these sales
+     * @type {number}
+     * @memberof LinkedSalesResponse
+     */
+    'transactionCount': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof LinkedSalesResponse
+     */
+    'totalExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof LinkedSalesResponse
+     */
+    'totalInclVat': DineroObject;
+}
+/**
+ * 
+ * @export
  * @interface MarkFulfilledExternallyRequest
  */
 export interface MarkFulfilledExternallyRequest {
@@ -4729,6 +4772,12 @@ export interface PaginatedUserToInactiveAdministrativeCostResponse {
      * @memberof PaginatedUserToInactiveAdministrativeCostResponse
      */
     'records': Array<UserToInactiveAdministrativeCostResponse>;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof PaginatedUserToInactiveAdministrativeCostResponse
+     */
+    'administrativeCostValue': DineroObject;
 }
 /**
  * Paginated API Response for the `vat group` entity.
@@ -6503,8 +6552,10 @@ export const SellerPayoutErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     SellerPayoutNotFound: 'SELLER_PAYOUT_NOT_FOUND',
     UserNotFound: 'USER_NOT_FOUND',
+    InvalidUserType: 'INVALID_USER_TYPE',
     InvalidDate: 'INVALID_DATE',
     InvalidDateRange: 'INVALID_DATE_RANGE',
+    EmptyWindow: 'EMPTY_WINDOW',
     OverlappingWindow: 'OVERLAPPING_WINDOW',
     SellerPayoutReversed: 'SELLER_PAYOUT_REVERSED',
     UserDeleted: 'USER_DELETED',
@@ -6568,6 +6619,61 @@ export interface SellerPayoutPreviewResponse {
      * @memberof SellerPayoutPreviewResponse
      */
     'days': Array<SalesDayResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface SellerPayoutReportResponse
+ */
+export interface SellerPayoutReportResponse {
+    /**
+     * forId
+     * @type {number}
+     * @memberof SellerPayoutReportResponse
+     */
+    'forId': number;
+    /**
+     * fromDate
+     * @type {string}
+     * @memberof SellerPayoutReportResponse
+     */
+    'fromDate': string;
+    /**
+     * tillDate
+     * @type {string}
+     * @memberof SellerPayoutReportResponse
+     */
+    'tillDate': string;
+    /**
+     * 
+     * @type {ReportDataResponse}
+     * @memberof SellerPayoutReportResponse
+     */
+    'data': ReportDataResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof SellerPayoutReportResponse
+     */
+    'totalExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof SellerPayoutReportResponse
+     */
+    'totalInclVat': DineroObject;
+    /**
+     * transactionCount
+     * @type {number}
+     * @memberof SellerPayoutReportResponse
+     */
+    'transactionCount'?: number;
+    /**
+     * 
+     * @type {LinkedSalesResponse}
+     * @memberof SellerPayoutReportResponse
+     */
+    'linkedSales': LinkedSalesResponse;
 }
 /**
  * 
@@ -8471,11 +8577,11 @@ export interface UpdateRoleRequest {
  */
 export interface UpdateSellerPayoutRequest {
     /**
-     * 
-     * @type {DineroObject}
+     * The new reference, at most 240 characters. Kept when omitted.
+     * @type {string}
      * @memberof UpdateSellerPayoutRequest
      */
-    'amount': DineroObject;
+    'reference'?: string;
 }
 /**
  * 
@@ -16536,7 +16642,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -16986,7 +17092,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -17184,7 +17290,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
          * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17657,7 +17763,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+     * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
      * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -24616,7 +24722,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
-         * @summary Get a single seller payout\'s sales report
+         * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
          * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -24785,7 +24891,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
-         * @summary Update an existing seller payout
+         * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
          * @param {number} id ID of the seller payout that should be updated
          * @param {UpdateSellerPayoutRequest} updateSellerPayoutRequest Updated seller payout
          * @param {*} [options] Override http request option.
@@ -24909,12 +25015,12 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get a single seller payout\'s sales report
+         * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
          * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getSellerPayoutReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ReportResponse>> {
+        async getSellerPayoutReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SellerPayoutReportResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getSellerPayoutReport(id, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.getSellerPayoutReport']?.[index]?.url;
@@ -24963,7 +25069,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Update an existing seller payout
+         * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
          * @param {number} id ID of the seller payout that should be updated
          * @param {UpdateSellerPayoutRequest} updateSellerPayoutRequest Updated seller payout
          * @param {*} [options] Override http request option.
@@ -25037,12 +25143,12 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
-         * @summary Get a single seller payout\'s sales report
+         * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
          * @param {SellerPayoutsApiGetSellerPayoutReportRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getSellerPayoutReport(requestParameters: SellerPayoutsApiGetSellerPayoutReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<ReportResponse> {
+        getSellerPayoutReport(requestParameters: SellerPayoutsApiGetSellerPayoutReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<SellerPayoutReportResponse> {
             return localVarFp.getSellerPayoutReport(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
@@ -25077,7 +25183,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
         },
         /**
          * 
-         * @summary Update an existing seller payout
+         * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
          * @param {SellerPayoutsApiUpdateSellerPayoutRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -25353,7 +25459,7 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get a single seller payout\'s sales report
+     * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
      * @param {SellerPayoutsApiGetSellerPayoutReportRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -25401,7 +25507,7 @@ export class SellerPayoutsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Update an existing seller payout
+     * @summary Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid out yet are added to the payout, and the amount becomes the total of its sales.
      * @param {SellerPayoutsApiUpdateSellerPayoutRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
