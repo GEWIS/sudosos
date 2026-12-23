@@ -37,6 +37,10 @@ export interface UpdatePointOfSaleParams extends BasePointOfSaleParams {
   id: number,
 }
 
+export interface UpdatePointOfSaleWithRevisionParams extends UpdatePointOfSaleParams {
+  revision: number,
+}
+
 /**
  * API Request for creating a `point of sale` entity.
  * @typedef {object} CreatePointOfSaleRequest
@@ -61,5 +65,8 @@ export interface CreatePointOfSaleRequest extends BasePointOfSaleParams {
  * @property {Array<integer>} containers.required - IDs of the containers the POS should have
  * @property {Array<integer>} cashierRoleIds - Users that have at least one of the given roles
  * can create transactions in this POS (but not open/close/edit it)
+ * @property {integer} revision.required - The revision the caller edited. The update is refused when the point of sale has a newer one
  */
-export type UpdatePointOfSaleRequest = BasePointOfSaleParams;
+export interface UpdatePointOfSaleRequest extends BasePointOfSaleParams {
+  revision: number,
+}

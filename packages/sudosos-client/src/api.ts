@@ -5359,6 +5359,7 @@ export const PointOfSaleErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     PosNotFound: 'POS_NOT_FOUND',
     PosRevisionNotFound: 'POS_REVISION_NOT_FOUND',
+    PosRevisionOutdated: 'POS_REVISION_OUTDATED',
     OwnerNotFound: 'OWNER_NOT_FOUND'
 } as const;
 
@@ -8505,6 +8506,12 @@ export interface UpdatePointOfSaleRequest {
      * @memberof UpdatePointOfSaleRequest
      */
     'cashierRoleIds'?: Array<number>;
+    /**
+     * The revision the caller edited. The update is refused when the point of sale has a newer one
+     * @type {number}
+     * @memberof UpdatePointOfSaleRequest
+     */
+    'revision': number;
 }
 /**
  * API Request for updating a `product` entity.
