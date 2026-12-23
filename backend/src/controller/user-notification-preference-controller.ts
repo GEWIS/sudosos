@@ -97,8 +97,7 @@ export default class UserNotificationController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllUserNotificationPreferences(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('user_notification_preference.list', { filters: body });
+    this.logger.trace('user_notification_preference.list', { query: req.query });
 
     let take;
     let skip;
