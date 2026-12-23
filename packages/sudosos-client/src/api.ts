@@ -10102,6 +10102,8 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
          * @param {string} [entityId] Filter on the id of the object that was mutated
+         * @param {GetAllAuditLogEntriesSystemActorEnum} [systemActor] Filter on the part of the system that performed the mutation
+         * @param {boolean} [automated] Only mutations by the system (true), or leave them out (false)
          * @param {string} [fromDate] Filter on mutations recorded on or after this ISO date (inclusive)
          * @param {string} [tillDate] Filter on mutations recorded strictly before this ISO date (exclusive)
          * @param {number} [take] Number of entries to return
@@ -10109,7 +10111,7 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllAuditLogEntries: async (actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllAuditLogEntries: async (actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/audit-logs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -10140,6 +10142,14 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
 
             if (entityId !== undefined) {
                 localVarQueryParameter['entityId'] = entityId;
+            }
+
+            if (systemActor !== undefined) {
+                localVarQueryParameter['systemActor'] = systemActor;
+            }
+
+            if (automated !== undefined) {
+                localVarQueryParameter['automated'] = automated;
             }
 
             if (fromDate !== undefined) {
@@ -10186,6 +10196,8 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
          * @param {string} [entityId] Filter on the id of the object that was mutated
+         * @param {GetAllAuditLogEntriesSystemActorEnum} [systemActor] Filter on the part of the system that performed the mutation
+         * @param {boolean} [automated] Only mutations by the system (true), or leave them out (false)
          * @param {string} [fromDate] Filter on mutations recorded on or after this ISO date (inclusive)
          * @param {string} [tillDate] Filter on mutations recorded strictly before this ISO date (exclusive)
          * @param {number} [take] Number of entries to return
@@ -10193,8 +10205,8 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllAuditLogEntries(actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedAuditLogEntryResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllAuditLogEntries(actorId, action, entityType, entityId, fromDate, tillDate, take, skip, options);
+        async getAllAuditLogEntries(actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedAuditLogEntryResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllAuditLogEntries(actorId, action, entityType, entityId, systemActor, automated, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['AuditLogsApi.getAllAuditLogEntries']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -10217,7 +10229,7 @@ export const AuditLogsApiFactory = function (configuration?: Configuration, base
          * @throws {RequiredError}
          */
         getAllAuditLogEntries(requestParameters: AuditLogsApiGetAllAuditLogEntriesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedAuditLogEntryResponse> {
-            return localVarFp.getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.systemActor, requestParameters.automated, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -10255,6 +10267,20 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityId?: string
+
+    /**
+     * Filter on the part of the system that performed the mutation
+     * @type {'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST'}
+     * @memberof AuditLogsApiGetAllAuditLogEntries
+     */
+    readonly systemActor?: GetAllAuditLogEntriesSystemActorEnum
+
+    /**
+     * Only mutations by the system (true), or leave them out (false)
+     * @type {boolean}
+     * @memberof AuditLogsApiGetAllAuditLogEntries
+     */
+    readonly automated?: boolean
 
     /**
      * Filter on mutations recorded on or after this ISO date (inclusive)
@@ -10301,7 +10327,7 @@ export class AuditLogsApi extends BaseAPI {
      * @memberof AuditLogsApi
      */
     public getAllAuditLogEntries(requestParameters: AuditLogsApiGetAllAuditLogEntriesRequest = {}, options?: RawAxiosRequestConfig) {
-        return AuditLogsApiFp(this.configuration).getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return AuditLogsApiFp(this.configuration).getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.systemActor, requestParameters.automated, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -10422,6 +10448,18 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     StripeDeposit: 'StripeDeposit'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
+/**
+ * @export
+ */
+export const GetAllAuditLogEntriesSystemActorEnum = {
+    LdapSync: 'LDAP_SYNC',
+    GewisdbSync: 'GEWISDB_SYNC',
+    UserExpiry: 'USER_EXPIRY',
+    Stripe: 'STRIPE',
+    PaymentLink: 'PAYMENT_LINK',
+    PasswordResetRequest: 'PASSWORD_RESET_REQUEST'
+} as const;
+export type GetAllAuditLogEntriesSystemActorEnum = typeof GetAllAuditLogEntriesSystemActorEnum[keyof typeof GetAllAuditLogEntriesSystemActorEnum];
 
 
 /**
