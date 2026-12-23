@@ -108,7 +108,7 @@ An **invoice** is best understood as a **top-up with a paper trail**.
 A **payment request** is a fixed-amount, time-bounded invitation to top up a specific user's balance. End-users recognise it as a "payment link": an email with an amount and a URL that anyone (including the user themselves from a different device) can open to pay via Stripe.
 
 - The request is created in `PENDING` state and carries an `expiresAt` plus an immutable `amount`.
-- A user can retry: one request can spawn many `StripePaymentIntent` rows. The request becomes `PAID` when one of those intents succeeds.
+- A user can retry: a retry continues the open `StripePaymentIntent`, and a new intent is only created after the earlier one was cancelled. The request becomes `PAID` when one of those intents succeeds.
 - A successful payment **always credits the recipient's balance** via the standard Stripe deposit transfer (void → user). It is a pure top-up primitive.
 - Cancellation is explicit and audit-tracked (`cancelledBy`, `cancelledAt`). To "change the amount", cancel and create a new one.
 - An admin escape hatch marks a request fulfilled out-of-band (e.g. bank transfer) — this creates the credit transfer manually.

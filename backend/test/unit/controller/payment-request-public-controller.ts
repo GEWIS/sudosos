@@ -38,7 +38,12 @@ import PaymentRequest from '../../../src/entity/payment-request/payment-request'
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import { PublicPaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import { StripeFactory } from '../../../src/service/stripe-service';
+import PaymentRequestService from '../../../src/service/payment-request-service';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('PaymentRequestPublicController', (): void => {
   let ctx: {
@@ -179,6 +184,31 @@ describe('PaymentRequestPublicController', (): void => {
         stripeId: 'pi_public_start',
         amount: pending.amount.toObject(),
       });
+    });
+
+    it('should return 409 while a payment is processing', async () => {
+      const pending = await new PaymentRequestService().createPaymentRequest({
+        for: ctx.localUser,
+        createdBy: ctx.adminUser,
+        amount: DineroTransformer.Instance.from(900),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_public_processing_${pending.id}`,
+        amount: DineroTransformer.Instance.from(900),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: pending.id, paymentIntentId: intent.id });
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+      try {
+        const res = await request(ctx.app).post(`/public/payment-requests/${pending.id}/start`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('PAYMENT_IN_PROGRESS');
+        expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        stripe.factory.restore();
+      }
     });
 
     // The service rejects non-PENDING requests before any Stripe call, so these

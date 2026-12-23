@@ -46,7 +46,11 @@ import {
   PaymentRequestErrorResponse,
   sendError,
 } from './response/error-response';
-import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../errors';
+import {
+  IllegalPaymentRequestTransitionError,
+  InvalidPaymentRequestBeneficiaryError,
+  PaymentInProgressError,
+} from '../errors';
 
 export default class PaymentRequestPublicController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestPublicController');
@@ -115,7 +119,7 @@ export default class PaymentRequestPublicController extends BaseController {
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
    * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentPublic(req: RequestWithToken, res: Response): Promise<void> {
@@ -137,6 +141,10 @@ export default class PaymentRequestPublicController extends BaseController {
       };
       res.status(200).json(response);
     } catch (e) {
+      if (e instanceof PaymentInProgressError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'PAYMENT_IN_PROGRESS', e.message);
+        return;
+      }
       if (e instanceof IllegalPaymentRequestTransitionError) {
         sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;

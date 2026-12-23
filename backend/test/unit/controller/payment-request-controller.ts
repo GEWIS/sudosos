@@ -669,6 +669,28 @@ describe('PaymentRequestController', (): void => {
         amount: created.amount,
       });
     });
+
+    it('should return 409 while a payment is processing', async () => {
+      const created = await createPendingRequest();
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_processing_start_${created.uuid}`,
+        amount: DineroTransformer.Instance.from(900),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: created.uuid, paymentIntentId: intent.id });
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/start`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('PAYMENT_IN_PROGRESS');
+        expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        stripe.factory.restore();
+      }
+    });
   });
 
   ['cancel', 'mark-fulfilled'].forEach((action) => {
