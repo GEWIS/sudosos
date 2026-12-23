@@ -11,6 +11,8 @@ These tools work together to create a seamless and navigable documentation site.
 
 ## Best Practices
 
+[Writing code comments](./comment-writing.md) describes what to put in a comment and which syntax to use. The rules below are about modules.
+
 When adding a new file to the codebase, ensure you include a `@module` JSDoc comment at the top. This comment defines the module that the file belongs to and helps keep the documentation organized.
 
 If you're creating a new entity or module, add a `@mergeTarget` JSDoc comment at the top of the file. This tag defines the main text that will be displayed in the documentation. It's recommended to place the `@mergeTarget` comment within the entity definition file, as these files tend to be smaller and less frequently updated, making them easier to maintain.

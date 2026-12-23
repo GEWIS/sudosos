@@ -223,7 +223,9 @@ public createdBy: User;
 
 The compiler does not check the string: keep it equal to the property's type. Elsewhere, use a string target only when loading an entity crashes without one (as for `StripePaymentIntent.terminalPayment`).
 
-### JSDoc & Swagger
+### Comments, JSDoc & Swagger
+
+Comments follow **[docs/content/comment-writing.md](./docs/content/comment-writing.md)**: TSDoc syntax, no types, and no comment that only restates the name. Swagger blocks are the exception, because the API spec is generated from the types in them.
 
 **`@typedef` JSDoc blocks are load-bearing for Swagger spec generation — never remove them.** Extra prose goes above the `@typedef` line, not as a replacement.
 
