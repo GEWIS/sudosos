@@ -479,6 +479,8 @@ export default class StripeService extends WithManager {
    * @param beforeSave - Optional work run at the start of the save transaction, before any read or
    * insert (e.g. taking a row lock on MariaDB without hitting `ER_CHECKREAD`). Uses
    * {@link runInSerialTransaction} when provided.
+   * @param recipientName - Name in the description, which anyone with the client secret can read
+   * (defaults to the user's full name)
    * @returns The saved {@link StripePaymentIntent}, the Stripe client secret
    * (nullable for terminal payments), and what `link` returned.
    */
@@ -486,12 +488,13 @@ export default class StripeService extends WithManager {
     user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>,
     link?: (manager: EntityManager, stripePaymentIntent: StripePaymentIntent) => Promise<T>,
     beforeSave?: (manager: EntityManager) => Promise<void>,
+    recipientName = User.fullName(user),
   ): Promise<{
     stripePaymentIntent: StripePaymentIntent,
     clientSecret: string | null,
     linked: T | undefined,
   }> {
-    const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata);
+    const paymentIntent = await this.requestPaymentIntent(user, amount, paymentMethod, metadata, recipientName);
     const run = beforeSave ? runInSerialTransaction : runInTransaction;
     try {
       const saved = await run(this.manager, async (manager) => {
@@ -523,8 +526,10 @@ export default class StripeService extends WithManager {
     }
   }
 
-  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal', metadata?: Record<string, any>) {
+  private async requestPaymentIntent(user: User, amount: Dinero, paymentMethod: 'digital' | 'terminal',
+    metadata?: Record<string, any>, recipientName = User.fullName(user)) {
     const config = Config.get();
+    const recipient = recipientName.replace(/\.$/, '');
 
     let paymentIntent: Stripe.Response<Stripe.PaymentIntent>;
     if (paymentMethod === 'digital') {
@@ -532,7 +537,7 @@ export default class StripeService extends WithManager {
         amount: DineroTransformer.Instance.to(amount),
         currency: amount.getCurrency(),
         automatic_payment_methods: { enabled: true },
-        description: `SudoSOS deposit of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${User.fullName(user)}.`,
+        description: `SudoSOS deposit of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${recipient}.`,
         metadata: {
           ...metadata,
           'service': config.app.name,
@@ -548,7 +553,7 @@ export default class StripeService extends WithManager {
         currency: amount.getCurrency(),
         allowed_payment_method_types: ['card_present'],
         capture_method: 'automatic',
-        description: `SudoSOS terminal payment of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${User.fullName(user)}.`,
+        description: `SudoSOS terminal payment of ${amount.getCurrency()} ${(amount.getAmount() / 100).toFixed(2)} for ${recipient}.`,
         metadata: {
           ...metadata,
           'service': config.app.name,

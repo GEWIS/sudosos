@@ -113,6 +113,7 @@ export default class PaymentRequestCheckoutService extends WithManager {
           // Another start may have saved an intent while Stripe was called.
           await service.assertNoOpenIntents(request.id, open.map((intent) => intent.id));
         },
+        User.publicName(request.for),
       );
 
       return { intentId: stripePaymentIntent.stripeId, clientSecret };
