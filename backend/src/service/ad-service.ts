@@ -32,7 +32,9 @@ import User, { UserType } from '../entity/user/user';
 import { bindUser, LDAPGroup, LDAPResponse, LDAPResult, LDAPUser, userFromLDAP } from '../helpers/ad';
 import AuthenticationService from './authentication-service';
 import RoleManager from '../rbac/role-manager';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import Gewis from '../gewis/gewis';
 import Config from '../config';
 import { applyConfiguredLogLevel } from '../helpers/logging';
@@ -54,15 +56,23 @@ export default class ADService extends WithManager {
    * @param sharedUser - The group that needs an account.
    */
   async toSharedUser(sharedUser: LDAPGroup): Promise<User> {
-    const account = await this.manager.save(User, {
-      firstName: sharedUser.displayName,
-      lastName: '',
-      type: UserType.ORGAN,
-      active: true,
-      tosRequired: false,
+    return runInTransaction(this.manager, async (manager) => {
+      const account = await manager.save(User, {
+        firstName: sharedUser.displayName,
+        lastName: '',
+        type: UserType.ORGAN,
+        active: true,
+        tosRequired: false,
+      });
+      await bindUser(manager, sharedUser, account);
+      await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
+        action: AuditAction.USER_CREATE,
+        entityType: AuditEntityType.USER,
+        entityId: account.id,
+        changes: { type: UserType[account.type] },
+      });
+      return account;
     });
-    await bindUser(this.manager, sharedUser, account);
-    return account;
   }
 
   /**
@@ -70,17 +80,25 @@ export default class ADService extends WithManager {
    * @param serviceAccount
    */
   async toServiceAccount(serviceAccount: LDAPUser): Promise<User> {
-    const account = await this.manager.save(User, {
-      firstName: serviceAccount.displayName,
-      lastName: '',
-      type: UserType.INTEGRATION,
-      active: true,
-      tosRequired: false,
-      canGoIntoDebt: false,
-    });
+    return runInTransaction(this.manager, async (manager) => {
+      const account = await manager.save(User, {
+        firstName: serviceAccount.displayName,
+        lastName: '',
+        type: UserType.INTEGRATION,
+        active: true,
+        tosRequired: false,
+        canGoIntoDebt: false,
+      });
 
-    await bindUser(this.manager, serviceAccount, account);
-    return account;
+      await bindUser(manager, serviceAccount, account);
+      await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
+        action: AuditAction.USER_CREATE,
+        entityType: AuditEntityType.USER,
+        entityId: account.id,
+        changes: { type: UserType[account.type] },
+      });
+      return account;
+    });
   }
 
   /**
@@ -93,11 +111,11 @@ export default class ADService extends WithManager {
       if (u.mNumber) {
         // If mNumber exists, use GEWIS flow (creates MemberUser)
         const gewis = new Gewis(this.manager);
-        await gewis.findOrCreateGEWISUserAndBind(u);
+        await gewis.findOrCreateGEWISUserAndBind(u, SystemActor.LDAP_SYNC);
       } else {
         // Otherwise, use default authentication service flow
         const authService = new AuthenticationService(this.manager);
-        await authService.createUserAndBind(u);
+        await authService.createUserAndBind(u, SystemActor.LDAP_SYNC);
       }
     }
   }
@@ -158,7 +176,7 @@ export default class ADService extends WithManager {
     const members = await this.getUsers(ldapMembers, true);
 
     // Set the memberAuthenticator accordingly
-    await new AuthenticationService(this.manager).setMemberAuthenticator(members, auth.user);
+    await new AuthenticationService(this.manager).setMemberAuthenticator(members, auth.user, SystemActor.LDAP_SYNC);
   }
 
   /**
@@ -175,7 +193,7 @@ export default class ADService extends WithManager {
     // Turn the ldapMembers into SudoSOS users
     const members = await this.getUsers(ldapMembers, true);
 
-    await roleManager.setRoleUsers(members, ldapRole.cn);
+    await roleManager.setRoleUsers(members, ldapRole.cn, SystemActor.LDAP_SYNC);
   }
 
   /**

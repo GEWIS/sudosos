@@ -45,6 +45,7 @@ import ProductOrdering from '../../../src/entity/point-of-sale/product-ordering'
 import QRAuthenticator, { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import QRService from '../../../src/service/qr-service';
 import AuditService from '../../../src/service/audit-service';
+import { SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import RbacSeeder, { SeededRole } from '../../seed/rbac-seeder';
@@ -252,7 +253,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
         expect(rev.pointOfSale.owner.id).to.equal(owner.id);
       });
 
-      await new AuthenticationService().setMemberAuthenticator([owner], organ);
+      await new AuthenticationService().setMemberAuthenticator([owner], organ, SystemActor.LDAP_SYNC);
 
       const ownerIds = [owner, organ].map((o) => o.id);
       [revisions] = await new PointOfSaleService().getPointsOfSale({}, {}, owner);

@@ -23,6 +23,7 @@ import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
 import sinon from 'sinon';
+import Stripe from 'stripe';
 import { request } from '../../helpers/request';
 
 import PaymentRequestController from '../../../src/controller/payment-request-controller';
@@ -33,6 +34,10 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import Swagger from '../../../src/start/swagger';
 import RoleManager from '../../../src/rbac/role-manager';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
+import Mailer from '../../../src/mailer';
+import MailMessage, { Language } from '../../../src/mailer/mail-message';
+import { EmailChannel } from '../../../src/notifications/channels/mail-channel';
+import Config from '../../../src/config';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { PaymentRequestSeeder } from '../../seed';
@@ -43,6 +48,11 @@ import { CreatePaymentRequestRequest } from '../../../src/controller/request/pay
 import { BasePaymentRequestResponse } from '../../../src/controller/response/payment-request-response';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import UserService from '../../../src/service/user-service';
+import { StripeFactory } from '../../../src/service/stripe-service';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('PaymentRequestController', (): void => {
   let ctx: {
@@ -327,7 +337,7 @@ describe('PaymentRequestController', (): void => {
       expect(res.body.amount.amount).to.equal(1250);
       expect(res.body.status).to.equal(PaymentRequestStatus.PENDING);
       expect(ctx.specification.validateModel(
-        'BasePaymentRequestResponse',
+        'CreatedPaymentRequestResponse',
         res.body,
         false,
         true,
@@ -351,6 +361,73 @@ describe('PaymentRequestController', (): void => {
       } finally {
         lookup.restore();
       }
+    });
+
+    describe('email to the beneficiary', () => {
+      let send: sinon.SinonStub;
+
+      beforeEach(() => {
+        send = sinon.stub().resolves();
+        sinon.stub(Mailer, 'getInstance').returns({ send } as unknown as Mailer);
+      });
+
+      afterEach(() => {
+        sinon.restore();
+      });
+
+      async function createFor(email: string) {
+        const beneficiary = await User.save({
+          firstName: 'Alumnus', type: UserType.MEMBER, active: false, email,
+        } as User);
+        const res = await request(ctx.app)
+          .post('/payment-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            forId: beneficiary.id,
+            amount: { amount: 1840, precision: 2, currency: 'EUR' },
+            expiresAt: futureDate(),
+            description: 'Remaining debt',
+          });
+        expect(res.status).to.equal(201);
+        return { beneficiary, res };
+      }
+
+      it('should send the payment link, also to an inactive user', async () => {
+        const { beneficiary, res } = await createFor('alumnus@example.test');
+
+        expect(res.body.emailSent).to.be.true;
+        expect(send.calledOnce).to.be.true;
+        const [to, message] = send.firstCall.args as [User, MailMessage<unknown>];
+        expect(to.id).to.equal(beneficiary.id);
+        const { text } = message.getOptions(to, Language.ENGLISH);
+        expect(text).to.include(`${Config.get().app.frontendUrl}/pay/${res.body.uuid}`);
+        expect(text).to.include('Remaining debt');
+      });
+
+      it('should create the request and report no email when the user has no address', async () => {
+        for (const empty of ['', '   ']) {
+          const { res } = await createFor(empty);
+
+          expect(res.body.emailSent).to.be.false;
+          expect(send.called).to.be.false;
+        }
+      });
+
+      it('should create the request and report no email when sending fails', async () => {
+        send.rejects(new Error('SMTP unavailable'));
+        const { res } = await createFor('unreachable@example.test');
+
+        expect(res.body.emailSent).to.be.false;
+        expect(await PaymentRequest.countBy({ id: res.body.uuid })).to.equal(1);
+      });
+
+      it('should still report emailSent true when logging the notification fails after sending', async () => {
+        sinon.stub(EmailChannel.prototype, 'log').rejects(new Error('log insert failed'));
+        const { res } = await createFor('logged-fail@example.test');
+
+        expect(res.body.emailSent).to.be.true;
+        expect(send.calledOnce).to.be.true;
+      });
     });
 
     it('should record the payment request id on the audit entry', async () => {
@@ -444,6 +521,63 @@ describe('PaymentRequestController', (): void => {
     expect(res.status).to.equal(201);
     return res.body as BasePaymentRequestResponse;
   }
+
+  describe('POST /payment-requests/:id/start', () => {
+    it('should record the start with the signed-in user as actor', async () => {
+      const created = await createPendingRequest();
+      const create = sinon.stub().resolves({ id: 'pi_authenticated_start', client_secret: 'secret_test' });
+      // Only `paymentIntents.create` is exercised by a successful start.
+      const stripeClient = { paymentIntents: { create } } as unknown as Stripe;
+      const factoryStub = sinon.stub(StripeFactory, 'create').returns(stripeClient);
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/start`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(res.status).to.equal(200);
+      } finally {
+        factoryStub.restore();
+      }
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.PAYMENT_REQUEST_START, entityId: created.uuid },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
+      expect(entry.entityId).to.equal(created.uuid);
+      expect(entry.actor.id).to.equal(ctx.localUser.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        stripeId: 'pi_authenticated_start',
+        amount: created.amount,
+      });
+    });
+  });
+
+  ['cancel', 'mark-fulfilled'].forEach((action) => {
+    it(`POST /payment-requests/:id/${action} should return 409 while a payment is processing`, async () => {
+      const created = await createPendingRequest();
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_processing_${action}`,
+        amount: DineroTransformer.Instance.from(900),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: created.uuid, paymentIntentId: intent.id });
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/${action}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ reason: 'bank transfer' });
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('PAYMENT_IN_PROGRESS');
+        expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        stripe.factory.restore();
+      }
+    });
+  });
 
   // Seeder assigns statuses by `i % 4`: 0=PENDING, 1=PAID, 2=CANCELLED, 3=EXPIRED.
   // With count=8 we have two rows per status. We use indices explicitly (rather

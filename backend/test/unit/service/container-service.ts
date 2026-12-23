@@ -43,6 +43,7 @@ import {
 import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import { CreatePointOfSaleParams } from '../../../src/controller/request/point-of-sale-request';
 import AuthenticationService from '../../../src/service/authentication-service';
+import { SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
@@ -317,7 +318,7 @@ describe('ContainerService', async (): Promise<void> => {
         expect(cont.container.owner.id).to.equal(owner2.id);
       });
 
-      await new AuthenticationService().setMemberAuthenticator([owner1], owner2);
+      await new AuthenticationService().setMemberAuthenticator([owner1], owner2, SystemActor.LDAP_SYNC);
 
       const ownerIds = [owner1, owner2].map((o) => o.id);
       [revisions] = await new ContainerService().getContainers({}, {}, owner1);

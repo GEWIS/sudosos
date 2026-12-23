@@ -653,7 +653,7 @@ export default class UserController extends BaseController {
       }
 
       await new AuthenticationService().setUserAuthenticationHash(user,
-        updatePinRequest.pin.toString(), PinAuthenticator);
+        updatePinRequest.pin.toString(), PinAuthenticator, req.token.user);
       await Notifier.getInstance().notify({
         type: NotificationTypes.ChangedPin,
         userId: user.id,
@@ -695,7 +695,7 @@ export default class UserController extends BaseController {
       }
 
       await new AuthenticationService().setUserAuthenticationNfc(user,
-        updateNfcRequest.nfcCode.toString(), NfcAuthenticator);
+        updateNfcRequest.nfcCode.toString(), NfcAuthenticator, req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_nfc.failed', error);
@@ -734,7 +734,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await authService.deleteNfcAuthenticator(parseInt(parameters.id, 10));
+      await authService.deleteNfcAuthenticator(parseInt(parameters.id, 10), req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_nfc.failed', error);
@@ -769,7 +769,7 @@ export default class UserController extends BaseController {
 
       const generatedKey = randomBytes(128).toString('hex');
       await new AuthenticationService().setUserAuthenticationHash(user,
-        generatedKey, KeyAuthenticator);
+        generatedKey, KeyAuthenticator, req.token.user);
       const response = { key: generatedKey } as UpdateKeyResponse;
       res.status(201).json(response);
     } catch (error) {
@@ -805,7 +805,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await new AuthenticationService().deleteKeyAuthenticator(parseInt(params.id, 10));
+      await new AuthenticationService().deleteKeyAuthenticator(parseInt(params.id, 10), req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.delete_key.failed', error);
@@ -878,7 +878,7 @@ export default class UserController extends BaseController {
       }
 
       await authService.setUserAuthenticationHash(user,
-        updateLocalRequest.password, LocalAuthenticator);
+        updateLocalRequest.password, LocalAuthenticator, req.token.user);
       res.status(204).send();
     } catch (error) {
       this.logger.error('user.update_local_password.failed', error);
@@ -1000,7 +1000,7 @@ export default class UserController extends BaseController {
         sendError<UserErrorResponse>(res, 409, 'EMAIL_ALREADY_IN_USE', 'Email address is already in use by another local account.');
         return;
       }
-      const user = await new UserService().createUser(body);
+      const user = await new UserService().createUser(body, req.token.user);
       const response = UserService.asUserResponse(user, true);
       if (!await this.canSeeEmail(req, 'all')) {
         response.email = undefined;
@@ -1119,7 +1119,7 @@ export default class UserController extends BaseController {
       const changes = expiryDate === undefined ? fields : {
         ...fields, expiryDate: parsedExpiryDate, expiryNotificationSent: false,
       };
-      await new UserService().patchUser(id, changes);
+      await new UserService().patchUser(id, changes, req.token.user);
       const updatedUser = await new UserService().getSingleUser(id);
       const response = UserService.asUserResponse(updatedUser, true);
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
@@ -1155,7 +1155,7 @@ export default class UserController extends BaseController {
     }
 
     try {
-      await new UserService().deleteUser(parseInt(parameters.id, 10));
+      await new UserService().deleteUser(parseInt(parameters.id, 10), req.token.user);
       res.status(204).send();
     } catch (error) {
       if (error instanceof NotFoundError) {
@@ -2161,7 +2161,7 @@ export default class UserController extends BaseController {
     try {
       const userId = parseInt(rawUserId, 10);
 
-      const wrapped = await new WrappedService().ensureWrappedForUser(userId);
+      const wrapped = await new WrappedService().ensureWrappedForUser(userId, req.token.user);
       if (wrapped == null) {
         sendError<UserErrorResponse>(res, 404, 'WRAPPED_NOT_FOUND', 'Wrapped not found for user.');
         return;
@@ -2244,7 +2244,7 @@ export default class UserController extends BaseController {
       }
 
       const store = new UserSettingsStore();
-      await store.setSettings(userId, body);
+      await store.setSettings(userId, body, req.token.user);
 
       const settings = await store.getAllSettings(userId);
 
@@ -2331,7 +2331,7 @@ export default class UserController extends BaseController {
       }
 
       const store = new OrganSettingsStore();
-      await store.setSettings(organ.id, body);
+      await store.setSettings(organ.id, body, req.token.user);
       const settings = await store.getAllSettings(organ.id);
       res.json(OrganSettingsStore.asOrganSettingsResponse(settings));
     } catch (error) {
@@ -2401,7 +2401,7 @@ export default class UserController extends BaseController {
         return;
       }
 
-      await new UserService().updateUserType(user, body.userType);
+      await new UserService().updateUserType(user, body.userType, req.token.user);
       const updatedUser = await new UserService().getSingleUser(userId);
       const response = UserService.asUserResponse(updatedUser, true);
       if (!await this.canSeeEmail(req, UserController.getRelation(req))) {

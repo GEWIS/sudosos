@@ -60,7 +60,7 @@ In day-to-day language we usually call:
 
 If you need to move money without a product row, you will almost always end up in the transfer model.
 
-A manual transfer that turns out to be wrong is **reversed**, not removed. `DELETE /transfers/{id}` keeps it and adds a transfer of the same amount in the opposite direction, dated now. `reversesId` on the reversal and `reversedById` on the original link the two. The user's balance is restored, balances on earlier dates do not change, and both lines stay visible in the history. A reversal has no PDF. Reversing a transfer twice, reversing a reversal, or reversing a transfer of a deleted user answers 409. Transfers that belong to another record, such as an invoice or a fine, are undone through that record.
+A manual transfer that turns out to be wrong is **reversed**, not removed. `DELETE /transfers/{id}` keeps it and adds a transfer of the same amount in the opposite direction, dated now. `reversesId` on the reversal and `reversedById` on the original link the two. The user's balance is restored, balances on earlier dates do not change, and both lines stay visible in the history. A reversal has no PDF. Reversing a transfer twice, reversing a reversal, or reversing a transfer of a deleted user answers 409. Transfers that belong to another record, such as an invoice, a fine or a seller payout, are undone through that record.
 
 ## Balance (cached snapshot)
 
@@ -122,7 +122,9 @@ A **seller payout** is a payout transfer for a seller over a time range:
 
 The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, and `GET /seller-payouts/:id/report` is the live report over the window.
 
-A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version. To refund or correct a paid out sale, delete the seller payout, change the transaction, and create a new seller payout for the same range. The new seller payout gets a new number and PDF; the stored PDFs of the deleted seller payout are kept, and its audit log entry names the files.
+A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version.
+
+A deleted seller payout is **reversed**, not removed: the payout stays visible with `reversedAt`, and a transfer dated now returns the money to the seller. Its sales are unlinked, so they can be corrected or refunded, and the same range can be paid out again with a new number and PDF. The reversed payout keeps the PDFs it already had, but no PDF is made for the reversal, and none is made for a payout that was reversed before it had one.
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
 

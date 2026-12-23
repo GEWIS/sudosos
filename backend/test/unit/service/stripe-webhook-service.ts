@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import log4js from 'log4js';
@@ -46,6 +46,8 @@ import PaymentRequestCheckoutService from '../../../src/service/payment-request-
 import Transfer from '../../../src/entity/transactions/transfer';
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
 import TransferService from '../../../src/service/transfer-service';
+import AuditService from '../../../src/service/audit-service';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 const shouldSkipStripe = (process.env.STRIPE_PUBLIC_KEY === '' || process.env.STRIPE_PUBLIC_KEY === undefined
   || process.env.STRIPE_PRIVATE_KEY === '' || process.env.STRIPE_PRIVATE_KEY === undefined);
@@ -180,6 +182,58 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         .to.equal(ctx.dineroTransformer.to(deposit.stripePaymentIntent.amount));
       expect(deposit.transfer.to.id).to.equal(deposit.to.id);
     });
+    it('should record the deposit settlement in the audit log', async () => {
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_settle_audit_${Math.random().toString(36).slice(2)}`,
+        amount: ctx.dineroTransformer.from(1500),
+      });
+      const deposit = await StripeDeposit.save({ stripePaymentIntent: intent, to: ctx.users[0] });
+
+      await AppDataSource.manager.transaction((manager) => new StripeWebhookService(manager)
+        .createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED));
+
+      const settled = await StripeService.getStripeDeposit(deposit.id, { transfer: true, to: true });
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.STRIPE_DEPOSIT_SETTLE, entityId: String(deposit.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.STRIPE_DEPOSIT);
+      expect(entry.entityId).to.equal(String(deposit.id));
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(entry.changes).to.deep.equal({
+        toId: ctx.users[0].id,
+        amount: intent.amount.toObject(),
+        transferId: settled.transfer.id,
+      });
+    });
+    it('should record the deposit cancellation in the audit log', async () => {
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_cancel_audit_${Math.random().toString(36).slice(2)}`,
+        amount: ctx.dineroTransformer.from(1200),
+        cancelledWithAPI: true,
+      });
+      const deposit = await StripeDeposit.save({ stripePaymentIntent: intent, to: ctx.users[0] });
+
+      await AppDataSource.manager.transaction((manager) => new StripeWebhookService(manager)
+        .createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.CANCELLED));
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.STRIPE_DEPOSIT_CANCEL, entityId: String(deposit.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.STRIPE_DEPOSIT);
+      expect(entry.entityId).to.equal(String(deposit.id));
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(entry.changes).to.deep.equal({
+        toId: ctx.users[0].id,
+        amount: intent.amount.toObject(),
+        cancelledWithAPI: true,
+      });
+    });
     it('should correctly create only one success status for terminal payment', async () => {
       const { id } = (ctx.terminalPayments.filter((t) => t.getState() === TerminalPaymentState.PROCESSING))[0];
       let terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
@@ -300,7 +354,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         amount: DineroTransformer.Instance.from(1500),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      const { intentId } = await new PaymentRequestCheckoutService().startPayment(request);
+      const { intentId } = await new PaymentRequestCheckoutService().startPayment(request, admin);
       const attempt = await PaymentRequestAttempt.findOne({
         where: { paymentRequestUuid: request.id },
         relations: { paymentIntent: true },
@@ -539,7 +593,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
             amount: DineroTransformer.Instance.from(1500),
             expiresAt: new Date(Date.now() + 86400000),
           });
-          const { intentId } = await new PaymentRequestCheckoutService().startPayment(request);
+          const { intentId } = await new PaymentRequestCheckoutService().startPayment(request, admin);
           return { admin, request, intentId };
         } finally {
           stripeFactoryStub.restore();
@@ -575,13 +629,16 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         expect(await Transfer.count({ where: { description: intentId } })).to.equal(1);
       });
 
-      it('keeps the credit when the request was cancelled before the payment succeeded', async () => {
+      it('records the success without a credit when the request was cancelled before', async () => {
         const { admin, request, intentId } = await startPaymentRequest();
-        await new PaymentRequestService().cancelPaymentRequest(request, admin);
+        const { id } = await StripePaymentIntent.findOneByOrFail({ stripeId: intentId });
+        await new PaymentRequestService().cancelPaymentRequest(request, admin, [id]);
 
         await expect(handleWebhookEvent(succeeded(intentId))).to.eventually.be.fulfilled;
 
-        expect(await Transfer.count({ where: { description: intentId } })).to.equal(1);
+        const intent = await StripePaymentIntent.findOneByOrFail({ id });
+        expect(intent.paymentIntentStatuses.map((status) => status.state)).to.include(StripePaymentIntentState.SUCCEEDED);
+        expect(await Transfer.count({ where: { description: intentId } })).to.equal(0);
         expect((await PaymentRequest.findOne({ where: { id: request.id } })).status)
           .to.equal(PaymentRequestStatus.CANCELLED);
       });
@@ -614,7 +671,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         amount: DineroTransformer.Instance.from(1500),
         expiresAt: new Date(Date.now() + 86400000),
       });
-      const { intentId } = await new PaymentRequestCheckoutService().startPayment(request);
+      const { intentId } = await new PaymentRequestCheckoutService().startPayment(request, admin);
 
       await handleWebhookEvent(event('payment_intent.payment_failed', intentId));
       expect((await PaymentRequest.findOne({ where: { id: request.id } })).status).to.not.equal(PaymentRequestStatus.PAID);
@@ -841,7 +898,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
         .resolves({ id: readerId } as StripePaymentTerminal);
       stubs.push(startStub, getTerminalStub);
       const retry = () => AppDataSource.manager.transaction(async (manager) => new TerminalPaymentService(manager)
-        .startTerminalPayment(id, { stripeTerminalId: readerId }));
+        .startTerminalPayment(id, { stripeTerminalId: readerId }, ctx.users[0]));
 
       // Declined twice on the same reader
       for (let i = 0; i < 2; i += 1) {
@@ -921,6 +978,38 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
       expect(terminalPayment.getState()).to.equal(TerminalPaymentState.CANCELLED);
       expect(terminalPayment.temporaryTransaction).to.be.null;
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(terminalPayment.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(terminalPayment.id));
+      expect(entry.actor).to.be.null;
+      expect(entry.systemActor).to.equal(SystemActor.STRIPE);
+      expect(entry.changes).to.be.null;
+    });
+    it('should reject and leave the terminal payment open when the cancellation audit entry fails', async () => {
+      let terminalPayment = await getPayableTerminalPayment(3);
+      const { stripeId } = terminalPayment.stripePaymentIntent;
+      const auditStub = sinon.stub(AuditService.prototype, 'log')
+        .rejects(new QueryFailedError('INSERT INTO audit_log_entry', [], new Error('disk full')));
+      stubs.push(auditStub);
+
+      // Only the event type and payment intent id are read by the service.
+      const cancelEvent = {
+        type: 'payment_intent.canceled',
+        api_version: STRIPE_API_VERSION,
+        data: { object: { id: stripeId } },
+      } as unknown as Stripe.Event;
+      await expect(handleWebhookEvent(cancelEvent)).to.eventually.be.rejectedWith(QueryFailedError);
+
+      terminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment.id);
+      expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(terminalPayment.temporaryTransaction).to.not.be.null;
+      expect(terminalPayment.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state))
+        .to.not.include(StripePaymentIntentState.CANCELLED);
     });
     it('should keep a paid terminal payment paid when a decline arrives after the success', async () => {
       // Stripe does not guarantee the order of its events, so the

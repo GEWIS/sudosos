@@ -54,6 +54,8 @@ export const MAX_STRING_SIZE = () => new ValidationError('is too long.');
 
 export const NULL_VALUE = () => new ValidationError('must not be null.');
 
+export const INVALID_IBAN = () => new ValidationError('must be a valid IBAN.');
+
 export const DUPLICATE_TOKEN = () => new ValidationError('token already in use.');
 
 export const INVALID_USER_TYPE = () => new ValidationError('type is not a valid UserType.');

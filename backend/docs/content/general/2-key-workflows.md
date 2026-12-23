@@ -145,7 +145,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - Treasurer (or a user for themself) creates a fixed-amount top-up request with an expiry. The recipient opens a share link (no login), pays via Stripe, and the money is credited to the linked user's balance.
 
 **API surface**
-- `POST /payment-requests` (create; admin can create for anyone, regular users only for themselves)
+- `POST /payment-requests` (create and email the link to the beneficiary; admin can create for anyone, regular users only for themselves)
 - `GET /payment-requests` (admin only: list all)
 - `GET /users/:id/payment-requests` (admin for any user, regular users only for themselves)
 - `GET /payment-requests/:id` (read a single request; admin sees all, user sees own)
@@ -158,7 +158,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 **Entities touched**
 - `PaymentRequest` (UUID pk, immutable amount, derived status)
 - `PaymentRequestAttempt` (join table) links a `PaymentRequest` to each `StripePaymentIntent` it spawned — one request can have many intents (retries)
-- Each credit records its source in `Transfer.paymentRequest`. An external fulfilment and a later successful Stripe attempt can both credit the same request. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
+- Each credit records its source in `Transfer.paymentRequest`. A request is credited once. Requests closed before this rule may have two credits: one from an external fulfilment and one from a later Stripe payment. Older Stripe-backed requests may also have a `StripeDeposit`; their credits count in the payment-request category.
 
 **Lifecycle (derived status)**
 - `PENDING` → `PAID` when a linked Stripe intent succeeds.
@@ -168,8 +168,12 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Critical checks**
 - amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
+- the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests
-- the Stripe webhook flow idempotently calls `markPaid`: already-paid requests are left unchanged, cancelled requests refuse to flip, and expired-but-settled requests still become `PAID` (the money arrived, the clock is secondary)
+- cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing
+- once a Stripe payment settles the request, its other open checkouts are cancelled at Stripe
+- a Stripe payment that succeeds after the request was paid or cancelled is not credited. It is logged as `payment_request.settle.already_closed` and recorded in the audit log as `payment_request.settle_refused`, both with the Stripe id, and needs a manual refund in Stripe
+- expired-but-settled requests are credited and become `PAID` (the money arrived, the clock is secondary)
 
 **Invoices vs. payment requests**
 - Invoices create their own credit transfer on behalf of the user (a "paper-trail top-up").
@@ -186,16 +190,23 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `POST /payout-requests/:id/deny` (treasurer denies the request)
 - `POST /payout-requests/:id/cancel` (requester cancels their own request)
 - `GET /payout-requests` and `GET /payout-requests/:id` (read)
-- `GET /payout-requests/:id/pdf` (PDF)
+- `GET /payout-requests/:id/pdf/download` (download the PDF of an approved request)
 
 **Entities touched**
 - `PayoutRequest` and `PayoutRequestStatus` records
 - payout transfers (user → void) that move money out of the user account
 
 **Critical checks**
+- the amount is positive and in the system currency and precision
+- the bank account number is a valid IBAN from any country supported by `validator`'s `isIBAN`, including its check digits
+- the bank account name is not blank and at most 255 characters
+- the requester is a member, local user or local admin; organs are paid out through seller payouts and invoice accounts are settled with invoices
 - user has sufficient balance at request time and at approval time
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request
+- only an `APPROVED` request has a PDF, because the PDF states that the money was paid out; any other state answers `409`
+- account closure: `UserService.closeUser` cancels the open requests of a user it deletes, in the same transaction. Approving a request of a deleted user answers 409 `USER_DELETED`, also when a late deposit credited the account. Denying it is still possible.
+- every status in `GET /payout-requests/:id` names who set it in `changedBy`. It is absent when a sync deleted the requester, or for older statuses that are not in the audit log.
 
 ## Fine round (debt warnings and fines)
 

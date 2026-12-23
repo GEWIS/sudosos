@@ -89,6 +89,7 @@
           "dates": "Dates",
           "details": "Details",
           "deleted": "Payout deleted",
+          "reversed": "Reversed",
           "deleteError": "Error deleting payout",
           "CreatePayout": "Create payout",
           "actions": "Actions",

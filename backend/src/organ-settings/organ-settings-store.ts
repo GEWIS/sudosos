@@ -25,10 +25,13 @@
  */
 
 import { In } from 'typeorm';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import OrganSetting, { IOrganSettings } from '../entity/organ-setting';
 import OrganSettingsDefaults from './organ-settings-defaults';
 import { OrganBrandingResponse, OrganSettingsResponse } from '../controller/response/organ-settings-response';
+import User from '../entity/user/user';
+import AuditService from '../service/audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
  * The theme of one organ, as shown to the organ's members and on its points of sale.
@@ -64,13 +67,13 @@ export default class OrganSettingsStore extends WithManager {
   }
 
   /**
-   * Update or create a single organ setting. If value is null, the row is deleted, so the
-   * default applies again.
+   * Update or create a single organ setting without writing an audit entry. If value is null,
+   * the row is deleted, so the default applies again.
    * @param organId - The ID of the organ
    * @param key - The setting key
    * @param value - The setting value
    */
-  public async setSetting<T extends keyof IOrganSettings>(
+  private async setSetting<T extends keyof IOrganSettings>(
     organId: number, key: T, value: IOrganSettings[T] | null,
   ): Promise<void> {
     const setting = await this.manager.findOne(OrganSetting, { where: { organId, key } });
@@ -91,16 +94,32 @@ export default class OrganSettingsStore extends WithManager {
 
   /**
    * Update multiple organ settings at once. Undefined values are ignored; null values reset the
-   * setting to its default.
+   * setting to its default. The changed settings are recorded in the audit log.
    * @param organId - The ID of the organ
    * @param settings - Partial settings object with key-value pairs to update
+   * @param actor - The user changing the settings, recorded in the audit log.
    */
-  public async setSettings(organId: number, settings: OrganSettingsUpdate): Promise<void> {
-    const entries = Object.entries(settings) as [keyof IOrganSettings, IOrganSettings[keyof IOrganSettings] | null][];
-    for (const [key, value] of entries) {
-      if (value === undefined) continue;
-      await this.setSetting(organId, key, value);
-    }
+  public async setSettings(organId: number, settings: OrganSettingsUpdate, actor: User): Promise<void> {
+    return runInTransaction(this.manager, async (manager) => {
+      const store = new OrganSettingsStore(manager);
+      const before = await store.getAllSettings(organId);
+      const entries = Object.entries(settings) as [keyof IOrganSettings, IOrganSettings[keyof IOrganSettings] | null][];
+      for (const [key, value] of entries) {
+        if (value === undefined) continue;
+        await store.setSetting(organId, key, value);
+      }
+
+      const after = await store.getAllSettings(organId);
+      const changes = AuditService.diff({ ...before }, { ...after });
+      if (changes) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.ORGAN_UPDATE_SETTINGS,
+          entityType: AuditEntityType.USER,
+          entityId: organId,
+          changes,
+        });
+      }
+    });
   }
 
   /**

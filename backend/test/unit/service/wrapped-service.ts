@@ -25,6 +25,7 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import Database from '../../../src/database/database';
 import WrappedService, { UpdateWrappedParameters } from '../../../src/service/wrapped-service';
 import UserService from '../../../src/service/user-service';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import Wrapped from '../../../src/entity/wrapped';
@@ -563,14 +564,14 @@ describe('WrappedService', (): void => {
       await update({ year: YEAR - 1 });
       await update();
 
-      await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: false });
+      await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: false }, ctx.alice);
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect(await WrappedOrganMember.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect((await wrappedOf(ctx.carol)).transactionCount).to.equal(1);
       } finally {
-        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
       }
     });
 
@@ -585,16 +586,57 @@ describe('WrappedService', (): void => {
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
       } finally {
-        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true });
+        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
       }
     });
 
     it('should keep the Wrapped when other properties of the user change', async () => {
       await update();
 
-      await new UserService().updateUser(ctx.bob.id, { nickname: 'Bobby' });
+      await new UserService().updateUser(ctx.bob.id, { nickname: 'Bobby' }, ctx.alice);
 
       expect(await wrappedOf(ctx.bob)).to.not.be.null;
+    });
+  });
+
+  describe('ensureWrappedForUser', () => {
+    it('should record computing a new Wrapped and not reuse of an existing one', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      try {
+        const wrapped = await ctx.service.ensureWrappedForUser(ctx.alice.id, ctx.bob);
+        expect(wrapped.year).to.equal(YEAR);
+
+        const filter = {
+          action: AuditAction.USER_COMPUTE_WRAPPED,
+          entityType: AuditEntityType.USER,
+          entityId: String(ctx.alice.id),
+        };
+        const entries = await AuditLogEntry.find({ where: filter });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(ctx.bob.id);
+        expect(entries[0].changes).to.deep.equal({ year: YEAR });
+
+        await ctx.service.ensureWrappedForUser(ctx.alice.id, ctx.bob);
+        expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+      }
+    });
+
+    it('should write no entry when no Wrapped was created', async () => {
+      process.env.WRAPPED_YEAR = String(YEAR);
+      try {
+        expect(await ctx.service.ensureWrappedForUser(ctx.optedOut.id, ctx.bob)).to.be.undefined;
+        expect(await AuditLogEntry.count({
+          where: {
+            action: AuditAction.USER_COMPUTE_WRAPPED,
+            entityType: AuditEntityType.USER,
+            entityId: String(ctx.optedOut.id),
+          },
+        })).to.equal(0);
+      } finally {
+        delete process.env.WRAPPED_YEAR;
+      }
     });
   });
 

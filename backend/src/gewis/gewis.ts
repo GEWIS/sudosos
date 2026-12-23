@@ -33,8 +33,10 @@ import AuthenticationService from '../service/authentication-service';
 import { asNumber } from '../helpers/validators';
 import { bindUser, LDAPUser } from '../helpers/ad';
 import GewiswebToken from './gewisweb-token';
-import WithManager from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import UserService from '../service/user-service';
+import AuditService from '../service/audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { webResponseToUpdate } from './helpers/gewis-helper';
 
 /**
@@ -51,34 +53,45 @@ export default class Gewis extends WithManager {
   /**
    * This function creates a new user if needed and binds it to a GEWIS number and AD account.
    * @param ADUser
+   * @param syncActor - The sync that binds the account instead of the member themselves.
    */
-  public async findOrCreateGEWISUserAndBind(ADUser: LDAPUser): Promise<User> {
+  public async findOrCreateGEWISUserAndBind(
+    ADUser: LDAPUser, syncActor?: SystemActor,
+  ): Promise<User> {
     // The employeeNumber is the leading truth for m-number.
     if (!ADUser.mNumber) return undefined;
-    let memberUser;
+    let memberUser: MemberUser | undefined;
 
     try {
       const memberId = asNumber(ADUser.mNumber);
-      // Check if Member User already exists.
-      memberUser = await this.manager.findOne(MemberUser, {
-        where: { memberId },
-        relations: { user: true },
-      });
-      if (memberUser) {
-        // Deleted users may not log in; reject before binding so no authenticator is created
-        if (memberUser.user.deleted) return undefined;
-        // If user exists we only have to bind the AD user
-        await bindUser(this.manager, ADUser, memberUser.user);
-      } else {
+      memberUser = await runInTransaction(this.manager, async (manager) => {
+        // Check if Member User already exists.
+        const existing = await manager.findOne(MemberUser, {
+          where: { memberId },
+          relations: { user: true },
+        });
+        if (existing) {
+          // Deleted users may not log in; reject before binding so no authenticator is created
+          if (existing.user.deleted) return undefined;
+          // If user exists we only have to bind the AD user
+          await bindUser(manager, ADUser, existing.user);
+          await new AuditService(manager).log(syncActor ?? existing.user, {
+            action: AuditAction.USER_SET_AUTHENTICATOR,
+            entityType: AuditEntityType.USER,
+            entityId: existing.user.id,
+            changes: { authenticator: 'ldap' },
+          });
+          return existing;
+        }
         // If m-account does not exist we create an account and bind it.
-        const u = await new AuthenticationService(this.manager).createUserAndBind(ADUser);
-        memberUser = await this.createMemberUser(u, memberId);
-      }
+        const u = await new AuthenticationService(manager).createUserAndBind(ADUser, syncActor);
+        return new Gewis(manager).createMemberUser(u, memberId);
+      });
     } catch (error) {
       return undefined;
     }
 
-    return memberUser.user;
+    return memberUser?.user;
   }
 
   /**
@@ -100,12 +113,16 @@ export default class Gewis extends WithManager {
       memberUser = await this.createUserFromWeb(token);
     } else {
       const update = webResponseToUpdate(token);
-      memberUser.user = await new UserService(this.manager).updateUser(memberUser.user.id, { ...update, active: true });
+      memberUser.user = await new UserService(this.manager).updateUser(
+        memberUser.user.id, { ...update, active: true }, memberUser.user,
+      );
     }
 
     // If a LOCAL_USER authenticates through GEWIS, implicitly convert the account back to a MEMBER account
     if (memberUser.user.type === UserType.LOCAL_USER) {
-      await new UserService(this.manager).updateUserType(memberUser.user, UserType.MEMBER);
+      await new UserService(this.manager).updateUserType(
+        memberUser.user, UserType.MEMBER, memberUser.user,
+      );
     }
     return memberUser;
   }
@@ -124,8 +141,19 @@ export default class Gewis extends WithManager {
       ofAge: token.is_18_plus,
       canGoIntoDebt: true,
     } as User) as User;
-    const u = await this.manager.save(user);
-    return this.createMemberUser(u, Number(token.sub));
+    const memberId = Number(token.sub);
+
+    return runInTransaction(this.manager, async (manager) => {
+      const u = await manager.save(user);
+      const memberUser = await new Gewis(manager).createMemberUser(u, memberId);
+      await new AuditService(manager).log(u, {
+        action: AuditAction.USER_CREATE,
+        entityType: AuditEntityType.USER,
+        entityId: u.id,
+        changes: { type: UserType[u.type] },
+      });
+      return memberUser;
+    });
   }
 
   /**

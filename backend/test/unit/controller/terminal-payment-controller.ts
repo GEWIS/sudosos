@@ -35,6 +35,7 @@ import Database from '../../../src/database/database';
 import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/transactions/terminal/terminal-payment';
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import User, { UserType } from '../../../src/entity/user/user';
 import Config from '../../../src/config';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -320,6 +321,21 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       // A new terminal payment (with its Stripe payment intent) was created
       expect(await TerminalPayment.count()).to.equal(countBefore + 1);
       expect(paymentIntentsCreateStub).to.be.calledOnce;
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CREATE, entityId: String(res.body.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(res.body.id));
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({
+        fromId: ctx.validTransactionRequest.from,
+        pointOfSaleId: ctx.validTransactionRequest.pointOfSale.id,
+        amount: res.body.amount,
+      });
 
       // Cleanup: remove the created terminal payment and its dependent records,
       // so the system is back to its initial state.
@@ -763,6 +779,17 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect((await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id))!.getState())
         .to.equal(TerminalPaymentState.PROCESSING);
 
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_START, entityId: String(terminalPayment!.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(terminalPayment!.id));
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.systemActor).to.be.null;
+      expect(entry.changes).to.deep.equal({ stripeTerminalId: FAKE_READER_ID });
+
       // Cleanup: revert to CREATED so the other tests that rely on this shared
       // seeded payment being CREATED (in particular the cancel test, whose stub
       // set does not include `terminal.readers.cancelAction`) are not affected.
@@ -1037,6 +1064,16 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       // The change is persisted: the terminal payment is now cancelled
       const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(terminalPayment!.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(terminalPayment!.id));
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.systemActor).to.be.null;
     });
 
     it('should cancel a declined terminal payment and return HTTP 200', async () => {
@@ -1075,6 +1112,16 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
       const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(ctx.posTerminalPayment.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
+
+      const entry = await AuditLogEntry.findOne({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(ctx.posTerminalPayment.id) },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.TERMINAL_PAYMENT);
+      expect(entry.entityId).to.equal(String(ctx.posTerminalPayment.id));
+      expect(entry.actor.id).to.equal(ctx.posUser.id);
+      expect(entry.systemActor).to.be.null;
     });
   });
 });

@@ -28,7 +28,7 @@ import { isDeepStrictEqual } from 'node:util';
 import log4js, { Logger } from 'log4js';
 import { FindManyOptions, FindOptionsWhereProperty } from 'typeorm';
 import WithManager from '../database/with-manager';
-import AuditLogEntry, { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
 import UserService from './user-service';
 import { AuditLogEntryResponse } from '../controller/response/audit-log-response';
@@ -37,7 +37,21 @@ import { applyConfiguredLogLevel } from '../helpers/logging';
 import QueryFilter from '../helpers/query-filter';
 
 /**
- * A financial mutation to record.
+ * Who performed a mutation: a user, or the part of the system that did it on its own.
+ */
+export type AuditActor = User | SystemActor;
+
+const SYSTEM_ACTOR_NAMES: Record<SystemActor, string> = {
+  [SystemActor.LDAP_SYNC]: 'LDAP sync',
+  [SystemActor.GEWISDB_SYNC]: 'GEWISDB sync',
+  [SystemActor.USER_EXPIRY]: 'Account expiry',
+  [SystemActor.STRIPE]: 'Stripe',
+  [SystemActor.PAYMENT_LINK]: 'Public payment link',
+  [SystemActor.PASSWORD_RESET_REQUEST]: 'Password reset request',
+};
+
+/**
+ * A mutation to record.
  */
 export interface AuditEvent {
   action: AuditAction;
@@ -75,7 +89,7 @@ export interface AuditLogFilterParameters {
 }
 
 /**
- * Records and reads the audit log of financial mutations.
+ * Records and reads the audit log.
  *
  * Entries are append-only. There is deliberately no way to update or delete one,
  * and no retention job that expires them: bookkeeping needs the trail to stay
@@ -97,6 +111,7 @@ export default class AuditService extends WithManager {
       version: entry.version,
       actor: entry.actor ? UserService.asBaseUserResponse(entry.actor, false) : undefined,
       actorName: entry.actorName,
+      systemActor: entry.systemActor ?? undefined,
       action: entry.action,
       entityType: entry.entityType,
       entityId: entry.entityId ?? undefined,
@@ -134,7 +149,7 @@ export default class AuditService extends WithManager {
   }
 
   /**
-   * Record a financial mutation.
+   * Record a mutation.
    *
    * When the caller already runs the mutation in a transaction, construct this
    * service with that transaction's manager: the entry then commits with the
@@ -143,18 +158,14 @@ export default class AuditService extends WithManager {
    * The `AUDIT` log line is emitted once the entry is written, which inside a
    * transaction is before it commits. The table is the record; the log line is a
    * pointer to it.
-   * @param actor - the user that performed the mutation.
+   * @param actor - the user that performed the mutation, or the part of the system that did
+   * when no user was involved.
    * @param event - the mutation to record.
    */
-  public async log(actor: User, event: AuditEvent): Promise<AuditLogEntry> {
-    // The actor usually comes from a token, which carries the name as it was at login.
-    // Read the current one, so the entry holds the name the actor had at the time.
-    const current = await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowDeleted: true, allowPos: true }));
-
+  public async log(actor: AuditActor, event: AuditEvent): Promise<AuditLogEntry> {
     // Append-only table: insert (not save/upsert) so an id can never update an existing row.
     const { identifiers } = await this.manager.insert(AuditLogEntry, {
-      actor: { id: actor.id },
-      actorName: AuditService.nameOf(current ?? actor),
+      ...await this.describeActor(actor),
       action: event.action,
       entityType: event.entityType,
       entityId: event.entityId !== undefined ? String(event.entityId) : null,
@@ -167,11 +178,24 @@ export default class AuditService extends WithManager {
     this.logger.audit(event.action, {
       entityType: event.entityType,
       entityId: event.entityId,
-      actorId: actor.id,
+      actorId: entry.actor?.id,
+      systemActor: entry.systemActor ?? undefined,
       auditLogEntryId: entry.id,
     });
 
     return entry;
+  }
+
+  private async describeActor(
+    actor: AuditActor,
+  ): Promise<{ actor: { id: number } | null, actorName: string, systemActor: SystemActor | null }> {
+    if (typeof actor === 'string') {
+      return { actor: null, actorName: SYSTEM_ACTOR_NAMES[actor], systemActor: actor };
+    }
+    // The actor usually comes from a token, which carries the name as it was at login.
+    // Read the current one, so the entry holds the name the actor had at the time.
+    const current = await this.manager.findOne(User, UserService.getOptions({ id: actor.id, allowDeleted: true, allowPos: true }));
+    return { actor: { id: actor.id }, actorName: AuditService.nameOf(current ?? actor), systemActor: null };
   }
 
   public static getOptions(filters: AuditLogFilterParameters): FindManyOptions<AuditLogEntry> {

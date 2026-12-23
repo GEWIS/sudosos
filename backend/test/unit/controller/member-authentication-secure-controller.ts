@@ -83,7 +83,7 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     } as MemberUser);
 
     // Set up PIN authenticator for the member user
-    await new AuthenticationService().setUserAuthenticationHash(memberUser, '1234', PinAuthenticator);
+    await new AuthenticationService().setUserAuthenticationHash(memberUser, '1234', PinAuthenticator, memberUser);
 
     // Create POS user and point of sale
     const { pointsOfSale, pointOfSaleUsers } = await new PointOfSaleSeeder().seed([memberUser]);

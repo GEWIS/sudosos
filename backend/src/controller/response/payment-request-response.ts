@@ -68,6 +68,17 @@ export interface BasePaymentRequestResponse extends BaseResponseWithoutId {
 }
 
 /**
+ * Response to creating a payment request. `emailSent` tells the creator whether they have
+ * to share the link themselves.
+ *
+ * @typedef {allOf|BasePaymentRequestResponse} CreatedPaymentRequestResponse
+ * @property {boolean} emailSent.required - Whether an email with the payment link was accepted for sending to the beneficiary. False when they have no email address or sending failed.
+ */
+export interface CreatedPaymentRequestResponse extends BasePaymentRequestResponse {
+  emailSent: boolean;
+}
+
+/**
  * Minimal response returned to unauthenticated callers of the public share
  * link endpoint. It deliberately omits `createdBy`, `cancelledBy`, and other
  * internal audit fields — anyone with the link can see it, so we leak as

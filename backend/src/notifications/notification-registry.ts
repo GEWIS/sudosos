@@ -25,6 +25,7 @@ import {
   HelloWorldOptions,
   InactiveAdministrativeCostNotificationOptions,
   MembershipExpiryNotificationOptions,
+  PaymentRequestCreatedOptions,
   TransactionNotificationOptions,
   UserDebtNotificationOptions,
   UserDebtReminderOptions,
@@ -66,6 +67,12 @@ NotificationTypeRegistry.register<MembershipExpiryNotificationOptions>({
 NotificationTypeRegistry.register<WelcomeWithResetOptions>({
   type: NotificationTypes.PasswordReset,
   paramClass: WelcomeWithResetOptions,
+  isMandatory: true,
+});
+
+NotificationTypeRegistry.register<PaymentRequestCreatedOptions>({
+  type: NotificationTypes.PaymentRequestCreated,
+  paramClass: PaymentRequestCreatedOptions,
   isMandatory: true,
 });
 

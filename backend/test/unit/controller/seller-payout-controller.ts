@@ -236,7 +236,7 @@ describe('SellerPayoutController', () => {
       expect(body.reference).to.equal(sellerPayout.reference);
     });
     it('should return HTTP 404 if seller payout does not exist', async () => {
-      const id = ctx.sellerPayouts.length + 1;
+      const id = (await SellerPayout.count()) + 1;
       const res = await request(ctx.app)
         .get(`/seller-payouts/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -270,7 +270,7 @@ describe('SellerPayoutController', () => {
       expect(body.totalInclVat.amount).equals(sellerPayout.amount.getAmount());
     });
     it('should return HTTP 404 if seller payout does not exist', async () => {
-      const id = ctx.sellerPayouts.length + 1;
+      const id = (await SellerPayout.count()) + 1;
       const res = await request(ctx.app)
         .get(`/seller-payouts/${id}/report`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -308,7 +308,7 @@ describe('SellerPayoutController', () => {
       expect(res.status).to.equal(200);
     });
     it('should return HTTP 404 if seller payout does not exist', async () => {
-      const id = ctx.sellerPayouts.length + 1;
+      const id = (await SellerPayout.count()) + 1;
       const res = await request(ctx.app)
         .get(`/seller-payouts/${id}/report/pdf`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -793,7 +793,7 @@ describe('SellerPayoutController', () => {
       await SellerPayout.save(sellerPayout);
     });
     it('should return HTTP 404 if seller payout does not exist', async () => {
-      const id = ctx.sellerPayouts.length + 1;
+      const id = (await SellerPayout.count()) + 1;
       const res = await request(ctx.app)
         .patch(`/seller-payouts/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -892,7 +892,7 @@ describe('SellerPayoutController', () => {
   });
 
   describe('DELETE /seller-payouts/{id}', () => {
-    it('should return HTTP 204 and delete the seller payout', async () => {
+    it('should return HTTP 204 and keep the seller payout as reversed', async () => {
       const sellerPayout = ctx.sellerPayouts[0];
       const res = await request(ctx.app)
         .delete(`/seller-payouts/${sellerPayout.id}`)
@@ -900,13 +900,55 @@ describe('SellerPayoutController', () => {
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
 
-      const dbSellerPayout = await SellerPayout.findOne({ where: { id: sellerPayout.id } });
-      expect(dbSellerPayout).to.be.null;
-      const dbTransfer = await Transfer.findOne({ where: { id: sellerPayout.transfer.id } });
-      expect(dbTransfer).to.be.null;
+      const reversal = await Transfer.findOneOrFail({ where: { reversesId: sellerPayout.transfer.id } });
+      const reversed = await request(ctx.app)
+        .get(`/seller-payouts/${sellerPayout.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(reversed.body.reversedAt).to.equal(reversal.createdAt.toISOString());
+      expect(ctx.specification.validateModel('SellerPayoutResponse', reversed.body, false, true).valid).to.be.true;
+    });
+    it('should return HTTP 409 when changing or deleting a reversed seller payout', async () => {
+      const { id, amount } = ctx.sellerPayouts[0];
+      const body = { code: 'SELLER_PAYOUT_REVERSED', message: 'Seller payout is reversed.' };
+
+      const patched = await request(ctx.app)
+        .patch(`/seller-payouts/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ amount: amount.toObject() });
+      expect(patched.status).to.equal(409);
+      expect(patched.body).to.deep.equal(body);
+
+      const deleted = await request(ctx.app)
+        .delete(`/seller-payouts/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(deleted.status).to.equal(409);
+      expect(deleted.body).to.deep.equal(body);
+    });
+    it('should keep the PDF of a reversed seller payout, but not make a new one', async () => {
+      const compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      const { id, requestedBy } = ctx.sellerPayouts[0];
+      const getPdf = () => request(ctx.app)
+        .get(`/seller-payouts/${id}/report/pdf`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      await SellerPayoutPdf.delete({ sellerPayout: { id } });
+      const without = await getPdf();
+      expect(without.status).to.equal(409);
+      expect(without.body.code).to.equal('SELLER_PAYOUT_REVERSED');
+
+      // An older version, which a payout that is not reversed would render again.
+      await SellerPayoutPdf.save(Object.assign(new SellerPayoutPdf(), {
+        downloadName: 'issued.pdf', location: 'issued.pdf', createdBy: requestedBy, hash: 'issued',
+        documentVersion: 0, sellerPayout: ctx.sellerPayouts[0],
+      }));
+      const stored = await getPdf();
+      expect(stored.status).to.equal(200);
+      expect(stored.body.pdf).to.equal('issued.pdf');
+      expect(compileStub).to.not.have.been.called;
+      compileStub.restore();
     });
     it('should return HTTP 404 if seller payout does not exist', async () => {
-      const id = ctx.sellerPayouts.length + 1;
+      const id = (await SellerPayout.count()) + 1;
       const res = await request(ctx.app)
         .delete(`/seller-payouts/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -923,12 +965,24 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.userToken}`);
       expect(res.status).to.equal(403);
     });
+    it('should return HTTP 409 when deleting a seller payout of a deleted seller', async () => {
+      const sellerPayout = ctx.sellerPayouts[1];
+      await User.update(sellerPayout.requestedBy.id, { deleted: true });
+      try {
+        const res = await request(ctx.app)
+          .delete(`/seller-payouts/${sellerPayout.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'USER_DELETED',
+          message: 'The seller is deleted.',
+        });
+      } finally {
+        await User.update(sellerPayout.requestedBy.id, { deleted: false });
+      }
+    });
     it('should record the deletion in the audit log', async () => {
       const sellerPayout = ctx.sellerPayouts[1];
-      const pdfs = await SellerPayoutPdf.find({
-        where: { sellerPayout: { id: sellerPayout.id } }, order: { documentVersion: 'ASC' },
-      });
-      expect(pdfs).to.not.be.empty;
       const res = await request(ctx.app)
         .delete(`/seller-payouts/${sellerPayout.id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -941,10 +995,11 @@ describe('SellerPayoutController', () => {
       expect(entry).to.not.be.null;
       expect(entry.entityType).to.equal(AuditEntityType.SELLER_PAYOUT);
       expect(entry.actor.id).to.equal(ctx.admin.id);
+      const reversal = await Transfer.findOneOrFail({ where: { reversesId: sellerPayout.transfer.id } });
       expect(entry.changes).to.deep.equal({
         amount: sellerPayout.amount.toObject(),
         reference: sellerPayout.reference,
-        pdfs: pdfs.map((pdf) => pdf.downloadName),
+        reversedById: reversal.id,
       });
     });
   });

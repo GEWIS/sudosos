@@ -200,7 +200,7 @@ export default class WriteOffService extends WithManager {
 
     return runInTransactionWithLockedUsers(this.manager, [user.id], async (manager) => {
       const writeOff = await new WriteOffService(manager).createWriteOff(user);
-      await new UserService(manager).closeUser(user.id, true, resolvedDepositIds);
+      await new UserService(manager).closeUser(user.id, actor, true, resolvedDepositIds);
       await manager.delete(NfcAuthenticator, user.id);
       await new AuditService(manager).log(actor, {
         action: AuditAction.WRITE_OFF_CREATE,

@@ -110,7 +110,7 @@ export default class ServerSettingsController extends BaseController {
       const body = req.body as UpdateMaintenanceModeRequest;
 
       const store = ServerSettingsStore.getInstance();
-      await store.setSetting('maintenanceMode', body.enabled);
+      await store.updateSetting('maintenanceMode', body.enabled, req.token.user);
 
       // Send websocket message to POS. The setting is already persisted, so a
       // broadcasting failure must not report the successful write as failed.
@@ -174,7 +174,7 @@ export default class ServerSettingsController extends BaseController {
       const enabled = asBoolean(body.enabled);
 
       const store = ServerSettingsStore.getInstance();
-      await store.setSetting('wrappedEnabled', enabled);
+      await store.updateSetting('wrappedEnabled', enabled, req.token.user);
 
       res.status(204).send();
     } catch (error) {

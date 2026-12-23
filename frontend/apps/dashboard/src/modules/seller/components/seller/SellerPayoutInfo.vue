@@ -5,6 +5,9 @@
         <span
           ><strong>{{ `${t('modules.seller.payouts.payout.id')}:` }}</strong> {{ `SDS-SP-${payout.id}` }}</span
         >
+        <span v-if="payout.reversedAt" class="font-bold text-red-500">
+          {{ `${t('modules.seller.payouts.payout.reversed')}: ${formatDateFromString(payout.reversedAt)}` }}
+        </span>
         <span>
           <strong>{{ `${t('modules.seller.payouts.payout.dates')}:` }}</strong>
           {{ `${formatDateFromString(payout?.startDate)} ${t('common.till')} ${formatDateFromString(payout.endDate)}` }}
@@ -14,14 +17,14 @@
           <InputNumber
             v-model="payoutAmount as number"
             currency="EUR"
-            :disabled="verifySuccess === null || verifySuccess"
+            :disabled="!!payout.reversedAt || verifySuccess === null || verifySuccess"
             locale="nl-NL"
             :min="0.0"
             mode="currency"
             @update:model-value="touched = true"
           />
         </span>
-        <span v-if="verifySuccess === false && verifyAmount" class="font-bold text-red-500">
+        <span v-if="!payout.reversedAt && verifySuccess === false && verifyAmount" class="font-bold text-red-500">
           <i class="pi pi-exclamation-triangle text-red-500"></i>
           {{ `${t('modules.seller.payouts.payout.report')}: `
           }}{{ formatPrice({ amount: verifyAmount, currency: 'EUR', precision: 2 }) }}
@@ -52,6 +55,7 @@
       <div class="flex flex-row gap-2 justify-between mt-3 w-full">
         <div>
           <Button
+            v-if="!payout?.reversedAt"
             icon="pi pi-trash"
             :label="t('common.delete')"
             severity="danger"
@@ -61,14 +65,14 @@
         </div>
         <div class="flex flex-row gap-2 justify-end w-full">
           <ActionButton
-            v-if="touched"
+            v-if="touched && !payout?.reversedAt"
             :label="t('modules.seller.payouts.payout.update')"
             :result="result"
             :submitting="submitting"
             @click="updatePayoutAmount"
           />
           <Button
-            v-else
+            v-else-if="!payout?.reversedAt"
             :class="verifyButtonClass"
             :icon="verifyButtonIcon"
             :label="verifyButtonLabel"
@@ -77,7 +81,7 @@
             @click="verifyPayout(payout!)"
           />
           <Button
-            :disabled="downloadingPdf"
+            :disabled="downloadingPdf || (!!payout?.reversedAt && versions.length === 0)"
             icon="pi pi-file-export"
             :label="t('common.downloadPdf')"
             severity="danger"
@@ -171,6 +175,7 @@ const deletePayout = async () => {
   await sellerPayoutStore
     .deletePayout(props.payoutId)
     .then(() => {
+      touched.value = false;
       toast.add({
         severity: 'success',
         summary: t('common.toast.success'),

@@ -41,18 +41,19 @@ import {
   PayoutRequestStatusResponse,
 } from '../controller/response/payout-request-response';
 import PayoutRequestRequest from '../controller/request/payout-request-request';
-import User from '../entity/user/user';
+import User, { PayoutRequestUserTypes } from '../entity/user/user';
 import TransferService from './transfer-service';
 import WithManager from '../database/with-manager';
 import Config from '../config';
-import { InsufficientBalanceError, InvalidStateTransitionError, NotFoundError } from '../errors';
+import {
+  ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
+} from '../errors';
 import BalanceService from './balance-service';
 import UserService from './user-service';
-import AuditService from './audit-service';
+import AuditService, { AuditActor } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import { getLatestStatus, latestStatusSubQuery } from '../helpers/latest-status';
-import { currentPdf } from '../helpers/pdf';
 
 export interface PayoutRequestFilters {
   id?: number | number[],
@@ -65,16 +66,16 @@ export interface PayoutRequestFilters {
 
 export default class PayoutRequestService extends WithManager {
   public static asBasePayoutRequestResponse(req: PayoutRequest): BasePayoutRequestResponse {
-    const status = getLatestStatus(req.payoutRequestStatus)?.state;
+    const latestStatus = getLatestStatus(req.payoutRequestStatus);
     return {
       id: req.id,
       createdAt: req.createdAt.toISOString(),
-      updatedAt: req.updatedAt.toISOString(),
+      // Denying or cancelling only adds a status, so the request's own updatedAt stays behind.
+      updatedAt: (latestStatus?.createdAt ?? req.updatedAt).toISOString(),
       amount: req.amount.toObject(),
       requestedBy: UserService.asBaseUserResponse(req.requestedBy, true),
       approvedBy: req.approvedBy == null ? undefined : UserService.asBaseUserResponse(req.approvedBy, true),
-      status,
-      pdf: currentPdf(req.pdfs)?.downloadName,
+      status: latestStatus?.state,
     };
   }
 
@@ -83,25 +84,22 @@ export default class PayoutRequestService extends WithManager {
       ...this.asBasePayoutRequestResponse(req),
       bankAccountNumber: req.bankAccountNumber,
       bankAccountName: req.bankAccountName,
-      approvedBy: req.approvedBy == null ? undefined : {
-        id: req.approvedBy.id,
-        createdAt: req.approvedBy.createdAt.toISOString(),
-        updatedAt: req.approvedBy.updatedAt.toISOString(),
-        firstName: req.approvedBy.firstName,
-        lastName: req.approvedBy.lastName,
-      },
       statuses: req.payoutRequestStatus.map((status): PayoutRequestStatusResponse => ({
         id: status.id,
         createdAt: status.createdAt.toISOString(),
         updatedAt: status.updatedAt.toISOString(),
         state: status.state,
+        changedBy: status.changedBy == null ? undefined : UserService.asBaseUserResponse(status.changedBy, true),
       })),
     };
   }
 
 
   /**
-   * Get all payout requests with the given filters
+   * Get all payout requests with the given filters, the most recent status change first.
+   * The order comes from the status history, like `updatedAt` in the response, because the
+   * column does not change when a request is denied or cancelled. Requests with an equal
+   * time are ordered by id, so they keep their place across pages.
    * @param filters
    * @param pagination
    * @returns {[PayoutRequest[], number]} payout requests and total count
@@ -111,11 +109,16 @@ export default class PayoutRequestService extends WithManager {
   ): Promise<[PayoutRequest[], number]> {
     const { take, skip } = pagination;
 
-    return this.manager.findAndCount(PayoutRequest, {
-      ...PayoutRequestService.getOptions(filters),
-      take,
-      skip,
-    });
+    // The alias must be `PayoutRequest`, because stateSubQuery refers to it.
+    return this.manager.createQueryBuilder(PayoutRequest, 'PayoutRequest')
+      .setFindOptions({ ...PayoutRequestService.getOptions(filters), take, skip })
+      .addSelect((qb) => qb
+        .select('MAX(statusChange.createdAt)')
+        .from(PayoutRequestStatus, 'statusChange')
+        .where('statusChange.payoutRequestId = PayoutRequest.id'), 'lastStatusChangeAt')
+      .orderBy('lastStatusChangeAt', 'DESC')
+      .addOrderBy('PayoutRequest.id', 'DESC')
+      .getManyAndCount();
   }
 
   /**
@@ -139,6 +142,7 @@ export default class PayoutRequestService extends WithManager {
    * @param actor - The user creating the request, recorded in the audit log
    * @returns {PayoutRequest} the created payout request entity
    * @throws NotFoundError when the requester does not exist.
+   * @throws InvalidInputError when the requester's user type cannot request payouts.
    * @throws InsufficientBalanceError when the requester's balance is below the amount.
    */
   public async createPayoutRequest(
@@ -148,6 +152,9 @@ export default class PayoutRequestService extends WithManager {
     return runInTransactionWithLockedUsers(this.manager, [forId], async (m) => {
       const requestedBy = await m.findOne(User, UserService.getOptions({ id: forId }));
       if (!requestedBy) throw new NotFoundError(`User with ID ${forId} does not exist`);
+      if (!PayoutRequestUserTypes.includes(requestedBy.type)) {
+        throw new InvalidInputError(`Users of type ${requestedBy.type} cannot request a payout.`);
+      }
       const balance = await new BalanceService(m).getBalance(forId);
       if (balance.amount.amount < payoutRequestRequest.amount.amount) throw new InsufficientBalanceError(forId);
 
@@ -160,6 +167,7 @@ export default class PayoutRequestService extends WithManager {
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
         state: PayoutRequestState.CREATED,
         payoutRequest,
+        changedBy: actor,
       }));
       await new AuditService(m).log(actor, {
         action: AuditAction.PAYOUT_REQUEST_CREATE,
@@ -224,14 +232,15 @@ export default class PayoutRequestService extends WithManager {
    * both pass the check.
    * @param id ID of payout request
    * @param state State to change payout request to
-   * @param user User who performs the update, recorded in the audit log
+   * @param actor Who performs the update, recorded on the new status and in the audit log
    * @returns {PayoutRequest} the updated payout request entity
    * @throws NotFoundError when the payout request does not exist.
-   * @throws InsufficientBalanceError when approving more than the requester's balance.
    * @throws InvalidStateTransitionError when the request cannot move to the given state.
+   * @throws ConflictError when approving a request of a deleted user.
+   * @throws InsufficientBalanceError when approving more than the requester's balance.
    */
   public async updateStatus(
-    id: number, state: PayoutRequestState, user: User,
+    id: number, state: PayoutRequestState, actor: AuditActor,
   ): Promise<PayoutRequest> {
     const existing = await this.getSinglePayoutRequest(id);
     if (existing == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
@@ -251,20 +260,30 @@ export default class PayoutRequestService extends WithManager {
 
       if (payoutRequest == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
 
+      // Check the transition before the balance: approving debits the requester, so a
+      // repeated approval would otherwise be reported as an insufficient balance.
+      const service = new PayoutRequestService(m);
+      await service.canUpdateStatus(id, state);
+
       if (state === PayoutRequestState.APPROVED) {
+        // A closed account can still be credited, for example by a late deposit, so its balance
+        // does not stop the payout.
+        if (payoutRequest.requestedBy.deleted) {
+          throw new ConflictError(`User ${payoutRequest.requestedBy.id} is deleted.`);
+        }
         const balance = await new BalanceService(m).getBalance(payoutRequest.requestedBy.id);
         if (balance.amount.amount < payoutRequest.amount.getAmount()) {
           throw new InsufficientBalanceError(payoutRequest.requestedBy.id);
         }
       }
 
-      const service = new PayoutRequestService(m);
-      await service.canUpdateStatus(id, state);
       const previousState = getLatestStatus((await service.getSinglePayoutRequest(id)).payoutRequestStatus)?.state;
 
+      const changedBy = typeof actor === 'string' ? null : actor;
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
         payoutRequest,
         state,
+        changedBy,
       }));
 
       if (state === PayoutRequestState.APPROVED) {
@@ -274,11 +293,11 @@ export default class PayoutRequestService extends WithManager {
           fromId: payoutRequest.requestedBy.id,
           toId: undefined,
         });
-        payoutRequest.approvedBy = user;
+        payoutRequest.approvedBy = changedBy;
         await m.save(PayoutRequest, payoutRequest);
       }
 
-      await new AuditService(m).log(user, {
+      await new AuditService(m).log(actor, {
         action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
         entityType: AuditEntityType.PAYOUT_REQUEST,
         entityId: id,
@@ -286,6 +305,20 @@ export default class PayoutRequestService extends WithManager {
       });
       return service.getSinglePayoutRequest(payoutRequest.id);
     });
+  }
+
+  /**
+   * Cancel every payout request of a user that is still waiting for a decision, each with its
+   * own audit entry. Call it in the transaction that deletes the user, with the user locked, so
+   * no request can be created or approved in the meantime.
+   * @param requestedById - The user whose requests to cancel.
+   * @param actor - Who closes the account, recorded on the statuses and in the audit log.
+   */
+  public async cancelOpenPayoutRequests(requestedById: number, actor: AuditActor): Promise<void> {
+    const [open] = await this.getPayoutRequests({ requestedById, status: [PayoutRequestState.CREATED] });
+    for (const { id } of open) {
+      await this.updateStatus(id, PayoutRequestState.CANCELLED, actor);
+    }
   }
 
   private static stateSubQuery(): string {
@@ -300,8 +333,7 @@ export default class PayoutRequestService extends WithManager {
     const relations: FindOptionsRelations<PayoutRequest> = {
       requestedBy: true,
       approvedBy: true,
-      payoutRequestStatus: true,
-      pdfs: true,
+      payoutRequestStatus: { changedBy: true },
     };
 
     let whereClause: FindOptionsWhere<PayoutRequest> = {
@@ -333,11 +365,6 @@ export default class PayoutRequestService extends WithManager {
       ...userIdFilter,
     };
 
-    const options: FindManyOptions<PayoutRequest> = {
-      where,
-      order: { updatedAt: 'DESC' },
-    };
-
-    return { ...options, relations };
+    return { where, relations };
   }
 }

@@ -164,7 +164,7 @@ export default class TerminalPaymentController extends BaseController {
       }
 
       // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
-      const terminalPayment = await new TerminalPaymentService().createTerminalPayment(request, context);
+      const terminalPayment = await new TerminalPaymentService().createTerminalPayment(request, context, req.token.user);
       const result = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
 
       res.status(201).json(result);
@@ -278,7 +278,7 @@ export default class TerminalPaymentController extends BaseController {
       }
 
       // Not wrapped in a transaction: the service calls Stripe, which must not hold a database lock.
-      await service.startTerminalPayment(id, request);
+      await service.startTerminalPayment(id, request, req.token.user);
       runInBackground(this.emitStateChange(id));
       res.status(204).send();
     } catch (error) {
@@ -325,7 +325,7 @@ export default class TerminalPaymentController extends BaseController {
       }
 
       // Not wrapped in a transaction: the service calls Stripe first and then saves in one of its own.
-      terminalPayment = await service.cancelTerminalPayment(id);
+      terminalPayment = await service.cancelTerminalPayment(id, req.token.user);
 
       const response = TerminalPaymentService.asTerminalPaymentResponse(terminalPayment);
       runInBackground(this.emitStateChange(id));

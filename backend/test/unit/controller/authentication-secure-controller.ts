@@ -734,7 +734,7 @@ describe('AuthenticationSecureController', () => {
     beforeAll(async () => {
       // Set up PIN authenticator for a member user
       memberUserWithPin = ctx.users.find((u) => u.type === UserType.MEMBER && u.id !== ctx.memberUser.id) || ctx.memberUser;
-      await new AuthenticationService().setUserAuthenticationHash(memberUserWithPin, '1234', PinAuthenticator);
+      await new AuthenticationService().setUserAuthenticationHash(memberUserWithPin, '1234', PinAuthenticator, memberUserWithPin);
 
       // Create token for POS user
       const posUser = ctx.pointOfSaleUsers[0];

@@ -50,7 +50,8 @@
  * Users are never removed, so past transactions keep their buyer.
  * - `UserService.closeUser` clears `active` and `canGoIntoDebt`, and soft-deletes the user if the
  *   balance is zero and no Stripe deposit to them can still be paid. Unpaid deposits are
- *   cancelled first. `DELETE /users/{id}`, the GEWISDB sync and write-offs use it.
+ *   cancelled first, and deleting cancels the open payout requests. `DELETE /users/{id}`, the
+ *   GEWISDB sync and write-offs use it.
  * - `PointOfSaleService.deletePointOfSale` soft-deletes the `POINT_OF_SALE` account together with
  *   its point of sale.
  * - The LDAP sync deactivates organs and other AD-only accounts, such as integration accounts,
@@ -142,6 +143,15 @@ export const EligibleInactiveUsers: UserType[] = [
  */
 export const WriteOffUserTypes: UserType[] = [
   UserType.MEMBER, UserType.LOCAL_USER,
+];
+
+/**
+ * All users that can request a payout of their balance. Organs are paid out through seller
+ * payouts, invoice accounts are settled with invoices, and point of sale and integration users
+ * are system accounts that never hold money.
+ */
+export const PayoutRequestUserTypes: UserType[] = [
+  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
 ];
 
 /**

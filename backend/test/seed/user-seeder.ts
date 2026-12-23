@@ -293,7 +293,7 @@ export default class UserSeeder extends WithManager {
     ]);
 
     // Give the organ a theme, so alice and bob see an organ theme in the frontends
-    await new OrganSettingsStore(this.manager).setSettings(organ.id, { theme: 'grolsch-green', themeTier: 'committee' });
+    await new OrganSettingsStore(this.manager).setSettings(organ.id, { theme: 'grolsch-green', themeTier: 'committee' }, organ);
 
     // Invoice billing address for invoice user
     await this.manager.save(InvoiceUser, Object.assign(new InvoiceUser(), {

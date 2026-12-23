@@ -40,6 +40,8 @@ import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Config from '../config';
 import { utcToDate } from '../helpers/timestamps';
 import UserService from './user-service';
+import AuditService from './audit-service';
+import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 export interface UpdateWrappedParameters {
   ids?: number[],
@@ -150,14 +152,28 @@ export default class WrappedService extends WithManager {
   /**
    * Get the current Wrapped of a user, computing it when it does not exist yet.
    * Returns undefined for users that cannot have a Wrapped.
+   * @param userId - The user whose Wrapped to get.
+   * @param actor - The user requesting the Wrapped, recorded in the audit log.
    */
-  public async ensureWrappedForUser(userId: number): Promise<Wrapped | undefined> {
+  public async ensureWrappedForUser(userId: number, actor: User): Promise<Wrapped | undefined> {
     const year = WrappedService.currentYear();
     const existing = await this.getWrappedForUser(userId, year);
     if (existing) return existing;
 
-    await this.updateWrapped({ ids: [userId], year });
-    return this.getWrappedForUser(userId, year);
+    return runInTransaction(this.manager, async (manager) => {
+      const service = new WrappedService(manager);
+      await service.updateWrapped({ ids: [userId], year });
+      const wrapped = await service.getWrappedForUser(userId, year);
+      if (wrapped) {
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.USER_COMPUTE_WRAPPED,
+          entityType: AuditEntityType.USER,
+          entityId: userId,
+          changes: { year },
+        });
+      }
+      return wrapped;
+    });
   }
 
   /**

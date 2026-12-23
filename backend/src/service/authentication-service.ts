@@ -24,7 +24,7 @@
 
 import bcrypt from 'bcrypt';
 import { escapeFilter } from 'ldapts';
-import { EntityManager, FindOptionsRelations, FindOptionsWhere, LessThanOrEqual, MoreThan } from 'typeorm';
+import { DeepPartial, EntityManager, FindOptionsRelations, FindOptionsWhere, LessThanOrEqual, MoreThan } from 'typeorm';
 import { randomBytes } from 'crypto';
 import OrganSettingsStore, { OrganBranding } from '../organ-settings/organ-settings-store';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../entity/user/user';
@@ -54,6 +54,9 @@ import Config from '../config';
 import { getConfiguredLogger } from '../helpers/logging';
 import TermsOfServiceService from './terms-of-service-service';
 import { DeletedUserError } from '../errors';
+import AuditService, { AuditActor } from './audit-service';
+import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
+import AuthenticationMethod from '../entity/authenticator/authentication-method';
 
 export interface AuthenticationContext {
   tokenHandler: TokenHandler,
@@ -286,9 +289,12 @@ export default class AuthenticationService extends WithManager {
    * Creates a new User and binds it to the ObjectGUID of the provided LDAPUser.
    * Function is ran in a single DB transaction in the context of an EntityManager
    * @param ADUser - The user for which to create a new account.
+   * @param syncActor - The sync that creates the account instead of the new user themselves.
    */
-  public async createUserAndBind(ADUser: LDAPUser): Promise<User> {
-    let account = Object.assign(new User(), {
+  public async createUserAndBind(
+    ADUser: LDAPUser, syncActor?: SystemActor,
+  ): Promise<User> {
+    const account = Object.assign(new User(), {
       firstName: ADUser.givenName,
       lastName: ADUser.sn,
       type: UserType.MEMBER,
@@ -297,30 +303,40 @@ export default class AuthenticationService extends WithManager {
       ofAge: false,
     } as User) as User;
 
-    account = await this.manager.save(User, account);
-    const auth = await bindUser(this.manager, ADUser, account);
-    return auth.user;
+    return runInTransaction(this.manager, async (manager) => {
+      const saved = await manager.save(User, account);
+      const auth = await bindUser(manager, ADUser, saved);
+      await new AuditService(manager).log(syncActor ?? saved, {
+        action: AuditAction.USER_CREATE,
+        entityType: AuditEntityType.USER,
+        entityId: saved.id,
+        changes: { type: UserType[saved.type] },
+      });
+      return auth.user;
+    });
   }
 
   /**
-   * Generic function that sets a hash authentication of a user.
-   * If the user has no Authentication set it will create the authentication.
-   * @param user - The user for which to set the authentication
-   * @param pass - Code to set
-   * @param Type
+   * The audit log kind of an authenticator class.
    */
-  public async setUserAuthenticationHash<T extends HashBasedAuthenticationMethod>(user: User,
-    pass: string, Type: new () => T): Promise<T> {
-    const repo = this.manager.getRepository(Type);
+  private static authenticatorKind(Type: new () => AuthenticationMethod): string {
+    const kinds = new Map<new () => AuthenticationMethod, string>([
+      [PinAuthenticator, 'pin'],
+      [LocalAuthenticator, 'local'],
+      [KeyAuthenticator, 'key'],
+      [NfcAuthenticator, 'nfc'],
+    ]);
+    return kinds.get(Type);
+  }
+
+  private async saveAuthenticationHash<T extends HashBasedAuthenticationMethod>(
+    manager: EntityManager, user: User, hash: string, Type: new () => T,
+  ): Promise<T> {
+    const repo = manager.getRepository(Type);
     let authenticator = await repo.findOne({
       where: { user: { id: user.id } } as FindOptionsWhere<T>,
       relations: { user: true } as FindOptionsRelations<T>,
     });
-
-    // Use lower rounds for PIN authenticators
-    const hash = (Type as any).IS_PIN_AUTHENTICATOR === true
-      ? await this.hashPinPassword(pass)
-      : await this.hashPassword(pass);
 
     if (authenticator) {
       // We only need to update the hash
@@ -334,32 +350,79 @@ export default class AuthenticationService extends WithManager {
     }
 
     // Save and return
-    await repo.save(authenticator as any);
+    // TypeORM asks for DeepPartial even when saving a loaded entity.
+    await repo.save(authenticator as unknown as DeepPartial<T>);
     return authenticator;
   }
 
-  public async setUserAuthenticationNfc<T extends NfcAuthenticator>(user: User,
-    nfcCode: string, Type: new () => T): Promise<T> {
-    const repo = this.manager.getRepository(Type);
-    let authenticator = await repo.findOne({
-      where: { user: { id: user.id } } as FindOptionsWhere<T>,
-      relations: { user: true } as FindOptionsRelations<T>,
-    });
+  /**
+   * Generic function that sets a hash authentication of a user.
+   * If the user has no Authentication set it will create the authentication.
+   * @param user - The user for which to set the authentication
+   * @param pass - Code to set
+   * @param Type
+   * @param actor - The user recorded in the audit log
+   */
+  public async setUserAuthenticationHash<T extends HashBasedAuthenticationMethod>(user: User,
+    pass: string, Type: new () => T, actor: User): Promise<T> {
+    const kind = AuthenticationService.authenticatorKind(Type);
+    // Use lower rounds for PIN authenticators
+    const hash = kind === 'pin'
+      ? await this.hashPinPassword(pass)
+      : await this.hashPassword(pass);
 
-    if (authenticator) {
-      // We only need to update the nfcCode
-      authenticator.nfcCode = nfcCode;
-    } else {
-      // We must create the authenticator
-      authenticator = Object.assign(new Type(), {
-        user,
-        nfcCode: nfcCode,
+    return runInTransaction(this.manager, async (manager) => {
+      const authenticator = await this.saveAuthenticationHash(manager, user, hash, Type);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_SET_AUTHENTICATOR,
+        entityType: AuditEntityType.USER,
+        entityId: user.id,
+        changes: { authenticator: kind },
       });
-    }
+      return authenticator;
+    });
+  }
 
-    // Save and return
-    await repo.save(authenticator as any);
-    return authenticator;
+  /**
+   * Sets the NFC authenticator of a user.
+   * @param user - The user for which to set the authentication
+   * @param nfcCode - NFC code to set
+   * @param Type
+   * @param actor - The user recorded in the audit log
+   */
+  public async setUserAuthenticationNfc<T extends NfcAuthenticator>(user: User,
+    nfcCode: string, Type: new () => T, actor: User): Promise<T> {
+    const kind = AuthenticationService.authenticatorKind(Type);
+
+    return runInTransaction(this.manager, async (manager) => {
+      const repo = manager.getRepository(Type);
+      let authenticator = await repo.findOne({
+        where: { user: { id: user.id } } as FindOptionsWhere<T>,
+        relations: { user: true } as FindOptionsRelations<T>,
+      });
+
+      if (authenticator) {
+        // We only need to update the nfcCode
+        authenticator.nfcCode = nfcCode;
+      } else {
+        // We must create the authenticator
+        authenticator = Object.assign(new Type(), {
+          user,
+          nfcCode,
+        });
+      }
+
+      // Save and return
+      // TypeORM asks for DeepPartial even when saving a loaded entity.
+      await repo.save(authenticator as unknown as DeepPartial<T>);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_SET_AUTHENTICATOR,
+        entityType: AuditEntityType.USER,
+        entityId: user.id,
+        changes: { authenticator: kind },
+      });
+      return authenticator;
+    });
   }
 
 
@@ -457,17 +520,37 @@ export default class AuthenticationService extends WithManager {
   /**
    * Deletes the user's NFC authenticator, if any.
    * @param userId - The user whose NFC authenticator to remove.
+   * @param actor - The user recorded in the audit log
    */
-  public async deleteNfcAuthenticator(userId: number): Promise<void> {
-    await this.manager.delete(NfcAuthenticator, userId);
+  public async deleteNfcAuthenticator(userId: number, actor: User): Promise<void> {
+    await runInTransaction(this.manager, async (manager) => {
+      const { affected } = await manager.delete(NfcAuthenticator, userId);
+      if (!affected) return;
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_DELETE_AUTHENTICATOR,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: { authenticator: AuthenticationService.authenticatorKind(NfcAuthenticator) },
+      });
+    });
   }
 
   /**
    * Deletes the user's key authenticator, if any.
    * @param userId - The user whose key authenticator to remove.
+   * @param actor - The user recorded in the audit log
    */
-  public async deleteKeyAuthenticator(userId: number): Promise<void> {
-    await this.manager.delete(KeyAuthenticator, userId);
+  public async deleteKeyAuthenticator(userId: number, actor: User): Promise<void> {
+    await runInTransaction(this.manager, async (manager) => {
+      const { affected } = await manager.delete(KeyAuthenticator, userId);
+      if (!affected) return;
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_DELETE_AUTHENTICATOR,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: { authenticator: AuthenticationService.authenticatorKind(KeyAuthenticator) },
+      });
+    });
   }
 
   /**
@@ -634,16 +717,30 @@ export default class AuthenticationService extends WithManager {
    * existing memberships for this organ.
    * @param users - The users that gain membership.
    * @param organ - The organ account that the users become members of.
+   * @param actor - The user or system part recorded in the audit log
    */
-  public async setMemberAuthenticator(users: User[], organ: User) {
-    await runInTransaction(this.manager, (manager) => (
-      new AuthenticationService(manager).replaceMemberships(users, organ)));
+  public async setMemberAuthenticator(users: User[], organ: User, actor: AuditActor) {
+    await runInTransaction(this.manager, async (manager) => {
+      const service = new AuthenticationService(manager);
+      const before = await service.replaceMemberships(users, organ);
+      const after = [...new Set(users.map((user) => user.id))].sort((a, b) => a - b);
+      const changes = AuditService.diff({ memberIds: before }, { memberIds: after });
+      if (!changes) return;
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.ORGAN_UPDATE_MEMBERS,
+        entityType: AuditEntityType.USER,
+        entityId: organ.id,
+        changes,
+      });
+    });
   }
 
-  private async replaceMemberships(users: User[], organ: User) {
+  private async replaceMemberships(users: User[], organ: User): Promise<number[]> {
     // Get existing memberships BEFORE deleting anything
     const existingMemberships = await this.manager
       .find(OrganMembership, { where: { organ: { id: organ.id } } });
+    const before = [...new Set(existingMemberships.map((m) => m.userId))]
+      .sort((a, b) => a - b);
     
     // Build a map of userId -> index for existing members
     const existingIndices = new Map<number, number>();
@@ -705,6 +802,7 @@ export default class AuthenticationService extends WithManager {
     for (const membership of memberships) {
       await this.manager.save(OrganMembership, membership);
     }
+    return before;
   }
 
   /**
@@ -715,11 +813,17 @@ export default class AuthenticationService extends WithManager {
    */
   public async resetLocalUsingToken(resetToken: ResetToken,
     token: string, newPassword: string): Promise<LocalAuthenticator | undefined> {
-    const auth = await this.setUserAuthenticationHash(
-      resetToken.user, newPassword, LocalAuthenticator,
-    );
-    await this.manager.delete(ResetToken, { userId: resetToken.userId });
-    return auth;
+    const hash = await this.hashPassword(newPassword);
+    return runInTransaction(this.manager, async (manager) => {
+      const auth = await this.saveAuthenticationHash(manager, resetToken.user, hash, LocalAuthenticator);
+      await manager.delete(ResetToken, { userId: resetToken.userId });
+      await new AuditService(manager).log(resetToken.user, {
+        action: AuditAction.USER_RESET_PASSWORD,
+        entityType: AuditEntityType.USER,
+        entityId: resetToken.user.id,
+      });
+      return auth;
+    });
   }
 
   private isResetRequestSuppressed(activeTokens: ResetToken[], now: Date): boolean {
@@ -821,7 +925,16 @@ export default class AuthenticationService extends WithManager {
           return null;
         }
 
-        return this.saveResetToken(manager, user, password, hash, now);
+        return runInTransaction(manager, async (txManager) => {
+          const tokenInfo = await this.saveResetToken(txManager, user, password, hash, now);
+          // Anyone who knows the email address can request a reset, so the account owner is not the actor.
+          await new AuditService(txManager).log(SystemActor.PASSWORD_RESET_REQUEST, {
+            action: AuditAction.USER_REQUEST_PASSWORD_RESET,
+            entityType: AuditEntityType.USER,
+            entityId: user.id,
+          });
+          return tokenInfo;
+        });
       };
 
       if (Config.get().database.isSqlite) {

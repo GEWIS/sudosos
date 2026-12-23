@@ -40,7 +40,7 @@ export const usePayoutStore = defineStore('payout', {
     async fetchPayouts(
       take: number,
       skip: number,
-      q: { status?: string; fromDate?: string; tillDate?: string },
+      q: { status?: BasePayoutRequestResponseStatusEnum; fromDate?: string; tillDate?: string },
     ): Promise<PaginatedBasePayoutRequestResponse> {
       const { status, fromDate, tillDate } = q;
       return apiService.payouts
@@ -74,14 +74,9 @@ export const usePayoutStore = defineStore('payout', {
         return res.data;
       });
     },
-    async fetchPdf(id: number): Promise<string> {
-      return apiService.payouts.getPayoutRequestPdf({ id }).then((res) => {
-        const pdf = (res.data as unknown as { pdf: string }).pdf;
-        if (!this.payouts[id]) throw new Error('Payout not fetched before loading PDF');
-
-        this.payouts[id].pdf = pdf;
-        return pdf;
-      });
+    async downloadPdf(id: number): Promise<Blob> {
+      const response = await apiService.payouts.downloadPayoutRequestPdf({ id }, { responseType: 'arraybuffer' });
+      return new Blob([response.data], { type: 'application/pdf' });
     },
     async createPayout(values: PayoutRequestRequest): Promise<PayoutRequestResponse> {
       return apiService.payouts.createPayoutRequest({ payoutRequestRequest: values }).then((res) => {

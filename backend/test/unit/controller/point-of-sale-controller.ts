@@ -422,7 +422,7 @@ describe('PointOfSaleController', async () => {
         originalUseAuthentication = (await PointOfSaleRevision.findOne({
           where: { pointOfSale: { id: pos.id }, revision: pos.currentRevision },
         })).useAuthentication;
-        await new OrganSettingsStore().setSettings(ctx.organUser.id, { theme: 'grolsch-green' });
+        await new OrganSettingsStore().setSettings(ctx.organUser.id, { theme: 'grolsch-green' }, ctx.adminUser);
       });
 
       afterAll(async () => {
@@ -1705,7 +1705,7 @@ describe('PointOfSaleController', async () => {
       const count = await PointOfSale.count();
       const posUsers = await User.count({ where: { type: UserType.POINT_OF_SALE } });
       const posUserBefore = await new UserService().getSingleUser(pos.user.id, { allowPos: true });
-      await new AuthenticationService().setUserAuthenticationHash(posUserBefore, 'rollback key', KeyAuthenticator);
+      await new AuthenticationService().setUserAuthenticationHash(posUserBefore, 'rollback key', KeyAuthenticator, ctx.adminUser);
 
       const stub = sinon.stub(AuditService.prototype, 'log').rejects(new Error('audit failed'));
       try {
@@ -1797,7 +1797,7 @@ describe('PointOfSaleController', async () => {
       const create = async () => {
         const { pointOfSaleId } = await new PointOfSaleService().createPointOfSale(ctx.validPOSRequest, ctx.adminUser);
         const { user } = await new PointOfSaleService().getSinglePointOfSaleWithUser(pointOfSaleId);
-        await new AuthenticationService().setUserAuthenticationHash(user, 'api key', KeyAuthenticator);
+        await new AuthenticationService().setUserAuthenticationHash(user, 'api key', KeyAuthenticator, ctx.adminUser);
         return { id: pointOfSaleId, user, token: await signTokenFor(user, ctx.tokenHandler, 'nonce till') };
       };
       const [deleted, kept] = [await create(), await create()];

@@ -29,7 +29,7 @@ import { DineroObject } from '../response/dinero-object';
 /**
  * @typedef {object} PayoutRequestRequest
  * @property {DineroObject} amount.required - The requested amount to be paid out
- * @property {string} bankAccountNumber.required - The bank account number to transfer the money to
+ * @property {string} bankAccountNumber.required - The IBAN of the bank account to transfer the money to
  * @property {string} bankAccountName.required - The name of the owner of the bank account
  * @property {integer} forId.required - The ID of the user who requested the payout
  */

@@ -39,6 +39,7 @@ import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
 import Swagger from '../../../src/start/swagger';
 import BannerImage from '../../../src/entity/file/banner-image';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import BaseFile from '../../../src/entity/file/base-file';
 import ProductImage from '../../../src/entity/file/product-image';
 import { DiskStorage, MAX_UPLOAD_FILE_SIZE } from '../../../src/files/storage';
@@ -520,6 +521,33 @@ describe('BannerController', async (): Promise<void> => {
       // success code
       expect(res.status).to.equal(201);
     });
+    it('should record the creation in the audit log with the caller as actor', async () => {
+      const res = await request(ctx.app)
+        .post('/banners')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(ctx.validBannerReq);
+      expect(res.status).to.equal(201);
+
+      try {
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.BANNER_CREATE,
+            entityType: AuditEntityType.BANNER,
+            entityId: String(res.body.id),
+          },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.adminUser.id);
+        expect(entry.changes).to.deep.equal({
+          name: ctx.validBannerReq.name,
+          startDate: new Date(ctx.validBannerReq.startDate).toISOString(),
+          endDate: new Date(ctx.validBannerReq.endDate).toISOString(),
+        });
+      } finally {
+        await Banner.delete(res.body.id);
+      }
+    });
     it('should return an HTTP 400 if the given banner is invalid', async () => {
       // number of banners in the database
       const count = await Banner.count();
@@ -702,6 +730,84 @@ describe('BannerController', async (): Promise<void> => {
       // success code
       expect(res.status).to.equal(200);
     });
+    it('should record only the changed fields in the audit log', async () => {
+      const banner = await Banner.save(Object.assign(new Banner(), {
+        name: 'Controller Update Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+      }));
+      try {
+        const res = await request(ctx.app)
+          .patch(`/banners/${banner.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            ...ctx.validBannerReq,
+            name: 'Controller Renamed Banner',
+            duration: 5,
+            active: false,
+          });
+        expect(res.status).to.equal(200);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.BANNER_UPDATE,
+            entityType: AuditEntityType.BANNER,
+            entityId: String(banner.id),
+          },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.adminUser.id);
+        expect(entry.changes).to.deep.equal({
+          name: { before: 'Controller Update Banner', after: 'Controller Renamed Banner' },
+          duration: { before: 10, after: 5 },
+          active: { before: true, after: false },
+          startDate: {
+            before: '2026-01-01T00:00:00.000Z',
+            after: new Date(ctx.validBannerReq.startDate).toISOString(),
+          },
+          endDate: {
+            before: '2026-12-31T00:00:00.000Z',
+            after: new Date(ctx.validBannerReq.endDate).toISOString(),
+          },
+        });
+      } finally {
+        await Banner.delete(banner.id);
+      }
+    });
+    it('should write no audit entry when an update changes nothing', async () => {
+      const banner = await Banner.save(Object.assign(new Banner(), {
+        name: 'Controller Unchanged Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+      }));
+      try {
+        const where = {
+          action: AuditAction.BANNER_UPDATE,
+          entityType: AuditEntityType.BANNER,
+          entityId: String(banner.id),
+        };
+        const beforeCount = await AuditLogEntry.count({ where });
+        const res = await request(ctx.app)
+          .patch(`/banners/${banner.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({
+            name: banner.name,
+            duration: banner.duration,
+            active: banner.active,
+            startDate: banner.startDate.toISOString(),
+            endDate: banner.endDate.toISOString(),
+          });
+        expect(res.status).to.equal(200);
+        expect(await AuditLogEntry.count({ where })).to.equal(beforeCount);
+      } finally {
+        await Banner.delete(banner.id);
+      }
+    });
     it('should return an HTTP 400 if given banner is invalid', async () => {
       // patch the banner
       let res = await request(ctx.app)
@@ -801,6 +907,37 @@ describe('BannerController', async (): Promise<void> => {
       expect(previousBannerImage).to.not.be.undefined;
       expect(await BannerImage.findOne({ where: { id: 3 } })).to.be.null;
     });
+    it('should record the deletion in the audit log with the caller as actor', async () => {
+      const banner = await Banner.save(Object.assign(new Banner(), {
+        name: 'Controller Delete Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+      }));
+
+      const res = await request(ctx.app)
+        .delete(`/banners/${banner.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.BANNER_DELETE,
+          entityType: AuditEntityType.BANNER,
+          entityId: String(banner.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.actor.id).to.equal(ctx.adminUser.id);
+      expect(entry.changes).to.deep.equal({
+        name: 'Controller Delete Banner',
+        startDate: '2026-01-01T00:00:00.000Z',
+        endDate: '2026-12-31T00:00:00.000Z',
+        image: null,
+      });
+    });
     it('should return an HTTP 404 if the banner with given id does not exist', async () => {
       // delete the banner
       const res = await request(ctx.app)
@@ -863,6 +1000,45 @@ describe('BannerController', async (): Promise<void> => {
       expect(await BaseFile.count()).to.equal(baseFilesBefore);
       expect(await ProductImage.count()).to.equal(productImagesBefore);
       expect(await BannerImage.count()).to.equal(bannerImagesBefore + 1);
+    });
+    it('should record the image upload in the audit log with the caller as actor', async () => {
+      const banner = await Banner.save(Object.assign(new Banner(), {
+        name: 'Controller Image Banner',
+        duration: 10,
+        active: true,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+      }));
+      try {
+        const res = await request(ctx.app)
+          .post(`/banners/${banner.id}/image`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .attach('file', fs.readFileSync(path.join(__dirname, '../../static/banner.png')), 'banner-image.png');
+        expect(res.status).to.equal(204);
+
+        const entry = await AuditLogEntry.findOne({
+          where: {
+            action: AuditAction.BANNER_UPDATE,
+            entityType: AuditEntityType.BANNER,
+            entityId: String(banner.id),
+          },
+          order: { id: 'DESC' },
+        });
+        expect(entry).to.not.be.null;
+        expect(entry.actor.id).to.equal(ctx.adminUser.id);
+        expect(entry.changes).to.deep.equal({
+          image: { before: null, after: 'fileLocation' },
+        });
+      } finally {
+        const loaded = await Banner.findOne({ where: { id: banner.id }, relations: { image: true } });
+        if (loaded?.image) {
+          const image = loaded.image;
+          loaded.image = null;
+          await loaded.save();
+          await BannerImage.delete(image.id);
+        }
+        await Banner.delete(banner.id);
+      }
     });
     it('should update the banner image if admin', async () => {
       const stub = sinon.stub(DiskStorage.prototype, 'validateFileLocation');
