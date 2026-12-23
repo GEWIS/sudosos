@@ -24,7 +24,8 @@
 
 import { RequestWithToken } from '../../../middleware/token-middleware';
 import { asDate, asNumber } from '../../../helpers/validators';
-import { SellerPayoutFilterParameters } from '../../../service/seller-payout-service';
+import { SellerPayoutFilterParameters, SellerPayoutWindow } from '../../../service/seller-payout-service';
+import { InvalidInputError } from '../../../errors';
 
 export function parseSellerPayoutFilters(req: RequestWithToken): SellerPayoutFilterParameters {
   return {
@@ -32,4 +33,17 @@ export function parseSellerPayoutFilters(req: RequestWithToken): SellerPayoutFil
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),
   };
+}
+
+/**
+ * @throws InvalidInputError when the seller, start date or end date is missing or invalid.
+ */
+export function parseSellerPayoutWindow(req: RequestWithToken): SellerPayoutWindow {
+  const requestedById = asNumber(req.query.requestedById);
+  const startDate = asDate(req.query.startDate);
+  const endDate = asDate(req.query.endDate);
+  if (!requestedById) throw new InvalidInputError('requestedById is required.');
+  if (!startDate) throw new InvalidInputError('startDate is required.');
+  if (!endDate) throw new InvalidInputError('endDate is required.');
+  return { requestedById, startDate, endDate };
 }

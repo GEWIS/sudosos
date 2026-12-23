@@ -124,6 +124,8 @@ The seller payout PDF prints the linked sales. Its stored versions work like inv
 
 A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version.
 
+`GET /seller-payouts/preview` shows what a payout over a range would settle before it is created: the sales report over that range, and the days with sales. Each day (in Dutch time) has the number of transactions and the total, split into sales that are already paid out and sales that are not.
+
 A deleted seller payout is **reversed**, not removed: the payout stays visible with `reversedAt`, and a transfer dated now returns the money to the seller. Its sales are unlinked, so they can be corrected or refunded, and the same range can be paid out again with a new number and PDF. The reversed payout keeps the PDFs it already had, but no PDF is made for the reversal, and none is made for a payout that was reversed before it had one.
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.

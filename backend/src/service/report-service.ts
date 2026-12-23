@@ -27,7 +27,7 @@ import ProductRevision from '../entity/product/product-revision';
 import Dinero from 'dinero.js';
 import VatGroup from '../entity/vat-group';
 import ProductCategory from '../entity/product/product-category';
-import { toMySQLString } from '../helpers/timestamps';
+import { toMySQLString, utcToDate } from '../helpers/timestamps';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import { asDinero, asNumber } from '../helpers/validators';
@@ -68,6 +68,25 @@ export interface ReportParameters {
   tillDate: Date,
   forId: number,
 }
+
+export interface SalesDayTotal {
+  transactionCount: number,
+  totalInclVat: Dinero.Dinero,
+}
+
+export interface SalesDay {
+  /** The day in Dutch time (`YYYY-MM-DD`). */
+  date: string,
+  /** Sales that a seller payout already paid out. */
+  paid: SalesDayTotal,
+  /** Sales that are not paid out yet. */
+  unpaid: SalesDayTotal,
+}
+
+/** Formats a date as its day in Dutch time (`YYYY-MM-DD`). */
+const DUTCH_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
+});
 
 export default abstract class ReportService extends WithManager {
   private static asReportEntryResponse(entry: ReportEntry): ReportEntryResponse {
@@ -386,6 +405,55 @@ export class SalesReportService extends ReportService {
   async getReport(parameters: ReportParameters): Promise<SalesReport> {
     const report = await super.fetchReportData(parameters);
     return new SalesReport(report);
+  }
+
+  /**
+   * Gets the paid out and not paid out sales of a seller for each day with sales, oldest first.
+   * A transaction with both kinds of sales counts in both.
+   */
+  public async getSalesDays({ forId, fromDate, tillDate }: ReportParameters): Promise<SalesDay[]> {
+    const total = (condition: string) => `SUM(CASE WHEN ${condition} THEN subTransactionRow.amount * productRevision.priceInclVat ELSE 0 END)`;
+    const count = (condition: string) => `COUNT(DISTINCT CASE WHEN ${condition} THEN transaction.id END)`;
+    const paid = 'subTransaction.sellerPayoutId IS NOT NULL';
+    const unpaid = 'subTransaction.sellerPayoutId IS NULL';
+
+    const query = this.manager.createQueryBuilder(SubTransactionRow, 'subTransactionRow')
+      .innerJoin(SubTransaction, 'subTransaction', 'subTransaction.id = subTransactionRow.subTransactionId')
+      .innerJoin(Transaction, 'transaction', 'transaction.id = subTransaction.transactionId')
+      .innerJoin(ProductRevision, 'productRevision', 'productRevision.productId = subTransactionRow.productProductId AND productRevision.revision = subTransactionRow.productRevision')
+      .select('MIN(transaction.createdAt)', 'first_sale')
+      .addSelect(total(paid), 'paid_total')
+      .addSelect(count(paid), 'paid_count')
+      .addSelect(total(unpaid), 'unpaid_total')
+      .addSelect(count(unpaid), 'unpaid_count');
+
+    // The database does not know Dutch time, so it sums per hour. An hour never spans two Dutch days.
+    const hours = await this.addSubTransactionRowFilter(query, forId, fromDate, tillDate)
+      .groupBy('SUBSTR(transaction.createdAt, 1, 13)')
+      .orderBy('first_sale', 'ASC')
+      .getRawMany();
+
+    const days = new Map<string, SalesDay>();
+    for (const hour of hours) {
+      const date = DUTCH_DAY.format(utcToDate(hour.first_sale));
+      const day = days.get(date);
+      days.set(date, {
+        date,
+        paid: SalesReportService.addToTotal(day?.paid, hour.paid_count, hour.paid_total),
+        unpaid: SalesReportService.addToTotal(day?.unpaid, hour.unpaid_count, hour.unpaid_total),
+      });
+    }
+    return [...days.values()];
+  }
+
+  private static addToTotal(total: SalesDayTotal | undefined, count: unknown, amount: unknown): SalesDayTotal {
+    const transactionCount = asNumber(count);
+    const totalInclVat = asDinero(amount);
+    if (!total) return { transactionCount, totalInclVat };
+    return {
+      transactionCount: total.transactionCount + transactionCount,
+      totalInclVat: total.totalInclVat.add(totalInclVat),
+    };
   }
 }
 

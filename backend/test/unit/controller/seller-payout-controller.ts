@@ -34,6 +34,7 @@ import express from 'express';
 import SellerPayoutController from '../../../src/controller/seller-payout-controller';
 import {
   PaginatedSellerPayoutResponse,
+  SellerPayoutPreviewResponse,
   SellerPayoutResponse,
 } from '../../../src/controller/response/seller-payout-response';
 import { calculateBalance } from '../../helpers/balance';
@@ -208,6 +209,60 @@ describe('SellerPayoutController', () => {
       const res = await request(ctx.app)
         .get('/seller-payouts')
         .set('Authorization', `Bearer ${ctx.userToken}`);
+      expect(res.status).to.equal(403);
+    });
+  });
+
+  describe('GET /seller-payouts/preview', () => {
+    const preview = (query: object, token = ctx.adminToken) => request(ctx.app)
+      .get('/seller-payouts/preview')
+      .query(query)
+      .set('Authorization', `Bearer ${token}`);
+    const window = () => ({
+      requestedById: ctx.sellerPayouts[0].requestedBy.id,
+      startDate: '2020-01-01T00:00:00.000Z',
+      endDate: new Date(Date.now() + 1000).toISOString(),
+    });
+
+    it('should return HTTP 200 with the report and days that add up to it', async () => {
+      const res = await preview(window());
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel('SellerPayoutPreviewResponse', res.body, false, true).valid).to.be.true;
+
+      const body = res.body as SellerPayoutPreviewResponse;
+      expect(body.days).to.not.be.empty;
+      expect(body.days.map((day) => day.date)).to.deep.equal(body.days.map((day) => day.date).sort());
+      const total = body.days.reduce((sum, { paid, unpaid }) => sum + paid.totalInclVat.amount + unpaid.totalInclVat.amount, 0);
+      expect(total).to.equal(body.totalInclVat.amount);
+      expect(total).to.be.greaterThan(0);
+    });
+    it('should return HTTP 400 INVALID_FILTER if a parameter is missing or invalid', async () => {
+      const { requestedById, startDate, endDate } = window();
+      const queries = [
+        { startDate, endDate }, { requestedById, endDate }, { requestedById, startDate },
+        { requestedById: 'abc', startDate, endDate }, { requestedById, startDate: 'yesterday', endDate },
+      ];
+      for (const query of queries) {
+        const res = await preview(query);
+        expect(res.status, JSON.stringify(query)).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      }
+    });
+    it('should return HTTP 400 INVALID_DATE_RANGE if the window is empty or reversed', async () => {
+      const { requestedById, startDate, endDate } = window();
+      for (const query of [{ startDate, endDate: startDate }, { startDate: endDate, endDate: startDate }]) {
+        const res = await preview({ requestedById, ...query });
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_DATE_RANGE');
+      }
+    });
+    it('should return HTTP 400 USER_NOT_FOUND if the seller does not exist', async () => {
+      const res = await preview({ ...window(), requestedById: 99999 });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+    });
+    it('should return HTTP 403 if not admin', async () => {
+      const res = await preview(window(), ctx.userToken);
       expect(res.status).to.equal(403);
     });
   });
@@ -442,6 +497,13 @@ describe('SellerPayoutController', () => {
       const res = await request(ctx.app)
         .get('/seller-payouts')
         .query({ requestedById: otherOrgan.id })
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(res.status).to.equal(403);
+    });
+    it('should return HTTP 403 when previewing a seller payout of the organ', async () => {
+      const res = await request(ctx.app)
+        .get('/seller-payouts/preview')
+        .query({ requestedById: organ.id, startDate: '2020-01-01', endDate: '2021-01-01' })
         .set('Authorization', `Bearer ${memberToken}`);
       expect(res.status).to.equal(403);
     });
