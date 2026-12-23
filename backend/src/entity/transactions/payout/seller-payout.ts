@@ -50,6 +50,12 @@
  * be paid out twice. The refusal only checks date ranges though, not whether the prior
  * payout still matches its window.
  *
+ * ### Previewing a window
+ * `GET /seller-payouts/preview` returns the sales report that a new payout over a window would
+ * settle, without creating anything. It also lists the days with sales in Dutch time, split
+ * into sales that a payout already paid out and sales that are not paid out yet, so the
+ * treasurer can pick the days of an activity.
+ *
  * ### One transfer, no approval step
  * Unlike a {@link payout-requests!PayoutRequest | PayoutRequest}, a seller-payout has no
  * status state machine. It is treasurer-initiated and lands already-final. `POST

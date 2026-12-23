@@ -35,8 +35,9 @@ import Dinero from 'dinero.js';
 import TransferService from './transfer-service';
 import User from '../entity/user/user';
 import UserService from './user-service';
-import { SellerPayoutResponse } from '../controller/response/seller-payout-response';
-import { SalesReportService } from './report-service';
+import { SellerPayoutPreviewResponse, SellerPayoutResponse } from '../controller/response/seller-payout-response';
+import ReportService, { SalesDay, SalesReportService } from './report-service';
+import { SalesReport } from '../entity/report/report';
 import WithManager from '../database/with-manager';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import { ConflictError, InvariantViolationError, NotFoundError } from '../errors';
@@ -52,11 +53,19 @@ export interface SellerPayoutFilterParameters {
   tillDate?: Date;
 }
 
-export interface CreateSellerPayoutParams {
+export interface SellerPayoutWindow {
   requestedById: number;
-  reference: string;
   startDate: Date;
   endDate: Date;
+}
+
+export interface CreateSellerPayoutParams extends SellerPayoutWindow {
+  reference: string;
+}
+
+export interface SellerPayoutPreview {
+  report: SalesReport;
+  days: SalesDay[];
 }
 
 export default class SellerPayoutService extends WithManager {
@@ -72,6 +81,17 @@ export default class SellerPayoutService extends WithManager {
       endDate: payout.endDate.toISOString(),
       reference: payout.reference,
       reversedAt: payout.transfer?.reversedBy?.createdAt.toISOString() ?? null,
+    };
+  }
+
+  public static asSellerPayoutPreviewResponse({ report, days }: SellerPayoutPreview): SellerPayoutPreviewResponse {
+    return {
+      ...ReportService.asReportResponse(report),
+      days: days.map(({ date, paid, unpaid }) => ({
+        date,
+        paid: { ...paid, totalInclVat: paid.totalInclVat.toObject() },
+        unpaid: { ...unpaid, totalInclVat: unpaid.totalInclVat.toObject() },
+      })),
     };
   }
 
@@ -95,6 +115,23 @@ export default class SellerPayoutService extends WithManager {
     });
 
     return [data, count];
+  }
+
+  /**
+   * Get the sales that a new payout of the seller over this window would settle, and on which
+   * days they were made. Creates nothing, and does not check for overlapping payouts.
+   * @throws NotFoundError when the seller does not exist or is deleted.
+   */
+  public async previewSellerPayout({ requestedById, startDate, endDate }: SellerPayoutWindow): Promise<SellerPayoutPreview> {
+    const seller = await this.manager.findOne(User, UserService.getOptions({ id: requestedById }));
+    if (!seller) throw new NotFoundError(`User with ID "${requestedById}" not found.`);
+
+    const service = new SalesReportService(this.manager);
+    const parameters = { forId: requestedById, fromDate: startDate, tillDate: endDate };
+    return {
+      report: await service.getReport(parameters),
+      days: await service.getSalesDays(parameters),
+    };
   }
 
   /**
