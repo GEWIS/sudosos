@@ -13,6 +13,7 @@ export interface CopyableFieldProps {
   labels: CopyableFieldLabels;
   copied: boolean;
   onCopy: () => void;
+  onCopyError?: () => void;
   mono?: boolean;
 }
 
@@ -22,15 +23,15 @@ export function CopyableField({
   labels,
   copied,
   onCopy,
+  onCopyError,
   mono = false,
 }: CopyableFieldProps) {
   async function handleCopy() {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(value);
-      } catch {
-        return;
-      }
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      onCopyError?.();
+      return;
     }
     onCopy();
   }
