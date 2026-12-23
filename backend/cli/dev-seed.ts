@@ -25,7 +25,7 @@
  * Covers every major entity type so the frontend and POS can be used immediately.
  *
  * Default credentials after running this seed:
- *   - Admin:  admin@sudosos.nl  / admin  / PIN 0000  (MEMBER with the Super admin role)
+ *   - Admin:  admin@sudosos.nl  / admin  / PIN 0000  (LOCAL_USER with the Super admin role)
  *   - User:   user@sudosos.nl   / user   / PIN 1111  (LOCAL_USER)
  *   - Alice:  alice@gewis.nl    / PIN 1234 (MEMBER, member of GEWIS organ)
  *   - Bob:    bob@gewis.nl      / PIN 5678 (MEMBER, member of GEWIS organ)
@@ -62,7 +62,7 @@ export default async function devSeed() {
   const logger = log4js.getLogger('DevSeed');
   logger.info('Users created: admin, user, alice, bob, organ, invoice');
 
-  // 2. Roles. GEWIS admins are members with extra roles, so admin keeps the member roles
+  // 2. Roles. GEWIS admins are regular users with extra roles, so admin keeps the buyer roles
   // and gets Super admin by assignment.
   const roles = await DefaultRoles.synchronize();
   const superAdmin = roles.find((r) => r.name === 'Super admin');

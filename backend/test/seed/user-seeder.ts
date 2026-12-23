@@ -201,11 +201,14 @@ export default class UserSeeder extends WithManager {
         firstName: 'Admin',
         lastName: 'SudoSOS',
         email: 'admin@sudosos.nl',
-        type: UserType.MEMBER,
+        // Members cannot log in with a local password. A local user can, and has the same
+        // buyer roles as a member.
+        type: UserType.LOCAL_USER,
         active: true,
         ofAge: true,
         tosRequired: true,
         extensiveDataProcessing: true,
+        expiryDate: defaultExpiry(),
       }),
       Object.assign(new User(), {
         firstName: 'Local',
