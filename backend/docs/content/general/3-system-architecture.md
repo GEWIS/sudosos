@@ -46,6 +46,7 @@ Both `RequestValidatorMiddleware` and `AsyncValidatorMiddleware` return `{ valid
 | 404 | The resource does not exist. |
 | 409 | The request is fine but the current state blocks it. |
 | 410 | A QR session expired. |
+| 429 | Too many calls in a short time. `Retry-After` says how many seconds to wait. |
 | 502 | An external service failed. |
 | 503 | Maintenance mode or a disabled service. |
 

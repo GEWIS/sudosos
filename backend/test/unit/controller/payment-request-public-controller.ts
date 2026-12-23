@@ -206,5 +206,39 @@ describe('PaymentRequestPublicController', (): void => {
       );
       expect(res.status).to.equal(409);
     });
+
+    it('should return 429 after 10 starts within a minute and leave other requests unaffected', async () => {
+      const requests = await new PaymentRequestSeeder().seed([ctx.localUser], ctx.adminUser, 7);
+      const cancelled = requests[2];
+      const otherCancelled = requests[6];
+
+      for (let i = 0; i < 10; i += 1) {
+        const res = await request(ctx.app).post(
+          `/public/payment-requests/${cancelled.id}/start`,
+        );
+        expect(res.status).to.equal(409);
+      }
+
+      const blocked = await request(ctx.app).post(
+        `/public/payment-requests/${cancelled.id}/start`,
+      );
+      expect(blocked.status).to.equal(429);
+      expect(blocked.body.code).to.equal('TOO_MANY_REQUESTS');
+      expect(blocked.body.message).to.be.a('string');
+      expect(ctx.specification.validateModel(
+        'PaymentRequestErrorResponse',
+        blocked.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      const retryAfter = Number(blocked.headers['retry-after']);
+      expect(retryAfter).to.be.at.least(1);
+      expect(retryAfter).to.be.at.most(60);
+
+      const other = await request(ctx.app).post(
+        `/public/payment-requests/${otherCancelled.id}/start`,
+      );
+      expect(other.status).to.equal(409);
+    });
   });
 });

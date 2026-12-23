@@ -39,6 +39,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import PaymentRequestService from '../service/payment-request-service';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
+import RateLimiter from '../helpers/rate-limiter';
 import { SystemActor } from '../entity/audit/audit-log-entry';
 import { PaymentRequestStartResponse } from './response/payment-request-response';
 import {
@@ -48,8 +49,20 @@ import {
 } from './response/error-response';
 import { IllegalPaymentRequestTransitionError, InvalidPaymentRequestBeneficiaryError } from '../errors';
 
+/**
+ * The public start endpoint is unauthenticated and creates a Stripe
+ * PaymentIntent on each call. Keying by payment request id caps intents
+ * created on a shared link across all callers; keying by IP address would
+ * share one bucket behind the reverse proxy where callers have the same
+ * address. Unknown ids never reach Stripe and are not counted.
+ */
+const START_LIMIT = 10;
+const START_WINDOW_MS = 60 * 1000;
+
 export default class PaymentRequestPublicController extends BaseController {
   private logger: Logger = log4js.getLogger('PaymentRequestPublicController');
+
+  private startLimiter = new RateLimiter(START_LIMIT, START_WINDOW_MS);
 
   public constructor(options: BaseControllerOptions) {
     super(options);
@@ -116,6 +129,7 @@ export default class PaymentRequestPublicController extends BaseController {
    * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
    * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {PaymentRequestErrorResponse} 429 - Too many starts for this request, retry after the `Retry-After` header (`TOO_MANY_REQUESTS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentPublic(req: RequestWithToken, res: Response): Promise<void> {
@@ -126,6 +140,13 @@ export default class PaymentRequestPublicController extends BaseController {
       const request = await service.getPublicPaymentRequest(req.params.id);
       if (!request) {
         sendError<PaymentRequestErrorResponse>(res, 404, 'PAYMENT_REQUEST_NOT_FOUND', 'Payment request not found.');
+        return;
+      }
+      const retryAfterMs = this.startLimiter.hit(request.id);
+      if (retryAfterMs > 0) {
+        this.logger.warn('payment_request.public_start_payment.rate_limited', { id: request.id, retryAfterMs });
+        res.setHeader('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
+        sendError<PaymentRequestErrorResponse>(res, 429, 'TOO_MANY_REQUESTS', 'Too many starts for this payment request.');
         return;
       }
       const checkout = new PaymentRequestCheckoutService();
