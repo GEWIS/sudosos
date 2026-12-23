@@ -98,10 +98,10 @@ export default abstract class BaseController {
 
   /**
    * Defines a new route on the router. Private helper function to reduce code duplication.
-   * @param spec
-   * @param route The route string, or its compiled RegExp.
-   * @param methodPolicy The policy which should be added to the router.
-   * @param callback The addition function of the appropiate method of the router.
+   * @param spec - The API specification that request bodies are validated against.
+   * @param route - The route string, or its compiled RegExp.
+   * @param methodPolicy - The policy which should be added to the router.
+   * @param callback - The addition function of the appropiate method of the router.
    */
   private static defineRoute(
     spec: SwaggerSpecification,
@@ -131,7 +131,7 @@ export default abstract class BaseController {
 
   /**
    * Creates a new controller instance, and generates the router based on its defined policy.
-   * @options - The options from which to extract parameters.
+   * @param options - The options from which to extract parameters.
    */
   public constructor(options: BaseControllerOptions) {
     this.router = express.Router({ strict: true });
@@ -172,12 +172,12 @@ export default abstract class BaseController {
   /**
    * Gets the policy defined by child classes. This policy includes all routes that the controller
    * accepts, the authorization middleware, and the final handler function for every route.
-   * @return The policy of this controller.
+   * @returns The policy of this controller.
    */
   public abstract getPolicy(): Policy;
 
   /**
-   * @return the router used by this controller.
+   * @returns the router used by this controller.
    */
   public getRouter(): Router {
     return this.router;

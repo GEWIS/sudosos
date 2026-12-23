@@ -450,7 +450,7 @@ export default class PaymentRequestService extends WithManager {
 
   /**
    * Lock a request for the rest of the open transaction and check that it is still PENDING.
-   * @param id - The id of the request.
+   * @param id - UUID of the request, as used in the payment link.
    * @param action - What the caller wants to do, for the error message.
    * @throws {IllegalPaymentRequestTransitionError} if the request is not PENDING.
    */

@@ -115,7 +115,6 @@ export default class RBACService extends WithManager {
 
   /**
    * Map list of permissions to an entity response
-   * @param permissions
    */
   public static asPermissionResponse(permissions: Permission[]): PermissionResponse[] {
     const entities = permissions.reduce((e: string[], permission) => {
@@ -181,7 +180,6 @@ export default class RBACService extends WithManager {
   /**
    * Convert a human-readable permission definition to a list of
    * database permission rules
-   * @param def
    */
   public static definitionToRules(def: PermissionDefinition): PermissionRule[] {
     const permissions: PermissionRule[] = [];
@@ -199,7 +197,6 @@ export default class RBACService extends WithManager {
   /**
    * Convert a list of database permission rules to a human-readable
    * permissions object
-   * @param rules
    */
   public static rulesToDefinition(rules: PermissionRule[]): PermissionDefinition {
     return rules.reduce((permDef: PermissionDefinition, permission1, i1, rolePermissions) => {
@@ -646,8 +643,8 @@ export default class RBACService extends WithManager {
    * Look up the user and role, verify the role is custom and within the actor's
    * permissions, and assign it inside one locked RBAC transaction so concurrent
    * permission or role edits cannot race past the escalation check.
-   * @param userId - the id of the user to assign the role to.
-   * @param roleId - the id of the role to assign.
+   * @param userId - the user who gets the role; point of sale users are allowed.
+   * @param roleId - the role to assign, which must be a custom role.
    * @param actor - the user assigning the role, for the audit log.
    * @param roleManager - the role manager to check permissions with.
    * @param actorRoles - the role names of the user assigning the role.
@@ -723,7 +720,6 @@ export default class RBACService extends WithManager {
 
   /**
    * Build findOptions object
-   * @param params
    */
   public static getOptions(params: RoleFilterParameters): FindManyOptions<Role> {
     const filterMapping: FilterMapping = {

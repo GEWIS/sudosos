@@ -140,9 +140,9 @@ export default class ContainerService extends WithManager {
 
   /**
    * Query for getting all containers.
-   * @param filters
-   * @param pagination
-   * @param user
+   * @param filters - Properties that the containers must match
+   * @param pagination - Page to return; the count covers all pages.
+   * @param user - Only return containers owned by this user or their organs. Overrides `filters.ownerId`.
    */
   public async getContainers(
     filters: ContainerFilterParameters = {}, pagination: PaginationParameters = {}, user?: User,
@@ -250,7 +250,7 @@ export default class ContainerService extends WithManager {
   /**
    * Updates a container on behalf of a user, together with the audit entry for it.
    * See {@link reviseContainer}.
-   * @param update - The container update
+   * @param update - The complete new state of the container. Products that are not listed are removed from it.
    * @param actor - The user updating the container, recorded in the audit log.
    * @throws NotFoundError when the container does not exist.
    */
@@ -280,7 +280,7 @@ export default class ContainerService extends WithManager {
    * use it to propagate a change made elsewhere, such as a product update.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
-   * @param update - The container update
+   * @param update - The complete new state of the container. Deleted products in it are left out.
    */
   public async reviseContainer(update: UpdateContainerParams): Promise<ContainerRevision> {
     return runInTransaction(this.manager, async (m) => {
@@ -461,7 +461,6 @@ export default class ContainerService extends WithManager {
 
   /**
    * Returns the options for the query
-   * @param params
    */
   public static getOptions(params: ContainerFilterParameters): FindManyOptions<ContainerRevision> {
     const filterMapping: FilterMapping = {

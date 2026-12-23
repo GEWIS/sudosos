@@ -103,7 +103,7 @@ export default class TokenHandler {
 
   /**
    * Refreshes the given token to extend it's expiry time.
-   * @param token the token string to be refreshed.
+   * @param token - the token string to be refreshed.
    * @param nonce - the cryptographically secure nonce to be used.
    * @param resolvedPayload - optional freshly derived payload replacing the old JWT claims.
    */

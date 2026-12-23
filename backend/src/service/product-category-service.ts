@@ -85,9 +85,6 @@ export class ProductCategoryDeleteError extends Error {
 export default class ProductCategoryService extends WithManager {
   /**
    * Creates a productCategoryResponse from a productCategory
-   * @param {ProductCategory.model} productCategory - productCategory
-   * @returns {ProductCategoryResponse.model} - a productCategoryResponse
-   * created with the productCategory
    */
   public static asProductCategoryResponse(productCategory: ProductCategory)
   : ProductCategoryResponse {
@@ -275,11 +272,9 @@ export default class ProductCategoryService extends WithManager {
 
   /**
    * Verifies whether the productCategory request translates to a valid productCategory.
-   * @param {ProductCategoryRequest.model} request
-   * - the productCategory request to verify
-   * @param {number} excludeId
-   * - optional category id being updated (excluded from uniqueness and checked for cycles)
-   * @returns {boolean} - whether productCategory is ok or not
+   * @param request - the productCategory request to verify
+   * @param excludeId - optional category id being updated (excluded from uniqueness and checked for cycles)
+   * @returns whether productCategory is ok or not
    */
   public async verifyProductCategory(
     request: ProductCategoryRequest,

@@ -42,8 +42,6 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
   /**
    * Get a user setting from the database. Returns the default value if the setting
    * doesn't exist or is null/undefined.
-   * @param userId - The ID of the user
-   * @param key - The setting key
    */
   public async getSetting(userId: number, key: T): Promise<IUserSettings[T]> {
     const setting = await this.manager.findOne(UserSetting, {
@@ -60,7 +58,6 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
   /**
    * Get all settings for a user from the database. Returns defaults for any
    * settings that don't exist or are null/undefined.
-   * @param userId - The ID of the user
    */
   public async getAllSettings(userId: number): Promise<IUserSettings> {
     const settings = await this.manager.find(UserSetting, {
@@ -82,9 +79,6 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
    * Update or create a single user setting.
    * If value is undefined, the setting is deleted (to distinguish from null).
    * This writes no audit entry; use {@link setSettings} for settings changes that must be audited.
-   * @param userId - The ID of the user
-   * @param key - The setting key
-   * @param value - The setting value
    */
   public async setSetting(userId: number, key: T, value: IUserSettings[T]): Promise<UserSetting | void> {
     // If value is undefined, delete the setting to distinguish from null
@@ -115,7 +109,7 @@ export default class UserSettingsStore<T extends keyof IUserSettings = keyof IUs
    * Update or create multiple user settings at once. Undefined values are ignored, allowing
    * partial updates without accidentally resetting settings. To explicitly delete a setting,
    * use setSetting with undefined. The changed settings are recorded in the audit log.
-   * @param userId - The ID of the user
+   * @param userId - The user whose settings change
    * @param settings - Partial settings object with key-value pairs to update
    * @param actor - The user changing the settings, recorded in the audit log.
    */

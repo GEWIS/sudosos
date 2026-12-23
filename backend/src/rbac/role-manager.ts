@@ -75,7 +75,7 @@ export default class RoleManager {
    *    used to verify that the user is allowed to access all properties. An empty list
    *    still requires a permission for the given action, relation and entity.
    * @param manager - Optional transaction entity manager to query permissions with.
-   * @returns {boolean} - True if access is allowed, false otherwise.
+   * @returns True if access is allowed, false otherwise.
    */
   public async can(
     roles: string | string[],
@@ -132,7 +132,6 @@ export default class RoleManager {
 
   /**
    * Returns all the ORGANS the user has rights over
-   * @param user
    */
   public async getUserOrgans(user: User) {
     const organs = (await OrganMembership.find({ where: { user: { id: user.id } }, relations: {

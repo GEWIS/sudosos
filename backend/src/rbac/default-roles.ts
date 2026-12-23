@@ -260,7 +260,6 @@ export default class DefaultRoles {
    * the default role's name is never adopted: it keeps its permissions and the
    * default role is skipped, with an error in the log, until the custom role is
    * renamed.
-   * @param roleDefinition
    * @returns the synchronized role, or undefined when its name is taken by a custom role.
    * @private
    */

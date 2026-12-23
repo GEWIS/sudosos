@@ -37,7 +37,7 @@ export interface FileUpload {
 export default abstract class FileStorage {
   /**
    * Save a file with the given name to storage
-   * @return The location of the file
+   * @returns The location of the file
    */
   public abstract saveFile(fileName: string, fileData: Buffer): Promise<string>;
 

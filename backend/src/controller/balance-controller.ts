@@ -57,7 +57,7 @@ export default class BalanceController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {

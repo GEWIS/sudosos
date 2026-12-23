@@ -121,9 +121,6 @@ export default class Invoice extends BaseEntity {
   @Column({ nullable: true, default: '' })
   public attention: string;
 
-  /**
-   * The description of the invoice
-   */
   @Column({ nullable: true, default: '' })
   public description: string;
 
@@ -131,9 +128,6 @@ export default class Invoice extends BaseEntity {
   @OneToMany(() => InvoicePdf, (pdf) => pdf.invoice)
   public pdfs?: InvoicePdf[];
 
-  /**
-   * The reference of the invoice
-   */
   @Column()
   public reference: string;
 
@@ -171,9 +165,6 @@ export default class Invoice extends BaseEntity {
   @JoinColumn()
   public creditTransfer?: Transfer;
 
-  /**
-   * Date of the invoice
-   */
   @Column({
     type: 'datetime',
     default: () => 'CURRENT_TIMESTAMP',

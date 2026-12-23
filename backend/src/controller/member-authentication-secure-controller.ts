@@ -68,7 +68,7 @@ export default class MemberAuthenticationSecureController extends BaseController
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {

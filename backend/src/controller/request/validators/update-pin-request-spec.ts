@@ -32,7 +32,6 @@ import { INVALID_PIN } from './validation-errors';
 
 /**
  * Rule that a PIN must be a number of size exactly 4
- * @param p
  */
 const validPin = async (p: string) => {
   if (typeof p !== 'string' || !/^\d{4}$/.test(p)) {

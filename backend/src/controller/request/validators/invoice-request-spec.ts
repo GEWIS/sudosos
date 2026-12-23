@@ -107,7 +107,6 @@ async function validTransactionIds<T extends CreateInvoiceRequest>(p: T) {
 /**
  * Validates that the Invoice exists, that the update changes its state forward when it sets one,
  * and that the Invoice is not PAID or DELETED.
- * @param p
  */
 async function existsAndUpdatable<T extends UpdateInvoiceParams>(p: T) {
   const base = await new InvoiceService().getSingleInvoice(p.invoiceId);

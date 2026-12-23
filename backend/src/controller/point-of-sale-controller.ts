@@ -571,7 +571,7 @@ export default class PointOfSaleController extends BaseController {
    *    'organ' if user is connected to POS via organ
    *    'own' if user is connected to POS
    * @param req - Request with CreatePointOfSaleRequest as body
-   * @return whether POS is connected to user token
+   * @returns whether POS is connected to user token
    */
   static postRelation(req: RequestWithToken): string {
     const request = getRequestBody<CreatePointOfSaleRequest>(req);
@@ -586,8 +586,8 @@ export default class PointOfSaleController extends BaseController {
    *    'organ' if user is connected to POS via organ,
    *            or if the POS does not exist (or is soft deleted), so the handler can return 404
    *    'own' if user owns the POS or is the user it authenticates as
-   * @param req
-   * @return whether POS is connected to used token
+   * @param req - Request with POS id as param
+   * @returns whether POS is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const pointOfSaleId = asNumber(req.params.id);
@@ -615,8 +615,8 @@ export default class PointOfSaleController extends BaseController {
    *            or if the POS does not exist (or is soft deleted), so the handler can return 404
    *    'own' if user owns the POS
    * Unlike {@link getRelation}, the user a POS authenticates as does not own it here.
-   * @param req
-   * @return whether POS is connected to used token
+   * @param req - Request with POS id as param
+   * @returns whether POS is connected to used token
    */
   static async mutateRelation(req: RequestWithToken): Promise<string> {
     const pointOfSaleId = asNumber(req.params.id);

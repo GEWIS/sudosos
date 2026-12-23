@@ -155,7 +155,6 @@ export default abstract class ReportService extends WithManager {
      * @param forId - The user ID to get the entries for
      * @param fromDate - The from date to get the entries for (inclusive)
      * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportProductEntry[]>} - The product report
      */
   public async getProductEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportProductEntry[]> {
     const query = this.manager.createQueryBuilder(ProductRevision, 'productRevision')
@@ -194,7 +193,6 @@ export default abstract class ReportService extends WithManager {
      * @param forId - The user ID to get the entries for
      * @param fromDate - The from date to get the entries for (inclusive)
      * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportVatEntry[]>} - The VAT report
      */
   public async getVatEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportVatEntry[]> {
     const query = this.manager.createQueryBuilder(VatGroup, 'vatGroup')
@@ -224,7 +222,6 @@ export default abstract class ReportService extends WithManager {
      * @param forId - The user ID to get the entries for
      * @param fromDate - The from date to get the entries for (inclusive)
      * @param tillDate - The till date to get the entries for (exclusive)
-     * @returns {Promise<ReportCategoryEntry[]>} - The category report
      */
   public async getCategoryEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportCategoryEntry[]> {
     // withDeleted: sales stay in the report after their category is deleted.
@@ -257,7 +254,6 @@ export default abstract class ReportService extends WithManager {
    * @param forId - The user ID to get the entries for
    * @param fromDate - The from date to get the entries for (inclusive)
    * @param tillDate - The till date to get the entries for (exclusive)
-   * @returns {Promise<ReportPosEntry[]>} - The POS report
    */
   public async getPosEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportPosEntry[]> {
     const query = this.manager.createQueryBuilder(PointOfSaleRevision, 'pointOfSaleRevision')
@@ -288,7 +284,6 @@ export default abstract class ReportService extends WithManager {
    * @param forId - The user ID to get the entries for
    * @param fromDate - The from date to get the entries for (inclusive)
    * @param tillDate - The till date to get the entries for (exclusive)
-   * @returns {Promise<ReportContainerEntry[]>} - The container report
    */
   public async getContainerEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportContainerEntry[]> {
     const query = this.manager.createQueryBuilder(ContainerRevision, 'containerRevision')
@@ -328,7 +323,6 @@ export default abstract class ReportService extends WithManager {
      * @param forId - The user ID to get the totals for
      * @param fromDate - The from date to get the totals for (inclusive)
      * @param tillDate - The till date to get the totals for (exclusive)
-     * @returns {Promise<{ totalExclVat: Dinero.Dinero, totalInclVat: Dinero.Dinero, transactionCount: number }>} - The totals
      */
   public async getTotals(forId: number, fromDate: Date, tillDate: Date): Promise<{ totalExclVat: Dinero.Dinero, totalInclVat: Dinero.Dinero, transactionCount: number }> {
     const query = this.manager.createQueryBuilder(ProductRevision, 'productRevision')
@@ -382,7 +376,6 @@ export default abstract class ReportService extends WithManager {
   /**
    * Gets the report for the given user
    * @param parameters - The parameters to get the report for
-   * @returns {Promise<Report>} - The report
    */
   abstract getReport(parameters: ReportParameters): Promise<Report>;
 }

@@ -188,8 +188,8 @@ export default class TransferService extends WithManager {
   /**
    * Query to return transfers from the database
    * @param filters - Parameters to query the transfers with
-   * @param pagination
-   * @param user
+   * @param pagination - Page to return; the count covers all pages.
+   * @param user - Only return transfers from or to this user
    * @param after - Only return transfers that sort after this cursor; the count ignores it
    */
   public async getTransfers(filters: TransferFilterParameters = {},

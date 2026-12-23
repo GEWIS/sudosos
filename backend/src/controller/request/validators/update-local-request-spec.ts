@@ -33,7 +33,6 @@ import { WEAK_PASSWORD } from './validation-errors';
 
 /**
  * Defines rules of a good password
- * @param p
  */
 export const validPassword = async (p: string) => {
   if (!validator.isStrongPassword(p)) return toFail(WEAK_PASSWORD());

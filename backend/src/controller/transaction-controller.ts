@@ -548,7 +548,7 @@ export default class TransactionController extends BaseController {
    *    other if transaction createdby is and linked via organ
    *    own if user is connected to transaction
    * @param req - Request with TransactionRequest in the body
-   * @return whether transaction is connected to user token
+   * @returns whether transaction is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
     const request = getRequestBody<TransactionRequest>(req);
@@ -568,7 +568,7 @@ export default class TransactionController extends BaseController {
    *    organ if user is not connected to transaction via organ
    *    own if user is connected to transaction
    * @param req - Request with transaction id as param
-   * @return whether transaction is connected to user token
+   * @returns whether transaction is connected to user token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const id = asNumber(req.params.id);

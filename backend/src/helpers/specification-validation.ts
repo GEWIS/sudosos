@@ -116,7 +116,6 @@ export async function validateSpecification<T, F extends Joinable>(target: T,
 
 /**
  * Turn a specification for an property into a specification for an array of that property.
- * @param spec
  */
 export function createArrayRule<T>(spec: Specification<T, Joinable>)
 : ValidationRule<T[], Joinable> {

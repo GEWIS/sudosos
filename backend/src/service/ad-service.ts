@@ -77,7 +77,6 @@ export default class ADService extends WithManager {
 
   /**
    * Create a new user account for the given service account.
-   * @param serviceAccount
    */
   async toServiceAccount(serviceAccount: LDAPUser): Promise<User> {
     return runInTransaction(this.manager, async (manager) => {
@@ -103,7 +102,7 @@ export default class ADService extends WithManager {
 
   /**
    * Creates an account for all new GUIDs
-   * @param ldapUsers
+   * @param ldapUsers - LDAP entries; those already bound to a user are skipped
    */
   public async createAccountIfNew(ldapUsers: LDAPUser[]) {
     const filtered = (await this.filterUnboundGUID(ldapUsers)) as LDAPUser[];
@@ -182,7 +181,7 @@ export default class ADService extends WithManager {
   /**
    * Gives Users the correct role.
    *    Note that this creates Users if they do not exists in the LDAPAuth. table.
-   * @param client
+   * @param client - An open LDAP connection
    * @param ldapRole - the AD entry linked to this role.
    * @param roleManager - Reference to the application role manager
    */
@@ -198,9 +197,8 @@ export default class ADService extends WithManager {
 
   /**
    * Retrieves the LDAP entry matching the provided GUID, or undefined if there is none.
-   *
-   * @param client
-   * @param guid
+   * @param client - An open LDAP connection
+   * @param guid - The binary `objectGUID` of the entry
    */
   public async getLDAPResponseFromGUID(client: Client, guid: Buffer): Promise<LDAPUser | undefined> {
     const results = await client.search(Config.get().ldap.base, {

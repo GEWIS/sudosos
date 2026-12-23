@@ -24,9 +24,9 @@ import JsonWebToken from '../../authentication/json-web-token';
 /**
  * Determines the relation between a user and a point of sale.
  * Returns 'all' if user is not connected to POS, 'organ' if connected via organ, 'own' if directly connected.
- * @param userId - The user ID.
+ * @param userId - The user whose relation is determined.
  * @param token - The JWT token containing organ information.
- * @param pointOfSaleId - The point of sale ID.
+ * @param pointOfSaleId - The point of sale to check. If it does not exist, the relation is 'all'.
  * @returns The relation: 'all', 'organ', or 'own'.
  */
 export async function getPointOfSaleRelation(

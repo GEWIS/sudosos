@@ -87,7 +87,7 @@ export default class RbacController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {

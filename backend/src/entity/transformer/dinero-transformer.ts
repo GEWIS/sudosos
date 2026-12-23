@@ -52,7 +52,7 @@ export default class DineroTransformer implements ValueTransformer {
 
   /**
    * Converts a monetary value to its Dinero object representation.
-   * @param {Number} value - The monetary value represented as an integer.
+   * @param value - The monetary value represented as an integer.
    * @throws {TypeError} If value is non-integer.
    */
   public from(value: number | string | null): Dinero {

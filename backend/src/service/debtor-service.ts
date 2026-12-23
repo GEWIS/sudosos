@@ -159,7 +159,7 @@ const MAX_FINEABLE_BALANCE = -500;
 
 /**
  * Calculate the fine given a (negative) balance between [0, 5.00] euros
- * @param balance
+ * @param balance - Balance in cents. Above -5.00 euros there is no fine.
  */
 function calculateFine(balance: DineroObject): Dinero {
   return DineroTransformer.Instance.from(
@@ -580,8 +580,8 @@ export default class DebtorService extends WithManager {
    * back into the user's account. If the user's fines were already (partially) waived, the
    * existing transfer waiving the fines will be replaced by a new transfer.
    * Runs in one database transaction, together with the audit entry for it.
-   * @param userId User to waive fines for
-   * @param params
+   * @param userId - User to waive fines for
+   * @param params - The total amount to waive, at most the sum of the current fines. It replaces an earlier waiver.
    * @param actor - The user waiving the fines, recorded in the audit log
    */
   public async waiveFines(userId: number, params: WaiveFinesParams, actor: User): Promise<UserFineGroup> {
@@ -684,8 +684,8 @@ export default class DebtorService extends WithManager {
 
   /**
    * Get a report of all fines
-   * @param fromDate
-   * @param toDate
+   * @param fromDate - Inclusive start of the report
+   * @param toDate - Exclusive end of the report
    */
   public async getFineReport(fromDate: Date, toDate: Date): Promise<FineReport> {
     let handedOut = dinero({ amount: 0 });

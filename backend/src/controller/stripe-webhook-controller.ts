@@ -46,7 +46,6 @@ export default class StripeWebhookController extends BaseController {
 
   /**
    * Create a new stripe webhook controller instance
-   * @param options
    */
   public constructor(options: BaseControllerOptions) {
     super(options);

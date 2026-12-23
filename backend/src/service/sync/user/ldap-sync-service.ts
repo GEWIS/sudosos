@@ -87,7 +87,7 @@ export default class LdapSyncService extends UserSyncService {
   /**
    * Sync user based on LDAPAuthenticator.
    * Only organs are actually updated.
-   * @param user
+   * @param user - The user to update. A member with an LDAP account counts as synced, but is not changed.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    */
   async sync(user: User, isDryRun: boolean = false): Promise<boolean> {
@@ -138,7 +138,7 @@ export default class LdapSyncService extends UserSyncService {
 
   /**
    * Removes the LDAPAuthenticator for the given user.
-   * @param user
+   * @param user - The user to unbind. Members only lose the authenticator; other accounts are closed.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    */
   async down(user: User, isDryRun: boolean = false): Promise<void> {

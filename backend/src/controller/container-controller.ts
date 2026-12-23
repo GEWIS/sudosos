@@ -66,7 +66,7 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {
@@ -393,7 +393,7 @@ export default class ContainerController extends BaseController {
    *          'organ' if user is connected to the target organ via an organ that allows product self-service
    *          'own' if the target organ is the requesting user itself
    * @param req - Request with CreateContainerRequest as body
-   * @return whether container is connected to user token
+   * @returns whether container is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
     const request = getRequestBody<CreateContainerRequest>(req);
@@ -411,8 +411,8 @@ export default class ContainerController extends BaseController {
    *          'organ' if user is a member of the organ that owns the container
    *          'own' if user owns the container
    *          'public' if the container is public
-   * @param req
-   * @return whether container is connected to used token
+   * @param req - Request with container id as param
+   * @returns whether container is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const containerId = asNumber(req.params.id);
@@ -436,8 +436,8 @@ export default class ContainerController extends BaseController {
    *                  or if the container does not exist (or is soft deleted), so the handler can return 404
    *          'own' if user owns the container
    * Unlike {@link getRelation}, this never returns 'public': being public only grants read access.
-   * @param req
-   * @return whether container is connected to used token
+   * @param req - Request with container id as param
+   * @returns whether container is connected to used token
    */
   static async mutateRelation(req: RequestWithToken): Promise<string> {
     const containerId = asNumber(req.params.id);

@@ -61,7 +61,6 @@ export class RoomPolicyRegistry {
 
   /**
    * Registers a room with its policy.
-   * @param registration - The room registration.
    */
   register(registration: RoomRegistration): void {
     this.registrations.push(registration);

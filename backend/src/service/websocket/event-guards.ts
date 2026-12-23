@@ -22,7 +22,7 @@ import { ParsedRoom } from './room-parser';
 
 /**
  * Guard function that determines if an event should be emitted to a room.
- * @param eventData - The event data.
+ * @param eventData - Payload of the event being emitted; its shape depends on the event type.
  * @param roomContext - The parsed room information.
  * @returns True if the event should be emitted to this room.
  */

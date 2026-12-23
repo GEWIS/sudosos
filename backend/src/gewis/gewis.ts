@@ -52,7 +52,7 @@ export default class Gewis extends WithManager {
 
   /**
    * This function creates a new user if needed and binds it to a GEWIS number and AD account.
-   * @param ADUser
+   * @param ADUser - The LDAP entry of the member. Without an m-number, no user is created or bound.
    * @param syncActor - The sync that binds the account instead of the member themselves.
    */
   public async findOrCreateGEWISUserAndBind(
@@ -129,7 +129,6 @@ export default class Gewis extends WithManager {
 
   /**
    * Function that creates a SudoSOS user based on the payload provided by the GEWIS Web token.
-   * @param token
    */
   public async createUserFromWeb(token: GewiswebToken): Promise<MemberUser> {
     const user = Object.assign(new User(), {

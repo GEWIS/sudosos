@@ -85,7 +85,7 @@ export default class AuthenticationController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {
@@ -186,8 +186,8 @@ export default class AuthenticationController extends BaseController {
   /**
    * Construct a login function for PIN.
    * This was done such that it is easily adaptable.
-   * @param roleManager
-   * @param tokenHandler
+   * @param roleManager - Looks up the roles and organs to put in the token
+   * @param tokenHandler - Signs the token after a successful login
    * @param pin - Provided PIN code
    * @param userId - Provided User
    * @param posId - Optional POS identifier (only used by secure endpoints)

@@ -103,7 +103,6 @@ export default class UserNotificationPreferenceService extends WithManager {
 
   /**
    * Creates an UserNotificationPreference from an UserNotificationPreferenceRequest
-   * @param requestParams
    */
   public async createUserNotificationPreference(requestParams: UserNotificationPreferenceRequestParams): Promise<UserNotificationPreference> {
     const { userId, type, channel, enabled } = requestParams;
@@ -145,7 +144,6 @@ export default class UserNotificationPreferenceService extends WithManager {
 
   /**
    * Returns UserNotificationPreferences based on the given filter params
-   * @param params
    */
   public async getUserNotificationPreferences(params: UserNotificationPreferenceFilterParams = {}): Promise<UserNotificationPreference[]> {
     const options = { ...UserNotificationPreferenceService.getOptions(params) };
@@ -155,7 +153,7 @@ export default class UserNotificationPreferenceService extends WithManager {
 
   /**
    * Returns all UserNotificationPreferences based on given params
-   * @param params
+   * @param params - Filters to combine; without any, everything is returned.
    * @param pagination - The pagination to apply
    */
   public async getPaginatedUserNotificationPreferences(params: UserNotificationPreferenceFilterParams = {},
@@ -174,7 +172,7 @@ export default class UserNotificationPreferenceService extends WithManager {
    *
    * It is only possible to change the enabled boolean in the database.
    *
-   * @param update
+   * @param update - The preference to change and its new `enabled` value.
    * @param actor - The user updating the preference, recorded in the audit log.
    */
   public async updateUserNotificationPreference(

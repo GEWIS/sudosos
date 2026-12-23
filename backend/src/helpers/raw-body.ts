@@ -37,9 +37,6 @@ export interface RequestWithRawBody extends Request<Record<string, string>> {
 
 /**
  * Put the raw, unparsed body also in the request object
- * @param req
- * @param res
- * @param buf
  */
 export function extractRawBody(req: IncomingMessage, res: ServerResponse, buf: Buffer) {
   // @ts-ignore

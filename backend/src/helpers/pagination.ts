@@ -55,7 +55,6 @@ export interface PaginationResult {
 
 /**
  * Check whether the possible take and skip query parameters are valid
- * @param req
  */
 export function validateRequestPagination(req: Request): boolean {
   const urlParams = req.query || {};
@@ -78,7 +77,6 @@ export function validateRequestPagination(req: Request): boolean {
  * Extract possible pagination parameters from the request and put them in the take and skip
  * variables. If one of them (or all of them) is not defined, default values are set.
  *
- * @param req
  * @throws {InvalidInputError} pagination query parameters are not positive integers or undefined
  */
 export function parseRequestPagination(req: Request): { take: number, skip: number } {

@@ -127,7 +127,7 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Transforms a point of sale revision into a response.
-   * @param revision
+   * @param revision - The revision to convert, with its point of sale, owner, user and cashier roles loaded.
    * @param details - The theme of the POS owner and the number of containers. See
    * {@link getDetails} to load them for a list of revisions.
    * @private
@@ -225,7 +225,7 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Raw sql to deal with current revision.
-   * @param revision
+   * @param revision - An explicit revision to use instead of the current one.
    */
   public static revisionSubQuery(revision?: number): string {
     return currentRevisionSubQuery(PointOfSale, 'PointOfSaleRevision.pointOfSaleId', revision);
@@ -234,8 +234,8 @@ export default class PointOfSaleService extends WithManager {
   /**
    * Query to return current point of sales, sorted by name.
    * @param filters - Parameters to query the point of sales with.
-   * @param pagination
-   * @param user
+   * @param pagination - Page to return; the count covers all pages.
+   * @param user - Only return points of sale owned by this user or their organs. Overrides `filters.ownerId`.
    */
   public async getPointsOfSale(
     filters: PointOfSaleParameters = {}, pagination: PaginationParameters = {}, user?: User,
@@ -301,7 +301,6 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Returns the point of sale a point of sale user authenticates for.
-   * @param userId - The point of sale user.
    */
   public async getPointOfSaleByUserId(userId: number): Promise<PointOfSale | undefined> {
     return this.manager.findOne(PointOfSale, { where: { user: { id: userId } } });

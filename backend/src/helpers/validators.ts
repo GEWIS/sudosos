@@ -33,8 +33,8 @@ import { InvalidInputError } from '../errors';
 
 /**
  * Returns whether the given object is a number
- * @param number any - The object to check
- * @param canBeUndefined boolean - Whether number is also allowed to be undefined
+ * @param number - The object to check
+ * @param canBeUndefined - Whether number is also allowed to be undefined
  */
 export function isNumber(number: any, canBeUndefined?: boolean): boolean {
   if (canBeUndefined && number === undefined) return true;
@@ -54,8 +54,8 @@ export function isNumber(number: any, canBeUndefined?: boolean): boolean {
 
 /**
  * Returns whether a given date string is actually a date
- * @param date string - The date string
- * @param canBeUndefined boolean - Whether number is also allowed to be undefined
+ * @param date - Any value that the `Date` constructor accepts
+ * @param canBeUndefined - Whether date is also allowed to be undefined
  */
 export function isDate(date: any, canBeUndefined?: boolean): boolean {
   if (canBeUndefined && date === undefined) return true;
@@ -103,7 +103,8 @@ export function asDinero(input: any): Dinero | undefined {
 /**
  * Converts the input to a boolean
  * @param input - The input which should be converted.
- * @returns {true} - for 1, '1', true, 'true' (case-insensitive), otherwise false.
+ * @returns `true` for 'true' (case-insensitive), a non-zero numeric string or a truthy non-string.
+ * `undefined` if omitted, otherwise `false`.
  */
 export function asBoolean(input: any): boolean | undefined {
   if (input === undefined) return undefined;
@@ -179,7 +180,7 @@ export function asUserType(input: any): UserType | undefined {
 
 /**
  * Converts the input to a list of UserTypes
- * @param input
+ * @param input - One value or an array of values
  * @throws {InvalidInputError} - If the input is not a valid UserType
  */
 export function asArrayOfUserTypes(input: any): UserType[] | undefined {
@@ -191,7 +192,7 @@ export function asArrayOfUserTypes(input: any): UserType[] | undefined {
 
 /**
  * Converts the input to a list of numbers
- * @param input
+ * @param input - The raw array. Anything else gives `undefined`, also a single number.
  */
 export function asArrayOfNumbers(input: any): number[] | undefined {
   if (!input) return undefined;
@@ -201,7 +202,7 @@ export function asArrayOfNumbers(input: any): number[] | undefined {
 
 /**
  * Converts the input to a list of dates
- * @param input
+ * @param input - One value or an array of values
  * @throws {InvalidInputError} - If array contains one or more invalid or undefined dates
  */
 export function asArrayOfDates(input: any): Date[] | undefined {
@@ -214,8 +215,6 @@ export function asArrayOfDates(input: any): Date[] | undefined {
 
 /**
  * Converts the inputs to a from and till date
- * @param fromDate
- * @param tillDate
  * @throws {InvalidInputError} - If tillDate is before fromDate
  * @throws {InvalidInputError} - If any of the inputs is not a valid date
  */

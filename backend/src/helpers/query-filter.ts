@@ -138,7 +138,7 @@ export default class QueryFilter {
 
   /**
    * Extract the given query field and parse it to either undefined, a number or an array of numbers
-   * @param query
+   * @param query - The raw query parameter, which is an array when it is repeated in the URL
    */
   public static extractUndefinedNumberOrArray(query: any): undefined | number | number[] {
     if (query === undefined) return undefined;
@@ -148,8 +148,8 @@ export default class QueryFilter {
 
   /**
    * Given a time range, return a find options filter that filters based on this range
-   * @param fromDate
-   * @param tillDate
+   * @param fromDate - Inclusive start of the range
+   * @param tillDate - Exclusive end of the range
    */
   public static createFilterWhereDate(fromDate?: Date, tillDate?: Date): FindOptionsWhereProperty<Date> | undefined {
     if (fromDate && tillDate) return Raw(
@@ -169,12 +169,12 @@ export default class QueryFilter {
   /**
    * Return a filter options that only returns the attributes
    * whose timeframe partially overlaps with the given timeframe
-   * @param rangeStartAttributeName Name of the entity's attribute that defines
+   * @param rangeStartAttributeName - Name of the entity's attribute that defines
    * the start of the timeframe
-   * @param rangeEndAttributeName Name of the entity's attribute that defines
+   * @param rangeEndAttributeName - Name of the entity's attribute that defines
    * the end of the timeframe
-   * @param rangeFromDate Optional start of the selecting timeframe
-   * @param rangeTillDate Optional end of the selecting timeframe
+   * @param rangeFromDate - Optional start of the selecting timeframe
+   * @param rangeTillDate - Optional end of the selecting timeframe
    */
   public static createFilterWhereDateRange<Entity extends BaseEntity>(
     rangeStartAttributeName: KeyOfType<Entity, Date>,

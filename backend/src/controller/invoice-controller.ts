@@ -60,9 +60,6 @@ import {
   sendError,
 } from './response/error-response';
 
-/**
- * The Invoice controller.
- */
 export default class InvoiceController extends BaseController {
   private logger: Logger = log4js.getLogger('InvoiceController');
 
@@ -784,8 +781,8 @@ export default class InvoiceController extends BaseController {
    * Function to determine which credentials are needed to get invoice.
    * A missing invoice counts as 'own', so a user with own-level permissions reaches
    * the handler and gets a 404 instead of a 403.
-   * @param req
-   * @return whether invoice is connected to used token
+   * @param req - Request with invoice id as param
+   * @returns whether invoice is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const invoice = await new InvoiceService().getSingleInvoice(parseInt(req.params.id, 10));

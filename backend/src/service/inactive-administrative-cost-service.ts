@@ -181,7 +181,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * Date of the user's most recent transfer or transaction. Inactive administrative
    * cost transfers, reversed transfers and their reversals do not count as activity.
    * Returns null if the user has no activity.
-   * @param userId
    */
   private async getLastActivity(userId: number): Promise<Date | null> {
     const lastTransfer = await this.lastTransferQuery(userId);
@@ -194,7 +193,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
   /**
    * Whether the user should be warned about upcoming administrative costs: inactive for at
    * least ADMINISTRATIVE_COST_NOTIFY_YEARS, and not warned since their last activity.
-   * @param user
    */
   private async isEligibleForNotification(user: User): Promise<boolean> {
     const lastActivity = await this.getLastActivity(user.id);
@@ -209,7 +207,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * Whether administrative costs should be handed out to the user: inactive for at least
    * ADMINISTRATIVE_COST_HANDOUT_YEARS, and both the warning about it and the previous
    * charge are at least ADMINISTRATIVE_COST_INTERVAL_YEARS old.
-   * @param user
    */
   private async isEligibleForHandout(user: User): Promise<boolean> {
     const { yearDifference } = InactiveAdministrativeCostService;
@@ -259,7 +256,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   /**
    * Checks which users are eligible for either a notification or a fine.
-   * @param params
+   * @param params - Only `notification` is used: true for users to warn, otherwise users to charge
    */
   public async checkInactiveUsers(params: InactiveAdministrativeCostFilterParameters)
   : Promise<UserToInactiveAdministrativeCostResponse[]> {
@@ -271,7 +268,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * Hard deletes the given InactiveAdministrativeCost and its linked Transfer, together
    * with the audit entry for it. The charged user is locked, so they cannot be deleted in
    * the meantime.
-   * @param inactiveAdministrativeCostId
+   * @param inactiveAdministrativeCostId - Database id of the cost
    * @param actor - The user deleting the cost, recorded in the audit log
    * @throws ConflictError when the charged user is deleted: the refund would credit a closed account.
    * @returns the deleted cost, or undefined when it did not exist.
@@ -462,7 +459,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   /**
    * Returns database entities based on the given filter params
-   * @param params
    */
   public async getInactiveAdministrativeCosts(params: InactiveAdministrativeCostFilterParameters = {})
   : Promise<InactiveAdministrativeCost[]> {
@@ -472,7 +468,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   /**
    * Function that returns all inactive administrative cost entitites based on given params.
-   * @param params
+   * @param params - Filters to combine; without any, everything is returned.
    * @param pagination - The pagination params to apply
    */
   public async getPaginatedInactiveAdministrativeCosts(params: InactiveAdministrativeCostFilterParameters = {},
