@@ -39,6 +39,59 @@ import SubTransactionRow from '../../entity/transactions/sub-transaction-row';
 import { BAC } from '../../files/templates/bac-letterhead';
 import { splitVat } from '../../helpers/vat';
 
+type InvoiceRow = Pick<SubTransactionRow, 'id' | 'product' | 'amount'>;
+
+/**
+ * Turns invoice rows into the lines of the PDF, and adds them up per VAT rate.
+ * All sums are in cents to avoid float drift.
+ */
+function summarizeRows(rows: InvoiceRow[]) {
+  let subtotalExclCents = 0;
+  let totalVatCents = 0;
+  const bandCents = new Map<number, { excl: number; vat: number; incl: number }>();
+  const lineItems: IInvoiceLineItem[] = [];
+
+  for (const r of rows) {
+    const inclVatCents = r.product.priceInclVat.getAmount();
+    const vatRate = r.product.vat.percentage;
+    const unit = splitVat(inclVatCents, vatRate);
+    const base = unit.exclVat * r.amount;
+    const vat = unit.vat * r.amount;
+    const incl = inclVatCents * r.amount;
+    subtotalExclCents += base;
+    totalVatCents += vat;
+
+    const band = bandCents.get(vatRate) ?? { excl: 0, vat: 0, incl: 0 };
+    band.excl += base;
+    band.vat += vat;
+    band.incl += incl;
+    bandCents.set(vatRate, band);
+
+    lineItems.push({
+      id: r.id,
+      description: r.product.name,
+      qty: r.amount,
+      rate: vatRate,
+      excl: base / 100,
+      vat: vat / 100,
+      incl: incl / 100,
+    });
+  }
+  lineItems.sort((a, b) => a.id - b.id);
+
+  // Ascending rate: 0% (None) first, then 9%, then 21%.
+  const vatBreakdown: IInvoiceVatBand[] = Array.from(bandCents.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([rate, { excl, vat, incl }]) => ({
+      rate,
+      excl: excl / 100,
+      vat: vat / 100,
+      incl: incl / 100,
+    }));
+
+  return { lineItems, vatBreakdown, subtotalExclCents, totalVatCents };
+}
+
 export default class InvoicePdfService extends StoredPdfService<Invoice, InvoicePdf, IInvoicePdf> {
   readonly location = INVOICE_PDF_LOCATION;
 
@@ -58,54 +111,10 @@ export default class InvoicePdfService extends StoredPdfService<Invoice, Invoice
 
   async getParameters(invoice: Invoice): Promise<IInvoicePdf> {
     const deleted = InvoiceService.isState(invoice, InvoiceState.DELETED);
-    const rows: Array<Pick<SubTransactionRow, 'id' | 'product' | 'amount'>> = deleted
+    const rows: InvoiceRow[] = deleted
       ? invoice.deletedEntries.map((entry) => ({ id: entry.subTransactionRowId, product: entry.product, amount: entry.amount }))
       : invoice.subTransactionRows;
-
-    let subtotalExclCents = 0;
-    let totalVatCents = 0;
-    // Per-VAT-rate aggregation, in cents to avoid float drift.
-    const bandCents = new Map<number, { excl: number; vat: number; incl: number }>();
-    const lineItems: IInvoiceLineItem[] = [];
-
-    for (const r of rows) {
-      const inclVatCents = r.product.priceInclVat.getAmount();
-      const vatRate = r.product.vat.percentage;
-      const unit = splitVat(inclVatCents, vatRate);
-      const base = unit.exclVat * r.amount;
-      const vat = unit.vat * r.amount;
-      const incl = inclVatCents * r.amount;
-      subtotalExclCents += base;
-      totalVatCents += vat;
-
-      const band = bandCents.get(vatRate) ?? { excl: 0, vat: 0, incl: 0 };
-      band.excl += base;
-      band.vat += vat;
-      band.incl += incl;
-      bandCents.set(vatRate, band);
-
-      lineItems.push({
-        id: r.id,
-        description: r.product.name,
-        qty: r.amount,
-        rate: vatRate,
-        excl: base / 100,
-        vat: vat / 100,
-        incl: incl / 100,
-      });
-    }
-
-    // Ascending rate: 0% (None) first, then 9%, then 21%.
-    const vatBreakdown: IInvoiceVatBand[] = Array.from(bandCents.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([rate, { excl, vat, incl }]) => ({
-        rate,
-        excl: excl / 100,
-        vat: vat / 100,
-        incl: incl / 100,
-      }));
-
-    lineItems.sort((a, b) => a.id - b.id);
+    const { lineItems, vatBreakdown, subtotalExclCents, totalVatCents } = summarizeRows(rows);
 
     // Add paymentTermDays as calendar days (setDate handles DST transitions)
     // rather than fixed 24h * N milliseconds, and format in local time to match
