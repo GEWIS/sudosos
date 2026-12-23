@@ -188,6 +188,12 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **The latest invoice reference is shown as a hint, not auto-filled**, because reference formats vary across committees and periods. Both the global hint (`take=1`) and the recipient's `Since last invoice` preset (`take=10`, skipping `DELETED` invoices client-side) reuse `GET /v1/invoices` without new backend endpoints (`packages/api/src/domains/invoices.ts`, `components/create/BillingDetailsForm.tsx`, `views/InvoiceCreateView.tsx`).
 - **Overdue status is derived client-side from `SENT` and the 30-day due date.** The backend has no overdue state, so comparing `dueDay(invoice.date)` against today in `Europe/Amsterdam` matches `InvoicePdfService`'s 30-day payment term and clears automatically once an invoice becomes `PAID` or `DELETED` (`hooks/invoice-state.pure.ts`, `components/directory/InvoicesDirectoryContent.tsx`, `components/detail/InvoiceSummaryCard.tsx`).
 
+## Payment requests (`apps/backoffice`)
+
+- **The debt prefill runs from a ref callback** on the "Pay off debt" button, once per picked beneficiary, and only from a balance fetched since the pick. A cached balance could prefill an old debt, and raw `useEffect` is not allowed (`features/payment-requests/components/CreatePaymentRequestDialog.tsx`).
+- **An unknown outcome outlives its dialog.** Closing and reopening keeps the warning and, for a create, the typed values, so a resubmit always needs the "I checked" box. For a create, the box stays disabled until the unfiltered first page of the list has been fetched successfully after the failure, since a filtered or later page may not show the new request (`features/payment-requests/views/`).
+- **Expiry refetches.** The list and detail queries refetch when the earliest pending request expires, because timers are not allowed in `apps/` (`packages/api/src/domains/payment-requests.ts`).
+
 ## Access control (`apps/backoffice`)
 
 - **"Add permission" sits under the permissions table.** The loading page cannot know whether the role is a custom one, so a button above the table would push it down when the role arrives (`RolePermissionsTab.tsx`).

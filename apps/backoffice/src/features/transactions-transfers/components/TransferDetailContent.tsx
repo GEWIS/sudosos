@@ -105,7 +105,7 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
       value: (
         <a
           className="text-accent-text underline-offset-4 hover:underline"
-          href={`/backoffice/payment-requests?request=${transfer.paymentRequest.uuid}`}
+          href={`/backoffice/payment-requests/${transfer.paymentRequest.uuid}`}
         >
           {transfer.paymentRequest.description || transfer.paymentRequest.uuid}
         </a>

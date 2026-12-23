@@ -168,6 +168,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('refetching at expiry', () => {
+  const soon = () => new Date(Date.now() + 60_000).toISOString();
+
+  function interval(options: { refetchInterval: (query: never) => number | false }, data: unknown) {
+    return options.refetchInterval({ state: { data } } as never);
+  }
+
+  it('refetches a pending detail once its expiry passes', () => {
+    const options = paymentRequestDetailOptions('a');
+    const wait = interval(options, { status: 'PENDING', expiresAt: soon() });
+    expect(wait).toBeGreaterThan(59_000);
+    expect(wait).toBeLessThan(62_000);
+    expect(interval(options, { status: 'PAID', expiresAt: soon() })).toBe(false);
+    expect(interval(options, undefined)).toBe(false);
+  });
+
+  it('refetches the list at the earliest pending expiry and backs off when the server disagrees', () => {
+    const options = paymentRequestsListOptions();
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    const records = [
+      { status: 'PENDING', expiresAt: later },
+      { status: 'PENDING', expiresAt: soon() },
+    ];
+    expect(interval(options, { records })).toBeLessThan(62_000);
+    expect(
+      interval(options, { records: [{ status: 'PENDING', expiresAt: '2020-01-01T00:00:00Z' }] }),
+    ).toBe(30_000);
+    expect(interval(options, { records: [] })).toBe(false);
+  });
+});
+
 describe('payment requests queries', () => {
   it('never serves money from cache and does not retry', () => {
     for (const options of [paymentRequestsListOptions(), paymentRequestDetailOptions(UUID)]) {

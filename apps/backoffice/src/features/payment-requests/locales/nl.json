@@ -1,0 +1,160 @@
+{
+  "nav": "Betaalverzoeken",
+  "title": "Betaalverzoeken",
+  "states": {
+    "PENDING": "Open",
+    "PAID": "Betaald",
+    "EXPIRED": "Verlopen",
+    "CANCELLED": "Geannuleerd"
+  },
+  "actions": {
+    "create": "Nieuw betaalverzoek",
+    "clearFilters": "Filters wissen",
+    "retry": "Opnieuw proberen",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "backToList": "Terug naar betaalverzoeken",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "copyLink": "Betaallink kopiëren",
+    "close": "Sluiten",
+    "dialogCancel": "Annuleren",
+    "submit": "Betaalverzoek aanmaken",
+    "submitting": "Aanmaken...",
+    "done": "Klaar",
+    "cancel": "Verzoek annuleren",
+    "keep": "Verzoek behouden",
+    "confirmCancel": "Annulering bevestigen",
+    "markPaid": "Als betaald markeren",
+    "confirmMarkPaid": "{{amount}} als betaald markeren",
+    "working": "Bezig...",
+    "viewList": "Lijst bekijken",
+    "checkRequest": "Verzoek controleren"
+  },
+  "filters": {
+    "statusLabel": "Status",
+    "beneficiaryLabel": "Begunstigde",
+    "beneficiaryPlaceholder": "Zoek begunstigde...",
+    "creatorLabel": "Aanmaker",
+    "creatorPlaceholder": "Zoek aanmaker...",
+    "fromLabel": "Aangemaakt vanaf",
+    "tillLabel": "Aangemaakt tot en met",
+    "noMatch": "Geen gebruikers gevonden.",
+    "searching": "Zoeken...",
+    "searchError": "Gebruikers zoeken is mislukt."
+  },
+  "table": {
+    "beneficiary": "Begunstigde",
+    "amount": "Bedrag",
+    "status": "Status",
+    "expiresAt": "Verloopt",
+    "creator": "Aanmaker",
+    "createdAt": "Aangemaakt",
+    "inactive": "Inactief",
+    "empty": "Nog geen betaalverzoeken.",
+    "noMatches": "Geen betaalverzoeken voor deze filters.",
+    "loadError": "Betaalverzoeken laden is mislukt.",
+    "pageSummary": "Pagina {{page}} van {{totalPages}} ({{count}} totaal)",
+    "pageSize": "Rijen",
+    "paginationNav": "Paginering betaalverzoeken",
+    "goToPage": "Ga naar pagina {{page}}",
+    "refreshError": "Betaalverzoeken vernieuwen is mislukt."
+  },
+  "notEnabled": {
+    "title": "Betaallinks staan niet aan op deze server",
+    "description": "Voor betaalverzoeken moeten online betalingen zijn ingesteld."
+  },
+  "noAccess": {
+    "title": "Geen toegang tot betaalverzoeken",
+    "description": "Je account heeft geen rechten om betaalverzoeken te bekijken."
+  },
+  "create": {
+    "title": "Nieuw betaalverzoek",
+    "description": "De begunstigde krijgt een e-mail met een betaallink. Na betaling komt het bedrag op hun saldo.",
+    "beneficiaryLabel": "Begunstigde",
+    "beneficiaryPlaceholder": "Zoek op naam...",
+    "ineligible": "Kan geen betaallinks ontvangen",
+    "inactive": "Inactief",
+    "balanceLabel": "Huidig saldo",
+    "payOffDebt": "Schuld aflossen ({{amount}})",
+    "debtDescription": "Schuld aflossen",
+    "amountLabel": "Bedrag (EUR)",
+    "amountPlaceholder": "0.00",
+    "expiryLabel": "Verloopt op",
+    "presets": "Snelkeuzes vervaldatum",
+    "preset": "{{days}} dagen",
+    "descriptionLabel": "Omschrijving (optioneel)",
+    "createdTitle": "Betaalverzoek aangemaakt",
+    "createdSummary": "{{amount}} voor {{name}}.",
+    "emailSent": "De link is gemaild naar {{recipient}}.",
+    "emailNotSent": "Er is geen e-mail verstuurd. Geef de link zelf door aan {{name}}.",
+    "validation": {
+      "beneficiaryRequired": "Kies een begunstigde.",
+      "amountInvalid": "Vul een bedrag boven €0 in met maximaal twee decimalen.",
+      "expiryRequired": "Vul een vervaldatum en -tijd in.",
+      "expiryPast": "De vervaldatum moet in de toekomst liggen.",
+      "descriptionTooLong": "De omschrijving mag maximaal 255 tekens zijn."
+    },
+    "balanceError": "Het saldo kon niet worden geladen, dus de schuld kan niet worden ingevuld."
+  },
+  "share": {
+    "label": "Betaallink",
+    "copyFailed": "Kopiëren is mislukt. Selecteer de link en kopieer hem zelf."
+  },
+  "detail": {
+    "requestCard": "Verzoek",
+    "actionsCard": "Acties",
+    "beneficiary": "Begunstigde",
+    "inactiveBadge": "Inactief",
+    "deletedBadge": "Verwijderd",
+    "amount": "Bedrag",
+    "description": "Omschrijving",
+    "noDescription": "Geen omschrijving",
+    "createdAt": "Aangemaakt",
+    "updatedAt": "Laatst bijgewerkt",
+    "expiresAt": "Verloopt",
+    "creator": "Aangemaakt door",
+    "reference": "Kenmerk",
+    "paidOnline": "Online betaald",
+    "markedPaid": "Als betaald gemarkeerd door {{name}}",
+    "cancelledBy": "Geannuleerd door {{name}}",
+    "cancelled": "Geannuleerd",
+    "expiredHint": "Maak voor een late bankoverschrijving een nieuw verzoek met hetzelfde bedrag aan en markeer het als betaald.",
+    "deletedHint": "Dit account is verwijderd, dus het verzoek kan niet als betaald worden gemarkeerd.",
+    "accountError": "Het account van de begunstigde kon niet worden gecontroleerd, dus het verzoek kan niet als betaald worden gemarkeerd.",
+    "notFoundTitle": "Betaalverzoek niet gevonden",
+    "notFoundDescription": "Dit betaalverzoek bestaat niet of de link klopt niet.",
+    "loadError": "Dit betaalverzoek laden is mislukt.",
+    "refreshError": "Dit betaalverzoek vernieuwen is mislukt.",
+    "version": "Versie"
+  },
+  "cancelDialog": {
+    "title": "Betaalverzoek annuleren",
+    "description": "Het verzoek van {{amount}} voor {{name}} annuleren? De betaallink werkt dan niet meer."
+  },
+  "markPaidDialog": {
+    "title": "Betaalverzoek als betaald markeren",
+    "description": "Hiermee leg je een bankoverschrijving vast en komt {{amount}} op het saldo van {{name}}. Je kunt dit hier niet terugdraaien.",
+    "reasonLabel": "Reden",
+    "reasonCount": "{{count}} / {{max}} tekens",
+    "reasonRequired": "Vul een reden in.",
+    "reasonTooLong": "De reden is te lang."
+  },
+  "unknown": {
+    "title": "We konden het resultaat niet bevestigen",
+    "createBody": "Het betaalverzoek is mogelijk aangemaakt. Controleer de lijst voordat je het opnieuw probeert, anders maak je misschien een tweede aan.",
+    "createConfirm": "Ik heb de lijst gecontroleerd en het verzoek staat er niet in",
+    "cancelBody": "Het verzoek is mogelijk geannuleerd. Controleer de status voordat je het opnieuw probeert.",
+    "cancelConfirm": "Ik heb het verzoek gecontroleerd en het is niet geannuleerd",
+    "markPaidBody": "Het verzoek is mogelijk als betaald gemarkeerd. Controleer de status voordat je het opnieuw probeert.",
+    "markPaidConfirm": "Ik heb het verzoek gecontroleerd en het is niet als betaald gemarkeerd",
+    "settled": "Het verzoek is nu {{status}}.",
+    "listNotRefreshed": "Kies \"Lijst bekijken\". Je kunt dit aanvinken zodra de lijst is geladen."
+  },
+  "errors": {
+    "notPending": "Dit verzoek is niet meer open.",
+    "paymentInProgress": "Er wordt een betaling verwerkt. Probeer het over een paar minuten opnieuw.",
+    "forbidden": "Je hebt geen rechten om dit te doen.",
+    "generic": "Er ging iets mis. Probeer het opnieuw."
+  }
+}
