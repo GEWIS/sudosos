@@ -80,6 +80,8 @@ export interface AuthenticationResult {
   acceptedToS: TermsOfServiceStatus,
 }
 
+const BCRYPT_MIN_ROUNDS = 4;
+
 /**
  * The authentication service is responsible for verifying user authentications and handing out json web tokens.
  */
@@ -93,9 +95,11 @@ export default class AuthenticationService extends WithManager {
 
   /**
    * Amount of salt rounds to use for PIN authentication (lower for performance).
+   * Bcrypt silently raises lower values to its minimum. Without the same minimum here, every hash
+   * would look outdated and every login would rehash the PIN.
    */
   private static get BCRYPT_ROUNDS_PIN(): number {
-    return Config.get().auth.bcryptRoundsPin;
+    return Math.max(Config.get().auth.bcryptRoundsPin, BCRYPT_MIN_ROUNDS);
   }
 
   /**
@@ -604,49 +608,47 @@ export default class AuthenticationService extends WithManager {
     onNewUser: (ADUser: LDAPUser) => Promise<User>): Promise<User | undefined> {
     const logger = getConfiguredLogger('AuthenticationService');
 
+    if (password === '') return undefined;
+
     const ldapSettings = getLDAPSettings();
     const client = await getLDAPConnection();
-
-    if (!client || password === '') {
-      return undefined;
-    }
-
-    // replace all appearances of %u with uid
-    const replacerUid = new RegExp('%u', 'g');
-
-    // Use a function, because a replacement string treats `$` patterns such as `$'` specially.
-    const filterstr = ldapSettings.userFilter.replace(replacerUid, () => escapeFilter`${uid}`);
+    if (!client) return undefined;
 
     let ADUser: LDAPUser;
-    // Get user data
     try {
-      const { searchEntries } = await client.search(ldapSettings.base, {
-        scope: 'sub',
-        filter: filterstr,
-        explicitBufferAttributes: ['objectGUID'],
-      });
-      if (searchEntries[0]) {
+      // Replace all appearances of %u with the uid.
+      const replacerUid = new RegExp('%u', 'g');
+
+      // Use a function, because a replacement string treats `$` patterns such as `$'` specially.
+      const filterstr = ldapSettings.userFilter.replace(replacerUid, () => escapeFilter`${uid}`);
+
+      try {
+        const { searchEntries } = await client.search(ldapSettings.base, {
+          scope: 'sub',
+          filter: filterstr,
+          explicitBufferAttributes: ['objectGUID'],
+        });
+        if (!searchEntries[0]) {
+          logger.trace('authentication.ldap_user_not_found');
+          return undefined;
+        }
         ADUser = userFromLDAP(searchEntries[0] as any as LDAPResult);
-      } else {
-        logger.trace('authentication.ldap_user_not_found');
+      } catch (error) {
+        logger.error('authentication.ldap_search.failed', error);
         return undefined;
       }
-    } catch (error) {
-      logger.error('authentication.ldap_search.failed', error);
-      await client.unbind();
-      return undefined;
-    }
 
-    if (ADUser.mail === '' || ADUser.dn === '' || !ADUser) {
-      logger.trace('authentication.ldap_user_invalid');
-      return undefined;
-    }
+      if (ADUser.mail === '' || ADUser.dn === '') {
+        logger.trace('authentication.ldap_user_invalid');
+        return undefined;
+      }
 
-    try {
-      await client.bind(ADUser.dn, password);
-    } catch (ex) {
-      logger.trace('authentication.ldap_bind.failed', ex);
-      return undefined;
+      try {
+        await client.bind(ADUser.dn, password);
+      } catch (ex) {
+        logger.trace('authentication.ldap_bind.failed', ex);
+        return undefined;
+      }
     } finally {
       await client.unbind();
     }
@@ -758,12 +760,12 @@ export default class AuthenticationService extends WithManager {
 
   /**
    * Replaces the user's local password authenticator and deletes their reset tokens.
-   * @param resetToken - The stored reset token whose user is reset.
-   * @param token - Passcode of the reset token; not checked by this method.
+   * @param resetToken - The stored reset token whose user is reset. The caller must validate the request first.
    * @param newPassword - New password to set for the authentication
    */
-  public async resetLocalUsingToken(resetToken: ResetToken,
-    token: string, newPassword: string): Promise<LocalAuthenticator | undefined> {
+  public async resetLocalUsingToken(
+    resetToken: ResetToken, newPassword: string,
+  ): Promise<LocalAuthenticator | undefined> {
     const hash = await this.hashPassword(newPassword);
     return runInTransaction(this.manager, async (manager) => {
       const auth = await this.saveAuthenticationHash(manager, resetToken.user, hash, LocalAuthenticator);

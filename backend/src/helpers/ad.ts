@@ -105,6 +105,8 @@ export async function getLDAPConnection(): Promise<Client | undefined> {
     await client.bind(ldapSettings.reader, ldapSettings.readerPassword);
   } catch (error) {
     logger.error('ldap.bind_reader.failed', { reader: ldapSettings.reader }, error);
+    // A rejected bind leaves the socket open.
+    await client.unbind();
     return undefined;
   }
 
