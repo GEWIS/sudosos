@@ -136,7 +136,7 @@ export default class PaymentRequestController extends BaseController {
    * is loaded so that handlers can serialize the response directly from
    * the cached entity without re-querying.
    *
-   * Returns `null` when there is no `:id` param, or `undefined` when no request with that id exists.
+   * Returns `null` when there is no `:id` param or no request with that id.
    */
   public static async loadPaymentRequest(
     req: RequestWithToken & { paymentRequest?: PaymentRequest | null },
@@ -149,7 +149,7 @@ export default class PaymentRequestController extends BaseController {
       req.paymentRequest = null;
       return null;
     }
-    req.paymentRequest = await new PaymentRequestService().getPaymentRequest(id);
+    req.paymentRequest = await new PaymentRequestService().getPaymentRequest(id) ?? null;
     return req.paymentRequest;
   }
 

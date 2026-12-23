@@ -71,14 +71,12 @@ export default class AsyncValidatorMiddleware {
     // valid target from route params or token data even with an empty body.
     if (this.validator.allowBlankTarget && !entry.buildTarget) {
       const body = req.body;
-      const isUndefinedOrNull = body === undefined || body === null;
       const isEmptyObject =
         typeof body === 'object' &&
-        body !== null &&
         !Array.isArray(body) &&
         Object.keys(body).length === 0;
 
-      if (isUndefinedOrNull || isEmptyObject) {
+      if (isEmptyObject) {
         next();
         return;
       }

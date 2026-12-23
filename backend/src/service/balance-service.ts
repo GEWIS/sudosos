@@ -417,7 +417,7 @@ export default class BalanceService extends WithManager {
    * Get the balance of a single user at the given date, including deleted users.
    * @returns the balance, or undefined when the user does not exist.
    */
-  public async getBalance(id: number, date?: Date): Promise<BalanceResponse> {
+  public async getBalance(id: number, date?: Date): Promise<BalanceResponse | undefined> {
     return (await this.getBalances({ ids: [id], includeDeleted: true, date }))[0][0];
   }
 

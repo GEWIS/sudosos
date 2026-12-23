@@ -594,7 +594,7 @@ export default class InvoiceService extends WithManager {
    * Returns the default Invoice Params for an invoice user.
    * @param userId - An invoice or organ user. Any other type gives `undefined`.
    */
-  public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults> {
+  public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults | undefined> {
     const user = await this.manager.findOne(User, UserService.getOptions({ id: userId }));
 
     if (!user || ![UserType.INVOICE, UserType.ORGAN].includes(user.type)) return undefined;
