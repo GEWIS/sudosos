@@ -24,6 +24,7 @@ import { spawn, execFile } from 'node:child_process';
 import { startStaticFileServer } from './verify-static-server.mjs';
 import { startGewisdbStub } from './verify-gewisdb-stub.mjs';
 import { startPdfStub } from './verify-pdf-stub.mjs';
+import { startSmtpStub } from './verify-smtp-stub.mjs';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -141,7 +142,8 @@ async function main() {
   });
   fs.writeFileSync(jwtKeyPath, privateKey, { mode: 0o600 });
 
-  const [backendPort, wsPort, walletPort, posPort, backofficePort] = await Promise.all([
+  const [backendPort, wsPort, walletPort, posPort, backofficePort, redisPort] = await Promise.all([
+    getFreePort(),
     getFreePort(),
     getFreePort(),
     getFreePort(),
@@ -151,6 +153,7 @@ async function main() {
 
   const gewisdbStub = await startGewisdbStub();
   const pdfStub = await startPdfStub();
+  const smtpStub = await startSmtpStub();
   const invoicePdfDir = path.join(backendDir, 'data', 'invoices');
   const preExistingInvoicePdfs = new Set(
     fs.existsSync(invoicePdfDir) ? fs.readdirSync(invoicePdfDir) : [],
@@ -197,6 +200,13 @@ async function main() {
     GEWISDB_API_KEY: 'sudosos-verify-gewisdb',
     GEWISDB_API_URL: gewisdbStub.url,
     HTML_PDF_GEN_URL: pdfStub.url,
+    // Nothing listens on the Redis port, so the backend sends mail straight to the SMTP stub.
+    REDIS_PORT: String(redisPort),
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: String(smtpStub.port),
+    SMTP_FROM: 'sudosos-verify@example.test',
+    SMTP_TLS: 'false',
+    VERIFY_STRIPE_PROCESSING_FILE: path.join(scratchDir, 'stripe-processing'),
     LOG_LEVEL: 'error',
   };
 
@@ -236,6 +246,7 @@ async function main() {
     staticFileServer = undefined;
     await gewisdbStub.close();
     await pdfStub.close();
+    await smtpStub.close();
     if (fs.existsSync(invoicePdfDir)) {
       for (const entry of fs.readdirSync(invoicePdfDir)) {
         if (!preExistingInvoicePdfs.has(entry)) {
@@ -315,7 +326,7 @@ async function main() {
     });
 
     // S11 exercises actual route registration without Stripe settings, not a mocked 404.
-    if (!doctorOnly && (!targetArgs.length || targetArgs.some(arg => arg.includes('balance-and-topup')))) {
+    if (!doctorOnly && (!targetArgs.length || targetArgs.some(arg => arg.includes('balance-and-topup') || arg.includes('payment-requests')))) {
       const port = await getFreePort();
       const noStripe = `http://127.0.0.1:${port}/v1`;
       await waitForHttp(`${backendUrl}/ping`, 'backend');
@@ -367,6 +378,7 @@ async function main() {
             VERIFY_POS_URL: posUrl,
             VERIFY_BACKOFFICE_URL: backofficeUrl,
             VERIFY_GEWISDB_STUB_URL: gewisdbStub.url,
+            VERIFY_MAIL_URL: smtpStub.url,
             VERIFY_PROOF_DIR: proofDir,
             VERIFY_SCENARIO_JS: scenarioJs,
           },

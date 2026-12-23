@@ -80,7 +80,36 @@ export interface ArrangedPaymentRequestResult {
     amount: { amount: number; currency: string; precision: number };
     expiresAt: string;
     description: string | null;
+    paidAt: string | null;
+    cancelledAt: string | null;
   };
+}
+
+export type PaymentRequestState =
+  | 'pending'
+  | 'expired'
+  | 'cancelled'
+  | 'paid-online'
+  | 'paid-marked';
+
+export interface InspectedPaymentRequestResult {
+  ok: true;
+  paymentRequest: ArrangedPaymentRequestResult['paymentRequest'] & {
+    for: { id: number };
+    createdBy: { id: number };
+    cancelledBy: { id: number } | null;
+    fulfilledBy: { id: number } | null;
+  };
+  transfers: Array<{
+    amountCents: number;
+    fromId: number | null;
+    toId: number | null;
+    description: string;
+  }>;
+  checkouts: Array<{ stripeId: string; cancelledWithApi: boolean }>;
+  audits: Array<{ action: string; actorId: number | null; changes: Record<string, unknown> | null }>;
+  balanceCents: number;
+  fineCents: number;
 }
 
 export interface InspectedUserResult {
@@ -520,7 +549,12 @@ export const scenario = {
     createdByUserId?: number;
     amountCents: number;
     expiresHours?: number;
+    expiresSeconds?: number;
     description?: string;
+    state?: PaymentRequestState;
+    actorUserId?: number;
+    reason?: string;
+    createdAt?: string;
   }) {
     const args = [
       'arrange-payment-request',
@@ -538,7 +572,34 @@ export const scenario = {
     if (params.description !== undefined) {
       args.push('--description', params.description);
     }
+    if (params.expiresSeconds !== undefined) {
+      args.push('--expires-seconds', String(params.expiresSeconds));
+    }
+    if (params.state !== undefined) args.push('--state', params.state);
+    if (params.actorUserId !== undefined) args.push('--actor-user', String(params.actorUserId));
+    if (params.reason !== undefined) args.push('--reason', params.reason);
+    if (params.createdAt !== undefined) args.push('--created-at', params.createdAt);
     return runScenario<ArrangedPaymentRequestResult>(args);
+  },
+
+  transitionPaymentRequest(params: {
+    uuid: string;
+    state: PaymentRequestState;
+    actorUserId: number;
+  }) {
+    return runScenario<ArrangedPaymentRequestResult>([
+      'transition-payment-request',
+      '--id',
+      params.uuid,
+      '--state',
+      params.state,
+      '--actor-user',
+      String(params.actorUserId),
+    ]);
+  },
+
+  inspectPaymentRequest(uuid: string) {
+    return runScenario<InspectedPaymentRequestResult>(['inspect-payment-request', '--id', uuid]);
   },
 
   verifyBalances(userId?: number) {
