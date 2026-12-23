@@ -259,7 +259,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Flow**
 - Activity is the user's newest purchase or transfer. The transfer of an `InactiveAdministrativeCost` does not count.
-- **Warn:** `GET /inactive-administrative-costs/eligible-users?notification=true` lists users without activity for 2 years or more that were not warned since. `POST /inactive-administrative-costs/notify` emails them and stores the date in `User.inactiveNotificationSentAt`.
+- **Warn:** `GET /inactive-administrative-costs/eligible-users?notification=true` lists users without activity for 2 years or more that were not warned since. `POST /inactive-administrative-costs/notify` emails them and stores the date in `User.inactiveNotificationSentAt`. A user whose email cannot be sent or queued does not count as warned, and stays in the list.
 - **Charge:** `GET /inactive-administrative-costs/eligible-users` lists users without activity for 3 years or more that were warned at least a year ago and not charged in the last year. `POST /inactive-administrative-costs/handout` charges and emails them.
 - After the first charge, the user is charged every year until the balance is 0 EUR, without a new warning.
 - New activity starts the cycle over: the user is warned again before the next charge.

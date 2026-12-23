@@ -467,32 +467,35 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * Warn the given users that administrative costs will be deducted from their balance if they
    * stay inactive for another year, and store when they were warned.
    * Users that are not eligible (any more) are skipped, so nobody is warned twice.
+   * Users whose email could not be sent do not count as warned.
    * @param users - The users to warn
    */
   public async sendInactiveNotification(users: HandoutInactiveAdministrativeCostsRequest)
   : Promise<void> {
-    const userIds = [...new Set(users.userIds)];
-    const warned = await runInTransactionWithLockedUsers(this.manager, userIds, async (manager) => {
-      const eligible = await new InactiveAdministrativeCostService(manager).getEligibleUsers(true, userIds);
-      for (const { user } of eligible) {
-        await manager.update(User, user.id, { inactiveNotificationSentAt: new Date() });
-      }
-      return eligible;
-    });
+    // One user at a time, so a failure halfway does not leave users marked as warned that got no email.
+    for (const userId of new Set(users.userIds)) {
+      const eligible = await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+        const [found] = await new InactiveAdministrativeCostService(manager).getEligibleUsers(true, [userId]);
+        if (found) await manager.update(User, userId, { inactiveNotificationSentAt: new Date() });
+        return found;
+      });
+      if (!eligible) continue;
 
-    for (const { user, balance, deduction } of warned) {
+      let sent = false;
       try {
-        await Notifier.getInstance().notify({
+        sent = await Notifier.getInstance().notify({
           type: NotificationTypes.InactiveAdministrativeCostNotification,
-          userId: user.id,
-          params: new InactiveAdministrativeCostNotificationOptions(dinero({ amount: deduction }), balance),
+          userId,
+          params: new InactiveAdministrativeCostNotificationOptions(
+            dinero({ amount: eligible.deduction }), eligible.balance,
+          ),
         });
       } catch (error) {
-        // Without the email the user was not warned, so they must not be charged in a year.
-        await this.manager.update(User, user.id, { inactiveNotificationSentAt: null });
         getConfiguredLogger('InactiveAdministrativeCostService')
-          .error('inactive_administrative_cost.notify.failed', { userId: user.id }, error);
+          .error('inactive_administrative_cost.notify.failed', { userId }, error);
       }
+      // Without the email the user was not warned, so they must not be charged in a year.
+      if (!sent) await this.manager.update(User, userId, { inactiveNotificationSentAt: null });
     }
   }
 
