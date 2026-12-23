@@ -90,7 +90,6 @@ describe('TransactionService', (): void => {
     logger: Logger,
   };
 
-  // eslint-disable-next-line func-names
   beforeAll(async () => {
     const logger: Logger = log4js.getLogger('TransactionServiceTest');
     logger.level = 'ALL';

@@ -117,11 +117,6 @@ export default class FineSeeder extends WithManager {
 
   /**
    * Handout fines for all eligible users on the given reference date. Reuse the given user fine groups if it exists
-   * @param users
-   * @param transactions
-   * @param transfers
-   * @param userFineGroups
-   * @param firstReferenceDate
    */
   public async seedSingleFines(
     users: User[],
@@ -189,7 +184,6 @@ export default class FineSeeder extends WithManager {
 
   /**
    * Waive some of the fines: for each 2/5th group, waive half the total fines.
-   * @param userFineGroups
    */
   public async seedWaivers(userFineGroups: UserFineGroup[]) {
     const transfers: Transfer[] = [];
@@ -228,12 +222,8 @@ export default class FineSeeder extends WithManager {
 
   /**
    * Add two fineHandoutEvents to the database, one on 2021-01-01 and the other at the current time.
-   * @param users
-   * @param transactions
-   * @param transfers
-   * @param addCurrentFines Whether the created fines should be linked to the user, meaning these
-   * fines are marked as "unpaid"
-   * @param waiveFines Whether some of the fines should be waived
+   * With `addCurrentFines`, the created fines are linked to the user, meaning these fines are marked as
+   * "unpaid". With `waiveFines`, some of the fines are waived.
    */
   public async seed(users: User[], transactions: Transaction[], transfers: Transfer[], addCurrentFines = false, waiveFines = false) {
     const subTransactions: SubTransaction[] = Array.prototype.concat(...transactions

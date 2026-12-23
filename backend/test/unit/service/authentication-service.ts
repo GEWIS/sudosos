@@ -722,7 +722,6 @@ describe('AuthenticationService', (): void => {
     });
     it('should return false if user is not local', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.MEMBER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -759,7 +758,6 @@ describe('AuthenticationService', (): void => {
 
     it('should keep earlier unexpired reset tokens valid and delete all on reset', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
 

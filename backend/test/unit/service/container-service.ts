@@ -57,8 +57,6 @@ import { updatePointOfSaleRequestSpecFactory } from '../../../src/controller/req
 
 /**
  * Test if all the container responses are part of the container set array.
- * @param response
- * @param superset
  */
 function containerSuperset(response: ContainerResponse[], superset: Container[]): Boolean {
   return response.every((searchContainer: ContainerResponse) => (

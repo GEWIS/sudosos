@@ -46,8 +46,8 @@ export class ChangedPinOptions extends TemplateOptions {
  */
 export class HelloWorldOptions extends TemplateOptions {
   /**
-     * @param name - The user's name.
-     */
+   * @param name - The user's name.
+   */
   constructor(
     public name: string,
   ) {
@@ -61,9 +61,9 @@ export class HelloWorldOptions extends TemplateOptions {
  */
 export class InactiveAdministrativeCostNotificationOptions extends TemplateOptions {
   /**
-     * @param administrativeCostValue - The configured administrative cost value.
-     * @param currentUserBalance - The balance that the cost will be deducted from.
-     */
+   * @param administrativeCostValue - The configured administrative cost value.
+   * @param currentUserBalance - The balance that the cost will be deducted from.
+   */
   constructor(
     public administrativeCostValue: Dinero,
     public currentUserBalance: Dinero,
@@ -77,8 +77,8 @@ export class InactiveAdministrativeCostNotificationOptions extends TemplateOptio
  */
 export class MembershipExpiryNotificationOptions extends TemplateOptions {
   /**
-     * @param balance - The user's current balance.
-     */
+   * @param balance - The user's current balance.
+   */
   constructor(
     public balance: Dinero,
   ) {
@@ -91,10 +91,10 @@ export class MembershipExpiryNotificationOptions extends TemplateOptions {
  */
 export class WelcomeWithResetOptions extends TemplateOptions {
   /**
-     * @param email - The user's email address.
-     * @param resetTokenInfo - Reset token information object.
-     * @param url - Optional password reset URL.
-     */
+   * @param email - The user's email address.
+   * @param resetTokenInfo - Reset token information object.
+   * @param url - Optional password reset URL.
+   */
   constructor(
     public email: string,
     public resetTokenInfo: ResetTokenInfo,
@@ -145,9 +145,9 @@ export class UserTypeUpdatedOptions extends TemplateOptions {
  */
 export class UserDebtNotificationOptions extends TemplateOptions {
   /**
-     * @param url - URL to resolve or pay the debt.
-     * @param balance - The current debt balance.
-     */
+   * @param url - URL to resolve or pay the debt.
+   * @param balance - The current debt balance.
+   */
   constructor(
     public url: string,
     public balance: Dinero,
@@ -161,9 +161,9 @@ export class UserDebtNotificationOptions extends TemplateOptions {
  */
 export class UserDebtReminderOptions extends TemplateOptions {
   /**
-     * @param url - URL to top up the balance.
-     * @param balance - The current (negative) balance.
-     */
+   * @param url - URL to top up the balance.
+   * @param balance - The current (negative) balance.
+   */
   constructor(
     public url: string,
     public balance: Dinero,
@@ -178,11 +178,11 @@ export class UserDebtReminderOptions extends TemplateOptions {
  */
 export class UserGotFinedOptions extends TemplateOptions {
   /**
-     * @param referenceDate - The date the fine is based on.
-     * @param fine - The fine amount.
-     * @param totalFine - Total accumulated fine amount.
-     * @param balance - The user's balance on the reference date.
-     */
+   * @param referenceDate - The date the fine is based on.
+   * @param fine - The fine amount.
+   * @param totalFine - Total accumulated fine amount.
+   * @param balance - The user's balance on the reference date.
+   */
   constructor(
     public referenceDate: Date,
     public fine: Dinero,
@@ -199,9 +199,9 @@ export class UserGotFinedOptions extends TemplateOptions {
  */
 export class UserGotInactiveAdministrativeCostOptions extends TemplateOptions {
   /**
-     * @param amount - The cost that was deducted.
-     * @param currentUserBalance - The balance after the deduction.
-     */
+   * @param amount - The cost that was deducted.
+   * @param currentUserBalance - The balance after the deduction.
+   */
   constructor(
     public amount: Dinero,
     public currentUserBalance: Dinero,
@@ -215,8 +215,8 @@ export class UserGotInactiveAdministrativeCostOptions extends TemplateOptions {
  */
 export class WelcomeToSudososOptions extends TemplateOptions {
   /**
-     * @param url - Optional onboarding URL.
-     */
+   * @param url - Optional onboarding URL.
+   */
   constructor(
     public url?: string,
   ) {

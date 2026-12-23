@@ -114,8 +114,6 @@ function monthsAgo(months: number): Date {
 /**
  * Creates a fresh user whose only (and therefore last) activity is a deposit made
  * `monthsInactive` months ago, leaving them with a positive balance.
- * @param monthsInactive
- * @param depositAmount
  */
 async function createUserInactiveFor(monthsInactive: number, depositAmount = 1000): Promise<User> {
   const [user] = await (await UserFactory()).clone(1);
@@ -138,7 +136,6 @@ async function createUserInactiveFor(monthsInactive: number, depositAmount = 100
 
 /**
  * Creates a user that a handout may charge: inactive for more than 3 years and warned more than a year ago.
- * @param depositAmount
  */
 async function createChargeableUser(depositAmount = 1000): Promise<User> {
   const user = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, depositAmount);

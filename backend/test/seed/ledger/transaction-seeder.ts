@@ -157,8 +157,7 @@ export default class TransactionSeeder extends WithManager {
    * revision dataset. Every point of sale revision will receive transactions.
    *
    * @param users - The dataset of users to base the point of sale dataset on.
-   * @param pointOfSaleRevisions
-   *  - The dataset of point of sale revisions to base the transaction dataset on.
+   * @param pointOfSaleRevisions - The dataset of point of sale revisions to base the transaction dataset on.
    * @param beginDate - The lower bound for the range of transaction creation dates
    * @param endDate - The upper bound for the range of transaction creation dates
    * @param nrMultiplier - Multiplier for the number of transactions to create

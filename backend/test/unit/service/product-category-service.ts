@@ -41,8 +41,6 @@ import { ProductCategorySeeder } from '../../seed';
 
 /**
  * Test if the set of productCategories is equal to the full set of productCategories.
- * @param result
- * @param equalset
  */
 function productCategoryEqualset(
   result: ProductCategory[],
@@ -506,11 +504,9 @@ describe('ProductCategoryService', async (): Promise<void> => {
 
     const cleanUp = async (ids: number[]) => {
       for (const id of ids) {
-        // eslint-disable-next-line no-await-in-loop
         await ctx.connection.manager.getRepository(AuditLogEntry).delete({
           entityType: AuditEntityType.PRODUCT_CATEGORY, entityId: String(id),
         });
-        // eslint-disable-next-line no-await-in-loop
         await ctx.connection.manager.getRepository(ProductCategory).delete(id);
       }
     };

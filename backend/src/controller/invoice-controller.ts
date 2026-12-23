@@ -64,9 +64,9 @@ export default class InvoiceController extends BaseController {
   private logger: Logger = log4js.getLogger('InvoiceController');
 
   /**
-    * Creates a new Invoice controller instance.
-    * @param options - The options passed to the base controller.
-    */
+   * Creates a new Invoice controller instance.
+   * @param options - The options passed to the base controller.
+   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -91,8 +91,8 @@ export default class InvoiceController extends BaseController {
   }
 
   /**
-    * @inheritDoc
-    */
+   * @inheritDoc
+   */
   public getPolicy(): Policy {
     return {
       '/': {

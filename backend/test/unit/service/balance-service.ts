@@ -516,14 +516,12 @@ describe('BalanceService', (): void => {
         const user = ctx.users[i];
         const actualBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers);
 
-        // eslint-disable-next-line no-await-in-loop
         const cachedBalance = await Balance.findOne({ where: { userId: user.id }, relations: {
           user: true,
           lastTransaction: true,
           lastTransfer: true,
         } });
         expect(cachedBalance).to.not.be.undefined;
-        // eslint-disable-next-line no-await-in-loop
         const balance = await new BalanceService().getBalance(user.id);
 
         if (cachedBalance.lastTransaction) {
@@ -848,7 +846,6 @@ describe('BalanceService', (): void => {
         const expectedBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers, date);
         // sanity check
         expect(expectedBalance.amount.getAmount()).to.equal(0);
-        // eslint-disable-next-line no-await-in-loop
         const actualBalance = await new BalanceService().getBalance(user.id, date);
         expect(actualBalance.amount.amount).to.equal(0);
       }
@@ -861,9 +858,7 @@ describe('BalanceService', (): void => {
       ) + 1000);
       for (let i = 0; i < ctx.users.length; i += 1) {
         const user = ctx.users[i];
-        // eslint-disable-next-line no-await-in-loop
         const expectedBalance = await new BalanceService().getBalance(user.id);
-        // eslint-disable-next-line no-await-in-loop
         const actualBalance = await new BalanceService().getBalance(user.id, date);
         expect(actualBalance.amount.amount).to.equal(expectedBalance.amount.amount);
       }
@@ -873,7 +868,6 @@ describe('BalanceService', (): void => {
       for (let i = 0; i < ctx.users.length; i += 1) {
         const user = ctx.users[i];
         const expectedBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers, date);
-        // eslint-disable-next-line no-await-in-loop
         const actualBalance = await new BalanceService().getBalance(user.id, date);
         expect(actualBalance.amount.amount).to.equal(expectedBalance.amount.getAmount());
       }

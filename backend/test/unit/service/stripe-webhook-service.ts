@@ -902,16 +902,12 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
 
       // Declined twice on the same reader
       for (let i = 0; i < 2; i += 1) {
-        // eslint-disable-next-line no-await-in-loop
         await handleWebhookEvent(readerActionFailedEvent(stripeId, 'card_declined', readerId));
-        // eslint-disable-next-line no-await-in-loop
         terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
         expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
         expect(countFailedStatuses(terminalPayment)).to.equal(1);
 
-        // eslint-disable-next-line no-await-in-loop
         await retry();
-        // eslint-disable-next-line no-await-in-loop
         terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
         expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
       }

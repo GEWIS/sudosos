@@ -129,7 +129,6 @@ describe('VatGroupController', () => {
       expect(validation1.valid).to.be.true;
 
       const vatGroups = res.body.records as VatGroup[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(vatGroups.length).to.equal(ctx.vatGroups.length);
@@ -154,7 +153,6 @@ describe('VatGroupController', () => {
 
       // number of VAT groups returned is number of banners in database
       const vatGroups = res.body.records as VatGroup[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);

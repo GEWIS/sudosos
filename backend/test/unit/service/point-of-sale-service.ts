@@ -53,8 +53,6 @@ import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, UserSeeder } from '.
 
 /**
  * Test if all the point of sale responses are part of the point of sale set array.
- * @param response
- * @param superset
  */
 function pointOfSaleSuperset(response: PointOfSaleResponse[], superset: PointOfSale[]): Boolean {
   return response.every((searchPOS: PointOfSaleResponse) => (

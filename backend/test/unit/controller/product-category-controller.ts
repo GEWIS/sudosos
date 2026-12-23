@@ -45,13 +45,6 @@ import { finishTestDB } from '../../helpers/test-helpers';
 import { ProductCategorySeeder } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 
-/**
- * Tests if a productCategory response is equal to the request.
- * @param source - The source from which the productCategory was created.
- * @param response - The received productCategory.
- * @return true if the source and response describe the same product.
- */
-
 describe('ProductCategoryController', async (): Promise<void> => {
   let ctx: {
     connection: DataSource,
@@ -185,7 +178,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
 
       const categories = res.body.records as ProductCategoryResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       // Every productcategory should be returned.
@@ -202,7 +194,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       const actualCategories = ctx.categories.filter((c) => c.parent == null);
       const categories = res.body.records as ProductCategoryResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       // Every productcategory should be returned.
@@ -225,7 +216,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const actualCategories = ctx.categories.filter((c) => !ctx.categories
         .some((c2) => c2.parent?.id === c.id));
       const categories = res.body.records as ProductCategoryResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       // Every productcategory should be returned.
@@ -272,7 +262,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
 
       const categories = res.body.records as ProductCategoryResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       // Every productcategory should be returned.

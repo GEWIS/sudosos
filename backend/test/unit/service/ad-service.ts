@@ -413,11 +413,9 @@ describe('AD Service', (): void => {
           searchReferences: [],
         });
         sinon.stub(AppDataSource.manager, 'findOne')
-        // @ts-ignore
           .withArgs(LDAPAuthenticator, { where: { UUID: sharedAccountMock.objectGUID }, relations: { user: true } })
-        // @ts-ignore
           .resolves({ user: { id: 1, displayName: sharedAccountMock.displayName } });
-        // @ts-ignore
+        // @ts-expect-error - The stubbed user only has the fields that this test needs
         sinon.stub(adService, 'getUsers').resolves([{ id: 1, email: 'test.user@example.com' }]);
         sinon.stub(roleManager, 'setRoleUsers').resolves();
         sinon.stub(AuthenticationService.prototype, 'setMemberAuthenticator').resolves();

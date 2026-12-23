@@ -234,25 +234,21 @@ export default class TerminalPaymentSeeder extends WithManager {
       const user = users[Math.floor(i / 2)];
       const posRevision = usablePosRevisions[i % usablePosRevisions.length];
 
-      // eslint-disable-next-line no-await-in-loop
       const tmpTransaction = await this.manager.save(TmpTransaction, this.buildTmpTransaction(user, posRevision));
       const amount = DineroTransformer.Instance.from(this.tmpTransactionCost(tmpTransaction));
 
-      // eslint-disable-next-line no-await-in-loop
       const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
         stripeId: `FakeTerminalPaymentIntentDoNotUse_${i + 1}`,
         amount,
         paymentIntentStatuses: [],
       });
 
-      // eslint-disable-next-line no-await-in-loop
       const status = await this.manager.save(StripePaymentIntentStatus, {
         stripePaymentIntent,
         state: StripePaymentIntentState.CREATED,
       });
       stripePaymentIntent.paymentIntentStatuses.push(status);
 
-      // eslint-disable-next-line no-await-in-loop
       const terminalPayment = await this.manager.save(TerminalPayment, Object.assign(new TerminalPayment(), {
         stripePaymentIntent,
         temporaryTransaction: tmpTransaction,
@@ -280,13 +276,11 @@ export default class TerminalPaymentSeeder extends WithManager {
       // temporary transaction is only built to derive the payment amount.
       let tmpTransaction = this.buildTmpTransaction(user, posRevision);
       if (declined) {
-        // eslint-disable-next-line no-await-in-loop
         tmpTransaction = await this.manager.save(TmpTransaction, tmpTransaction);
         tmpTransactions.push(tmpTransaction);
       }
       const amount = DineroTransformer.Instance.from(this.tmpTransactionCost(tmpTransaction));
 
-      // eslint-disable-next-line no-await-in-loop
       const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
         stripeId: `FakeTerminalPaymentIntent${declined ? 'Declined' : 'Cancelled'}DoNotUse_${i + 1}`,
         amount,
@@ -300,7 +294,6 @@ export default class TerminalPaymentSeeder extends WithManager {
         declined ? StripePaymentIntentState.FAILED : StripePaymentIntentState.CANCELLED,
       ];
       for (const state of intentStates) {
-        // eslint-disable-next-line no-await-in-loop
         const status = await this.manager.save(StripePaymentIntentStatus, {
           stripePaymentIntent,
           state,
@@ -308,7 +301,6 @@ export default class TerminalPaymentSeeder extends WithManager {
         stripePaymentIntent.paymentIntentStatuses.push(status);
       }
 
-      // eslint-disable-next-line no-await-in-loop
       const terminalPayment = await this.manager.save(TerminalPayment, Object.assign(new TerminalPayment(), {
         stripePaymentIntent,
         temporaryTransaction: declined ? tmpTransaction : null,
@@ -329,7 +321,6 @@ export default class TerminalPaymentSeeder extends WithManager {
       }
       const amount = DineroTransformer.Instance.from(cost);
 
-      // eslint-disable-next-line no-await-in-loop
       const stripePaymentIntent = await this.manager.save(StripePaymentIntent, {
         stripeId: `FakeTerminalPaymentIntentPaidDoNotUse_${i + 1}`,
         amount,
@@ -342,7 +333,6 @@ export default class TerminalPaymentSeeder extends WithManager {
         StripePaymentIntentState.SUCCEEDED,
       ];
       for (const state of intentStates) {
-        // eslint-disable-next-line no-await-in-loop
         const status = await this.manager.save(StripePaymentIntentStatus, {
           stripePaymentIntent,
           state,
@@ -356,10 +346,8 @@ export default class TerminalPaymentSeeder extends WithManager {
         amountInclVat: amount,
         description: 'Terminal payment',
       });
-      // eslint-disable-next-line no-await-in-loop
       await this.manager.save(Transfer, transfer);
 
-      // eslint-disable-next-line no-await-in-loop
       const terminalPayment = await this.manager.save(TerminalPayment, Object.assign(new TerminalPayment(), {
         stripePaymentIntent,
         finalTransaction: transaction,

@@ -287,16 +287,16 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-  * POST /terminal-payments/{id}/cancel
-  * @summary Cancel a Terminal Payment that is created/processing/declined
-  * @operationId cancelTerminalPayment
-  * @tags terminalPayments - Operations of the terminal payment controller
-  * @security JWT
-  * @param {integer} id.path.required - The ID of the terminal payment
-  * @return {TerminalPaymentResponse} 200 - Terminal Payment
-  * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-  * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
-  * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   * POST /terminal-payments/{id}/cancel
+   * @summary Cancel a Terminal Payment that is created/processing/declined
+   * @operationId cancelTerminalPayment
+   * @tags terminalPayments - Operations of the terminal payment controller
+   * @security JWT
+   * @param {integer} id.path.required - The ID of the terminal payment
+   * @return {TerminalPaymentResponse} 200 - Terminal Payment
+   * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
+   * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.cancel', { id: req.params.id });
@@ -336,14 +336,14 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-  * GET /terminal-payments/terminals
-  * @summary Get all Stripe terminals
-  * @operationId getStripeTerminals
-  * @tags terminalPayments - Operations of the terminal payment controller
-  * @security JWT
-  * @return {Array<StripePaymentTerminalResponse>} 200 - Stripe Terminals
-  * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-  */
+   * GET /terminal-payments/terminals
+   * @summary Get all Stripe terminals
+   * @operationId getStripeTerminals
+   * @tags terminalPayments - Operations of the terminal payment controller
+   * @security JWT
+   * @return {Array<StripePaymentTerminalResponse>} 200 - Stripe Terminals
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   */
   public async getStripeTerminals(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.list_terminals');
 

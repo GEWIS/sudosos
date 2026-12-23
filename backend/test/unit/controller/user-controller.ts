@@ -317,7 +317,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted);
 
       const users = (res.body as PaginatedUserResponse).records;
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
@@ -366,7 +365,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted);
 
       const users = res.body.records as User[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -386,7 +384,6 @@ describe('UserController', (): void => {
       const filteredUsers = await queryUserBackend(searchQuery);
       expect(filteredUsers).length.to.gt(0);
       const users = res.body.records as UserResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
 
@@ -591,7 +588,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted && u.type === UserType.MEMBER);
 
       const users = res.body.records as UserResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
@@ -612,7 +608,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted && u.type === UserType.INVOICE);
 
       const users = res.body.records as UserResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
@@ -642,7 +637,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted && u.type === UserType.MEMBER);
 
       const users = res.body.records as User[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -2006,7 +2000,6 @@ describe('UserController', (): void => {
       );
 
       const mutations = res.body.records as FinancialMutationResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);

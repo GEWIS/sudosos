@@ -168,8 +168,9 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
 /**
  * Function that generates a valid Transaction.
  * @param byId - User who created the Transaction.
- * @param pointOfSale - Point of sale that was used.
+ * @param toId - User who receives the money of the SubTransaction.
  * @param rowAmount - Amount of SubTrans. rows.
+ * @param pointOfSale - Point of sale that was used.
  */
 export async function createValidTransactionRequestPOS(
   byId: number, toId: number, rowAmount: number, pointOfSale: PointOfSaleWithContainersResponse,

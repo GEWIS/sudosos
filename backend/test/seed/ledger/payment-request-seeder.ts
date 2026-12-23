@@ -82,7 +82,6 @@ export default class PaymentRequestSeeder extends WithManager {
           break;
       }
 
-      // eslint-disable-next-line no-await-in-loop
       const saved = await this.manager.getRepository(PaymentRequest).save(r);
       rows.push(saved);
     }

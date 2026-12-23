@@ -122,7 +122,6 @@ export default class InvoiceSeeder extends WithManager {
         this.defineInvoiceEntries(i + 1, 1, invoiceTransactions));
       // Edgecase in the seeder
       if (cost === 0) {
-        // eslint-disable-next-line no-continue
         continue;
       }
 

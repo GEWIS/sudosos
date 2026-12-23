@@ -64,7 +64,6 @@ import AuditService from '../../../src/service/audit-service';
  * Tests if a product response is equal to the request.
  * @param source - The source from which the product was created.
  * @param response - The received product.
- * @return true if the source and response describe the same product.
  */
 function productEq(source: CreateProductRequest | UpdateProductRequest, response: ProductResponse) {
   expect(source.name).to.eq(response.name);
@@ -291,7 +290,6 @@ describe('ProductController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
 
       const products = res.body.records as ProductResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       // Every product that has a current revision should be returned.
@@ -328,7 +326,6 @@ describe('ProductController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
 
       const products = res.body.records as ProductResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       // Every product that has a current revision should be returned.
@@ -476,7 +473,6 @@ describe('ProductController', async (): Promise<void> => {
       return base;
     }
     async function expectError(req: CreateProductRequest, error: string) {
-      // @ts-ignore
       let res;
       if (type === 'post') {
         res = await request(ctx.app).post(route)

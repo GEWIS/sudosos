@@ -54,7 +54,7 @@ headerPlugin.rules.header.meta.schema = false;
 export default defineConfig([
   {
     linterOptions: {
-      reportUnusedDisableDirectives: 'off',
+      reportUnusedDisableDirectives: 'error',
     },
   },
   {
@@ -184,6 +184,7 @@ export default defineConfig([
       '@typescript-eslint/no-empty-function': ['error', { allow: ['constructors'] }],
       '@typescript-eslint/no-floating-promises': ['error', { checkThenables: true }],
       '@typescript-eslint/await-thenable': ['warn', { allowMixedPromiseArrays: true }],
+      '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description', 'ts-ignore': true }],
       '@typescript-eslint/naming-convention': ['error', {
         selector: 'variable',
         format: ['camelCase', 'PascalCase', 'UPPER_CASE'],
@@ -299,10 +300,11 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.ts'],
+    files: ['src/**/*.ts', 'test/**/*.ts'],
     plugins: { jsdoc },
     settings: { jsdoc: { mode: 'typescript' } },
     rules: {
+      'jsdoc/check-alignment': 'error',
       'jsdoc/no-types': ['error', ordinaryBlocks],
       'jsdoc/require-param-description': ['error', ordinaryBlocks],
       'jsdoc/require-returns-description': ['error', ordinaryBlocks],
@@ -326,8 +328,11 @@ export default defineConfig([
   },
   {
     // This rule cannot skip single blocks, so it leaves out the files that contain Swagger blocks.
-    files: ['src/**/*.ts'],
-    ignores: ['src/**/controller/**', 'src/entity/**', 'src/helpers/pagination.ts'],
+    files: ['src/**/*.ts', 'test/**/*.ts'],
+    ignores: [
+      'src/**/controller/**', 'src/entity/**', 'src/helpers/pagination.ts',
+      'test/unit/entity/transformer/test-model.ts',
+    ],
     rules: {
       'jsdoc/informative-docs': 'error',
     },

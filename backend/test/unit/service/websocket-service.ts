@@ -125,7 +125,7 @@ describe('WebSocketService', () => {
 
     // Ensure the singleton always points to the main test instance.
     // Some tests create additional WebSocketService instances, which would otherwise overwrite it.
-    // @ts-ignore
+    // @ts-expect-error - `instance` is private
     WebSocketService.instance = webSocketService;
 
     // Get the actual port the server is listening on
@@ -333,7 +333,7 @@ describe('WebSocketService', () => {
 
       // Stub setupAdapter on the prototype BEFORE creating the instance
       // so the real Redis adapter never runs (it needs a Redis connection)
-      // @ts-ignore to allow access to the private method
+      // @ts-expect-error - `setupAdapter` is private
       const setupAdapterStub = sinon.stub(WebSocketService.prototype, 'setupAdapter').returns(undefined);
 
       try {
@@ -640,12 +640,12 @@ describe('WebSocketService', () => {
     it('should throw error when getting instance before initialization', () => {
       const originalInstance = WebSocketService.getInstance();
       
-      // @ts-ignore
+      // @ts-expect-error - `instance` is private
       WebSocketService.instance = null;
 
       expect(() => WebSocketService.getInstance()).to.throw('WebSocketService has not been initialized');
 
-      // @ts-ignore
+      // @ts-expect-error - `instance` is private
       WebSocketService.instance = originalInstance;
     });
 

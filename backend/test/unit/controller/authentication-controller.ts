@@ -632,7 +632,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
       try {
         await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-          // eslint-disable-next-line no-param-reassign
           user.type = UserType.LOCAL_USER;
           await User.save(user);
 
@@ -660,7 +659,6 @@ describe('AuthenticationController', async (): Promise<void> => {
   describe('PUT /authentication/local', () => {
     it('should reset local if token is correct', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -689,7 +687,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 400 if the new password is not strong enough', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -709,7 +706,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 401 if user does not exist', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -732,7 +728,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 401 if the user has requested no reset', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const password = 'Password2!';
@@ -756,7 +751,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       const { RESET_TOKEN_EXPIRES } = process.env;
       process.env.RESET_TOKEN_EXPIRES = '0';
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -782,7 +776,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 401 if the wrong token password is provided', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         await new AuthenticationService().createResetToken(user);
@@ -807,7 +800,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
       try {
         await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-          // eslint-disable-next-line no-param-reassign
           user.type = UserType.LOCAL_USER;
           await User.save(user);
 

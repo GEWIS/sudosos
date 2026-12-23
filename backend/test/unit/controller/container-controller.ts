@@ -226,7 +226,6 @@ describe('ContainerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       const containers = res.body.records as ContainerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(res.status).to.equal(200);
@@ -258,7 +257,6 @@ describe('ContainerController', async (): Promise<void> => {
 
       // number of banners returned is number of banners in database
       const containers = res.body.records as ContainerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const activeContainerCount = await Container.count({
@@ -484,7 +482,6 @@ describe('ContainerController', async (): Promise<void> => {
       const deletedProductIds = ctx.deletedProducts.map((p) => p.id);
       body.forEach((product) => expect(deletedProductIds).to.not.include(product.id));
 
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       expect(pagination.count).to.equal(body.length);
     });
@@ -505,7 +502,6 @@ describe('ContainerController', async (): Promise<void> => {
 
       expect(res.status).to.equal(200);
       expect(res.body.records).to.deep.equal(records.slice(skip, skip + take));
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       expect(pagination).to.deep.equal({ take, skip, count: records.length });
     });
@@ -569,7 +565,6 @@ describe('ContainerController', async (): Promise<void> => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(200);
         expect(res.body.records.map((p: ProductResponse) => p.id)).to.deep.equal([activeProduct.id]);
-        // eslint-disable-next-line no-underscore-dangle
         expect(res.body._pagination.count).to.equal(1);
       } finally {
         await ContainerRevision.delete({ containerId: container.id });
@@ -603,7 +598,7 @@ describe('ContainerController', async (): Promise<void> => {
 
   function testValidationOnRoute(type: any, route: string) {
     async function expectError(req: CreateContainerRequest | UpdateContainerRequest, error: string) {
-      // @ts-ignore
+      // @ts-expect-error - `type` is not typed as an HTTP method name
       const res = await ((request(ctx.app)[type])(route)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(req));
@@ -910,7 +905,6 @@ describe('ContainerController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       const body = res.body as PaginatedContainerResponse;
       expect(body.records).to.be.an('array').with.length(activePublicCount);
-      // eslint-disable-next-line no-underscore-dangle
       expect(body._pagination.count).to.equal(activePublicCount);
       body.records.forEach((c) => expect(c.public).to.be.true);
     });
