@@ -2005,6 +2005,7 @@ export default class UserController extends BaseController {
    * @operationId deleteUserRole
    * @security JWT
    * @return 204 - Success
+   * @return {UserErrorResponse} 400 - The role is a system default role (`SYSTEM_DEFAULT_ROLE`)
    * @return {UserErrorResponse} 404 - User or role not found
    * @return {UserErrorResponse} 409 - Removing the role would leave nobody able to manage roles
    * @return {InternalServerErrorResponse} 500 - Internal server error

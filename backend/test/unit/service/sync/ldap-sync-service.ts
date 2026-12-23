@@ -37,7 +37,9 @@ import LDAPAuthenticator from '../../../../src/entity/authenticator/ldap-authent
 import OrganMembership from '../../../../src/entity/organ/organ-membership';
 import sinon from 'sinon';
 import { Client, EqualityFilter } from 'ldapts';
-import { LDAPResponse, LDAPResult, LDAPUser } from '../../../../src/helpers/ad';
+import {
+  LDAPGroup, LDAPResponse, LDAPResult, LDAPUser,
+} from '../../../../src/helpers/ad';
 import { INTEGRATION_USER, inUserContext, ORGAN_USER, UserFactory } from '../../../helpers/user-factory';
 import ADService from '../../../../src/service/ad-service';
 import RBACService from '../../../../src/service/rbac-service';
@@ -46,6 +48,8 @@ import BalanceService from '../../../../src/service/balance-service';
 import UserService from '../../../../src/service/user-service';
 import { OpenDepositsError } from '../../../../src/errors';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../../src/entity/audit/audit-log-entry';
+import AssignedRole from '../../../../src/entity/rbac/assigned-role';
+import RoleManager from '../../../../src/rbac/role-manager';
 
 export function stubGroupSearch(stub: sinon.SinonStub, baseDN: string, returns: any, stubs: sinon.SinonStub[]) {
   stub.withArgs(baseDN, {
@@ -894,6 +898,55 @@ describe('LdapSyncService', () => {
             expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.equal(managedRole.name);
           } finally {
             await Role.remove(managedRole);
+          }
+        });
+        it('should sync an AD group into a role differing only in case and keep the marker on repeat', async () => {
+          const [member, actor] = await User.save([
+            Object.assign(new User(), {
+              firstName: 'Board Member', type: UserType.MEMBER, active: true, deleted: false, tosRequired: false,
+            }),
+            Object.assign(new User(), {
+              firstName: 'Board Actor', type: UserType.LOCAL_USER, active: true, deleted: false, tosRequired: false,
+            }),
+          ]);
+          const role = await Role.save(Object.assign(new Role(), { name: 'Board' }));
+          try {
+            mockAdService.getLDAPGroups.resolves([
+              { cn: 'BOARD', objectGUID: 'guid1', dn: 'CN=BOARD,OU=Roles' },
+            ]);
+            mockAdService.updateRoleMembership.callsFake(async (
+              _client: Client, ldapRole: LDAPGroup, roleManager: RoleManager,
+            ) => {
+              await roleManager.setRoleUsers([member], ldapRole.cn, SystemActor.LDAP_SYNC);
+            });
+
+            // @ts-expect-error - `fetchUserRoles` is private
+            await ldapSyncService.fetchUserRoles();
+
+            expect(await AssignedRole.findOne({ where: { roleId: role.id, userId: member.id } })).to.not.be.null;
+            expect((await Role.findOne({ where: { id: role.id } })).ldapGroup).to.equal('BOARD');
+            const auditCount = await AuditLogEntry.count({
+              where: { entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+            });
+            expect(auditCount).to.equal(2);
+
+            // @ts-expect-error - `fetchUserRoles` is private
+            await ldapSyncService.fetchUserRoles();
+            expect(await AuditLogEntry.count({
+              where: { entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+            })).to.equal(auditCount);
+
+            const kept = await new RBACService().updateRole(role.id, { name: 'board' }, actor);
+            expect(kept.name).to.equal('board');
+            expect(kept.ldapGroup).to.equal('BOARD');
+
+            const cleared = await new RBACService().updateRole(role.id, { name: 'Renamed board' }, actor);
+            expect(cleared.name).to.equal('Renamed board');
+            expect(cleared.ldapGroup).to.be.null;
+          } finally {
+            await AuditLogEntry.delete({ entityType: AuditEntityType.ROLE, entityId: String(role.id) });
+            await Role.remove(role);
+            await User.remove([member, actor]);
           }
         });
       });

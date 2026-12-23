@@ -28,7 +28,7 @@ import Role from '../entity/rbac/role';
 import { Logger } from 'log4js';
 import { getConfiguredLogger } from '../helpers/logging';
 import Permission from '../entity/rbac/permission';
-import { EntityManager, In } from 'typeorm';
+import { EntityManager, In, Raw } from 'typeorm';
 import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
@@ -158,10 +158,10 @@ export default class RoleManager {
 
   /**
    * Sets (overwrites) all the assigned users of a custom role, as the LDAP role
-   * sync does. Only the difference is written, in one transaction, so a request
-   * during the sync never sees the role without its users. Deleted users are
-   * not assigned. System default roles are left alone: they are bound to user
-   * types and organs, not to assignments.
+   * sync does; the role name matches ignoring case. Only the difference is
+   * written, in one transaction, so a request during the sync never sees the role
+   * without its users. Deleted users are not assigned. System default roles are
+   * left alone: they are bound to user types and organs, not to assignments.
    *
    * Nobody is removed when that would leave no one able to manage roles, see
    * {@link RBACService.findLockout}. The role then keeps its current users until a
@@ -176,7 +176,9 @@ export default class RoleManager {
     const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
 
     return new RBACService().inRbacTransaction(async (manager) => {
-      const role = await manager.findOne(Role, { where: { name: roleName } });
+      const role = await manager.findOne(Role, {
+        where: { name: Raw((alias) => `LOWER(${alias}) = :lower`, { lower: roleName.toLowerCase() }) },
+      });
       if (!role) {
         this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
         return undefined;
