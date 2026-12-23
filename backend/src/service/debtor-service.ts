@@ -121,6 +121,7 @@ import FineHandoutEvent from '../entity/fine/fineHandoutEvent';
 import Fine from '../entity/fine/fine';
 import TransferService from './transfer-service';
 import { DineroObject } from '../controller/response/dinero-object';
+import BalanceResponse from '../controller/response/balance-response';
 import UserFineGroup from '../entity/fine/userFineGroup';
 import { PaginationParameters } from '../helpers/pagination';
 import Transfer from '../entity/transactions/transfer';
@@ -174,6 +175,11 @@ interface RemovedFine {
   waivedAmount?: AuditFieldChange;
 }
 
+interface FineNotification {
+  userId: number;
+  params: UserGotFinedOptions;
+}
+
 /** Only users with this balance or less, in cents, can be fined. */
 const MAX_FINEABLE_BALANCE = -500;
 
@@ -202,6 +208,15 @@ function calculateFine(balance: DineroObject): Dinero {
       0,
     ),
   );
+}
+
+function sumFines(fines: Fine[]): Dinero {
+  return fines.reduce((sum, fine) => sum.add(fine.amount), dinero({ amount: 0 }));
+}
+
+/** The total of the transfers, in cents. */
+function sumTransfers(transfers: Transfer[]): number {
+  return transfers.reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
 }
 
 export default class DebtorService extends WithManager {
@@ -268,7 +283,7 @@ export default class DebtorService extends WithManager {
       referenceDate: e.referenceDate.toISOString(),
       createdBy: UserService.asBaseUserResponse(e.createdBy, false),
       count: fines.length,
-      totalAmount: fines.reduce((sum, fine) => sum.add(fine.amount), dinero({ amount: 0 })).toObject(),
+      totalAmount: sumFines(fines).toObject(),
       reported: e.reported || fines.some((fine) => fine.reported),
     };
   }
@@ -425,110 +440,115 @@ export default class DebtorService extends WithManager {
     // handout misses fines that are not committed yet but fall in its period.
     // The creator is locked as well. Saving the event locks their row anyway, which can deadlock when it
     // happens out of order, and a double submit without any users to fine has no other row to wait for.
-    const { fines: fines1, fineHandoutEvent: fineHandoutEvent1, notifications: notifications1 } = await runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', (settingManager) => runInTransactionWithLockedUsers(settingManager, [createdBy.id, ...userIds], async (manager) => {
-      const previousFineGroup = (await manager.find(FineHandoutEvent, {
-        order: { id: 'desc' },
-        relations: {
-          fines: {
-            userFineGroup: true,
-          },
-        },
-        take: 1,
-      }))[0];
-      // A new round may start exactly when the previous one was handed out.
-      if (previousFineGroup && previousFineGroup.createdAt.getTime() > referenceDate.getTime()) {
-        throw new ConflictError(`Fines were already handed out after the reference date, in fine handout event ${previousFineGroup.id}.`);
-      }
+    const { fineHandoutEvent, notifications } = await runInTransactionWithLockedServerSetting(this.manager, 'highVatGroupId', async (settingManager) => (
+      runInTransactionWithLockedUsers(settingManager, [createdBy.id, ...userIds], async (manager) => (
+        new DebtorService(manager).handOutFinesInTransaction({ referenceDate, userIds }, createdBy)
+      ))
+    ));
 
-      const balanceService = new BalanceService(manager);
-      const maxBalance = DineroTransformer.Instance.from(MAX_FINEABLE_BALANCE);
-      const [currentDebtors] = await balanceService.getBalances({ ids: userIds, maxBalance });
-      const [balanceRecords] = await balanceService.getBalances({
-        date: referenceDate,
-        ids: currentDebtors.map((b) => b.id),
-        maxBalance,
-      });
+    await Promise.all(notifications.map(({ userId, params }) => Notifier.getInstance().notify({
+      type: NotificationTypes.UserGotFined,
+      userId,
+      params,
+    })));
 
-      const fineHandoutEvent = Object.assign(new FineHandoutEvent(), {
-        referenceDate,
-        createdBy,
-      });
-      await manager.save(fineHandoutEvent);
+    return fineHandoutEvent;
+  }
 
-      const notifications: { user: User, notificationOption: UserGotFinedOptions }[] = [];
+  private async handOutFinesInTransaction(
+    { referenceDate, userIds }: HandOutFinesParams, createdBy: User,
+  ): Promise<{ fineHandoutEvent: FineHandoutEvent, notifications: FineNotification[] }> {
+    const [previousHandout] = await this.manager.find(FineHandoutEvent, { order: { id: 'desc' }, take: 1 });
+    // A new round may start exactly when the previous one was handed out.
+    if (previousHandout && previousHandout.createdAt.getTime() > referenceDate.getTime()) {
+      throw new ConflictError(`Fines were already handed out after the reference date, in fine handout event ${previousHandout.id}.`);
+    }
 
-      // Runs sequentially because the transaction's manager handles one query at a time.
-      const fines: Fine[] = [];
-      for (const b of balanceRecords) {
-        const amount = calculateFine(b.amount);
-        const previousFine = previousFineGroup?.fines.find((fine) => fine.userFineGroup.userId === b.id);
-        const user = await manager.findOne(User, { ...UserService.getOptions({ id: b.id, allowDeleted: true }), relations: {
-          currentFines: {
-            user: true,
-            fines: true,
-          },
-        } });
+    const balanceService = new BalanceService(this.manager);
+    const maxBalance = DineroTransformer.Instance.from(MAX_FINEABLE_BALANCE);
+    const [currentDebtors] = await balanceService.getBalances({ ids: userIds, maxBalance });
+    const [balances] = await balanceService.getBalances({
+      date: referenceDate,
+      ids: currentDebtors.map((b) => b.id),
+      maxBalance,
+    });
 
-        let userFineGroup = user.currentFines;
-        if (userFineGroup == undefined) {
-          userFineGroup = Object.assign(new UserFineGroup(), {
-            userId: b.id,
-            user: user,
-            fines: [],
-          });
-          userFineGroup = await manager.save(UserFineGroup, userFineGroup);
-          user.currentFines = userFineGroup;
-          await manager.save(User, user);
-        }
-
-        const transfer = await (new TransferService(manager)).createTransfer({
-          amount: amount.toObject(),
-          fromId: user.id,
-          description: `Fine for balance of ${dinero({ amount: b.amount.amount }).toFormat()} on ${referenceDate.toLocaleDateString()}.`,
-          toId: undefined,
-        });
-
-        notifications.push({ user, notificationOption: new UserGotFinedOptions(
-          referenceDate,
-          amount,
-          userFineGroup.fines.reduce((sum, f) => sum.add(f.amount), dinero({ amount :0 })).add(amount),
-          DineroTransformer.Instance.from(b.amount.amount),
-        ) });
-
-        fines.push(Object.assign(new Fine(), {
-          fineHandoutEvent,
-          userFineGroup,
-          amount,
-          referenceBalance: DineroTransformer.Instance.from(b.amount.amount),
-          previousFine,
-          transfer,
-        }));
-      }
-      const savedFines = await manager.save(fines);
-      await new AuditService(manager).log(createdBy, {
-        action: AuditAction.FINE_HANDOUT,
-        entityType: AuditEntityType.FINE_HANDOUT_EVENT,
-        entityId: fineHandoutEvent.id,
-        changes: {
-          userIds: savedFines.map((f) => f.userFineGroup.userId),
-          referenceDate: referenceDate.toISOString(),
-        },
-      });
-      return { fines: savedFines, fineHandoutEvent, notifications: notifications };
+    const fineHandoutEvent = await this.manager.save(Object.assign(new FineHandoutEvent(), {
+      referenceDate,
+      createdBy,
     }));
 
-    await Promise.all(
-      notifications1.map(({ user, notificationOption }) =>
-        Notifier.getInstance().notify({
-          type: NotificationTypes.UserGotFined,
-          userId: user.id,
-          params: notificationOption,
-        }),
-      ),
-    );
+    // Runs sequentially because the transaction's manager handles one query at a time.
+    const fines: Fine[] = [];
+    const notifications: FineNotification[] = [];
+    for (const balance of balances) {
+      const { fine, notification } = await this.prepareFine(fineHandoutEvent, balance);
+      fines.push(fine);
+      notifications.push(notification);
+    }
+    const savedFines = await this.manager.save(fines);
+    await new AuditService(this.manager).log(createdBy, {
+      action: AuditAction.FINE_HANDOUT,
+      entityType: AuditEntityType.FINE_HANDOUT_EVENT,
+      entityId: fineHandoutEvent.id,
+      changes: {
+        userIds: savedFines.map((f) => f.userFineGroup.userId),
+        referenceDate: referenceDate.toISOString(),
+      },
+    });
 
-    fineHandoutEvent1.fines = fines1;
-    return fineHandoutEvent1;
+    fineHandoutEvent.fines = savedFines;
+    return { fineHandoutEvent, notifications };
+  }
+
+  /**
+   * Debits the fine of one user and adds it to their open fine group, or to a new group when
+   * they have none. The caller saves the fine itself and sends the notification.
+   * @param fineHandoutEvent - the saved handout the fine is part of
+   * @param balance - the balance of the user on the reference date
+   */
+  private async prepareFine(
+    fineHandoutEvent: FineHandoutEvent, balance: BalanceResponse,
+  ): Promise<{ fine: Fine, notification: FineNotification }> {
+    const { referenceDate } = fineHandoutEvent;
+    const amount = calculateFine(balance.amount);
+    const referenceBalance = DineroTransformer.Instance.from(balance.amount.amount);
+
+    const user = await this.manager.findOne(User, {
+      ...UserService.getOptions({ id: balance.id, allowDeleted: true }),
+      relations: { currentFines: { user: true, fines: true } },
+    });
+    if (user.currentFines == null) {
+      user.currentFines = await this.manager.save(UserFineGroup, Object.assign(new UserFineGroup(), {
+        userId: user.id,
+        user,
+        fines: [],
+      }));
+      await this.manager.save(User, user);
+    }
+    const userFineGroup = user.currentFines;
+
+    const transfer = await new TransferService(this.manager).createTransfer({
+      amount: amount.toObject(),
+      fromId: user.id,
+      description: `Fine for balance of ${referenceBalance.toFormat()} on ${referenceDate.toLocaleDateString()}.`,
+      toId: undefined,
+    });
+
+    const totalFine = sumFines(userFineGroup.fines).add(amount);
+    return {
+      fine: Object.assign(new Fine(), {
+        fineHandoutEvent,
+        userFineGroup,
+        amount,
+        referenceBalance,
+        transfer,
+      }),
+      notification: {
+        userId: user.id,
+        params: new UserGotFinedOptions(referenceDate, amount, totalFine, referenceBalance),
+      },
+    };
   }
 
   /**
@@ -647,22 +667,20 @@ export default class DebtorService extends WithManager {
 
     const { transfer, userFineGroup } = fine;
     if (userFineGroup.user.deleted) throw new ConflictError(`User ${userFineGroup.userId} is deleted.`);
-    const remainingFines = userFineGroup.fines
-      .filter((f) => f.id !== id)
-      .reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
+    // Removing the fine clears its id, so find out first which fines are left.
+    const remainingFines = userFineGroup.fines.filter((f) => f.id !== id);
 
     await this.manager.remove(Fine, fine);
     // TypeORM's `remove` clears the primary key, but callers still need to know which fine this was.
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
-    const waivedAmount = await this.limitWaiver(userFineGroup, remainingFines);
+    const waivedAmount = await this.limitWaiver(userFineGroup, sumFines(remainingFines).getAmount());
     // Clear before the balance check below, which would otherwise still count the fine and
     // the old waiver. Both belong to the same user, so this covers the waiver too.
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
-    if (userFineGroup.fines.length === 1) {
+    if (remainingFines.length === 0) {
       await this.manager.remove(UserFineGroup, userFineGroup);
-    }
-    if (userFineGroup.fines.length > 1) {
+    } else {
       await this.clearSettledFines([userFineGroup.userId]);
     }
     return { fine, waivedAmount };
@@ -674,15 +692,14 @@ export default class DebtorService extends WithManager {
    * waivers keep their date and reported waivers are never touched.
    * The caller must invalidate the balance cache of the user.
    * @param userFineGroup - the group, with its `waivedTransfers` loaded
-   * @param remainingFines - the total of the fines left in the group
+   * @param remainingAmount - the total of the fines left in the group, in cents
    * @returns the change in the waived amount, or undefined when the waiver stays as it was.
    */
-  private async limitWaiver(userFineGroup: UserFineGroup, remainingFines: Dinero): Promise<AuditFieldChange | undefined> {
+  private async limitWaiver(userFineGroup: UserFineGroup, remainingAmount: number): Promise<AuditFieldChange | undefined> {
     const waivedTransfers = userFineGroup.waivedTransfers ?? [];
     if (waivedTransfers.length === 0) return undefined;
 
-    const remainingAmount = remainingFines.getAmount();
-    const waivedAmount = waivedTransfers.reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
+    const waivedAmount = sumTransfers(waivedTransfers);
     if (waivedAmount < remainingAmount) return undefined;
 
     // The remaining fines are now waived in full, so close the group like waiveFines does.
@@ -692,10 +709,7 @@ export default class DebtorService extends WithManager {
 
     const reports = await this.getReportsCovering(waivedTransfers);
     const isReported = (transfer: Transfer) => DebtorService.isCoveredByReport(transfer, reports);
-    const reportedAmount = waivedTransfers
-      .filter(isReported)
-      .reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
-    if (remainingAmount < reportedAmount) {
+    if (remainingAmount < sumTransfers(waivedTransfers.filter(isReported))) {
       throw new ReportedWaiverError('Cannot lower waivers below the reported amount.');
     }
 
@@ -785,19 +799,17 @@ export default class DebtorService extends WithManager {
     if (user.currentFines == null) return;
 
     const userFineGroup = user.currentFines;
-    const amount = userFineGroup.fines.reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
+    const amount = sumFines(userFineGroup.fines);
     const target = params.amount.amount;
 
     if (target <= 0) throw new InvalidInputError('Amount to waive cannot be zero or negative.');
     if (target > amount.getAmount()) throw new InvalidInputError('Amount to waive cannot be greater than the total amount of fines.');
 
     const waivedTransfers = userFineGroup.waivedTransfers ?? [];
-    const existing = waivedTransfers.reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
+    const existing = sumTransfers(waivedTransfers);
     const reports = await this.getReportsCovering(waivedTransfers);
     const isReported = (transfer: Transfer) => DebtorService.isCoveredByReport(transfer, reports);
-    const reportedTotal = waivedTransfers
-      .filter(isReported)
-      .reduce((sum, transfer) => sum + transfer.amountInclVat.getAmount(), 0);
+    const reportedTotal = sumTransfers(waivedTransfers.filter(isReported));
 
     if (target > existing) {
       const difference = DineroTransformer.Instance.from(target - existing);
