@@ -887,13 +887,12 @@ describe('InactiveAdministrativeCostService', () => {
 
       expect(report.count).to.be.greaterThan(0);
 
-      // Test exclusive end date
-      const fromDate2 = new Date(costDate.getTime() - 1000);
-      const toDate2 = new Date(costDate.getTime() - 500);
-      const report2 = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate2, toDate2);
+      // The start date is inclusive and the end date is exclusive.
+      const fromCost = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(costDate, toDate);
+      expect(fromCost.count).to.equal(report.count);
 
-      // Should not include the cost (end date is exclusive and before cost date)
-      expect(report2.count).to.equal(0);
+      const tillCost = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, costDate);
+      expect(tillCost.count).to.equal(0);
     });
 
     it('should throw error if high VAT group is not found', async () => {

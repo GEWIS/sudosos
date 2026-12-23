@@ -24,9 +24,9 @@
  */
 
 /**
- * Shared shape for requests with a start date and an optional end date.
+ * Shared shape for requests with a start date and an end date.
  */
 export default interface Duration {
   startDate: string,
-  endDate?: string,
+  endDate: string,
 }

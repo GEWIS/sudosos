@@ -487,7 +487,6 @@ export default class DebtorController extends BaseController {
       const filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
       fromDate = filters.fromDate;
       tillDate = filters.tillDate;
-      if (!fromDate || !tillDate) throw new InvalidInputError('fromDate and tillDate are required.');
     } catch (e) {
       sendError<DebtorErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
