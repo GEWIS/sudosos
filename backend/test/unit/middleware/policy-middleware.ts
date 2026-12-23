@@ -34,7 +34,6 @@ describe('PolicyMiddleware', (): void => {
   };
 
   beforeAll(async () => {
-    // Initialize context
     ctx = {
       app: express(),
       middleware: new PolicyMiddleware(async () => {
@@ -88,7 +87,6 @@ describe('PolicyMiddleware', (): void => {
         message: 'Internal server error.',
       });
 
-      // Cleanup
       stub.restore();
     });
   });

@@ -94,7 +94,6 @@ describe('UserService', async (): Promise<void> => {
     await new UserSeeder().seedMemberAuthenticators(memberUsers, organs);
     await new UserSeeder().seedHashAuthenticator(users, LocalAuthenticator, users.length);
 
-    // Create roles for testing
     const role1 = await Role.save({ name: 'TestRole1', systemDefault: false } as Role);
     const role2 = await Role.save({ name: 'TestRole2', systemDefault: false } as Role);
 
@@ -124,11 +123,9 @@ describe('UserService', async (): Promise<void> => {
   });
 
   beforeEach(() => {
-    // Setup mailer stub
     sendStub = sinon.stub().resolves();
     sinon.stub(Mailer, 'getInstance').returns({ send: sendStub } as any);
 
-    // Setup authentication service stub
     createResetTokenStub = sinon.stub(AuthenticationService.prototype, 'createResetToken')
       .resolves({ token: 'reset-token' } as any);
   });
@@ -474,7 +471,6 @@ describe('UserService', async (): Promise<void> => {
     });
 
     it('should filter by assignedRoleIds', async () => {
-      // Assign role to a user
       const user = ctx.users[0];
       await AssignedRole.save({ userId: user.id, roleId: ctx.roles[0].id });
 
@@ -1582,7 +1578,7 @@ describe('UserService', async (): Promise<void> => {
     const key = (mutation: FinancialMutation) => `${typeOf(mutation)}:${mutation.id}`;
 
     it('should return combined transactions and transfers', async () => {
-      // Find a user that has both transactions and transfers
+      // Prefer a user with transactions, falling back to one with transfers.
       const userWithTransactions = ctx.transactions.find((t) => t.from)?.from;
       const userWithTransfers = ctx.transfers.find((t) => t.from || t.to);
       const user = userWithTransactions || userWithTransfers?.from || ctx.users[0];
@@ -1931,7 +1927,6 @@ describe('UserService', async (): Promise<void> => {
         const memberUsers = ctx.users.filter((u) => u.type === UserType.MEMBER).slice(0, 2);
 
         if (memberUsers.length >= 2) {
-          // Create organ memberships
           await OrganMembership.save({
             userId: memberUsers[0].id,
             organId: organ.id,

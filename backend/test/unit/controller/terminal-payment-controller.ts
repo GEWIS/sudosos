@@ -53,8 +53,8 @@ const FAKE_READER_ID = 'fake_reader_id_do_not_use';
 const FAKE_UNAVAILABLE_READER_ID = 'fake_unavailable_reader_id_do_not_use';
 
 // Fake Stripe terminal readers backing the stubbed `terminal.readers.list` call.
-// One reader is idle (available) and one is mid-action (unavailable), so both the
-// success and the "terminal unavailable" (HTTP 409) branches can be exercised.
+// They include an available reader and one mid-action, so both the success and
+// the "terminal unavailable" (HTTP 409) branches can be exercised.
 const FAKE_READERS: Stripe.Terminal.Reader[] = [
   {
     id: FAKE_READER_ID,
@@ -129,8 +129,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       tosRequired: false,
     } as User;
 
-    // The POS user owns the catalogue (acts as the seller) and is the account
-    // that creates terminal payments on behalf of buyers.
     const posUser = {
       id: 3,
       firstName: 'Bar',
@@ -318,7 +316,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(validation.valid).to.be.true;
       expect(res.body.state).to.equal(TerminalPaymentState.CREATED);
 
-      // A new terminal payment (with its Stripe payment intent) was created
       expect(await TerminalPayment.count()).to.equal(countBefore + 1);
       expect(paymentIntentsCreateStub).to.be.calledOnce;
 
@@ -337,8 +334,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         amount: res.body.amount,
       });
 
-      // Cleanup: remove the created terminal payment and its dependent records,
-      // so the system is back to its initial state.
       await cleanupTerminalPayment(res.body.id);
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
@@ -368,7 +363,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         .send({ foo: 'bar' });
 
       expect(res.status).to.equal(400);
-      // No terminal payment should have been created
       expect(await TerminalPayment.count()).to.equal(countBefore);
     });
 
@@ -404,7 +398,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
       const countBefore = await TerminalPayment.count();
 
-      // Test for each user type that is not allowed to make a terminal payment
       for (const type of typesToTest) {
         let u = {
           firstName: `userType-${type}`,
@@ -775,7 +768,6 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(readersProcessIntentStub).to.be.calledOnceWith(FAKE_READER_ID, {
         payment_intent: terminalPayment!.stripePaymentIntent.stripeId,
       });
-      // Starting the payment changes the state to PROCESSING
       expect((await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id))!.getState())
         .to.equal(TerminalPaymentState.PROCESSING);
 
@@ -790,9 +782,8 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(entry.systemActor).to.be.null;
       expect(entry.changes).to.deep.equal({ stripeTerminalId: FAKE_READER_ID });
 
-      // Cleanup: revert to CREATED so the other tests that rely on this shared
-      // seeded payment being CREATED (in particular the cancel test, whose stub
-      // set does not include `terminal.readers.cancelAction`) are not affected.
+      // Clear the reader so this shared seeded payment is CREATED again for
+      // the tests below.
       await ctx.connection.getRepository(TerminalPayment)
         .update(terminalPayment!.id, { processedByTerminal: null });
     });
@@ -1056,12 +1047,10 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(res.body.id).to.equal(terminalPayment!.id);
       expect(res.body.state).to.equal(TerminalPaymentState.CANCELLED);
 
-      // The Stripe payment intent was cancelled
       expect(paymentIntentsCancelStub).to.be.calledOnceWith(
         terminalPayment!.stripePaymentIntent.stripeId,
       );
 
-      // The change is persisted: the terminal payment is now cancelled
       const dbTerminalPayment = await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
 

@@ -63,14 +63,12 @@ describe('ServerSettingsStore', () => {
 
   describe('#initialize', () => {
     it('should correctly initialize all settings with their defaults', async () => {
-      // Check precondition
       let dbSettings = await ServerSetting.find();
       expect(dbSettings).to.be.lengthOf(0);
 
       const store = new ServerSettingsStore();
       await store.initialize();
 
-      // Check precondition
       dbSettings = await ServerSetting.find();
       expect(dbSettings).to.be.lengthOf(Object.keys(settingDefaults).length);
       dbSettings.forEach((setting) => {
@@ -80,13 +78,11 @@ describe('ServerSettingsStore', () => {
       });
     });
     it('should not overwrite existing setting with default if it already exists', async () => {
-      // Check precondition
       let dbSettings = await ServerSetting.find();
       expect(dbSettings).to.be.lengthOf(0);
 
       const key: keyof ISettings = 'highVatGroupId';
       const value: ISettings[keyof ISettings] = 39;
-      // Sanity check
       expect(value).to.not.deep.equal(settingDefaults[key]);
 
       await ServerSetting.save({ key, value });
@@ -115,7 +111,6 @@ describe('ServerSettingsStore', () => {
     it('should return null if key does not exist', async () => {
       const key: keyof ISettings = 'highVatGroupId';
 
-      // Sanity check
       const record = await ServerSetting.findOne({ where: { key } });
       expect(record).to.be.null;
 
@@ -136,7 +131,6 @@ describe('ServerSettingsStore', () => {
     it('should throw if key does not exist', async () => {
       const store = await new ServerSettingsStore().initialize();
       const randomKey = '39Vooooo' as any as keyof ISettings;
-      // Sanity check
       expect(settingDefaults[randomKey]).to.be.undefined;
 
       expect(() => store.getSetting(randomKey)).to.throw(`Setting with key "${randomKey}" does not exist.`);
@@ -154,24 +148,20 @@ describe('ServerSettingsStore', () => {
       const key: keyof ISettings = 'highVatGroupId';
       const oldValue = store.getSetting(key);
       const newValue: ISettings['highVatGroupId'] = 1000;
-      // Check precondition
       expect(oldValue).to.equal(settingDefaults[key]);
       expect(oldValue).to.not.equal(newValue);
 
       // Change value of key in database, but not in store
       await ServerSetting.update({ key }, { value: newValue });
 
-      // #getSetting should return "old" value
       expect(store.getSetting(key)).to.equal(oldValue);
       // #getSettingFromDatabase should return new value, AND update the existing value in the store
       await expect(store.getSettingFromDatabase(key)).to.eventually.equal(newValue);
-      // #getSetting should return "new" value
       expect(store.getSetting(key)).to.equal(newValue);
     });
     it('should throw if key does not exist', async () => {
       const store = await new ServerSettingsStore().initialize();
       const randomKey = '39Vooooo' as any as keyof ISettings;
-      // Sanity check
       expect(settingDefaults[randomKey]).to.be.undefined;
 
       await expect(store.getSettingFromDatabase(randomKey)).to.eventually.be.rejectedWith(`Setting with key "${randomKey}" does not exist.`);
@@ -189,7 +179,6 @@ describe('ServerSettingsStore', () => {
 
       const key: keyof ISettings = 'highVatGroupId';
       let dbSetting = await ServerSetting.findOne({ where: { key } });
-      // Sanity check
       expect(dbSetting.value).to.deep.equal(settingDefaults[key]);
       const value: ISettings[keyof ISettings] = 39;
 
@@ -201,7 +190,6 @@ describe('ServerSettingsStore', () => {
     it('should throw if key does not exist', async () => {
       const store = await new ServerSettingsStore().initialize();
       const randomKey = '39Vooooo' as any as keyof ISettings;
-      // Sanity check
       expect(settingDefaults[randomKey]).to.be.undefined;
 
       await expect(store.setSetting(randomKey, 9)).to.eventually.be.rejectedWith(`Setting with key "${randomKey}" does not exist.`);
@@ -220,7 +208,6 @@ describe('ServerSettingsStore', () => {
       const key: keyof ISettings = 'highVatGroupId';
       const original = store.getSetting(key);
       const value: ISettings[keyof ISettings] = 39;
-      // Sanity check
       expect(value).to.not.deep.equal(original);
 
       const saveStub = sinon.stub(ServerSetting.getRepository(), 'save').rejects(new Error('Mock database error'));

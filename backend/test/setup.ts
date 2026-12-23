@@ -21,7 +21,7 @@
 /**
  * Vitest setup file.
  *
- * Loaded once per test run via `setupFiles` in `vitest.config.mts`. This
+ * Loaded before every test file via `setupFiles` in `vitest.config.mts`. This
  * file is intentionally side-effect-only and must NOT be imported by
  * non-test code. Pure utilities (truncateAllTables, generateKeys) live in
  * `test/helpers/`.
@@ -100,7 +100,7 @@ if (!process.env.JWT_KEY_PATH) {
   process.env.JWT_KEY_PATH = jwtKeyPath;
 
   process.on('exit', () => {
-    try { fs.unlinkSync(jwtKeyPath); } catch { /* already removed */ }
+    try { fs.unlinkSync(jwtKeyPath); } catch { /* Already removed */ }
   });
 }
 if (!process.env.TYPEORM_CONNECTION || (process.env.TYPEORM_CONNECTION === 'better-sqlite3' && !(process.env.SKIP_SQLITE_DEFAULTS === 'true'))) {

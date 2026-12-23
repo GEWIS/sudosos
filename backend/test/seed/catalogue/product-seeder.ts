@@ -45,8 +45,7 @@ export interface DevProducts {
 
 export default class ProductSeeder extends WithManager {
   /**
-   * Defines a product image based on the parameters passed.
-   * When not in a testing environment, actual images will be saved to disk.
+   * Defines a product image, saving actual images to disk outside a testing environment.
    *
    * @param product - The product that this product image belongs to
    * @param createdBy - The user who uploaded this product image
@@ -70,13 +69,6 @@ export default class ProductSeeder extends WithManager {
     });
   }
 
-  /**
-   * Defines product objects based on the parameters passed.
-   *
-   * @param start - The number of products that already exist.
-   * @param count - The number of products to generate.
-   * @param user - The user that is owner of the products.
-   */
   private defineProducts(
     start: number,
     count: number,
@@ -97,13 +89,7 @@ export default class ProductSeeder extends WithManager {
   }
 
   /**
-   * Defines product revision objects based on the parameters passed.
-   *
-   * @param count - The number of product revisions to generate.
-   * @param product - The product that the product revisions belong to.
-   * @param category - The category generated product revisions will belong to.
-   * @param vat - The VAT group these product revisions will belong to
-   * @param priceMultiplier - Multiplier to apply to the product price
+   * Defines product revisions; `priceMultiplier` scales the product price.
    */
   private defineProductRevisions(
     count: number,
@@ -135,11 +121,9 @@ export default class ProductSeeder extends WithManager {
   }
 
   /**
-   * Creates the minimal set of named products for dev seeding.
-   *
-   * @param owner - The organ user that will own the products.
-   * @param vatGroups - Dev VAT groups returned by VatGroupSeeder.init().
-   * @param categories - Dev categories returned by ProductCategorySeeder.init().
+   * Creates the minimal set of named products for dev seeding, using the VAT groups
+   * and categories returned by `VatGroupSeeder.init()` and
+   * `ProductCategorySeeder.init()`.
    */
   public async init(owner: User, vatGroups: DevVatGroups, categories: DevCategories): Promise<DevProducts> {
     const [grimbergen, grolsch, cola, water] = await this.manager.save(Product, [
@@ -200,7 +184,6 @@ export default class ProductSeeder extends WithManager {
       }),
     ]);
 
-    // Persist currentRevision = 1 on each product
     grimbergen.currentRevision = 1;
     grolsch.currentRevision = 1;
     cola.currentRevision = 1;
@@ -211,14 +194,9 @@ export default class ProductSeeder extends WithManager {
   }
 
   /**
-   * Seeds a default dataset of product revisions,
-   * based on the supplied user and product category dataset.
-   * Every user of type local admin and organ will get products.
-   *
-   * @param users - The dataset of users to base the product dataset on.
-   * @param categories - The dataset of product categories to base the product dataset on.
-   * @param vatGroups - The dataset of VAT groups to base the product dataset on.
-   * @param priceMultiplier - Multiplier to apply to the product price
+   * Seeds a default dataset of products, images and revisions, based on the
+   * supplied user and product category dataset. Every local admin, member and
+   * organ user gets products; `priceMultiplier` scales the prices.
    */
   public async seed(
     users: User[],

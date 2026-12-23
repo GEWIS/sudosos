@@ -92,7 +92,6 @@ describe('TransferSubscriber', (): void => {
         },
       });
       expect(fine.userFineGroup.userId).to.equal(user.id);
-      // Sanity check
 
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
@@ -101,7 +100,6 @@ describe('TransferSubscriber', (): void => {
       expect(dbUser.currentFines).to.not.be.undefined;
       // Positive number to be added
       const transferAmount = debt.subtract(fine.amount).multiply(-1);
-      // Sanity check
       expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(transferAmount.getAmount() * -1);
 
       await addTransfer(user, [], true, undefined, transferAmount.getAmount());
@@ -128,7 +126,6 @@ describe('TransferSubscriber', (): void => {
         },
       });
       expect(fine.userFineGroup.userId).to.equal(user.id);
-      // Sanity check
 
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
@@ -139,7 +136,6 @@ describe('TransferSubscriber', (): void => {
       const transferAmount = debt.subtract(fine.amount)
         .multiply(-1)
         .subtract(dinero({ amount: 1 }));
-      // Sanity check
       expect((await new BalanceService().getBalance(user.id)).amount.amount).to.be.lessThan(transferAmount.getAmount() * -1);
 
       await addTransfer(user, [], true, undefined, transferAmount.getAmount());
@@ -166,16 +162,14 @@ describe('TransferSubscriber', (): void => {
         },
       });
       expect(fine.userFineGroup.userId).to.equal(user.id);
-      // Sanity check
 
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
       } });
       expect(dbUser.currentFines).to.not.be.null;
       expect(dbUser.currentFines).to.not.be.undefined;
-      // Positive number to be added, but not enough to pay the full debt
+      // Negative amount that cancels the user's balance after the fine
       const transferAmount = debt.subtract(fine.amount);
-      // Sanity check
       expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(transferAmount.getAmount());
 
       await addTransfer(user, [], false, undefined, transferAmount.getAmount());

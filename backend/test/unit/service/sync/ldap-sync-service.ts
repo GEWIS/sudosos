@@ -18,6 +18,8 @@
  *  @license
  */
 
+/* eslint-disable @typescript-eslint/dot-notation -- Calls private methods through bracket notation */
+
 import User, { UserType } from '../../../../src/entity/user/user';
 import { EntityManager } from 'typeorm';
 import { AppDataSource } from '../../../../src/database/app-data-source';
@@ -274,7 +276,6 @@ describe('LdapSyncService', () => {
               tosRequired: true,
               active: false,
             });
-            // Snapshot database state after the mess up
             const dbUserBefore = await AppDataSource.manager.findOne(User, { where: { id: organ.id } });
             const messedUpState = {
               firstName: dbUserBefore.firstName,
@@ -310,7 +311,7 @@ describe('LdapSyncService', () => {
             expect(dbUserAfter.tosRequired).to.eq(messedUpState.tosRequired);
             expect(dbUserAfter.active).to.eq(messedUpState.active);
 
-            // The in-memory entity returned to the preview must also keep its stored values
+            // The in-memory entity must keep its original values too
             expect(organ.firstName).to.eq(userBefore.firstName);
             expect(organ.lastName).to.eq(userBefore.lastName);
             expect(organ.canGoIntoDebt).to.eq(userBefore.canGoIntoDebt);
@@ -729,7 +730,6 @@ describe('LdapSyncService', () => {
           mockAdService.filterUnboundGUID.resolves(unboundMock as unknown as LDAPResponse[]);
           mockAdService.toSharedUser.resolves();
 
-          // eslint-disable-next-line @typescript-eslint/dot-notation
           await ldapSyncService['fetchSharedAccounts']();
 
           expect(mockAdService.toSharedUser.calledOnceWith(unboundMock[0] as unknown as LDAPResponse)).to.be.true;
@@ -744,7 +744,6 @@ describe('LdapSyncService', () => {
           mockAdService.filterUnboundGUID.resolves([] as unknown as LDAPResponse[]);
           mockAdService.updateSharedAccountMembership.resolves();
 
-          // eslint-disable-next-line @typescript-eslint/dot-notation
           await ldapSyncService['fetchSharedAccounts']();
 
           expect(mockAdService.updateSharedAccountMembership.calledWith(sinon.match.any, sharedAccountsMock[0] as unknown as LDAPResponse)).to.be.true;

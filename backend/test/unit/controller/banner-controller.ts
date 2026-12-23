@@ -70,13 +70,10 @@ describe('BannerController', async (): Promise<void> => {
 
   const stubs: sinon.SinonStub[] = [];
 
-  // initialize context
   beforeAll(async () => {
-    // initialize test database
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -98,12 +95,10 @@ describe('BannerController', async (): Promise<void> => {
 
     const { banners } = await new BannerSeeder().seed([adminUser, localUser]);
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
 
-    // test banners
     const validBannerReq = {
       name: 'valid banner',
       duration: 10,
@@ -123,7 +118,6 @@ describe('BannerController', async (): Promise<void> => {
       name: '',
     } as BannerRequest;
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
@@ -142,7 +136,6 @@ describe('BannerController', async (): Promise<void> => {
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/banners', controller.getRouter());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -159,7 +152,6 @@ describe('BannerController', async (): Promise<void> => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
@@ -189,7 +181,6 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
@@ -214,7 +205,6 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
@@ -264,7 +254,6 @@ describe('BannerController', async (): Promise<void> => {
       });
     });
     it('should filter by expired=true', async () => {
-      // Create a banner with past endDate
       const expiredBanner = Object.assign(new Banner(), {
         name: 'Expired Banner',
         duration: 10,
@@ -286,11 +275,9 @@ describe('BannerController', async (): Promise<void> => {
         expect(banner.endDate.getTime()).to.be.at.most(new Date().getTime());
       }
 
-      // Cleanup
       await Banner.delete(expiredBanner.id);
     });
     it('should filter by expired=false', async () => {
-      // Create a banner with future endDate
       const futureBanner = Object.assign(new Banner(), {
         name: 'Future Banner',
         duration: 10,
@@ -312,7 +299,6 @@ describe('BannerController', async (): Promise<void> => {
         expect(banner.endDate.getTime()).to.be.greaterThan(new Date().getTime());
       }
 
-      // Cleanup
       await Banner.delete(futureBanner.id);
     });
     it('should order by startDate ASC', async () => {
@@ -370,7 +356,6 @@ describe('BannerController', async (): Promise<void> => {
       }
     });
     it('should combine active and expired filters', async () => {
-      // Create an active, non-expired banner
       const activeFutureBanner = Object.assign(new Banner(), {
         name: 'Active Future Banner',
         duration: 10,
@@ -393,7 +378,6 @@ describe('BannerController', async (): Promise<void> => {
         expect(banner.endDate.getTime()).to.be.greaterThan(new Date().getTime());
       }
 
-      // Cleanup
       await Banner.delete(activeFutureBanner.id);
     });
     it('should combine filters with order', async () => {
@@ -431,7 +415,6 @@ describe('BannerController', async (): Promise<void> => {
       ).valid).to.be.true;
     });
     it('should return an HTTP 200 and all active banners in the database if admin', async () => {
-      // get active banners
       const res = await request(ctx.app)
         .get('/banners/active')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -441,7 +424,6 @@ describe('BannerController', async (): Promise<void> => {
 
       const bannerResponses = res.body.records as BannerResponse[];
       const pagination = res.body._pagination as PaginationResult;
-      // test if returned banners are active
       expect(bannerResponses.length).to.equal(activeBanners.length);
       bannerResponses.forEach((bannerResponse) => {
         expect(
@@ -462,7 +444,6 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       const activeBanners = ctx.banners.filter((b) => b.active);
 
-      // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
@@ -499,7 +480,6 @@ describe('BannerController', async (): Promise<void> => {
 
   describe('POST /banners', () => {
     it('should store the given banner in the database and return an HTTP 200 and the banner if admin', async () => {
-      // number of banners in the database
       const count = await Banner.count();
       const res = await request(ctx.app)
         .post('/banners')
@@ -507,14 +487,11 @@ describe('BannerController', async (): Promise<void> => {
         .send(ctx.validBannerReq);
       expect(res.status).to.equal(201);
 
-      // check if number of banners in the database increased
       expect(count + 1).to.equal(await Banner.count());
 
-      // check if posted banner is indeed in the database
       const databaseBanner = await Banner.findOne({ where: { id: res.body.id } });
       expect(bannerEq(databaseBanner, res.body as BannerResponse)).to.be.true;
 
-      // success code
       expect(res.status).to.equal(201);
     });
     it('should record the creation in the audit log with the caller as actor', async () => {
@@ -545,22 +522,18 @@ describe('BannerController', async (): Promise<void> => {
       }
     });
     it('should return an HTTP 400 if the given banner is invalid', async () => {
-      // number of banners in the database
       const count = await Banner.count();
       const res = await request(ctx.app)
         .post('/banners')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.invalidBannerReq);
 
-      // check if number of banners in the database hasn't increased
       expect(count).to.equal(await Banner.count());
 
-      // check response body has validation error shape
       expect(res.body.valid).to.be.false;
       expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
       expect(res.body.errors[0]).to.include('name:');
 
-      // invalid code
       expect(res.status).to.equal(400);
     });
     it('should return an HTTP 400 if required fields are missing', async () => {
@@ -621,23 +594,19 @@ describe('BannerController', async (): Promise<void> => {
       await Banner.delete(res.body.id);
     });
     it('should return an HTTP 403 if not admin', async () => {
-      // number of banners in the database
       const count = await Banner.count();
       const res = await request(ctx.app)
         .post('/banners')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validBannerReq);
 
-      // check if number of banners in the database hasn't increased
       expect(count).to.equal(await Banner.count());
 
-      // check structured error response
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      // forbidden code
       expect(res.status).to.equal(403);
     });
   });
@@ -660,10 +629,8 @@ describe('BannerController', async (): Promise<void> => {
         .get('/banners/2')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // success code
       expect(res.status).to.equal(200);
 
-      // check if returned banner is indeed the one in the database
       expect(bannerEq(ctx.banners.find((b) => b.id === 2), res.body as BannerResponse)).to.be.true;
     });
     it('should return an HTTP 404 if the banner with given id does not exist', async () => {
@@ -672,9 +639,7 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       const databaseBanner = await Banner.findOne({ where: { id: 9999999 } });
 
-      // not found code
       expect(res.status).to.equal(404);
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'BANNER_NOT_FOUND',
         message: 'Banner not found.',
@@ -686,27 +651,23 @@ describe('BannerController', async (): Promise<void> => {
         .get('/banners/1')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      // forbidden code
       expect(res.status).to.equal(403);
     });
   });
 
   describe('PATCH /banners/:id', () => {
     it('should update and return an HTTP 200 and the banner with given id if admin', async () => {
-      // patching banner request
       const patchBannerReq = {
         ...ctx.validBannerReq,
         name: 'patch banner',
         duration: 5,
       } as BannerRequest;
 
-      // patch the banner
       const res = await request(ctx.app)
         .patch('/banners/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -719,11 +680,9 @@ describe('BannerController', async (): Promise<void> => {
         true,
       ).valid).to.be.true;
 
-      // check if posted banner is indeed in the database
       const databaseBanner = await Banner.findOne({ where: { id: 1 } });
       expect(bannerEq(databaseBanner, res.body as BannerResponse)).to.be.true;
 
-      // success code
       expect(res.status).to.equal(200);
     });
     it('should record only the changed fields in the audit log', async () => {
@@ -805,7 +764,6 @@ describe('BannerController', async (): Promise<void> => {
       }
     });
     it('should return an HTTP 400 if given banner is invalid', async () => {
-      // patch the banner
       let res = await request(ctx.app)
         .get('/banners/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
@@ -816,62 +774,50 @@ describe('BannerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.invalidBannerReq);
 
-      // invalid code
       expect(res.status).to.equal(400);
-      // check if banner is unaltered
       const databaseBanner = await Banner.findOne({ where: { id: 1 }, relations: {
         image: true,
       } });
       expect(bannerEq(databaseBanner, oldBanner)).to.be.true;
 
-      // check response body has validation error shape
       expect(res.body.valid).to.be.false;
       expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
       expect(res.body.errors[0]).to.include('name:');
     });
     it('should return an HTTP 404 if the banner with given id does not exist', async () => {
-      // patching banner request
       const patchBannerReq = {
         ...ctx.validBannerReq,
         name: 'patch banner',
         duration: 5,
       } as BannerRequest;
 
-      // patch the banner
       const res = await request(ctx.app)
         .patch('/banners/999999')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(patchBannerReq);
 
-      // check if posted banner is not in the database
       const databaseBanner = await Banner.findOne({ where: { id: 999999 } });
       expect(databaseBanner).to.be.null;
 
-      // not found code
       expect(res.status).to.equal(404);
-      // check response body
       expect(res.body).to.deep.equal({
         code: 'BANNER_NOT_FOUND',
         message: 'Banner not found.',
       });
     });
     it('should return an HTTP 403 if not admin', async () => {
-      // patching banner request
       const patchBannerReq = {
         ...ctx.validBannerReq,
         name: 'patch banner',
         duration: 5,
       } as BannerRequest;
 
-      // patch the banner
       const res = await request(ctx.app)
         .patch('/banners/1')
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(patchBannerReq);
 
-      // forbidden code
       expect(res.status).to.equal(403);
-      // check structured error response
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
@@ -885,21 +831,16 @@ describe('BannerController', async (): Promise<void> => {
       const deleteFileStub = sinon.stub(DiskStorage.prototype, 'deleteFile').resolves(true);
       stubs.push(deleteFileStub);
 
-      // delete the banner
       const res = await request(ctx.app)
         .delete('/banners/3')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // No content
       expect(res.body).to.be.empty;
 
-      // success code
       expect(res.status).to.equal(204);
 
-      // test deletion
       expect(await Banner.findOne({ where: { id: 3 } })).to.be.null;
 
-      // Removed image
       expect(previousBannerImage).to.not.be.undefined;
       expect(await BannerImage.findOne({ where: { id: 3 } })).to.be.null;
     });
@@ -935,36 +876,29 @@ describe('BannerController', async (): Promise<void> => {
       });
     });
     it('should return an HTTP 404 if the banner with given id does not exist', async () => {
-      // delete the banner
       const res = await request(ctx.app)
         .delete('/banners/999999')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // check response body
       expect(res.body).to.deep.equal({
         code: 'BANNER_NOT_FOUND',
         message: 'Banner not found.',
       });
 
-      // not found code
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
-      // delete the banner
       const res = await request(ctx.app)
         .delete('/banners/1')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // forbidden code
       expect(res.status).to.equal(403);
 
-      // check structured error response
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      // check if banner with id 1 is not deleted
       expect(await Banner.findOne({ where: { id: 1 } })).to.not.be.undefined;
     });
   });

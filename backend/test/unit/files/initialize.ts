@@ -26,12 +26,10 @@ import initializeDiskStorage from '../../../src/files/initialize';
 import * as locations from '../../../src/files/storage/locations';
 
 describe('initializeDiskStorage', () => {
-  // The whole point of this function is to create directories relative to
-  // process.cwd() -- the same base DiskStorage resolves its own relative
-  // locations against. Stubbing fs is not an option for a native `import *
-  // as fs` namespace import, so this exercises the real filesystem inside a
-  // throwaway temp dir instead, which also happens to prove the fix for
-  // real rather than just asserting on mocked call arguments.
+  // DiskStorage resolves relative locations with path.resolve, which anchors
+  // them to process.cwd(), so this test runs in a throwaway temp directory and
+  // exercises the real filesystem. Stubbing fs is not an option for a native
+  // `import * as fs` namespace import.
   let originalCwd: string;
   let tmpDir: string;
 
@@ -61,7 +59,6 @@ describe('initializeDiskStorage', () => {
 
   it('does not error when a location already exists', () => {
     initializeDiskStorage();
-    // Calling it again against directories that already exist must be a no-op, not a throw.
     expect(() => initializeDiskStorage()).to.not.throw();
   });
 });

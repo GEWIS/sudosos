@@ -34,9 +34,6 @@ interface SeedRoleDefinition extends RoleDefinition {
    * The user types of this role
    */
   userTypes?: UserType[];
-  /**
-   * Whether this role is a system default
-   */
   systemDefault?: boolean;
 }
 

@@ -91,7 +91,6 @@ describe('DebtorController', () => {
   let sendNotifyFake: SinonSpy;
 
   beforeAll(async () => {
-    // initialize test database
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
@@ -105,8 +104,6 @@ describe('DebtorController', () => {
     }).save();
     await ServerSettingsStore.getInstance().setSetting('highVatGroupId', highVatGroup.id);
     fs.mkdirSync(FINE_REPORT_PDF_LOCATION, { recursive: true });
-
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -133,14 +130,12 @@ describe('DebtorController', () => {
       .map((t) => t.subTransactions));
     const { fines, fineTransfers, fineHandoutEvents } = await new FineSeeder().seed(users, transactions, transfers);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -175,7 +170,6 @@ describe('DebtorController', () => {
   });
 
   beforeEach(() => {
-    // Restore the default stub
     rootStubs?.mail.restore();
 
     // Reset the mailer, because it was created with an old, expired stub
@@ -188,7 +182,6 @@ describe('DebtorController', () => {
     } as any);
   });
 
-  // close database connection
   afterAll( async () => {
     await finishTestDB(ctx.connection);
   });
@@ -600,7 +593,6 @@ describe('DebtorController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(otherRes.status).to.equal(204);
 
-      // Cleanup
       await User.update(fine.user.id, { deleted: false });
       const cleanup = await request(ctx.app)
         .delete(`/fines/handouts/${event.id}`)

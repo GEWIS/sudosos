@@ -93,14 +93,12 @@ describe('PayoutRequestController', () => {
     const adminUser = users.filter((u) => u.type === UserType.LOCAL_ADMIN)[0];
     const localUser = users.filter((u) => u.type === UserType.LOCAL_USER)[0];
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -777,7 +775,6 @@ describe('PayoutRequestController', () => {
           currency: 'EUR',
         }, bankAccountNumber: 'NL22 ABNA 0528195913', bankAccountName: 'Studievereniging GEWIS', forId: user.id };
 
-        // POST new payout request
         let res = await request(ctx.app)
           .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -788,7 +785,6 @@ describe('PayoutRequestController', () => {
         const balance = await new BalanceService().getBalance(user.id);
         expect(balance.amount.amount).to.be.lessThan(amount);
 
-        // Try to approve payout request
         res = await request(ctx.app)
           .post(`/payout-requests/${res.body.id}/approve`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);

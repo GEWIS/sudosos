@@ -127,7 +127,6 @@ describe('AD Service', (): void => {
   describe('createAccountIfNew function', () => {
     it('should create an account if GUID is unknown to DB', async () => {
       const adUser = { ...(validADUser((await User.count()) + 200)) };
-      // precondition.
       expect(await LDAPAuthenticator.findOne(
         { where: { UUID: adUser.objectGUID } },
       )).to.be.null;
@@ -147,7 +146,6 @@ describe('AD Service', (): void => {
     });
     it('should not create an account if GUID is known to DB', async () => {
       const adUser = { ...(validADUser((await User.count()) + 200)) };
-      // precondition.
       await new ADService().createAccountIfNew([adUser]);
 
       expect(await LDAPAuthenticator.findOne(
@@ -163,7 +161,6 @@ describe('AD Service', (): void => {
     it('should create an ORGAN user', async () => {
       const userCount = await User.count();
       const organUser = validLDAPGroup(userCount + 200);
-      // precondition.
       expect(await LDAPAuthenticator.findOne(
         { where: { UUID: organUser.objectGUID } },
       )).to.be.null;
@@ -195,7 +192,6 @@ describe('AD Service', (): void => {
     it('should create an INTEGRATION user', async () => {
       const userCount = await User.count();
       const adUser = validADUser((await User.count()) + 200);
-      // precondition.
       expect(await LDAPAuthenticator.findOne(
         { where: { UUID: adUser.objectGUID } },
       )).to.be.null;
@@ -430,7 +426,6 @@ describe('AD Service', (): void => {
           const ldapGroup = sharedAccountMock as LDAPGroup;
           await adService.updateSharedAccountMembership(ldapClient, ldapGroup);
 
-          // Assertions
           sinon.assert.calledOnceWithExactly(Client.prototype.search as sinon.SinonStub, process.env.LDAP_BASE, {
             filter: `(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=${ldapGroup.dn}))`,
             explicitBufferAttributes: ['objectGUID'],
@@ -460,7 +455,6 @@ describe('AD Service', (): void => {
           const ldapGroup = roleGroupMock as LDAPGroup;
           await adService.updateRoleMembership(ldapClient, ldapGroup, roleManager);
 
-          // Assertions
           sinon.assert.calledOnceWithExactly(Client.prototype.search as sinon.SinonStub, process.env.LDAP_BASE, {
             filter: `(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=${ldapGroup.dn}))`,
             explicitBufferAttributes: ['objectGUID'],

@@ -25,9 +25,6 @@ import { UserSyncService } from '../../../../src/service/sync/user/user-sync-ser
 import User, { UserType } from '../../../../src/entity/user/user';
 import { defaultAfter, defaultBefore, DefaultContext } from '../../../helpers/test-helpers';
 
-/**
- * Test implementation of UserSyncService for testing purposes.
- */
 class TestSyncService extends UserSyncService {
   public targets: UserType[] = [UserType.MEMBER, UserType.ORGAN];
 
@@ -58,7 +55,7 @@ class TestSyncService extends UserSyncService {
     return this.targets.includes(user.type) && !this.shouldSkip;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Test double keeps the base method signature.
   public async sync(user: User, isDryRun?: boolean): Promise<boolean> {
     this.syncCalled = true;
     if (this.shouldThrowInSync) {
@@ -67,7 +64,7 @@ class TestSyncService extends UserSyncService {
     return !this.shouldFail;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Test double keeps the base method signature.
   async down(user: User, isDryRun?: boolean): Promise<void> {
     this.downCalled = true;
     if (this.shouldThrow) {
@@ -126,7 +123,6 @@ describe('UserSyncManager', (): void => {
   });
 
   beforeEach(async (): Promise<void> => {
-    // Clean up any existing users before each test
     await ctx.connection.query('DELETE FROM user');
     
     testService1 = new TestSyncService();
@@ -141,7 +137,6 @@ describe('UserSyncManager', (): void => {
 
   describe('getTargets', (): void => {
     it('should return users of types targeted by services', async (): Promise<void> => {
-      // Create test users directly
       const member = await User.save({
         firstName: 'Member',
         lastName: 'User',
@@ -241,7 +236,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make both services skip the user
       testService1.shouldSkip = true;
       testService2.shouldSkip = true;
 
@@ -263,7 +257,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make both services fail
       testService1.shouldFail = true;
       testService2.shouldFail = true;
 
@@ -352,7 +345,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make both services throw errors in sync
       testService1.shouldThrowInSync = true;
       testService2.shouldThrowInSync = true;
 
@@ -446,7 +438,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make pre() throw an error
       testService1.shouldThrowInPre = true;
 
       await expect(syncManager.run()).to.be.rejectedWith('Test pre error');
@@ -485,7 +476,6 @@ describe('UserSyncManager', (): void => {
         canGoIntoDebt: true,
       });
 
-      // Make only the sync method throw, not post
       const syncStub = sinon.stub(testService1, 'sync').callsFake(async (): Promise<boolean> => {
         testService1.syncCalled = true;
         throw new Error('Test sync error');
@@ -547,7 +537,8 @@ describe('UserSyncManager', (): void => {
       expect(results.failed).to.have.length(0);
       expect(results.skipped).to.have.length(0);
       expect(testService1.syncCalled).to.be.true;
-      expect(testService1.downCalled).to.be.false; // Should not call down for passed users
+      // Should not call down for passed users
+      expect(testService1.downCalled).to.be.false;
     });
 
     it('should call down() only for the explicit failures in dry run', async (): Promise<void> => {
@@ -586,23 +577,19 @@ describe('UserSyncManager', (): void => {
     });
 
     it('should handle fetch errors gracefully', async (): Promise<void> => {
-      // Make only the fetch method throw, not post
       const originalFetch = testService1.fetch;
       testService1.fetch = async (): Promise<void> => {
         testService1.fetchCalled = true;
         throw new Error('Test fetch error');
       };
 
-      // Should not throw, but handle error gracefully
       await expect(syncManager.fetch()).to.not.be.rejected;
       expect(testService1.postCalled).to.be.true;
 
-      // Restore original method
       testService1.fetch = originalFetch;
     });
 
     it('should call post() even after fetch errors', async (): Promise<void> => {
-      // Make only the fetch method throw, not post
       const originalFetch = testService1.fetch;
       testService1.fetch = async (): Promise<void> => {
         testService1.fetchCalled = true;
@@ -614,7 +601,6 @@ describe('UserSyncManager', (): void => {
       expect(testService1.postCalled).to.be.true;
       expect(testService2.postCalled).to.be.true;
 
-      // Restore original method
       testService1.fetch = originalFetch;
     });
 

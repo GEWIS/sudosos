@@ -91,7 +91,6 @@ export default class SellerPayoutSeeder extends WithManager {
       const balance = calculateBalance(organ, transactions, subTransactions, transfers);
       if (balance.amount.getAmount() <= 0) continue;
 
-      // Random startDate between epoch and 2020
       const startDate = new Date(Math.round(Math.random() * new Date('2020-01-01').getTime()));
       // Get the greatest end date
       const endDate = balance.lastTransaction?.createdAt && balance.lastTransfer?.createdAt
@@ -106,7 +105,6 @@ export default class SellerPayoutSeeder extends WithManager {
 
       const incomingTransactions = subTransactions.filter((s) => s.to.id === organ.id);
       const rows = incomingTransactions.map((s) => s.subTransactionRows).flat();
-      // Calculate the total value of all incoming transactions
       const sellerPayoutValue = rows.reduce((total, r) => total.add(r.product.priceInclVat.multiply(r.amount)), dinero({ amount: 0 }));
 
       const transfer = await this.manager.save(Transfer, {

@@ -17,6 +17,7 @@
  *
  *  @license
  */
+/* eslint-disable @typescript-eslint/dot-notation -- Tests call private service methods through bracket notation. */
 
 import express, { Application } from 'express';
 import { expect } from 'chai';
@@ -195,14 +196,14 @@ describe('TransactionService', (): void => {
       expect((await new TransactionService().verifyTransaction(ctx.validTransReq)).valid).to.be.true;
     });
     it('should return false if the point of sale does not exist', async () => {
-      // undefined pos
+      // Undefined pos
       const badPOSReq = {
         ...ctx.validTransReq,
         pointOfSale: undefined,
       } as TransactionRequest;
       expect((await new TransactionService().verifyTransaction(badPOSReq)).valid, 'undefined accepted').to.be.false;
 
-      // non existent pos
+      // Non existent pos
       badPOSReq.pointOfSale = {
         revision: 1,
         id: 12345,
@@ -211,7 +212,6 @@ describe('TransactionService', (): void => {
     });
     it('should return false if the point of sale is soft deleted', async () => {
       const pointOfSale = ctx.pointsOfSale.find((p) => p.pointOfSale.deletedAt != null && p.revision === p.pointOfSale.currentRevision);
-      // undefined pos
       const badPOSReq = {
         ...ctx.validTransReq,
         pointOfSale: {
@@ -222,45 +222,45 @@ describe('TransactionService', (): void => {
       expect((await new TransactionService().verifyTransaction(badPOSReq)).valid, 'soft deleted point of sale accepted').to.be.false;
     });
     it('should return false if a specified top level user is invalid', async () => {
-      // undefined from
+      // Undefined from
       const badFromReq = {
         ...ctx.validTransReq,
         from: undefined,
       } as TransactionRequest;
       expect((await new TransactionService().verifyTransaction(badFromReq)).valid, 'undefined from accepted').to.be.false;
 
-      // non existent from user
+      // Non existent from user
       badFromReq.from = 0;
       expect((await new TransactionService().verifyTransaction(badFromReq)).valid, 'non existent from accepted').to.be.false;
 
-      // inactive from user
+      // Inactive from user
       badFromReq.from = 5;
       expect((await new TransactionService().verifyTransaction(badFromReq)).valid, 'inactive from accepted').to.be.false;
 
-      // undefined createdBy
+      // Undefined createdBy
       const badCreatedByReq = {
         ...ctx.validTransReq,
         createdBy: undefined,
       } as TransactionRequest;
       expect((await new TransactionService().verifyTransaction(badCreatedByReq)).valid, 'undefined createdBy accepted').to.be.false;
 
-      // non existent createdBy user
+      // Non existent createdBy user
       badCreatedByReq.createdBy = 0;
       expect((await new TransactionService().verifyTransaction(badCreatedByReq)).valid, 'nonexistent createdBy accepted').to.be.false;
 
-      // inactive createdBy user
+      // Inactive createdBy user
       badCreatedByReq.createdBy = 5;
       expect((await new TransactionService().verifyTransaction(badCreatedByReq)).valid, 'inactive createdBy accepted').to.be.false;
     });
     it('should return false if the price is set incorrectly', async () => {
-      // undefined price
+      // Undefined price
       const badPriceReq = {
         ...ctx.validTransReq,
         totalPriceInclVat: undefined,
       } as TransactionRequest;
       expect((await new TransactionService().verifyTransaction(badPriceReq)).valid, 'undefined accepted').to.be.false;
 
-      // incorrect price
+      // Incorrect price
       badPriceReq.totalPriceInclVat = {
         amount: 1,
         currency: 'EUR',
@@ -392,7 +392,6 @@ describe('TransactionService', (): void => {
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](
         ctx.validTransReq.subTransactions[0], ctx.pointsOfSale[0], verification.context,
       )).to.be.true;
@@ -405,32 +404,29 @@ describe('TransactionService', (): void => {
       }
       const context = verification.context;
 
-      // undefined container
+      // Undefined container
       const badContainerReq = {
         ...ctx.validTransReq.subTransactions[0],
         container: undefined,
       } as SubTransactionRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badContainerReq, ctx.pointsOfSale[0], context), 'undefined accepted')
         .to.be.false;
 
-      // non existent container
+      // Non existent container
       badContainerReq.container = {
         revision: 1,
         id: 12345,
       };
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badContainerReq, ctx.pointsOfSale[0], context), 'non existent accepted')
         .to.be.false;
 
-      // container not in point of sale
+      // Container not in point of sale
       const badContainer = ctx.containers.find((c1) => !ctx.pointsOfSale[0].containers.some((c2) => c2.containerId === c1.containerId));
       expect(badContainer).to.not.be.undefined;
       badContainerReq.container = {
         revision: badContainer.revision,
         id: badContainer.containerId,
       };
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badContainerReq, ctx.pointsOfSale[0], context), 'container not in point of sale accepted')
         .to.be.false;
     });
@@ -450,7 +446,6 @@ describe('TransactionService', (): void => {
           revision: container.revision,
         },
       } as SubTransactionRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badContainerReq, ctx.pointsOfSale[0], context), 'soft deleted container accepted')
         .to.be.false;
     });
@@ -462,22 +457,19 @@ describe('TransactionService', (): void => {
       }
       const context = verification.context;
 
-      // undefined to
+      // Undefined to
       const badToReq = {
         ...ctx.validTransReq.subTransactions[0],
         to: undefined,
       } as SubTransactionRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badToReq, ctx.pointsOfSale[0], context), 'undefined to accepted').to.be.false;
 
-      // non existent to user
+      // Non existent to user
       badToReq.to = 0;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badToReq, ctx.pointsOfSale[0], context), 'non existent to accepted').to.be.false;
 
-      // inactive to user
+      // Inactive to user
       badToReq.to = 5;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badToReq, ctx.pointsOfSale[0], context), 'inactive to accepted').to.be.false;
     });
     it('should return false if the price is set incorrectly', async () => {
@@ -488,21 +480,19 @@ describe('TransactionService', (): void => {
       }
       const context = verification.context;
 
-      // undefined price
+      // Undefined price
       const badPriceReq = {
         ...ctx.validTransReq.subTransactions[0],
         totalPriceInclVat: undefined,
       } as SubTransactionRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badPriceReq, ctx.pointsOfSale[0], context), 'undefined accepted').to.be.false;
 
-      // incorrect price
+      // Incorrect price
       badPriceReq.totalPriceInclVat = {
         amount: 1,
         currency: 'EUR',
         precision: 2,
       };
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransaction'](badPriceReq, ctx.pointsOfSale[0], context), 'incorrect accepted').to.be.false;
     });
     it('should reject if "to" user is not the container owner', async () => {
@@ -515,7 +505,7 @@ describe('TransactionService', (): void => {
       const container = await Container.findOne({ where: { id: ctx.validTransReq.subTransactions[0].container.id } });
       const nonContainerOwner = await User.findOne({ where: { id: Not(container?.owner.id) } });
 
-      // incorrect "to" user
+      // Incorrect "to" user
       const badReq: TransactionRequest = {
         ...ctx.validTransReq,
         subTransactions: [
@@ -534,7 +524,6 @@ describe('TransactionService', (): void => {
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](
         ctx.validTransReq.subTransactions[0].subTransactionRows[0], ctx.containers[0], verification.context,
       )).to.be.true;
@@ -547,23 +536,21 @@ describe('TransactionService', (): void => {
       }
       const context = verification.context;
 
-      // undefined product
+      // Undefined product
       const badProductReq = {
         ...ctx.validTransReq.subTransactions[0].subTransactionRows[0],
         product: undefined,
       } as SubTransactionRowRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badProductReq, ctx.containers[0], context), 'undefined product accepted').to.be.false;
 
-      // non existent product
+      // Non existent product
       badProductReq.product = {
         revision: 1,
         id: 12345,
       };
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badProductReq, ctx.containers[0], context), 'non existent product accepted').to.be.false;
 
-      // product not in container
+      // Product not in container
       const badProduct = ctx.products.find((p1) => !ctx.pointsOfSale[0].containers
         .some((c) => c.products
           .some((p2) => p1.productId === p2.productId)));
@@ -571,7 +558,6 @@ describe('TransactionService', (): void => {
         revision: badProduct.revision,
         id: badProduct.productId,
       };
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badProductReq, ctx.containers[0], context), 'product not in container accepted').to.be.false;
     });
     it('should return false if the product is soft deleted', async () => {
@@ -590,7 +576,6 @@ describe('TransactionService', (): void => {
           revision: product.revision,
         },
       } as SubTransactionRowRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badProductReq, ctx.containers[0], context), 'soft deleted product accepted').to.be.false;
     });
     it('should return false if the specified amount of the product is invalid', async () => {
@@ -601,22 +586,19 @@ describe('TransactionService', (): void => {
       }
       const context = verification.context;
 
-      // undefined amount
+      // Undefined amount
       const badAmountReq = {
         ...ctx.validTransReq.subTransactions[0].subTransactionRows[0],
         amount: undefined,
       } as SubTransactionRowRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badAmountReq, ctx.containers[0], context), 'undefined amount accepted').to.be.false;
 
-      // amount not greater than 0
+      // Amount not greater than 0
       badAmountReq.amount = 0;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badAmountReq, ctx.containers[0], context), 'amount not greater than 0 accepted').to.be.false;
 
-      // amount not an integer
+      // Amount not an integer
       badAmountReq.amount = 1.1;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badAmountReq, ctx.containers[0], context), 'non integer amount accepted').to.be.false;
     });
     it('should return false if the price is set incorrectly', async () => {
@@ -627,21 +609,19 @@ describe('TransactionService', (): void => {
       }
       const context = verification.context;
 
-      // undefined price
+      // Undefined price
       const badPriceReq = {
         ...ctx.validTransReq.subTransactions[0].subTransactionRows[0],
         totalPriceInclVat: undefined,
       } as SubTransactionRowRequest;
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badPriceReq, ctx.containers[0], context), 'undefined accepted').to.be.false;
 
-      // incorrect price
+      // Incorrect price
       badPriceReq.totalPriceInclVat = {
         amount: 1,
         currency: 'EUR',
         precision: 2,
       };
-      // eslint-disable-next-line @typescript-eslint/dot-notation
       expect(await transactionService['verifySubTransactionRow'](badPriceReq, ctx.containers[0], context), 'incorrect accepted').to.be.false;
     });
   });
@@ -1033,7 +1013,6 @@ describe('TransactionService', (): void => {
 
   describe('Create a transaction', () => {
     it('should return a transaction entity corresponding to the saved transaction', async () => {
-      // check response without prices
       const transactionService = new TransactionService();
       const verification = await transactionService.verifyTransaction(ctx.validTransReq);
       if (!verification.valid || !verification.context) {
@@ -1043,18 +1022,14 @@ describe('TransactionService', (): void => {
       const fetchedTransaction = await new TransactionService().getSingleTransaction(savedTransaction.id);
       expect(savedTransaction.id, 'request not saved correctly').to.equal(fetchedTransaction.id);
 
-      // Convert to response to check prices
       const correctResponse = TransactionService.asTransactionResponse(fetchedTransaction, false);
 
-      // check transaction response prices
       expect(correctResponse.totalPriceInclVat, 'top level price incorrect').to.eql(ctx.validTransReq.totalPriceInclVat);
 
-      // check sub transaction response prices
       for (let i = 0; i < correctResponse.subTransactions.length; i += 1) {
         expect(correctResponse.subTransactions[i].totalPriceInclVat, 'sub transaction price incorrect')
           .to.eql(ctx.validTransReq.subTransactions[i].totalPriceInclVat);
 
-        // check sub transaction row response prices
         for (let j = 0; j < correctResponse.subTransactions[i].subTransactionRows.length; j += 1) {
           expect(correctResponse.subTransactions[i].subTransactionRows[j].totalPriceInclVat, 'sub transaction row price incorrect')
             .to.eql(ctx.validTransReq.subTransactions[i].subTransactionRows[j].totalPriceInclVat);
@@ -1145,31 +1120,24 @@ describe('TransactionService', (): void => {
       const deletedTransaction = await new TransactionService().deleteTransaction(savedTransaction.id, ctx.users[0]);
       expect(deletedTransaction.id, 'return value incorrect').to.equal(savedTransaction.id);
 
-      // check deletion of transaction
       expect(await Transaction.findOne({ where: { id: deletedTransaction.id } }), 'transaction not deleted').to.be.null;
 
-      // check deletion of sub transactions
       await Promise.all(deletedTransaction.subTransactions.map(async (sub) => {
         expect(await SubTransaction.findOne({ where: { id: sub.id } }), 'sub transaction not deleted').to.be.null;
 
-        // check deletion of sub transaction rows
         await Promise.all(sub.subTransactionRows.map(async (row) => {
           expect(await SubTransactionRow.findOne({ where: { id: row.id } }), 'sub transaction row not deleted').to.be.null;
         }));
       }));
 
-      // Convert to response to check prices
       const deletedResponse = TransactionService.asTransactionResponse(deletedTransaction, false);
 
-      // check transaction response prices
       expect(deletedResponse.totalPriceInclVat, 'top level price incorrect').to.eql(ctx.validTransReq.totalPriceInclVat);
 
-      // check sub transaction response prices
       for (let i = 0; i < deletedResponse.subTransactions.length; i += 1) {
         expect(deletedResponse.subTransactions[i].totalPriceInclVat, 'sub transaction price incorrect')
           .to.eql(ctx.validTransReq.subTransactions[i].totalPriceInclVat);
 
-        // check sub transaction row response prices
         for (let j = 0;
           j < deletedResponse.subTransactions[i].subTransactionRows.length;
           j += 1) {
@@ -1182,7 +1150,6 @@ describe('TransactionService', (): void => {
 
   describe('Update a transaction', () => {
     it('should return a transaction entity corresponding to the updated transaction', async () => {
-      // create a transaction
       const transactionService = new TransactionService();
       const verification = await transactionService.verifyTransaction(ctx.validTransReq);
       if (!verification.valid || !verification.context) {
@@ -1205,40 +1172,33 @@ describe('TransactionService', (): void => {
         savedTransaction.id, updateReq, ctx.users[0],
       );
 
-      // check if currently saved transaction is updated
       const currentTransaction = await new TransactionService().getSingleTransaction(savedTransaction.id);
       expect(savedTransaction.id, 'transaction not updated').to.equal(currentTransaction.id);
       expect(updatedTransaction.id, 'transaction updated incorrectly').to.equal(currentTransaction.id);
 
-      // check deletion of sub transactions (old ones from saved)
       await Promise.all(savedTransaction.subTransactions.map(async (sub) => {
         expect(await SubTransaction.findOne({ where: { id: sub.id } }), 'sub transaction not deleted').to.be.null;
 
-        // check deletion of sub transaction rows
         await Promise.all(sub.subTransactionRows.map(async (row) => {
           expect(await SubTransactionRow.findOne({ where: { id: row.id } }), 'sub transaction row not deleted').to.be.null;
         }));
       }));
 
-      // Convert to response to check prices
       const updatedResponse = TransactionService.asTransactionResponse(updatedTransaction, false);
 
-      // check transaction response prices
       expect(updatedResponse.totalPriceInclVat, 'top level price incorrect').to.eql(updateReq.totalPriceInclVat);
 
-      // check sub transaction response prices
       for (let i = 0; i < updatedResponse.subTransactions.length; i += 1) {
         expect(updatedResponse.subTransactions[i].totalPriceInclVat, 'sub transaction price incorrect')
           .to.eql(updateReq.subTransactions[i].totalPriceInclVat);
 
-        // sort on subtransactionrow id for comparing
+        // Sort rows by id before comparing with the request rows.
         updatedResponse.subTransactions[i].subTransactionRows.sort((a, b) => {
           if (a.id < b.id) return -1;
           if (a.id > b.id) return 1;
           return 0;
         });
 
-        // check sub transaction row response prices
         for (let j = 0;
           j < updatedResponse.subTransactions[i].subTransactionRows.length;
           j += 1) {

@@ -93,7 +93,6 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
 
     const userNotificationPreferences = await new UserNotificationSeeder().seed(users);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
@@ -122,7 +121,6 @@ describe('user-notification-preference-controller',  async (): Promise<void> => 
       enabled: false,
     };
 
-    // initialize context
     ctx = {
       connection,
       app,

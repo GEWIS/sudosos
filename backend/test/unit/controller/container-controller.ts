@@ -54,7 +54,7 @@ import AuditService from '../../../src/service/audit-service';
 import sinon from 'sinon';
 
 /**
- * Tests if a container response is equal to the request.
+ * Checks that the name and public flag of a container response match the request.
  * @param source - The source from which the container was created.
  * @param response - The received container.
  */
@@ -97,13 +97,10 @@ describe('ContainerController', async (): Promise<void> => {
     validContainerUpdate: UpdateContainerRequest,
   };
 
-  // Initialize context
   beforeAll(async () => {
-    // initialize test database
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -146,7 +143,6 @@ describe('ContainerController', async (): Promise<void> => {
       await new ProductSeeder().seed([adminUser, localUser]));
     const { containers } = await new ContainerSeeder().seed([adminUser, localUser], productRevisions);
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -162,7 +158,6 @@ describe('ContainerController', async (): Promise<void> => {
       ownerId: organ.id,
     };
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
@@ -179,7 +174,6 @@ describe('ContainerController', async (): Promise<void> => {
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/containers', controller.getRouter());
 
-    // initialize context
     ctx = {
       organ,
       selfServiceOrgan,
@@ -202,7 +196,6 @@ describe('ContainerController', async (): Promise<void> => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
@@ -255,7 +248,7 @@ describe('ContainerController', async (): Promise<void> => {
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // number of banners returned is number of banners in database
+      // The count is the number of active containers in the database, not the page size.
       const containers = res.body.records as ContainerResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
@@ -361,7 +354,6 @@ describe('ContainerController', async (): Promise<void> => {
         .get(`/containers/${container.id}`)
         .set('Authorization', `Bearer ${token}`);
 
-      // success code
       expect(res.status).to.equal(200);
       expect(res.body).to.not.be.empty;
       asRequested(container, res.body);
@@ -422,7 +414,6 @@ describe('ContainerController', async (): Promise<void> => {
         .get(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // success code
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 404 if the container is soft deleted', async () => {
@@ -431,13 +422,11 @@ describe('ContainerController', async (): Promise<void> => {
         .get(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'CONTAINER_NOT_FOUND',
         message: 'Container not found.',
       });
 
-      // success code
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 404 if the containerId does not exist', async () => {
@@ -446,13 +435,11 @@ describe('ContainerController', async (): Promise<void> => {
         .get(`/containers/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'CONTAINER_NOT_FOUND',
         message: 'Container not found.',
       });
 
-      // success code
       expect(res.status).to.equal(404);
     });
   });
@@ -681,7 +668,6 @@ describe('ContainerController', async (): Promise<void> => {
         products: [...ctx.validContainerReq.products].sort((a, b) => a - b),
       });
 
-      // Cleanup
       await ContainerRevision.delete({ containerId: body.id });
       await Container.delete({ id: body.id });
     });
@@ -708,7 +694,6 @@ describe('ContainerController', async (): Promise<void> => {
       const container = res.body as ContainerWithProductsResponse;
       expect(container.name).to.equal('Trimmed container');
 
-      // Cleanup
       await ContainerRevision.delete({ containerId: container.id });
       await Container.delete({ id: container.id });
     });
@@ -848,16 +833,13 @@ describe('ContainerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validContainerUpdate);
 
-      // sanity check
       expect(await Container.findOne({ where: { id } })).to.be.null;
 
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'CONTAINER_NOT_FOUND',
         message: 'Container not found.',
       });
 
-      // success code
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin nor owner and not public', async () => {
@@ -870,7 +852,6 @@ describe('ContainerController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validContainerUpdate);
 
-      // success code
       expect(res.status).to.equal(403);
     });
   });
@@ -998,7 +979,6 @@ describe('ContainerController', async (): Promise<void> => {
       expect(dbContainer).to.not.be.null;
       expect(dbContainer.deletedAt).to.not.be.null;
 
-      // Cleanup
       await dbContainer.recover();
     });
     it('should record the deletion in the audit log', async () => {
@@ -1019,7 +999,6 @@ describe('ContainerController', async (): Promise<void> => {
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
       expect(entry.changes).to.deep.equal({ revision: currentRevision });
 
-      // Cleanup
       const dbContainer = await Container.findOne({ where: { id: container.id }, withDeleted: true });
       await dbContainer.recover();
     });
@@ -1123,7 +1102,6 @@ describe('ContainerController', async (): Promise<void> => {
         .send();
       expect(deleteRes.status).to.equal(204);
 
-      // Cleanup
       await ContainerRevision.delete({ containerId: container.id });
       await Container.delete({ id: container.id });
     });

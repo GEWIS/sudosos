@@ -166,7 +166,7 @@ export async function getPOSOwnedBy(ownerId: number): Promise<PointOfSaleWithCon
 }
 
 /**
- * Function that generates a valid Transaction.
+ * Creates a valid transaction request for a point of sale.
  * @param byId - User who created the Transaction.
  * @param toId - User who receives the money of the SubTransaction.
  * @param rowAmount - Amount of SubTrans. rows.

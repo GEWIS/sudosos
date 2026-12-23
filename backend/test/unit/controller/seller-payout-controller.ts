@@ -105,7 +105,6 @@ describe('SellerPayoutController', () => {
       userToken,
     };
 
-    // Sanity check
     expect(sellerPayouts.length).to.be.at.least(2);
   });
 
@@ -149,7 +148,6 @@ describe('SellerPayoutController', () => {
       fromDate = new Date(fromDate.getTime() - 10000);
 
       const actualPayouts = ctx.sellerPayouts.filter((s) => s.endDate > fromDate);
-      // Sanity check
       expect(actualPayouts.length).to.be.at.least(1);
       expect(actualPayouts.length).to.not.equal(ctx.sellerPayouts.length);
 
@@ -169,7 +167,6 @@ describe('SellerPayoutController', () => {
       tillDate = new Date(tillDate.getTime() - 10000);
 
       const actualPayouts = ctx.sellerPayouts.filter((s) => s.startDate < tillDate);
-      // Sanity check
       expect(actualPayouts.length).to.be.at.least(1);
       expect(actualPayouts.length).to.not.equal(ctx.sellerPayouts.length);
 
@@ -543,7 +540,6 @@ describe('SellerPayoutController', () => {
     beforeAll(() => {
       organ = ctx.users.find((u) => u.type === UserType.ORGAN
         && calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfers).amount.getAmount() > 0);
-      // Sanity check
       expect(organ).to.not.be.undefined;
       const startDate = new Date(0);
       const endDate = new Date();
@@ -587,11 +583,9 @@ describe('SellerPayoutController', () => {
 
       const incomingTransactions = ctx.subTransactions.filter((s) => s.to.id === organ.id);
       const rows = incomingTransactions.map((s) => s.subTransactionRows).flat();
-      // Calculate the total value of all incoming transactions
       const sellerPayoutValue = rows.reduce((total, r) => total.add(r.product.priceInclVat.multiply(r.amount)), dinero({ amount: 0 }));
       expect(body.amount.amount).to.equal(sellerPayoutValue.getAmount());
 
-      // Cleanup
       await new SellerPayoutService().deleteSellerPayout(body.id, ctx.admin);
     });
     it('should return HTTP 201 when storing the PDF fails', async () => {
@@ -622,7 +616,6 @@ describe('SellerPayoutController', () => {
       expect(entry.actor.id).to.equal(ctx.admin.id);
       expect(entry.changes).to.deep.equal({ requestedById: organ.id, amount: body.amount });
 
-      // Cleanup
       await new SellerPayoutService().deleteSellerPayout(body.id, ctx.admin);
     });
     it('should return HTTP 400 if user does not exist', async () => {
@@ -708,7 +701,6 @@ describe('SellerPayoutController', () => {
         requestedById: previousSellerPayout.requestedBy.id,
         startDate: new Date(previousSellerPayout.endDate.getTime() - 1000 * 60 * 60 * 24).toISOString(),
       };
-      // Sanity check
       expect(new Date(invalidReq.startDate)).to.be.lessThan(previousSellerPayout.endDate);
 
       const res = await request(ctx.app)
@@ -767,7 +759,6 @@ describe('SellerPayoutController', () => {
       expect(body.reference).to.equal(sellerPayout.reference);
       expect(body.amount).to.deep.equal(req.amount);
 
-      // Cleanup
       await SellerPayout.save(sellerPayout);
     });
     it('should record the amount change in the audit log', async () => {
@@ -789,7 +780,6 @@ describe('SellerPayoutController', () => {
         amount: { before: sellerPayout.amount.toObject(), after: req.amount },
       });
 
-      // Cleanup
       await SellerPayout.save(sellerPayout);
     });
     it('should return HTTP 404 if seller payout does not exist', async () => {

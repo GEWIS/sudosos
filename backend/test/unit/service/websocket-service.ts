@@ -67,22 +67,18 @@ describe('WebSocketService', () => {
   };
 
   beforeAll(asPromise((done) => {
-    // Save original process.env and set test environment
     process.env = {
       ...ORIGINAL_ENV,
       NODE_ENV: 'development',
       WEBSOCKET_PORT: '0', // Use ephemeral port for tests
     };
 
-    // Create a mock for ServerSettingsStore
     serverSettingsMock = {
       getSettingFromDatabase: sinon.stub(),
     };
 
-    // Mock the getInstance method to return our mock
     getInstanceStub = sinon.stub(ServerSettingsStore, 'getInstance').returns(serverSettingsMock);
 
-    // Create mock token handler and role manager
     verifyTokenStub = sinon.stub().resolves(undefined);
     roleCanStub = sinon.stub().resolves(true);
     getRolesStub = sinon.stub().resolves([]);
@@ -94,14 +90,12 @@ describe('WebSocketService', () => {
       getUserOrgans: getUserOrgansStub,
     } as unknown as RoleManager;
 
-    // Initialize WebSocket service
     webSocketService = new WebSocketService({
       tokenHandler: mockTokenHandler,
       roleManager: mockRoleManager,
     });
     WebSocketService.initiateWebSocket();
 
-    // Wait for server to be ready
     const server = WebSocketService.server;
     if (server.listening) {
       done();
@@ -113,7 +107,6 @@ describe('WebSocketService', () => {
   }));
 
   beforeEach(asPromise((done) => {
-    // Reset mocks before each test
     serverSettingsMock.getSettingFromDatabase.reset();
     verifyTokenStub.resetBehavior();
     roleCanStub.resetBehavior();
@@ -128,10 +121,8 @@ describe('WebSocketService', () => {
     // @ts-expect-error - `instance` is private
     WebSocketService.instance = webSocketService;
 
-    // Get the actual port the server is listening on
     const port = getPort();
 
-    // Connect a client before each test and wait for connection
     clientSocket = io(getUrl(), {
       reconnection: false,
       timeout: 5000,
@@ -157,14 +148,12 @@ describe('WebSocketService', () => {
   }));
 
   afterEach(() => {
-    // Disconnect client after each test
     if (clientSocket.connected) {
       clientSocket.disconnect();
     }
   });
 
   afterAll(async () => {
-    // Clean up all resources
     try {
       await webSocketService.close();
     } catch (error) {
@@ -190,18 +179,15 @@ describe('WebSocketService', () => {
     });
 
     it('should handle client connection', () => {
-      // Client is already connected in beforeEach, verify it's actually connected
       expect(clientSocket.connected).to.be.true;
     });
   });
 
   describe('client room subscription', () => {
     it('should allow clients to subscribe to system room', asPromise((done) => {
-      // Configure ServerSettingsStore mock to return 'false' for maintenance mode
       serverSettingsMock.getSettingFromDatabase.withArgs('maintenanceMode').resolves(false);
       
-      // Client is already connected in beforeEach
-      // Set up listener before subscribing
+      // Register the listener before subscribing so the initial maintenance-mode event is received.
       let received = false;
       clientSocket.once('maintenance-mode', () => {
         if (!received) {
@@ -220,7 +206,6 @@ describe('WebSocketService', () => {
     }));
 
     it('should allow clients to unsubscribe from rooms', asPromise((done) => {
-      // Client is already connected in beforeEach
       let receivedAfterUnsubscribe = false;
       
       clientSocket.emit('subscribe', 'system');
@@ -228,12 +213,10 @@ describe('WebSocketService', () => {
       setTimeout(() => {
         clientSocket.emit('unsubscribe', 'system');
 
-        // Set up listener after unsubscribing
         clientSocket.on('maintenance-mode', () => {
           receivedAfterUnsubscribe = true;
         });
 
-        // Send maintenance mode and verify we don't receive it after unsubscribing
         setTimeout(() => {
           WebSocketService.emitMaintenanceMode(true);
           
@@ -246,34 +229,26 @@ describe('WebSocketService', () => {
     }));
 
     it('should send current maintenance mode status when client subscribes to system room', asPromise((done) => {
-      // Configure ServerSettingsStore mock to return 'true' for maintenance mode
       serverSettingsMock.getSettingFromDatabase.withArgs('maintenanceMode').resolves(true);
 
-      // Client is already connected in beforeEach
-      // Set up listener for maintenance-mode event before subscribing
+      // Register the listener before subscribing so the initial maintenance-mode event is received.
       clientSocket.on('maintenance-mode', (status: boolean) => {
         expect(status).to.equal(true);
         expect(serverSettingsMock.getSettingFromDatabase.calledWith('maintenanceMode')).to.be.true;
         done();
       });
 
-      // Subscribe to system room
       clientSocket.emit('subscribe', 'system');
     }));
 
     it('should handle errors when retrieving maintenance mode status', asPromise((done) => {
-      // Configure ServerSettingsStore mock to throw an error
       const testError = new Error('Database connection failed');
       serverSettingsMock.getSettingFromDatabase.withArgs('maintenanceMode').rejects(testError);
 
-      // Client is already connected in beforeEach
-      // Subscribe to system room - should still succeed even if maintenance mode fetch fails
       clientSocket.emit('subscribe', 'system');
 
-      // Subscription should still work even if maintenance mode retrieval fails
       setTimeout(() => {
         expect(serverSettingsMock.getSettingFromDatabase.calledWith('maintenanceMode')).to.be.true;
-        // Verify subscription still succeeded by sending maintenance mode manually
         clientSocket.on('maintenance-mode', () => {
           done();
         });
@@ -284,14 +259,10 @@ describe('WebSocketService', () => {
 
   describe('emitMaintenanceMode function', () => {
     it('should emit maintenance-mode event to subscribed clients', asPromise((done) => {
-      // Configure ServerSettingsStore mock to return 'true' for maintenance mode
       serverSettingsMock.getSettingFromDatabase.withArgs('maintenanceMode').resolves(true);
 
-      // Client is already connected in beforeEach
-      // Subscribe to maintenance room
       clientSocket.emit('subscribe', 'system');
 
-      // Listen for maintenance-mode event
       clientSocket.on('maintenance-mode', (status: boolean) => {
         expect(status).to.equal(true);
         done();
@@ -304,11 +275,9 @@ describe('WebSocketService', () => {
     }));
 
     it('should send maintenance mode to subscribed clients', asPromise((done) => {
-      // Configure mock to return false for maintenance mode
       serverSettingsMock.getSettingFromDatabase.withArgs('maintenanceMode').resolves(false);
       
-      // Client is already connected in beforeEach
-      // Set up listener before subscribing
+      // Register the listener before subscribing so the initial maintenance-mode event is received.
       clientSocket.once('maintenance-mode', (status: boolean | null) => {
         // Status can be boolean or null (if database returns null)
         expect(status === false || status === null).to.be.true;
@@ -326,7 +295,6 @@ describe('WebSocketService', () => {
 
   describe('environment handling', () => {
     it('should call setupAdapter if NODE_ENV is set to production', () => {
-      // Save original state
       const originalEnv = process.env.NODE_ENV;
       const wss = WebSocketService as unknown as { instance: WebSocketService };
       const originalInstance = wss.instance;
@@ -369,11 +337,10 @@ describe('WebSocketService', () => {
         from: { id: 789 },
       } as any;
 
-      // Just verify the emit method completes without error
-      // The actual room subscription requires authentication which is complex to set up
+      // The actual room subscription requires authentication, which is complex to set up,
+      // so this only checks that emit completes without error.
       await webSocketService.emitTransactionCreated(mockTransaction);
       
-      // Verify the event registry has the handler
       const handler = (webSocketService as any).eventRegistry.getHandler('transaction:created');
       expect(handler).to.not.be.undefined;
     });
@@ -429,10 +396,8 @@ describe('WebSocketService', () => {
         from: { id: 789 },
       } as any;
 
-      // Verify the emit method completes without error
       await webSocketService.emitTransactionCreated(mockTransaction);
       
-      // Verify handler exists
       const handler = (webSocketService as any).eventRegistry.getHandler('transaction:created');
       expect(handler).to.not.be.undefined;
     });
@@ -443,10 +408,8 @@ describe('WebSocketService', () => {
         pointOfSale: { id: 456 },
       } as any;
 
-      // Verify the emit method completes without error
       await webSocketService.emitTransactionCreated(mockTransaction);
       
-      // Verify handler exists
       const handler = (webSocketService as any).eventRegistry.getHandler('transaction:created');
       expect(handler).to.not.be.undefined;
     });
@@ -454,7 +417,6 @@ describe('WebSocketService', () => {
 
   describe('room authorization', () => {
     it('should reject subscription to unregistered room', asPromise((done) => {
-      // Client is already connected in beforeEach
       let errorReceived = false;
       
       clientSocket.once('error', (error: any) => {
@@ -475,7 +437,6 @@ describe('WebSocketService', () => {
     }));
 
     it('should require authentication for registered rooms', asPromise((done) => {
-      // Create unauthenticated client
       const unauthenticatedClient = io(getUrl(), {
         query: {}, // No token
       });
@@ -488,13 +449,11 @@ describe('WebSocketService', () => {
           }
         });
 
-        // Try to subscribe to a registered room without authentication
         unauthenticatedClient.emit('subscribe', 'pos:1:transactions');
       });
     }));
 
     it('should reject subscription when policy check fails', asPromise((done) => {
-      // Register a room with a policy that always returns false
       webSocketService.registerRoom({
         pattern: 'test:{id}:denied',
         policy: async () => false,
@@ -653,7 +612,6 @@ describe('WebSocketService', () => {
       const ioInstance = WebSocketService.io;
       expect(ioInstance).to.not.be.undefined;
       expect(ioInstance).to.have.property('sockets');
-      // Verify it returns the same instance
       expect(WebSocketService.io).to.equal(ioInstance);
     });
 
@@ -661,7 +619,6 @@ describe('WebSocketService', () => {
       const loggerInstance = WebSocketService.logger;
       expect(loggerInstance).to.not.be.undefined;
       expect(loggerInstance.category).to.equal('WebSocket');
-      // Verify it returns the same instance
       expect(WebSocketService.logger).to.equal(loggerInstance);
     });
 
@@ -669,7 +626,6 @@ describe('WebSocketService', () => {
       const serverInstance = WebSocketService.server;
       expect(serverInstance).to.not.be.undefined;
       expect(serverInstance.listening).to.be.a('boolean');
-      // Verify it returns the same instance
       expect(WebSocketService.server).to.equal(serverInstance);
     });
 
@@ -680,11 +636,8 @@ describe('WebSocketService', () => {
         from: { id: 789 },
       } as any;
       
-      // Verify that the static method works by calling it
-      // The method should complete without error
       await WebSocketService.emitTransactionCreated(mockTransaction);
       
-      // Verify the instance method exists and can be called
       expect(webSocketService.emitTransactionCreated).to.be.a('function');
     });
 
@@ -692,19 +645,15 @@ describe('WebSocketService', () => {
       const mockQR = { sessionId: 'test-session' } as any;
       const mockToken = { user: { id: 1 } } as any;
 
-      // Should complete without error
       await WebSocketService.emitQRConfirmed(mockQR, mockToken);
 
-      // Verify method exists
       expect(webSocketService.emitQRConfirmed).to.be.a('function');
     });
 
     it('should delegate emitMaintenanceMode to instance', () => {
-      // Should complete without error
       WebSocketService.emitMaintenanceMode(true);
       WebSocketService.emitMaintenanceMode(false);
 
-      // Verify method exists
       expect(webSocketService.emitMaintenanceMode).to.be.a('function');
     });
   });
@@ -718,7 +667,6 @@ describe('WebSocketService', () => {
         policy: testPolicy,
       });
 
-      // Verify room was registered by trying to find it
       const registration = (webSocketService as any).roomPolicyRegistry.findRegistration('test:123:events');
       expect(registration).to.not.be.undefined;
       expect(registration.pattern).to.equal('test:{id}:events');
@@ -731,7 +679,6 @@ describe('WebSocketService', () => {
         policy: async () => true,
       });
 
-      // Verify room was NOT registered
       const registration = (webSocketService as any).roomPolicyRegistry.findRegistration('invalid-pattern');
       expect(registration).to.be.undefined;
     });
@@ -744,7 +691,6 @@ describe('WebSocketService', () => {
         policy: systemPolicy,
       });
 
-      // Verify system room was registered
       const registration = (webSocketService as any).roomPolicyRegistry.findRegistration('system');
       expect(registration).to.not.be.undefined;
       expect(registration.pattern).to.equal('system');
@@ -757,10 +703,8 @@ describe('WebSocketService', () => {
     it('should prevent multiple initializations', () => {
       const initialHandlerState = (webSocketService as any).connectionHandlerRegistered;
       
-      // Try to initiate again
       webSocketService.initiateWebSocket();
 
-      // Verify handler state didn't change (still registered)
       expect((webSocketService as any).connectionHandlerRegistered).to.equal(initialHandlerState);
       expect((webSocketService as any).connectionHandlerRegistered).to.be.true;
     });
@@ -769,17 +713,14 @@ describe('WebSocketService', () => {
       const server = WebSocketService.server;
       const wasListening = server.listening;
       
-      // Test that calling initiateWebSocket multiple times doesn't cause issues
       webSocketService.initiateWebSocket();
       
-      // Server should still be in the same state
       expect(server.listening).to.equal(wasListening);
     });
   });
 
   describe('close method', () => {
     it('should handle close when server is not listening', async () => {
-      // Create a new service instance that's not started
       const mockTokenHandler = {} as TokenHandler;
       const mockRoleManager = {} as RoleManager;
       const testService = new WebSocketService({
@@ -787,15 +728,12 @@ describe('WebSocketService', () => {
         roleManager: mockRoleManager,
       });
 
-      // Close without starting
       await testService.close();
 
-      // Should complete without error
       expect(testService.server.listening).to.be.false;
     });
 
     it('should close server when listening', async () => {
-      // Create a separate service instance for this test
       const mockTokenHandler = {} as TokenHandler;
       const mockRoleManager = {} as RoleManager;
       const testService = new WebSocketService({
@@ -803,7 +741,6 @@ describe('WebSocketService', () => {
         roleManager: mockRoleManager,
       });
 
-      // Start the server
       testService.initiateWebSocket();
 
       // Wait for server to start (or handle port conflict)
@@ -812,7 +749,6 @@ describe('WebSocketService', () => {
       const server = testService.server;
       await testService.close();
 
-      // Server should be closed regardless of initial state
       expect(server.listening).to.be.false;
     });
   });
@@ -1333,14 +1269,11 @@ describe('WebSocketService', () => {
 
   describe('unsubscribe handling', () => {
     it('should handle unsubscribe from room', asPromise((done) => {
-      // Subscribe first
       clientSocket.emit('subscribe', 'system');
 
       setTimeout(() => {
-        // Then unsubscribe
         clientSocket.emit('unsubscribe', 'system');
 
-        // Verify unsubscribe completed
         setTimeout(() => {
           done();
         }, 100);
@@ -1348,14 +1281,11 @@ describe('WebSocketService', () => {
     }));
 
     it('should handle unsubscribe from QR session', asPromise((done) => {
-      // Subscribe first
       clientSocket.emit('subscribe-qr-session', 'test-session-123');
 
       setTimeout(() => {
-        // Then unsubscribe
         clientSocket.emit('unsubscribe-qr-session', 'test-session-123');
 
-        // Verify unsubscribe completed
         setTimeout(() => {
           done();
         }, 100);
@@ -1373,10 +1303,8 @@ describe('WebSocketService', () => {
         from: { id: 789 },
       } as any;
 
-      // Verify the emit method completes and uses guards
       await webSocketService.emitTransactionCreated(mockTransaction);
       
-      // Verify handler exists and has guard
       const handler = (webSocketService as any).eventRegistry.getHandler('transaction:created');
       expect(handler).to.not.be.undefined;
       expect(handler.guard).to.be.a('function');
@@ -1424,7 +1352,6 @@ describe('WebSocketService', () => {
         policy: async () => true,
       });
 
-      // Verify room was NOT registered
       const registration = (webSocketService as any).roomPolicyRegistry.findRegistration('');
       expect(registration).to.be.undefined;
     });

@@ -34,7 +34,6 @@ describe('RequestValidatorMiddleware', (): void => {
   };
 
   beforeAll(async () => {
-    // Initialize context
     ctx = {
       app: express(),
       specification: undefined,

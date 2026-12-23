@@ -67,7 +67,6 @@ describe('SellerPayoutService', () => {
       sellerPayouts,
     };
 
-    // Sanity check
     expect(sellerPayouts.length).to.be.at.least(2);
   });
 
@@ -159,9 +158,8 @@ describe('SellerPayoutService', () => {
       });
       it('should return "startDate before, endDate after"', async () => {
         const sellerPayout = ctx.sellerPayouts[0];
-        // Strictly after
+        // Strictly between startDate and endDate.
         let fromDate = new Date(sellerPayout.endDate.getTime() - 1000);
-        // Sanity check
         expect(fromDate).to.be.greaterThan(sellerPayout.startDate);
 
         const service = new SellerPayoutService();
@@ -171,7 +169,7 @@ describe('SellerPayoutService', () => {
         let ids = sellerPayouts.map((s) => s.id);
         expect(ids).to.include(sellerPayout.id);
 
-        // FromDate same as endDate
+        // A fromDate equal to endDate excludes the payout.
         fromDate = new Date(sellerPayout.endDate.getTime());
         [sellerPayouts] = await service.getSellerPayouts({
           fromDate,
@@ -205,9 +203,8 @@ describe('SellerPayoutService', () => {
       });
       it('should return "startDate before, endDate after"', async () => {
         const sellerPayout = ctx.sellerPayouts[0];
-        // Strictly after
+        // Strictly between startDate and endDate.
         let tillDate = new Date(sellerPayout.endDate.getTime() - 1000);
-        // Sanity check
         expect(tillDate).to.be.greaterThan(sellerPayout.startDate);
 
         const service = new SellerPayoutService();
@@ -217,7 +214,7 @@ describe('SellerPayoutService', () => {
         let ids = sellerPayouts.map((s) => s.id);
         expect(ids).to.include(sellerPayout.id);
 
-        // tillDate same as startDate
+        // A tillDate equal to startDate excludes the payout.
         tillDate = new Date(sellerPayout.startDate.getTime());
         [sellerPayouts] = await service.getSellerPayouts({
           tillDate,
@@ -242,7 +239,6 @@ describe('SellerPayoutService', () => {
         const sellerPayout = ctx.sellerPayouts[0];
         const fromDate = new Date(sellerPayout.endDate.getTime() + 1000);
         const tillDate = new Date(fromDate.getTime() + 60000);
-        // Sanity check
         expect(sellerPayout.endDate).to.be.lessThan(fromDate);
 
         const service = new SellerPayoutService();
@@ -256,7 +252,6 @@ describe('SellerPayoutService', () => {
         const sellerPayout = ctx.sellerPayouts[0];
         const tillDate = new Date(sellerPayout.startDate.getTime() - 1000);
         const fromDate = new Date(tillDate.getTime() - 60000);
-        // Sanity check
         expect(sellerPayout.startDate).to.be.greaterThan(tillDate);
 
         const service = new SellerPayoutService();
@@ -270,7 +265,6 @@ describe('SellerPayoutService', () => {
         const sellerPayout = ctx.sellerPayouts[0];
         const fromDate = new Date(sellerPayout.endDate.getTime() - 2000);
         const tillDate = new Date(sellerPayout.endDate.getTime() + 2000);
-        // Sanity check
         expect(sellerPayout.startDate).to.be.lessThan(fromDate);
 
         const service = new SellerPayoutService();
@@ -284,7 +278,6 @@ describe('SellerPayoutService', () => {
         const sellerPayout = ctx.sellerPayouts[0];
         const fromDate = new Date(sellerPayout.startDate.getTime() - 2000);
         const tillDate = new Date(sellerPayout.startDate.getTime() + 2000);
-        // Sanity check
         expect(sellerPayout.endDate).to.be.greaterThan(tillDate);
 
         const service = new SellerPayoutService();
@@ -298,7 +291,6 @@ describe('SellerPayoutService', () => {
         const sellerPayout = ctx.sellerPayouts[0];
         const fromDate = new Date(sellerPayout.startDate.getTime() - 20000);
         const tillDate = new Date(sellerPayout.endDate.getTime() + 20000);
-        // Sanity check
         expect(fromDate).to.be.lessThan(tillDate);
         expect(fromDate).to.be.lessThan(sellerPayout.startDate);
         expect(sellerPayout.endDate).to.be.lessThan(tillDate);
@@ -314,7 +306,6 @@ describe('SellerPayoutService', () => {
         const sellerPayout = ctx.sellerPayouts[0];
         const fromDate = new Date(sellerPayout.startDate.getTime() + 20000);
         const tillDate = new Date(sellerPayout.endDate.getTime() - 20000);
-        // Sanity check
         expect(fromDate).to.be.lessThan(tillDate);
         expect(sellerPayout.startDate).to.be.lessThan(fromDate);
         expect(tillDate).to.be.lessThan(sellerPayout.endDate);
@@ -333,7 +324,6 @@ describe('SellerPayoutService', () => {
     it('should create a seller payout', async () => {
       const organ = ctx.users.find((u) => u.type === UserType.ORGAN
         && calculateBalance(u, ctx.transactions, ctx.subTransactions, ctx.transfers).amount.getAmount() > 0);
-      // Sanity check
       expect(organ).to.not.be.undefined;
 
       const service = new SellerPayoutService();
@@ -344,8 +334,7 @@ describe('SellerPayoutService', () => {
         reference: 'TEST',
       };
       const sellerPayout = await service.createSellerPayout(params, ctx.users[0]);
-      // Somehow a ~200ms difference between two dates, so just round to seconds
-
+      // The stored dates can differ by about 200 ms, so whole seconds are compared.
       const expectedStartDate = Math.floor(params.startDate.getTime() / 1000);
       const expectedEndDate = Math.floor(params.endDate.getTime() / 1000);
       const actualStartDate = Math.floor(sellerPayout.startDate.getTime() / 1000);
@@ -363,13 +352,11 @@ describe('SellerPayoutService', () => {
 
       const incomingTransactions = ctx.subTransactions.filter((s) => s.to.id === params.requestedById);
       const rows = incomingTransactions.map((s) => s.subTransactionRows).flat();
-      // Calculate the total value of all incoming transactions
       const totalValue = rows.reduce((total, r) => total.add(r.product.priceInclVat.multiply(r.amount)), dinero({ amount: 0 }));
 
       expect(sellerPayout.amount.getAmount()).to.equal(totalValue.getAmount());
       expect(sellerPayout.amount.getAmount()).to.equal(sellerPayout.transfer.amountInclVat.getAmount());
 
-      // Cleanup
       await new SellerPayoutService().deleteSellerPayout(sellerPayout.id, ctx.users[0]);
     });
     it('should link exactly the sales in the payout window of the seller', async () => {
@@ -435,7 +422,6 @@ describe('SellerPayoutService', () => {
       expect(sellerPayout.amount.getAmount()).to.equal(amount.amount);
       expect(sellerPayout.transfer.amountInclVat.getAmount()).to.equal(amount.amount);
 
-      // Cleanup
       await SellerPayout.save(oldSellerPayout);
     });
     it("should keep the seller's cached balance in step with the new amount", async () => {
@@ -479,7 +465,6 @@ describe('SellerPayoutService', () => {
         .to.be.rejected.and.eventually.have.property('code', 'USER_DELETED');
       expect(await Transfer.count({ where: { reversesId: payout.transfer.id } })).to.equal(0);
 
-      // Cleanup
       await User.update(payout.requestedBy.id, { deleted: false });
     });
     it('should keep the payout and return the money to the seller', async () => {
