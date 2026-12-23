@@ -57,11 +57,13 @@ Try to fit the primary task, key status, and main actions into that viewport wit
 
 Design for the **1280 x 1024** till (5:4) and check the **1333 x 800** Galaxy Tab S6 Lite viewport. These are landscape CSS pixels. The shorter tablet has more width but less room for rows. Keep the order total and primary controls reachable without scrolling the whole page. Scroll long lists within their own area.
 
+The main controls on the till have locked positions, so people keep their muscle memory. Follow the [POS till layout contract](./pos-layout.md).
+
 Put POS journeys in `e2e/specs/pos/`. `pnpm verify` runs each one under both touch-enabled Chromium profiles. Use the project viewport, not a per-test resize. Capture the visible viewport at CSS scale and include the project name in proof filenames.
 
 ## Visual references
 
 Use these synthetic examples instead of inspecting legacy `frontend/`. They illustrate specific decisions, not templates for new slices.
 
-- **POS:** Compare [all 18 states at both sizes](./references/pos/README.md). Start with [member checkout](./references/pos/1280x1024/pos-checkout.png) and [guest checkout](./references/pos/1280x1024/pos-guest-checkout.png). Preserve familiar keypad, product grid, order rail and action positions.
+- **POS:** Compare [18 states at both sizes](./references/pos/README.md), plus a 15-member cashier picker on the till. Start with [member checkout](./references/pos/1280x1024/pos-checkout.png) and [guest checkout](./references/pos/1280x1024/pos-guest-checkout.png). Preserve familiar keypad, product grid, order rail and action positions.
 - **Wallet:** [Login](./references/wallet-login.png) and [dark home](./references/wallet-home-dark.png) show brand personality and contrast. Follow the relevant slice spec for layout and behavior.

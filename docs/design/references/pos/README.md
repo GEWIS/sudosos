@@ -21,8 +21,11 @@ Buyer authentication differs from till pairing. The guest flow has a configured 
 | Cashier | Member search with cart intact | [1280x1024](./1280x1024/pos-buyer-selection.png) | [1333x800](./1333x800/pos-buyer-selection.png) |
 | Cashier | Order assigned to Elias | [1280x1024](./1280x1024/pos-cashier-checkout.png) | [1333x800](./1333x800/pos-cashier-checkout.png) |
 | Cashier | Select who records the sale | [1280x1024](./1280x1024/pos-cashier-selection.png) | [1333x800](./1333x800/pos-cashier-selection.png) |
+| Cashier | Fifteen members, slots 4 and 9 empty | [1280x1024](./1280x1024/pos-cashier-selection-15.png) | |
 | Cashier | After the member sale: till resets to no buyer | [1280x1024](./1280x1024/pos-guest-history.png) | [1333x800](./1333x800/pos-guest-history.png) |
 | Restrictions | Underage notice with a non-alcoholic order | [1280x1024](./1280x1024/pos-restricted.png) | [1333x800](./1333x800/pos-restricted.png) |
 | Restrictions | EUR 2.35 available for a EUR 5.60 order, debt not allowed | [1280x1024](./1280x1024/pos-low-balance.png) | [1333x800](./1333x800/pos-low-balance.png) |
 
 The test harness provisioned each till through the local API. It delayed the guest reader lookup for the pending capture, then released it unchanged. No card payment succeeded and no external provider was contacted. The completed sales used member balances.
+
+The fifteen-member capture was added on 2026-12-24 from a separate synthetic snapshot: 17 organ members, of which two were removed. It uses the default product image.
