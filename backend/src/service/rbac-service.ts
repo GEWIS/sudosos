@@ -83,7 +83,7 @@ export const ROLE_MANAGEMENT_PERMISSIONS: ReadonlyArray<Pick<PermissionRule, 'en
 interface LockoutExclusion {
   roleId?: number;
   permission?: Omit<PermissionRule, 'attributes'> & { roleId: number };
-  assignment?: { roleId: number; userId: number };
+  assignments?: { roleId: number; userIds: number[] };
 }
 
 interface RoleFilterParameters {
@@ -269,7 +269,7 @@ export default class RBACService extends WithManager {
    * connection and does not support row locks or overlapping transactions.
    * Joins the transaction of the service's manager if there is one.
    */
-  private async inRbacTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
+  public async inRbacTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
     if (Config.get().database.isSqlite) {
       const previous = RBACService.sqliteTransactionQueue;
       let release!: () => void;
@@ -409,8 +409,8 @@ export default class RBACService extends WithManager {
     const heldRoleIds = new Set<number>([
       ...userTypes.map((t) => t.roleId),
       ...assignments
-        .filter((a) => !(exclude.assignment && a.roleId === exclude.assignment.roleId
-          && a.userId === exclude.assignment.userId))
+        .filter((a) => !(exclude.assignments && a.roleId === exclude.assignments.roleId
+          && exclude.assignments.userIds.includes(a.userId)))
         .map((a) => a.roleId),
     ]);
 
@@ -420,20 +420,29 @@ export default class RBACService extends WithManager {
   }
 
   /**
-   * Refuse a change that would leave nobody able to manage roles. A role
-   * management permission that some custom role grants to someone before the
-   * change must still be granted to someone afterwards. Permissions nobody had
-   * before the change are not required, so an existing gap never blocks a change.
-   * The system default roles do not count: they cannot be edited, and only local
-   * admins hold Super admin.
-   * @throws RbacError with code `ROLE_MANAGEMENT_LOCKOUT`.
+   * The role management permissions (as `entity:action`) that a change would take
+   * away from everyone. A role management permission that some custom role grants to
+   * someone before the change must still be granted to someone afterwards.
+   * Permissions nobody had before the change are not required, so an existing gap
+   * never blocks a change. The system default roles do not count: they cannot be
+   * edited, and only local admins hold Super admin.
+   * @param exclude - what the change takes away.
    */
-  public async assertNoLockout(exclude: LockoutExclusion): Promise<void> {
+  public async findLockout(exclude: LockoutExclusion): Promise<string[]> {
     const [before, after] = await Promise.all([
       this.roleManagementCoverage(),
       this.roleManagementCoverage(exclude),
     ]);
-    const lost = Array.from(before).filter((p) => !after.has(p));
+    return Array.from(before).filter((p) => !after.has(p));
+  }
+
+  /**
+   * Refuse a change that would leave nobody able to manage roles, see
+   * {@link RBACService.findLockout}.
+   * @throws RbacError with code `ROLE_MANAGEMENT_LOCKOUT`.
+   */
+  public async assertNoLockout(exclude: LockoutExclusion): Promise<void> {
+    const lost = await this.findLockout(exclude);
     if (lost.length > 0) {
       throw new RbacError('ROLE_MANAGEMENT_LOCKOUT', `This change would leave no custom role granting ${lost.join(', ')} to anyone.`);
     }
@@ -710,7 +719,7 @@ export default class RBACService extends WithManager {
       if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
       const assignment = await manager.findOne(AssignedRole, { where: { userId: user.id, roleId: role.id } });
       if (!assignment) return;
-      await rbac.assertNoLockout({ assignment: { roleId: role.id, userId: user.id } });
+      await rbac.assertNoLockout({ assignments: { roleId: role.id, userIds: [user.id] } });
       await manager.delete(AssignedRole, { userId: user.id, roleId: role.id });
       await new AuditService(manager).log(actor, {
         action: AuditAction.ROLE_UNASSIGN,
