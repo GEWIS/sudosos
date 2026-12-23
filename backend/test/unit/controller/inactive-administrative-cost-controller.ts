@@ -516,6 +516,23 @@ describe('InactiveAdministrativeCostController', async () => {
         true,
       ).valid).to.be.true;
     });
+    it('should return the configured fee, also when nobody is on the page', async () => {
+      const store = ServerSettingsStore.getInstance();
+      const original = store.getSetting('administrativeCostValue') as number;
+      await store.setSetting('administrativeCostValue', 1250);
+      try {
+        const res = await request(ctx.app)
+          .get('/inactive-administrative-costs/eligible-users')
+          .query({ skip: 100000 })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body.records).to.be.empty;
+        expect(res.body.administrativeCostValue).to.deep.equal(dinero({ amount: 1250 }).toObject());
+      } finally {
+        await store.setSetting('administrativeCostValue', original);
+      }
+    });
     it('should paginate eligible users and return the full count', async () => {
       const fullRes = await request(ctx.app)
         .get('/inactive-administrative-costs/eligible-users')

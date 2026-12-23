@@ -54,10 +54,12 @@ export interface UserToInactiveAdministrativeCostResponse extends BaseUserRespon
  * @typedef {object} PaginatedUserToInactiveAdministrativeCostResponse
  * @property {PaginationResult} _pagination.required - Pagination metadata
  * @property {Array<UserToInactiveAdministrativeCostResponse>} records.required - Returned eligible users
+ * @property {DineroObject} administrativeCostValue.required - The configured fee per user. A user with a lower balance is charged that balance instead.
  */
 export interface PaginatedUserToInactiveAdministrativeCostResponse {
   _pagination: PaginationResult,
   records: UserToInactiveAdministrativeCostResponse[]
+  administrativeCostValue: DineroObject,
 }
 
 /**
