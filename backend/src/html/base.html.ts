@@ -22,6 +22,7 @@ import fs from 'fs';
 import path from 'path';
 import { escapeHtml } from './escape';
 import { BAC_FOOTER_CSS, bacFooterHtml } from './bac-footer.html';
+import { WATERMARK_CSS, watermarkHtml } from './watermark.html';
 
 const bacLogo = fs.readFileSync(path.resolve(__dirname, '../../static/pdf/bac_logo.svg'), 'utf-8');
 
@@ -32,6 +33,8 @@ export interface IPdfBase {
   headerRightSub: string,
   meta: string,
   details: string,
+  /** Diagonal stamp on every page, e.g. "CANCELLED". */
+  watermark?: string,
 }
 
 /**
@@ -156,6 +159,7 @@ export function createBasePdf(options: IPdfBase): string {
         .grand{font-size:18px;color:var(--accent)}
 
         ${BAC_FOOTER_CSS}
+        ${WATERMARK_CSS}
         /* Absolutely positioned against the initial containing block, i.e.
            the bottom of the first page only, like the invoice cover page.
            The repeating <tfoot> spacer keeps rows clear of it. */
@@ -177,6 +181,7 @@ export function createBasePdf(options: IPdfBase): string {
     </style>
 </head>
 <body>
+${watermarkHtml(options.watermark)}
 <table class="page-wrap" role="document">
     <thead>
         <tr>

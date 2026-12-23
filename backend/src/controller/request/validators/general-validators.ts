@@ -100,3 +100,16 @@ export const rolesCannotBeSystemDefault = async (ids: number[]) => {
   }
   return toPass(ids);
 };
+
+/**
+ * Validates that a report reference is a non-empty string after trimming and fits in varchar(255).
+ */
+export const nonEmptyReference = (p: string) => {
+  if (typeof p !== 'string' || p.trim() === '') {
+    return toFail(new ValidationError('reference must not be empty.'));
+  }
+  if (p.trim().length > 255) {
+    return toFail(new ValidationError('reference must be at most 255 characters.'));
+  }
+  return toPass(p);
+};

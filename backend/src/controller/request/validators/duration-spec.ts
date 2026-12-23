@@ -40,6 +40,37 @@ export function validDate(d: string) {
   return toPass(d);
 }
 
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-](\d{2}):(\d{2})))?$/;
+
+/**
+ * Tests if the input is a strict ISO 8601 date (`YYYY-MM-DD`) or date-time with an
+ * explicit offset, and that the calendar date exists.
+ * @param d - The string to validate
+ */
+export function validIsoDate(d: string) {
+  if (typeof d !== 'string') return toFail(INVALID_DATE());
+  const match = ISO_DATE_PATTERN.exec(d);
+  if (!match) return toFail(INVALID_DATE());
+
+  const [, year, month, day, hour, minute, second, , offsetHour, offsetMinute] = match;
+  const y = Number(year);
+  const m = Number(month);
+  const dOfMonth = Number(day);
+  if (m < 1 || m > 12) return toFail(INVALID_DATE());
+
+  const isLeapYear = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  const daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (dOfMonth < 1 || dOfMonth > daysInMonth[m - 1]) return toFail(INVALID_DATE());
+
+  if (hour !== undefined && (Number(hour) > 23 || Number(minute) > 59)) return toFail(INVALID_DATE());
+  if (second !== undefined && Number(second) > 59) return toFail(INVALID_DATE());
+  if (offsetHour !== undefined && (Number(offsetHour) > 23 || Number(offsetMinute) > 59)) {
+    return toFail(INVALID_DATE());
+  }
+  if (Number.isNaN(Date.parse(d))) return toFail(INVALID_DATE());
+  return toPass(d);
+}
+
 /**
  * Tests if the string is valid date or undefined
  */

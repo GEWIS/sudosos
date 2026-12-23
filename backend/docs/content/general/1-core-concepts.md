@@ -128,6 +128,20 @@ A deleted seller payout is **reversed**, not removed: the payout stays visible w
 
 This is where VAT is practically accounted for. A single transaction can contain multiple sellers, so VAT reporting is done **per seller payout** rather than “per transaction”.
 
+## Fine reports (stored snapshots)
+
+A **fine report** is a stored snapshot of fines handed out and fines waived over a period (`[fromDate, toDate)`). A report that is not cancelled covers fines whose transfer falls in the period and waivers whose waiver transfers do. Reports are numbered `SDS-FR-####` (four padded digits) and carry the treasurer's `reference`.
+
+- `GET /fines/report` is a live preview over a period. `POST /fines/reports` stores a report; `GET /fines/reports` lists stored reports, `GET /fines/reports/:id` reads one, `PATCH /fines/reports/:id` corrects the reference and `DELETE /fines/reports/:id` cancels one.
+- A stored report's period, totals, count, waived amount and VAT percentage are frozen when it is stored. Only the `reference` can be corrected, with `PATCH /fines/reports/:id` (permission `update` on `Fine`), which adds a PDF version.
+- Deleting a report cancels it (permission `delete` on `Fine`): it stays visible with `cancelledAt`, keeps its PDFs and gets a version with a CANCELLED watermark. No transfer is made, because a report never moved money. Its period is free, and its fines, fine handouts and waivers are unreported again. A cancelled report is final: changing or deleting it again answers `409 FINE_REPORT_CANCELLED`. A wrong period is corrected by deleting the report and storing a new one, which gets a new number; the number of a cancelled report is not used again.
+- Stored PDF versions work like invoice PDFs: `GET /fines/reports/:id/pdfs` lists them, newest first, `GET /fines/reports/:id/pdfs/:pdfId/download` returns one, and `GET /fines/reports/:id/pdf` returns the current one. Stored PDFs are never overwritten.
+- The VAT percentage comes from the `highVatGroupId` server setting at creation. The stored total including VAT is `handedOut - waived`, split with that percentage (`splitVat`). A preview uses the current setting. The preview and creating a report answer `409 VAT_GROUP_NOT_CONFIGURED` when that setting has no valid VAT group.
+- Stored reports never create transfers. A report that is not cancelled marks the fines, fine handouts and waiver transfers in its period as reported, which protects them from later deletion or rollback. `REPORTED_FINE`, `REPORTED_FINE_HANDOUT`, `REPORTED_WAIVER` and `OVERLAPPING_REPORT` ignore cancelled reports.
+- Periods may not overlap a report that is not cancelled or lie in the future.
+
+VAT on a fine report splits the total of the period, unlike the per-unit rule used for purchases.
+
 ## RBAC (who may do what)
 
 Authorisation checks are expressed as permission strings of the form:

@@ -24,33 +24,45 @@
  * @module internal/pdf/fine-report-pdf-service
  */
 
-import { PdfService } from './pdf-service';
-import { FineReport } from '../../entity/report/fine-report';
+import { StoredPdfService } from './pdf-service';
+import FineReport from '../../entity/report/fine-report';
+import FineReportPdf from '../../entity/file/fine-report-pdf';
+import User from '../../entity/user/user';
 import { createFineReportPdf, IFineReportPdf } from '../../html/fine-report.html';
-import { PDF_VAT_HIGH } from '../../helpers/pdf';
-import { splitVat } from '../../helpers/vat';
-import DineroTransformer from '../../entity/transformer/dinero-transformer';
+import { FINE_REPORT_PDF_LOCATION } from '../../files/storage';
 
-export default class FineReportPdfService extends PdfService<FineReport, IFineReportPdf> {
+export default class FineReportPdfService extends StoredPdfService<FineReport, FineReportPdf, IFineReportPdf> {
+  readonly location = FINE_REPORT_PDF_LOCATION;
+
+  readonly pdfConstructor = FineReportPdf;
+
+  readonly documentRelation = 'fineReport';
 
   render = createFineReportPdf;
 
-  async getParameters(entity: FineReport): Promise<IFineReportPdf> {
-    const inclVat = entity.handedOut.getAmount() - entity.waivedAmount.getAmount();
-    // Fixed rate and split over the period total, so the report of a past period stays the same.
-    const { exclVat, vat } = splitVat(inclVat, PDF_VAT_HIGH);
+  isIssued(): boolean {
+    return true;
+  }
 
+  getOwner(entity: FineReport): User {
+    return entity.createdBy;
+  }
+
+  async getParameters(entity: FineReport): Promise<IFineReportPdf> {
     return {
+      number: `SDS-FR-${String(entity.id).padStart(4, '0')}`,
+      reference: entity.reference,
       fromDate: entity.fromDate.toLocaleDateString('nl-NL'),
       toDate: entity.toDate.toLocaleDateString('nl-NL'),
       count: entity.count,
       handedOut: entity.handedOut.toFormat(),
       waivedCount: entity.waivedCount,
       waivedAmount: entity.waivedAmount.toFormat(),
-      totalExclVat: DineroTransformer.Instance.from(exclVat).toFormat(),
-      vatAmount: DineroTransformer.Instance.from(vat).toFormat(),
-      vatPercentage: PDF_VAT_HIGH,
-      totalInclVat: DineroTransformer.Instance.from(inclVat).toFormat(),
+      totalExclVat: entity.totalExclVat.toFormat(),
+      vatAmount: entity.vatAmount.toFormat(),
+      vatPercentage: entity.vatPercentage,
+      totalInclVat: entity.totalInclVat.toFormat(),
+      watermark: entity.cancelledAt ? 'CANCELLED' : undefined,
     };
   }
 }

@@ -102,12 +102,14 @@ describe('BalanceService', (): void => {
     expect(balance.nrFines).to.equal(fines.length);
     expect(new Date(balance.fineSince).getTime()).to.equal(user.currentFines.createdAt.getTime());
 
-    if (user.currentFines.waivedTransfer == null) {
+    const waivedTransfers = user.currentFines.waivedTransfers ?? [];
+    if (waivedTransfers.length === 0) {
       expect(balance.fineWaived).to.be.null;
     } else {
       expect(balance.fineWaived).to.not.be.null;
       expect(balance.fineWaived).to.not.be.undefined;
-      expect(balance.fineWaived.amount).to.equal(user.currentFines.waivedTransfer.amountInclVat.getAmount());
+      const waivedAmount = waivedTransfers.reduce((sum, t) => sum + t.amountInclVat.getAmount(), 0);
+      expect(balance.fineWaived.amount).to.equal(waivedAmount);
     }
   }
 
@@ -127,6 +129,37 @@ describe('BalanceService', (): void => {
       });
 
       expect(records.some((b) => b.fine), 'At least one user has a fine').to.be.true;
+    });
+    it('should sum multiple waiver transfers in fineWaived', async () => {
+      const user = ctx.users.find((u) => u.currentFines != null);
+      expect(user).to.not.be.undefined;
+      const currentFines = user.currentFines!;
+      const existingAmount = (currentFines.waivedTransfers ?? [])
+        .reduce((sum, t) => sum + t.amountInclVat.getAmount(), 0);
+      const firstAmount = 123;
+      const secondAmount = 77;
+      const firstTransfer = await Transfer.save({
+        to: user,
+        toId: user.id,
+        amountInclVat: DineroTransformer.Instance.from(firstAmount),
+        description: 'Additional waiver 1',
+        waivedFines: currentFines,
+      } as DeepPartial<Transfer>);
+      const secondTransfer = await Transfer.save({
+        to: user,
+        toId: user.id,
+        amountInclVat: DineroTransformer.Instance.from(secondAmount),
+        description: 'Additional waiver 2',
+        waivedFines: currentFines,
+      } as DeepPartial<Transfer>);
+
+      try {
+        const balance = await new BalanceService().getBalance(user.id);
+        expect(balance.fineWaived).to.not.be.null;
+        expect(balance.fineWaived.amount).to.equal(existingAmount + firstAmount + secondAmount);
+      } finally {
+        await Transfer.remove([firstTransfer, secondTransfer]);
+      }
     });
     it('should return balances on certain date', async () => {
       const date = new Date('2021-01-01');

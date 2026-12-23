@@ -34,17 +34,22 @@ How to apply them is in [AGENTS.md](../AGENTS.md).
 - Changing or deleting a transfer invalidates the cached balance of both users.
 - A purchase on an invoice cannot be changed or deleted.
 - Split VAT with `splitVat`: per unit, then times the quantity. The fine and administrative cost reports split the total of the period. Changing either changes documents that are already issued.
+- A fine report is stored when issued, not computed again later. The number is `SDS-FR-####`; the period, totals, counts and VAT percentage (from the `highVatGroupId` setting) are frozen when it is stored. Only the `reference` can be corrected, with `PATCH /fines/reports/:id` (permission `update` on `Fine`), which adds a PDF version. `DELETE /fines/reports/:id` (permission `delete` on `Fine`) cancels the report: it stays visible with `cancelledAt`, keeps its PDFs and gets a version with a CANCELLED watermark. No transfer is made, because a report never moved money. Its period is free, and its fines, fine handouts and waivers are unreported again. A cancelled report is final: changing or deleting it again answers `409 FINE_REPORT_CANCELLED`. A wrong period is corrected by deleting the report and storing a new one, which gets a new number; the number of a cancelled report is not used again. `GET /fines/report` remains a live preview, and changing the VAT setting only affects later previews and reports. The preview and storing a report answer `409 VAT_GROUP_NOT_CONFIGURED` when the setting has no valid VAT group.
+- Fine report periods may not overlap a stored report that is not cancelled, or lie in the future. Storing a report, deleting a fine or fine handout, changing a waiver and `POST /fines/handouts` lock the `highVatGroupId` setting first.
+- A fine group keeps each waiver as its own transfer. Raising a waiver adds a transfer for the difference. Lowering it removes only unreported waiver transfers; dropping below the amount reported by a report that is not cancelled is `409 REPORTED_WAIVER`. Rolling back migration `1798900000003-fine-reports` is refused while a fine group has several waivers.
 
 ## Deleting
 
 - Undo a manual transfer, seller payout, fine or inactive administrative cost with a reversal: keep the record and post the opposite transfer, dated now. Some older code still hard-deletes them.
+- A fine or fine handout that appears in a stored fine report that is not cancelled cannot be deleted (`409`); waivers covered by such a report stay on the group, even when a later waiver change lowers the total. Deleting a fine or fine handout is also refused with `409 REPORTED_WAIVER` when a waiver in such a report would become higher than the fines that are left.
 - A reversal never gets a PDF and cannot be reversed itself.
 - Never soft-delete a financial record. That changes past totals, just like a hard delete.
+- A fine report is a document, not a ledger entry: deleting it cancels it, like an invoice, and adds a PDF version with a CANCELLED watermark; it changes no past totals, and a reversal still gets no PDF.
 - Purchases are the exception: they are hard-deleted with an audit entry, because a correction already rewrites them in place.
 
 ## Audit log
 
-- Every mutation writes an audit entry in the same transaction, except purchases.
+- Every mutation writes an audit entry in the same transaction, except purchases. Fine report creation, changes and cancellation are recorded too.
 - A change without a signed-in user names a `SystemActor`. So does a request for a password reset, because anyone can make one. Setting the new password or a first login names the account owner.
 - An entry never holds a secret or its hash.
 - A changed name or email address of a user is recorded without its value, because entries are never deleted.
