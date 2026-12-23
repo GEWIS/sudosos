@@ -595,8 +595,14 @@ test.describe('backoffice/transactions-transfers', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const admin = await arrangeAdmin();
     const bram = await arrangePerson('s6-bram', 'Bram', 'Beta', { balanceCents: 500 });
+    const novBuyer = await arrangePerson('s6-nov', 'Nora', 'November', { balanceCents: 200 });
     const sales = await scenario.arrangeTillSales({
       sales: [
+        {
+          buyerEmail: novBuyer.user.email,
+          at: '2026-11-15T12:00:00+01:00',
+          items: [{ product: 'Beer', amount: 1 }],
+        },
         {
           buyerEmail: bram.user.email,
           at: '2026-12-10T12:00:00+01:00',
@@ -604,7 +610,7 @@ test.describe('backoffice/transactions-transfers', () => {
         },
       ],
     });
-    const sale = sales.sales[0]!;
+    const sale = sales.sales[1]!;
     await scenario.arrangeTransactionLock({
       transactionId: sale.transactionId,
       sellerPayout: true,

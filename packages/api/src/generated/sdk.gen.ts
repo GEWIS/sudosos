@@ -602,7 +602,8 @@ export const getInactiveAdministrativeCosts = <ThrowOnError extends boolean = fa
 });
 
 /**
- * Find all users who are eligible for notification or creation of inactive administrative cost
+ * Find all users who are eligible for notification or creation of inactive administrative cost, with the
+ * configured fee
  */
 export const getInactiveAdministrativeCostsEligibleUsers = <ThrowOnError extends boolean = false>(options?: Options<GetInactiveAdministrativeCostsEligibleUsersData, ThrowOnError>): RequestResult<GetInactiveAdministrativeCostsEligibleUsersResponses, GetInactiveAdministrativeCostsEligibleUsersErrors, ThrowOnError> => (options?.client ?? client).get<GetInactiveAdministrativeCostsEligibleUsersResponses, GetInactiveAdministrativeCostsEligibleUsersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1417,7 +1418,8 @@ export const getSingleSellerPayout = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * Update an existing seller payout
+ * Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid
+ * out yet are added to the payout, and the amount becomes the total of its sales.
  */
 export const updateSellerPayout = <ThrowOnError extends boolean = false>(options: Options<UpdateSellerPayoutData, ThrowOnError>): RequestResult<UpdateSellerPayoutResponses, UpdateSellerPayoutErrors, ThrowOnError> => (options.client ?? client).patch<UpdateSellerPayoutResponses, UpdateSellerPayoutErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1430,7 +1432,7 @@ export const updateSellerPayout = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Get a single seller payout's sales report
+ * Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
  */
 export const getSellerPayoutReport = <ThrowOnError extends boolean = false>(options: Options<GetSellerPayoutReportData, ThrowOnError>): RequestResult<GetSellerPayoutReportResponses, GetSellerPayoutReportErrors, ThrowOnError> => (options.client ?? client).get<GetSellerPayoutReportResponses, GetSellerPayoutReportErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

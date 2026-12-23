@@ -1042,7 +1042,8 @@ export const getInactiveAdministrativeCostsOptions = (options: Options<GetInacti
 export const getInactiveAdministrativeCostsEligibleUsersQueryKey = (options?: Options<GetInactiveAdministrativeCostsEligibleUsersData>) => createQueryKey('getInactiveAdministrativeCostsEligibleUsers', options);
 
 /**
- * Find all users who are eligible for notification or creation of inactive administrative cost
+ * Find all users who are eligible for notification or creation of inactive administrative cost, with the
+ * configured fee
  */
 export const getInactiveAdministrativeCostsEligibleUsersOptions = (options?: Options<GetInactiveAdministrativeCostsEligibleUsersData>) => queryOptions<GetInactiveAdministrativeCostsEligibleUsersResponse, GetInactiveAdministrativeCostsEligibleUsersError, GetInactiveAdministrativeCostsEligibleUsersResponse, ReturnType<typeof getInactiveAdministrativeCostsEligibleUsersQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -2485,7 +2486,8 @@ export const getSingleSellerPayoutOptions = (options: Options<GetSingleSellerPay
 });
 
 /**
- * Update an existing seller payout
+ * Reconcile a seller payout, and optionally change its reference. Sales in the window that are not paid
+ * out yet are added to the payout, and the amount becomes the total of its sales.
  */
 export const updateSellerPayoutMutation = (options?: Partial<Options<UpdateSellerPayoutData>>): UseMutationOptions<UpdateSellerPayoutResponse, UpdateSellerPayoutError, Options<UpdateSellerPayoutData>> => {
     const mutationOptions: UseMutationOptions<UpdateSellerPayoutResponse, UpdateSellerPayoutError, Options<UpdateSellerPayoutData>> = {
@@ -2504,7 +2506,7 @@ export const updateSellerPayoutMutation = (options?: Partial<Options<UpdateSelle
 export const getSellerPayoutReportQueryKey = (options: Options<GetSellerPayoutReportData>) => createQueryKey('getSellerPayoutReport', options);
 
 /**
- * Get a single seller payout's sales report
+ * Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
  */
 export const getSellerPayoutReportOptions = (options: Options<GetSellerPayoutReportData>) => queryOptions<GetSellerPayoutReportResponse, GetSellerPayoutReportError, GetSellerPayoutReportResponse, ReturnType<typeof getSellerPayoutReportQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
