@@ -32,7 +32,6 @@ import { INVALID_DATE, INVALID_DATE_DURATION } from './validation-errors';
 
 /**
  * Tests if the string is a valid date.
- * @param d
  */
 export function validDate(d: string) {
   if (Number.isNaN(Date.parse(d))) {
@@ -43,7 +42,6 @@ export function validDate(d: string) {
 
 /**
  * Tests if the string is valid date or undefined
- * @param d
  */
 export function validOrUndefinedDate(d: string) {
   if (d === undefined) return toPass(d);

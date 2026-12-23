@@ -319,7 +319,6 @@ export default class User extends BaseEntity {
    * Get the full name of the given user.
    * Separate static method, as user objects taken from tokens
    * do not have any class methods.
-   * @param user
    */
   public static fullName(user: User): string {
     let name = user.firstName;

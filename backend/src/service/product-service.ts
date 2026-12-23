@@ -271,7 +271,7 @@ export default class ProductService extends WithManager {
    * The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
-   * @param update - The product update
+   * @param update - The new product fields. Omitted display flags keep their current value.
    * @param actor - The user updating the product, recorded in the audit log.
    * @returns The new revision, or undefined if the product does not exist.
    */

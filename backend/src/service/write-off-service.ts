@@ -76,7 +76,6 @@ export interface WriteOffFilterParameters {
 export default class WriteOffService extends WithManager {
   /**
    * Parses a write-off object to a BaseWriteOffResponse
-   * @param writeOff
    */
   public static asBaseWriteOffResponse(writeOff: WriteOff): BaseWriteOffResponse {
     return {
@@ -90,7 +89,6 @@ export default class WriteOffService extends WithManager {
 
   /**
    * Parses a write-off object to a WriteOffResponse
-   * @param writeOff
    */
   public static asWriteOffResponse(writeOff: WriteOff): WriteOffResponse {
     return {
@@ -103,7 +101,7 @@ export default class WriteOffService extends WithManager {
    * Returns all write-offs with options.
    * @param filters - The filtering parameters.
    * @param pagination - The pagination options.
-   * @returns {Promise<[WriteOff[], number]>} - all write-offs and total count
+   * @returns all write-offs and total count
    */
   public async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
     const { take, skip } = pagination;
@@ -214,7 +212,6 @@ export default class WriteOffService extends WithManager {
 
   /**
    * Function that returns FindManyOptions based on the given parameters
-   * @param params
    */
   public static getOptions(params: WriteOffFilterParameters): FindManyOptions<WriteOff> {
     const filterMapping: FilterMapping = {

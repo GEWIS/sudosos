@@ -103,7 +103,7 @@ export default class TerminalPaymentService extends WithManager {
    * Convert a {@link TerminalPayment} entity into its API response shape. The
    * embedded transaction is taken from the final transaction when the payment
    * has succeeded, otherwise from the temporary transaction (if any).
-   * @param tp The entity to convert.
+   * @param tp - The entity to convert.
    */
   public static asTerminalPaymentResponse(
     tp: TerminalPayment,
@@ -223,7 +223,7 @@ export default class TerminalPaymentService extends WithManager {
    * Find the TerminalPayment belonging to the given Stripe payment intent.
    * Used after a webhook has been processed, to report the payment's new state
    * to subscribers.
-   * @param paymentIntentId The database ID of the {@link StripePaymentIntent}.
+   * @param paymentIntentId - The database ID of the {@link StripePaymentIntent}.
    * @returns The TerminalPayment if found. Undefined if not found.
    */
   public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | undefined> {
@@ -241,8 +241,8 @@ export default class TerminalPaymentService extends WithManager {
    *   - `own` if they created it, or are the buyer or creator of its
    *     transaction
    *   - `all` otherwise, and when the TerminalPayment does not exist
-   * @param id ID of the TerminalPayment.
-   * @param userId ID of the user whose relation to it is being determined.
+   * @param id - Database ID of the TerminalPayment, which does not have to exist.
+   * @param userId - ID of the user whose relation to it is being determined.
    */
   public async getRelation(id: number, userId: number): Promise<'all' | 'own'> {
     const t = await this.getTerminalPayment(id);
@@ -259,8 +259,8 @@ export default class TerminalPaymentService extends WithManager {
    * the intent and the TerminalPayment are then saved in one transaction, so
    * Stripe is never called with a transaction open. Call this outside a
    * transaction for the same reason.
-   * @param params
-   * @param context Transaction context returned by the transaction
+   * @param params - Request holding the transaction to pay for.
+   * @param context - Transaction context returned by the transaction
    * validator.
    * @param actor - The user creating the terminal payment, recorded in the audit log.
    */
@@ -312,8 +312,8 @@ export default class TerminalPaymentService extends WithManager {
    * again with the same payment intent, as Stripe advises. Stripe is called before
    * anything is saved, so no transaction is open during the call, and a
    * failed start leaves no reader recorded. Call this outside a transaction.
-   * @param id ID of the TerminalPayment to process.
-   * @param params Request holding the Stripe terminal ID to process with.
+   * @param id - ID of the TerminalPayment to process.
+   * @param params - Request holding the Stripe terminal ID to process with.
    * @param actor - The user starting the terminal payment, recorded in the audit log.
    * @returns The updated TerminalPayment.
    */
@@ -353,9 +353,9 @@ export default class TerminalPaymentService extends WithManager {
    * called with a transaction open; call it outside a transaction. If the
    * database change then fails, Stripe's `payment_intent.canceled` webhook
    * cancels the TerminalPayment instead.
-   * @param id ID of the TerminalPayment
+   * @param id - Database ID of the TerminalPayment.
    * @param actor - The user or system part cancelling the payment, recorded in the audit log.
-   * @param sendStripeCancellation Whether the corresponding PaymentIntent must
+   * @param sendStripeCancellation - Whether the corresponding PaymentIntent must
    * also be cancelled at Stripe. Defaults to true, but should be false when
    * Stripe is cancelling the terminalPayment.
    * @returns The cancelled TerminalPayment.
@@ -414,7 +414,6 @@ export default class TerminalPaymentService extends WithManager {
    * Nothing is cancelled at Stripe: the reader action has already ended, and
    * Stripe advises processing a declined PaymentIntent again rather than
    * creating a new one.
-   * @param id ID of the TerminalPayment
    * @returns The declined TerminalPayment.
    */
   public async declineTerminalPayment(id: number): Promise<TerminalPayment> {
@@ -443,7 +442,7 @@ export default class TerminalPaymentService extends WithManager {
    * Create the transaction and corresponding transfer in the database. A
    * DECLINED payment is accepted too: its intent can still succeed after the
    * reader has stopped, and the customer has then paid.
-   * @param paymentIntent PaymentIntent that has been paid
+   * @param paymentIntent - PaymentIntent that has been paid
    */
   public async handleTerminalPaymentSuccess(paymentIntent: StripePaymentIntent) {
     return runInTransaction(this.manager, async (manager) => {

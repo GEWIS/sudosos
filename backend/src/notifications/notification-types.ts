@@ -95,7 +95,7 @@ export class NotificationTypeRegistry {
   /**
    * Checks whether a given notification type is marked as mandatory.
    *
-   * @param type The notification type to check.
+   * @param type - The notification type to check.
    * @returns True if the notification type is mandatory; otherwise, false.
    */
   public static isTypeMandatory(type: NotificationTypes): boolean {

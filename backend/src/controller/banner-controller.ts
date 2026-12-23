@@ -61,7 +61,7 @@ export default class BannerController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {

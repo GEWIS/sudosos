@@ -6,6 +6,7 @@ import importPlugin from 'eslint-plugin-import';
 import chaiExpect from 'eslint-plugin-chai-expect';
 import chaiFriendly from 'eslint-plugin-chai-friendly';
 import headerPlugin from 'eslint-plugin-header';
+import jsdoc from 'eslint-plugin-jsdoc';
 import githubCommitHash from 'eslint-plugin-github-commit-hash';
 import * as jsoncParser from 'jsonc-eslint-parser';
 
@@ -41,6 +42,11 @@ const serviceToHttp = [{
   from: ['./src/controller/response/error-response.ts', './src/controller/response/validation-response.ts'],
   message: 'Services must not send HTTP errors. Throw an error from src/errors and map it in the controller.',
 }];
+
+// Comment rules (see docs/content/comment-writing.md). Swagger blocks need types and use `@return`, so the
+// rules skip every block with one of these tags. Autofixing those blocks would change the API spec.
+const ordinaryBlock = 'JsdocBlock:not(:has(JsdocTag[tag=/^(operationId|typedef)$/]))';
+const ordinaryBlocks = { contexts: [{ context: 'any', comment: ordinaryBlock }] };
 
 // ESLint 9 rejects options for a rule without meta.schema.
 headerPlugin.rules.header.meta.schema = false;
@@ -290,6 +296,40 @@ export default defineConfig([
       }],
       '@stylistic/space-infix-ops': 'error',
       '@stylistic/object-curly-spacing': ['error', 'always'],
+    },
+  },
+  {
+    files: ['src/**/*.ts'],
+    plugins: { jsdoc },
+    settings: { jsdoc: { mode: 'typescript' } },
+    rules: {
+      'jsdoc/no-types': ['error', ordinaryBlocks],
+      'jsdoc/require-param-description': ['error', ordinaryBlocks],
+      'jsdoc/require-returns-description': ['error', ordinaryBlocks],
+      'jsdoc/check-param-names': ['error', { checkDestructured: false, disableMissingParamChecks: true }],
+      'jsdoc/no-restricted-syntax': ['error', {
+        contexts: [{
+          context: 'any',
+          comment: `${ordinaryBlock}:has(JsdocTag[tag="return"])`,
+          message: 'Use `@returns`.',
+        }, {
+          context: 'any',
+          comment: `${ordinaryBlock}:has(JsdocTag[tag="inheritdoc"])`,
+          message: 'Use `@inheritDoc`.',
+        }, {
+          context: 'any',
+          comment: `${ordinaryBlock}:has(JsdocTag[tag="param"][description=/^[^-\\s]/])`,
+          message: 'Write `@param name - Description`, with a hyphen.',
+        }],
+      }],
+    },
+  },
+  {
+    // This rule cannot skip single blocks, so it leaves out the files that contain Swagger blocks.
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/controller/**', 'src/entity/**', 'src/helpers/pagination.ts'],
+    rules: {
+      'jsdoc/informative-docs': 'error',
     },
   },
   {

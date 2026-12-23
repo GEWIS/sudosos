@@ -52,7 +52,6 @@ export default class StripeController extends BaseController {
 
   /**
    * Create a new stripe controller instance
-   * @param options
    */
   public constructor(options: BaseControllerOptions) {
     super(options);

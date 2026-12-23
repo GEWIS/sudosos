@@ -510,7 +510,6 @@ export default class UserService extends WithManager {
   /**
    * Which authentication methods are configured for a user. Only says whether each
    * method exists, never its secret.
-   * @param userId - The ID of the user.
    */
   public async getAuthenticatorStatus(userId: number): Promise<AuthenticatorStatusResponse> {
     const [pin, nfc, local, key, ldap] = await Promise.all([
@@ -585,14 +584,14 @@ export default class UserService extends WithManager {
    * Deleting also cancels the payout requests of the user that are still open, so none can be
    * approved for the closed account.
    *
-   * @param {number} userId - The ID of the user to close the account for.
+   * @param userId - The ID of the user to close the account for.
    * @param actor - Who closes the account, recorded on the payout requests it cancels. The caller
    * records the closing itself in the audit log.
    * @param deleted - Whether the user is being deleted or not.
    * @param resolvedDepositIds - Open deposits that {@link resolveOpenDeposits} resolved.
    * @throws {ConflictError} if the user has a non-zero balance and is being deleted.
    * @throws OpenDepositsError if the user is being deleted while a deposit to them is still open.
-   * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
+   * @returns A promise that resolves when the user account has been closed.
    */
   public async closeUser(
     userId: number, actor: AuditActor, deleted = false, resolvedDepositIds: number[] = [],
@@ -713,7 +712,7 @@ export default class UserService extends WithManager {
   /**
    * Accept the ToS for the user with the given ID.
    * @param userId - ID of the user to accept the ToS for.
-   * @param params
+   * @param params - The accepted version, which must be the current one, and the consent to extensive data processing.
    * @returns The result of processing the request
    */
   public async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {

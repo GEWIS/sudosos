@@ -119,7 +119,7 @@ export default class UserController extends BaseController {
   /**
    * Create a new user controller instance.
    * @param options - The options passed to the base controller.
-   * @param tokenHandler
+   * @param tokenHandler - Signs and verifies JSON web tokens.
    */
   public constructor(
     options: BaseControllerOptions,
@@ -480,8 +480,8 @@ export default class UserController extends BaseController {
    *    'all' if user is not connected to User
    *    'organ' if user is connected to User via organ
    *    'own' if user is connected to User
-   * @param req
-   * @return whether User is connected to used token
+   * @param req - Request with user id as param
+   * @returns whether User is connected to used token
    */
   static getRelation(req: RequestWithToken): string {
     if (userTokenInOrgan(req, asNumber(req.params.id))) return 'organ';

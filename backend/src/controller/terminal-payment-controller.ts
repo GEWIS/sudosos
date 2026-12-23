@@ -47,7 +47,6 @@ export default class TerminalPaymentController extends BaseController {
 
   /**
    * Create a new stripe controller instance
-   * @param options
    */
   public constructor(options: BaseControllerOptions) {
     super(options);
@@ -365,7 +364,7 @@ export default class TerminalPaymentController extends BaseController {
    *   - all if user is not connected
    *   - own if user is connected
    * @param req - Request with terminalPayment ID as param
-   * @return whether terminalPayment is connected to user token
+   * @returns whether terminalPayment is connected to user token
    */
   private static async getRelation(req: RequestWithToken): Promise<'all' | 'own'> {
     const id = asNumber(req.params.id);
@@ -386,7 +385,7 @@ export default class TerminalPaymentController extends BaseController {
    * and swallowed here, so a websocket problem affects neither the HTTP
    * response nor the payment, and a slow emit does not add latency to the
    * response. This mirrors how TransactionService emits `transaction:created`.
-   * @param id ID of the TerminalPayment whose state changed.
+   * @param id - ID of the TerminalPayment whose state changed.
    */
   private async emitStateChange(id: number): Promise<void> {
     try {

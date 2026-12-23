@@ -254,7 +254,7 @@ export default class UserNotificationController extends BaseController {
    *    all if user is not connected to user notification preference
    *    own if user is connected to the notification preference
    * @param req - Request with notification preference id as param
-   * @return whether notification preference is connected to user token
+   * @returns whether notification preference is connected to user token
    */
   static async getRelation(
     req: RequestWithToken,

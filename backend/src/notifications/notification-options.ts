@@ -62,7 +62,7 @@ export class HelloWorldOptions extends TemplateOptions {
 export class InactiveAdministrativeCostNotificationOptions extends TemplateOptions {
   /**
      * @param administrativeCostValue - The configured administrative cost value.
-     * @param currentUserBalance - The user's current balance.
+     * @param currentUserBalance - The balance that the cost will be deducted from.
      */
   constructor(
     public administrativeCostValue: Dinero,
@@ -199,8 +199,8 @@ export class UserGotFinedOptions extends TemplateOptions {
  */
 export class UserGotInactiveAdministrativeCostOptions extends TemplateOptions {
   /**
-     * @param amount - The administrative cost amount.
-     * @param currentUserBalance - The user's current balance.
+     * @param amount - The cost that was deducted.
+     * @param currentUserBalance - The balance after the deduction.
      */
   constructor(
     public amount: Dinero,

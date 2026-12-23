@@ -28,7 +28,6 @@ import Config from '../config';
 
 /**
  * Change the timezone of the given date to UTC
- * @param date
  */
 export function dateToUTC(date: Date): Date {
   const utc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
@@ -38,7 +37,7 @@ export function dateToUTC(date: Date): Date {
 }
 
 /**
- * UTC to date
+ * Parses a UTC date string, with or without the trailing `Z`. A `Date` is returned as is.
  */
 export function utcToDate(date: string | Date): Date {
   if (date instanceof Date) return date;
@@ -51,8 +50,6 @@ export function utcToDate(date: string | Date): Date {
 
 /**
  * Pad a string of the given integer
- * @param i
- * @param pad
  */
 function ts(i: number, pad = 2): string {
   return i.toString().padStart(pad, '0');
@@ -60,7 +57,6 @@ function ts(i: number, pad = 2): string {
 
 /**
  * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss), but convert it to UTC
- * @param date
  */
 export function toUTCMySQLString(date: Date): string {
   return date.toJSON().slice(0, 19)
@@ -70,7 +66,6 @@ export function toUTCMySQLString(date: Date): string {
 /**
  * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss), but keep it in
  * the local timezone
- * @param date
  */
 export function toLocalMySQLString(date: Date): string {
   return `${date.getFullYear()}-${ts(date.getMonth() + 1)}-${ts(date.getDate())} ${ts(date.getHours())}:${ts(date.getMinutes())}:${ts(date.getSeconds())}.${ts(date.getMilliseconds(), 3)}`;
@@ -78,7 +73,6 @@ export function toLocalMySQLString(date: Date): string {
 
 /**
  * Print the date to a string in MySQL format (YYYY-MM-DD mm:hh:ss)
- * @param date
  */
 export function toMySQLString(date: Date): string {
   return Config.get().database.isSqlite ? toUTCMySQLString(date) : toLocalMySQLString(date);

@@ -45,7 +45,7 @@ export abstract class SyncService<T> extends WithManager {
    * Not passing the guard will result in the user being skipped.
    * A skipped sync does not count as a failure.
    *
-   * @param entity The entity to check.
+   * @param entity - The entity to check.
    * @returns {Promise<boolean>} True if the entity should be synced, false otherwise.
    */
   abstract guard(entity: T): Promise<boolean>;
@@ -53,9 +53,9 @@ export abstract class SyncService<T> extends WithManager {
   /**
    * Up is a wrapper around `sync` that handles the guard.
    *
-   * @param entity
+   * @param entity - The entity to check with `guard` and then sync.
    * @param isDryRun - Whether this is a dry run (no actual changes)
-   * @returns {Promise<SyncResult>} The result of the sync.
+   * @returns The result of the sync.
    */
   async up(entity: T, isDryRun: boolean = false): Promise<SyncResult> {
     const guardResult = await this.guard(entity);
@@ -68,7 +68,7 @@ export abstract class SyncService<T> extends WithManager {
   /**
    * Synchronizes the user data with the external data source.
    *
-   * @param entity The user to synchronize.
+   * @param entity - The user to synchronize.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    * @returns {Promise<boolean>} True if the user was synchronized, false otherwise.
    */
@@ -87,7 +87,7 @@ export abstract class SyncService<T> extends WithManager {
    *
    * This should be revertible and idempotent!
    *
-   * @param entity
+   * @param entity - The entity that is no longer connected to this sync service.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    */
   abstract down(entity: T, isDryRun?: boolean): Promise<void>;

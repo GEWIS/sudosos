@@ -170,7 +170,7 @@ export default class TerminalPayment extends BaseEntity {
    *
    * Requires `createdBy`, `temporaryTransaction` and `finalTransaction` (with
    * their `from` and `createdBy`) to be loaded.
-   * @param userId ID of the user to check.
+   * @param userId - ID of the user to check.
    */
   public isRelatedToUser(userId: number): boolean {
     return this.createdBy?.id === userId

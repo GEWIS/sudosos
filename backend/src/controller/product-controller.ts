@@ -86,7 +86,7 @@ export default class ProductController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {
@@ -420,7 +420,7 @@ export default class ProductController extends BaseController {
    *    'own' if the owner is the user itself
    * The owner defaults to the requesting user, as in {@link createProduct}.
    * @param req - Request with CreateProductRequest as body
-   * @return whether product is connected to user token
+   * @returns whether product is connected to user token
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
     const request = getRequestBody<CreateProductRequest>(req);
@@ -439,7 +439,7 @@ export default class ProductController extends BaseController {
    *    'organ' if user is a member of the organ that owns the product
    *    'own' if user owns the product
    * @param req - Request with product id as param
-   * @return whether product is connected to user token
+   * @returns whether product is connected to user token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const productId = asNumber(req.params.id);
@@ -457,7 +457,7 @@ export default class ProductController extends BaseController {
    *            or if the product does not exist (or is soft deleted), so the handler can return 404
    *    'own' if user owns the product
    * @param req - Request with product id as param
-   * @return whether product is connected to user token
+   * @returns whether product is connected to user token
    */
   static async mutateRelation(req: RequestWithToken): Promise<string> {
     const productId = asNumber(req.params.id);

@@ -63,9 +63,8 @@ export interface BannerFilterParameters {
  */
 export default class BannerService extends WithManager {
   /**
-   * Creates a banner from a banner request
-   * @param {BannerRequest.model} bannerReq - banner request
-   * @returns {Banner.model} - a banner entity created with the banner request
+   * Maps a request to an unsaved banner, parsing its ISO 8601 dates.
+   * @returns `undefined` if no request is given.
    */
   public static asBanner(bannerReq: BannerRequest): Banner {
     if (!bannerReq) {
@@ -80,8 +79,7 @@ export default class BannerService extends WithManager {
 
   /**
    * Creates a banner response from a banner
-   * @param {Banner.model} banner - banner
-   * @returns {BannerResponse.model} - a banner response created with the banner
+   * @returns `undefined` if no banner is given.
    */
   public static asBannerResponse(banner: Banner): BannerResponse {
     if (!banner) {
@@ -112,7 +110,7 @@ export default class BannerService extends WithManager {
    * Returns all banners with options.
    * @param filters - The filtering parameters.
    * @param pagination - The pagination options.
-   * @returns {[Banner[], number]} - tuple of banners and total count
+   * @returns tuple of banners and total count
    */
   public async getBanners(
     filters: BannerFilterParameters, pagination: PaginationParameters = {},
@@ -175,9 +173,9 @@ export default class BannerService extends WithManager {
 
   /**
    * Saves a banner to the database, together with the audit entry for it.
-   * @param bannerReq
+   * @param bannerReq - The fields of the new banner; its dates are ISO 8601 strings.
    * @param actor - The user creating the banner, recorded in the audit log.
-   * @returns {Banner.model} - saved banner
+   * @returns saved banner
    */
   public async createBanner(bannerReq: BannerRequest, actor: User): Promise<Banner> {
     return runInTransaction(this.manager, async (manager) => {
@@ -200,9 +198,9 @@ export default class BannerService extends WithManager {
   /**
    * Updates and returns banner with given id, together with the audit entry for it.
    * @param id - requested banner id
-   * @param bannerReq
+   * @param bannerReq - The new field values; its dates are ISO 8601 strings.
    * @param actor - The user updating the banner, recorded in the audit log.
-   * @returns {Banner.model} - updated banner
+   * @returns updated banner
    */
   public async updateBanner(id: number, bannerReq: BannerRequest, actor: User): Promise<Banner> {
     return runInTransaction(this.manager, async (manager) => {
@@ -241,9 +239,9 @@ export default class BannerService extends WithManager {
    * Removes the banner and image rows in a transaction before deleting the storage file,
    * so a database failure cannot leave a dangling row pointing to a missing file.
    * @param id - requested banner id
-   * @param fileService
+   * @param fileService - Removes the image file from storage after the transaction.
    * @param actor - The user deleting the banner, recorded in the audit log.
-   * @returns {Banner.model} - deleted banner
+   * @returns deleted banner
    */
   public async deleteBanner(id: number, fileService: FileService, actor: User): Promise<Banner> {
     const banner = await runInTransaction(this.manager, async (manager) => {

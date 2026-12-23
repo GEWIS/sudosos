@@ -98,7 +98,6 @@ export default class WebSocketService {
 
   /**
    * Creates a new WebSocketService instance.
-   * @param options - The service options.
    */
   constructor(options: WebSocketServiceOptions) {
     this.tokenHandler = options.tokenHandler;
@@ -110,7 +109,6 @@ export default class WebSocketService {
 
   /**
    * Gets the singleton instance of WebSocketService.
-   * @returns The WebSocketService instance.
    * @throws {ConfigurationError} if WebSocketService has not been initialized.
    */
   public static getInstance(): WebSocketService {
@@ -305,7 +303,6 @@ export default class WebSocketService {
 
   /**
    * Registers a room with its policy.
-   * @param registration - The room registration.
    */
   public registerRoom(registration: RoomRegistration): void {
     // Validate pattern can be parsed (for patterns with {id}, this ensures they're valid)
@@ -680,7 +677,7 @@ export default class WebSocketService {
    * Check a room's policy for a socket against the socket user's current roles.
    * @param socketData - the data of an authenticated socket.
    * @param room - the room name.
-   * @param registration - the room's registration.
+   * @param registration - the pattern and policy that match the room; without a policy, everyone passes.
    * @param userAuth - the user's fresh authorization state, when already resolved.
    */
   private async isAuthorizedForRoom(
@@ -709,8 +706,8 @@ export default class WebSocketService {
    * roles can change afterwards. A socket that no longer passes is removed from
    * the room instead of receiving the event.
    * @param room - the room name.
-   * @param eventType - the event type.
-   * @param eventData - the event data.
+   * @param eventType - name of the socket event that clients listen for.
+   * @param eventData - payload to send, the same for every socket.
    * @param contexts - the fresh user auth per user id, shared between rooms of one emit.
    */
   private async emitToRoom<T>(

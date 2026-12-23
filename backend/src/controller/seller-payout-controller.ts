@@ -483,7 +483,7 @@ export default class SellerPayoutController extends BaseController {
    * - `/:id` routes: 'organ' if the caller is a member of the payout's `requestedBy` organ.
    * - `GET /`: 'organ' if the list is filtered on `requestedById` and the caller is a member
    *   of that organ. An unfiltered list stays 'all'.
-   * @return 'organ' or 'all'
+   * @returns 'organ' or 'all'
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     if (req.params.id !== undefined) {

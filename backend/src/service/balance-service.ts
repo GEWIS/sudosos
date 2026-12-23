@@ -95,7 +95,6 @@ export default class BalanceService extends WithManager {
   /**
    * Parse the given SQL date to a ISO date. This custom conversion is necessary, because
    * SQLite returns timestamps in UTC, while MariaDB/MySQL returns timestamps in the local timezone.
-   * @param rawDate
    * @private
    */
   private static sqlTimeToISOTime(rawDate: any): string | null {
@@ -203,7 +202,7 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Clear balance cache
+   * Deletes the cached balances of the given users, or of every user if no ids are given.
    */
   public async clearBalanceCache(ids?: number | number[]) {
     if (ids) {
@@ -413,8 +412,8 @@ export default class BalanceService extends WithManager {
 
   /**
    * Get balance for single user
-   * @param id ID of user
-   * @param date Date to calculate balance for
+   * @param id - ID of user
+   * @param date - Date to calculate balance for
    */
   public async getBalance(id: number, date?: Date): Promise<BalanceResponse> {
     return (await this.getBalances({ ids: [id], includeDeleted: true, date }))[0][0];
@@ -422,8 +421,8 @@ export default class BalanceService extends WithManager {
 
   /**
    * Get the total balance of SudoSOS and
-   * @param date Date to check the balances for
-   * @param includeDeleted allow balances of deleted users to be returned
+   * @param date - Date to check the balances for
+   * @param includeDeleted - allow balances of deleted users to be returned
    */
   public async calculateTotalBalances(date: Date, includeDeleted?: boolean): Promise<TotalBalanceResponse> {
     const getBalancesResponse = await this.getBalances({ date, includeDeleted });

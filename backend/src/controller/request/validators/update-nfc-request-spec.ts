@@ -33,7 +33,6 @@ import { DUPLICATE_TOKEN, ZERO_LENGTH_STRING } from './validation-errors';
 
 /**
  * nfcCode may not be empty
- * @param p
  */
 const validNfc = async (p: string) => {
   if (p === '') return toFail(ZERO_LENGTH_STRING());

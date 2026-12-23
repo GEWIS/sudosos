@@ -99,8 +99,6 @@ SudoSOS`;
 
   /**
    * Add a salutation to the given html in the given language for the given user
-   * @param html
-   * @param to
    * @private
    */
   public getHtmlWithSalutation(html: string, to: User) {

@@ -51,7 +51,6 @@ export type OrganSettingsUpdate = { [K in keyof IOrganSettings]?: IOrganSettings
 export default class OrganSettingsStore extends WithManager {
   /**
    * Get all settings of an organ. Returns defaults for settings that don't exist or are null.
-   * @param organId - The ID of the organ
    */
   public async getAllSettings(organId: number): Promise<IOrganSettings> {
     const settings = await this.manager.find(OrganSetting, { where: { organId } });
@@ -69,9 +68,6 @@ export default class OrganSettingsStore extends WithManager {
   /**
    * Update or create a single organ setting without writing an audit entry. If value is null,
    * the row is deleted, so the default applies again.
-   * @param organId - The ID of the organ
-   * @param key - The setting key
-   * @param value - The setting value
    */
   private async setSetting<T extends keyof IOrganSettings>(
     organId: number, key: T, value: IOrganSettings[T] | null,
@@ -95,7 +91,7 @@ export default class OrganSettingsStore extends WithManager {
   /**
    * Update multiple organ settings at once. Undefined values are ignored; null values reset the
    * setting to its default. The changed settings are recorded in the audit log.
-   * @param organId - The ID of the organ
+   * @param organId - The organ whose settings change
    * @param settings - Partial settings object with key-value pairs to update
    * @param actor - The user changing the settings, recorded in the audit log.
    */

@@ -116,7 +116,6 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   /**
    * Get a server setting. If the setting is subject to change during runtime,
    * use the "getSettingFromDatabase" method instead.
-   * @param key
    */
   public getSetting(key: T): ISettings[T] {
     this.isInitialized();
@@ -129,7 +128,6 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   /**
    * Get a server setting from the database. This ensures it is always up to date,
    * but adds some latency due to a database query.
-   * @param key
    */
   public async getSettingFromDatabase(key: T): Promise<ISettings[T]> {
     this.isInitialized();
@@ -144,7 +142,6 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   /**
    * Get a server setting from the database. Returns null if it does not exist.
    * Compared to the class method, this method does not update the internal cache.
-   * @param key
    */
   public static async getSettingFromDatabase<T extends keyof ISettings>(key: T): Promise<ISettings[T] | null> {
     const record = await AppDataSource.manager.findOne(ServerSetting, { where: { key } });
@@ -155,8 +152,8 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   /**
    * Update a server setting, recording the change in the audit log. The in-memory value is only
    * updated once the transaction commits.
-   * @param key
-   * @param value
+   * @param key - Name of a setting that already exists in the database
+   * @param value - Replaces the stored value completely
    * @param actor - The user updating the setting, recorded in the audit log.
    */
   public async updateSetting(key: T, value: ISettings[T], actor: User) {
@@ -187,8 +184,6 @@ export default class ServerSettingsStore<T extends keyof ISettings = keyof ISett
   /**
    * Update a server setting without writing an audit entry. For seeds and tests only; use
    * {@link updateSetting} for settings changes that must be audited.
-   * @param key
-   * @param value
    */
   public async setSetting(key: T, value: ISettings[T]) {
     this.isInitialized();

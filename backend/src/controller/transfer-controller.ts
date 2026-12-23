@@ -139,8 +139,8 @@ export default class TransferController extends BaseController {
    *        all if user is not connected to transaction
    *        own if user is connected to transaction
    *        organ if user is connected to transaction via organ
-   * @param req
-   * @return whether transaction is connected to used token
+   * @param req - Request with transfer id as param
+   * @returns whether transaction is connected to used token
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const transfer = await new TransferService().getTransfer(parseInt(req.params.id, 10));

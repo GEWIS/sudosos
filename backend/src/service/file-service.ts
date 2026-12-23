@@ -154,7 +154,7 @@ export default class FileService {
   /**
    * Upload a pdf file to storage and insert its row.
    * @param pdf - The pdf row to insert
-   * @param fileData - The file data
+   * @param fileData - The contents of the pdf, written to storage before the row is saved
    * @param manager - The entity manager to save with, so the pdf follows the caller's transaction
    */
   public async uploadPdf<S extends Pdf>(

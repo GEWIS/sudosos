@@ -82,7 +82,7 @@ export default class AuthenticationSecureController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {

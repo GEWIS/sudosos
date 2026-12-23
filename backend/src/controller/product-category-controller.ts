@@ -50,7 +50,7 @@ export default class ProductCategoryController extends BaseController {
   }
 
   /**
-   * @inheritdoc
+   * @inheritDoc
    */
   public getPolicy(): Policy {
     return {

@@ -277,6 +277,8 @@ What stops each rule from being broken. **Prose** means that only you and the re
 | Services import only DTO types from the HTTP layer | ESLint and ratchet |
 | `throw new ...Error(...)`, never without `new` | ESLint |
 | No unhandled promises | ESLint |
+| Ordinary comments have no types, stale `@param` names, empty tags, `@return` or `@inheritdoc` | ESLint |
+| Comments do not only restate the name | ESLint outside controllers and entities, otherwise prose |
 | No plain `throw new Error(...)` | Ratchet (`genericErrorThrows`) |
 | User lookups use `UserService.getOptions()` | Ratchet (`rawUserLookups`) |
 | Permission checks and default roles match `PERMISSION_VOCABULARY` | Test (`test/unit/rbac/permission-vocabulary.ts`) |

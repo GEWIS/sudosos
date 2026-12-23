@@ -235,7 +235,6 @@ export default class AuthenticationService extends WithManager {
 
   /**
    * Function that checks if the provided request corresponds to a valid reset token in the DB.
-   * @param request
    */
   public async isResetTokenRequestValid(request: AuthenticationResetTokenRequest):
   Promise<ResetToken | undefined> {
@@ -268,8 +267,6 @@ export default class AuthenticationService extends WithManager {
   /**
    * Converts the internal object representation to an authentication response, which can be
    * returned in the API response.
-   * @param result - The result of the authentication.
-   * @returns The authentication response.
    */
   public static asAuthenticationResponse(
     result: AuthenticationResult,
@@ -360,7 +357,7 @@ export default class AuthenticationService extends WithManager {
    * If the user has no Authentication set it will create the authentication.
    * @param user - The user for which to set the authentication
    * @param pass - Code to set
-   * @param Type
+   * @param Type - The authenticator entity to store the hash in. A PIN is hashed with fewer rounds.
    * @param actor - The user recorded in the audit log
    */
   public async setUserAuthenticationHash<T extends HashBasedAuthenticationMethod>(user: User,
@@ -387,7 +384,7 @@ export default class AuthenticationService extends WithManager {
    * Sets the NFC authenticator of a user.
    * @param user - The user for which to set the authentication
    * @param nfcCode - NFC code to set
-   * @param Type
+   * @param Type - The authenticator entity to store the code in
    * @param actor - The user recorded in the audit log
    */
   public async setUserAuthenticationNfc<T extends NfcAuthenticator>(user: User,
@@ -698,7 +695,6 @@ export default class AuthenticationService extends WithManager {
   /**
    * Get a list of all organs this user is a member of, plus the user itself.
    * Deleted and non-organ entries are left out, as in RoleManager.getUserOrgans.
-   * @param user
    */
   public async getMemberAuthenticators(user: User): Promise<User[]> {
     const users = (await this.manager.find(OrganMembership, { where: { user: { id: user.id } }, relations: {
@@ -864,7 +860,6 @@ export default class AuthenticationService extends WithManager {
 
   /**
    * Creates a ResetToken for the given user without invalidating existing unexpired tokens.
-   * @param user
    */
   public async createResetToken(user: User): Promise<ResetTokenInfo> {
     const now = new Date();
@@ -878,7 +873,6 @@ export default class AuthenticationService extends WithManager {
   /**
    * Creates a self-service reset token unless the user already requested one within the cooldown
    * window or has reached the maximum number of active reset tokens.
-   * @param user
    */
   public async requestResetToken(user: User): Promise<ResetTokenInfo | null> {
     return AuthenticationService.withResetRequestLock(user.id, async () => {

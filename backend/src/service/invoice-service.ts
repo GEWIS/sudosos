@@ -141,7 +141,6 @@ interface DriftedInvoiceRow {
 export default class InvoiceService extends WithManager {
   /**
    * Parses an invoiced row, or its copy on a deleted invoice, to a InvoiceEntryResponse
-   * @param row
    */
   private static asInvoiceEntryResponse(row: SubTransactionRow | DeletedInvoiceEntry): InvoiceEntryResponse {
     const transactionId = row instanceof SubTransactionRow
@@ -284,7 +283,7 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Deletes the given invoice and makes an undo transfer, together with the audit entry for it.
-   * @param invoiceId
+   * @param invoiceId - Database id of the invoice, not its reference
    * @param actor - The user deleting the invoice, recorded on its status and in the audit log
    * @returns the deleted invoice, or undefined when it does not exist.
    * @throws InvalidStateTransitionError when the invoice is already deleted, is paid, or its recipient is deleted.
@@ -400,7 +399,7 @@ export default class InvoiceService extends WithManager {
    *
    * It is not possible to change the amount or details of the transfer itself.
    *
-   * @param update
+   * @param update - The fields to change, and optionally the state to move to
    * @param actor - The user updating the invoice, recorded in the audit log
    * @returns the updated invoice, or undefined when it does not exist.
    * @throws InvalidInputError when the invoice is deleted or paid, the requested state is DELETED or
@@ -487,7 +486,6 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Removes the invoice reference from all sub transaction rows
-   * @param invoice
    */
   async removeSubTransactionInvoice(invoice: Invoice) {
     invoice.subTransactionRows = [];
@@ -502,8 +500,8 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Set a reference to an Invoice for all given sub Transactions.
-   * @param invoice
-   * @param subTransactions
+   * @param invoice - The saved invoice to link the rows to
+   * @param subTransactions - Sub transactions with their rows loaded
    */
   async setSubTransactionInvoice(invoice: Invoice,
     subTransactions: SubTransaction[]) {
@@ -617,7 +615,7 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Returns the default Invoice Params for an invoice user.
-   * @param userId
+   * @param userId - An invoice or organ user. Any other type gives `undefined`.
    */
   public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults> {
     const user = await this.manager.findOne(User, UserService.getOptions({ id: userId }));
@@ -686,7 +684,7 @@ export default class InvoiceService extends WithManager {
    * Gets the transactions of a user that can be invoiced, newest first. Leaves out transactions
    * with an invoiced row and those paid by card terminal.
    * @param params - The user and the date range
-   * @param pagination
+   * @param pagination - Page to return; the count covers all pages.
    */
   public async getEligibleTransactions(
     params: InvoiceTransactionsRequest, pagination: PaginationParameters = {},
@@ -864,7 +862,7 @@ export default class InvoiceService extends WithManager {
 
   /**
    * @returns the invoice with its statuses, transfers and recipient, or undefined when it does not exist.
-   * @param invoiceId
+   * @param invoiceId - Database id of the invoice, not its reference
    * @param returnInvoiceEntries - Whether to load the invoiced rows too
    */
   public async getSingleInvoice(invoiceId: number, returnInvoiceEntries = false): Promise<Invoice | undefined> {
@@ -967,7 +965,6 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Get all invoices that contain any subtransaction rows from the given transaction
-   * @param transactionId - The transaction ID
    * @returns Array of invoices
    */
   public async getTransactionInvoices(transactionId: number): Promise<Invoice[]> {

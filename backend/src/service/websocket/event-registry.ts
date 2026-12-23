@@ -38,7 +38,7 @@ export interface ResolvedRoom {
  * Resolver function that extracts all potential room information from event data.
  * Returns an array of all rooms that this event could potentially be emitted to.
  * The guard will then filter which rooms actually receive the event.
- * @param eventData - The event data.
+ * @param eventData - Payload of the event being emitted; its shape depends on the event type.
  * @returns Array of resolved rooms, or empty array if no rooms match.
  */
 export type RoomResolver<T = any> = (eventData: T) => ResolvedRoom[];
@@ -76,7 +76,6 @@ export class EventRegistry {
 
   /**
    * Gets the handler for an event type.
-   * @param eventType - The event type.
    * @returns The handler or undefined if not registered.
    */
   getHandler(eventType: string): EventHandler | undefined {
