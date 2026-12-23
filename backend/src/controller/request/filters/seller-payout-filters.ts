@@ -23,15 +23,40 @@
  */
 
 import { RequestWithToken } from '../../../middleware/token-middleware';
-import { asDate, asNumber } from '../../../helpers/validators';
+import { asDate, asNumber, asString } from '../../../helpers/validators';
 import { SellerPayoutFilterParameters, SellerPayoutWindow } from '../../../service/seller-payout-service';
 import { InvalidInputError } from '../../../errors';
 
+function parseOptionalBoolean(value: unknown, name: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  throw new InvalidInputError(`${name} must be a boolean.`);
+}
+
+/**
+ * @throws InvalidInputError when a filter is invalid, or `fromDate` is after `tillDate`.
+ */
 export function parseSellerPayoutFilters(req: RequestWithToken): SellerPayoutFilterParameters {
+  const requestedById = asNumber(req.query.requestedById);
+  if (requestedById !== undefined && (!Number.isInteger(requestedById) || requestedById <= 0)) {
+    throw new InvalidInputError('requestedById must be a positive integer.');
+  }
+  const fromDate = asDate(req.query.fromDate);
+  const tillDate = asDate(req.query.tillDate);
+  if (fromDate && tillDate && fromDate > tillDate) {
+    throw new InvalidInputError('fromDate must not be after tillDate.');
+  }
   return {
-    requestedById: asNumber(req.query.requestedById),
-    fromDate: asDate(req.query.fromDate),
-    tillDate: asDate(req.query.tillDate),
+    requestedById,
+    fromDate,
+    tillDate,
+    reference: asString(req.query.reference),
+    reversed: parseOptionalBoolean(req.query.reversed, 'reversed'),
   };
 }
 

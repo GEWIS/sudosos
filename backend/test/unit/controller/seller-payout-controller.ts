@@ -205,6 +205,50 @@ describe('SellerPayoutController', () => {
         message: 'Invalid pagination parameters',
       });
     });
+    it('should return HTTP 400 INVALID_FILTER if a filter is invalid', async () => {
+      const queries = [
+        { requestedById: 'Yeet' },
+        { requestedById: '0' },
+        { requestedById: '-1' },
+        { requestedById: '1.5' },
+        { fromDate: 'Yeet' },
+        { tillDate: 'Yeet' },
+        { reference: ['a', 'b'] },
+        { reversed: 'Yeet' },
+        { reversed: '' },
+        { reversed: ['true', 'false'] },
+        { fromDate: '2020-02-01T00:00:00.000Z', tillDate: '2020-01-01T00:00:00.000Z' },
+      ];
+      for (const query of queries) {
+        const res = await request(ctx.app)
+          .get('/seller-payouts')
+          .query(query)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status, JSON.stringify(query)).to.equal(400);
+        expect(res.body.code).to.equal('INVALID_FILTER');
+      }
+    });
+    it('should filter by reference through HTTP', async () => {
+      const payout = ctx.sellerPayouts[0];
+      const res = await request(ctx.app)
+        .get('/seller-payouts')
+        .query({ reference: payout.reference })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      const body = res.body as PaginatedSellerPayoutResponse;
+      expect(body.records.map((s) => s.id)).to.include(payout.id);
+      expect(body._pagination.count).to.equal(body.records.length);
+    });
+    it('should return HTTP 200 when fromDate equals tillDate', async () => {
+      const { id, startDate } = ctx.sellerPayouts[0];
+      const moment = new Date(startDate.getTime() + 1000).toISOString();
+      const res = await request(ctx.app)
+        .get('/seller-payouts')
+        .query({ fromDate: moment, tillDate: moment })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(200);
+      expect((res.body as PaginatedSellerPayoutResponse).records.map((s) => s.id)).to.include(id);
+    });
     it('should return HTTP 403 if not admin', async () => {
       const res = await request(ctx.app)
         .get('/seller-payouts')
@@ -1050,6 +1094,21 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(reversed.body.reversedAt).to.equal(reversal.createdAt.toISOString());
       expect(ctx.specification.validateModel('SellerPayoutResponse', reversed.body, false, true).valid).to.be.true;
+    });
+    it('should filter the list on reversed seller payouts', async () => {
+      const list = async (reversed: boolean) => {
+        const res = await request(ctx.app)
+          .get('/seller-payouts')
+          .query({ reversed })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        return (res.body as PaginatedSellerPayoutResponse).records;
+      };
+      const [reversed, active] = [await list(true), await list(false)];
+      expect(reversed.map((s) => s.id)).to.include(ctx.sellerPayouts[0].id);
+      expect(reversed.every((s) => s.reversedAt !== null)).to.be.true;
+      expect(active.map((s) => s.id)).to.include(ctx.sellerPayouts[1].id);
+      expect(active.every((s) => s.reversedAt === null)).to.be.true;
     });
     it('should return HTTP 409 when changing, deleting or reporting a reversed seller payout', async () => {
       const { id } = ctx.sellerPayouts[0];

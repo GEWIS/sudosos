@@ -206,6 +206,25 @@ describe('SellerPayoutService', () => {
       expect(sellerPayouts).to.be.lengthOf(1);
       expect(sellerPayouts[0].requestedBy.id).to.equal(ctx.sellerPayouts[0].requestedBy.id);
     });
+    it('should combine the reference and reversed filters with the date range', async () => {
+      const { id, startDate, endDate, reference } = ctx.sellerPayouts[0];
+      await SellerPayout.update(id, { reference: 'Borrel 100% week_40' });
+      const search = async (text: string, reversed?: boolean) => {
+        const [sellerPayouts] = await new SellerPayoutService().getSellerPayouts({
+          reference: text, reversed, fromDate: startDate, tillDate: endDate,
+        });
+        return sellerPayouts.map((s) => s.id);
+      };
+
+      expect(await search('100% week_')).to.deep.equal([id]);
+      expect(await search('100% week_', false)).to.deep.equal([id]);
+      expect(await search('100% week_', true)).to.be.empty;
+      // `%` and `_` are plain text, not wildcards.
+      expect(await search('Borrel%week')).to.be.empty;
+      expect(await search('week__0')).to.be.empty;
+
+      await SellerPayout.update(id, { reference });
+    });
     describe('fromDate filter', () => {
       it('should not return "completely before"', async () => {
         const sellerPayout = ctx.sellerPayouts[0];
