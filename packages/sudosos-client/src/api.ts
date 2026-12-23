@@ -6391,7 +6391,7 @@ export interface RoleResponse {
      */
     'userTypes'?: Array<string>;
     /**
-     * The AD group whose membership the LDAP sync applies to this role, if any
+     * The AD group whose membership the LDAP sync applies to this role, or null when the role sync is not configured or does not manage the role
      * @type {string}
      * @memberof RoleResponse
      */
@@ -6446,7 +6446,7 @@ export interface RoleWithPermissionsResponse {
      */
     'userTypes'?: Array<string>;
     /**
-     * The AD group whose membership the LDAP sync applies to this role, if any
+     * The AD group whose membership the LDAP sync applies to this role, or null when the role sync is not configured or does not manage the role
      * @type {string}
      * @memberof RoleWithPermissionsResponse
      */
