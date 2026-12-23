@@ -85,8 +85,13 @@ export function canOpenMemberPayouts(can: CanCheck): boolean {
   return can('get', 'all', 'PayoutRequest', '*');
 }
 
-export function canOpenSellerSettlements(can: CanCheck): boolean {
-  return can('get', 'all', 'SellerPayout', '*') || can('create', 'all', 'SellerPayout', '*');
+export function canOpenSellerSettlements(
+  can: CanCheck,
+  organs?: readonly SessionOrgan[],
+): boolean {
+  if (can('get', 'all', 'SellerPayout', '*')) return true;
+  if (!can('get', 'organ', 'SellerPayout', '*')) return false;
+  return organs === undefined ? true : activeOrgans(organs).length > 0;
 }
 
 export function canOpenTransactionsTransfers(can: CanCheck): boolean {
