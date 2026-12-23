@@ -112,6 +112,30 @@ describe('PaymentRequestService', async (): Promise<void> => {
     await finishTestDB(ctx.connection);
   });
 
+  describe('User.publicName', () => {
+    const cases: Array<{
+      firstName: string, lastName: string, nickname?: string, expected: string
+    }> = [
+      { firstName: 'John', lastName: 'Doe', nickname: 'Johnny', expected: 'John D.' },
+      { firstName: 'John', lastName: '', expected: 'John' },
+      { firstName: 'John', lastName: '   ', expected: 'John' },
+      { firstName: 'Noel', lastName: 'van de Vrie', expected: 'Noel V.' },
+      { firstName: 'Jan', lastName: "'t Hart", expected: 'Jan H.' },
+      { firstName: 'Ali', lastName: 'O\u0308zturk', expected: 'Ali \u00d6.' },
+      { firstName: 'John', lastName: 'van der', expected: 'John V.' },
+      { firstName: '  John  ', lastName: 'Doe', expected: 'John D.' },
+      { firstName: '', lastName: 'Doe', expected: 'D.' },
+      { firstName: '   ', lastName: 'Doe', expected: 'D.' },
+      { firstName: 'John', lastName: '---', expected: 'John' },
+    ];
+    cases.forEach(({ firstName, lastName, nickname, expected }) => {
+      it(`formats "${firstName} ${lastName}" as "${expected}"`, () => {
+        const user = { firstName, lastName, nickname } as User;
+        expect(User.publicName(user)).to.equal(expected);
+      });
+    });
+  });
+
   describe('validatePayable', () => {
     it('accepts MEMBER users', () => {
       expect(() => PaymentRequestService.validatePayable(ctx.member)).to.not.throw();

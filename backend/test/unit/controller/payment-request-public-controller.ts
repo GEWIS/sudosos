@@ -69,6 +69,7 @@ describe('PaymentRequestPublicController', (): void => {
     const localUser = await User.save({
       firstName: 'User',
       lastName: 'Doe',
+      nickname: 'Johnny',
       type: UserType.LOCAL_USER,
       active: true,
       tosRequired: true,
@@ -116,7 +117,10 @@ describe('PaymentRequestPublicController', (): void => {
       const body = res.body as PublicPaymentRequestResponse;
       expect(body.uuid).to.equal(pending.id);
       expect(body.status).to.equal(PaymentRequestStatus.PENDING);
-      expect(body.forDisplayName).to.equal(User.fullName(ctx.localUser));
+      expect(body.forDisplayName).to.equal('User D.');
+      const raw = JSON.stringify(res.body);
+      expect(raw).to.not.include('Doe');
+      expect(raw).to.not.include('Johnny');
     });
 
     it('should omit createdBy/cancelledBy/paidAt audit fields', async () => {

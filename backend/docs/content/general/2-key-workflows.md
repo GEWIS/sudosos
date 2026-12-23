@@ -154,7 +154,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `POST /payment-requests/:id/cancel` (cancel a PENDING request; admin can cancel any, regular users can only cancel requests they created themselves)
 - `POST /payment-requests/:id/start` (authenticated: start a Stripe session)
 - `POST /payment-requests/:id/mark-fulfilled` (admin escape hatch for out-of-band payment)
-- `GET /public/payment-requests/:id` (unauthenticated: fetch a trimmed view via share link)
+- `GET /public/payment-requests/:id` (unauthenticated: fetch a trimmed view via share link; the beneficiary is shown as first name and initial, e.g. `John D.`, also in the Stripe description)
 - `POST /public/payment-requests/:id/start` (unauthenticated: start a Stripe session via share link)
 
 **Entities touched**

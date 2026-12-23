@@ -72,7 +72,9 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       active: true,
     });
     const member = await User.save({
-      firstName: 'Member',
+      firstName: 'John',
+      lastName: 'Doe',
+      nickname: 'Johnny',
       type: UserType.MEMBER,
       active: true,
     });
@@ -145,6 +147,11 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
       const { intentId, clientSecret } = await ctx.checkoutService.startPayment(request, ctx.member);
 
       expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+      const description = paymentIntentsCreateStub.firstCall.args[0].description as string;
+      expect(description).to.match(/for John D\.$/);
+      expect(description).to.not.include('..');
+      expect(description).to.not.include('Doe');
+      expect(description).to.not.include('Johnny');
       expect(intentId).to.be.a('string').and.not.empty;
       expect(clientSecret).to.equal('secret_test');
 

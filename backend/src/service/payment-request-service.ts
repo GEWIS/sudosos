@@ -236,7 +236,7 @@ export default class PaymentRequestService extends WithManager {
   ): PublicPaymentRequestResponse {
     return {
       uuid: request.id,
-      forDisplayName: User.fullName(request.for),
+      forDisplayName: User.publicName(request.for),
       amount: request.amount.toObject(),
       expiresAt: request.expiresAt.toISOString(),
       description: request.description,
