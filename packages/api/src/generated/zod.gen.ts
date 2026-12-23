@@ -1135,6 +1135,17 @@ export const zReportContainerEntryResponse = zReportEntryResponse.and(z.object({
     container: zBaseContainerResponse
 }));
 
+export const zSalesDayTotalResponse = z.object({
+    transactionCount: z.int(),
+    totalInclVat: zDineroObject
+});
+
+export const zSalesDayResponse = z.object({
+    date: z.string(),
+    paid: zSalesDayTotalResponse,
+    unpaid: zSalesDayTotalResponse
+});
+
 export const zServerStatusResponse = z.object({
     maintenanceMode: z.boolean()
 });
@@ -1147,10 +1158,6 @@ export const zReadinessResponse = z.object({
         'down',
         'disabled'
     ])
-});
-
-export const zPdfUrlResponse = z.object({
-    pdf: z.string().optional()
 });
 
 export const zPdfVersionResponse = z.object({
@@ -2071,6 +2078,10 @@ export const zReportResponse = z.object({
     totalInclVat: zDineroObject,
     transactionCount: z.int().optional()
 });
+
+export const zSellerPayoutPreviewResponse = zReportResponse.and(z.object({
+    days: z.array(zSalesDayResponse)
+}));
 
 /**
  * Paginated API Response for the `vat group` entity.
@@ -3795,6 +3806,17 @@ export const zCreateSellerPayoutBody = zCreateSellerPayoutRequest;
  */
 export const zCreateSellerPayoutResponse = zSellerPayoutResponse;
 
+export const zPreviewSellerPayoutQuery = z.object({
+    requestedById: z.int(),
+    startDate: z.string(),
+    endDate: z.string()
+});
+
+/**
+ * The sales report of the window, and the days with sales
+ */
+export const zPreviewSellerPayoutResponse = zSellerPayoutPreviewResponse;
+
 export const zDeleteSellerPayoutPath = z.object({
     id: z.int()
 });
@@ -3836,14 +3858,14 @@ export const zGetSellerPayoutReportPath = z.object({
  */
 export const zGetSellerPayoutReportResponse = zReportResponse;
 
-export const zGetSellerPayoutReportPdfPath = z.object({
+export const zDownloadSellerPayoutReportPdfPath = z.object({
     id: z.int()
 });
 
 /**
- * The requested report
+ * The requested seller payout report PDF
  */
-export const zGetSellerPayoutReportPdfResponse = zPdfUrlResponse;
+export const zDownloadSellerPayoutReportPdfResponse = z.string();
 
 export const zGetSellerPayoutReportPdfsPath = z.object({
     id: z.int()
