@@ -24,27 +24,36 @@
  * @module reports
  */
 
-import { Dinero } from 'dinero.js';
+import { Column, Entity, Index, OneToMany } from 'typeorm';
+import BaseReport from './base-report';
+import InactiveAdministrativeCostReportPdf from '../file/inactive-administrative-cost-report-pdf';
 
-class IInactiveAdministrativeCostReport {
-  fromDate: Date;
+/**
+ * A stored inactive administrative cost report. It aggregates the inactive administrative
+ * costs whose transfers were created in `[fromDate, toDate)` and freezes the count, totals
+ * and VAT split at creation time. Only the reference can be corrected; the period, totals,
+ * count and VAT percentage are frozen. A stored report never recalculates its totals or
+ * creates transfers, and the PDF printed for a report uses the stored values. A report
+ * marks the costs in its period as reported until it is cancelled, and reported costs
+ * cannot be deleted. Deleting a report cancels it (`cancelledAt`), keeps its PDFs and adds
+ * a CANCELLED version.
+ *
+ * @typedef {BaseReport} InactiveAdministrativeCostReport
+ * @property {integer} count.required - Number of inactive administrative costs in the period.
+ * @property {Date} cancelledAt - When the report was cancelled, or null while it stands.
+ * @property {Array<InactiveAdministrativeCostReportPdf>} pdfs - PDFs rendered for this stored report.
+ */
+@Entity()
+@Index('IDX_inactive_administrative_cost_report_period', ['fromDate', 'toDate'])
+export class InactiveAdministrativeCostReport extends BaseReport {
+  @Column({ type: 'integer' })
+  public count: number;
 
-  toDate: Date;
+  @Column({ type: 'datetime', precision: 6, nullable: true })
+  public cancelledAt: Date | null;
 
-  totalAmountInclVat: Dinero;
-
-  totalAmountExclVat: Dinero;
-
-  vatAmount: Dinero;
-
-  vatPercentage: number;
-
-  count: number;
-
-  constructor(init?: Partial<IInactiveAdministrativeCostReport>) {
-    Object.assign(this, init);
-  }
+  @OneToMany(() => InactiveAdministrativeCostReportPdf, (pdf) => pdf.inactiveAdministrativeCostReport)
+  public pdfs?: InactiveAdministrativeCostReportPdf[];
 }
 
-export class InactiveAdministrativeCostReport extends IInactiveAdministrativeCostReport {
-}
+export default InactiveAdministrativeCostReport;

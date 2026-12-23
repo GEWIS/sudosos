@@ -22,19 +22,24 @@ import { expect } from 'chai';
 import dinero from 'dinero.js';
 import InactiveAdministrativeCostReportPdfService from '../../../../src/service/pdf/inactive-administrative-cost-report-pdf-service';
 import { InactiveAdministrativeCostReport } from '../../../../src/entity/report/inactive-administrative-cost-report';
+import User from '../../../../src/entity/user/user';
 
 describe('InactiveAdministrativeCostReportPdfService', () => {
   const fromDate = new Date('2026-01-01T00:00:00Z');
   const toDate = new Date('2026-01-31T00:00:00Z');
-  const totalAmountInclVat = dinero({ amount: 12100 });
-  const totalAmountExclVat = dinero({ amount: 10000 });
+  const reference = 'Q1 costs';
+  const totalInclVat = dinero({ amount: 12100 });
+  const totalExclVat = dinero({ amount: 10000 });
   const vatAmount = dinero({ amount: 2100 });
 
-  const makeReport = () => new InactiveAdministrativeCostReport({
+  const makeReport = () => Object.assign(new InactiveAdministrativeCostReport(), {
+    id: 7,
+    reference,
+    createdBy: new User(),
     fromDate,
     toDate,
-    totalAmountInclVat,
-    totalAmountExclVat,
+    totalInclVat,
+    totalExclVat,
     vatAmount,
     vatPercentage: 21,
     count: 7,
@@ -49,16 +54,30 @@ describe('InactiveAdministrativeCostReportPdfService', () => {
 
   describe('getParameters', () => {
     it('formats every numeric field through Dinero and returns the entity data verbatim', async () => {
+      const report = makeReport();
       const service = new InactiveAdministrativeCostReportPdfService();
-      const params = await service.getParameters(makeReport());
+      const params = await service.getParameters(report);
 
+      expect(params.number).to.equal('SDS-IC-0007');
+      expect(params.reference).to.equal(reference);
       expect(params.fromDate).to.equal(fromDate.toLocaleDateString('nl-NL'));
       expect(params.toDate).to.equal(toDate.toLocaleDateString('nl-NL'));
-      expect(params.totalAmountInclVat).to.equal(totalAmountInclVat.toFormat());
-      expect(params.totalAmountExclVat).to.equal(totalAmountExclVat.toFormat());
+      expect(params.totalAmountInclVat).to.equal(totalInclVat.toFormat());
+      expect(params.totalAmountExclVat).to.equal(totalExclVat.toFormat());
       expect(params.vatAmount).to.equal(vatAmount.toFormat());
       expect(params.vatPercentage).to.equal(21);
       expect(params.count).to.equal(7);
+    });
+
+    it('stamps CANCELLED on a cancelled report and keeps the printed figures', async () => {
+      const service = new InactiveAdministrativeCostReportPdfService();
+      const active = await service.getParameters(makeReport());
+      const cancelled = await service.getParameters(
+        Object.assign(makeReport(), { cancelledAt: new Date('2026-02-02') }),
+      );
+
+      expect(active.watermark).to.be.undefined;
+      expect(cancelled).to.deep.equal({ ...active, watermark: 'CANCELLED' });
     });
   });
 
@@ -68,6 +87,8 @@ describe('InactiveAdministrativeCostReportPdfService', () => {
       const params = await service.getParameters(makeReport());
       const html = service.render(params);
       expect(html).to.be.a('string');
+      expect(html).to.include(params.number);
+      expect(html).to.include(params.reference);
       expect(html).to.include(params.totalAmountInclVat);
       expect(html).to.include(`${params.vatPercentage}%`);
     });
@@ -79,8 +100,15 @@ describe('InactiveAdministrativeCostReportPdfService', () => {
       const buffer = await service.html(makeReport());
       expect(buffer).to.be.instanceOf(Buffer);
       const text = buffer.toString('utf-8');
-      expect(text).to.include(totalAmountInclVat.toFormat());
+      expect(text).to.include('SDS-IC-0007');
+      expect(text).to.include(reference);
+      expect(text).to.include(totalInclVat.toFormat());
       expect(text).to.include('21%');
     });
+  });
+
+  it('is issued', () => {
+    const service = new InactiveAdministrativeCostReportPdfService();
+    expect(service.isIssued()).to.be.true;
   });
 });

@@ -269,6 +269,19 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - both `POST` endpoints check eligibility again with the users locked, and skip users that are not eligible, so a second run charges nobody twice
 - `POST /inactive-administrative-costs` charges one user by hand: it skips the inactivity and warning checks, but refuses a user without a positive balance with `409 INSUFFICIENT_BALANCE`
 
+## Inactive administrative cost reports
+
+**Inactive administrative cost reports (stored snapshots)**
+- `GET /inactive-administrative-costs/report` is a live preview over a date range. `POST /inactive-administrative-costs/reports` stores it; `GET /inactive-administrative-costs/reports` lists stored reports, `GET /inactive-administrative-costs/reports/:id` reads one, `GET /inactive-administrative-costs/reports/:id/pdf` returns the current PDF, `GET /inactive-administrative-costs/reports/:id/pdfs` lists stored PDF versions newest first and `GET /inactive-administrative-costs/reports/:id/pdfs/:pdfId/download` returns one. There is no `/inactive-administrative-costs/report/pdf`.
+- A stored report is numbered `SDS-IC-####`; its period, totals, count and VAT percentage are frozen when it is stored. The preview and stored report take the VAT percentage from the `highVatGroupId` server setting; creating a stored report stores the setting current at that time, and issuing its PDF never recalculates it.
+- The total is split over the period with that percentage (`splitVat`), not per unit like purchases.
+- The report period may not overlap a report that is not cancelled or lie in the future (`409 OVERLAPPING_REPORT` / `400 INVALID_DATE_RANGE`).
+- The preview and creating a report answer `409 VAT_GROUP_NOT_CONFIGURED` when `highVatGroupId` does not point to a VAT group.
+- Costs whose transfer falls in the period of a stored report that is not cancelled are reported. Deleting a reported cost is refused (`409 REPORTED_COST`).
+- `PATCH /inactive-administrative-costs/reports/:id` (permission `update` on `InactiveAdministrativeCost`) corrects only the `reference`, which adds a PDF version; an unchanged reference writes nothing. A wrong period is corrected by deleting the report and storing a new one, which gets a new number.
+- `DELETE /inactive-administrative-costs/reports/:id` (permission `delete` on `InactiveAdministrativeCost`) cancels the report: it stays visible with `cancelledAt`, keeps its PDFs and gets a PDF version with a CANCELLED watermark. No transfer is made. Its period is free, and its costs are unreported again and can be deleted. A cancelled report is final: changing or deleting it again answers `409 COST_REPORT_CANCELLED`, and its number is not used again.
+- Creating or cancelling a report, and charging or deleting an inactive administrative cost, lock the `highVatGroupId` setting in the same transaction. The audit entries of a report are `inactive_administrative_cost_report.create`, `inactive_administrative_cost_report.update` (the reference before and after) and `inactive_administrative_cost_report.delete` (period, reference and totals).
+
 ## Personal data export (GDPR access request)
 
 **Trigger + actor**

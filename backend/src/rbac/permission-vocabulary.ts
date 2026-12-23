@@ -82,6 +82,7 @@ export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
   { entity: 'InactiveAdministrativeCost', action: 'delete', relations: ['all'], attributes: [] },
   { entity: 'InactiveAdministrativeCost', action: 'get', relations: ['all'], attributes: [] },
   { entity: 'InactiveAdministrativeCost', action: 'notify', relations: ['all'], attributes: [] },
+  { entity: 'InactiveAdministrativeCost', action: 'update', relations: ['all'], attributes: [] },
   { entity: 'Invoice', action: 'create', relations: ['all'], attributes: [] },
   { entity: 'Invoice', action: 'delete', relations: ['all'], attributes: [] },
   { entity: 'Invoice', action: 'get', relations: ['own', 'all'], attributes: [] },

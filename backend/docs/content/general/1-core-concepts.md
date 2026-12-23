@@ -142,6 +142,21 @@ A **fine report** is a stored snapshot of fines handed out and fines waived over
 
 VAT on a fine report splits the total of the period, unlike the per-unit rule used for purchases.
 
+## Inactive administrative cost reports (stored snapshots)
+
+An **inactive administrative cost report** is a stored snapshot of administrative costs charged to inactive users over a period (`[fromDate, toDate)`). A report that is not cancelled covers costs whose transfer falls in the period. Reports are numbered `SDS-IC-####` (four padded digits) and carry the treasurer's `reference`.
+
+- `GET /inactive-administrative-costs/report` is a live preview over a period. `POST /inactive-administrative-costs/reports` stores a report; `GET /inactive-administrative-costs/reports` lists stored reports, `GET /inactive-administrative-costs/reports/:id` reads one, `PATCH /inactive-administrative-costs/reports/:id` corrects the reference and `DELETE /inactive-administrative-costs/reports/:id` cancels one. There is no `/inactive-administrative-costs/report/pdf`.
+- A stored report's period, totals, count and VAT percentage are frozen when it is stored. Only the `reference` can be corrected, with `PATCH /inactive-administrative-costs/reports/:id` (permission `update` on `InactiveAdministrativeCost`), which adds a PDF version.
+- Deleting a report cancels it (permission `delete` on `InactiveAdministrativeCost`): it stays visible with `cancelledAt`, keeps its PDFs and gets a version with a CANCELLED watermark. No transfer is made, because a report never moved money. Its period is free, and its costs are unreported again. A cancelled report is final: changing or deleting it again answers `409 COST_REPORT_CANCELLED`. A wrong period is corrected by deleting the report and storing a new one, which gets a new number; the number of a cancelled report is not used again.
+- Stored PDF versions work like invoice PDFs: `GET /inactive-administrative-costs/reports/:id/pdfs` lists them, newest first, `GET /inactive-administrative-costs/reports/:id/pdfs/:pdfId/download` returns one, and `GET /inactive-administrative-costs/reports/:id/pdf` returns the current one. Stored PDFs are never overwritten.
+- The VAT percentage comes from the `highVatGroupId` server setting at creation and is stored with the report; a preview uses the current setting. The total is split over the period with that percentage (`splitVat`).
+- Stored reports never create transfers. Costs whose transfer falls in the period of a report that is not cancelled are reported: deleting one is refused (`409 REPORTED_COST`). Charging or deleting an inactive administrative cost locks the `highVatGroupId` setting first, like creating or cancelling a report, so a report never misses a cost in its period.
+- Periods may not overlap a report that is not cancelled or lie in the future.
+- Creating, changing and cancelling a stored report are recorded in the audit log. The entry of a change holds the reference before and after, the entry of a cancellation holds the period, reference and figures.
+
+VAT on an inactive administrative cost report splits the total of the period, unlike the per-unit rule used for purchases.
+
 ## RBAC (who may do what)
 
 Authorisation checks are expressed as permission strings of the form:

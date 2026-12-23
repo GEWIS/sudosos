@@ -18,6 +18,8 @@
  *  @license
  */
 
+import fs from 'fs';
+import { setTimeout as delay } from 'timers/promises';
 import { DataSource, In } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -45,7 +47,7 @@ import {
   InactiveAdministrativeCostResponse,
 } from '../../../src/controller/response/inactive-administrative-cost-response';
 import BalanceService from '../../../src/service/balance-service';
-import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import {
   CreateInactiveAdministrativeCostRequest,
 } from '../../../src/controller/request/inactive-administrative-cost-request';
@@ -64,8 +66,11 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import VatGroup from '../../../src/entity/vat-group';
 import QueryFilter from '../../../src/helpers/query-filter';
+import {
+  ConflictError, HighVatGroupNotConfiguredError, InsufficientBalanceError, InvalidInputError,
+} from '../../../src/errors';
+import { runInSerialTransaction } from '../../../src/database/with-manager';
 import { toMySQLString } from '../../../src/helpers/timestamps';
-import { InsufficientBalanceError } from '../../../src/errors';
 import Redis from 'ioredis';
 import Notifier from '../../../src/notifications/notifier';
 import { NotificationTypes } from '../../../src/notifications/notification-types';
@@ -73,6 +78,13 @@ import {
   InactiveAdministrativeCostNotificationOptions,
   UserGotInactiveAdministrativeCostOptions,
 } from '../../../src/notifications/notification-options';
+import { InactiveAdministrativeCostReport } from '../../../src/entity/report/inactive-administrative-cost-report';
+import { splitVat } from '../../../src/helpers/vat';
+import InactiveAdministrativeCostReportPdf from '../../../src/entity/file/inactive-administrative-cost-report-pdf';
+import InactiveAdministrativeCostReportPdfService from '../../../src/service/pdf/inactive-administrative-cost-report-pdf-service';
+import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
+import { INACTIVE_ADMINISTRATIVE_COST_REPORT_PDF_LOCATION } from '../../../src/files/storage';
+import AuditService from '../../../src/service/audit-service';
 
 function keyMapping(inactiveAdministrativeCost: BaseInactiveAdministrativeCostResponse | InactiveAdministrativeCostResponse | InactiveAdministrativeCost) {
   return {
@@ -161,6 +173,7 @@ describe('InactiveAdministrativeCostService', () => {
     containers: ContainerRevision[];
     products: ProductRevision[];
     mailer: Mailer;
+    actor: User;
   };
 
   let sandbox: SinonSandbox;
@@ -238,6 +251,7 @@ describe('InactiveAdministrativeCostService', () => {
       pointsOfSale: pointOfSaleRevisions,
       inactiveAdministrativeCosts,
       mailer,
+      actor: users[0],
     };
   });
 
@@ -777,8 +791,8 @@ describe('InactiveAdministrativeCostService', () => {
 
       expect(report.fromDate).to.deep.equal(fromDate);
       expect(report.toDate).to.deep.equal(toDate);
-      expect(report).to.have.property('totalAmountInclVat');
-      expect(report).to.have.property('totalAmountExclVat');
+      expect(report).to.have.property('totalInclVat');
+      expect(report).to.have.property('totalExclVat');
       expect(report).to.have.property('vatAmount');
       expect(report).to.have.property('vatPercentage');
       expect(report).to.have.property('count');
@@ -788,10 +802,13 @@ describe('InactiveAdministrativeCostService', () => {
       const fromDate = new Date(2020, 1, 1);
       const toDate = new Date(2021, 1, 1);
 
-      // Get all costs in the date range manually
+      // Get all costs whose transfer falls in the date range
       const allCosts = await InactiveAdministrativeCost.find({
+        relations: { transfer: true },
         where: {
-          createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate),
+          transfer: {
+            createdAt: QueryFilter.createFilterWhereDate(fromDate, toDate),
+          },
         },
       });
 
@@ -803,7 +820,7 @@ describe('InactiveAdministrativeCostService', () => {
         expectedTotal = expectedTotal.add(cost.amount);
       }
 
-      expect(report.totalAmountInclVat.getAmount()).to.equal(expectedTotal.getAmount());
+      expect(report.totalInclVat.getAmount()).to.equal(expectedTotal.getAmount());
       expect(report.count).to.equal(allCosts.length);
     });
 
@@ -819,8 +836,8 @@ describe('InactiveAdministrativeCostService', () => {
       expect(report.vatPercentage).to.equal(highVatGroup.percentage);
 
       // Verify VAT calculations - total (incl VAT) is the source of truth
-      const totalInclVat = report.totalAmountInclVat.getAmount();
-      const totalExclVat = report.totalAmountExclVat.getAmount();
+      const totalInclVat = report.totalInclVat.getAmount();
+      const totalExclVat = report.totalExclVat.getAmount();
       const vatAmount = report.vatAmount.getAmount();
 
       // Calculate base (excl VAT) from total by dividing by (1 + VAT percentage)
@@ -845,8 +862,8 @@ describe('InactiveAdministrativeCostService', () => {
           .getInactiveAdministrativeCostReport(new Date('2020-01-01'), new Date('2021-01-01'));
 
         // 100 costs of EUR 10.00. Rounding per cost would give EUR 174.00 VAT.
-        expect(report.totalAmountInclVat.getAmount()).to.equal(100000);
-        expect(report.totalAmountExclVat.getAmount()).to.equal(82645);
+        expect(report.totalInclVat.getAmount()).to.equal(100000);
+        expect(report.totalExclVat.getAmount()).to.equal(82645);
         expect(report.vatAmount.getAmount()).to.equal(17355);
       } finally {
         find.restore();
@@ -861,21 +878,28 @@ describe('InactiveAdministrativeCostService', () => {
       const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
 
       expect(report.count).to.equal(0);
-      expect(report.totalAmountInclVat.getAmount()).to.equal(0);
-      expect(report.totalAmountExclVat.getAmount()).to.equal(0);
+      expect(report.totalInclVat.getAmount()).to.equal(0);
+      expect(report.totalExclVat.getAmount()).to.equal(0);
       expect(report.vatAmount.getAmount()).to.equal(0);
       expect(report.vatPercentage).to.be.a('number');
     });
 
     it('should filter costs correctly by date range boundaries', async () => {
       // Get a cost that exists
-      const existingCost = ctx.inactiveAdministrativeCosts[0];
-      if (!existingCost) {
+      const seededCost = ctx.inactiveAdministrativeCosts[0];
+      if (!seededCost) {
         // Skip if no costs exist
         return;
       }
+      const existingCost = await InactiveAdministrativeCost.findOne({
+        where: { id: seededCost.id },
+        relations: { transfer: true },
+      });
+      if (!existingCost) {
+        return;
+      }
 
-      const costDate = existingCost.createdAt;
+      const costDate = existingCost.transfer.createdAt;
 
       // Test inclusive start date
       const fromDate = new Date(costDate.getTime() - 1000);
@@ -910,6 +934,720 @@ describe('InactiveAdministrativeCostService', () => {
         // Restore original VAT group
         await ServerSettingsStore.getInstance().setSetting('highVatGroupId', originalVatGroupId);
       }
+    });
+  });
+
+  describe('stored inactive administrative cost reports', () => {
+    async function clearReports(): Promise<void> {
+      await ctx.connection.query('DELETE FROM `inactive_administrative_cost_report_pdf`');
+      await ctx.connection.query('DELETE FROM `inactive_administrative_cost_report`');
+    }
+
+    async function setTransferCreatedAt(transferId: number, date: Date): Promise<void> {
+      await ctx.connection.query(
+        'UPDATE `transfer` SET `createdAt` = ? WHERE `id` = ?',
+        [toMySQLString(date), transferId],
+      );
+    }
+
+    async function makeCost(at: Date, amount?: number): Promise<InactiveAdministrativeCost> {
+      const expectedAmount = amount
+        ?? (ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number);
+      const user = await createUserInactiveFor(HANDOUT_INACTIVE_MONTHS, expectedAmount);
+      const cost = await new InactiveAdministrativeCostService()
+        .createInactiveAdministrativeCost({ forId: user.id }, ctx.actor);
+      expect(cost.amount.getAmount()).to.equal(expectedAmount);
+      await setTransferCreatedAt(cost.transfer.id, at);
+      return cost;
+    }
+
+    beforeAll(async () => {
+      await clearReports();
+    });
+
+    afterEach(async () => {
+      await clearReports();
+    });
+
+    it('should store figures, reference, creator and audit entry without creating a transfer or changing balances', async () => {
+      const fromDate = new Date('2021-03-01T00:00:00.000Z');
+      const toDate = new Date('2021-04-01T00:00:00.000Z');
+      const first = await makeCost(new Date('2021-03-05T12:00:00.000Z'), 300);
+      await makeCost(new Date('2021-03-20T12:00:00.000Z'), 700);
+
+      const totalInclVat = 1000;
+      const expectedSplit = splitVat(totalInclVat, 21);
+      const transferCount = await Transfer.count();
+      const balanceBefore = await new BalanceService().getBalance(first.fromId);
+
+      const service = new InactiveAdministrativeCostService();
+      const report = await service.createInactiveAdministrativeCostReport({
+        fromDate,
+        toDate,
+        reference: 'Q1 inactive costs',
+      }, ctx.actor);
+
+      expect(report.id).to.be.a('number');
+      expect(report.fromDate.toISOString()).to.equal(fromDate.toISOString());
+      expect(report.toDate.toISOString()).to.equal(toDate.toISOString());
+      expect(report.reference).to.equal('Q1 inactive costs');
+      expect(report.createdBy.id).to.equal(ctx.actor.id);
+      expect(report.count).to.equal(2);
+      expect(report.totalInclVat.getAmount()).to.equal(totalInclVat);
+      expect(report.totalExclVat.getAmount()).to.equal(expectedSplit.exclVat);
+      expect(report.vatAmount.getAmount()).to.equal(expectedSplit.vat);
+      expect(report.vatPercentage).to.equal(21);
+
+      expect(await Transfer.count()).to.equal(transferCount);
+      const balanceAfter = await new BalanceService().getBalance(first.fromId);
+      expect(balanceAfter.amount).to.deep.equal(balanceBefore.amount);
+
+      const stored = await service.getInactiveAdministrativeCostReportById(report.id);
+      expect(stored).to.not.be.undefined;
+      expect(stored.reference).to.equal('Q1 inactive costs');
+      expect(stored.createdBy.id).to.equal(ctx.actor.id);
+      expect(stored.count).to.equal(2);
+      expect(stored.totalInclVat.getAmount()).to.equal(totalInclVat);
+      expect(stored.totalExclVat.getAmount()).to.equal(expectedSplit.exclVat);
+      expect(stored.vatAmount.getAmount()).to.equal(expectedSplit.vat);
+      expect(stored.vatPercentage).to.equal(21);
+
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_CREATE,
+          entityId: String(report.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entry).to.not.be.null;
+      expect(entry.entityType).to.equal(AuditEntityType.INACTIVE_ADMINISTRATIVE_COST_REPORT);
+      expect(entry.actor.id).to.equal(ctx.actor.id);
+    });
+
+    it('should calculate the same figures in the preview and the stored report', async () => {
+      const fromDate = new Date('2021-04-01T00:00:00.000Z');
+      const toDate = new Date('2021-05-01T00:00:00.000Z');
+      await makeCost(new Date('2021-04-10T12:00:00.000Z'), 250);
+      await makeCost(new Date('2021-04-20T12:00:00.000Z'), 750);
+
+      const service = new InactiveAdministrativeCostService();
+      const preview = await service.getInactiveAdministrativeCostReport(fromDate, toDate);
+      const stored = await service.createInactiveAdministrativeCostReport({
+        fromDate,
+        toDate,
+        reference: 'Same period',
+      }, ctx.actor);
+
+      expect(stored.fromDate.toISOString()).to.equal(preview.fromDate.toISOString());
+      expect(stored.toDate.toISOString()).to.equal(preview.toDate.toISOString());
+      expect(stored.count).to.equal(preview.count);
+      expect(stored.totalInclVat.toObject()).to.deep.equal(preview.totalInclVat.toObject());
+      expect(stored.totalExclVat.toObject()).to.deep.equal(preview.totalExclVat.toObject());
+      expect(stored.vatAmount.toObject()).to.deep.equal(preview.vatAmount.toObject());
+      expect(stored.vatPercentage).to.equal(preview.vatPercentage);
+    });
+
+    it('should keep the stored VAT percentage while the preview uses the current setting', async () => {
+      const fromDate = new Date('2021-05-01T00:00:00.000Z');
+      const toDate = new Date('2021-06-01T00:00:00.000Z');
+      await makeCost(new Date('2021-05-15T12:00:00.000Z'), 500);
+
+      const service = new InactiveAdministrativeCostService();
+      const report = await service.createInactiveAdministrativeCostReport({
+        fromDate,
+        toDate,
+        reference: 'VAT snapshot',
+      }, ctx.actor);
+      const stored = await service.getInactiveAdministrativeCostReportById(report.id);
+      const originalHighVatGroupId = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as number;
+      const lowVatGroup = await VatGroup.create({
+        percentage: 9,
+        deleted: false,
+        hidden: false,
+        name: 'Low VAT inactive report',
+      }).save();
+
+      try {
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', lowVatGroup.id);
+
+        const reloaded = await service.getInactiveAdministrativeCostReportById(report.id);
+        expect(reloaded.vatPercentage).to.equal(21);
+        expect(reloaded.totalInclVat.getAmount()).to.equal(stored.totalInclVat.getAmount());
+        expect(reloaded.totalExclVat.getAmount()).to.equal(stored.totalExclVat.getAmount());
+        expect(reloaded.vatAmount.getAmount()).to.equal(stored.vatAmount.getAmount());
+
+        const preview = await service.getInactiveAdministrativeCostReport(fromDate, toDate);
+        expect(preview.vatPercentage).to.equal(9);
+        expect(preview.totalInclVat.getAmount()).to.equal(500);
+        const expectedSplit = splitVat(500, 9);
+        expect(preview.totalExclVat.getAmount()).to.equal(expectedSplit.exclVat);
+        expect(preview.vatAmount.getAmount()).to.equal(expectedSplit.vat);
+      } finally {
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', originalHighVatGroupId);
+        await VatGroup.remove(lowVatGroup);
+      }
+    });
+
+    it('should reject an invalid, reversed or future period with InvalidInputError', async () => {
+      const service = new InactiveAdministrativeCostService();
+      const attempts = [
+        {
+          fromDate: new Date('not a date'),
+          toDate: new Date('2021-07-01T00:00:00.000Z'),
+          reference: 'Invalid',
+        },
+        {
+          fromDate: new Date('2021-07-02T00:00:00.000Z'),
+          toDate: new Date('2021-07-01T00:00:00.000Z'),
+          reference: 'Reversed',
+        },
+        {
+          fromDate: new Date('2021-07-01T00:00:00.000Z'),
+          toDate: new Date('2021-07-01T00:00:00.000Z'),
+          reference: 'Equal',
+        },
+        {
+          fromDate: new Date(),
+          toDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          reference: 'Future',
+        },
+      ];
+
+      for (const params of attempts) {
+        let error: unknown;
+        try {
+          await service.createInactiveAdministrativeCostReport(params, ctx.actor);
+        } catch (e) {
+          error = e;
+        }
+        expect(error).to.be.instanceOf(InvalidInputError);
+      }
+      expect(await InactiveAdministrativeCostReport.count()).to.equal(0);
+    });
+
+    it('should reject an overlapping report and allow an adjacent period', async () => {
+      const fromDate = new Date('2021-06-01T00:00:00.000Z');
+      const toDate = new Date('2021-07-01T00:00:00.000Z');
+      const service = new InactiveAdministrativeCostService();
+      const first = await service.createInactiveAdministrativeCostReport({
+        fromDate,
+        toDate,
+        reference: 'First',
+      }, ctx.actor);
+
+      for (const params of [
+        {
+          fromDate: new Date('2021-06-15T00:00:00.000Z'),
+          toDate: new Date('2021-07-15T00:00:00.000Z'),
+          reference: 'Overlap end',
+        },
+        {
+          fromDate: new Date('2021-06-10T00:00:00.000Z'),
+          toDate: new Date('2021-06-20T00:00:00.000Z'),
+          reference: 'Contained',
+        },
+        {
+          fromDate: new Date('2021-05-15T00:00:00.000Z'),
+          toDate: new Date('2021-07-15T00:00:00.000Z'),
+          reference: 'Containing',
+        },
+      ]) {
+        let error: unknown;
+        try {
+          await service.createInactiveAdministrativeCostReport(params, ctx.actor);
+        } catch (e) {
+          error = e;
+        }
+        expect(error).to.be.instanceOf(ConflictError);
+      }
+
+      const adjacent = await service.createInactiveAdministrativeCostReport({
+        fromDate: toDate,
+        toDate: new Date('2021-08-01T00:00:00.000Z'),
+        reference: 'Adjacent',
+      }, ctx.actor);
+      expect(adjacent.id).to.not.equal(first.id);
+      expect(await InactiveAdministrativeCostReport.count()).to.equal(2);
+    });
+
+    it('should store only one of two concurrent overlapping reports', async () => {
+      const service = new InactiveAdministrativeCostService();
+      const results = await Promise.allSettled([
+        service.createInactiveAdministrativeCostReport({
+          fromDate: new Date('2021-08-01T00:00:00.000Z'),
+          toDate: new Date('2021-09-01T00:00:00.000Z'),
+          reference: 'Race A',
+        }, ctx.actor),
+        service.createInactiveAdministrativeCostReport({
+          fromDate: new Date('2021-08-15T00:00:00.000Z'),
+          toDate: new Date('2021-09-15T00:00:00.000Z'),
+          reference: 'Race B',
+        }, ctx.actor),
+      ]);
+
+      const fulfilled = results.filter((result) => result.status === 'fulfilled');
+      const rejected = results.filter((result) => result.status === 'rejected');
+      expect(fulfilled).to.have.lengthOf(1);
+      expect(rejected).to.have.lengthOf(1);
+      if (rejected[0].status === 'rejected') {
+        expect(rejected[0].reason).to.be.instanceOf(ConflictError);
+      }
+      expect(await InactiveAdministrativeCostReport.count()).to.equal(1);
+    });
+
+    it('should never leave a reported cost deleted when creating a report races deleting the cost', async () => {
+      const cost = await makeCost(new Date('2021-09-15T12:00:00.000Z'));
+      const service = new InactiveAdministrativeCostService();
+      const results = await Promise.allSettled([
+        service.createInactiveAdministrativeCostReport({
+          fromDate: new Date('2021-09-01T00:00:00.000Z'),
+          toDate: new Date('2021-10-01T00:00:00.000Z'),
+          reference: 'Race delete',
+        }, ctx.actor),
+        service.deleteInactiveAdministrativeCost(cost.id, ctx.actor),
+      ]);
+
+      const [reportResult, deleteResult] = results;
+      if (reportResult.status !== 'fulfilled') throw reportResult.reason;
+      const report = reportResult.value;
+      const dbCost = await InactiveAdministrativeCost.findOne({ where: { id: cost.id } });
+
+      if (deleteResult.status === 'fulfilled') {
+        expect(dbCost).to.be.null;
+        expect(report.count).to.equal(0);
+      } else {
+        expect(deleteResult.reason).to.be.instanceOf(ConflictError);
+        expect(dbCost).to.not.be.null;
+        expect(report.count).to.equal(1);
+      }
+    });
+
+    describe('while a charge is not committed yet', () => {
+      // Creates a report while the transaction that charges a user inside its period is still open.
+      async function reportDuringCharge(
+        month: string,
+        charge: (service: InactiveAdministrativeCostService, userId: number) => Promise<InactiveAdministrativeCost>,
+      ) {
+        const user = await createChargeableUser(500);
+        let reportPromise: Promise<InactiveAdministrativeCostReport>;
+        const cost = await runInSerialTransaction(undefined, async (manager) => {
+          const created = await charge(new InactiveAdministrativeCostService(manager), user.id);
+          await manager.query(
+            'UPDATE `transfer` SET `createdAt` = ? WHERE `id` = ?',
+            [toMySQLString(new Date(`${month}-15T12:00:00.000Z`)), created.transfer.id],
+          );
+          reportPromise = new InactiveAdministrativeCostService().createInactiveAdministrativeCostReport({
+            fromDate: new Date(`${month}-01T00:00:00.000Z`),
+            toDate: new Date(`${month}-28T00:00:00.000Z`),
+            reference: 'During a charge',
+          }, ctx.actor);
+          // Gives the report time to finish, which it must not do before this transaction does.
+          await delay(300);
+          return created;
+        });
+        const report = await reportPromise;
+        expect(report.count).to.equal(1);
+        expect(report.totalInclVat.getAmount()).to.equal(cost.amount.getAmount());
+      }
+
+      it('should wait for a single charge and include it', async () => {
+        await reportDuringCharge('2022-05', (service, forId) => service.createInactiveAdministrativeCost({ forId }, ctx.actor));
+      });
+
+      it('should wait for a handout and include it', async () => {
+        // The handout mails after its own commit, which here is still inside the open transaction.
+        sandbox.stub(Notifier.getInstance(), 'notify').resolves();
+        await reportDuringCharge('2022-06', async (service, userId) => {
+          const costs = await service.handOutInactiveAdministrativeCost({ userIds: [userId] }, ctx.actor);
+          expect(costs).to.have.lengthOf(1);
+          return costs[0];
+        });
+      });
+    });
+
+    it('should cancel a report, keep its figures in the audit log and free its costs and period', async () => {
+      const period = {
+        fromDate: new Date('2022-07-01T00:00:00.000Z'),
+        toDate: new Date('2022-08-01T00:00:00.000Z'),
+      };
+      const cost = await makeCost(new Date('2022-07-15T12:00:00.000Z'), 400);
+      const service = new InactiveAdministrativeCostService();
+      const wrong = await service.createInactiveAdministrativeCostReport({ ...period, reference: 'Wrong' }, ctx.actor);
+
+      expect(wrong.cancelledAt).to.be.null;
+      const [reported] = await service.getInactiveAdministrativeCosts({ inactiveAdministrativeCostId: cost.id });
+      expect(reported.reported).to.be.true;
+
+      const cancelled = await service.deleteInactiveAdministrativeCostReport(wrong.id, ctx.actor);
+      expect(cancelled.cancelledAt).to.be.instanceOf(Date);
+      expect(cancelled.version).to.be.greaterThan(wrong.version);
+      expect(cancelled.createdBy.id).to.equal(ctx.actor.id);
+
+      const stored = await service.getInactiveAdministrativeCostReportById(wrong.id);
+      expect(stored.cancelledAt.getTime()).to.equal(cancelled.cancelledAt.getTime());
+      expect(stored.version).to.equal(cancelled.version);
+      const entry = await AuditLogEntry.findOne({
+        where: {
+          action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_DELETE,
+          entityId: String(wrong.id),
+        },
+        order: { id: 'DESC' },
+      });
+      expect(entry.entityType).to.equal(AuditEntityType.INACTIVE_ADMINISTRATIVE_COST_REPORT);
+      expect(entry.actor.id).to.equal(ctx.actor.id);
+      expect(entry.changes).to.deep.equal({
+        fromDate: period.fromDate.toISOString(),
+        toDate: period.toDate.toISOString(),
+        reference: 'Wrong',
+        count: 1,
+        totalInclVat: wrong.totalInclVat.toObject(),
+        totalExclVat: wrong.totalExclVat.toObject(),
+        vatAmount: wrong.vatAmount.toObject(),
+        vatPercentage: 21,
+      });
+
+      const [freed] = await service.getInactiveAdministrativeCosts({ inactiveAdministrativeCostId: cost.id });
+      expect(freed.reported).to.be.false;
+      const right = await service.createInactiveAdministrativeCostReport({ ...period, reference: 'Right' }, ctx.actor);
+      expect(right.count).to.equal(1);
+      expect(right.id).to.be.greaterThan(wrong.id);
+
+      await service.deleteInactiveAdministrativeCostReport(right.id, ctx.actor);
+      await service.deleteInactiveAdministrativeCost(cost.id, ctx.actor);
+      expect(await InactiveAdministrativeCost.findOne({ where: { id: cost.id } })).to.be.null;
+    });
+
+    describe('changing and cancelling a stored report', () => {
+      const period = {
+        fromDate: new Date('2020-05-01T00:00:00.000Z'),
+        toDate: new Date('2020-06-01T00:00:00.000Z'),
+      };
+      let service: InactiveAdministrativeCostService;
+      let pdfService: InactiveAdministrativeCostReportPdfService;
+      let htmls: string[];
+
+      beforeEach(() => {
+        service = new InactiveAdministrativeCostService();
+        pdfService = new InactiveAdministrativeCostReportPdfService();
+        fs.mkdirSync(INACTIVE_ADMINISTRATIVE_COST_REPORT_PDF_LOCATION, { recursive: true });
+        htmls = [];
+        // Every compiled PDF has its own bytes, so a test sees which version it reads.
+        sandbox.stub(PdfCompiler, 'compile').callsFake(async (html: string): Promise<Buffer> => {
+          htmls.push(html);
+          return Buffer.from(`PDF version ${htmls.length}`);
+        });
+      });
+
+      afterEach(async () => {
+        for (const pdf of await InactiveAdministrativeCostReportPdf.find()) {
+          fs.rmSync(pdf.location, { force: true });
+        }
+      });
+
+      async function storeReport(reference: string): Promise<InactiveAdministrativeCostReport> {
+        const report = await service.createInactiveAdministrativeCostReport({ ...period, reference }, ctx.actor);
+        await pdfService.storeIssued(report);
+        return report;
+      }
+
+      function countEntries(action: AuditAction, id: number): Promise<number> {
+        return AuditLogEntry.count({ where: { action, entityId: String(id) } });
+      }
+
+      it('should add a PDF version and audit entry when the reference changes, and keep the figures and first PDF', async () => {
+        const cost = await makeCost(new Date('2020-05-15T12:00:00.000Z'), 400);
+        const report = await storeReport('Original');
+        expect(report.count).to.equal(1);
+        const [firstPdf] = await pdfService.getVersions(report.id);
+
+        const updated = await service.updateInactiveAdministrativeCostReport(report.id, { reference: 'Edited' }, ctx.actor);
+        await pdfService.storeIssued(updated);
+
+        expect(updated.reference).to.equal('Edited');
+        expect(updated.createdBy.id).to.equal(ctx.actor.id);
+        expect(updated.version).to.be.greaterThan(report.version);
+        const figures = (r: InactiveAdministrativeCostReport) => ({
+          fromDate: r.fromDate.getTime(),
+          toDate: r.toDate.getTime(),
+          count: r.count,
+          totalInclVat: r.totalInclVat.toObject(),
+          totalExclVat: r.totalExclVat.toObject(),
+          vatAmount: r.vatAmount.toObject(),
+          vatPercentage: r.vatPercentage,
+          cancelledAt: r.cancelledAt,
+        });
+        expect(figures(updated)).to.deep.equal(figures(report));
+
+        const versions = await pdfService.getVersions(report.id);
+        expect(versions).to.have.lengthOf(2);
+        const [newer, older] = versions;
+        expect(older.id).to.equal(firstPdf.id);
+        expect(older.location).to.equal(firstPdf.location);
+        expect(older.documentVersion).to.equal(firstPdf.documentVersion);
+        expect(newer.documentVersion).to.equal(updated.version);
+        expect((await pdfService.readVersion(older)).toString()).to.equal('PDF version 1');
+        expect((await pdfService.readVersion(newer)).toString()).to.equal('PDF version 2');
+
+        const entry = await AuditLogEntry.findOneOrFail({
+          where: {
+            action: AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_UPDATE,
+            entityId: String(report.id),
+          },
+        });
+        expect(entry.entityType).to.equal(AuditEntityType.INACTIVE_ADMINISTRATIVE_COST_REPORT);
+        expect(entry.actor.id).to.equal(ctx.actor.id);
+        expect(entry.changes).to.deep.equal({ reference: { before: 'Original', after: 'Edited' } });
+
+        // The edited report still covers its costs.
+        await expect(service.deleteInactiveAdministrativeCost(cost.id, ctx.actor)).to.be.rejectedWith(ConflictError);
+      });
+
+      it('should write nothing when the reference is unchanged', async () => {
+        const report = await storeReport('Same');
+
+        const updated = await service.updateInactiveAdministrativeCostReport(report.id, { reference: 'Same' }, ctx.actor);
+        await pdfService.storeIssued(updated);
+
+        expect(updated.version).to.equal(report.version);
+        expect(updated.createdBy.id).to.equal(ctx.actor.id);
+        expect(await pdfService.getVersions(report.id)).to.have.lengthOf(1);
+        expect(htmls).to.have.lengthOf(1);
+        expect(await countEntries(AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_UPDATE, report.id)).to.equal(0);
+      });
+
+      it('should keep the PDFs of a cancelled report and add a CANCELLED version', async () => {
+        const report = await storeReport('Cancel me');
+        const [firstPdf] = await pdfService.getVersions(report.id);
+
+        await pdfService.storeIssued(await service.deleteInactiveAdministrativeCostReport(report.id, ctx.actor));
+
+        const versions = await pdfService.getVersions(report.id);
+        expect(versions).to.have.lengthOf(2);
+        expect(versions[1].id).to.equal(firstPdf.id);
+        expect((await pdfService.readVersion(versions[1])).toString()).to.equal('PDF version 1');
+        expect((await pdfService.readVersion(versions[0])).toString()).to.equal('PDF version 2');
+        expect(htmls[0]).to.not.include('class="watermark"');
+        expect(htmls[1]).to.include('>CANCELLED<');
+      });
+
+      it('should return undefined for an unknown report', async () => {
+        expect(await service.updateInactiveAdministrativeCostReport(9999999, { reference: 'Missing' }, ctx.actor)).to.be.undefined;
+        expect(await service.deleteInactiveAdministrativeCostReport(9999999, ctx.actor)).to.be.undefined;
+      });
+
+      it('should refuse to change or cancel a cancelled report', async () => {
+        const report = await storeReport('Final');
+        const cancelled = await service.deleteInactiveAdministrativeCostReport(report.id, ctx.actor);
+
+        // The same reference conflicts too: a cancelled report is final.
+        for (const reference of ['Changed', 'Final']) {
+          await expect(service.updateInactiveAdministrativeCostReport(report.id, { reference }, ctx.actor))
+            .to.be.rejectedWith(ConflictError);
+        }
+        await expect(service.deleteInactiveAdministrativeCostReport(report.id, ctx.actor)).to.be.rejectedWith(ConflictError);
+
+        const stored = await service.getInactiveAdministrativeCostReportById(report.id);
+        expect(stored.reference).to.equal('Final');
+        expect(stored.cancelledAt.getTime()).to.equal(cancelled.cancelledAt.getTime());
+        expect(stored.version).to.equal(cancelled.version);
+      });
+
+      it('should roll back a change or cancel when the audit entry cannot be written', async () => {
+        const report = await storeReport('Before failure');
+        const [pdf] = await pdfService.getVersions(report.id);
+        sandbox.stub(AuditService.prototype, 'log').rejects(new Error('audit insert failed'));
+
+        await expect(service.updateInactiveAdministrativeCostReport(report.id, { reference: 'After failure' }, ctx.actor))
+          .to.be.rejectedWith('audit insert failed');
+        await expect(service.deleteInactiveAdministrativeCostReport(report.id, ctx.actor))
+          .to.be.rejectedWith('audit insert failed');
+
+        const stored = await service.getInactiveAdministrativeCostReportById(report.id);
+        expect(stored.reference).to.equal('Before failure');
+        expect(stored.cancelledAt).to.be.null;
+        expect(stored.version).to.equal(report.version);
+        expect((await pdfService.getVersions(report.id)).map(({ id }) => id)).to.deep.equal([pdf.id]);
+        expect(fs.existsSync(pdf.location)).to.be.true;
+      });
+
+      it('should cancel a report once when two cancels run at the same time', async () => {
+        const report = await storeReport('Concurrent cancel');
+
+        const results = await Promise.allSettled([
+          service.deleteInactiveAdministrativeCostReport(report.id, ctx.actor),
+          service.deleteInactiveAdministrativeCostReport(report.id, ctx.actor),
+        ]);
+
+        expect(results.filter((result) => result.status === 'fulfilled')).to.have.lengthOf(1);
+        const rejected = results.filter((result) => result.status === 'rejected');
+        expect(rejected).to.have.lengthOf(1);
+        expect(rejected[0].reason).to.be.instanceOf(ConflictError);
+        expect(await countEntries(AuditAction.INACTIVE_ADMINISTRATIVE_COST_REPORT_DELETE, report.id)).to.equal(1);
+      });
+    });
+
+    it('should refuse to store a report when the high VAT group is not set', async () => {
+      const settings = ServerSettingsStore.getInstance();
+      const vatGroupId = settings.getSetting('highVatGroupId') as number;
+      await settings.setSetting('highVatGroupId', -1);
+      let error: unknown;
+      try {
+        await new InactiveAdministrativeCostService().createInactiveAdministrativeCostReport({
+          fromDate: new Date('2022-09-01T00:00:00.000Z'),
+          toDate: new Date('2022-10-01T00:00:00.000Z'),
+          reference: 'No VAT group',
+        }, ctx.actor);
+      } catch (e) {
+        error = e;
+      } finally {
+        await settings.setSetting('highVatGroupId', vatGroupId);
+      }
+      expect(error).to.be.instanceOf(HighVatGroupNotConfiguredError);
+      expect(await InactiveAdministrativeCostReport.count()).to.equal(0);
+    });
+
+    it('should reject deleting a reported cost but still delete an unreported cost', async () => {
+      const fromDate = new Date('2021-10-01T00:00:00.000Z');
+      const toDate = new Date('2021-11-01T00:00:00.000Z');
+      const covered = await makeCost(new Date('2021-10-15T12:00:00.000Z'), 400);
+      const uncovered = await makeCost(new Date('2021-11-15T12:00:00.000Z'), 600);
+      const service = new InactiveAdministrativeCostService();
+      await service.createInactiveAdministrativeCostReport({
+        fromDate,
+        toDate,
+        reference: 'Covered period',
+      }, ctx.actor);
+
+      let deleteError: unknown;
+      try {
+        await service.deleteInactiveAdministrativeCost(covered.id, ctx.actor);
+      } catch (e) {
+        deleteError = e;
+      }
+      expect(deleteError).to.be.instanceOf(ConflictError);
+      expect(await InactiveAdministrativeCost.findOne({ where: { id: covered.id } })).to.not.be.null;
+      expect(await Transfer.findOne({ where: { id: covered.transfer.id } })).to.not.be.null;
+
+      await service.deleteInactiveAdministrativeCost(uncovered.id, ctx.actor);
+      expect(await InactiveAdministrativeCost.findOne({ where: { id: uncovered.id } })).to.be.null;
+      expect(await Transfer.findOne({ where: { id: uncovered.transfer.id } })).to.be.null;
+    });
+
+    it('should include the start transfer date and exclude the end transfer date', async () => {
+      const fromDate = new Date('2021-12-01T00:00:00.000Z');
+      const toDate = new Date('2022-01-01T00:00:00.000Z');
+      await makeCost(new Date('2021-11-30T23:59:59.999Z'), 100);
+      await makeCost(new Date('2021-12-01T00:00:00.000Z'), 200);
+      await makeCost(new Date('2021-12-15T12:00:00.000Z'), 300);
+      await makeCost(new Date('2021-12-31T23:59:59.999Z'), 400);
+      await makeCost(new Date('2022-01-01T00:00:00.000Z'), 500);
+
+      const service = new InactiveAdministrativeCostService();
+      const preview = await service.getInactiveAdministrativeCostReport(fromDate, toDate);
+      expect(preview.count).to.equal(3);
+      expect(preview.totalInclVat.getAmount()).to.equal(900);
+
+      const stored = await service.createInactiveAdministrativeCostReport({
+        fromDate,
+        toDate,
+        reference: 'Boundaries',
+      }, ctx.actor);
+      expect(stored.count).to.equal(3);
+      expect(stored.totalInclVat.getAmount()).to.equal(900);
+      const expectedSplit = splitVat(900, 21);
+      expect(stored.totalExclVat.getAmount()).to.equal(expectedSplit.exclVat);
+      expect(stored.vatAmount.getAmount()).to.equal(expectedSplit.vat);
+    });
+
+    it('should list stored reports newest first, paginate, and load the creator by id', async () => {
+      const service = new InactiveAdministrativeCostService();
+      const first = await service.createInactiveAdministrativeCostReport({
+        fromDate: new Date('2022-01-01T00:00:00.000Z'),
+        toDate: new Date('2022-02-01T00:00:00.000Z'),
+        reference: 'Older',
+      }, ctx.actor);
+      const second = await service.createInactiveAdministrativeCostReport({
+        fromDate: new Date('2022-02-01T00:00:00.000Z'),
+        toDate: new Date('2022-03-01T00:00:00.000Z'),
+        reference: 'Newer',
+      }, ctx.actor);
+
+      await ctx.connection.query(
+        'UPDATE `inactive_administrative_cost_report` SET `createdAt` = ? WHERE `id` = ?',
+        [toMySQLString(new Date('2022-03-02T00:00:00.000Z')), first.id],
+      );
+      await ctx.connection.query(
+        'UPDATE `inactive_administrative_cost_report` SET `createdAt` = ? WHERE `id` = ?',
+        [toMySQLString(new Date('2022-03-03T00:00:00.000Z')), second.id],
+      );
+
+      const [reports, count] = await service.getInactiveAdministrativeCostReports();
+      expect(count).to.equal(2);
+      expect(reports.map((report) => report.id)).to.deep.equal([second.id, first.id]);
+      expect(reports.every((report) => report.createdBy.id === ctx.actor.id)).to.be.true;
+
+      const [page, pageCount] = await service.getInactiveAdministrativeCostReports({ take: 1, skip: 1 });
+      expect(pageCount).to.equal(2);
+      expect(page).to.have.lengthOf(1);
+      expect(page[0].id).to.equal(first.id);
+      expect(page[0].createdBy.id).to.equal(ctx.actor.id);
+
+      const stored = await service.getInactiveAdministrativeCostReportById(first.id);
+      expect(stored.reference).to.equal('Older');
+      expect(stored.createdBy.id).to.equal(ctx.actor.id);
+      expect(await service.getInactiveAdministrativeCostReportById(9999999)).to.be.undefined;
+    });
+
+    it('should expose whether each cost is reported through the list and single cost APIs', async () => {
+      const covered = await makeCost(new Date('2022-03-15T12:00:00.000Z'), 500);
+      const uncovered = await makeCost(new Date('2022-04-15T12:00:00.000Z'), 500);
+      const service = new InactiveAdministrativeCostService();
+
+      expect(covered.reported).to.be.false;
+      const [beforeCovered] = await service.getInactiveAdministrativeCosts({
+        inactiveAdministrativeCostId: covered.id,
+      });
+      expect(beforeCovered.reported).to.be.false;
+      expect(InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(beforeCovered).reported)
+        .to.be.false;
+      expect(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(beforeCovered).reported)
+        .to.be.false;
+
+      await service.createInactiveAdministrativeCostReport({
+        fromDate: new Date('2022-03-01T00:00:00.000Z'),
+        toDate: new Date('2022-04-01T00:00:00.000Z'),
+        reference: 'Reported flags',
+      }, ctx.actor);
+
+      const [afterCovered] = await service.getInactiveAdministrativeCosts({
+        inactiveAdministrativeCostId: covered.id,
+      });
+      expect(afterCovered.reported).to.be.true;
+      expect(InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(afterCovered).reported)
+        .to.be.true;
+      expect(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(afterCovered).reported)
+        .to.be.true;
+
+      const [afterUncovered] = await service.getInactiveAdministrativeCosts({
+        inactiveAdministrativeCostId: uncovered.id,
+      });
+      expect(afterUncovered.reported).to.be.false;
+      expect(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(afterUncovered).reported)
+        .to.be.false;
+
+      const [page] = await service.getPaginatedInactiveAdministrativeCosts({
+        inactiveAdministrativeCostId: covered.id,
+      }, { take: 10, skip: 0 });
+      expect(page).to.have.lengthOf(1);
+      expect(page[0].reported).to.be.true;
+      expect(InactiveAdministrativeCostService.asInactiveAdministrativeCostResponse(page[0]).reported)
+        .to.be.true;
+
+      const [uncoveredPage] = await service.getPaginatedInactiveAdministrativeCosts({
+        inactiveAdministrativeCostId: uncovered.id,
+      }, { take: 10, skip: 0 });
+      expect(uncoveredPage).to.have.lengthOf(1);
+      expect(uncoveredPage[0].reported).to.be.false;
     });
   });
 });

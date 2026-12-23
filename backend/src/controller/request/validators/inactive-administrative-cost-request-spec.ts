@@ -25,8 +25,10 @@
  */
 
 import {
+  CreateInactiveAdministrativeCostReportRequest,
   CreateInactiveAdministrativeCostRequest,
   HandoutInactiveAdministrativeCostsRequest,
+  UpdateInactiveAdministrativeCostReportRequest,
 } from '../inactive-administrative-cost-request';
 import { INVALID_USER_ID } from './validation-errors';
 import {
@@ -36,6 +38,8 @@ import {
   ValidationError,
 } from '../../../helpers/specification-validation';
 import UserService from '../../../service/user-service';
+import { validIsoDate } from './duration-spec';
+import { nonEmptyReference } from './general-validators';
 
 /**
  * Check whether the given forId belongs to a valid user.
@@ -80,4 +84,28 @@ Specification<CreateInactiveAdministrativeCostRequest, ValidationError> {
 export function handoutInactiveAdministrativeCostsRequestSpec():
 Specification<HandoutInactiveAdministrativeCostsRequest, ValidationError> {
   return [verifyAllUserIdsExist];
+}
+
+/**
+ * Specification for an UpdateInactiveAdministrativeCostReportRequest.
+ * Validates that the reference is non-empty.
+ */
+export function updateInactiveAdministrativeCostReportRequestSpec():
+Specification<UpdateInactiveAdministrativeCostReportRequest, ValidationError> {
+  return [
+    [[nonEmptyReference], 'reference', new ValidationError('reference:')],
+  ];
+}
+
+/**
+ * Specification for a CreateInactiveAdministrativeCostReportRequest.
+ * Validates that both dates are ISO 8601 dates and that the reference is non-empty.
+ */
+export function createInactiveAdministrativeCostReportRequestSpec():
+Specification<CreateInactiveAdministrativeCostReportRequest, ValidationError> {
+  return [
+    [[validIsoDate], 'fromDate', new ValidationError('fromDate:')],
+    [[validIsoDate], 'toDate', new ValidationError('toDate:')],
+    [[nonEmptyReference], 'reference', new ValidationError('reference:')],
+  ];
 }

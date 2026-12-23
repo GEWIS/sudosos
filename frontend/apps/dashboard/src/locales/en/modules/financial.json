@@ -256,12 +256,18 @@
           }
         },
         "report": {
-          "title": "Download Administrative Cost Report",
-          "button": "Report",
+          "title": "Administrative Cost Reports",
+          "button": "Reports",
           "fromDate": "From Date (inclusive)",
           "toDate": "To Date (exclusive)",
-          "downloadSuccess": "Report successfully downloaded.",
-          "downloadError": "Failed to download report. Please try again."
+          "reference": "Reference",
+          "period": "Period",
+          "create": "Create report",
+          "empty": "There are no reports yet.",
+          "createSuccess": "Report successfully created.",
+          "cancelled": "Cancelled",
+          "confirmDelete": "Do you want to delete report {number}? The report is cancelled but stays in this list with its PDFs. Its costs can then be deleted again, and its period can be reported again under a new number.",
+          "deleteSuccess": "Report successfully cancelled."
         }
       },
       "transfer": {

@@ -50,6 +50,7 @@ import Config from '../config';
 import BalanceService from './balance-service';
 import PaymentRequestService from './payment-request-service';
 import InactiveAdministrativeCostService from './inactive-administrative-cost-service';
+import InactiveAdministrativeCost from '../entity/transactions/inactive-administrative-cost';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import Fine from '../entity/fine/fine';
 import {
@@ -300,6 +301,7 @@ export default class TransferService extends WithManager {
     await this.loadReversals(transfers);
 
     const fines: Fine[] = [];
+    const inactiveCosts: InactiveAdministrativeCost[] = [];
     for (const transfer of transfers) {
       if (transfer.fine) {
         transfer.fine.transfer = transfer;
@@ -308,9 +310,16 @@ export default class TransferService extends WithManager {
       if (transfer.waivedFines?.fines) {
         fines.push(...transfer.waivedFines.fines);
       }
+      if (transfer.inactiveAdministrativeCost) {
+        transfer.inactiveAdministrativeCost.transfer = transfer;
+        inactiveCosts.push(transfer.inactiveAdministrativeCost);
+      }
     }
     if (fines.length > 0) {
       await new DebtorService(this.manager).markFinesReported(fines);
+    }
+    if (inactiveCosts.length > 0) {
+      await new InactiveAdministrativeCostService(this.manager).markInactiveAdministrativeCostsReported(inactiveCosts);
     }
 
     return [transfers, count];

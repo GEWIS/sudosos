@@ -256,12 +256,18 @@
           }
         },
         "report": {
-          "title": "Administratiekosten Rapport Downloaden",
-          "button": "Rapport",
+          "title": "Administratiekostenrapporten",
+          "button": "Rapporten",
           "fromDate": "Vanaf Datum (inclusief)",
           "toDate": "Tot Datum (exclusief)",
-          "downloadSuccess": "Rapport succesvol gedownload.",
-          "downloadError": "Rapport downloaden mislukt. Probeer het opnieuw."
+          "reference": "Referentie",
+          "period": "Periode",
+          "create": "Rapport aanmaken",
+          "empty": "Er zijn nog geen rapporten.",
+          "createSuccess": "Rapport succesvol aangemaakt.",
+          "cancelled": "Geannuleerd",
+          "confirmDelete": "Wilt u rapport {number} verwijderen? Het rapport wordt geannuleerd, maar blijft met de PDF's in deze lijst staan. De kosten kunnen daarna weer worden verwijderd en de periode kan opnieuw worden gerapporteerd onder een nieuw nummer.",
+          "deleteSuccess": "Rapport succesvol geannuleerd."
         }
       },
       "transfer": {
