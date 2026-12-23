@@ -1009,6 +1009,12 @@ export interface BaseFineHandoutEventResponse {
      */
     'count': number;
     /**
+     * 
+     * @type {DineroObject}
+     * @memberof BaseFineHandoutEventResponse
+     */
+    'totalAmount': DineroObject;
+    /**
      * Whether any fine in this handout event is covered by a stored fine report
      * @type {boolean}
      * @memberof BaseFineHandoutEventResponse
@@ -2995,6 +3001,12 @@ export interface FineHandoutEventResponse {
      * @memberof FineHandoutEventResponse
      */
     'count': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineHandoutEventResponse
+     */
+    'totalAmount': DineroObject;
     /**
      * Whether any fine in this handout event is covered by a stored fine report
      * @type {boolean}
