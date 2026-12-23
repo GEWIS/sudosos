@@ -50,9 +50,6 @@ async function verifyValidUserId<T extends CreateInactiveAdministrativeCostReque
   return user != undefined ? toPass(p) : toFail(INVALID_USER_ID());
 }
 
-/**
- * Check whether all provided userIds belong to existing users.
- */
 async function verifyAllUserIdsExist<T extends HandoutInactiveAdministrativeCostsRequest>(p: T) {
   if (!Array.isArray(p.userIds)) {
     return toFail(new ValidationError('userIds is not an Array.'));

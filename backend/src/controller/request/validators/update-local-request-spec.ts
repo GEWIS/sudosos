@@ -30,7 +30,7 @@ import UpdateLocalRequest from '../update-local-request';
 import { WEAK_PASSWORD } from './validation-errors';
 
 /**
- * Defines rules of a good password
+ * Checks that the password passes the validator's strong password rules.
  */
 export const validPassword = async (p: string) => {
   if (!validator.isStrongPassword(p)) return toFail(WEAK_PASSWORD());

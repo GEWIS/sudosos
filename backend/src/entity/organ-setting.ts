@@ -65,9 +65,6 @@ export interface IOrganSettings {
   themeTier: ThemeTier;
 }
 
-/**
- * Key-value store for organ-specific settings
- */
 @Entity()
 @Unique(['organId', 'key'])
 @Index(['organId', 'key'])

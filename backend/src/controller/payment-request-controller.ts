@@ -129,14 +129,14 @@ export default class PaymentRequestController extends BaseController {
   }
 
   /**
-   * Load the PaymentRequest for the current `/:id` request, caching on `req`
-   * so the policy + handler together only hit the DB once.
+   * Loads the PaymentRequest for the current `/:id` request, caching the result
+   * on `req` so the policy and handler share one query.
    *
    * The full relation set (`for`, `createdBy`, `cancelledBy`, `fulfilledBy`)
    * is loaded so that handlers can serialize the response directly from
    * the cached entity without re-querying.
    *
-   * Returns `null` when there is no `:id` param or the request doesn't exist.
+   * Returns `null` when there is no `:id` param, or `undefined` when no request with that id exists.
    */
   public static async loadPaymentRequest(
     req: RequestWithToken & { paymentRequest?: PaymentRequest | null },
@@ -162,8 +162,9 @@ export default class PaymentRequestController extends BaseController {
   }
 
   /**
-   * Relation for an existing payment request, based only on the `:id` in the
-   * path. The lookup is cached on `req` via {@link loadPaymentRequest}.
+   * Relation for an existing payment request, based on the beneficiary of the
+   * request found by the `:id` in the path. The lookup goes through
+   * {@link loadPaymentRequest}.
    */
   public static async getRelation(req: RequestWithToken): Promise<string> {
     const request = await PaymentRequestController.loadPaymentRequest(

@@ -46,15 +46,8 @@ import { MandatoryNotificationPreferenceError } from '../errors';
  */
 
 export default class UserNotificationController extends BaseController {
-  /**
-   * Reference to the logger instance
-   */
   private logger: Logger = log4js.getLogger('UserNotificationPreferenceController');
 
-  /**
-   * Creates a new UserNotificationPreference controller instance
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -223,11 +216,9 @@ export default class UserNotificationController extends BaseController {
   }
 
   /**
-   * Determines the relation between the user and the notification preference.
-   * - Returns own if user is connected to the notification preference
-   * - Returns all otherwise.
-   * @param req - Express request with user token and filters in query params.
-   * @returns 'own' | 'all'
+   * Returns `own` when the userId query filter matches the token's user, and `all`
+   * otherwise, including when the filters cannot be parsed.
+   * @param req - Request with the user token and the filters in the query.
    */
   static async filterRelation(
     req: RequestWithToken,
@@ -247,11 +238,9 @@ export default class UserNotificationController extends BaseController {
   }
 
   /**
-   * Determines which credentials are needed to get user notification preferences
-   *    all if user is not connected to user notification preference
-   *    own if user is connected to the notification preference
-   * @param req - Request with notification preference id as param
-   * @returns whether notification preference is connected to user token
+   * Returns `own` when the notification preference with the id in the path belongs to the
+   * token's user, and `all` otherwise, including when the preference does not exist.
+   * @param req - Request with the notification preference id in the path.
    */
   static async getRelation(
     req: RequestWithToken,

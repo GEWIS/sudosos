@@ -71,9 +71,6 @@ export interface IUserSettings {
   themeChoice: ThemeChoice;
 }
 
-/**
- * Key-value store for user-specific settings
- */
 @Entity()
 @Unique(['userId', 'key'])
 @Index(['userId', 'key'])

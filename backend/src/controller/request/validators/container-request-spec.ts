@@ -39,7 +39,7 @@ import { INVALID_PRODUCT_ID } from './validation-errors';
 import { ownerIsOrgan } from './general-validators';
 
 /**
- * Validates that param is either a valid Product ID or ProductRequest
+ * Validates that the product ID belongs to an existing product.
  */
 async function validProductId(p: number) {
   const product = await new ProductService().getProductWithOwner(p);
@@ -54,7 +54,6 @@ export function baseContainerRequestSpec<T extends BaseContainerParams>():
 Specification<T, ValidationError> {
   return [
     [catalogNameSpec(), 'name', new ValidationError('Name:')],
-    // Turn our validProduct function into an array subspecification.
     [[createArrayRule([validProductId])], 'products', new ValidationError('Products:')],
   ];
 }

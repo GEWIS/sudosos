@@ -29,9 +29,6 @@ import BannerRequest from '../banner-request';
 import stringSpec from './string-spec';
 import durationSpec from './duration-spec';
 
-/**
- * Validates that the duration is a positive integer.
- */
 const validDuration = (duration: number) => {
   if (duration <= 0 || !Number.isInteger(duration)) {
     return toFail(new ValidationError('Duration must be a positive integer.'));
@@ -39,9 +36,6 @@ const validDuration = (duration: number) => {
   return toPass(duration);
 };
 
-/**
- * Validates that the end date is not in the past.
- */
 const endDateNotInPast = (endDate: string) => {
   if (Date.parse(endDate) <= new Date().getTime()) {
     return toFail(new ValidationError('End date cannot be in the past.'));
@@ -50,15 +44,8 @@ const endDateNotInPast = (endDate: string) => {
 };
 
 /**
- * Full validation spec for BannerRequest. Covers:
- * - name: non-empty string
- * - duration: positive integer
- * - startDate: valid date string
- * - endDate: valid date string, after startDate, and not in the past
- */
-/**
- * Factory that returns a fresh spec per call, preventing ValidationError.join()
- * from mutating shared trace instances across requests.
+ * Builds a fresh spec on each call, preventing `ValidationError.join()` from mutating shared trace
+ * instances across requests.
  */
 export default function bannerRequestSpec(): Specification<BannerRequest, ValidationError> {
   return [

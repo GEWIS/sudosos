@@ -42,9 +42,9 @@
  *
  * A request may have many {@link stripe!StripePaymentIntent | StripePaymentIntent}
  * rows over its lifetime — each call to `startPayment` mints a fresh intent
- * (the user can abandon a session and try again). The request becomes "paid"
- * when at least one of those intents reaches `SUCCEEDED` and its
- * `StripeDeposit.transfer` exists.
+ * (the user can abandon a session and try again). When a linked intent
+ * reaches `SUCCEEDED`, the webhook creates the credit `Transfer` and marks
+ * the request paid.
  *
  * ## Amount immutability
  *
@@ -60,7 +60,7 @@
  * that credits the recipient's balance. `PaymentRequest` is a top-up
  * primitive — callers that do not want a balance credit (e.g. a future
  * "invoice via payment link" flow) must not pre-create their own credit
- * Transfer; the Stripe deposit is the single settlement event.
+ * Transfer; settlement creates the single Transfer.
  *
  * ## Admin escape hatch
  *
@@ -73,8 +73,7 @@
  *
  * ## Out of scope (tracked elsewhere)
  *
- * - Linking back to {@link invoicing!Invoice | Invoice}
- *   (`Invoice.paymentRequest?` lives on the invoice side).
+ * - Linking back to {@link invoicing!Invoice | Invoice}.
  * - Settlement (positive-balance payouts) for disabled users — a separate
  *   primitive, not this one.
  * - Stripe refund handling.
@@ -187,7 +186,6 @@ export default class PaymentRequest extends BaseEntityWithoutId {
   })
   public description: string | null;
 
-  /** Payment attempts (intents) */
   @OneToMany(() => PaymentRequestAttempt, (a) => a.paymentRequest)
   public attempts: PaymentRequestAttempt[];
 

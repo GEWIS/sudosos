@@ -61,10 +61,6 @@ import {
 export default class InvoiceController extends BaseController {
   private logger: Logger = log4js.getLogger('InvoiceController');
 
-  /**
-   * Creates a new Invoice controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -210,7 +206,6 @@ export default class InvoiceController extends BaseController {
       return;
     }
 
-    // Handle request
     try {
       const [invoices, count] = await new InvoiceService().getPaginatedInvoices(
         filters, { take, skip },
@@ -245,7 +240,6 @@ export default class InvoiceController extends BaseController {
     const invoiceId = parseInt(id, 10);
     this.logger.trace('invoice.get', { id });
 
-    // Handle request
     try {
       const returnInvoiceEntries = asBoolean(req.query.returnEntries) ?? true;
 
@@ -287,11 +281,9 @@ export default class InvoiceController extends BaseController {
     const body = req.body as CreateInvoiceRequest;
     this.logger.trace('invoice.create', { forId: body.forId, byId: body.byId });
 
-    // handle request
     try {
       const userDefinedDefaults = await new InvoiceService().getDefaultInvoiceParams(body.forId);
 
-      // If no byId is provided we use the token user id.
       const params: CreateInvoiceParams = {
         ...userDefinedDefaults,
         ...body,
@@ -387,7 +379,6 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice.update', { id, byId: body.byId, state: body.state });
 
     try {
-      // Default byId to token user id.
       const params: UpdateInvoiceParams = {
         ...body,
         invoiceId,
@@ -776,7 +767,7 @@ export default class InvoiceController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get invoice.
+   * Determines which credentials are needed to get invoice.
    * A missing invoice counts as 'own', so a user with own-level permissions reaches
    * the handler and gets a 404 instead of a 403.
    * @param req - Request with invoice id as param

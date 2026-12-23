@@ -55,8 +55,8 @@ export interface NotifyDebtRequest {
  */
 export interface WaiveFinesRequest {
   /**
-   * The amount of fines that have to be waived. Cannot be
-   * negative or more than the total amount of unpaid fines.
+   * The amount of fines to waive. Must be positive and at most the total unpaid fines;
+   * defaults to the total when omitted.
    */
   amount?: DineroObject;
 }

@@ -41,18 +41,11 @@ import { isFail } from '../helpers/specification-validation';
 import { BannerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { validateImageUpload } from '../helpers/image-validation';
 
-/**
- * Controller for managing all routes related to the `banner` entity.
- */
 export default class BannerController extends BaseController {
   private logger: Logger = log4js.getLogger('BannerController');
 
   private fileService: FileService;
 
-  /**
-   * Creates a new banner controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -146,7 +139,6 @@ export default class BannerController extends BaseController {
       return;
     }
 
-    // handle request
     try {
       const [banners, count] = await new BannerService().getBanners(filters, { take, skip });
       res.json(toResponse(banners.map(BannerService.asBannerResponse), count, { take, skip }));
@@ -171,7 +163,6 @@ export default class BannerController extends BaseController {
     const body = req.body as BannerRequest;
     this.logger.trace('banner.create', { request: body });
 
-    // handle request
     try {
       const banner = await new BannerService().createBanner(body, req.token.user);
       res.status(201).json(BannerService.asBannerResponse(banner));
@@ -261,9 +252,7 @@ export default class BannerController extends BaseController {
     const { id } = req.params;
     this.logger.trace('banner.get', { id });
 
-    // handle request
     try {
-      // check if banner in database
       const banner = await new BannerService().getSingleBanner(Number.parseInt(id, 10));
       if (banner) {
         res.json(BannerService.asBannerResponse(banner));
@@ -294,7 +283,6 @@ export default class BannerController extends BaseController {
     const { id } = req.params;
     this.logger.trace('banner.update', { id });
 
-    // handle request
     try {
       const banner = await new BannerService().updateBanner(Number.parseInt(id, 10), body, req.token.user);
       if (banner) {
@@ -323,9 +311,7 @@ export default class BannerController extends BaseController {
     const { id } = req.params;
     this.logger.trace('banner.delete', { id });
 
-    // handle request
     try {
-      // check if banner in database
       const banner = await new BannerService().deleteBanner(Number.parseInt(id, 10), this.fileService, req.token.user);
       if (banner) {
         res.status(204).send();
@@ -365,7 +351,6 @@ export default class BannerController extends BaseController {
       return;
     }
 
-    // handle request
     try {
       const [banners, count] = await new BannerService().getBanners({ active: true }, { take, skip });
       res.json(toResponse(banners.map(BannerService.asBannerResponse), count, { take, skip }));

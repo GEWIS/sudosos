@@ -79,10 +79,6 @@ function verificationFailureMessage(reason: TransferVerificationFailureReason): 
 export default class TransferController extends BaseController {
   private logger: Logger = log4js.getLogger('TransferController');
 
-  /**
-   * Creates a new transfer controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -133,12 +129,11 @@ export default class TransferController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get transaction
-   *        all if user is not connected to transaction
-   *        own if user is connected to transaction
-   *        organ if user is connected to transaction via organ
-   * @param req - Request with transfer id as param
-   * @returns whether transaction is connected to used token
+   * Determines which relation the caller has to the transfer with the id in the request params,
+   * for policy checks: 'organ' when the from or to user is an organ in the caller's token, 'own'
+   * when the caller is the from or to user, and 'all' otherwise.
+   * @param req - Request with the transfer id as param.
+   * @returns The relation to the transfer: `'organ'`, `'own'` or `'all'`.
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const transfer = await new TransferService().getTransfer(parseInt(req.params.id, 10));

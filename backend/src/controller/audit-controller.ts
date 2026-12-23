@@ -32,16 +32,9 @@ import { parseAuditLogFilterParameters } from './request/filters/audit-filters';
 import { AuditErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 
-/**
- * The audit log controller.
- */
 export default class AuditController extends BaseController {
   private logger: Logger = log4js.getLogger('AuditController');
 
-  /**
-   * Creates a new audit controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);

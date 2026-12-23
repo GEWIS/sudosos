@@ -34,21 +34,14 @@ import { InternalServerErrorResponse, SimpleFileErrorResponse, sendError } from 
 import putFileInResponse from '../files/response';
 
 /**
- * This is a mock-controller since there is no actual use for this controller in sudoSOS.
- * This controller allows you to upload files to the server and retrieve them, however
- * in actual production environment we only want to upload files with associations.
- *
- * For example, the product controller would use the file-service to upload files.
+ * Development-only mock for simple file uploads; production uploads files only
+ * with their associations, for example through the product controller and `FileService`.
  */
 export default class SimpleFileController extends BaseController {
   private logger: Logger = log4js.getLogger('SimpleFileController');
 
   private fileService: FileService;
 
-  /**
-   * Creates a new product controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -112,7 +105,6 @@ export default class SimpleFileController extends BaseController {
       return;
     }
 
-    // handle request
     try {
       res.status(201).json(await this.fileService.uploadSimpleFile(
         req.token.user, files.file as UploadedFile, body as SimpleFileRequest,

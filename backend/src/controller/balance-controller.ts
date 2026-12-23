@@ -47,10 +47,6 @@ import {
 export default class BalanceController extends BaseController {
   private logger: Logger = log4js.getLogger('BalanceController');
 
-  /**
-   * Creates a new balance controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);

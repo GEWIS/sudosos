@@ -55,26 +55,19 @@ import {
  *
  * ## Internal Implementation Notes
  * - Token refresh maintains the same access level by preserving the posId property (if present)
- * - POS authentication uses custom expiry settings from server settings
+ * - Tokens for a point-of-sale user use the `jwtExpiryPointOfSale` server setting as expiry
  * - QR confirmation claims the session once and sends a lesser token, scoped to the session's
  *   point of sale, to that point of sale's socket
- * - All methods use the role manager for permission validation
+ * - Every policy callback returns true except point-of-sale authentication, which checks role
+ *   permissions through the role manager
  *
  * @promote
  */
 export default class AuthenticationSecureController extends BaseController {
   private logger: Logger = log4js.getLogger('AuthenticationSecureController');
 
-  /**
-   * Reference to the token handler of the application.
-   */
   protected tokenHandler: TokenHandler;
 
-  /**
-   * Creates a new authentication secure controller instance.
-   * @param options - The options passed to the base controller.
-   * @param tokenHandler - The token handler for creating signed tokens.
-   */
   public constructor(options: BaseControllerOptions, tokenHandler: TokenHandler) {
     super(options);
     this.configureLogger(this.logger);
@@ -295,21 +288,18 @@ export default class AuthenticationSecureController extends BaseController {
     this.logger.trace('authentication.pin_login', { userId: body.userId });
 
     try {
-      // Verify the caller is a POS user
       const tokenUser = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
         sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use PIN authentication.');
         return;
       }
 
-      // Verify the POS user's ID matches the posId in the request
       const pointOfSale = await new PointOfSaleService().getPointOfSaleByUserId(tokenUser.id);
       if (!pointOfSale || pointOfSale.id !== body.posId) {
         sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
-      // Reuse the PIN login constructor logic
       await (AuthenticationController.PINLoginConstructor(this.roleManager,
         this.tokenHandler, body.pin, body.userId, body.posId))(req, res);
     } catch (error) {
@@ -336,21 +326,18 @@ export default class AuthenticationSecureController extends BaseController {
     this.logger.trace('authentication.nfc_login');
 
     try {
-      // Verify the caller is a POS user
       const tokenUser = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
         sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use NFC authentication.');
         return;
       }
 
-      // Verify the POS user's ID matches the posId in the request
       const pointOfSale = await new PointOfSaleService().getPointOfSaleByUserId(tokenUser.id);
       if (!pointOfSale || pointOfSale.id !== body.posId) {
         sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
-      // Look up the NFC authenticator
       const authenticator = await new AuthenticationService().getNfcAuthenticator(body.nfcCode);
       if (authenticator == null || authenticator.user == null) {
         sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
@@ -394,21 +381,18 @@ export default class AuthenticationSecureController extends BaseController {
     this.logger.trace('authentication.ean_login');
 
     try {
-      // Verify the caller is a POS user
       const tokenUser = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
         sendError<AuthErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only POS users can use EAN authentication.');
         return;
       }
 
-      // Verify the POS user's ID matches the posId in the request
       const pointOfSale = await new PointOfSaleService().getPointOfSaleByUserId(tokenUser.id);
       if (!pointOfSale || pointOfSale.id !== body.posId) {
         sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
-      // Look up the EAN authenticator
       const authenticator = await new AuthenticationService().getEanAuthenticator(body.eanCode);
       if (authenticator == null || authenticator.user == null) {
         sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');

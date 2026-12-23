@@ -49,18 +49,11 @@ import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
 import { NotFoundError } from '../errors';
 
-/**
- * Controller for managing all routes related to the `product` entity.
- */
 export default class ProductController extends BaseController {
   private logger: Logger = log4js.getLogger('ProductController');
 
   private fileService: FileService;
 
-  /**
-   * Creates a new product controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -168,7 +161,6 @@ export default class ProductController extends BaseController {
 
     this.logger.trace('product.list', { filters });
 
-    // Handle request
     try {
       const [revisions, count] = await new ProductService().getProducts(filters, { take, skip });
       const records = revisions.map((r) => ProductService.asProductResponse(r));
@@ -195,7 +187,6 @@ export default class ProductController extends BaseController {
     const body = req.body as CreateProductRequest;
     this.logger.trace('product.create', { request: body });
 
-    // handle request
     try {
       const request: CreateProductParams = {
         ...body,
@@ -235,7 +226,6 @@ export default class ProductController extends BaseController {
     const productId = Number.parseInt(id, 10);
     this.logger.trace('product.update', { id, request: body });
 
-    // handle request
     try {
       const params: UpdateProductParams = {
         ...body,
@@ -271,9 +261,7 @@ export default class ProductController extends BaseController {
     const { id } = req.params;
     this.logger.trace('product.get', { id });
 
-    // handle request
     try {
-      // check if product in database
       const [revisions] = await new ProductService()
         .getProducts({ productId: parseInt(id, 10) });
       if (revisions.length > 0) {
@@ -330,7 +318,6 @@ export default class ProductController extends BaseController {
 
     const productId = parseInt(id, 10);
 
-    // handle request
     try {
       if (!(await new ProductService().getProductWithOwner(productId))) {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
@@ -412,7 +399,7 @@ export default class ProductController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to post product
+   * Determines which credentials are needed to post a product.
    *    'all' if user is not connected to the owner
    *    'organ' if the owner is an organ of the user that allows product self-service
    *    'own' if the owner is the user itself
@@ -432,7 +419,7 @@ export default class ProductController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get product
+   * Determines which credentials are needed to get a product.
    *    'all' if user is not connected to product, or the product does not exist
    *    'organ' if user is a member of the organ that owns the product
    *    'own' if user owns the product
@@ -449,7 +436,7 @@ export default class ProductController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to update or delete product
+   * Determines which credentials are needed to update or delete a product.
    *    'all' if user is not connected to product
    *    'organ' if user is connected to product via an organ that allows product self-service,
    *            or if the product does not exist (or is soft deleted), so the handler can return 404

@@ -213,7 +213,7 @@ export default class Transfer extends BaseEntity {
   @OneToOne(() => TerminalPayment, (t) => t.transfer, { nullable: true })
   public terminalPayment: TerminalPayment | null;
 
-  // Each successful attempt has its own credit, even if the request was already fulfilled.
+  // Several historical credits can link to one request, so this is not one-to-one.
   @Index('IDX_transfer_paymentRequestId')
   @ManyToOne(() => PaymentRequest, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'paymentRequestId' })

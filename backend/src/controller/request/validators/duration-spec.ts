@@ -28,9 +28,6 @@ import {
 import Duration from './duration';
 import { INVALID_DATE, INVALID_DATE_DURATION } from './validation-errors';
 
-/**
- * Tests if the string is a valid date.
- */
 export function validDate(d: string) {
   if (Number.isNaN(Date.parse(d))) {
     return toFail(INVALID_DATE());
@@ -69,18 +66,11 @@ export function validIsoDate(d: string) {
   return toPass(d);
 }
 
-/**
- * Tests if the string is valid date or undefined
- */
 export function validOrUndefinedDate(d: string) {
   if (d === undefined) return toPass(d);
   return validDate(d);
 }
 
-/**
- * Tests if the endDate is after startDate
- * @param d - Request to check
- */
 function endAfterStart<T extends Duration>(d: T) {
   if (Date.parse(d.endDate) <= Date.parse(d.startDate)) {
     return toFail(INVALID_DATE_DURATION());

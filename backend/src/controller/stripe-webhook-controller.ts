@@ -42,9 +42,6 @@ import {
 export default class StripeWebhookController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeWebhookController');
 
-  /**
-   * Create a new stripe webhook controller instance
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);

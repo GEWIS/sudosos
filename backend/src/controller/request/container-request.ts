@@ -22,37 +22,23 @@
  * @module catalogue/containers
  */
 
-/**
- * Base parameters shared between container create and update requests.
- */
 export interface BaseContainerParams {
   products: number[],
   public: boolean,
   name: string,
 }
 
-/**
- * Parameters for creating a new `container`.
- */
 export interface CreateContainerParams extends BaseContainerParams {
   ownerId: number,
 }
 
-/**
- * Parameters for updating an existing `container`.
- */
 export interface UpdateContainerParams extends BaseContainerParams {
   id: number
 }
 
-/**
- * Union of create and update container params.
- */
 export type ContainerParams = UpdateContainerParams | CreateContainerParams;
 
-// These are definitions only used by the endpoints since we need the OwnerID
-// But dont want to include them in the type as required but still need
-// strict type checker later down the line.
+// HTTP request bodies: UpdateContainerRequest omits id because it comes from the URL path.
 
 /**
  * API Request for creating a `container` entity.

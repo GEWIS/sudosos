@@ -46,10 +46,6 @@ import { isRbacWriteError } from '../errors';
 export default class RbacController extends BaseController {
   private logger: Logger = log4js.getLogger('RbacController');
 
-  /**
-   * Creates a new rbac controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -155,11 +151,9 @@ export default class RbacController extends BaseController {
   public async getAllRoles(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('rbac.list_roles');
 
-    // handle request
     try {
       const [roles] = await new RBACService().getRoles();
 
-      // Map every role to response
       const responses = roles.map((r) => RBACService.asRoleResponse(r));
       res.json(responses);
     } catch (error) {

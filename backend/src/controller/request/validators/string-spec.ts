@@ -27,9 +27,6 @@ import {
 } from '../../../helpers/specification-validation';
 import { MAX_STRING_SIZE, NULL_VALUE, ZERO_LENGTH_STRING } from './validation-errors';
 
-/**
- * Checks if the string attribute is not an empty string.
- */
 export const nonZeroString = (p: string) => {
   if (p === '') {
     return toFail(ZERO_LENGTH_STRING());
@@ -55,7 +52,7 @@ export const notBlank = (p: string) => {
 };
 
 /**
- * Specification for a required, non-empty NOT NULL varchar(255) column.
+ * Specification for a required, non-blank varchar(255) string.
  */
 export function requiredNonEmptyColumnSpec(): Specification<string, ValidationError> {
   return [notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;

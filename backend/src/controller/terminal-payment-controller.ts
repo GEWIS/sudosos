@@ -43,9 +43,6 @@ import {
 export default class TerminalPaymentController extends BaseController {
   private logger: Logger = log4js.getLogger('TerminalPaymentController');
 
-  /**
-   * Create a new stripe controller instance
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -358,9 +355,9 @@ export default class TerminalPaymentController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get terminalPayments:
-   *   - all if user is not connected
-   *   - own if user is connected
+   * Determines which credentials are needed to get a terminal payment:
+   *   - `own` if the user created it, or is the buyer or creator of its transaction
+   *   - `all` otherwise, and when the terminal payment does not exist
    * @param req - Request with terminalPayment ID as param
    * @returns whether terminalPayment is connected to user token
    */

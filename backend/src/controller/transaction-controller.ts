@@ -71,11 +71,6 @@ function verificationFailureMessage(reason: TransactionVerificationFailureReason
 export default class TransactionController extends BaseController {
   private logger: Logger = log4js.getLogger('TransactionController');
 
-
-  /**
-   * Creates a new transaction controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -169,8 +164,6 @@ export default class TransactionController extends BaseController {
   public async getAllTransactions(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('transaction.list');
 
-    // Parse the filters given in the query parameters. If there are any issues,
-    // the parse method will throw an exception. We will then return a 400 error.
     let filters;
     let take;
     let skip;
@@ -212,7 +205,6 @@ export default class TransactionController extends BaseController {
     const body = req.body as TransactionRequest;
     this.logger.trace('transaction.create', { request: body });
 
-    // handle request
     try {
       // Verify POS token for lesser tokens
       if (req.token.posId) {
@@ -262,7 +254,6 @@ export default class TransactionController extends BaseController {
       const transactionService = new TransactionService();
       transaction = await transactionService.getSingleTransaction(parseInt(parameters.id, 10));
 
-      // If the transaction is undefined, there does not exist a transaction with the given ID
       if (transaction === undefined) {
         sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Unknown transaction ID.');
         return;
@@ -357,7 +348,6 @@ export default class TransactionController extends BaseController {
     const { id } = req.params;
     this.logger.trace('transaction.delete', { id });
 
-    // handle request
     try {
       await new TransactionService().deleteTransaction(parseInt(id, 10), req.token.user);
       res.status(204).send();
@@ -524,7 +514,6 @@ export default class TransactionController extends BaseController {
       const userId = req.token.user.id;
       const { fromId, toId, createdById } = parseGetTransactionsFilters(req);
 
-      // Check direct involvement
       if (fromId === userId || toId === userId || createdById === userId) {
         return 'own';
       }
@@ -541,12 +530,11 @@ export default class TransactionController extends BaseController {
   }
   
   /**
-   * Function to determine which credentials are needed to post transaction
-   *    all if user is not connected to transaction
-   *    other if transaction createdby is and linked via organ
-   *    own if user is connected to transaction
-   * @param req - Request with TransactionRequest in the body
-   * @returns whether transaction is connected to user token
+   * Determines which relation the transaction in the request body has to the caller, for policy
+   * checks: 'own' when the caller both created it and is its from user, 'organ' when a different
+   * creator shares an organ with the caller, and 'all' otherwise.
+   * @param req - Request with the TransactionRequest in its body.
+   * @returns The relation to the requested transaction: `'own'`, `'organ'` or `'all'`.
    */
   static async postRelation(req: RequestWithToken): Promise<string> {
     const request = getRequestBody<TransactionRequest>(req);
@@ -561,12 +549,12 @@ export default class TransactionController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get transactions
-   *    all if user is not connected to transaction
-   *    organ if user is not connected to transaction via organ
-   *    own if user is connected to transaction
-   * @param req - Request with transaction id as param
-   * @returns whether transaction is connected to user token
+   * Determines which relation the caller has to the transaction with the id in the request params,
+   * for policy checks. Returns 'organ' when the from user, createdBy user, point of sale owner or
+   * a sub-transaction's to user is an organ in the caller's token; otherwise 'own' when the caller
+   * is the from user, createdBy user or a sub-transaction's to user; and 'all' otherwise.
+   * @param req - Request with the transaction id as param.
+   * @returns The relation to the transaction: `'organ'`, `'own'` or `'all'`.
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const id = asNumber(req.params.id);

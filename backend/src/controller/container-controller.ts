@@ -46,16 +46,9 @@ import UserService from '../service/user-service';
 import ProductService from '../service/product-service';
 import { NotFoundError } from '../errors';
 
-/**
- * Controller for managing all routes related to the `container` entity.
- */
 export default class ContainerController extends BaseController {
   private logger: Logger = log4js.getLogger('ContainerController');
 
-  /**
-   * Creates a new product controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -140,7 +133,6 @@ export default class ContainerController extends BaseController {
 
     this.logger.trace('container.list', { filters });
 
-    // Handle request
     try {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
@@ -171,7 +163,6 @@ export default class ContainerController extends BaseController {
 
     const containerId = parseInt(id, 10);
 
-    // Handle request
     try {
       const [revisions] = await new ContainerService()
         .getContainers({ containerId, returnProducts: true });
@@ -249,7 +240,6 @@ export default class ContainerController extends BaseController {
     const body = req.body as CreateContainerRequest;
     this.logger.trace('container.create', { request: body });
 
-    // handle request
     try {
       const request: CreateContainerParams = {
         ...body,
@@ -302,7 +292,6 @@ export default class ContainerController extends BaseController {
 
     this.logger.trace('container.list_public', { filters });
 
-    // Handle request
     try {
       const [revisions, count] = await new ContainerService().getContainers(
         filters, { take, skip },
@@ -335,7 +324,6 @@ export default class ContainerController extends BaseController {
     const containerId = Number.parseInt(id, 10);
     this.logger.trace('container.update', { id, request: body });
 
-    // handle request
     try {
       const request: UpdateContainerParams = {
         ...body,
@@ -386,7 +374,7 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to create a container
+   * Determines which credentials are needed to create a container
    *          'all' if user is not connected to the target organ
    *          'organ' if user is connected to the target organ via an organ that allows product self-service
    *          'own' if the target organ is the requesting user itself
@@ -404,7 +392,7 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get container
+   * Determines which credentials are needed to get container
    *          'all' if user is not connected to container, or the container does not exist
    *          'organ' if user is a member of the organ that owns the container
    *          'own' if user owns the container
@@ -428,7 +416,7 @@ export default class ContainerController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to update or delete container
+   * Determines which credentials are needed to update or delete container
    *          'all' if user is not connected to container
    *          'organ' if user is connected to container via an organ that allows product self-service,
    *                  or if the container does not exist (or is soft deleted), so the handler can return 404

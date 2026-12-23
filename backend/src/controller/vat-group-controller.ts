@@ -44,16 +44,9 @@ function verifyVatGroup(vr: VatGroupRequest): boolean {
     && vr.percentage >= 0;
 }
 
-/**
- * Controller for managing all routes related to the `vat group` entity.
- */
 export default class VatGroupController extends BaseController {
   private logger: Logger = log4js.getLogger('VatGroupController');
 
-  /**
-   * Creates a new VAT Group controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -109,8 +102,6 @@ export default class VatGroupController extends BaseController {
   public async getAllVatGroups(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('vat_group.list');
 
-    // Parse the filters given in the query parameters. If there are any issues,
-    // the parse method will throw an exception. We will then return a 400 error.
     let filters;
     let take;
     let skip;
