@@ -637,6 +637,9 @@ export default class TransferService extends WithManager {
       if (parties.length !== partyIds.length || parties.some((u) => u.deleted)) {
         throw new TransferNotReversibleError('USER_DELETED');
       }
+      // The reversal is dated now, so the cache would miss it when its last transfer is dated
+      // later, such as a seller payout whose window is still open.
+      await new BalanceService(this.manager).clearBalanceCache(partyIds);
     }
 
     const reversal = await this.manager.save(Transfer, Object.assign(new Transfer(), {
