@@ -47,7 +47,7 @@ import { ReturnFileType } from '../helpers/pdf';
 /**
  * Controller for the `/payout-requests` endpoints in the
  * {@link payout-requests | payout-requests} module. Status transitions are checked by
- * {@link PayoutRequestService.canUpdateStatus | canUpdateStatus}; approving a request
+ * {@link PayoutRequestService.updateStatus | updateStatus}; approving a request
  * creates its {@link transfers!Transfer | Transfer} in the same transaction.
  */
 export default class PayoutRequestController extends BaseController {
@@ -297,27 +297,17 @@ export default class PayoutRequestController extends BaseController {
     const id = parseInt(parameters.id, 10);
     this.logger.trace(`payout_request.${action}`, { id });
 
-    let payoutRequest;
     try {
-      payoutRequest = await new PayoutRequestService().getSinglePayoutRequest(id);
-    } catch (e) {
-      this.logger.error(`payout_request.${action}.failed`, e);
-      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      return;
-    }
+      const service = new PayoutRequestService();
+      if (state === PayoutRequestState.CANCELLED) {
+        const payoutRequest = await service.getSinglePayoutRequest(id);
+        if (payoutRequest && payoutRequest.requestedBy.id !== req.token.user.id) {
+          sendError<PayoutRequestErrorResponse>(res, 403, 'FORBIDDEN_STATE_CHANGE', 'You can only cancel your own payout requests.');
+          return;
+        }
+      }
 
-    if (payoutRequest === undefined) {
-      sendError<PayoutRequestErrorResponse>(res, 404, 'PAYOUT_REQUEST_NOT_FOUND', 'Unknown payout request ID.');
-      return;
-    }
-
-    if (state === PayoutRequestState.CANCELLED && payoutRequest.requestedBy.id !== req.token.user.id) {
-      sendError<PayoutRequestErrorResponse>(res, 403, 'FORBIDDEN_STATE_CHANGE', 'You can only cancel your own payout requests.');
-      return;
-    }
-
-    try {
-      const updatedPayoutRequest = await new PayoutRequestService().updateStatus(id, state, req.token.user);
+      const updatedPayoutRequest = await service.updateStatus(id, state, req.token.user);
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
     } catch (e) {
       if (e instanceof InsufficientBalanceError) {
