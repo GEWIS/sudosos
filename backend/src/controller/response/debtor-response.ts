@@ -131,12 +131,14 @@ export interface FineResponse extends BaseResponse {
  * @property {string} referenceDate.required - Reference date of fines
  * @property {BaseUserResponse} createdBy.required - User that handed out the fines
  * @property {number} count.required - The amount of fines that were handed out
+ * @property {DineroObject} totalAmount.required - Sum of the fines in this handout event, without subtracting waivers
  * @property {boolean} reported.required - Whether any fine in this handout event is covered by a stored fine report
  */
 export interface BaseFineHandoutEventResponse extends BaseResponse {
   referenceDate: string;
   createdBy: BaseUserResponse;
   count: number;
+  totalAmount: DineroObject;
   reported: boolean;
 }
 

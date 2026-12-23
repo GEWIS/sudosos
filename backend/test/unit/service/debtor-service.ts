@@ -2544,6 +2544,17 @@ describe('DebtorService', (): void => {
       const withoutBalance = Object.assign(new Fine(), fine, { referenceBalance: null });
       expect(DebtorService.asFineResponse(withoutBalance)).to.not.have.property('referenceBalance');
     });
+    it('should sum the fines of a handout', () => {
+      const event = ctx.fines[0].fineHandoutEvent;
+      const fines = [500, 300].map((amount) => Object.assign(new Fine(), { amount: dinero({ amount }) }));
+
+      const response = DebtorService.asBaseFineHandoutEventResponse(Object.assign(new FineHandoutEvent(), event, { fines }));
+      expect(response.count).to.equal(2);
+      expect(response.totalAmount).to.deep.equal(dinero({ amount: 800 }).toObject());
+
+      const empty = DebtorService.asBaseFineHandoutEventResponse(Object.assign(new FineHandoutEvent(), event, { fines: [] }));
+      expect(empty.totalAmount).to.deep.equal(dinero({ amount: 0 }).toObject());
+    });
     it('should expose whether the fine and its handout are reported', () => {
       const fine = ctx.fines[0];
       expect(DebtorService.asFineResponse(Object.assign(new Fine(), fine, { reported: false })).reported).to.be.false;

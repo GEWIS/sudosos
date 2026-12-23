@@ -260,14 +260,16 @@ export default class DebtorService extends WithManager {
   }
 
   static asBaseFineHandoutEventResponse(e: FineHandoutEvent): BaseFineHandoutEventResponse {
+    const fines = e.fines ?? [];
     return {
       id: e.id,
       createdAt: e.createdAt.toISOString(),
       updatedAt: e.updatedAt.toISOString(),
       referenceDate: e.referenceDate.toISOString(),
       createdBy: UserService.asBaseUserResponse(e.createdBy, false),
-      count: e.fines ? e.fines.length : 0,
-      reported: e.reported || (e.fines?.some((fine) => fine.reported) ?? false),
+      count: fines.length,
+      totalAmount: fines.reduce((sum, fine) => sum.add(fine.amount), dinero({ amount: 0 })).toObject(),
+      reported: e.reported || fines.some((fine) => fine.reported),
     };
   }
 
