@@ -155,6 +155,10 @@ async function main() {
   const preExistingInvoicePdfs = new Set(
     fs.existsSync(invoicePdfDir) ? fs.readdirSync(invoicePdfDir) : [],
   );
+  const payoutPdfDir = path.join(backendDir, 'data', 'payout_requests');
+  const preExistingPayoutPdfs = new Set(
+    fs.existsSync(payoutPdfDir) ? fs.readdirSync(payoutPdfDir) : [],
+  );
   const backendOrigin = `http://127.0.0.1:${backendPort}`;
   const backendUrl = `${backendOrigin}/v1`;
   const walletUrl = `http://127.0.0.1:${walletPort}`;
@@ -236,6 +240,13 @@ async function main() {
       for (const entry of fs.readdirSync(invoicePdfDir)) {
         if (!preExistingInvoicePdfs.has(entry)) {
           fs.rmSync(path.join(invoicePdfDir, entry), { force: true });
+        }
+      }
+    }
+    if (fs.existsSync(payoutPdfDir)) {
+      for (const entry of fs.readdirSync(payoutPdfDir)) {
+        if (!preExistingPayoutPdfs.has(entry)) {
+          fs.rmSync(path.join(payoutPdfDir, entry), { force: true });
         }
       }
     }

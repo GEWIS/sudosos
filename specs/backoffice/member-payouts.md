@@ -197,15 +197,15 @@ Run every scenario under `NODE_ENV=test` with real backend RBAC and `scripts/ver
 
 - [x] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on this spec; all `N*` questions resolved (`N1`-`N5`).
 - [x] All 6 payout-request backend PRs (`#623`-`#628`, including Tier 1 blocker `BE-payout-request-pdf-download`) are merged on `develop`, synced into `next` (`0af04bb0e`), and `@sudosos/api` is regenerated.
-- [ ] `canOpenMemberPayouts` in `packages/api/src/backoffice-access.ts:85` checks `get:all:PayoutRequest` only (`N4`), with `backoffice-access.test.ts` and shell stories updated.
-- [ ] Scenario CLI helpers added in `backend/cli/scenario/backoffice-member-payouts.ts` (`arrange-payout-request` with `--state created|approved|denied|cancelled` and `--created-at`, plus `inspect-payout-request` returning request, statuses, linked transfer, requester balance, and stored PDFs).
-- [ ] `scripts/verify.mjs` cleans up newly generated files in `backend/data/payout_requests` after test runs (matching `data/invoices`).
-- [ ] Playwright specs in `e2e/specs/backoffice/member-payouts.spec.ts` map 1:1 to `S1`-`S10` with ARIA handles and backend assertions; proof artifacts saved in `e2e/proof/member-payouts/`.
-- [ ] Unit tests cover `*.pure.ts` (reference formatting, date range conversion, status timeline sorting, secondary-read gating, action eligibility, euro parsing, IBAN mod-97 validation, search params, error mapping), API domain hooks, and views.
-- [ ] Directory and detail views have Storybook stories for loading (matching loaded geometry), empty, failed, not-authorized, and loaded states.
-- [ ] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, EN/NL i18n parity, ledger check).
-- [ ] `pnpm verify backoffice/member-payouts` passes against the isolated backend under `NODE_ENV=test`.
-- [ ] GitHub Project Draft card moved to `In Review`.
+- [x] `canOpenMemberPayouts` in `packages/api/src/backoffice-access.ts:85` checks `get:all:PayoutRequest` only (`N4`), with `backoffice-access.test.ts` and shell stories updated.
+- [x] Scenario CLI helpers added in `backend/cli/scenario/backoffice-member-payouts.ts` (`arrange-payout-request` with `--state created|approved|denied|cancelled` and `--created-at`, plus `inspect-payout-request` returning request, statuses, linked transfer, requester balance, and stored PDFs).
+- [x] `scripts/verify.mjs` cleans up newly generated files in `backend/data/payout_requests` after test runs (matching `data/invoices`).
+- [x] Playwright specs in `e2e/specs/backoffice/member-payouts.spec.ts` map 1:1 to `S1`-`S10` with ARIA handles and backend assertions; proof artifacts saved in `e2e/proof/member-payouts/`.
+- [x] Unit tests cover `*.pure.ts` (reference formatting, date range conversion, status timeline sorting, secondary-read gating, action eligibility, euro parsing, IBAN mod-97 validation, search params, error mapping), API domain hooks, and views.
+- [x] Directory and detail views have Storybook stories for loading (matching loaded geometry), empty, failed, not-authorized, and loaded states.
+- [x] `pnpm check` passes cleanly (0 TS errors, 0 lint warnings, EN/NL i18n parity, ledger check).
+- [x] `pnpm verify backoffice/member-payouts` passes against the isolated backend under `NODE_ENV=test`.
+- [x] GitHub Project Draft card moved to `In Review`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
