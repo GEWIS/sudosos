@@ -868,8 +868,9 @@ test.describe('backoffice/users', () => {
 
     await driver.openTab('Ledger');
     const waivedEntries = driver.ledgerEntryButton('Fines waived');
-    await expect(waivedEntries).toHaveCount(1);
-    await expect(waivedEntries.first()).toContainText(moneyPattern(500));
+    await expect(waivedEntries).toHaveCount(2);
+    await expect(waivedEntries.nth(0)).toContainText(moneyPattern(300));
+    await expect(waivedEntries.nth(1)).toContainText(moneyPattern(200));
 
     const balanceCheck = await scenario.verifyBalances();
     expect(balanceCheck.ok).toBe(true);
