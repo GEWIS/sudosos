@@ -300,6 +300,61 @@ describe('AuthenticationService', (): void => {
       });
       expect(user).to.be.undefined;
     });
+
+    describe('closing the connection', () => {
+      async function expectFailedLoginClosesConnection(
+        stubClient: (bind: sinon.SinonStub, search: sinon.SinonStub) => void,
+      ) {
+        const bind = sinon.stub(Client.prototype, 'bind').resolves();
+        const search = sinon.stub(Client.prototype, 'search');
+        const unbind = sinon.stub(Client.prototype, 'unbind').resolves();
+        stubs.push(bind, search, unbind);
+        stubClient(bind, search);
+
+        const onNewUser = sinon.stub();
+        const user = await new AuthenticationService().LDAPAuthentication('m4141', 'password', onNewUser);
+
+        expect(user).to.be.undefined;
+        expect(onNewUser.called).to.be.false;
+        expect(unbind.callCount).to.equal(1);
+      }
+
+      it('should close it when the user is not found', async () => {
+        await expectFailedLoginClosesConnection((_, search) => {
+          search.resolves({ searchReferences: [], searchEntries: [] });
+        });
+      });
+      it('should close it when the user has no email', async () => {
+        await expectFailedLoginClosesConnection((_, search) => {
+          search.resolves({ searchReferences: [], searchEntries: [{ ...ctx.validADUser, mail: '' }] });
+        });
+      });
+      it('should close it when the search fails', async () => {
+        await expectFailedLoginClosesConnection((_, search) => {
+          search.rejects(new Error('search failed'));
+        });
+      });
+      it('should close it when the password is wrong', async () => {
+        await expectFailedLoginClosesConnection((bind, search) => {
+          search.resolves({ searchReferences: [], searchEntries: [ctx.validADUser] });
+          bind.onSecondCall().rejects(new Error('invalid credentials'));
+        });
+      });
+      it('should close it when the reader cannot bind', async () => {
+        await expectFailedLoginClosesConnection((bind) => {
+          bind.rejects(new Error('invalid credentials'));
+        });
+      });
+      it('should not connect when the password is empty', async () => {
+        const bind = sinon.stub(Client.prototype, 'bind').resolves();
+        stubs.push(bind);
+
+        const user = await new AuthenticationService().LDAPAuthentication('m4141', '', sinon.stub());
+
+        expect(user).to.be.undefined;
+        expect(bind.called).to.be.false;
+      });
+    });
   });
   describe('Hash Authentication', () => {
     async function verifyLogin<T extends HashBasedAuthenticationMethod>(
@@ -556,42 +611,48 @@ describe('AuthenticationService', (): void => {
       });
 
       it('should not migrate PIN hash if already using new rounds', async () => {
-        await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-          const pin = '5678';
-          // Bcrypt has a minimum of 4 rounds, so genSalt(1) actually creates 4 rounds
-          const newRounds = 4;
+        const authConfig = Config.get().auth;
+        const originalPinRounds = authConfig.bcryptRoundsPin;
+        authConfig.bcryptRoundsPin = 1;
 
-          const newSalt = await bcrypt.genSalt(newRounds);
-          const newHash = await bcrypt.hash(pin, newSalt);
+        try {
+          await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+            const pin = '5678';
+            // Bcrypt has a minimum of 4 rounds, so genSalt(1) actually creates 4 rounds
+            const newRounds = 4;
 
-          expect(extractBcryptRounds(newHash)).to.equal(newRounds);
+            const newSalt = await bcrypt.genSalt(newRounds);
+            const newHash = await bcrypt.hash(pin, newSalt);
 
-          const pinAuthenticator = Object.assign(new PinAuthenticator(), {
-            user,
-            hash: newHash,
+            expect(extractBcryptRounds(newHash)).to.equal(newRounds);
+
+            const pinAuthenticator = Object.assign(new PinAuthenticator(), {
+              user,
+              hash: newHash,
+            });
+            await pinAuthenticator.save();
+
+            const originalHash = pinAuthenticator.hash;
+
+            const service = new AuthenticationService();
+            const context = {
+              roleManager: ctx.roleManager,
+              tokenHandler: ctx.tokenHandler,
+            };
+
+            const result = await service.HashAuthentication(pin, pinAuthenticator, context);
+            expect(result).to.not.be.undefined;
+
+            // Give any background write time to land.
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            const unchangedAuth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
+            expect(unchangedAuth).to.not.be.null;
+            expect(unchangedAuth.hash).to.equal(originalHash);
           });
-          await pinAuthenticator.save();
-
-          const originalHash = pinAuthenticator.hash;
-
-          const service = new AuthenticationService();
-          const context = {
-            roleManager: ctx.roleManager,
-            tokenHandler: ctx.tokenHandler,
-          };
-
-          const result = await service.HashAuthentication(pin, pinAuthenticator, context);
-          expect(result).to.not.be.undefined;
-
-          // Give any background write time to land.
-          await new Promise((resolve) => setTimeout(resolve, 100));
-
-          const unchangedAuth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
-          expect(unchangedAuth).to.not.be.null;
-          expect(extractBcryptRounds(unchangedAuth.hash)).to.equal(newRounds);
-          // Verify rounds are still the same (hash itself might differ due to salt, but rounds should match)
-          expect(extractBcryptRounds(unchangedAuth.hash)).to.equal(extractBcryptRounds(originalHash));
-        });
+        } finally {
+          authConfig.bcryptRoundsPin = originalPinRounds;
+        }
       });
 
       it('should not migrate non-PIN authenticators', async () => {
@@ -639,7 +700,7 @@ describe('AuthenticationService', (): void => {
         expect(localAuthenticator).to.be.null;
 
         const tokenInfo = await new AuthenticationService().createResetToken(user);
-        const auth = await new AuthenticationService().resetLocalUsingToken(tokenInfo.resetToken, tokenInfo.password, 'Password');
+        const auth = await new AuthenticationService().resetLocalUsingToken(tokenInfo.resetToken, 'Password');
         localAuthenticator = await LocalAuthenticator.findOne({ where: { user: { id: user.id } }, relations: {
           user: true,
         } });
@@ -654,7 +715,7 @@ describe('AuthenticationService', (): void => {
         await expect(new AuthenticationService().compareHash('Password2', auth.hash)).to.eventually.be.true;
 
         const tokenInfo = await new AuthenticationService().createResetToken(user);
-        auth = await new AuthenticationService().resetLocalUsingToken(tokenInfo.resetToken, tokenInfo.password, 'Password');
+        auth = await new AuthenticationService().resetLocalUsingToken(tokenInfo.resetToken, 'Password');
 
         expect(auth).to.not.be.undefined;
         await expect(new AuthenticationService().compareHash('Password', auth.hash)).to.eventually.be.true;
@@ -665,7 +726,7 @@ describe('AuthenticationService', (): void => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const service = new AuthenticationService();
         const tokenInfo = await service.createResetToken(user);
-        await service.resetLocalUsingToken(tokenInfo.resetToken, tokenInfo.password, 'NewPassword1!');
+        await service.resetLocalUsingToken(tokenInfo.resetToken, 'NewPassword1!');
 
         const entries = await AuditLogEntry.find({
           where: {
@@ -752,7 +813,7 @@ describe('AuthenticationService', (): void => {
           password: 'Password2!',
         })).to.not.be.undefined;
 
-        await service.resetLocalUsingToken(first.resetToken, first.password, 'Password2!');
+        await service.resetLocalUsingToken(first.resetToken, 'Password2!');
         expect(await service.isResetTokenRequestValid({
           accountMail: user.email,
           token: first.password,
@@ -947,6 +1008,7 @@ describe('AuthenticationService', (): void => {
 
         expect(initialMemberships).to.have.length(3);
         const user1Index = initialMemberships.find(m => m.userId === users[1].id).index;
+        const user2Index = initialMemberships.find(m => m.userId === users[2].id).index;
         const user3Index = initialMemberships.find(m => m.userId === users[3].id).index;
 
         // Remove user[2], keep users[1] and users[3], and add user[4].
@@ -971,9 +1033,8 @@ describe('AuthenticationService', (): void => {
 
         // User[4] should get the lowest available index, which is user[2]'s old index.
         const user4After = updatedMemberships.find(m => m.userId === users[4].id);
-        expect(user4After.index).to.be.a('number');
+        expect(user4After.index).to.equal(user2Index);
 
-        // Clean up
         await OrganMembership.delete({ organId: organ.id });
       });
     });
@@ -1019,10 +1080,9 @@ describe('AuthenticationService', (): void => {
         const user4Membership = memberships.find(m => m.userId === users[4].id);
         const user5Membership = memberships.find(m => m.userId === users[5].id);
 
-        expect(user4Membership.index).to.be.a('number');
-        expect(user5Membership.index).to.be.a('number');
+        expect(user4Membership.index).to.equal(1);
+        expect(user5Membership.index).to.equal(3);
 
-        // Verify no duplicate indices
         const allIndices = memberships.map(m => m.index);
         const uniqueIndices = new Set(allIndices);
         expect(uniqueIndices.size).to.equal(allIndices.length);

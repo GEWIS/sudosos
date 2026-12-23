@@ -339,7 +339,7 @@ export default class AuthenticationController extends BaseController {
         return;
       }
 
-      await service.resetLocalUsingToken(resetToken, body.token, body.password);
+      await service.resetLocalUsingToken(resetToken, body.password);
       res.status(204).send();
       return;
     } catch (error) {
