@@ -81,36 +81,22 @@ export default class SyncController extends BaseController {
     this.logger.trace('sync.dry_run');
 
     try {
-      const serviceFilter: UserSyncServiceType[] = [];
-      if (req.query.service !== undefined) {
-        const services = Array.isArray(req.query.service) ? req.query.service : [req.query.service];
-        for (const rawService of services) {
-          if (typeof rawService !== 'string' || rawService.trim() === '') {
-            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + String(rawService) + '.');
-            return;
-          }
-
-          const service = rawService.toLowerCase();
-          let serviceType: UserSyncServiceType;
-          if (service === 'ldap') {
-            serviceType = UserSyncServiceType.LDAP;
-          } else if (service === 'gewisdb') {
-            serviceType = UserSyncServiceType.GEWISDB;
-          } else {
-            sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + rawService + '.');
-            return;
-          }
-
-          if (!serviceFilter.includes(serviceType)) {
-            serviceFilter.push(serviceType);
-          }
+      const { service = [] } = req.query;
+      const serviceFilter = new Set<UserSyncServiceType>();
+      for (const rawService of Array.isArray(service) ? service : [service]) {
+        const serviceType = Object.values(UserSyncServiceType)
+          .find((type) => typeof rawService === 'string' && type === rawService.toLowerCase());
+        if (!serviceType) {
+          sendError<SyncErrorResponse>(res, 400, 'INVALID_SERVICE', 'Invalid service: ' + String(rawService) + '.');
+          return;
         }
+        serviceFilter.add(serviceType);
       }
 
       const syncServiceFactory = new UserSyncServiceFactory();
       const syncServices = syncServiceFactory.createSyncServices({
         roleManager: this.roleManager,
-        serviceFilter: serviceFilter.length > 0 ? serviceFilter : undefined,
+        serviceFilter: serviceFilter.size > 0 ? [...serviceFilter] : undefined,
       });
 
       if (syncServices.length === 0) {

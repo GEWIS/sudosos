@@ -24,7 +24,7 @@
 
 import { PaginationParameters } from '../helpers/pagination';
 import { AuthenticatorStatusResponse, BaseUserResponse, UserResponse } from '../controller/response/user-response';
-import QueryFilter, { FilterMapping } from '../helpers/query-filter';
+import QueryFilter from '../helpers/query-filter';
 import User, { LocalUserTypes, TermsOfServiceStatus, TOSRequired, UserType } from '../entity/user/user';
 import TermsOfServiceAcceptance from '../entity/user/terms-of-service-acceptance';
 import TermsOfServiceService from './terms-of-service-service';
@@ -205,56 +205,27 @@ export default class UserService extends WithManager {
    * @param params - The filter params to apply
    */
   public static getOptions(params: UserFilterParameters = {}): FindManyOptions<User> {
-    const filterMapping: FilterMapping = {
-      active: 'active',
-      ofAge: 'ofAge',
-      id: 'id',
-      deleted: 'deleted',
-    };
-
-    const relations: FindOptionsRelations<User> = UserService.getUserRelations({ pos: true });
-
-    const { id, type, email, ...otherParams } = params;
-    const baseWhere = QueryFilter.createFilterWhereClause(filterMapping, otherParams);
-
-    let idFilter: any;
-    if (id !== undefined) {
-      if (Array.isArray(id)) {
-        idFilter = In(id);
-      } else {
-        idFilter = id;
-      }
-    }
-
+    const { id, type, email, deleted = false, allowDeleted, pointOfSaleId, allowPos } = params;
     const where: FindOptionsWhere<User> = {
-      ...baseWhere,
-      ...(idFilter !== undefined ? { id: idFilter } : {}),
+      ...QueryFilter.createFilterWhereClause({ active: 'active', ofAge: 'ofAge' }, params),
+      ...(id !== undefined ? { id: Array.isArray(id) ? In(id) : id } : {}),
     };
-    if (type !== undefined) where.type = Array.isArray(type) ? In(type) : type;
+
     if (email !== undefined) {
       where.email = Raw((alias) => `LOWER(${alias}) = :email`, { email: email.trim().toLowerCase() });
     }
-
-    if (params.allowDeleted) {
-      delete where.deleted;
-    } else if (params.deleted === undefined) {
-      where.deleted = false;
-    }
+    if (!allowDeleted) where.deleted = deleted;
+    if (pointOfSaleId !== undefined) where.pointOfSale = { id: pointOfSaleId };
 
     // A pointOfSaleId filter must include POINT_OF_SALE users; otherwise exclude them
     // unless a type filter or allowPos asks for them.
-    if (params.pointOfSaleId !== undefined) {
-      where.pointOfSale = { id: params.pointOfSaleId };
-    } else if (!params.type && !params.allowPos) {
+    if (type !== undefined) {
+      where.type = Array.isArray(type) ? In(type) : type;
+    } else if (pointOfSaleId === undefined && !allowPos) {
       where.type = Not(UserType.POINT_OF_SALE);
     }
 
-    const options: FindManyOptions<User> = {
-      where,
-      order: { id: 'DESC' },
-    };
-
-    return { ...options, relations };
+    return { where, order: { id: 'DESC' }, relations: UserService.getUserRelations({ pos: true }) };
   }
 
   /**
@@ -266,88 +237,72 @@ export default class UserService extends WithManager {
     filters: UserFilterParameters = {}, pagination: PaginationParameters = {},
   ): Promise<[User[], number]> {
     const { take, skip } = pagination;
+    const { organId, assignedRoleIds, search } = filters;
 
-    const processedFilters = { ...filters };
-    if (filters.organId) {
-      const userIds = await OrganMembership
-        .find({ where: { organ: { id: filters.organId } }, relations: {
-          user: true,
-        } });
-      processedFilters.id = userIds.map((auth) => auth.user.id);
+    let { id } = filters;
+    if (organId) {
+      const memberships = await this.manager.find(OrganMembership, { where: { organId } });
+      id = memberships.map((membership) => membership.userId);
     }
-    if (filters.assignedRoleIds) {
-      const assignedRoles = await AssignedRole
-        .find({ where: { roleId: In(filters.assignedRoleIds as number[]) } });
-      const userIds = assignedRoles.map((r) => r.userId);
-      if (processedFilters.id && Array.isArray(processedFilters.id)) {
-        processedFilters.id = processedFilters.id.filter((id) => userIds.includes(id));
-      } else if (processedFilters.id) {
-        processedFilters.id = userIds.includes(processedFilters.id as number) ? processedFilters.id : [-1];
-      } else {
-        processedFilters.id = userIds;
-      }
+    if (assignedRoleIds) {
+      const assignedRoles = await this.manager.find(AssignedRole, { where: { roleId: In([assignedRoleIds].flat()) } });
+      id = UserService.intersectIds(id, assignedRoles.map((r) => r.userId));
     }
+    if (search) id = UserService.intersectIds(id, await this.searchUserIds(search, filters));
 
-    let searchUserIds: number[] | undefined;
-    if (processedFilters.search) {
-      const escapeLikeWildcard = (value: string) => value.replace(/[%_]/g, '\\$&');
-      const searchTerms = processedFilters.search.split(' ').slice(0, 2).map(term => `%${escapeLikeWildcard(term)}%`);
-      const fullNameSearch = `%${escapeLikeWildcard(processedFilters.search)}%`;
-      const memberIdMatch = processedFilters.search.trim().match(/^m?(\d+)$/i);
-      const memberIdTerm = memberIdMatch ? `${memberIdMatch[1]}%` : undefined;
+    return this.manager.findAndCount(User, { ...UserService.getOptions({ ...filters, id }), take, skip });
+  }
 
-      const searchBuilder = this.manager.createQueryBuilder(User, 'user')
-        .leftJoin('user.memberUser', 'memberUser')
-        .select('user.id', 'id')
-        .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
+  /** The found IDs that the ID filter allows. Without a filter, all of them are allowed. */
+  private static intersectIds(filter: number | number[] | undefined, found: number[]): number[] {
+    if (filter === undefined) return found;
+    const allowed = new Set([filter].flat());
+    return found.filter((id) => allowed.has(id));
+  }
 
-      if (!processedFilters.allowDeleted) {
-        searchBuilder.andWhere('user.deleted = :deleted', { deleted: processedFilters.deleted ?? false });
-      }
+  /**
+   * Finds users by name, nickname, email address or member ID, except point of sale users.
+   * @param search - The text to search for.
+   * @param filters - Whether to find deleted users, as in {@link getOptions}.
+   */
+  private async searchUserIds(
+    search: string, { deleted = false, allowDeleted }: Pick<UserFilterParameters, 'deleted' | 'allowDeleted'>,
+  ): Promise<number[]> {
+    const escapeLikeWildcard = (value: string) => value.replace(/[%_]/g, '\\$&');
+    const searchTerms = search.split(' ').slice(0, 2).map((term) => `%${escapeLikeWildcard(term)}%`);
+    const fullNameSearch = `%${escapeLikeWildcard(search)}%`;
+    const memberIdMatch = search.trim().match(/^m?(\d+)$/i);
+    const memberIdTerm = memberIdMatch ? `${memberIdMatch[1]}%` : undefined;
 
-      searchBuilder.andWhere(new Brackets(qb => {
-        qb.where('CONCAT(user.firstName, \' \', COALESCE(user.nickname, \'\'), \' \', user.lastName) LIKE :name')
-          .orWhere('CONCAT(user.firstName, \' \', user.lastName) LIKE :name');
+    const searchBuilder = this.manager.createQueryBuilder(User, 'user')
+      .leftJoin('user.memberUser', 'memberUser')
+      .select('user.id', 'id')
+      .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
 
-        searchTerms.forEach((term, index) => {
-          qb.orWhere(`user.firstName LIKE :term${index}`)
-            .orWhere(`user.nickname LIKE :term${index}`)
-            .orWhere(`user.lastName LIKE :term${index}`)
-            .orWhere(`user.email LIKE :term${index}`);
-        });
+    if (!allowDeleted) searchBuilder.andWhere('user.deleted = :deleted', { deleted });
 
-        if (memberIdTerm) {
-          qb.orWhere('CAST(memberUser.memberId AS CHAR) LIKE :memberIdTerm');
-        }
-      }), {
-        name: fullNameSearch,
-        ...Object.fromEntries(searchTerms.map((term, index) => [`term${index}`, term])),
-        ...(memberIdTerm ? { memberIdTerm } : {}),
+    searchBuilder.andWhere(new Brackets((qb) => {
+      qb.where('CONCAT(user.firstName, \' \', COALESCE(user.nickname, \'\'), \' \', user.lastName) LIKE :name')
+        .orWhere('CONCAT(user.firstName, \' \', user.lastName) LIKE :name');
+
+      searchTerms.forEach((term, index) => {
+        qb.orWhere(`user.firstName LIKE :term${index}`)
+          .orWhere(`user.nickname LIKE :term${index}`)
+          .orWhere(`user.lastName LIKE :term${index}`)
+          .orWhere(`user.email LIKE :term${index}`);
       });
 
-      const searchResults = await searchBuilder.getRawMany();
-      searchUserIds = searchResults.map((r) => r.id);
-
-      if (processedFilters.id) {
-        const existingIds = Array.isArray(processedFilters.id) ? processedFilters.id : [processedFilters.id];
-        processedFilters.id = existingIds.filter((id) => searchUserIds.includes(id));
-        if (processedFilters.id.length === 0) {
-          // An invalid ID ensures no users match.
-          processedFilters.id = [-1];
-        }
-      } else {
-        // Use an invalid ID if no search results.
-        processedFilters.id = searchUserIds.length > 0 ? searchUserIds : [-1];
+      if (memberIdTerm) {
+        qb.orWhere('CAST(memberUser.memberId AS CHAR) LIKE :memberIdTerm');
       }
+    }), {
+      name: fullNameSearch,
+      ...Object.fromEntries(searchTerms.map((term, index) => [`term${index}`, term])),
+      ...(memberIdTerm ? { memberIdTerm } : {}),
+    });
 
-      // Remove search from filters as it's now handled via id filter
-      delete processedFilters.search;
-    }
-
-    const users = await this.manager.find(User, { ...UserService.getOptions(processedFilters), take, skip });
-    const count = await this.manager.count(User, UserService.getOptions(processedFilters));
-
-    return [users, count];
+    const users = await searchBuilder.getRawMany<{ id: number }>();
+    return users.map((user) => user.id);
   }
 
   /**
@@ -698,50 +653,44 @@ export default class UserService extends WithManager {
     const currentVersion = await TermsOfServiceService.getCurrentVersion();
     if (params.version !== currentVersion) return AcceptTosResult.NOT_CURRENT_VERSION;
 
-    class AlreadyAcceptedError extends Error {}
+    return runInTransaction(this.manager, async (manager) => {
+      const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
+      if (!user) return AcceptTosResult.USER_NOT_FOUND;
 
-    try {
-      return await runInTransaction(this.manager, async (manager) => {
-        const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
-        if (!user) return AcceptTosResult.USER_NOT_FOUND;
-
-        const existing = await manager.findOne(TermsOfServiceAcceptance, {
-          where: { userId, versionNumber: params.version },
-        });
-        if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
-
-        try {
-          await manager.save(TermsOfServiceAcceptance, {
-            userId,
-            versionNumber: params.version,
-          } as TermsOfServiceAcceptance);
-        } catch (error) {
-          if (error instanceof QueryFailedError) throw new AlreadyAcceptedError();
-          throw error;
-        }
-
-        const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
-        await manager.update(User, userId, {
-          extensiveDataProcessing: params.extensiveDataProcessing,
-        });
-        if (withdrawsConsent) {
-          await new WrappedService(manager).deleteWrappedForUser(userId);
-        }
-        await new AuditService(manager).log(user, {
-          action: AuditAction.USER_ACCEPT_TOS,
-          entityType: AuditEntityType.USER,
-          entityId: userId,
-          changes: {
-            version: params.version,
-            extensiveDataProcessing: params.extensiveDataProcessing,
-          },
-        });
-        return AcceptTosResult.SUCCESS;
+      const existing = await manager.findOne(TermsOfServiceAcceptance, {
+        where: { userId, versionNumber: params.version },
       });
-    } catch (error) {
-      if (error instanceof AlreadyAcceptedError) return AcceptTosResult.ALREADY_ACCEPTED;
-      throw error;
-    }
+      if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+
+      try {
+        await manager.save(TermsOfServiceAcceptance, {
+          userId,
+          versionNumber: params.version,
+        } as TermsOfServiceAcceptance);
+      } catch (error) {
+        // Another request accepted this version since the check. Nothing is written yet, so there is nothing to undo.
+        if (error instanceof QueryFailedError) return AcceptTosResult.ALREADY_ACCEPTED;
+        throw error;
+      }
+
+      const withdrawsConsent = user.extensiveDataProcessing && !params.extensiveDataProcessing;
+      await manager.update(User, userId, {
+        extensiveDataProcessing: params.extensiveDataProcessing,
+      });
+      if (withdrawsConsent) {
+        await new WrappedService(manager).deleteWrappedForUser(userId);
+      }
+      await new AuditService(manager).log(user, {
+        action: AuditAction.USER_ACCEPT_TOS,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: {
+          version: params.version,
+          extensiveDataProcessing: params.extensiveDataProcessing,
+        },
+      });
+      return AcceptTosResult.SUCCESS;
+    });
   }
 
   /**

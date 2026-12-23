@@ -51,10 +51,7 @@ import AuthenticationService from '../service/authentication-service';
 import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
 import UpdatePinRequest from './request/update-pin-request';
-import UserService, {
-  AcceptTosResult,
-  UserFilterParameters,
-} from '../service/user-service';
+import UserService, { AcceptTosResult } from '../service/user-service';
 import { parseGetContainerFilters } from './request/filters/container-filters';
 import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
 import { parseGetProductFilters } from './request/filters/product-filters';
@@ -77,6 +74,7 @@ import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
 import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import Transaction from '../entity/transactions/transaction';
 import UpdateKeyResponse from './response/update-key-response';
+import { UserResponse } from './response/user-response';
 import { FinancialMutationResponse } from './response/financial-mutation-response';
 import {
   AcceptTosErrorResponse,
@@ -90,7 +88,6 @@ import {
 import { randomBytes } from 'crypto';
 import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
-import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
 import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError } from '../errors';
@@ -104,6 +101,28 @@ import OrganSettingsStore from '../organ-settings/organ-settings-store';
 import { PatchOrganSettingsRequest } from './request/organ-settings-request';
 import { THEME_KEY_MAX_LENGTH, THEME_KEY_PATTERN } from '../entity/organ-setting';
 import TermsOfServiceService from '../service/terms-of-service-service';
+
+/** Why the changes to a user are not valid, or undefined when they are. */
+function findInvalidField(body: UpdateUserRequest): string | undefined {
+  const nullField = (['firstName', 'lastName', 'email'] as const).find((field) => body[field] === null);
+  if (nullField) return `The ${nullField} field cannot be null.`;
+  if (body.firstName?.length === 0) return 'The firstName field cannot be empty.';
+
+  const longField = (['firstName', 'lastName', 'email'] as const).find((field) => body[field]?.length > 64);
+  if (longField) return `The ${longField} field is too long.`;
+  if (body.email !== undefined && !validator.isEmail(body.email)) return 'Invalid email.';
+  if (body.nickname?.length > 64) return 'The nickname field is too long.';
+  return undefined;
+}
+
+/** Why an account cannot expire on the given date, or undefined when it can. */
+function findExpiryDateProblem(expiryDate: Date): string | undefined {
+  if (isNaN(expiryDate.getTime())) return 'The expiryDate field is not a valid date.';
+  const cap = new Date();
+  cap.setMonth(cap.getMonth() + 18);
+  if (expiryDate > cap) return 'The expiryDate field cannot be more than 18 months in the future.';
+  return undefined;
+}
 
 export default class UserController extends BaseController {
   private logger: Logger = log4js.getLogger('UserController');
@@ -474,11 +493,42 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * Returns whether the token in the request is allowed to see the email field
-   * of a User with the given relation (own/organ/all).
+   * Removes the email from the users, unless the token in the request is allowed to see
+   * the email field of a User with the given relation (own/organ/all).
    */
-  private async canSeeEmail(req: RequestWithToken, relation: string): Promise<boolean> {
-    return this.roleManager.can(req.token.roles, 'get', relation, 'User', ['email']);
+  private async hideForbiddenEmails(req: RequestWithToken, relation: string, users: UserResponse[]): Promise<void> {
+    if (await this.roleManager.can(req.token.roles, 'get', relation, 'User', ['email'])) return;
+    users.forEach((user) => { user.email = undefined; });
+  }
+
+  /**
+   * Parse query parameters, or send the error response when they are invalid.
+   * @param res - The response to send errors on
+   * @param parse - Parses the parameters, and throws when one is invalid
+   * @returns The parsed parameters, or undefined if a response was sent
+   */
+  private parseQueryOrRespond<T>(res: Response, parse: () => T): T | undefined {
+    try {
+      return parse();
+    } catch (e) {
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return undefined;
+    }
+  }
+
+  /**
+   * Find the user with the given id, or send the error response.
+   * @param id - The id of the user
+   * @param res - The response to send errors on
+   * @param options - Which users to include, see {@link UserService.getSingleUser}
+   * @returns The user, or undefined if a response was sent
+   */
+  private async findUserOrRespond(
+    id: number, res: Response, options?: { allowDeleted?: boolean, allowPos?: boolean },
+  ): Promise<User | undefined> {
+    const user = await new UserService().getSingleUser(id, options);
+    if (!user) sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
+    return user;
   }
 
   /**
@@ -513,27 +563,19 @@ export default class UserController extends BaseController {
    * @param type - Only send users of this type, instead of the type in the query
    */
   private async sendUsers(req: RequestWithToken, res: Response, type?: UserType): Promise<void> {
-    let take;
-    let skip;
-    let filters: UserFilterParameters;
-    try {
-      const pagination = parseRequestPagination(req);
-      filters = parseGetUsersFilters(req, type);
-      take = pagination.take;
-      skip = pagination.skip;
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      pagination: parseRequestPagination(req),
+      filters: parseGetUsersFilters(req, type),
+    }));
+    if (!query) return;
+    const { filters, pagination } = query;
 
     try {
-      const [users, count] = await new UserService().getUsers(filters, { take, skip });
+      const [users, count] = await new UserService().getUsers(filters, pagination);
       const tosStatuses = await new TermsOfServiceService().getUsersTosStatus(users);
       const records = users.map((u) => UserService.asUserResponse(u, true, tosStatuses.get(u.id)));
-      if (!await this.canSeeEmail(req, 'all')) {
-        records.forEach((u) => { u.email = undefined; });
-      }
-      res.status(200).json(toResponse(records, count, { take, skip }));
+      await this.hideForbiddenEmails(req, 'all', records);
+      res.status(200).json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('user.list.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -624,11 +666,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.update_pin', { id: params.id });
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(params.id, 10));
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(params.id, 10), res);
+      if (!user) return;
 
       await new AuthenticationService().setUserAuthenticationHash(user,
         updatePinRequest.pin.toString(), PinAuthenticator, req.token.user);
@@ -664,11 +703,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.update_nfc', { id: params.id });
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(params.id, 10));
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(params.id, 10), res);
+      if (!user) return;
 
       await new AuthenticationService().setUserAuthenticationNfc(user,
         updateNfcRequest.nfcCode.toString(), NfcAuthenticator, req.token.user);
@@ -697,11 +733,8 @@ export default class UserController extends BaseController {
 
     try {
       // Include deleted users so admins can unlink stale NFC cards.
-      const user = await new UserService().getSingleUser(parseInt(parameters.id, 10), { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(parameters.id, 10), res, { allowDeleted: true });
+      if (!user) return;
 
       const authService = new AuthenticationService();
       if (!await authService.hasNfcAuthenticator(parseInt(parameters.id, 10))) {
@@ -770,14 +803,11 @@ export default class UserController extends BaseController {
 
     try {
       // Include deleted users and POS users so admins can revoke stale keys.
-      const user = await new UserService().getSingleUser(parseInt(params.id, 10), {
+      const user = await this.findUserOrRespond(parseInt(params.id, 10), res, {
         allowDeleted: true,
         allowPos: true,
       });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      if (!user) return;
 
       await new AuthenticationService().deleteKeyAuthenticator(parseInt(params.id, 10), req.token.user);
       res.status(204).send();
@@ -809,11 +839,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = Number.parseInt(parameters.id, 10);
-      const user = await new UserService().getSingleUser(id);
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(id, res);
+      if (!user) return;
 
       if (!LocalUserTypes.includes(user.type)) {
         sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'Local password can only be set for local user accounts.');
@@ -876,37 +903,24 @@ export default class UserController extends BaseController {
     const parameters = req.params;
     this.logger.trace('user.get_organ_members', { id: parameters.id });
 
-    let take;
-    let skip;
-    try {
-      const pagination = parseRequestPagination(req);
-      take = pagination.take;
-      skip = pagination.skip;
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const pagination = this.parseQueryOrRespond(res, () => parseRequestPagination(req));
+    if (!pagination) return;
 
     try {
       const organId = asNumber(parameters.id);
-      const user = await new UserService().getSingleUser(organId, { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(organId, res, { allowDeleted: true });
+      if (!user) return;
 
       if (user.type !== UserType.ORGAN) {
         sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'User is not of type ORGAN.');
         return;
       }
 
-      const [members, count] = await new UserService().getUsers({ organId }, { take, skip });
+      const [members, count] = await new UserService().getUsers({ organId }, pagination);
       const tosStatuses = await new TermsOfServiceService().getUsersTosStatus(members);
       const records = members.map((u) => UserService.asUserResponse(u, true, tosStatuses.get(u.id)));
-      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
-        records.forEach((u) => { u.email = undefined; });
-      }
-      res.status(200).json(toResponse(records, count, { take, skip }));
+      await this.hideForbiddenEmails(req, UserController.getRelation(req), records);
+      res.status(200).json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('user.get_organ_members.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -930,16 +944,11 @@ export default class UserController extends BaseController {
 
     try {
       // Include deleted users so admins can audit closed accounts.
-      const user = await new UserService().getSingleUser(asNumber(parameters.id), { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(asNumber(parameters.id), res, { allowDeleted: true });
+      if (!user) return;
 
       const response = UserService.asUserResponse(user, true, await new TermsOfServiceService().getUserTosStatus(user));
-      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
-        response.email = undefined;
-      }
+      await this.hideForbiddenEmails(req, UserController.getRelation(req), [response]);
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.get.failed', error);
@@ -971,9 +980,7 @@ export default class UserController extends BaseController {
       }
       const user = await new UserService().createUser(body, req.token.user);
       const response = UserService.asUserResponse(user, true);
-      if (!await this.canSeeEmail(req, 'all')) {
-        response.email = undefined;
-      }
+      await this.hideForbiddenEmails(req, 'all', [response]);
       res.status(201).json(response);
     } catch (error) {
       this.logger.error('user.create.failed', error);
@@ -1004,68 +1011,28 @@ export default class UserController extends BaseController {
       sendError<UserErrorResponse>(res, 400, 'DELETE_VIA_PATCH_FORBIDDEN', 'Cannot delete a user via PATCH; use DELETE /users/:id.');
       return;
     }
-    const nullField = (['firstName', 'lastName', 'email'] as const).find((field) => body[field] === null);
-    if (nullField) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', `The ${nullField} field cannot be null.`);
-      return;
-    }
-    if (body.firstName !== undefined && body.firstName.length === 0) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The firstName field cannot be empty.');
-      return;
-    }
-    if (body.firstName !== undefined && body.firstName.length > 64) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The firstName field is too long.');
-      return;
-    }
-    if (body.lastName !== undefined && body.lastName.length > 64) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The lastName field is too long.');
-      return;
-    }
-    if (body.email !== undefined) {
-      if (body.email.length > 64) {
-        sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The email field is too long.');
-        return;
-      }
-      if (!validator.isEmail(body.email)) {
-        sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'Invalid email.');
-        return;
-      }
-    }
-    if (body.nickname?.length > 64) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', 'The nickname field is too long.');
+    const invalidField = findInvalidField(body);
+    if (invalidField) {
+      sendError<UserErrorResponse>(res, 400, 'INVALID_FIELD', invalidField);
       return;
     }
     if (body.nickname === '') body.nickname = null;
 
-    let parsedExpiryDate: Date | null | undefined = undefined;
-    if (body.expiryDate !== undefined) {
-      if (body.expiryDate === null) {
-        parsedExpiryDate = null;
-      } else {
-        parsedExpiryDate = new Date(body.expiryDate);
-        if (isNaN(parsedExpiryDate.getTime())) {
-          sendError<UserErrorResponse>(res, 400, 'INVALID_EXPIRY_DATE', 'The expiryDate field is not a valid date.');
-          return;
-        }
-        const cap = new Date();
-        cap.setMonth(cap.getMonth() + 18);
-        if (parsedExpiryDate > cap) {
-          sendError<UserErrorResponse>(res, 400, 'INVALID_EXPIRY_DATE', 'The expiryDate field cannot be more than 18 months in the future.');
-          return;
-        }
-      }
+    // Null clears the expiry date, and undefined leaves it as it is.
+    const newExpiryDate = body.expiryDate == null ? body.expiryDate as null | undefined : new Date(body.expiryDate);
+    const expiryDateProblem = newExpiryDate ? findExpiryDateProblem(newExpiryDate) : undefined;
+    if (expiryDateProblem) {
+      sendError<UserErrorResponse>(res, 400, 'INVALID_EXPIRY_DATE', expiryDateProblem);
+      return;
     }
 
     try {
       const id = parseInt(parameters.id, 10);
-      const user = await new UserService().getSingleUser(id);
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(id, res);
+      if (!user) return;
 
       const isLocalUser = LocalUserTypes.includes(user.type);
-      if (parsedExpiryDate !== undefined && !isLocalUser) {
+      if (newExpiryDate !== undefined && !isLocalUser) {
         sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', 'The expiryDate field can only be set for local user accounts.');
         return;
       }
@@ -1084,14 +1051,12 @@ export default class UserController extends BaseController {
 
       const { expiryDate, ...fields } = body;
       const changes = expiryDate === undefined ? fields : {
-        ...fields, expiryDate: parsedExpiryDate, expiryNotificationSent: false,
+        ...fields, expiryDate: newExpiryDate, expiryNotificationSent: false,
       };
       await new UserService().patchUser(id, changes, req.token.user);
       const updatedUser = await new UserService().getSingleUser(id);
       const response = UserService.asUserResponse(updatedUser, true);
-      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
-        response.email = undefined;
-      }
+      await this.hideForbiddenEmails(req, UserController.getRelation(req), [response]);
       res.status(200).json(response);
     } catch (error) {
       this.logger.error('user.update.failed', error);
@@ -1168,9 +1133,7 @@ export default class UserController extends BaseController {
 
       const tosStatus = await new TermsOfServiceService().getUserTosStatus(nfc.user);
       const userResponse = UserService.asUserResponse(nfc.user, false, tosStatus);
-      if (!await this.canSeeEmail(req, 'all')) {
-        userResponse.email = undefined;
-      }
+      await this.hideForbiddenEmails(req, 'all', [userResponse]);
       res.status(200).json(userResponse);
     } catch (error) {
       this.logger.error('user.find_by_nfc.failed', error);
@@ -1327,30 +1290,21 @@ export default class UserController extends BaseController {
     const parameters = req.params;
     this.logger.trace('user.get_products', { id: parameters.id });
 
-    let filters;
-    let take;
-    let skip;
-    try {
-      filters = parseGetProductFilters(req, { includeOwnerId: false });
-      const pagination = parseRequestPagination(req);
-      take = pagination.take;
-      skip = pagination.skip;
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: parseGetProductFilters(req, { includeOwnerId: false }),
+      pagination: parseRequestPagination(req),
+    }));
+    if (!query) return;
+    const { filters, pagination } = query;
 
     try {
       const id = parseInt(parameters.id, 10);
-      const owner = await new UserService().getSingleUser(id);
-      if (owner == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const owner = await this.findUserOrRespond(id, res);
+      if (!owner) return;
 
-      const [revisions, count] = await new ProductService().getProducts(filters, { take, skip }, owner);
+      const [revisions, count] = await new ProductService().getProducts(filters, pagination, owner);
       const records = revisions.map((r) => ProductService.asProductResponse(r));
-      res.json(toResponse(records, count, { take, skip }));
+      res.json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('user.get_products.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1377,30 +1331,21 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_containers', { id });
 
-    let filters;
-    let take;
-    let skip;
-    try {
-      filters = parseGetContainerFilters(req, { includeOwnerId: false });
-      const pagination = parseRequestPagination(req);
-      take = pagination.take;
-      skip = pagination.skip;
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: parseGetContainerFilters(req, { includeOwnerId: false }),
+      pagination: parseRequestPagination(req),
+    }));
+    if (!query) return;
+    const { filters, pagination } = query;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10));
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res);
+      if (!user) return;
 
       const [revisions, count] = await new ContainerService()
-        .getContainers(filters, { take, skip }, user);
+        .getContainers(filters, pagination, user);
       const records = revisions.map((r) => ContainerService.asContainerResponse(r));
-      res.json(toResponse(records, count, { take, skip }));
+      res.json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('user.get_containers.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1425,29 +1370,18 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_points_of_sale', { id });
 
-    let take;
-    let skip;
-    try {
-      const pagination = parseRequestPagination(req);
-      take = pagination.take;
-      skip = pagination.skip;
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const pagination = this.parseQueryOrRespond(res, () => parseRequestPagination(req));
+    if (!pagination) return;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10));
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res);
+      if (!user) return;
 
       const service = new PointOfSaleService();
-      const [revisions, count] = await service.getPointsOfSale({}, { take, skip }, user);
+      const [revisions, count] = await service.getPointsOfSale({}, pagination, user);
       const details = await service.getDetails(revisions);
       const records = revisions.map((r) => PointOfSaleService.asPointOfSaleResponse(r, details.get(r)));
-      res.json(toResponse(records, count, { take, skip }));
+      res.json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('user.get_points_of_sale.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1483,35 +1417,20 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_transactions', { id });
 
-    let filters;
-    try {
-      filters = parseGetTransactionsFilters(req);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
-
-    let take;
-    let skip;
-    try {
-      const pagination = parseRequestPagination(req);
-      take = pagination.take;
-      skip = pagination.skip;
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: parseGetTransactionsFilters(req),
+      pagination: parseRequestPagination(req),
+    }));
+    if (!query) return;
+    const { filters, pagination } = query;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10), { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
-      const [transactions, count] = await new TransactionService().getTransactions(filters, { take, skip }, user);
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
+      if (!user) return;
+      const [transactions, count] = await new TransactionService().getTransactions(filters, pagination, user);
       const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
 
-      res.status(200).json(toResponse(records, count, { take, skip }));
+      res.status(200).json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('user.get_transactions.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1536,20 +1455,12 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_sales_report', { id });
 
-    let filters: { fromDate: Date, tillDate: Date };
-    try {
-      filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const filters = this.parseQueryOrRespond(res, () => asFromAndTillDate(req.query.fromDate, req.query.tillDate));
+    if (!filters) return;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10), { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
+      if (!user) return;
 
       const report = await (new SalesReportService()).getReport({ ...filters, forId: user.id });
       res.status(200).json(ReportService.asReportResponse(report));
@@ -1580,24 +1491,17 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_sales_report_pdf', { id });
 
-    let filters: { fromDate: Date, tillDate: Date };
-    let description: string;
-    let fileType: ReturnFileType;
-    try {
-      filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
-      description = req.query.description ? String(req.query.description) : undefined;
-      fileType = asReturnFileType(req.query.fileType);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: asFromAndTillDate(req.query.fromDate, req.query.tillDate),
+      description: req.query.description ? String(req.query.description) : undefined,
+      fileType: asReturnFileType(req.query.fileType),
+    }));
+    if (!query) return;
+    const { filters, description, fileType } = query;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10), { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
+      if (!user) return;
       const service = new SalesReportService();
       await reportPDFhelper(res)(service, filters, description, user.id, fileType);
     } catch (error) {
@@ -1630,22 +1534,16 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_purchase_report_pdf', { id });
 
-    let filters: { fromDate: Date, tillDate: Date };
-    let fileType: ReturnFileType;
-    try {
-      filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
-      fileType = asReturnFileType(req.query.fileType);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: asFromAndTillDate(req.query.fromDate, req.query.tillDate),
+      fileType: asReturnFileType(req.query.fileType),
+    }));
+    if (!query) return;
+    const { filters, fileType } = query;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10), { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
+      if (!user) return;
       const service = new BuyerReportService();
       await (reportPDFhelper(res))(service, filters, undefined, user.id, fileType);
     } catch (error) {
@@ -1676,20 +1574,12 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_purchase_report', { id });
 
-    let filters: { fromDate: Date, tillDate: Date };
-    try {
-      filters = asFromAndTillDate(req.query.fromDate, req.query.tillDate);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const filters = this.parseQueryOrRespond(res, () => asFromAndTillDate(req.query.fromDate, req.query.tillDate));
+    if (!filters) return;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10), { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
+      if (!user) return;
 
       const report = await (new BuyerReportService()).getReport({ ...filters, forId: user.id });
       res.status(200).json(ReportService.asReportResponse(report));
@@ -1721,37 +1611,22 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_transfers', { id });
 
-    let filters;
-    try {
-      filters = parseGetTransferFilters(req);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
-
-    let take;
-    let skip;
-    try {
-      const pagination = parseRequestPagination(req);
-      take = pagination.take;
-      skip = pagination.skip;
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: parseGetTransferFilters(req),
+      pagination: parseRequestPagination(req),
+    }));
+    if (!query) return;
+    const { filters, pagination } = query;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10));
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res);
+      if (!user) return;
 
       const [transfers, count] = await new TransferService().getTransfers(
-        { ...filters }, { take, skip }, user,
+        { ...filters }, pagination, user,
       );
       const records = transfers.map((t) => TransferService.asTransferResponse(t));
-      res.json(toResponse(records, count, { take, skip }));
+      res.json(toResponse(records, count, pagination));
     } catch (error) {
       this.logger.error('user.get_transfers.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -1781,22 +1656,16 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_payment_requests', { id });
 
-    let filters;
-    let pagination;
-    try {
-      filters = parseGetPaymentRequestsFilters(req, { ignoreForId: true });
-      pagination = parseRequestPagination(req);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e instanceof Error ? e.message : String(e));
-      return;
-    }
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: parseGetPaymentRequestsFilters(req, { ignoreForId: true }),
+      pagination: parseRequestPagination(req),
+    }));
+    if (!query) return;
+    const { filters, pagination } = query;
 
     try {
-      const user = await new UserService().getSingleUser(parseInt(id, 10));
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(parseInt(id, 10), res);
+      if (!user) return;
 
       const service = new PaymentRequestService();
       const [rows, count] = await service.getPaymentRequests(
@@ -1828,11 +1697,8 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
       // Include deleted users so admins can audit closed accounts.
-      const user = await new UserService().getSingleUser(id, { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(id, res, { allowDeleted: true });
+      if (!user) return;
 
       const rolesWithPermissions = await this.roleManager.getRoles(user, true);
       const response = rolesWithPermissions.map((r) => RBACService.asRoleResponse(r));
@@ -1865,38 +1731,27 @@ export default class UserController extends BaseController {
     const parameters = req.params;
     this.logger.trace('user.get_financial_mutations', { id: parameters.id });
 
-    let filters;
-    let take;
-    let skip;
-    let cursor;
-    try {
-      filters = parseGetFinancialMutationsFilters(req);
+    const query = this.parseQueryOrRespond(res, () => {
+      const filters = parseGetFinancialMutationsFilters(req);
       const pagination = parseRequestPagination(req);
-      take = pagination.take;
-      skip = pagination.skip;
-      if (req.query.cursor !== undefined) {
-        if (req.query.skip !== undefined) throw new InvalidInputError('Cannot combine cursor and skip.');
-        cursor = decodeFinancialMutationCursor(req.query.cursor);
-      }
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+      if (req.query.cursor === undefined) return { filters, pagination };
+      if (req.query.skip !== undefined) throw new InvalidInputError('Cannot combine cursor and skip.');
+      return { filters, pagination, cursor: decodeFinancialMutationCursor(req.query.cursor) };
+    });
+    if (!query) return;
+    const { filters, pagination, cursor } = query;
 
     try {
       const id = parseInt(parameters.id, 10);
       // Include deleted users so admins can audit closed accounts.
-      const user = await new UserService().getSingleUser(id, { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(id, res, { allowDeleted: true });
+      if (!user) return;
 
-      const { records: mutations, count, nextCursor } = await new UserService().getUserFinancialMutations(user, filters, { take, skip }, cursor);
+      const { records: mutations, count, nextCursor } = await new UserService().getUserFinancialMutations(user, filters, pagination, cursor);
       const records = mutations.map((mutation): FinancialMutationResponse => (mutation instanceof Transaction
         ? { type: 'transaction', mutation: TransactionService.asBaseTransactionResponse(mutation) }
         : { type: 'transfer', mutation: TransferService.asTransferResponse(mutation) }));
-      res.status(200).json(toCursorResponse(records, count, { take, skip }, nextCursor));
+      res.status(200).json(toCursorResponse(records, count, pagination, nextCursor));
     } catch (error) {
       if (error instanceof UnknownFinancialMutationCursorError) {
         sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', error.message);
@@ -1925,11 +1780,8 @@ export default class UserController extends BaseController {
     try {
       const id = parseInt(parameters.id, 10);
 
-      const user = await new UserService().getSingleUser(id, { allowDeleted: true });
-      if (user == null) {
-        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
-        return;
-      }
+      const user = await this.findUserOrRespond(id, res, { allowDeleted: true });
+      if (!user) return;
 
       const deposits = await StripeService.getProcessingStripeDepositsFromUser(id);
       res.status(200).json(deposits.map((d) => StripeService.asStripeDepositResponse(d)));
@@ -2360,9 +2212,7 @@ export default class UserController extends BaseController {
       await new UserService().updateUserType(user, body.userType, req.token.user);
       const updatedUser = await new UserService().getSingleUser(userId);
       const response = UserService.asUserResponse(updatedUser, true);
-      if (!await this.canSeeEmail(req, UserController.getRelation(req))) {
-        response.email = undefined;
-      }
+      await this.hideForbiddenEmails(req, UserController.getRelation(req), [response]);
       res.status(200).json(response);
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -2387,21 +2237,14 @@ export default class UserController extends BaseController {
   public async getRecentlyChargedUsers(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('user.list_recently_charged');
 
-    let pagination;
-    try {
-      pagination = parseRequestPagination(req);
-    } catch (e) {
-      sendError<UserErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
-      return;
-    }
+    const pagination = this.parseQueryOrRespond(res, () => parseRequestPagination(req));
+    if (!pagination) return;
 
     try {
       const [users, count] = await new TransactionService()
         .getRecentlyChargedUsers(req.token.user.id, pagination);
       const records = users.map((u) => UserService.asUserResponse(u));
-      if (!await this.canSeeEmail(req, 'all')) {
-        records.forEach((u) => { u.email = undefined; });
-      }
+      await this.hideForbiddenEmails(req, 'all', records);
       res.status(200).json(toResponse(records, count, pagination));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
