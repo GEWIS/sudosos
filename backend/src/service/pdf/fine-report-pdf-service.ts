@@ -28,6 +28,7 @@ import FineReportPdf from '../../entity/file/fine-report-pdf';
 import User from '../../entity/user/user';
 import { createFineReportPdf, IFineReportPdf } from '../../html/fine-report.html';
 import { FINE_REPORT_PDF_LOCATION } from '../../files/storage';
+import { formatDutchDate, formatLastIncludedDutchDate } from '../../helpers/timestamps';
 
 export default class FineReportPdfService extends StoredPdfService<FineReport, FineReportPdf, IFineReportPdf> {
   readonly location = FINE_REPORT_PDF_LOCATION;
@@ -50,8 +51,8 @@ export default class FineReportPdfService extends StoredPdfService<FineReport, F
     return {
       number: `SDS-FR-${String(entity.id).padStart(4, '0')}`,
       reference: entity.reference,
-      fromDate: entity.fromDate.toLocaleDateString('nl-NL'),
-      toDate: entity.toDate.toLocaleDateString('nl-NL'),
+      fromDate: formatDutchDate(entity.fromDate),
+      toDate: formatLastIncludedDutchDate(entity.toDate),
       count: entity.count,
       handedOut: entity.handedOut.toFormat(),
       waivedCount: entity.waivedCount,

@@ -28,6 +28,7 @@ import InactiveAdministrativeCostReportPdf from '../../entity/file/inactive-admi
 import User from '../../entity/user/user';
 import { createInactiveAdministrativeCostReportPdf, IInactiveAdministrativeCostReportPdf } from '../../html/inactive-administrative-cost-report.html';
 import { INACTIVE_ADMINISTRATIVE_COST_REPORT_PDF_LOCATION } from '../../files/storage';
+import { formatDutchDate, formatLastIncludedDutchDate } from '../../helpers/timestamps';
 
 export default class InactiveAdministrativeCostReportPdfService extends StoredPdfService<InactiveAdministrativeCostReport, InactiveAdministrativeCostReportPdf, IInactiveAdministrativeCostReportPdf> {
   readonly location = INACTIVE_ADMINISTRATIVE_COST_REPORT_PDF_LOCATION;
@@ -50,8 +51,8 @@ export default class InactiveAdministrativeCostReportPdfService extends StoredPd
     return {
       number: `SDS-IC-${String(entity.id).padStart(4, '0')}`,
       reference: entity.reference,
-      fromDate: entity.fromDate.toLocaleDateString('nl-NL'),
-      toDate: entity.toDate.toLocaleDateString('nl-NL'),
+      fromDate: formatDutchDate(entity.fromDate),
+      toDate: formatLastIncludedDutchDate(entity.toDate),
       totalAmountInclVat: entity.totalInclVat.toFormat(),
       totalAmountExclVat: entity.totalExclVat.toFormat(),
       vatAmount: entity.vatAmount.toFormat(),

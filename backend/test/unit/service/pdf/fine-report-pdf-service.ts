@@ -24,8 +24,9 @@ import FineReportPdfService from '../../../../src/service/pdf/fine-report-pdf-se
 import FineReport from '../../../../src/entity/report/fine-report';
 
 describe('FineReportPdfService', () => {
-  const fromDate = new Date('2022-01-01');
-  const toDate = new Date('2022-12-31');
+  // March 2026 in Amsterdam time; the clock moves to summer time on 29 March.
+  const fromDate = new Date('2026-03-01T00:00:00+01:00');
+  const toDate = new Date('2026-04-01T00:00:00+02:00');
   const reference = 'Q4 reconciliation';
 
   const makeReport = (init?: Partial<FineReport>) => Object.assign(new FineReport(), {
@@ -52,8 +53,8 @@ describe('FineReportPdfService', () => {
 
       expect(params.number).to.equal('SDS-FR-0012');
       expect(params.reference).to.equal(reference);
-      expect(params.fromDate).to.equal(fromDate.toLocaleDateString('nl-NL'));
-      expect(params.toDate).to.equal(toDate.toLocaleDateString('nl-NL'));
+      expect(params.fromDate).to.equal('1-3-2026');
+      expect(params.toDate).to.equal('31-3-2026');
       expect(params.count).to.equal(10);
       expect(params.waivedCount).to.equal(5);
       expect(params.handedOut).to.equal(report.handedOut.toFormat());
@@ -62,6 +63,13 @@ describe('FineReportPdfService', () => {
       expect(params.totalExclVat).to.equal(report.totalExclVat.toFormat());
       expect(params.vatAmount).to.equal(report.vatAmount.toFormat());
       expect(params.vatPercentage).to.equal(21);
+    });
+
+    it('prints the end day itself when the period ends during that day', async () => {
+      const report = makeReport({ toDate: new Date('2026-03-31T12:00:00+02:00') });
+      const params = await new FineReportPdfService().getParameters(report);
+
+      expect(params.toDate).to.equal('31-3-2026');
     });
 
     it('prints the stored VAT rate and split without recalculating them', async () => {
