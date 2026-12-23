@@ -22,6 +22,8 @@
  * @module helpers
  */
 
+import type { Request } from 'express';
+import type { UploadedFile } from 'express-fileupload';
 import Sharp, { Metadata } from 'sharp';
 import type { FileUpload } from '../files/storage';
 import { INVALID_IMAGE_FILE } from '../controller/request/validators/validation-errors';
@@ -71,6 +73,22 @@ export const IMAGE_REQUIREMENTS: Record<ImageType, ImageValidationRequirements> 
 
 function formatPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
+}
+
+/**
+ * Get the file from a request that must upload exactly one, in the `file` field.
+ * @param files - The files in the request.
+ * @returns The file, or why the upload is refused.
+ */
+export function getUploadedFile(files: Request['files']): Either<string, UploadedFile> {
+  if (!files || Object.keys(files).length !== 1) return toFail('No file or too many files were uploaded.');
+  if (files.file === undefined) return toFail("No file is uploaded in the 'file' field.");
+
+  const file = files.file as UploadedFile;
+  if (file.data === undefined) return toFail('File body data is missing from request.');
+  if (file.name === undefined) return toFail('File name is missing from request.');
+  if (file.truncated) return toFail('Uploaded file exceeds maximum allowed size.');
+  return toPass(file);
 }
 
 /**
