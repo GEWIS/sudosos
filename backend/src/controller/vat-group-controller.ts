@@ -28,7 +28,8 @@ import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import VatGroupService, { canSetVatGroupToDeleted } from '../service/vat-group-service';
+import VatGroupService from '../service/vat-group-service';
+import { VatGroupNotDeletableError } from '../errors';
 import { parseGetVatGroupsFilters } from './request/filters/vat-group-filters';
 import { InternalServerErrorResponse, VatGroupErrorResponse, sendError } from './response/error-response';
 import { UpdateVatGroupRequest, VatGroupRequest } from './request/vat-group-request';
@@ -205,7 +206,7 @@ export default class VatGroupController extends BaseController {
    * @return {VatGroupResponse} 200 - The updated VAT group entity
    * @return {ValidationResponse|VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`)
    * @return {VatGroupErrorResponse} 404 - Not found error
-   * @return {VatGroupErrorResponse} 409 - The VAT group is still used by one or more products (`VAT_GROUP_IN_USE`)
+   * @return {VatGroupErrorResponse} 409 - The VAT group cannot be deleted: it is still used by one or more products (`VAT_GROUP_IN_USE`), or it is the high VAT group in the server settings (`VAT_GROUP_CONFIGURED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateVatGroup(req: RequestWithToken, res: Response): Promise<void> {
@@ -220,23 +221,17 @@ export default class VatGroupController extends BaseController {
     }
 
     try {
-      const [vatGroups] = await new VatGroupService().getVatGroups({ vatGroupId: id });
-      if (vatGroups.length === 0) {
+      const vatGroup = await new VatGroupService().updateVatGroup(id, { ...body, name: body.name.trim() }, req.token.user);
+      if (!vatGroup) {
         sendError<VatGroupErrorResponse>(res, 404, 'VAT_GROUP_NOT_FOUND', 'VAT group not found.');
         return;
       }
-
-      if (body.deleted) {
-        const canDelete = await canSetVatGroupToDeleted(id);
-        if (!canDelete) {
-          sendError<VatGroupErrorResponse>(res, 409, 'VAT_GROUP_IN_USE', 'Cannot set "deleted" to true, because the VAT group is still used by one or more products.');
-          return;
-        }
-      }
-
-      const vatGroup = await new VatGroupService().updateVatGroup(id, { ...body, name: body.name.trim() }, req.token.user);
       res.status(200).json(VatGroupService.asVatGroupResponse(vatGroup));
     } catch (error) {
+      if (error instanceof VatGroupNotDeletableError) {
+        sendError<VatGroupErrorResponse>(res, 409, error.code, error.message);
+        return;
+      }
       this.logger.error('vat_group.update.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

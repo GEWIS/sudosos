@@ -19,6 +19,8 @@ Amounts are handled as integers via Dinero (no floating-point money). When you s
 
 VAT is explicit. A `ProductRevision` carries a VAT group, and transaction rows reference the product revision that was current when the purchase was made.
 
+A VAT group cannot be deleted while a product uses it (`409 VAT_GROUP_IN_USE`) or while it is the `highVatGroupId` server setting (`409 VAT_GROUP_CONFIGURED`). Deleting one locks the setting and the group first; creating or changing a product takes a shared lock on its group, so a product never ends up with a deleted group.
+
 VAT is rounded to whole cents **per unit** and then multiplied by the quantity, not “per transaction” (see `splitVat` in `src/helpers/vat.ts` and `ReportService.addSelectTotals`). Invoices, seller payouts, sales reports and transaction PDFs all use this, so their amounts agree. The fine report and the inactive administrative cost report split the total of the period instead. Do not change either rule: it would change the amounts of documents that are already issued.
 
 ## Transactions (purchases)
