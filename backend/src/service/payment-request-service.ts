@@ -93,6 +93,12 @@ export const validPaymentRequestBeneficiaryTypes = (): UserType[] => [
 export const PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH = 255;
 export const TRANSFER_DESCRIPTION_MAX_LENGTH = 255;
 
+/**
+ * Smallest charge Stripe accepts, in cents. A smaller request could be
+ * created but never paid.
+ */
+export const PAYMENT_REQUEST_MIN_AMOUNT = 50;
+
 export interface CreatePaymentRequestParams {
   /** The user whose balance will be credited on successful payment. */
   for: User;
@@ -189,11 +195,12 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
-   * Whether an amount can be requested: a positive integer in the system currency and
-   * precision. Any other precision would be stored as a different amount.
+   * Whether an amount can be requested: an integer of at least
+   * {@link PAYMENT_REQUEST_MIN_AMOUNT} in the system currency and precision.
+   * Any other precision would be stored as a different amount.
    */
   public static isPayableAmount(amount: DineroObject): boolean {
-    return Number.isInteger(amount.amount) && amount.amount > 0
+    return Number.isInteger(amount.amount) && amount.amount >= PAYMENT_REQUEST_MIN_AMOUNT
       && amount.precision === dinero.defaultPrecision
       && amount.currency === dinero.defaultCurrency;
   }
@@ -242,7 +249,8 @@ export default class PaymentRequestService extends WithManager {
    * which records `params.createdBy` as the actor. Amount is immutable after this.
    * @throws InvalidPaymentRequestBeneficiaryError if `params.for` is ineligible.
    * @throws InvalidPaymentRequestError if `params.expiresAt` is not strictly in the future,
-   *   `params.amount` is not a positive integer in the default currency and precision, or
+   *   `params.amount` is not an integer of at least {@link PAYMENT_REQUEST_MIN_AMOUNT} in the
+   *   default currency and precision, or
    *   `params.description` exceeds {@link PAYMENT_REQUEST_DESCRIPTION_MAX_LENGTH}.
    */
   public async createPaymentRequest(params: CreatePaymentRequestParams): Promise<PaymentRequest> {
@@ -257,7 +265,7 @@ export default class PaymentRequestService extends WithManager {
     if (!params.amount || !PaymentRequestService.isPayableAmount(params.amount.toObject())) {
       throw new InvalidPaymentRequestError(
         'INVALID_AMOUNT',
-        `PaymentRequest amount must be a positive integer in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`,
+        `PaymentRequest amount must be an integer of at least ${PAYMENT_REQUEST_MIN_AMOUNT} in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`,
       );
     }
     if (
