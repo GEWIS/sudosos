@@ -37,10 +37,6 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import type { FileUpload } from '../files/storage';
 
-
-/**
- * Filter parameters for the `banner` entity.
- */
 export interface BannerFilterParameters {
   bannerId?: number,
   active?: boolean,
@@ -58,9 +54,6 @@ export interface BannerFilterParameters {
   order?: 'ASC' | 'DESC',
 }
 
-/**
- * Service class for the `banner` entity,
- */
 export default class BannerService extends WithManager {
   /**
    * Maps a request to an unsaved banner, parsing its ISO 8601 dates.
@@ -78,7 +71,8 @@ export default class BannerService extends WithManager {
   }
 
   /**
-   * Creates a banner response from a banner
+   * Maps a banner to its response, serializing its dates as ISO 8601 and setting `image` to the
+   * download name of its image or `null`.
    * @returns `undefined` if no banner is given.
    */
   public static asBannerResponse(banner: Banner): BannerResponse {
@@ -107,10 +101,8 @@ export default class BannerService extends WithManager {
   }
 
   /**
-   * Returns all banners with options.
-   * @param filters - The filtering parameters.
-   * @param pagination - The pagination options.
-   * @returns tuple of banners and total count
+   * Returns the banners matching the filters.
+   * @returns the banners for the requested page and the total number of matching banners.
    */
   public async getBanners(
     filters: BannerFilterParameters, pagination: PaginationParameters = {},
@@ -124,7 +116,6 @@ export default class BannerService extends WithManager {
 
     let whereClause = QueryFilter.createFilterWhereClause(mapping, filters);
 
-    // Handle expired filter
     if (filters.expired !== undefined) {
       const now = new Date();
       whereClause = {
@@ -158,9 +149,6 @@ export default class BannerService extends WithManager {
     return this.manager.findOne(Banner, { where: { id }, relations: { image: true } });
   }
 
-  /**
-   * The fields of a banner recorded in the audit log.
-   */
   private static auditedFields(banner: Banner): Record<string, unknown> {
     return {
       name: banner.name,
@@ -204,17 +192,14 @@ export default class BannerService extends WithManager {
    */
   public async updateBanner(id: number, bannerReq: BannerRequest, actor: User): Promise<Banner> {
     return runInTransaction(this.manager, async (manager) => {
-      // check if banner in database
       const bannerFound = await manager.findOne(Banner, { where: { id } });
 
-      // return undefined if banner not found
       if (!bannerFound) {
         return undefined;
       }
 
       const before = BannerService.auditedFields(bannerFound);
 
-      // patch banner if found
       const banner = BannerService.asBanner(bannerReq);
       await manager.update(Banner, id, banner);
       const updated = await manager.findOne(Banner, { where: { id }, relations: {

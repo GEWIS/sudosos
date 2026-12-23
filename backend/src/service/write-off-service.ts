@@ -53,28 +53,13 @@ import WithManager from '../database/with-manager';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 
 export interface WriteOffFilterParameters {
-  /**
-   * Filter based on to user.
-   */
   toId?: number;
-  /**
-   * Filter based on write-off id.
-   */
   writeOffId?: number;
-  /**
-   * Filter based on the from date.
-   */
   fromDate?: Date;
-  /**
-   * Filter based on the till date.
-   */
   tillDate?: Date;
 }
 
 export default class WriteOffService extends WithManager {
-  /**
-   * Parses a write-off object to a BaseWriteOffResponse
-   */
   public static asBaseWriteOffResponse(writeOff: WriteOff): BaseWriteOffResponse {
     return {
       id: writeOff.id,
@@ -85,9 +70,6 @@ export default class WriteOffService extends WithManager {
     };
   }
 
-  /**
-   * Parses a write-off object to a WriteOffResponse
-   */
   public static asWriteOffResponse(writeOff: WriteOff): WriteOffResponse {
     return {
       ...WriteOffService.asBaseWriteOffResponse(writeOff),
@@ -96,10 +78,7 @@ export default class WriteOffService extends WithManager {
   }
 
   /**
-   * Returns all write-offs with options.
-   * @param filters - The filtering parameters.
-   * @param pagination - The pagination options.
-   * @returns all write-offs and total count
+   * Returns the write-offs matching the filter and the total count of matches.
    */
   public async getWriteOffs(filters: WriteOffFilterParameters = {}, pagination: PaginationParameters = {}): Promise<[WriteOff[], number]> {
     const { take, skip } = pagination;
@@ -110,7 +89,6 @@ export default class WriteOffService extends WithManager {
 
   /**
    * Returns a single write-off with its transfer and VAT group.
-   * @param writeOffId - The write-off to return.
    */
   public async getSingleWriteOff(writeOffId: number): Promise<WriteOff | undefined> {
     return this.manager.findOne(WriteOff, WriteOffService.getOptions({ writeOffId }));
@@ -125,7 +103,6 @@ export default class WriteOffService extends WithManager {
 
   /**
    * Returns the debt of the given user as a positive amount.
-   * @param userId - The user to get the debt of
    * @throws ConflictError if the user's balance is not negative.
    */
   private async getDebt(userId: number): Promise<Dinero> {
@@ -136,10 +113,6 @@ export default class WriteOffService extends WithManager {
     return DineroTransformer.Instance.from(balance.amount.amount * -1);
   }
 
-  /**
-   * Creates a write-off for the given user
-   * @param user - The user to create the write-off for
-   */
   private async createWriteOff(user: User): Promise<WriteOff> {
     const amount = await this.getDebt(user.id);
 
@@ -208,9 +181,6 @@ export default class WriteOffService extends WithManager {
     });
   }
 
-  /**
-   * Function that returns FindManyOptions based on the given parameters
-   */
   public static getOptions(params: WriteOffFilterParameters): FindManyOptions<WriteOff> {
     const filterMapping: FilterMapping = {
       toId: 'to.id',

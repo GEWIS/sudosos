@@ -93,14 +93,8 @@ export interface UpdateInactiveAdministrativeCostReportParams {
 }
 
 export interface InactiveAdministrativeCostFilterParameters {
-  /**
-   * Filter based on user id
-   */
   fromId?: number;
 
-  /**
-   * Filter based on inactive administrative cost id
-   */
   inactiveAdministrativeCostId?: number;
 
   /**
@@ -246,8 +240,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
   /**
    * Whether administrative costs should be handed out to the user: inactive for at least
-   * ADMINISTRATIVE_COST_HANDOUT_YEARS, and both the warning about it and the previous
-   * charge are at least ADMINISTRATIVE_COST_INTERVAL_YEARS old.
+   * ADMINISTRATIVE_COST_HANDOUT_YEARS, warned after the last activity at least
+   * ADMINISTRATIVE_COST_INTERVAL_YEARS ago, and not charged within that interval.
    */
   private async isEligibleForHandout(user: User): Promise<boolean> {
     const { yearDifference } = InactiveAdministrativeCostService;
@@ -296,8 +290,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Checks which users are eligible for either a notification or a fine.
-   * @param params - Only `notification` is used: true for users to warn, otherwise users to charge
+   * Checks which users are eligible for either a warning or a charge.
+   * @param params - `notification` is true for users to warn, otherwise users to charge
    */
   public async checkInactiveUsers(params: InactiveAdministrativeCostFilterParameters)
   : Promise<UserToInactiveAdministrativeCostResponse[]> {
@@ -306,8 +300,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Hard deletes the given InactiveAdministrativeCost and its linked Transfer, together
-   * with the audit entry for it. The charged user is locked, so they cannot be deleted in
+   * Hard deletes the given InactiveAdministrativeCost and its linked Transfer, and logs an
+   * audit entry for the deletion. The charged user is locked, so they cannot be deleted in
    * the meantime.
    * @param inactiveAdministrativeCostId - Database id of the cost
    * @param actor - The user deleting the cost, recorded in the audit log
@@ -348,21 +342,17 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   private async removeInactiveAdministrativeCost(inactiveAdministrativeCostId: number): Promise<InactiveAdministrativeCost | undefined> {
-    // Find inactive administrative cost entity with transfer relation
     const inactiveAdministrativeCost = await this.manager.findOne(InactiveAdministrativeCost, { ...InactiveAdministrativeCostService.getOptions({ inactiveAdministrativeCostId }) });
     if (!inactiveAdministrativeCost) return undefined;
     if (inactiveAdministrativeCost.from.deleted) throw new ConflictError(`User ${inactiveAdministrativeCost.fromId} is deleted.`);
 
-    // Store transfer reference before deletion
     const transfer = inactiveAdministrativeCost.transfer;
 
     // Delete InactiveAdministrativeCost first to clear the reference from Transfer
     await this.manager.delete(InactiveAdministrativeCost, inactiveAdministrativeCostId);
 
-    // Delete the linked Transfer
     await this.manager.delete(Transfer, transfer.id);
 
-    // Invalidate balance caches for affected users
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
     return inactiveAdministrativeCost;
   }
@@ -409,7 +399,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
       precision: 2,
     };
 
-    // Create transfer request and create the linked transfer
     const transferRequest: TransferRequest = {
       amount,
       description: 'InactiveAdministrativeCost Transfer',
@@ -419,7 +408,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
 
     const transfer = await new TransferService(this.manager).createTransfer(transferRequest);
 
-    // Create a new inactive administrative cost
     const newInactiveAdministrativeCost: InactiveAdministrativeCost = Object.assign(new InactiveAdministrativeCost(), {
       fromId: forId,
       from: user,
@@ -519,9 +507,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
     }
   }
 
-  /**
-   * Returns database entities based on the given filter params
-   */
   public async getInactiveAdministrativeCosts(params: InactiveAdministrativeCostFilterParameters = {})
   : Promise<InactiveAdministrativeCost[]> {
     const options = { ...InactiveAdministrativeCostService.getOptions(params) };
@@ -531,7 +516,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Function that returns all inactive administrative cost entitites based on given params.
+   * Returns a page of inactive administrative costs matching the filters, with the total count.
    * @param params - Filters to combine; without any, everything is returned.
    * @param pagination - The pagination params to apply
    */
@@ -653,11 +638,13 @@ export default class InactiveAdministrativeCostService extends WithManager {
       },
     });
 
+    // The cost amounts include VAT.
     let totalAmountInclVat = dinero({ amount: 0, currency: 'EUR', precision: 2 });
     for (const cost of costs) {
       totalAmountInclVat = totalAmountInclVat.add(cost.amount);
     }
 
+    // Split the period total rather than each cost, so VAT is rounded once and past-period reports stay unchanged.
     const split = splitVat(totalAmountInclVat.getAmount(), vatPercentage);
     const totalAmountExclVat = dinero({ amount: split.exclVat, currency: 'EUR', precision: 2 });
     const vatAmount = dinero({ amount: split.vat, currency: 'EUR', precision: 2 });

@@ -98,9 +98,9 @@ export default class TerminalPaymentService extends WithManager {
   }
 
   /**
-   * Convert a {@link TerminalPayment} entity into its API response shape. The
-   * embedded transaction is taken from the final transaction when the payment
-   * has succeeded, otherwise from the temporary transaction (if any).
+   * Converts a {@link TerminalPayment} entity into its API response shape. The
+   * embedded transaction is taken from the temporary transaction when present,
+   * otherwise from the final transaction.
    * @param tp - The entity to convert.
    */
   public static asTerminalPaymentResponse(
@@ -194,8 +194,8 @@ export default class TerminalPaymentService extends WithManager {
   }
 
   /**
-   * Whether the given user may act as cashier for the point of sale. Administrators
-   * may act on any point of sale, matching `TransactionService.verifyPosAuthorization`.
+   * Whether the given user may act as cashier for the point of sale. A
+   * `LOCAL_ADMIN` may act on any point of sale, matching `TransactionService.verifyPosAuthorization`.
    */
   private async isAuthorizedPosCashier(user: User | undefined, pos: PointOfSale): Promise<boolean> {
     if (!user) return false;
@@ -203,10 +203,6 @@ export default class TerminalPaymentService extends WithManager {
     return this.transactionService.isAuthorizedForPos(user, pos);
   }
 
-  /**
-   * Find the TerminalPayment with the given ID
-   * @returns The TerminalPayment if found. Undefined if not found.
-   */
   public async getTerminalPayment(id: number): Promise<TerminalPayment | undefined> {
     const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
       where: { id },
@@ -218,11 +214,9 @@ export default class TerminalPaymentService extends WithManager {
   }
 
   /**
-   * Find the TerminalPayment belonging to the given Stripe payment intent.
-   * Used after a webhook has been processed, to report the payment's new state
-   * to subscribers.
-   * @param paymentIntentId - The database ID of the {@link StripePaymentIntent}.
-   * @returns The TerminalPayment if found. Undefined if not found.
+   * Finds the TerminalPayment of a payment intent so a processed webhook can
+   * report its new state to subscribers.
+   * @param paymentIntentId - The database ID of the {@link stripe!StripePaymentIntent | StripePaymentIntent}.
    */
   public async getTerminalPaymentByPaymentIntentId(paymentIntentId: number): Promise<TerminalPayment | undefined> {
     const terminalPayment = await this.manager.getRepository(TerminalPayment).findOne({
@@ -412,7 +406,6 @@ export default class TerminalPaymentService extends WithManager {
    * Nothing is cancelled at Stripe: the reader action has already ended, and
    * Stripe advises processing a declined PaymentIntent again rather than
    * creating a new one.
-   * @returns The declined TerminalPayment.
    */
   public async declineTerminalPayment(id: number): Promise<TerminalPayment> {
     return runInTransaction(this.manager, async (manager) => {
@@ -457,7 +450,6 @@ export default class TerminalPaymentService extends WithManager {
         throw new InvariantViolationError('No temporary transaction found to convert to an actual transaction.');
       }
 
-      // Transform the temporary transaction into an actual transaction
       const transactionService = new TransactionService(manager);
       const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
       // The card is already charged, so only check that the stored purchase is well-formed: users
@@ -471,7 +463,6 @@ export default class TerminalPaymentService extends WithManager {
       const finalTransaction = await transactionService.createTransaction(transactionReq, context);
       tp.finalTransaction = finalTransaction;
 
-      // Create the transfer that pays for the transaction
       const transfer = await new TransferService(manager).createTransfer({
         amount: paymentIntent.amount.toObject(),
         description: `Terminal Payment for transaction "${finalTransaction.id}"`,
@@ -480,13 +471,10 @@ export default class TerminalPaymentService extends WithManager {
       });
       tp.transfer = transfer;
 
-      // Remove the temporary transaction reference
       tp.temporaryTransaction = null;
 
-      // Save all changes to the database
       await manager.save(tp);
 
-      // Cleanup temporary transaction
       await manager.getRepository(TmpTransaction).remove(temporaryTransaction);
 
       await new AuditService(manager).log(SystemActor.STRIPE, {

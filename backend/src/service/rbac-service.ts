@@ -111,9 +111,6 @@ export default class RBACService extends WithManager {
       && relation === p2.relation.toLowerCase());
   }
 
-  /**
-   * Map list of permissions to an entity response
-   */
   public static asPermissionResponse(permissions: Permission[]): PermissionResponse[] {
     const entities = permissions.reduce((e: string[], permission) => {
       if (e.includes(permission.entity)) return e;
@@ -128,7 +125,6 @@ export default class RBACService extends WithManager {
       }, []);
       return {
         entity: entityName,
-        // Map every action permission to response
         actions: actions.map((actionName): ActionResponse => {
           const actionPermissions = entityPermissions.filter((p) => p.action === actionName);
           const relationMap = new Map<string, string[]>();
@@ -143,7 +139,6 @@ export default class RBACService extends WithManager {
           }
           return {
             action: actionName,
-            // Map every relation permission to response
             relations: Array.from(relationMap.entries()).map(([relation, attributes]): RelationResponse => ({
               relation,
               attributes,
@@ -155,10 +150,8 @@ export default class RBACService extends WithManager {
   }
 
   /**
-   * Converts a Role object to an RoleResponse, which can be
-   * returned in the API response. If any permissions are
-   * present, those are parsed as well.
-   * @param role - The role definitions to parse
+   * Maps a role to its API response. The permissions are converted only when
+   * they are loaded on the role.
    */
   public static asRoleResponse(role: Role): RoleResponse {
     return {
@@ -170,7 +163,6 @@ export default class RBACService extends WithManager {
       systemDefault: role.systemDefault,
       userTypes: role.userTypes ?? [],
       ldapGroup: role.ldapGroup ?? null,
-      // Map every entity permission to response
       permissions: role.permissions ? this.asPermissionResponse(role.permissions) : undefined,
     };
   }
@@ -232,10 +224,6 @@ export default class RBACService extends WithManager {
     return this.manager.findAndCount(Role, { ...options, take, skip });
   }
 
-  /**
-   * Returns the roles with the given IDs.
-   * @param ids - The role IDs to look up.
-   */
   public async getRolesByIds(ids: number[]): Promise<Role[]> {
     if (ids.length === 0) return [];
     return this.manager.find(Role, { where: { id: In(ids) } });
@@ -725,9 +713,6 @@ export default class RBACService extends WithManager {
     });
   }
 
-  /**
-   * Build findOptions object
-   */
   public static getOptions(params: RoleFilterParameters): FindManyOptions<Role> {
     const filterMapping: FilterMapping = {
       roleId: 'id',

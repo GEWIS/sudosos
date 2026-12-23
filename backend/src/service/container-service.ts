@@ -54,37 +54,19 @@ interface ContainerVisibility {
   public: boolean;
 }
 
-/**
- * Define container filtering parameters used to filter query results.
- */
 export interface ContainerFilterParameters {
-  /**
-   * Filter based on pointOfSale id.
-   */
   posId?: number;
-  /**
-   * Filter based on pointOfSale revision.
-   */
   posRevision?: number;
   /**
-   * Whether to select public containers.
+   * Filter on whether the container is public.
    */
   public?: boolean;
-  /**
-   * Filter based on container id.
-   */
   containerId?: number;
-  /**
-   * Filter based on container revision.
-   */
   containerRevision?: number;
   /**
    * Filter based on a partial match of the container name.
    */
   containerName?: string;
-  /**
-   * Filter based on container owner.
-   */
   ownerId?: number | number[];
   /**
    * Filter on containers related to the given user.
@@ -95,9 +77,6 @@ export interface ContainerFilterParameters {
   returnPointsOfSale?: boolean;
 }
 
-/**
- * Service class for the `container` entity.
- */
 export default class ContainerService extends WithManager {
 
   public static asBaseContainerResponse(revision: ContainerRevision): BaseContainerResponse {
@@ -137,8 +116,8 @@ export default class ContainerService extends WithManager {
   }
 
   /**
-   * Query for getting all containers.
-   * @param filters - Properties that the containers must match
+   * Returns container revisions matching the filters.
+   * @param filters - Filters and relation options to apply.
    * @param pagination - Page to return; the count covers all pages.
    * @param user - Only return containers owned by this user or their organs. Overrides `filters.ownerId`.
    */
@@ -162,8 +141,6 @@ export default class ContainerService extends WithManager {
 
   /**
    * Returns the products in the current revision of a container.
-   * @param containerId - The container whose products to return.
-   * @param pagination - Pagination parameters.
    * @returns The product revisions and total count, or undefined when the container does not exist,
    * is soft deleted or has no current revision.
    */
@@ -188,7 +165,7 @@ export default class ContainerService extends WithManager {
   }
 
   /**
-   * The fields of a container revision recorded in the audit log when a container is updated.
+   * Returns the fields of a container revision that are recorded in the audit log.
    * @param revision - the revision, with its container and products loaded.
    */
   private static auditedFields(revision: ContainerRevision | null): Record<string, unknown> {
@@ -221,7 +198,6 @@ export default class ContainerService extends WithManager {
         owner,
       });
 
-      // Save the base.
       await m.save(base);
 
       const update: UpdateContainerParams = {
@@ -298,20 +274,16 @@ export default class ContainerService extends WithManager {
       };
       const productRevisions = await m.find(ProductRevision, { ...opt, where });
 
-      // Set base container and apply new revision.
       const revision = nextRevision(base);
       const containerRevision: ContainerRevision = Object.assign(new ContainerRevision(), {
         container: base,
         products: productRevisions,
         name: update.name,
-        // Increment revision.
         revision,
       });
 
-      // First save revision.
       await m.save(containerRevision);
 
-      // Increment current revision.
       base.currentRevision = revision;
       base.public = update.public;
       await m.save(base);
@@ -340,7 +312,8 @@ export default class ContainerService extends WithManager {
         throw new NotFoundError('Container not found');
       }
 
-      // Propagate deletion to points of sale: explicitly remove this (just deleted) container
+      // Remove it from the attached point-of-sale revisions before soft-deleting,
+      // so the revised points of sale leave it out.
       const { pointsOfSale } = containerRevision;
       pointsOfSale.forEach((p) => p.containers = p.containers.filter((c) => c.containerId !== containerId));
 
@@ -358,7 +331,8 @@ export default class ContainerService extends WithManager {
   }
 
   /**
-   * @returns the container with its owner, or null when it does not exist or is deleted.
+   * Returns the container with its owner loaded.
+   * @returns `null` when it does not exist or is deleted.
    */
   public async getContainerWithOwner(containerId: number): Promise<Container | null> {
     return this.manager.findOne(Container, { where: { id: containerId }, relations: { owner: true } });
@@ -366,7 +340,6 @@ export default class ContainerService extends WithManager {
 
   /**
    * Returns a single container, or undefined when it does not exist or is deleted.
-   * @param containerId - The container to return.
    */
   public async getContainerById(containerId: number): Promise<Container | undefined> {
     return (await this.getContainerWithOwner(containerId)) ?? undefined;
@@ -374,7 +347,6 @@ export default class ContainerService extends WithManager {
 
   /**
    * Returns all non-deleted containers with their owners.
-   * @param containerIds - The containers to return.
    */
   public async getContainersByIds(containerIds: number[]): Promise<Container[]> {
     if (containerIds.length === 0) return [];
@@ -385,9 +357,9 @@ export default class ContainerService extends WithManager {
   }
 
   /**
-   * Given a set of points of sale, update those point of sale
-   * (for example when one of their containers are updated/deleted)
-   * @param pointsOfSale - The points of sale to revise
+   * Revises each current, non-deleted point of sale represented by the given
+   * revisions, without the containers that are deleted.
+   * @param pointsOfSale - The point-of-sale revisions to consider.
    * @private
    */
   private async executePropagation(pointsOfSale: PointOfSaleRevision[]) {
@@ -403,14 +375,13 @@ export default class ContainerService extends WithManager {
   }
 
   /**
-   * Propagates the container update to all point of sales.
+   * Propagates the current revision of a container to the points of sale that still hold an older one.
    *
-   * All POS that contain the previous version of this container
-   * will be revised to include the new revision. A private container is instead removed
-   * from the POS of other owners, as those may not hold it.
+   * These points of sale are revised to include the current revision. A private container is instead
+   * removed from the points of sale of other owners, as those may not hold it.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
-   * @param containerId - The container to propagate
+   * @param containerId - The container whose current revision to propagate.
    */
   public async propagateContainerUpdate(containerId: number): Promise<void> {
     return runInTransaction(this.manager, async (m) => {
@@ -444,9 +415,9 @@ export default class ContainerService extends WithManager {
   }
 
   /**
-   * Test to see if the user can view a specified container
-   * @param userId - The User to test
-   * @param container - The container to view
+   * Returns whether the container is public and whether the user owns it.
+   * @param userId - The id of the user to compare with the owner.
+   * @param container - The container whose visibility to check.
    */
   public static async canViewContainer(userId: number, container: Container)
   : Promise<ContainerVisibility> {
@@ -457,9 +428,6 @@ export default class ContainerService extends WithManager {
     return result;
   }
 
-  /**
-   * Returns the options for the query
-   */
   public static getOptions(params: ContainerFilterParameters): FindManyOptions<ContainerRevision> {
     const filterMapping: FilterMapping = {
       containerId: 'containerId',

@@ -21,7 +21,7 @@
 import { ParsedRoom } from './room-parser';
 
 /**
- * Guard function that determines if an event should be emitted to a room.
+ * Determines whether an event should be emitted to a room.
  * @param eventData - Payload of the event being emitted; its shape depends on the event type.
  * @param roomContext - The parsed room information.
  * @returns True if the event should be emitted to this room.
@@ -29,7 +29,7 @@ import { ParsedRoom } from './room-parser';
 export type EventGuard<T = any> = (eventData: T, roomContext: ParsedRoom) => boolean | Promise<boolean>;
 
 /**
- * InPos guard checks if transaction belongs to the POS in the room.
+ * Checks whether a transaction belongs to the point of sale in the room.
  */
 export const InPosGuard: EventGuard<{ pointOfSale?: { id?: number } }> = (eventData, roomContext) => {
   if (roomContext.entityType !== 'pos' || roomContext.entityId === null) {
@@ -39,7 +39,7 @@ export const InPosGuard: EventGuard<{ pointOfSale?: { id?: number } }> = (eventD
 };
 
 /**
- * ForUser guard checks if transaction belongs to the user in the room.
+ * Checks whether a transaction's `from` user is the user in the room.
  */
 export const ForUserGuard: EventGuard<{ from?: { id?: number } }> = (eventData, roomContext) => {
   if (roomContext.entityType !== 'user' || roomContext.entityId === null) {
@@ -49,10 +49,10 @@ export const ForUserGuard: EventGuard<{ from?: { id?: number } }> = (eventData, 
 };
 
 /**
- * ForTerminalPayment guard checks whether the event is about the terminal
- * payment the room is scoped to. Terminal payments are addressed individually
- * rather than by point of sale: once one is cancelled it no longer references a
- * transaction, so there is no point of sale left to route it by.
+ * Checks whether the event is about the terminal payment the room is scoped to.
+ * Terminal payments are addressed individually rather than by point of sale: once
+ * one is cancelled it no longer references a transaction, so there is no point
+ * of sale left to route it by.
  */
 export const ForTerminalPaymentGuard: EventGuard<{ id?: number }> = (eventData, roomContext) => {
   if (roomContext.entityType !== 'terminal_payment' || roomContext.entityId === null) {

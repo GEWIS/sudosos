@@ -186,7 +186,7 @@ export default class TransferService extends WithManager {
   }
 
   /**
-   * Query to return transfers from the database
+   * Returns transfers matching the filters, newest first.
    * @param filters - Parameters to query the transfers with
    * @param pagination - Page to return; the count covers all pages.
    * @param user - Only return transfers from or to this user
@@ -206,7 +206,6 @@ export default class TransferService extends WithManager {
 
     let whereClause: FindOptionsWhere<Transfer> = QueryFilter.createFilterWhereClause(filterMapping, filters);
 
-    // Apply from/till date filters
     if (filters.fromDate && filters.tillDate) {
       whereClause = {
         ...whereClause,
@@ -559,8 +558,8 @@ export default class TransferService extends WithManager {
    * @param id - the id of the transfer to undo.
    * @param actor - the user undoing the transfer, recorded in the audit log.
    * @returns the reversal.
-   * @throws {NotFoundError} when the transfer does not exist.
-   * @throws {TransferNotReversibleError} when another entity references the transfer, or
+   * @throws NotFoundError when the transfer does not exist.
+   * @throws TransferNotReversibleError when another entity references the transfer, or
    * {@link reverseTransfer} refuses it.
    */
   public async deleteTransfer(id: number, actor: User): Promise<Transfer> {
@@ -604,16 +603,17 @@ export default class TransferService extends WithManager {
 
   /**
    * Posts the opposite of a transfer, dated now and linked to it, and keeps the original.
-   * Unlike {@link createTransfer} this is not activity of the users involved, so it does not
-   * reset their inactivity notification.
+   * Unlike {@link createTransfer}, a reversal does not count as activity for the users
+   * involved; the transfer it reverses stops counting too, so reversing can make them
+   * inactive again.
    *
    * Call it inside a transaction started with `runInSerialTransaction` that, before its first
    * read, locked the transfer, or the user whose lock guards its record. Otherwise a concurrent reversal can
    * go unnoticed until the insert fails on the unique `reversesId`.
    * @param id - the id of the transfer to reverse.
    * @returns the original transfer and its reversal.
-   * @throws {NotFoundError} when the transfer does not exist.
-   * @throws {TransferNotReversibleError} when the transfer is a reversal, is already reversed,
+   * @throws NotFoundError when the transfer does not exist.
+   * @throws TransferNotReversibleError when the transfer is a reversal, is already reversed,
    * or one of its users is deleted.
    */
   public async reverseTransfer(id: number): Promise<{ transfer: Transfer, reversal: Transfer }> {
@@ -655,7 +655,6 @@ export default class TransferService extends WithManager {
    * @param transfer - the transfer whose users to invalidate.
    */
   public async invalidateBalanceCaches(transfer: Transfer): Promise<void> {
-    // both the from and to users' balances are affected by a transfer
     const userIds: number[] = [];
     if (transfer.from?.id !== undefined) {
       userIds.push(transfer.from.id);

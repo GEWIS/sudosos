@@ -42,41 +42,16 @@ import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
  * @module notification
  */
 
-/**
- * Define notification filtering parameters used to filter query results.
- */
 export interface UserNotificationPreferenceFilterParams {
-  /**
-   * Filter based on the entity id.
-   */
   userNotificationPreferenceId?: number;
-  /**
-   * Filter based on user id.
-   */
   userId?: number;
-  /**
-   * Filter based on notification code.
-   */
   type?: string;
-  /**
-   * Filter based on notification channel.
-   */
   channel?: string;
-  /**
-   * Filter based on enabled notifications.
-   */
   enabled?: boolean;
-  /**
-   * Filter based on whether the notification is mandatory
-   */
   isMandatory?: boolean;
 }
 
 export default class UserNotificationPreferenceService extends WithManager {
-  /**
-   * Parses an UserNotificationPreference Object to a BaseUserNotificationPreferenceResponse
-   * @param userNotificationPreference - The UserNotificationPreference to parse
-   */
   public static asUserNotificationPreferenceResponse(userNotificationPreference: UserNotificationPreference): BaseUserNotificationPreferenceResponse {
     return {
       id: userNotificationPreference.id,
@@ -98,9 +73,6 @@ export default class UserNotificationPreferenceService extends WithManager {
     return Object.values(NotificationChannels).includes(value);
   }
 
-  /**
-   * Creates an UserNotificationPreference from an UserNotificationPreferenceRequest
-   */
   public async createUserNotificationPreference(requestParams: UserNotificationPreferenceRequestParams): Promise<UserNotificationPreference> {
     const { userId, type, channel, enabled } = requestParams;
 
@@ -130,7 +102,7 @@ export default class UserNotificationPreferenceService extends WithManager {
 
   /**
    * Returns a single user notification preference with its user.
-   * @param id - The preference to return.
+   * @param id - The id of the preference to return.
    */
   public async getSingleUserNotificationPreference(id: number): Promise<UserNotificationPreference | undefined> {
     return this.manager.findOne(
@@ -139,9 +111,6 @@ export default class UserNotificationPreferenceService extends WithManager {
     );
   }
 
-  /**
-   * Returns UserNotificationPreferences based on the given filter params
-   */
   public async getUserNotificationPreferences(params: UserNotificationPreferenceFilterParams = {}): Promise<UserNotificationPreference[]> {
     const options = { ...UserNotificationPreferenceService.getOptions(params) };
 
@@ -149,9 +118,10 @@ export default class UserNotificationPreferenceService extends WithManager {
   }
 
   /**
-   * Returns all UserNotificationPreferences based on given params
+   * Returns matching preferences and their total count. When `userId` is given and the user
+   * exists, creates any missing default preferences first.
    * @param params - Filters to combine; without any, everything is returned.
-   * @param pagination - The pagination to apply
+   * @param pagination - The page to return.
    */
   public async getPaginatedUserNotificationPreferences(params: UserNotificationPreferenceFilterParams = {},
     pagination: PaginationParameters = {}): Promise<[UserNotificationPreference[], number]> {
@@ -165,10 +135,7 @@ export default class UserNotificationPreferenceService extends WithManager {
   }
 
   /**
-   * Updates the UserNotificationPreference
-   *
-   * It is only possible to change the enabled boolean in the database.
-   *
+   * Changes a preference's `enabled` flag, the only field that can be updated in the database.
    * @param update - The preference to change and its new `enabled` value.
    * @param actor - The user updating the preference, recorded in the audit log.
    */
@@ -235,7 +202,7 @@ export default class UserNotificationPreferenceService extends WithManager {
     }
   }
 
-  /** Backfill users who have not opened their notification preferences and drop rows of removed types or channels. */
+  /** Creates missing preference rows for every user and deletes rows whose type or channel is no longer defined. */
   public async syncAllUserNotificationPreferences(): Promise<void> {
     await this.manager.delete(UserNotificationPreference, { type: Not(In(Object.values(NotificationTypes))) });
     await this.manager.delete(UserNotificationPreference, { channel: Not(In(Object.values(NotificationChannels))) });

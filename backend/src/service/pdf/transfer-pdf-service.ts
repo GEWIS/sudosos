@@ -56,8 +56,9 @@ export default class TransferPdfService extends PdfService<Transfer, ITransferPd
       throw new DecoratedTransferError(transfer.id, `Transfer ${transfer.id} reverses another transfer and has no document.`);
     }
 
-    // Seller payout, credit invoice, terminal payment and payment request transfers
-    // deliberately still get the generic receipt.
+    // Transfers of an invoice, deposit, payout request, fine, write-off, waived fine or
+    // inactive administrative cost are rejected here. Seller payout, credit invoice,
+    // terminal payment and payment request transfers deliberately still get the generic receipt.
     if (transfer.invoice || transfer.deposit || transfer.payoutRequest || transfer.fine
         || transfer.writeOff || transfer.waivedFines || transfer.inactiveAdministrativeCost) {
       throw new DecoratedTransferError(transfer.id);

@@ -83,9 +83,6 @@ export default class SellerPayoutService extends WithManager {
     return payout.transfer?.reversedBy != null;
   }
 
-  /**
-   * Get seller payouts from database
-   */
   public async getSellerPayouts(
     params: SellerPayoutFilterParameters,
     pagination: PaginationParameters = {},
@@ -285,9 +282,6 @@ export default class SellerPayoutService extends WithManager {
     });
   }
 
-  /**
-   * Create filter options object
-   */
   public static getOptions(params: SellerPayoutFilterParameters): FindManyOptions<SellerPayout> {
     const filterMapping: FilterMapping = {
       sellerPayoutId: 'id',

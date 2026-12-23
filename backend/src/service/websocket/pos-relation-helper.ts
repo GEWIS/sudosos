@@ -23,11 +23,12 @@ import JsonWebToken from '../../authentication/json-web-token';
 
 /**
  * Determines the relation between a user and a point of sale.
- * Returns 'all' if user is not connected to POS, 'organ' if connected via organ, 'own' if directly connected.
+ * Returns 'all' if the user is not connected to the POS, 'organ' if the user is a
+ * member of the owning organ, and 'own' if the user owns the POS or is the
+ * user it authenticates as.
  * @param userId - The user whose relation is determined.
  * @param token - The JWT token containing organ information.
  * @param pointOfSaleId - The point of sale to check. If it does not exist, the relation is 'all'.
- * @returns The relation: 'all', 'organ', or 'own'.
  */
 export async function getPointOfSaleRelation(
   userId: number,
@@ -38,12 +39,10 @@ export async function getPointOfSaleRelation(
 
   if (!pos) return 'all';
 
-  // Check if user is in the same organ as the POS owner
   if (token.organs?.some(organ => organ.id === pos.owner.id)) {
     return 'organ';
   }
 
-  // Check if user can view the POS directly
   const canViewPointOfSale = await PointOfSaleService.canViewPointOfSale(userId, pos);
   if (canViewPointOfSale) {
     return 'own';

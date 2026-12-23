@@ -38,12 +38,12 @@ export default class UserExpiryService extends WithManager {
   private logger = getConfiguredLogger('UserExpiryService');
 
   /**
-   * Sets all local users whose `expiryDate` is in the past to inactive.
+   * Sets all local users whose `expiryDate` is at or before now to inactive.
    * Only affects accounts of local user types ({@link LocalUserTypes}) that are
    * currently active, not deleted, and have an expiryDate set.
    * Sends an account expired notification to each deactivated user after the
    * deactivation commits, so a rolled-back transaction never emails the user.
-   * @returns The list of users that were set to inactive.
+   * @returns The users that were deactivated.
    */
   public async deactivateExpiredUsers(): Promise<User[]> {
     const now = new Date();
