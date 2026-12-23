@@ -148,6 +148,10 @@ export enum AuditAction {
   PAYMENT_REQUEST_SETTLE = 'payment_request.settle',
   /** Stripe received a payment for a request that was already closed. It is not credited and needs a refund. */
   PAYMENT_REQUEST_SETTLE_REFUSED = 'payment_request.settle_refused',
+  /** Stripe received a payment that SudoSOS could not book. A later delivery of the event may still book it. */
+  STRIPE_DEPOSIT_SETTLE_FAILED = 'stripe_deposit.settle_failed',
+  TERMINAL_PAYMENT_SETTLE_FAILED = 'terminal_payment.settle_failed',
+  PAYMENT_REQUEST_SETTLE_FAILED = 'payment_request.settle_failed',
 }
 
 /**

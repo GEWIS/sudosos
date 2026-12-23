@@ -24,7 +24,7 @@
 
 import log4js, { Logger } from 'log4js';
 import Transfer from '../entity/transactions/transfer';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import { withSqliteTransactionLock } from '../helpers/database';
 import { EntityManager, QueryFailedError } from 'typeorm';
 import Stripe from 'stripe';
@@ -36,7 +36,7 @@ import StripeService, { StripeFactory } from './stripe-service';
 import PaymentRequestService from './payment-request-service';
 import PaymentRequestCheckoutService from './payment-request-checkout-service';
 import TerminalPaymentService from './terminal-payment-service';
-import AuditService from './audit-service';
+import AuditService, { AuditEvent } from './audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { ConfigurationError, ConflictError, ConflictingPaymentIntentStateError, NotFoundError } from '../errors';
 import { afterCommit } from '../subscriber/after-commit-subscriber';
@@ -298,7 +298,8 @@ export default class StripeWebhookService extends WithManager {
   /**
    * Handle a webhook event for the payment intent with the given Stripe ID in
    * its own transaction, locking the intent so overlapping deliveries settle
-   * it one at a time.
+   * it one at a time. A success that cannot be settled rolls back, is recorded
+   * on the intent in a new transaction, and rejects so Stripe retries it.
    * @param event - Event received from Stripe.
    * @param stripeId - Stripe ID of the payment intent the event is about.
    * @returns The settled payment intent, or null when it is not known here.
@@ -309,20 +310,123 @@ export default class StripeWebhookService extends WithManager {
     // An intent never moves to another payment request, so this read needs no transaction.
     const attempt = await this.manager.findOne(PaymentRequestAttempt, { where: { paymentIntent: { stripeId } } });
 
-    // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
-    return withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
-      // The request may be closed at the same moment. MariaDB refuses to lock a row that
-      // changed after the transaction's first read, so lock the request before anything else.
-      if (attempt) await new PaymentRequestService(manager).findForUpdate(attempt.paymentRequestUuid);
-      const stripeService = new StripeService(manager);
-      // Overlapping deliveries for one intent must not both settle it.
-      await stripeService.lockPaymentIntent({ stripeId });
-      const intent = await stripeService.getPaymentIntent(stripeId);
-      if (!intent) return null;
+    try {
+      // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
+      return await withSqliteTransactionLock(() => runInTransaction(this.manager, async (manager) => {
+        // The request may be closed at the same moment. MariaDB refuses to lock a row that
+        // changed after the transaction's first read, so lock the request before anything else.
+        if (attempt) await new PaymentRequestService(manager).findForUpdate(attempt.paymentRequestUuid);
+        const stripeService = new StripeService(manager);
+        // Overlapping deliveries for one intent must not both settle it.
+        await stripeService.lockPaymentIntent({ stripeId });
+        const intent = await stripeService.getPaymentIntent(stripeId);
+        if (!intent) return null;
 
-      await new StripeWebhookService(manager).handleWebhookEvent(event, intent);
-      return intent;
-    }));
+        await new StripeWebhookService(manager).handleWebhookEvent(event, intent);
+        return intent;
+      }));
+    } catch (error) {
+      if (event.type === 'payment_intent.succeeded') await this.recordRolledBackSettlement(stripeId, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Record a settlement that rolled back, in a new transaction. A failure to
+   * record it is only logged, so the caller still reports why settling failed.
+   * @param stripeId - Stripe ID of the payment intent that succeeded.
+   * @param cause - Why the settlement failed.
+   */
+  private async recordRolledBackSettlement(stripeId: string, cause: unknown): Promise<void> {
+    try {
+      await runInSerialTransaction(this.manager, async (manager) => {
+        await new StripeService(manager).lockPaymentIntent({ stripeId });
+        await new StripeWebhookService(manager).markSettlementFailed(stripeId, cause);
+      });
+    } catch (error) {
+      this.logger.error('stripe_webhook.record_failed_settlement.failed', { stripeId }, error);
+    }
+  }
+
+  /**
+   * Mark a succeeded payment intent as not settled, with an audit entry on
+   * whatever it pays for. Only the first failure is recorded: Stripe delivers
+   * the event again for days. Does nothing when another delivery has settled
+   * the intent in the meantime.
+   *
+   * Call it inside a transaction that holds the lock on the intent.
+   * @param stripeId - Stripe ID of the payment intent that succeeded.
+   * @param cause - Why the settlement failed. Only its name is stored, because
+   * a message can hold query parameters.
+   */
+  private async markSettlementFailed(stripeId: string, cause: unknown): Promise<void> {
+    const paymentIntent = await this.manager.findOne(StripePaymentIntent, {
+      where: { stripeId },
+      relations: {
+        deposit: { transfer: true, to: true },
+        paymentRequestAttempt: { paymentRequest: { for: true } },
+        terminalPayment: true,
+      },
+    });
+    if (!paymentIntent || paymentIntent.settlementFailedAt || StripeWebhookService.isSettled(paymentIntent)) return;
+
+    const subject = StripeWebhookService.getFailedSettlementSubject(paymentIntent);
+    if (!subject) return;
+
+    await this.manager.update(StripePaymentIntent, paymentIntent.id, { settlementFailedAt: new Date() });
+    await new AuditService(this.manager).log(SystemActor.STRIPE, {
+      ...subject,
+      changes: {
+        ...subject.changes,
+        amount: paymentIntent.amount.toObject(),
+        stripeId,
+        error: cause instanceof Error ? cause.name : 'Error',
+      },
+    });
+  }
+
+  /**
+   * The audit event of a failed settlement, on the deposit, payment request or
+   * terminal payment the intent pays for.
+   * @param paymentIntent - The payment intent, with those relations loaded.
+   */
+  private static getFailedSettlementSubject(paymentIntent: StripePaymentIntent): AuditEvent | undefined {
+    const { deposit, paymentRequestAttempt, terminalPayment } = paymentIntent;
+    if (deposit) {
+      return {
+        action: AuditAction.STRIPE_DEPOSIT_SETTLE_FAILED,
+        entityType: AuditEntityType.STRIPE_DEPOSIT,
+        entityId: deposit.id,
+        changes: { toId: deposit.to.id },
+      };
+    }
+    if (paymentRequestAttempt) {
+      return {
+        action: AuditAction.PAYMENT_REQUEST_SETTLE_FAILED,
+        entityType: AuditEntityType.PAYMENT_REQUEST,
+        entityId: paymentRequestAttempt.paymentRequest.id,
+        changes: { forId: paymentRequestAttempt.paymentRequest.for.id },
+      };
+    }
+    if (terminalPayment) {
+      return {
+        action: AuditAction.TERMINAL_PAYMENT_SETTLE_FAILED,
+        entityType: AuditEntityType.TERMINAL_PAYMENT,
+        entityId: terminalPayment.id,
+      };
+    }
+    return undefined;
+  }
+
+  /**
+   * Whether the success of the payment intent has been processed. Payment
+   * requests and terminal payments settle in the same transaction as the
+   * status; an older deposit can have the status without its transfer.
+   * @param paymentIntent - The payment intent, with its statuses and the transfer of its deposit.
+   */
+  private static isSettled({ paymentIntentStatuses, deposit }: StripePaymentIntent): boolean {
+    return paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED)
+      && (!deposit || !!deposit.transfer);
   }
 
   /**
@@ -349,19 +453,20 @@ export default class StripeWebhookService extends WithManager {
           await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.PROCESSING);
           break;
         case 'payment_intent.succeeded':
+          if (StripeWebhookService.isSettled(paymentIntent)) return;
           if (paymentIntent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED)) {
-            // Payment requests and terminal payments settle in the same transaction as the status.
-            if (!paymentIntent.deposit) return;
-            if (paymentIntent.deposit.transfer) return;
             // Older settlements could save the transfer before its link. A matching
             // description is enough to flag a possible credit, never to claim it.
             if (await this.manager.existsBy(Transfer, { description: paymentIntent.stripeId })) {
               throw new ConflictError(`Deposit ${paymentIntent.deposit.id} needs reconciliation: a transfer already references ${paymentIntent.stripeId}.`);
             }
             await new StripeService(this.manager).handleStripeDepositPaid(paymentIntent);
-            break;
+          } else {
+            await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.SUCCEEDED);
           }
-          await this.createNewPaymentIntentStatus(paymentIntent.id, StripePaymentIntentState.SUCCEEDED);
+          if (paymentIntent.settlementFailedAt) {
+            await this.manager.update(StripePaymentIntent, paymentIntent.id, { settlementFailedAt: null });
+          }
           break;
         case 'payment_intent.payment_failed':
           // Sent for every declined attempt, and a failed reader action may
@@ -393,6 +498,8 @@ export default class StripeWebhookService extends WithManager {
         throw error;
       }
       this.logger.error('stripe_webhook.event_processed.failed', { eventId: event.id, type: event.type }, error);
+      // Only a success after a stored cancellation gets here. A retry cannot settle it, but Stripe holds the money.
+      if (event.type === 'payment_intent.succeeded') await this.markSettlementFailed(stripeId, error);
     }
   }
 }

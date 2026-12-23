@@ -156,6 +156,9 @@ failed insert answers 500 and leaves nothing changed. That covers:
   a Stripe payment for a request that is already closed (`PaymentRequestService`), start a
   payment (`PaymentRequestCheckoutService`)
 - Stripe deposits: start, settle (`StripeService`), cancel (`StripeWebhookService`)
+- Stripe payments that succeeded but could not be booked, recorded on the deposit, terminal
+  payment or payment request (`StripeWebhookService`). The entry is written after the
+  settlement rolled back, in its own transaction
 - terminal payments: create, start, cancel, decline, settle (`TerminalPaymentService`)
 - inactive administrative costs: create, hand out, delete
   (`InactiveAdministrativeCostService`; a handout writes one entry per charged user), and

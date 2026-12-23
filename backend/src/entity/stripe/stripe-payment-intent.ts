@@ -72,4 +72,15 @@ export default class StripePaymentIntent extends BaseEntity {
    */
   @Column({ default: false })
   public cancelledWithAPI: boolean;
+
+  /**
+   * When SudoSOS first failed to book the success of this PaymentIntent, so Stripe holds money
+   * that is not in the ledger. Null once a later delivery books it. An intent that also has a
+   * `CANCELLED` status succeeded after its cancellation and is never booked by a retry.
+   */
+  @Column({
+    type: 'datetime',
+    nullable: true,
+  })
+  public settlementFailedAt: Date | null;
 }
