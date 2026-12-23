@@ -184,7 +184,8 @@ Role writes are guarded on the server (`RBACService` in `src/service/rbac-servic
 - Role names are trimmed, unique without regard to case, at most 255 characters, and may not use the name of a system default role.
 - A permission is identified by its entity, action and relation. Adding one that the role already has is refused; it is never merged or overwritten.
 - `POST /users/{id}/roles` and `POST /rbac/roles/{id}/permissions` only grant roles or permissions the requester already has (`ROLE_ESCALATION` otherwise).
-- A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to an active user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`). The LDAP role sync does not fail on this; it keeps the current users of the role and logs a warning.
+- A change that leaves no custom role granting a role management permission (`Role`, `Permission` or `Roles` create/update/delete on `all`) to a user or user type is refused (`ROLE_MANAGEMENT_LOCKOUT`). Deleted users and inactive local admins do not count, because their tokens are refused; other inactive users keep their roles and do count. The LDAP role sync does not fail on this; it keeps the current users of the role and logs a warning.
+- System default roles follow from the user type or organ membership. They cannot be assigned to or removed from a user (`SYSTEM_DEFAULT_ROLE`).
 - Every role, permission and assignment write is recorded in the audit log with entity type `Role`.
 
 Tokens carry the ids of their roles (`JsonWebToken.roleIds`). The token middleware replaces the role names with the current names of those ids on every request, so a deleted role stops counting at once and a new role never inherits a token through a reused name.

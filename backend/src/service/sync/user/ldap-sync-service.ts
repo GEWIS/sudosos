@@ -208,8 +208,8 @@ export default class LdapSyncService extends UserSyncService {
 
   /**
    * Replaces the members of each matched role with the members of its AD group.
-   * Roles are matched using the CN of the AD group. System default roles are
-   * never synced.
+   * Roles are matched using the CN of the AD group, ignoring case. System default
+   * roles are never synced.
    *
    * If an AD user has a role but no account yet, the account is created.
    *
@@ -229,21 +229,22 @@ export default class LdapSyncService extends UserSyncService {
 
     const [dbRoles] = await new RBACService(this.manager).getRoles();
     // System default roles come from user types and organs, never from AD groups.
-    const systemRoleNames = new Set(dbRoles.filter((r) => r.systemDefault).map((r) => r.name));
-    const dbRoleNames = new Set(dbRoles.filter((r) => !r.systemDefault).map((r) => r.name));
+    const systemRoleNames = new Set(dbRoles.filter((r) => r.systemDefault).map((r) => r.name.toLowerCase()));
+    const dbRoleNames = new Set(dbRoles.filter((r) => !r.systemDefault).map((r) => r.name.toLowerCase()));
 
-    roles.filter((ldapRole) => systemRoleNames.has(ldapRole.cn)).forEach((ldapRole) => {
+    roles.filter((ldapRole) => systemRoleNames.has(ldapRole.cn.toLowerCase())).forEach((ldapRole) => {
       this.logger.warn('ldap_sync.role_is_system_default', { role: ldapRole.cn });
     });
 
-    const nonLocalRoles = roles.filter(ldapRole => !dbRoleNames.has(ldapRole.cn) && !systemRoleNames.has(ldapRole.cn));
+    const nonLocalRoles = roles.filter((ldapRole) => !dbRoleNames.has(ldapRole.cn.toLowerCase())
+      && !systemRoleNames.has(ldapRole.cn.toLowerCase()));
     nonLocalRoles.forEach(ldapRole => {
       this.logger.warn('ldap_sync.role_missing_locally', { role: ldapRole.cn });
     });
 
-    const localRoles = roles.filter(ldapRole => dbRoleNames.has(ldapRole.cn));
+    const localRoles = roles.filter((ldapRole) => dbRoleNames.has(ldapRole.cn.toLowerCase()));
     this.logger.trace('ldap_sync.fetch_roles.found', { count: localRoles.length });
-    await this.updateRoleLdapGroups(dbRoles, new Set(localRoles.map((ldapRole) => ldapRole.cn)));
+    await this.updateRoleLdapGroups(dbRoles, new Map(localRoles.map((ldapRole) => [ldapRole.cn.toLowerCase(), ldapRole.cn])));
     for (const ldapRole of localRoles) {
       this.logger.trace('ldap_sync.update_role', { role: ldapRole.cn });
       await this.adService.updateRoleMembership(this.ldapClient, ldapRole, this.roleManager);
@@ -251,29 +252,32 @@ export default class LdapSyncService extends UserSyncService {
   }
 
   /**
-   * Sets `ldapGroup` on every non-system-default role whose name is a matched AD group CN,
-   * and clears it on every other role that still has one.
+   * Sets `ldapGroup` on every non-system-default role whose name matches a fetched AD
+   * group CN ignoring case, storing the group's own CN, and clears it on every other
+   * role that still has one.
    * @param dbRoles - All roles in the database.
-   * @param matchedGroups - The CNs of the fetched AD groups that match a role name.
+   * @param matchedGroups - The fetched AD group CNs that match a role name, keyed by lower-cased name.
    * @private
    */
-  private async updateRoleLdapGroups(dbRoles: Role[], matchedGroups: Set<string>): Promise<void> {
+  private async updateRoleLdapGroups(dbRoles: Role[], matchedGroups: Map<string, string>): Promise<void> {
     for (const role of dbRoles) {
-      if (!role.systemDefault && matchedGroups.has(role.name) && role.ldapGroup !== role.name) {
+      const ldapGroup = matchedGroups.get(role.name.toLowerCase());
+      if (!role.systemDefault && ldapGroup !== undefined && role.ldapGroup !== ldapGroup) {
         await runInTransaction(this.manager, async (manager) => {
-          await manager.update(Role, { name: role.name, systemDefault: false }, { ldapGroup: role.name });
+          await manager.update(Role, { name: role.name, systemDefault: false }, { ldapGroup });
           await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
             action: AuditAction.ROLE_UPDATE,
             entityType: AuditEntityType.ROLE,
             entityId: role.id,
-            changes: AuditService.diff({ ldapGroup: role.ldapGroup }, { ldapGroup: role.name }),
+            changes: AuditService.diff({ ldapGroup: role.ldapGroup }, { ldapGroup }),
           });
         });
       }
     }
 
     const staleRoles = dbRoles
-      .filter((role) => role.ldapGroup != null && (role.systemDefault || !matchedGroups.has(role.name)));
+      .filter((role) => role.ldapGroup != null
+        && (role.systemDefault || !matchedGroups.has(role.name.toLowerCase())));
     for (const role of staleRoles) {
       this.logger.trace('ldap_sync.clear_role_ldap_group', { roleId: role.id });
       await runInTransaction(this.manager, async (manager) => {

@@ -4037,32 +4037,47 @@ describe('UserController', (): void => {
 
     it('should return an HTTP 204 if user does not have the role', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        const res = await request(ctx.app)
-          .delete(`/users/${user.id}/roles/1`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`);
-        expect(res.status).to.equal(204);
+        const role = await Role.save({ name: 'Unassigned delete role', systemDefault: false } as Role);
+        try {
+          const res = await request(ctx.app)
+            .delete(`/users/${user.id}/roles/${role.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(res.status).to.equal(204);
+        } finally {
+          await Role.remove(role);
+        }
       });
     });
 
     it('should return 403 if not admin', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        const res = await request(ctx.app)
-          .delete(`/users/${user.id}/roles/1`)
-          .set('Authorization', `Bearer ${ctx.userToken}`);
-        expect(res.status).to.equal(403);
+        const role = await Role.save({ name: 'Forbidden delete role', systemDefault: false } as Role);
+        try {
+          const res = await request(ctx.app)
+            .delete(`/users/${user.id}/roles/${role.id}`)
+            .set('Authorization', `Bearer ${ctx.userToken}`);
+          expect(res.status).to.equal(403);
+        } finally {
+          await Role.remove(role);
+        }
       });
 
     });
 
     it('should return 404 if user does not exist', async () => {
-      const res = await request(ctx.app)
-        .delete('/users/999999999/roles/1')
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(404);
-      expect(res.body).to.deep.equal({
-        code: 'USER_NOT_FOUND',
-        message: 'User not found.',
-      });
+      const role = await Role.save({ name: 'Unknown user delete role', systemDefault: false } as Role);
+      try {
+        const res = await request(ctx.app)
+          .delete(`/users/999999999/roles/${role.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal({
+          code: 'USER_NOT_FOUND',
+          message: 'User not found.',
+        });
+      } finally {
+        await Role.remove(role);
+      }
     });
 
     it('should return 404 if role does not exist', async () => {
@@ -4075,6 +4090,25 @@ describe('UserController', (): void => {
           code: 'ROLE_NOT_FOUND',
           message: 'Role not found.',
         });
+      });
+    });
+
+    it('should return an HTTP 400 SYSTEM_DEFAULT_ROLE and keep the assignment when deleting a system default role', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const systemRole = await Role.findOne({ where: { systemDefault: true } });
+        await AssignedRole.save({ userId: user.id, roleId: systemRole.id });
+        try {
+          const res = await request(ctx.app)
+            .delete(`/users/${user.id}/roles/${systemRole.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(res.status).to.equal(400);
+          expect(res.body.code).to.equal('SYSTEM_DEFAULT_ROLE');
+          expect(await AssignedRole.findOne({
+            where: { userId: user.id, roleId: systemRole.id },
+          })).to.not.be.null;
+        } finally {
+          await AssignedRole.delete({ userId: user.id, roleId: systemRole.id });
+        }
       });
     });
   });

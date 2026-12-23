@@ -389,6 +389,7 @@ describe('AD Service', (): void => {
       const roleGroupMock = {
         objectGUID: Buffer.from('123456', 'hex'),
         dn: 'CN=RoleGroup,OU=Groups,DC=example,DC=com',
+        cn: 'RoleGroup',
         displayName: 'RoleGroup',
       };
       const mockLDAPUser = {

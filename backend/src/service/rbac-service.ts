@@ -32,11 +32,11 @@ import { ActionDefinition, EntityDefinition, PermissionDefinition } from '../rba
 import PermissionRule from '../rbac/permission-rule';
 import { PaginationParameters } from '../helpers/pagination';
 import {
-  DeepPartial, EntityManager, FindManyOptions, FindOptionsRelations, In, Raw,
+  DeepPartial, EntityManager, FindManyOptions, FindOptionsRelations, In, Not, Raw,
 } from 'typeorm';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import { CreatePermissionParams, UpdateRoleRequest } from '../controller/request/rbac-request';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import AssignedRole from '../entity/rbac/assigned-role';
 import RoleUserType from '../entity/rbac/role-user-type';
@@ -154,6 +154,8 @@ export default class RBACService extends WithManager {
    * they are loaded on the role.
    */
   public static asRoleResponse(role: Role): RoleResponse {
+    const { ldap } = Config.get();
+    const roleSyncConfigured = ldap.enabled && Boolean(ldap.roleFilter);
     return {
       id: role.id,
       createdAt: role.createdAt.toISOString(),
@@ -162,7 +164,9 @@ export default class RBACService extends WithManager {
       name: role.name,
       systemDefault: role.systemDefault,
       userTypes: role.userTypes ?? [],
-      ldapGroup: role.ldapGroup ?? null,
+      // The marker blocks manual assignment, so a stale one must not show once
+      // the role sync is no longer configured.
+      ldapGroup: roleSyncConfigured ? role.ldapGroup ?? null : null,
       permissions: role.permissions ? this.asPermissionResponse(role.permissions) : undefined,
     };
   }
@@ -357,8 +361,9 @@ export default class RBACService extends WithManager {
 
   /**
    * The role management permissions (as `entity:action`) that at least one custom
-   * role grants, with `*` on relation `all`, to at least one holder: a user that is
-   * active and not deleted and has the role assigned, or a user type linked to the role.
+   * role grants, with `*` on relation `all`, to at least one holder: a user type
+   * linked to the role, or a non-deleted user holding an assignment who can still
+   * authenticate. Only deleted users and inactive `LOCAL_ADMIN`s lose their roles.
    * @param exclude - what to leave out, to see the coverage after a change.
    */
   private async roleManagementCoverage(exclude: LockoutExclusion = {}): Promise<Set<string>> {
@@ -387,7 +392,12 @@ export default class RBACService extends WithManager {
     const roleIds = Array.from(new Set(permissions.map((p) => p.roleId)));
     const [userTypes, assignments] = await Promise.all([
       manager.find(RoleUserType, { where: { roleId: In(roleIds) } }),
-      manager.find(AssignedRole, { where: { roleId: In(roleIds), user: { deleted: false, active: true } } }),
+      manager.find(AssignedRole, {
+        where: [
+          { roleId: In(roleIds), user: { deleted: false, active: true } },
+          { roleId: In(roleIds), user: { deleted: false, type: Not(UserType.LOCAL_ADMIN) } },
+        ],
+      }),
     ]);
     const heldRoleIds = new Set<number>([
       ...userTypes.map((t) => t.roleId),
@@ -495,7 +505,8 @@ export default class RBACService extends WithManager {
       const role = await rbac.findCustomRole(roleId, 'Cannot update system default role.');
       const name = await rbac.validateRoleName(params.name, roleId);
       const changes = AuditService.diff({ name: role.name }, { name });
-      if (role.name !== name) {
+      // The LDAP sync matches role names ignoring case, so only another name drops the group.
+      if (role.name.toLowerCase() !== name.toLowerCase()) {
         role.ldapGroup = null;
       }
       role.name = name;
@@ -690,16 +701,15 @@ export default class RBACService extends WithManager {
    * @param userId - the id of the user to remove the role from.
    * @param roleId - the id of the role to remove.
    * @param actor - the user removing the role, for the audit log.
-   * @throws RbacError with code `USER_NOT_FOUND`, `ROLE_NOT_FOUND`, or
-   * `ROLE_MANAGEMENT_LOCKOUT`.
+   * @throws RbacError with code `USER_NOT_FOUND`, `ROLE_NOT_FOUND`,
+   * `SYSTEM_DEFAULT_ROLE` or `ROLE_MANAGEMENT_LOCKOUT`.
    */
   public async unassignRoleFromUser(userId: number, roleId: number, actor: User): Promise<void> {
     await this.inRbacTransaction(async (manager) => {
       const rbac = new RBACService(manager);
       const user = await manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true, allowPos: true }));
       if (!user) throw new RbacError('USER_NOT_FOUND', 'User not found.');
-      const role = await manager.findOne(Role, { where: { id: roleId } });
-      if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
+      const role = await rbac.findCustomRole(roleId, 'Cannot unassign system default role.');
       const assignment = await manager.findOne(AssignedRole, { where: { userId: user.id, roleId: role.id } });
       if (!assignment) return;
       await rbac.assertNoLockout({ assignments: { roleId: role.id, userIds: [user.id] } });
