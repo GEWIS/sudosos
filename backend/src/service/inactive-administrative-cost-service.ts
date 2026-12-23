@@ -96,11 +96,6 @@ export interface InactiveAdministrativeCostFilterParameters {
   fromId?: number;
 
   inactiveAdministrativeCostId?: number;
-
-  /**
-   * Filter on notification or fine
-   */
-  notification?: boolean;
 }
 
 export default class InactiveAdministrativeCostService extends WithManager {
@@ -293,7 +288,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * Checks which users are eligible for either a warning or a charge.
    * @param params - `notification` is true for users to warn, otherwise users to charge
    */
-  public async checkInactiveUsers(params: InactiveAdministrativeCostFilterParameters)
+  public async checkInactiveUsers(params: { notification?: boolean })
   : Promise<UserToInactiveAdministrativeCostResponse[]> {
     const eligible = await this.getEligibleUsers(params.notification ?? false);
     return eligible.map(({ user }) => UserService.asBaseUserResponse(user, false));

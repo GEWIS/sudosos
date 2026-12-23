@@ -48,7 +48,6 @@ import ContainerService from '../service/container-service';
 import TransferService from '../service/transfer-service';
 import PaymentRequestService from '../service/payment-request-service';
 import AuthenticationService from '../service/authentication-service';
-import TokenHandler from '../authentication/token-handler';
 import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
 import UpdatePinRequest from './request/update-pin-request';
@@ -109,15 +108,9 @@ import TermsOfServiceService from '../service/terms-of-service-service';
 export default class UserController extends BaseController {
   private logger: Logger = log4js.getLogger('UserController');
 
-  private tokenHandler: TokenHandler;
-
-  public constructor(
-    options: BaseControllerOptions,
-    tokenHandler: TokenHandler,
-  ) {
+  public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    this.tokenHandler = tokenHandler;
     globalAsyncValidatorRegistry.register('CreateUserRequest', createUserRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdatePinRequest', updatePinRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdateNfcRequest', updateNfcRequestSpecFactory);

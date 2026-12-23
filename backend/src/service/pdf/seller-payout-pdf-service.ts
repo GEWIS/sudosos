@@ -72,7 +72,6 @@ export default class SellerPayoutPdfService extends StoredPdfService<SellerPayou
 
     return {
       reference: `SDS-SP-${String(entity.id).padStart(4, '0')}`,
-      identifier: String(entity.id),
       description: reference,
       account: [requestedBy.firstName, requestedBy.lastName].filter(Boolean).join(' '),
       customerNumber: String(requestedBy.id),

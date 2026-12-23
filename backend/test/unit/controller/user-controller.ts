@@ -250,7 +250,7 @@ describe('UserController', (): void => {
     ctx.controller = new UserController({
       specification: ctx.specification,
       roleManager,
-    }, tokenHandler);
+    });
 
     const transactionController = new TransactionController({
       specification: ctx.specification,

@@ -324,7 +324,7 @@ export default async function createApp(): Promise<Application> {
   application.app.use('/v1/authentication', new MemberAuthenticationSecureController(options, tokenHandler).getRouter());
   application.app.use('/v1/balances', new BalanceController(options).getRouter());
   application.app.use('/v1/banners', new BannerController(options).getRouter());
-  application.app.use('/v1/users', new UserController(options, tokenHandler).getRouter());
+  application.app.use('/v1/users', new UserController(options).getRouter());
   application.app.use('/v1/vat-groups', new VatGroupController(options).getRouter());
   application.app.use('/v1/products', new ProductController(options).getRouter());
   application.app.use('/v1/product-categories', new ProductCategoryController(options).getRouter());
