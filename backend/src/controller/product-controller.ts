@@ -24,7 +24,6 @@
 
 import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
-import { UploadedFile } from 'express-fileupload';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -43,7 +42,7 @@ import { createProductRequestSpecFactory, updateProductRequestSpecFactory } from
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { asNumber } from '../helpers/validators';
 import userTokenInOrgan from '../helpers/token-helper';
-import { validateImageUpload } from '../helpers/image-validation';
+import { getUploadedFile, validateImageUpload } from '../helpers/image-validation';
 import { isFail } from '../helpers/specification-validation';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
@@ -299,28 +298,11 @@ export default class ProductController extends BaseController {
    */
   public async updateProductImage(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
-    const { files } = req;
     this.logger.trace('product.update_image', { id });
 
-    if (!req.files || Object.keys(files).length !== 1) {
-      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'No file or too many files were uploaded.');
-      return;
-    }
-    if (files.file === undefined) {
-      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', "No file is uploaded in the 'file' field.");
-      return;
-    }
-    const file = files.file as UploadedFile;
-    if (file.data === undefined) {
-      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File body data is missing from request.');
-      return;
-    }
-    if (file.name === undefined) {
-      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File name is missing from request.');
-      return;
-    }
-    if (file.truncated) {
-      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', 'Uploaded file exceeds maximum allowed size.');
+    const upload = getUploadedFile(req.files);
+    if (isFail(upload)) {
+      sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', upload.fail);
       return;
     }
 
@@ -331,7 +313,7 @@ export default class ProductController extends BaseController {
         sendError<ProductErrorResponse>(res, 404, 'PRODUCT_NOT_FOUND', 'Product not found.');
         return;
       }
-      const validation = await validateImageUpload(file, 'product');
+      const validation = await validateImageUpload(upload.pass, 'product');
       if (isFail(validation)) {
         sendError<ProductErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
         return;

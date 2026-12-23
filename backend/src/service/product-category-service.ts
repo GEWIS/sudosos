@@ -251,49 +251,32 @@ export default class ProductCategoryService extends WithManager {
     request: ProductCategoryRequest,
     excludeId?: number,
   ): Promise<boolean> {
-    const trimmedName = typeof request.name === 'string' ? request.name.trim() : '';
-    if (trimmedName.length === 0 || trimmedName.length > 64) {
-      return false;
+    const name = typeof request.name === 'string' ? request.name.trim() : '';
+    if (name.length === 0 || name.length > 64) return false;
+
+    const existing = await this.manager.findOne(ProductCategory, { where: { name } });
+    if (existing && existing.id !== excludeId) return false;
+
+    if (request.parentCategoryId == null) return true;
+    const parent = await this.getSingleProductCategory(request.parentCategoryId);
+    if (!parent) return false;
+    return excludeId === undefined || !(await this.isInBranchOf(parent, excludeId));
+  }
+
+  /**
+   * Whether a category is the category with the given id, or lies anywhere below it.
+   * @param category - the category to start from, with its parent loaded
+   * @param id - the id to look for, going up from the category
+   */
+  private async isInBranchOf(category: ProductCategory, id: number): Promise<boolean> {
+    // Stops at a category it has seen before, in case the stored categories already form a cycle.
+    const visited = new Set<number>();
+    let current = category;
+    while (current && !visited.has(current.id)) {
+      if (current.id === id) return true;
+      visited.add(current.id);
+      current = current.parent ? await this.getSingleProductCategory(current.parent.id) : null;
     }
-
-    const existing = await this.manager.findOne(ProductCategory, { where: { name: trimmedName } });
-    if (existing && existing.id !== excludeId) {
-      return false;
-    }
-
-    if (request.parentCategoryId !== undefined && request.parentCategoryId !== null) {
-      if (excludeId !== undefined && request.parentCategoryId === excludeId) {
-        return false;
-      }
-
-      const parent = await this.manager.findOne(ProductCategory, {
-        where: { id: request.parentCategoryId },
-        relations: { parent: true },
-      });
-      if (!parent) {
-        return false;
-      }
-
-      if (excludeId !== undefined) {
-        const visited = new Set<number>([parent.id]);
-        let ancestor = parent.parent;
-        while (ancestor) {
-          if (ancestor.id === excludeId) {
-            return false;
-          }
-          if (visited.has(ancestor.id)) {
-            break;
-          }
-          visited.add(ancestor.id);
-          const loaded = await this.manager.findOne(ProductCategory, {
-            where: { id: ancestor.id },
-            relations: { parent: true },
-          });
-          ancestor = loaded?.parent ?? null;
-        }
-      }
-    }
-
-    return true;
+    return false;
   }
 }
