@@ -29,7 +29,7 @@ import UpdatePinRequest from '../update-pin-request';
 import { INVALID_PIN } from './validation-errors';
 
 /**
- * Rule that a PIN must be a number of size exactly 4
+ * Checks that a PIN is exactly four digits.
  */
 const validPin = async (p: string) => {
   if (typeof p !== 'string' || !/^\d{4}$/.test(p)) {
@@ -39,8 +39,8 @@ const validPin = async (p: string) => {
 };
 
 /**
- * We make it a function since we use a SubSpecification
- *    Otherwise it reuses the validationerror internal in memory.
+ * Returns a fresh specification so each request gets its own trace `ValidationError`;
+ * `ValidationError.join()` mutates it in place.
  */
 export function updatePinRequestSpecFactory(): Specification<UpdatePinRequest, ValidationError> {
   return [

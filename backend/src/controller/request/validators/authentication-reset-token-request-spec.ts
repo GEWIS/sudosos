@@ -27,8 +27,8 @@ import AuthenticationResetTokenRequest from '../authentication-reset-token-reque
 import { validPassword } from './update-local-request-spec';
 
 /**
- * We make it a function since we use a SubSpecification
- *    Otherwise it reuses the validationerror internal in memory.
+ * Builds a fresh spec per call, because the sub-specification trace is a `ValidationError`
+ * that `join()` mutates, so sharing the spec would leak errors between requests.
  */
 export function authenticationResetTokenRequestSpecFactory():
 Specification<AuthenticationResetTokenRequest, ValidationError> {

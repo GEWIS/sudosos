@@ -35,15 +35,8 @@ import {
 import { NotFoundError } from '../errors';
 
 export default class TermsOfServiceController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: Logger = log4js.getLogger('TermsOfServiceController');
 
-  /**
-   * Creates a new terms of service controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);

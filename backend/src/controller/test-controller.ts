@@ -32,15 +32,8 @@ import { InternalServerErrorResponse, sendError } from './response/error-respons
 import { NotificationTypes } from '../notifications/notification-types';
 
 export default class TestController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: Logger = log4js.getLogger('TestController');
 
-  /**
-   * Creates a new test controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);

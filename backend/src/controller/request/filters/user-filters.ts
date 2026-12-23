@@ -34,9 +34,8 @@ import {
 } from '../../../service/user-service';
 
 /**
- * Extracts UserFilterParameters from the RequestWithToken
- * @param req - Request to parse
- * @param type - Filter on this user type, instead of the type in the query
+ * Extracts the user filters from the request. A given `type` takes precedence over the `type`
+ * query parameter.
  */
 export function parseGetUsersFilters(req: RequestWithToken, type?: UserType): UserFilterParameters {
   let assignedRoleIds: number[];

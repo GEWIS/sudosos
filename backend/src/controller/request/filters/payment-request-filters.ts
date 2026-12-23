@@ -29,9 +29,10 @@ import { PaymentRequestStatus } from '../../../entity/payment-request/payment-re
 import { PaymentRequestFilterParameters } from '../../../service/payment-request-service';
 
 /**
- * Parse a list-PaymentRequests query into {@link PaymentRequestFilterParameters}.
- * Throws on any malformed value so the controller can return 400 — same
- * strictness as the inline parser this replaced.
+ * Parses list-PaymentRequests query parameters into
+ * {@link stripe/payment-request-service!PaymentRequestFilterParameters | PaymentRequestFilterParameters}.
+ * Throws {@link internal/errors!InvalidInputError | InvalidInputError} for a non-numeric id,
+ * unknown status or invalid date so the controller can return 400.
  */
 export function parseGetPaymentRequestsFilters(
   req: RequestWithToken,

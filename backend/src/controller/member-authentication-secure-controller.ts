@@ -49,16 +49,8 @@ import {
 export default class MemberAuthenticationSecureController extends BaseController {
   private logger: Logger = log4js.getLogger('MemberAuthenticationSecureController');
 
-  /**
-   * Reference to the token handler of the application.
-   */
   protected tokenHandler: TokenHandler;
 
-  /**
-   * Creates a new member authentication secure controller instance.
-   * @param options - The options passed to the base controller.
-   * @param tokenHandler - The token handler for creating signed tokens.
-   */
   public constructor(options: BaseControllerOptions, tokenHandler: TokenHandler) {
     super(options);
     this.configureLogger(this.logger);
@@ -98,7 +90,6 @@ export default class MemberAuthenticationSecureController extends BaseController
     this.logger.trace('authentication.member_pin_login');
 
     try {
-      // Verify the caller is a POS user
       const tokenUser = await new UserService().getSingleUser(req.token.user.id, { allowPos: true });
       if (!tokenUser || tokenUser.type !== UserType.POINT_OF_SALE) {
         sendError<AuthErrorResponse>(
@@ -107,14 +98,12 @@ export default class MemberAuthenticationSecureController extends BaseController
         return;
       }
 
-      // Verify the POS user's ID matches the posId in the request
       const pointOfSale = await new PointOfSaleService().getPointOfSaleByUserId(tokenUser.id);
       if (!pointOfSale || pointOfSale.id !== body.posId) {
         sendError<AuthErrorResponse>(res, 403, 'POS_MISMATCH', 'POS user ID does not match the requested posId.');
         return;
       }
 
-      // Look up the member user by memberId
       const memberUser = await new AuthenticationService().getUserByMemberId(body.memberId);
 
       if (!memberUser) {
@@ -122,7 +111,6 @@ export default class MemberAuthenticationSecureController extends BaseController
         return;
       }
 
-      // Reuse the PIN login constructor logic
       await (AuthenticationController.PINLoginConstructor(this.roleManager,
         this.tokenHandler, body.pin, memberUser.id, body.posId))(req, res);
     } catch (error) {

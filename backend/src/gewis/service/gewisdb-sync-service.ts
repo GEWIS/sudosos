@@ -108,7 +108,7 @@ export default class GewisDBSyncService extends UserSyncService {
     if (GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
       if (!isDryRun) {
         const user = memberUser.user;
-        // Holds only the fields GEWISDB returned, so a missing field is not recorded as cleared.
+        // Holds the mapped GEWISDB fields plus `active`, so a missing field is not recorded as cleared.
         const after = { ...update, active: true };
         const before = Object.fromEntries(
           Object.keys(after).map((field) => [field, user[field as keyof typeof after]]),
@@ -142,7 +142,6 @@ export default class GewisDBSyncService extends UserSyncService {
     if (!memberUser) return;
     
     // We do not delete the MemberUser, for if we ever want to undo deletions and keep the link to the m-number.
-    // await this.manager.delete(MemberUser, memberUser);
 
     // Sync deleting a user is quite impactful, so we only do it if the setting is explicitly set.
     if (!(await GewisDBSyncService.getAllowDelete())) return;
@@ -172,7 +171,6 @@ export default class GewisDBSyncService extends UserSyncService {
         // If the user was active, and is now inactive, we send a notification
         const isFallingEdge = oldActive !== u.active && u.active === false;
 
-        // Send notification to user
         if (!deleted && isFallingEdge) {
           this.logger.trace('gewisdb_sync.user_closed', { id: u.id });
           await afterCommit(this.manager, () => Notifier.getInstance().notify({
@@ -190,7 +188,7 @@ export default class GewisDBSyncService extends UserSyncService {
   }
 
   fetch(): Promise<void> {
-    // We do not fetch anything.
+    // Members are fetched one at a time during `sync`, so there is nothing to fetch here.
     return Promise.resolve(undefined);
   }
 

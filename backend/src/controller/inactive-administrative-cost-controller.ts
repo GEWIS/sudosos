@@ -67,15 +67,8 @@ import { PdfVersionResponse } from './response/simple-file-response';
 
 
 export default class InactiveAdministrativeCostController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: Logger = log4js.getLogger('InactiveAdministrativeCostController');
 
-  /**
-   * Creates a new InactiveAdministrativeCost controller instance
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -216,7 +209,6 @@ export default class InactiveAdministrativeCostController extends BaseController
       return;
     }
 
-    // Handle request
     try {
       const [costs, count] = await new InactiveAdministrativeCostService().getPaginatedInactiveAdministrativeCosts(
         filter, { take, skip },
@@ -284,7 +276,6 @@ export default class InactiveAdministrativeCostController extends BaseController
     const body   = req.body as CreateInactiveAdministrativeCostRequest;
     this.logger.trace('inactive_administrative_cost.create', { request: body });
 
-    // handle request
     try {
       const inactiveAdministrativeCost = await new InactiveAdministrativeCostService()
         .createInactiveAdministrativeCost(body, req.token.user);

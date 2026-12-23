@@ -48,15 +48,9 @@ export default class StripePaymentIntent extends BaseEntity {
   @JoinColumn()
   public paymentIntentStatuses: StripePaymentIntentStatus[];
 
-  /**
-   * ID of the PaymentIntent as given by Stripe.
-   */
   @Column({ unique: true })
   public stripeId: string;
 
-  /**
-   * Amount to be paid with Stripe.
-   */
   @Column({
     type: 'integer',
     transformer: DineroTransformer.Instance,
@@ -73,9 +67,8 @@ export default class StripePaymentIntent extends BaseEntity {
   public terminalPayment?: TerminalPayment | null;
 
   /**
-   * Whether this PaymentIntent is cancelled via the API. If the
-   * paymentintent.cancelled event is received but this boolean is set to true,
-   * no additional action should be taken.
+   * Whether this PaymentIntent is cancelled through the Stripe API. The open-deposit and
+   * open-payment-intent queries exclude an intent with this flag set.
    */
   @Column({ default: false })
   public cancelledWithAPI: boolean;

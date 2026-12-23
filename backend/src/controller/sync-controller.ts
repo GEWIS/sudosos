@@ -35,19 +35,11 @@ import { UserSyncResponse, UserSyncResultUser } from './response/sync-response';
 import { SyncResults } from '../service/sync/sync-manager';
 
 /**
- * Sync controller for handling user synchronization operations.
- * Provides endpoints for dry-run sync operations to preview changes without applying them.
+ * Only previews user synchronisation changes; it never applies them.
  */
 export default class SyncController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: log4js.Logger = log4js.getLogger('SyncController');
 
-  /**
-   * Creates a new sync controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -89,7 +81,6 @@ export default class SyncController extends BaseController {
     this.logger.trace('sync.dry_run');
 
     try {
-      // Parse and validate service filter from query parameters
       const serviceFilter: UserSyncServiceType[] = [];
       if (req.query.service !== undefined) {
         const services = Array.isArray(req.query.service) ? req.query.service : [req.query.service];
@@ -127,7 +118,6 @@ export default class SyncController extends BaseController {
         return;
       }
 
-      // Create sync manager and run dry-run
       const syncManager = new UserSyncManager(syncServices);
       let results: SyncResults<User>;
       try {

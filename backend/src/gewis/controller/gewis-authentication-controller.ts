@@ -41,20 +41,9 @@ import {
   sendError,
 } from '../../controller/response/error-response';
 
-/**
- * The GEWIS authentication controller is responsible for:
- * - Verifying user authentications.
- * - Handing out json web tokens.
- */
 export default class GewisAuthenticationController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: Logger = log4js.getLogger('GewisAuthenticationController');
 
-  /**
-   * Reference to the token handler of the application.
-   */
   private tokenHandler: TokenHandler;
 
   /**
@@ -62,12 +51,6 @@ export default class GewisAuthenticationController extends BaseController {
    */
   private gewiswebSecret: string;
 
-  /**
-   * Creates a new authentication controller instance.
-   * @param options - The options passed to the base controller.
-   * @param tokenHandler - The token handler for creating signed tokens.
-   * @param gewiswebSecret - The shared JWT secret with gewisweb.
-   */
   public constructor(
     options: BaseControllerOptions,
     tokenHandler: TokenHandler,
@@ -144,11 +127,10 @@ export default class GewisAuthenticationController extends BaseController {
             complete: false,
           })();
       } catch (error) {
-        // Invalid token supplied.
         sendError<AuthErrorResponse>(res, 401, 'INVALID_GEWISWEB_TOKEN', 'Invalid JWT signature.');
         return;
       }
-      // GEWIS Web echoes the nonce the wallet sent when starting the login. A token issued for
+      // GEWIS Web echoes the nonce the app sent when starting the login. A token issued for
       // another login attempt is a replay.
       const memberId = Number(gewisweb.sub);
       if (gewisweb.nonce !== body.nonce || !Number.isInteger(memberId) || memberId <= 0) {

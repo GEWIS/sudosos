@@ -22,9 +22,6 @@
  * @module catalogue/point-of-sale
  */
 
-/**
- * Base parameters shared between point-of-sale create and update requests.
- */
 export interface BasePointOfSaleParams {
   containers: number[],
   name: string,
@@ -32,16 +29,10 @@ export interface BasePointOfSaleParams {
   cashierRoleIds?: number[],
 }
 
-/**
- * Parameters for creating a new `point of sale`.
- */
 export interface CreatePointOfSaleParams extends BasePointOfSaleParams {
   ownerId: number,
 }
 
-/**
- * Parameters for updating an existing `point of sale`.
- */
 export interface UpdatePointOfSaleParams extends BasePointOfSaleParams {
   id: number,
 }

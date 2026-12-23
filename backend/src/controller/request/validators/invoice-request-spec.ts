@@ -103,8 +103,8 @@ async function validTransactionIds<T extends CreateInvoiceRequest>(p: T) {
 }
 
 /**
- * Validates that the Invoice exists, that the update changes its state forward when it sets one,
- * and that the Invoice is not PAID or DELETED.
+ * Validates that an update moves the invoice state forward when it sets one,
+ * and that the invoice is not PAID or DELETED.
  */
 async function existsAndUpdatable<T extends UpdateInvoiceParams>(p: T) {
   const base = await new InvoiceService().getSingleInvoice(p.invoiceId);
@@ -150,7 +150,7 @@ function requiredColumnSpec(): Specification<string, ValidationError> {
 }
 
 /**
- * Specification for an optional update of a nullable varchar(255) column.
+ * Specification for an optional varchar(255) value of a nullable column; rejects `null` but allows a blank string.
  */
 function nullableColumnSpec(): Specification<string, ValidationError> {
   return [notNull, maxLength(255)] as Specification<string, ValidationError>;

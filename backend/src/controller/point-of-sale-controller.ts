@@ -58,16 +58,9 @@ import { NotFoundError } from '../errors';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import User from '../entity/user/user';
 
-/**
- * Controller for managing all routes related to the `point of sale` entity.
- */
 export default class PointOfSaleController extends BaseController {
   private logger: Logger = log4js.getLogger('PointOfSaleController');
 
-  /**
-   * Creates a new point of sale controller instance.
-   * @param options - The options passed to the base controller.
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -176,7 +169,6 @@ export default class PointOfSaleController extends BaseController {
     const body = req.body as CreatePointOfSaleRequest;
     this.logger.trace('point_of_sale.create', { request: body });
 
-    // handle request
     try {
       const params: CreatePointOfSaleParams = { ...body, name: body.name.trim() };
       const revision = await new PointOfSaleService().createPointOfSale(params, req.token.user);
@@ -222,7 +214,6 @@ export default class PointOfSaleController extends BaseController {
 
     this.logger.trace('point_of_sale.list', { filters });
 
-    // Handle request
     try {
       const service = new PointOfSaleService();
       const [revisions, count] = await service.getPointsOfSale(filters, { take, skip });
@@ -250,7 +241,6 @@ export default class PointOfSaleController extends BaseController {
     const { id } = req.params;
     this.logger.trace('point_of_sale.get', { id });
 
-    // handle request
     try {
       const pointOfSaleId = parseInt(id, 10);
       const [revisions] = await new PointOfSaleService()
@@ -287,7 +277,6 @@ export default class PointOfSaleController extends BaseController {
       const pointOfSaleRevision = parseInt(revision, 10);
 
       const service = new PointOfSaleService();
-      // Check if point of sale exists.
       if (!(await service.getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
@@ -332,7 +321,6 @@ export default class PointOfSaleController extends BaseController {
     const pointOfSaleId = Number.parseInt(id, 10);
     this.logger.trace('point_of_sale.update', { id, request: body });
 
-    // handle request
     try {
       const params: UpdatePointOfSaleParams = {
         ...body,
@@ -380,7 +368,6 @@ export default class PointOfSaleController extends BaseController {
       return;
     }
 
-    // Handle request
     try {
       const [revisions, count] = await new ContainerService().getContainers({
         posId: parseInt(id, 10),
@@ -421,7 +408,6 @@ export default class PointOfSaleController extends BaseController {
       return;
     }
 
-    // Handle request
     try {
       const pointOfSaleId = parseInt(id, 10);
       const [revisions, count] = await new PointOfSaleService().getPointOfSaleProducts(pointOfSaleId, { take, skip });
@@ -463,9 +449,7 @@ export default class PointOfSaleController extends BaseController {
       return;
     }
 
-    // handle request
     try {
-      // Point of sale does not exist.
       if (!(await new PointOfSaleService().getSinglePointOfSale(pointOfSaleId))) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
         return;
@@ -499,7 +483,6 @@ export default class PointOfSaleController extends BaseController {
     this.logger.trace('point_of_sale.get_associates', { id });
 
     try {
-      // Point of sale does not exist.
       const associates = await new PointOfSaleService().getPointOfSaleAssociates(pointOfSaleId);
       if (!associates) {
         sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
@@ -509,7 +492,7 @@ export default class PointOfSaleController extends BaseController {
       const { pointOfSale: pos, ownerMembers: organMemberships } = associates;
       const { owner } = pos;
 
-      // Get cashiers (no indices needed)
+      // Cashiers have no membership index, unlike owner members.
       const [cashierUsers] = await new UserService().getUsers({
         assignedRoleIds: pos.cashierRoles.map((r) => r.id),
       });
@@ -564,12 +547,12 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to post POS
-   *    'all' if user is not connected to POS
-   *    'organ' if user is connected to POS via organ
-   *    'own' if user is connected to POS
+   * Determines which credentials are needed to post a POS:
+   *    'own' if the requester is the owner,
+   *    'organ' if the owner is one of the requester's organs,
+   *    'all' otherwise.
    * @param req - Request with CreatePointOfSaleRequest as body
-   * @returns whether POS is connected to user token
+   * @returns the required relation
    */
   static postRelation(req: RequestWithToken): string {
     const request = getRequestBody<CreatePointOfSaleRequest>(req);
@@ -579,13 +562,13 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to get POS
-   *    'all' if user is not connected to POS
-   *    'organ' if user is connected to POS via organ,
-   *            or if the POS does not exist (or is soft deleted), so the handler can return 404
-   *    'own' if user owns the POS or is the user it authenticates as
+   * Determines which credentials are needed to get a POS:
+   *    'own' if the user owns the POS or is the user it authenticates as,
+   *    'organ' if the owner is one of the user's organs, or if the POS does not exist
+   *    (or is soft deleted), so the handler can return 404,
+   *    'all' otherwise.
    * @param req - Request with POS id as param
-   * @returns whether POS is connected to used token
+   * @returns the required relation
    */
   static async getRelation(req: RequestWithToken): Promise<string> {
     const pointOfSaleId = asNumber(req.params.id);
@@ -607,14 +590,14 @@ export default class PointOfSaleController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to update or delete POS
-   *    'all' if user is not connected to POS
-   *    'organ' if user is connected to POS via organ,
-   *            or if the POS does not exist (or is soft deleted), so the handler can return 404
-   *    'own' if user owns the POS
+   * Determines which credentials are needed to update or delete a POS:
+   *    'own' if the user owns the POS,
+   *    'organ' if the owner is one of the user's organs, or if the POS does not exist
+   *    (or is soft deleted), so the handler can return 404,
+   *    'all' otherwise.
    * Unlike {@link getRelation}, the user a POS authenticates as does not own it here.
    * @param req - Request with POS id as param
-   * @returns whether POS is connected to used token
+   * @returns the required relation
    */
   static async mutateRelation(req: RequestWithToken): Promise<string> {
     const pointOfSaleId = asNumber(req.params.id);

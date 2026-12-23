@@ -95,7 +95,7 @@ export default class Role extends BaseEntity {
 
   /**
    * The `cn` of the AD group whose membership the LDAP sync applies to this role.
-   * Set and cleared by every LDAP role sync run; null for roles the sync does not manage.
+   * Set and cleared by each successful LDAP role sync; null for roles the sync does not manage.
    */
   @Column({ type: 'varchar', length: 255, nullable: true, default: null })
   public ldapGroup: string | null;

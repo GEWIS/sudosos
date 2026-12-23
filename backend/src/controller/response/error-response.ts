@@ -584,8 +584,7 @@ const RBAC_ERROR_STATUS: Record<RbacErrorCode | RbacAssignmentErrorCode, 400 | 4
 };
 
 /**
- * The HTTP status an RBAC error code is answered with.
- * @param code - the RBAC error code.
+ * Returns the HTTP status an RBAC error code is answered with.
  */
 export function rbacErrorStatus(code: RbacErrorCode | RbacAssignmentErrorCode): 400 | 403 | 404 | 409 {
   return RBAC_ERROR_STATUS[code];

@@ -46,11 +46,9 @@ import { ReturnFileType } from '../helpers/pdf';
 
 /**
  * Controller for the `/payout-requests` endpoints in the
- * {@link payout-requests | payout-requests} module. Creation is open to members for their
- * own balance; status transitions go through
- * {@link PayoutRequestService.canUpdateStatus | canUpdateStatus} so that only the
- * treasurer can move a request to a terminal state and the
- * {@link transfers!Transfer | Transfer} is created on `APPROVED`.
+ * {@link payout-requests | payout-requests} module. Status transitions are checked by
+ * {@link PayoutRequestService.canUpdateStatus | canUpdateStatus}; approving a request
+ * creates its {@link transfers!Transfer | Transfer} in the same transaction.
  */
 export default class PayoutRequestController extends BaseController {
   private logger: Logger = log4js.getLogger('PayoutRequestController');

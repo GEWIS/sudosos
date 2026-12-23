@@ -19,8 +19,6 @@
  */
 
 /**
- * THis is the module page of the root-controller.
- *
  * @module internal/controllers
  */
 
@@ -38,18 +36,10 @@ import HealthService from '../service/health-service';
 import Redis from 'ioredis';
 
 export default class RootController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: Logger = log4js.getLogger('RootController');
 
   private readonly redisConnection: Redis | undefined;
 
-  /**
-   * Creates a new root controller instance.
-   * @param options - The options passed to the base controller.
-   * @param redisConnection - The shared Redis connection, if the server runs with Redis.
-   */
   public constructor(options: BaseControllerOptions, redisConnection?: Redis) {
     super(options);
     this.configureLogger(this.logger);
@@ -116,7 +106,6 @@ export default class RootController extends BaseController {
       return;
     }
 
-    // handle request
     try {
       const [banners, count] = await new BannerService().getBanners({}, { take, skip });
       res.json(toResponse(

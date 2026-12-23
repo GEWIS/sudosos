@@ -54,21 +54,10 @@ import {
  * The authentication controller is responsible for verifying user authentications and handing out json web tokens.
  */
 export default class AuthenticationController extends BaseController {
-  /**
-   * Reference to the logger instance.
-   */
   private logger: Logger = log4js.getLogger('AuthenticationController');
 
-  /**
-   * Reference to the token handler of the application.
-   */
   protected tokenHandler: TokenHandler;
 
-  /**
-   * Creates a new authentication controller instance.
-   * @param options - The options passed to the base controller.
-   * @param tokenHandler - The token handler for creating signed tokens.
-   */
   public constructor(
     options: BaseControllerOptions,
     tokenHandler: TokenHandler,
@@ -145,16 +134,14 @@ export default class AuthenticationController extends BaseController {
   }
 
   /**
-   * Validates that the request is authorized by the policy.
-   * @param req - The incoming request.
+   * Allows mock authentication in development and test setups for an existing user.
    */
   static async canPerformMock(req: Request): Promise<boolean> {
     const body = getRequestBody<AuthenticationMockRequest>(req);
 
-    // Only allow in development setups
+    // Only allow in development and test setups
     if (!Config.get().app.isDevelopment && !Config.get().app.isTest) return false;
 
-    // Check the existence of the user
     const user = await new UserService().getSingleUser(body.userId);
     if (!user) return false;
 
@@ -182,13 +169,12 @@ export default class AuthenticationController extends BaseController {
   }
 
   /**
-   * Construct a login function for PIN.
-   * This was done such that it is easily adaptable.
-   * @param roleManager - Looks up the roles and organs to put in the token
-   * @param tokenHandler - Signs the token after a successful login
-   * @param pin - Provided PIN code
-   * @param userId - Provided User
-   * @param posId - Optional POS identifier (only used by secure endpoints)
+   * Creates a request handler that logs in a user with a PIN.
+   * @param roleManager - Resolves the roles and organs placed in the issued token
+   * @param tokenHandler - Signs the issued token
+   * @param pin - PIN to check against the user's PIN authenticator
+   * @param userId - Identifier of the user to log in
+   * @param posId - Optional point of sale to scope the issued token to
    */
   public static PINLoginConstructor(roleManager: RoleManager, tokenHandler: TokenHandler,
     pin: string, userId: number, posId?: number) {
@@ -398,7 +384,6 @@ export default class AuthenticationController extends BaseController {
           resetTokenInfo,
         ),
       });
-      // send email with link.
       res.status(204).send();
       return;
     } catch (error) {
