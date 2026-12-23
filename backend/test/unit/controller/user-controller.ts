@@ -128,6 +128,7 @@ import SellerPayout from '../../../src/entity/transactions/payout/seller-payout'
 import Invoice from '../../../src/entity/invoices/invoice';
 import InvoiceStatus, { InvoiceState } from '../../../src/entity/invoices/invoice-status';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import PaymentRequestService from '../../../src/service/payment-request-service';
 import { REDACTED_TEXT, REDACTED_USER } from '../../../src/service/user-data-export-service';
 
@@ -1459,7 +1460,7 @@ describe('UserController', (): void => {
       const stripePaymentIntent = await StripePaymentIntent.save({
         stripeId: 'pi_delete_user_processing', amount: DineroTransformer.Instance.from(1000),
       });
-      const deposit = await StripeDeposit.save({ stripePaymentIntent, to: user });
+      await StripeDeposit.save({ stripePaymentIntent, to: user });
       const retrieve = sinon.stub().resolves({ status: 'processing' });
       const factoryStub = sinon.stub(StripeFactory, 'create').returns({ paymentIntents: { retrieve } } as any);
 
@@ -1469,7 +1470,43 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(409);
         expect(res.body.code).to.equal('DEPOSIT_PENDING');
-        expect(res.body.message).to.include(String(deposit.id));
+        expect(res.body.message).to.include(String(stripePaymentIntent.id));
+        expect(ctx.specification.validateModel('OpenDepositsErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        factoryStub.restore();
+      }
+
+      const dbUser = await User.findOne({ where: { id: user.id } });
+      expect(dbUser.deleted).to.be.false;
+      expect(dbUser.active).to.be.true;
+    });
+
+    it('should give HTTP 409 while a payment-request intent for the user is processing', async () => {
+      const user = await createUserWithoutBalance();
+      const paymentRequest = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: user,
+        createdBy: ctx.users[6],
+        amount: DineroTransformer.Instance.from(1000),
+        expiresAt: new Date(Date.now() + 86400000),
+      }));
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: `pi_delete_user_pr_processing_${paymentRequest.id}`,
+        amount: DineroTransformer.Instance.from(1000),
+      });
+      await PaymentRequestAttempt.save({
+        paymentRequestUuid: paymentRequest.id,
+        paymentIntentId: stripePaymentIntent.id,
+      });
+      const retrieve = sinon.stub().resolves({ status: 'processing' });
+      const factoryStub = sinon.stub(StripeFactory, 'create').returns({ paymentIntents: { retrieve } } as any);
+
+      try {
+        const res = await request(ctx.app)
+          .delete(`/users/${user.id}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('DEPOSIT_PENDING');
+        expect(res.body.message).to.include(String(stripePaymentIntent.id));
         expect(ctx.specification.validateModel('OpenDepositsErrorResponse', res.body, false, true).valid).to.be.true;
       } finally {
         factoryStub.restore();

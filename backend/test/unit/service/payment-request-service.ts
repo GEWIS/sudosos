@@ -20,7 +20,6 @@
 
 import { DataSource } from 'typeorm';
 import { expect } from 'chai';
-import log4js from 'log4js';
 import sinon from 'sinon';
 import dinero from 'dinero.js';
 
@@ -44,6 +43,7 @@ import {
   InvalidPaymentRequestBeneficiaryError,
   InvalidPaymentRequestError,
 } from '../../../src/errors';
+import { getConfiguredLogger } from '../../../src/helpers/logging';
 import { toMySQLString } from '../../../src/helpers/timestamps';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
@@ -581,7 +581,13 @@ describe('PaymentRequestService', async (): Promise<void> => {
 
     const credits = (request: PaymentRequest) => Transfer.findBy({ paymentRequest: { id: request.id } });
 
-    async function expectOneRefusal(request: PaymentRequest, intent: StripePaymentIntent, status: PaymentRequestStatus) {
+    async function expectOneRefusal(
+      request: PaymentRequest,
+      intent: StripePaymentIntent,
+      status: PaymentRequestStatus,
+      forId = ctx.member.id,
+      reason: 'already_closed' | 'deleted_beneficiary' = 'already_closed',
+    ) {
       const entries = await AuditLogEntry.findBy({
         action: AuditAction.PAYMENT_REQUEST_SETTLE_REFUSED, entityId: request.id,
       });
@@ -590,10 +596,11 @@ describe('PaymentRequestService', async (): Promise<void> => {
       expect(entries[0].actor).to.be.null;
       expect(entries[0].systemActor).to.equal(SystemActor.STRIPE);
       expect(entries[0].changes).to.deep.equal({
-        forId: ctx.member.id,
+        forId,
         amount: intent.amount.toObject(),
         status,
         stripeId: intent.stripeId,
+        reason,
       });
     }
 
@@ -694,7 +701,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
       stripe.paymentIntentsRetrieve.withArgs(other.stripeId).resolves({ status: 'requires_payment_method' });
       stripe.paymentIntentsCancel.resolves({ status: 'canceled' });
 
-      const error = sinon.stub(Object.getPrototypeOf(log4js.getLogger('PaymentRequestCheckoutService')), 'error');
+      const error = sinon.stub(Object.getPrototypeOf(getConfiguredLogger('PaymentRequestCheckoutService')), 'error');
       try {
         await new StripeWebhookService().createNewPaymentIntentStatus(paid.id, StripePaymentIntentState.SUCCEEDED);
         await vi.waitFor(async () => {
@@ -712,7 +719,7 @@ describe('PaymentRequestService', async (): Promise<void> => {
       const request = await create();
       const intent = await startAttempt(request);
       await ctx.service.cancelPaymentRequest(request, ctx.admin, [intent.id]);
-      const error = sinon.stub(Object.getPrototypeOf(log4js.getLogger('PaymentRequestService')), 'error');
+      const error = sinon.stub(Object.getPrototypeOf(getConfiguredLogger('PaymentRequestService')), 'error');
       try {
         await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
         expect(error).to.have.been.calledOnceWith('payment_request.settle.already_closed', {
@@ -728,6 +735,37 @@ describe('PaymentRequestService', async (): Promise<void> => {
       expect((await PaymentRequest.findOneByOrFail({ id: request.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
 
       await expectOneRefusal(request, intent, PaymentRequestStatus.CANCELLED);
+      expect(await countSettlements(request)).to.equal(0);
+    });
+
+    it('does not credit a request whose beneficiary was deleted, and records the payment for a refund', async () => {
+      const beneficiary = await User.save({
+        firstName: 'Deleted beneficiary', type: UserType.MEMBER, active: true,
+      } as User);
+      const request = await ctx.service.createPaymentRequest({
+        for: beneficiary,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1750),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      const intent = await startAttempt(request);
+      await User.update(beneficiary.id, { deleted: true });
+
+      const error = sinon.stub(Object.getPrototypeOf(getConfiguredLogger('PaymentRequestService')), 'error');
+      try {
+        await new StripeWebhookService().createNewPaymentIntentStatus(intent.id, StripePaymentIntentState.SUCCEEDED);
+        expect(error).to.have.been.calledOnceWith('payment_request.settle.deleted_beneficiary', {
+          paymentRequestId: request.id,
+          status: PaymentRequestStatus.PENDING,
+          paymentIntentId: intent.id,
+          stripeId: intent.stripeId,
+        });
+      } finally {
+        error.restore();
+      }
+      expect(await credits(request)).to.be.empty;
+      expect((await PaymentRequest.findOneByOrFail({ id: request.id })).status).to.equal(PaymentRequestStatus.PENDING);
+      await expectOneRefusal(request, intent, PaymentRequestStatus.PENDING, beneficiary.id, 'deleted_beneficiary');
       expect(await countSettlements(request)).to.equal(0);
     });
   });

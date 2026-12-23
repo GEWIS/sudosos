@@ -266,17 +266,6 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Cancel the given open deposits at Stripe where the payer has not paid yet, so they can
-   * no longer credit the recipient. See {@link cancelOpenPaymentIntents}.
-   * @param deposits - Open deposits, as returned by {@link getOpenStripeDeposits}.
-   * @returns The deposits that are processing or paid, and so may still credit the recipient.
-   */
-  public async cancelOpenStripeDeposits(deposits: StripeDeposit[]): Promise<StripeDeposit[]> {
-    const payable = await this.cancelOpenPaymentIntents(deposits.map((d) => d.stripePaymentIntent));
-    return deposits.filter((d) => payable.includes(d.stripePaymentIntent));
-  }
-
-  /**
    * Cancel the given open payment intents at Stripe where the payer has not paid yet. Checks
    * every intent first, so a payable one aborts without cancelling the others. Stripe records
    * each cancellation through the `payment_intent.canceled` webhook.

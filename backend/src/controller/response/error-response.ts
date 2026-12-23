@@ -101,7 +101,7 @@ export type UpdateLocalErrorResponse = ErrorResponse<'CURRENT_PASSWORD_REQUIRED'
 
 /**
  * @typedef {object} OpenDepositsErrorResponse
- * @property {string} code.required - enum:DEPOSIT_PENDING - A Stripe deposit to the account is processing or paid but not yet credited
+ * @property {string} code.required - enum:DEPOSIT_PENDING - A Stripe deposit or payment link to the account is processing or paid but not yet credited
  * @property {string} message.required - Human-readable error message
  */
 export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;

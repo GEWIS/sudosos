@@ -47,7 +47,7 @@ import AssignedRole from '../entity/rbac/assigned-role';
 import { NotificationTypes } from '../notifications/notification-types';
 import Notifier, { WelcomeToSudososOptions, WelcomeWithResetOptions } from '../notifications';
 import {
-  Brackets, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError, Raw,
+  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, Not, QueryFailedError, Raw,
 } from 'typeorm';
 import PointOfSaleService from './point-of-sale-service';
 import { UserTypeUpdatedOptions, UserTypeUpdatedWithResetOptions } from '../notifications/notification-options';
@@ -58,7 +58,9 @@ import KeyAuthenticator from '../entity/authenticator/key-authenticator';
 import LDAPAuthenticator from '../entity/authenticator/ldap-authenticator';
 import WrappedService from './wrapped-service';
 import StripeService from './stripe-service';
+import PaymentRequestService from './payment-request-service';
 import PayoutRequestService from './payout-request-service';
+import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import { ConflictError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError } from '../errors';
@@ -457,44 +459,71 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Resolve open Stripe deposits to the user before deleting them: unpaid ones are cancelled
-   * at Stripe, so they cannot credit the deleted account later.
+   * Open Stripe payment intents of the user from deposits and payment-link attempts,
+   * deduplicated by intent id.
+   * @param userId - The user whose open intents to collect.
+   * @param manager - Entity manager to use, e.g. the manager of a running transaction.
+   */
+  private static async collectOpenIntents(
+    userId: number, manager: EntityManager,
+  ): Promise<StripePaymentIntent[]> {
+    const intents = new Map<number, StripePaymentIntent>();
+    for (const deposit of await StripeService.getOpenStripeDeposits(userId, manager)) {
+      intents.set(deposit.stripePaymentIntent.id, deposit.stripePaymentIntent);
+    }
+    for (const intent of await new PaymentRequestService(manager).getOpenPaymentIntentsOfUser(userId)) {
+      intents.set(intent.id, intent);
+    }
+    return [...intents.values()];
+  }
+
+  /**
+   * Resolve open Stripe deposits and payment-link intents of the user before deleting
+   * them: unpaid intents are cancelled at Stripe, so they cannot credit the deleted
+   * account later.
    *
    * This talks to Stripe, so call it before opening the transaction that closes the user, then
    * pass the returned IDs to {@link closeUser}.
    * @param userId - The ID of the user that is about to be deleted.
-   * @throws OpenDepositsError if a deposit to the user is processing or paid.
-   * @returns The IDs of the open deposits that can no longer credit the user.
+   * @throws OpenDepositsError if a deposit or payment-link intent to the user is processing or paid.
+   * @returns The IDs of the open payment intents that can no longer credit the user.
    */
   public async resolveOpenDeposits(userId: number): Promise<number[]> {
-    const openDeposits = await StripeService.getOpenStripeDeposits(userId, this.manager);
+    const openIntents = await UserService.collectOpenIntents(userId, this.manager);
     // Only reach Stripe when needed: servers without Stripe settings can still delete users.
-    if (openDeposits.length === 0) return [];
-    const payable = await new StripeService(this.manager).cancelOpenStripeDeposits(openDeposits);
-    if (payable.length > 0) throw new OpenDepositsError(payable.map((d) => d.id));
-    return openDeposits.map((d) => d.id);
+    if (openIntents.length === 0) return [];
+    const payable = await new StripeService(this.manager).cancelOpenPaymentIntents(openIntents);
+    if (payable.length > 0) throw new OpenDepositsError(payable.map((intent) => intent.id));
+    return openIntents.map((intent) => intent.id);
   }
 
   /**
    * Delete a user whose balance is zero: close the account and remove its NFC
-   * authenticator. Open Stripe deposits are resolved first, then the user is locked
-   * for the rest of the work.
+   * authenticator. Open Stripe deposits and payment-link intents are resolved first, then
+   * the user is locked for the rest of the work.
    * @param userId - The user to delete.
    * @param actor - The user deleting the account, recorded in the audit log.
    * @throws NotFoundError when the user does not exist or is already deleted.
    * @throws ConflictError when the user's balance is not zero.
-   * @throws OpenDepositsError when a deposit to the user is processing or paid.
+   * @throws OpenDepositsError when a deposit or payment-link intent to the user is processing or paid.
    */
   public async deleteUser(userId: number, actor: User): Promise<void> {
     const user = await this.getSingleUser(userId);
     if (!user) throw new NotFoundError(`User ${userId} does not exist.`);
 
-    const resolvedDepositIds = await this.resolveOpenDeposits(userId);
+    // Cancelling an open deposit or payment link at Stripe cannot be undone, so check the balance
+    // first. The transaction checks it again with the user locked.
+    const balance = await new BalanceService(this.manager).getBalance(userId);
+    if (balance.amount.amount !== 0) {
+      throw new ConflictError('Cannot delete user with non-zero balance.');
+    }
+
+    const resolvedIntentIds = await this.resolveOpenDeposits(userId);
     await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
       const current = await manager.findOne(User, UserService.getOptions({ id: userId }));
       if (!current) throw new NotFoundError(`User ${userId} does not exist.`);
 
-      await new UserService(manager).closeUser(userId, actor, true, resolvedDepositIds);
+      await new UserService(manager).closeUser(userId, actor, true, resolvedIntentIds);
       await manager.delete(NfcAuthenticator, userId);
       await new AuditService(manager).log(actor, {
         action: AuditAction.USER_DELETE,
@@ -509,11 +538,12 @@ export default class UserService extends WithManager {
    * Closes a user account by setting the user's status to deleted and inactive.
    * Also, it sets canGoIntoDebt to false.
    *
-   * Deleting is refused while a deposit to the user may still credit them. Resolve open deposits
-   * with {@link resolveOpenDeposits} first, outside any transaction, and pass the IDs it returns;
-   * any other open deposit, such as one started since, blocks deletion. This method itself does
-   * not talk to Stripe, so it can run inside the caller's transaction. In that transaction the
-   * user row is locked, so no deposit can start for the user until it commits.
+   * Deleting is refused while a deposit or payment-link intent to the user may still credit them.
+   * Resolve open intents with {@link resolveOpenDeposits} first, outside any transaction, and
+   * pass the IDs it returns; any other open intent, such as one started since, blocks deletion.
+   * This method itself does not talk to Stripe, so it can run inside the caller's transaction.
+   * In that transaction the user row is locked, so no deposit or payment can start for the user
+   * until it commits.
    *
    * Deleting also cancels the payout requests of the user that are still open, so none can be
    * approved for the closed account.
@@ -522,17 +552,18 @@ export default class UserService extends WithManager {
    * @param actor - Who closes the account, recorded on the payout requests it cancels. The caller
    * records the closing itself in the audit log.
    * @param deleted - Whether the user is being deleted or not.
-   * @param resolvedDepositIds - Open deposits that {@link resolveOpenDeposits} resolved.
+   * @param resolvedIntentIds - Open payment intents that {@link resolveOpenDeposits} resolved.
    * @throws ConflictError if the user has a non-zero balance and is being deleted.
-   * @throws OpenDepositsError if the user is being deleted while a deposit to them is still open.
+   * @throws OpenDepositsError if the user is being deleted while a deposit or payment-link intent
+   * to them is still open.
    * @returns The updated user, or undefined if the user does not exist.
    */
   public async closeUser(
-    userId: number, actor: AuditActor, deleted = false, resolvedDepositIds: number[] = [],
+    userId: number, actor: AuditActor, deleted = false, resolvedIntentIds: number[] = [],
   ): Promise<User | undefined> {
     const { manager } = this;
     if (deleted && manager.queryRunner?.isTransactionActive && !Config.get().database.isSqlite) {
-      // Deposit starts lock the same row, so none can begin between the check below and commit.
+      // Deposit and payment-link starts lock the same row, so none can begin between the check below and commit.
       await manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
         .where('u.id = :id', { id: userId }).getOne();
     }
@@ -547,9 +578,9 @@ export default class UserService extends WithManager {
         throw new ConflictError('Cannot delete user with non-zero balance.');
       }
 
-      const unresolved = (await StripeService.getOpenStripeDeposits(userId, manager))
-        .filter((d) => !resolvedDepositIds.includes(d.id));
-      if (unresolved.length > 0) throw new OpenDepositsError(unresolved.map((d) => d.id));
+      const unresolved = (await UserService.collectOpenIntents(userId, manager))
+        .filter((intent) => !resolvedIntentIds.includes(intent.id));
+      if (unresolved.length > 0) throw new OpenDepositsError(unresolved.map((intent) => intent.id));
 
       await new PayoutRequestService(manager).cancelOpenPayoutRequests(userId, actor);
     }

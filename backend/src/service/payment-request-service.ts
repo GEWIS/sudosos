@@ -28,7 +28,6 @@
  */
 
 import Config from '../config';
-import log4js from 'log4js';
 import dinero, { Dinero, DineroObject } from 'dinero.js';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import PaymentRequest from '../entity/payment-request/payment-request';
@@ -38,7 +37,7 @@ import PaymentRequestAttempt from '../entity/payment-request/payment-request-att
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import { StripePaymentIntentState } from '../entity/stripe/stripe-payment-intent-status';
 import TransferService from './transfer-service';
-import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
+import WithManager, { runInTransaction } from '../database/with-manager';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService from './audit-service';
 import UserService from './user-service';
@@ -46,6 +45,7 @@ import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit
 import { PaginationParameters } from '../helpers/pagination';
 import { hasPaymentIntentState, isPaymentIntentCancelled } from '../helpers/payment-intent-state';
 import { toMySQLString } from '../helpers/timestamps';
+import { getConfiguredLogger } from '../helpers/logging';
 import Notifier from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
 import { PaymentRequestCreatedOptions } from '../notifications/notification-options';
@@ -318,7 +318,7 @@ export default class PaymentRequestService extends WithManager {
         ),
       });
     } catch (error) {
-      log4js.getLogger('PaymentRequestService')
+      getConfiguredLogger('PaymentRequestService')
         .error('payment_request.send_link.failed', { paymentRequestId: request.id }, error);
       return false;
     }
@@ -448,16 +448,38 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
-   * Payment intents of the request that the payer may still complete: not succeeded and
-   * not cancelled. A failed intent stays payable at Stripe, so it counts as open.
+   * Whether the payer may still complete the intent: not succeeded and not cancelled.
+   * A failed intent stays payable at Stripe, so it counts as open.
+   */
+  private static isOpenPaymentIntent(intent: StripePaymentIntent): boolean {
+    return !isPaymentIntentCancelled(intent)
+      && !hasPaymentIntentState(intent, StripePaymentIntentState.SUCCEEDED);
+  }
+
+  /**
+   * Payment intents of the request that the payer may still complete.
    */
   public async getOpenPaymentIntents(requestId: string): Promise<StripePaymentIntent[]> {
     const attempts = await this.manager.find(PaymentRequestAttempt, {
       where: { paymentRequestUuid: requestId },
       relations: { paymentIntent: { paymentIntentStatuses: true } },
     });
-    return attempts.map((attempt) => attempt.paymentIntent).filter((intent) => !isPaymentIntentCancelled(intent)
-      && !hasPaymentIntentState(intent, StripePaymentIntentState.SUCCEEDED));
+    return attempts.map((attempt) => attempt.paymentIntent)
+      .filter((intent) => PaymentRequestService.isOpenPaymentIntent(intent));
+  }
+
+  /**
+   * Payment intents of every payment request for the user that the payer may still
+   * complete, whatever the request status: a late payment on an expired request settles.
+   * @param userId - The user that is the beneficiary of the requests.
+   */
+  public async getOpenPaymentIntentsOfUser(userId: number): Promise<StripePaymentIntent[]> {
+    const attempts = await this.manager.find(PaymentRequestAttempt, {
+      where: { paymentRequest: { for: { id: userId } } },
+      relations: { paymentIntent: { paymentIntentStatuses: true } },
+    });
+    return attempts.map((attempt) => attempt.paymentIntent)
+      .filter((intent) => PaymentRequestService.isOpenPaymentIntent(intent));
   }
 
   /**
@@ -512,7 +534,9 @@ export default class PaymentRequestService extends WithManager {
     cancelledBy: User,
     resolvedIntentIds: number[] = [],
   ): Promise<PaymentRequest> {
-    return runInSerialTransaction(this.manager, async (manager) => {
+    const beneficiaryId = request.for?.id
+      ?? (await this.manager.findOne(PaymentRequest, { where: { id: request.id } }))?.for.id;
+    return runInTransactionWithLockedUsers(this.manager, [beneficiaryId], async (manager) => {
       const service = new PaymentRequestService(manager);
       const current = await service.lockPendingRequest(request.id, 'cancel');
       await service.assertNoOpenIntents(current.id, resolvedIntentIds);
@@ -551,7 +575,9 @@ export default class PaymentRequestService extends WithManager {
     actor: User,
     resolvedIntentIds: number[] = [],
   ): Promise<PaymentRequest> {
-    return runInTransactionWithLockedUsers(this.manager, [request.for.id], async (manager) => {
+    const beneficiaryId = request.for?.id
+      ?? (await this.manager.findOne(PaymentRequest, { where: { id: request.id } }))?.for.id;
+    return runInTransactionWithLockedUsers(this.manager, [beneficiaryId], async (manager) => {
       const service = new PaymentRequestService(manager);
       const current = await service.lockPendingRequest(request.id, 'mark-fulfilled');
       const beneficiary = await manager.findOne(User, UserService.getOptions({
@@ -580,6 +606,12 @@ export default class PaymentRequestService extends WithManager {
    * Takes no lock on SQLite, which has no row locks. A locking read sees settlements
    * committed by concurrent requests or Stripe webhooks, and holds them off until
    * this transaction ends.
+   *
+   * Because {@link PaymentRequest.for} is eagerly joined, MariaDB locks both the
+   * `PaymentRequest` row and its beneficiary `User` row. Callers must follow the
+   * canonical lock order `User -> PaymentRequest -> StripePaymentIntent`: lock the
+   * beneficiary user before calling this method, and take any `StripePaymentIntent`
+   * lock afterwards.
    */
   public async findForUpdate(id: string): Promise<PaymentRequest | null> {
     return this.manager.findOne(PaymentRequest, {
@@ -680,9 +712,11 @@ export default class PaymentRequestService extends WithManager {
    * has no other settlement path creating its credit Transfer. This method
    * is that path: it creates the Transfer and then marks the request PAID.
    *
-   * A request that is already PAID or CANCELLED is never credited (again).
-   * Stripe did receive the money, so the payment is logged as an error and
-   * recorded in the audit log for a manual refund, and the request stays as it is.
+   * A request that is already PAID or CANCELLED is never credited (again), nor is
+   * a request whose beneficiary was deleted. Stripe did receive the money, so the
+   * payment is logged as an error
+   * (`payment_request.settle.already_closed` or `payment_request.settle.deleted_beneficiary`)
+   * and recorded in the audit log for a manual refund, and the request stays as it is.
    *
    * The caller is expected to have loaded the `paymentRequestAttempt`
    * relation (nested down to the `PaymentRequest` itself) on `paymentIntent`
@@ -692,20 +726,28 @@ export default class PaymentRequestService extends WithManager {
     paymentIntent: StripePaymentIntent,
   ): Promise<PaymentRequest | undefined> {
     if (!paymentIntent.paymentRequestAttempt) return undefined;
-    const { id } = paymentIntent.paymentRequestAttempt.paymentRequest;
+    const { id, for: beneficiary } = paymentIntent.paymentRequestAttempt.paymentRequest;
+    const beneficiaryId = beneficiary?.id
+      ?? (await this.manager.findOne(PaymentRequest, { where: { id } }))?.for.id;
 
-    return runInTransaction(this.manager, async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, [beneficiaryId], async (manager) => {
       const service = new PaymentRequestService(manager);
       // Lock before looking at the state: the request may be closed at the same moment.
       const request = (await service.findForUpdate(id))!;
 
-      if (request.status === PaymentRequestStatus.PAID || request.status === PaymentRequestStatus.CANCELLED) {
-        log4js.getLogger('PaymentRequestService').error('payment_request.settle.already_closed', {
-          paymentRequestId: request.id,
-          status: request.status,
-          paymentIntentId: paymentIntent.id,
-          stripeId: paymentIntent.stripeId,
-        });
+      const isClosed = request.status === PaymentRequestStatus.PAID
+        || request.status === PaymentRequestStatus.CANCELLED;
+      if (isClosed || request.for.deleted) {
+        const reason = isClosed ? 'already_closed' : 'deleted_beneficiary';
+        getConfiguredLogger('PaymentRequestService').error(
+          isClosed ? 'payment_request.settle.already_closed' : 'payment_request.settle.deleted_beneficiary',
+          {
+            paymentRequestId: request.id,
+            status: request.status,
+            paymentIntentId: paymentIntent.id,
+            stripeId: paymentIntent.stripeId,
+          },
+        );
         await new AuditService(manager).log(SystemActor.STRIPE, {
           action: AuditAction.PAYMENT_REQUEST_SETTLE_REFUSED,
           entityType: AuditEntityType.PAYMENT_REQUEST,
@@ -715,6 +757,7 @@ export default class PaymentRequestService extends WithManager {
             amount: paymentIntent.amount.toObject(),
             status: request.status,
             stripeId: paymentIntent.stripeId,
+            reason,
           },
         });
         return request;
