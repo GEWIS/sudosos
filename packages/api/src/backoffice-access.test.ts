@@ -459,17 +459,18 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates MemberPayouts strictly on all get or update PayoutRequest', () => {
-    for (const action of ['get', 'update'] as const) {
-      const check = checkerFor([
-        { action, relation: 'all', resource: 'PayoutRequest', attributes: ['*'] },
-      ]);
-      expect(canOpenMemberPayouts(check)).toBe(true);
-      expect(hasAnyBackofficeCapability(check)).toBe(true);
-    }
+  it('gates MemberPayouts strictly on get:all:PayoutRequest', () => {
+    const check = checkerFor([
+      { action: 'get', relation: 'all', resource: 'PayoutRequest', attributes: ['*'] },
+    ]);
+    expect(canOpenMemberPayouts(check)).toBe(true);
+    expect(hasAnyBackofficeCapability(check)).toBe(true);
     expect(
       canOpenMemberPayouts(
         checkerFor([
+          { action: 'update', relation: 'all', resource: 'PayoutRequest', attributes: ['*'] },
+          { action: 'create', relation: 'all', resource: 'PayoutRequest', attributes: ['*'] },
+          { action: 'get', relation: 'own', resource: 'PayoutRequest', attributes: ['*'] },
           { action: 'get', relation: 'organ', resource: 'PayoutRequest', attributes: ['*'] },
           { action: 'create', relation: 'organ', resource: 'PayoutRequest', attributes: ['*'] },
         ]),

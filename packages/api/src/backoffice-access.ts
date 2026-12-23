@@ -82,7 +82,7 @@ export function canOpenDebtAndFines(can: CanCheck): boolean {
 }
 
 export function canOpenMemberPayouts(can: CanCheck): boolean {
-  return can('get', 'all', 'PayoutRequest', '*') || can('update', 'all', 'PayoutRequest', '*');
+  return can('get', 'all', 'PayoutRequest', '*');
 }
 
 export function canOpenSellerSettlements(can: CanCheck): boolean {

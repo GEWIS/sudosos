@@ -454,3 +454,32 @@ export {
   type InvoiceState,
   type LatestInvoiceParams,
 } from './domains/invoices';
+export type {
+  BasePayoutRequestResponse,
+  PaginatedBasePayoutRequestResponse,
+  PayoutRequestErrorResponse,
+  PayoutRequestRequest,
+  PayoutRequestResponse,
+  PayoutRequestStatusResponse,
+} from './generated/types.gen';
+export {
+  approvePayoutRequestOptions,
+  cancelPayoutRequestOptions,
+  createPayoutRequestOptions,
+  denyPayoutRequestOptions,
+  downloadPayoutRequestPdfOptions,
+  PAYOUT_REQUESTS_PAGE_SIZE,
+  payoutRequestDetailOptions,
+  payoutRequestsListOptions,
+  useApprovePayoutRequest,
+  useCancelPayoutRequest,
+  useCreatePayoutRequest,
+  useDenyPayoutRequest,
+  useDownloadPayoutRequestPdf,
+  usePayoutRequest,
+  usePayoutRequestsList,
+  type DownloadPayoutRequestPdfVariables,
+  type PayoutRequestErrorCode,
+  type PayoutRequestsListParams,
+  type PayoutRequestState,
+} from './domains/payout-requests';
