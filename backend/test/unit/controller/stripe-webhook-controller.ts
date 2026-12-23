@@ -38,7 +38,14 @@ import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import Transfer from '../../../src/entity/transactions/transfer';
-import { DepositSeeder, UserSeeder } from '../../seed';
+import TerminalPayment from '../../../src/entity/transactions/terminal/terminal-payment';
+import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import User, { UserType } from '../../../src/entity/user/user';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import AuditService from '../../../src/service/audit-service';
+import TransferService from '../../../src/service/transfer-service';
+import { DepositSeeder, TerminalPaymentSeeder, UserSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
@@ -182,13 +189,29 @@ describe('StripeWebhookController', async (): Promise<void> => {
 
       expect(handleWebhookEventStub).to.have.been.calledOnce;
     });
-    function deliverSuccess(deposit: StripeDeposit) {
+    const reloadIntent = ({ id }: StripePaymentIntent) => StripePaymentIntent.findOneByOrFail({ id });
+
+    async function expectOneFailure(
+      action: AuditAction, entityType: AuditEntityType, entityId: number | string, changes: object,
+    ) {
+      const entries = await AuditLogEntry.findBy({ action, entityId: String(entityId) });
+      expect(entries).to.have.length(1);
+      expect(entries[0].entityType).to.equal(entityType);
+      expect(entries[0].systemActor).to.equal(SystemActor.STRIPE);
+      expect(entries[0].changes).to.deep.equal(changes);
+    }
+
+    async function createIntent(stripeId: string) {
+      return StripePaymentIntent.save({ stripeId, amount: ctx.stripeDeposits[0].stripePaymentIntent.amount });
+    }
+
+    function deliverSuccess({ stripePaymentIntent }: Pick<StripeDeposit, 'stripePaymentIntent'>) {
       const payload = {
         type: 'payment_intent.succeeded',
         data: {
           object: {
-            id: deposit.stripePaymentIntent.stripeId,
-            metadata: { service: process.env.NAME, userId: String(deposit.to.id) },
+            id: stripePaymentIntent.stripeId,
+            metadata: { service: process.env.NAME },
           },
         },
       };
@@ -215,6 +238,105 @@ describe('StripeWebhookController', async (): Promise<void> => {
       const unchanged = await StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
       expect(unchanged.transfer).to.be.null;
       expect(unchanged.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state)).not.to.include(StripePaymentIntentState.SUCCEEDED);
+
+      const { settlementFailedAt } = unchanged.stripePaymentIntent;
+      expect(settlementFailedAt).to.be.instanceOf(Date);
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      expect((await reloadIntent(deposit.stripePaymentIntent)).settlementFailedAt).to.deep.equal(settlementFailedAt);
+      await expectOneFailure(AuditAction.STRIPE_DEPOSIT_SETTLE_FAILED, AuditEntityType.STRIPE_DEPOSIT, deposit.id, {
+        toId: deposit.to.id,
+        amount: deposit.stripePaymentIntent.amount.toObject(),
+        stripeId: deposit.stripePaymentIntent.stripeId,
+        error: 'ConflictingPaymentIntentStateError',
+      });
+    });
+
+    it('records a deposit that cannot be booked once, until a retry books it', async () => {
+      const { to } = ctx.stripeDeposits[0];
+      const deposit = await StripeDeposit.save({ stripePaymentIntent: await createIntent('pi_failed_deposit'), to });
+      const createTransfer = sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('secret detail'));
+      stubs.push(createTransfer);
+
+      expect((await deliverSuccess(deposit)).status).to.equal(500);
+      const failed = await reloadIntent(deposit.stripePaymentIntent);
+      expect(failed.settlementFailedAt).to.be.instanceOf(Date);
+      expect(failed.paymentIntentStatuses).to.be.empty;
+
+      expect((await deliverSuccess(deposit)).status).to.equal(500);
+      expect((await reloadIntent(failed)).settlementFailedAt).to.deep.equal(failed.settlementFailedAt);
+      await expectOneFailure(AuditAction.STRIPE_DEPOSIT_SETTLE_FAILED, AuditEntityType.STRIPE_DEPOSIT, deposit.id, {
+        toId: to.id, amount: failed.amount.toObject(), stripeId: failed.stripeId, error: 'Error',
+      });
+
+      createTransfer.restore();
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      expect((await reloadIntent(failed)).settlementFailedAt).to.be.null;
+      const settled = await StripeDeposit.findOneOrFail({ where: { id: deposit.id }, relations: { transfer: true } });
+      expect(settled.transfer.toId).to.equal(to.id);
+    });
+
+    it('records a payment request payment that cannot be booked, until a retry books it', async () => {
+      const { to } = ctx.stripeDeposits[0];
+      const paymentIntent = await createIntent('pi_failed_payment_request');
+      const paymentRequest = await Object.assign(new PaymentRequest(), {
+        for: to, createdBy: to, amount: paymentIntent.amount, expiresAt: new Date(Date.now() + 86400000),
+      }).save();
+      await PaymentRequestAttempt.save({ paymentRequestUuid: paymentRequest.id, paymentIntentId: paymentIntent.id });
+      const createTransfer = sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('secret detail'));
+      stubs.push(createTransfer);
+
+      expect((await deliverSuccess({ stripePaymentIntent: paymentIntent })).status).to.equal(500);
+      expect((await reloadIntent(paymentIntent)).settlementFailedAt).to.be.instanceOf(Date);
+      await expectOneFailure(AuditAction.PAYMENT_REQUEST_SETTLE_FAILED, AuditEntityType.PAYMENT_REQUEST, paymentRequest.id, {
+        forId: to.id, amount: paymentIntent.amount.toObject(), stripeId: paymentIntent.stripeId, error: 'Error',
+      });
+
+      createTransfer.restore();
+      expect((await deliverSuccess({ stripePaymentIntent: paymentIntent })).status).to.equal(204);
+      expect((await reloadIntent(paymentIntent)).settlementFailedAt).to.be.null;
+      expect(await Transfer.countBy({ description: paymentIntent.stripeId })).to.equal(1);
+    });
+
+    it('records a terminal payment that is not in a payable state, until a retry books it', async () => {
+      const cashier = await User.save({ firstName: 'Cashier', type: UserType.MEMBER, active: true } as User);
+      const { terminalPayments } = await new TerminalPaymentSeeder().seed([cashier]);
+      // Paid on the reader, but starting it was never saved.
+      const created = terminalPayments.find((t) => t.getState() === 'created');
+      const { stripePaymentIntent } = created;
+
+      expect((await deliverSuccess({ stripePaymentIntent })).status).to.equal(500);
+      expect((await reloadIntent(stripePaymentIntent)).settlementFailedAt).to.be.instanceOf(Date);
+      await expectOneFailure(AuditAction.TERMINAL_PAYMENT_SETTLE_FAILED, AuditEntityType.TERMINAL_PAYMENT, created.id, {
+        amount: stripePaymentIntent.amount.toObject(), stripeId: stripePaymentIntent.stripeId, error: 'InvalidStateTransitionError',
+      });
+
+      await TerminalPayment.update(created.id, { processedByTerminal: 'test_terminal_id' });
+      expect((await deliverSuccess({ stripePaymentIntent })).status).to.equal(204);
+      expect((await reloadIntent(stripePaymentIntent)).settlementFailedAt).to.be.null;
+      expect((await TerminalPayment.findOneByOrFail({ id: created.id })).finalTransaction).to.not.be.null;
+    });
+
+    it('still asks Stripe to retry when the failed settlement cannot be recorded', async () => {
+      const { to } = ctx.stripeDeposits[0];
+      const deposit = await StripeDeposit.save({ stripePaymentIntent: await createIntent('pi_unrecorded_failure'), to });
+      stubs.push(sinon.stub(TransferService.prototype, 'createTransfer').rejects(new Error('no transfer')));
+      stubs.push(sinon.stub(AuditService.prototype, 'log').rejects(new Error('no audit entry')));
+
+      expect((await deliverSuccess(deposit)).status).to.equal(500);
+      expect((await reloadIntent(deposit.stripePaymentIntent)).settlementFailedAt).to.be.null;
+    });
+
+    it('does not record a payment as failed when it was already settled', async () => {
+      const { to } = ctx.stripeDeposits[0];
+      const deposit = await StripeDeposit.save({ stripePaymentIntent: await createIntent('pi_settled_meanwhile'), to });
+      expect((await deliverSuccess(deposit)).status).to.equal(204);
+      stubs.push(sinon.stub(StripeWebhookService.prototype, 'handleWebhookEvent').rejects(new Error('late failure')));
+
+      expect((await deliverSuccess(deposit)).status).to.equal(500);
+      expect((await reloadIntent(deposit.stripePaymentIntent)).settlementFailedAt).to.be.null;
+      expect(await AuditLogEntry.countBy({
+        action: AuditAction.STRIPE_DEPOSIT_SETTLE_FAILED, entityId: String(deposit.id),
+      })).to.equal(0);
     });
     it('credits a success recorded before its deposit link exactly once on replay', async () => {
       const { stripePaymentIntent: sample, to } = ctx.stripeDeposits[0];
@@ -253,7 +375,8 @@ describe('StripeWebhookController', async (): Promise<void> => {
       ctx.connection.subscribers.push(subscriber);
       try {
         expect((await deliverSuccess(deposit)).status).to.equal(500);
-        expect(fail).to.have.been.calledOnce;
+        // Recording the failure commits too, so the commit hook fails that as well.
+        expect(fail).to.have.been.called;
       } finally {
         ctx.connection.subscribers.splice(ctx.connection.subscribers.indexOf(subscriber), 1);
       }

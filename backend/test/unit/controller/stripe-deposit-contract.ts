@@ -328,11 +328,18 @@ describe('Stripe deposit contract', () => {
   describe('getReservedDepositAmount', () => {
     const service = () => new StripeService(undefined, {} as Stripe);
     let sequence = 0;
-    async function seed(value: number, states: State[], transfer?: Transfer, cancelledWithAPI = false) {
+    async function seed(
+      value: number,
+      states: State[],
+      transfer?: Transfer,
+      cancelledWithAPI = false,
+      settlementFailedAt: Date | null = null,
+    ) {
       const stripePaymentIntent = await StripePaymentIntent.save({
         stripeId: `pi_reserved_${sequence++}`,
         amount: money(value),
         cancelledWithAPI,
+        settlementFailedAt,
         paymentIntentStatuses: states.map((state) => ({ state })),
       });
       return StripeDeposit.save({ to: localUser, stripePaymentIntent, transfer });
@@ -348,14 +355,16 @@ describe('Stripe deposit contract', () => {
       await seed(32, [State.CANCELLED]);
       // Cancelled through the API, but the webhook has not arrived yet.
       await seed(256, [State.CREATED], undefined, true);
+      // Paid, but settlement rolled back and is waiting for Stripe's retry or manual recovery.
+      await seed(512, [State.CREATED], undefined, false, new Date());
       await seed(128, [State.CREATED, State.PROCESSING, State.CANCELLED]);
       const latest = await seed(64, [State.PROCESSING, State.SUCCEEDED], credit);
 
       const createdAt = latest.createdAt.getTime();
-      expect(await service().getReservedDepositAmount(localUser.id, new Date(createdAt))).to.equal(1 + 2 + 4 + 8 + 16);
+      expect(await service().getReservedDepositAmount(localUser.id, new Date(createdAt))).to.equal(1 + 2 + 4 + 8 + 16 + 512);
       expect(await service().getReservedDepositAmount(
         localUser.id, new Date(createdAt + DEPOSIT_RESERVATION_WINDOW_MS + 1000),
-      )).to.equal(4);
+      )).to.equal(4 + 512);
     });
 
     it('ignores deposits to other users', async () => {

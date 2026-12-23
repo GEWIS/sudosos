@@ -150,6 +150,7 @@ export const updatePointOfSaleObject = yup.object({
   useAuthentication: yup.boolean().required(),
   containers: yup.mixed<Array<number>>().required(),
   cashierRoleIds: yup.mixed<Array<number>>(),
+  revision: yup.number().required(),
 });
 
 export const createPointOfSaleObject = yup.object({

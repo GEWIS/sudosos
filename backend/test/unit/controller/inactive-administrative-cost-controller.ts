@@ -516,6 +516,25 @@ describe('InactiveAdministrativeCostController', async () => {
         true,
       ).valid).to.be.true;
     });
+    it('should include each eligible user\'s balance, last activity and charge amount', async () => {
+      const res = await request(ctx.app)
+        .get('/inactive-administrative-costs/eligible-users')
+        .query({ notification: true, take: 500 })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(200);
+      const records = res.body.records as UserToInactiveAdministrativeCostResponse[];
+      expect(records.length).to.be.greaterThan(0);
+      for (const record of records) {
+        expect(record.balance.amount).to.be.a('number');
+        expect(record.balance.currency).to.be.a('string');
+        expect(record.balance.precision).to.be.a('number');
+        expect(record.chargeAmount.amount).to.be.a('number');
+        expect(record.chargeAmount.currency).to.be.a('string');
+        expect(record.chargeAmount.precision).to.be.a('number');
+        expect(Number.isNaN(Date.parse(record.lastActivityAt))).to.be.false;
+      }
+    });
     it('should return the configured fee, also when nobody is on the page', async () => {
       const store = ServerSettingsStore.getInstance();
       const original = store.getSetting('administrativeCostValue') as number;

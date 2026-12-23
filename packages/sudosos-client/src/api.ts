@@ -291,7 +291,10 @@ export const AuditLogEntryResponseActionEnum = {
     StripeDepositSettle: 'stripe_deposit.settle',
     PaymentRequestStart: 'payment_request.start',
     PaymentRequestSettle: 'payment_request.settle',
-    PaymentRequestSettleRefused: 'payment_request.settle_refused'
+    PaymentRequestSettleRefused: 'payment_request.settle_refused',
+    StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
+    TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
+    PaymentRequestSettleFailed: 'payment_request.settle_failed'
 } as const;
 
 export type AuditLogEntryResponseActionEnum = typeof AuditLogEntryResponseActionEnum[keyof typeof AuditLogEntryResponseActionEnum];
@@ -718,6 +721,12 @@ export interface BalanceResponse {
      * @memberof BalanceResponse
      */
     'active': boolean;
+    /**
+     * Whether the account is deleted now, whatever the date of the balance
+     * @type {boolean}
+     * @memberof BalanceResponse
+     */
+    'deleted': boolean;
     /**
      * Date at which this user had this balance
      * @type {string}
@@ -2258,6 +2267,12 @@ export interface CreatePointOfSaleRequest {
     'cashierRoleIds'?: Array<number>;
 }
 /**
+ * @type CreateProduct400Response
+ * @export
+ */
+export type CreateProduct400Response = ProductErrorResponse | ValidationResponse;
+
+/**
  * API Request for creating a `product` entity.
  * @export
  * @interface CreateProductRequest
@@ -2417,6 +2432,12 @@ export interface CreateUserRequest {
      */
     'type': string;
 }
+/**
+ * @type CreateVatGroup400Response
+ * @export
+ */
+export type CreateVatGroup400Response = ValidationResponse | VatGroupErrorResponse;
+
 /**
  * @type CreateWriteOff400Response
  * @export
@@ -2744,7 +2765,10 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     StripeDepositSettle: 'stripe_deposit.settle',
     PaymentRequestStart: 'payment_request.start',
     PaymentRequestSettle: 'payment_request.settle',
-    PaymentRequestSettleRefused: 'payment_request.settle_refused'
+    PaymentRequestSettleRefused: 'payment_request.settle_refused',
+    StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
+    TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
+    PaymentRequestSettleFailed: 'payment_request.settle_failed'
 } as const;
 
 export type ExportedAuditLogEntryResponseActionEnum = typeof ExportedAuditLogEntryResponseActionEnum[keyof typeof ExportedAuditLogEntryResponseActionEnum];
@@ -4946,10 +4970,14 @@ export const PaymentRequestErrorResponseCodeEnum = {
     PaymentRequestNotFound: 'PAYMENT_REQUEST_NOT_FOUND',
     BeneficiaryNotFound: 'BENEFICIARY_NOT_FOUND',
     InvalidExpiresAt: 'INVALID_EXPIRES_AT',
+    InvalidAmount: 'INVALID_AMOUNT',
+    DescriptionTooLong: 'DESCRIPTION_TOO_LONG',
     InvalidBeneficiary: 'INVALID_BENEFICIARY',
+    UserDeleted: 'USER_DELETED',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
     PaymentInProgress: 'PAYMENT_IN_PROGRESS',
-    ReasonRequired: 'REASON_REQUIRED'
+    ReasonRequired: 'REASON_REQUIRED',
+    ReasonTooLong: 'REASON_TOO_LONG'
 } as const;
 
 export type PaymentRequestErrorResponseCodeEnum = typeof PaymentRequestErrorResponseCodeEnum[keyof typeof PaymentRequestErrorResponseCodeEnum];
@@ -5355,6 +5383,7 @@ export const PointOfSaleErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     PosNotFound: 'POS_NOT_FOUND',
     PosRevisionNotFound: 'POS_REVISION_NOT_FOUND',
+    PosRevisionOutdated: 'POS_REVISION_OUTDATED',
     OwnerNotFound: 'OWNER_NOT_FOUND'
 } as const;
 
@@ -5672,7 +5701,8 @@ export const ProductErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     OwnerNotFound: 'OWNER_NOT_FOUND',
     ProductNotFound: 'PRODUCT_NOT_FOUND',
-    InvalidUpload: 'INVALID_UPLOAD'
+    InvalidUpload: 'INVALID_UPLOAD',
+    InvalidVatGroup: 'INVALID_VAT_GROUP'
 } as const;
 
 export type ProductErrorResponseCodeEnum = typeof ProductErrorResponseCodeEnum[keyof typeof ProductErrorResponseCodeEnum];
@@ -6391,7 +6421,7 @@ export interface RoleResponse {
      */
     'userTypes'?: Array<string>;
     /**
-     * The AD group whose membership the LDAP sync applies to this role, if any
+     * The AD group whose membership the LDAP sync applies to this role, or null when the role sync is not configured or does not manage the role
      * @type {string}
      * @memberof RoleResponse
      */
@@ -6446,7 +6476,7 @@ export interface RoleWithPermissionsResponse {
      */
     'userTypes'?: Array<string>;
     /**
-     * The AD group whose membership the LDAP sync applies to this role, if any
+     * The AD group whose membership the LDAP sync applies to this role, or null when the role sync is not configured or does not manage the role
      * @type {string}
      * @memberof RoleWithPermissionsResponse
      */
@@ -8501,6 +8531,12 @@ export interface UpdatePointOfSaleRequest {
      * @memberof UpdatePointOfSaleRequest
      */
     'cashierRoleIds'?: Array<number>;
+    /**
+     * The revision the caller edited. The update is refused when the point of sale has a newer one
+     * @type {number}
+     * @memberof UpdatePointOfSaleRequest
+     */
+    'revision': number;
 }
 /**
  * API Request for updating a `product` entity.
@@ -8657,25 +8693,19 @@ export interface UpdateUserRequest {
     'productSelfService'?: boolean;
 }
 /**
- * @type UpdateVatGroup400Response
- * @export
- */
-export type UpdateVatGroup400Response = ValidationResponse | VatGroupErrorResponse;
-
-/**
  * API Request for updating an existing `vat group` entity. Only mutable fields; the rate itself cannot change on an existing group.
  * @export
  * @interface UpdateVatGroupRequest
  */
 export interface UpdateVatGroupRequest {
     /**
-     * Name of the VAT group
+     * Name of the VAT group, not blank and at most 255 characters. Surrounding whitespace is removed
      * @type {string}
      * @memberof UpdateVatGroupRequest
      */
     'name': string;
     /**
-     * Whether this group should be hidden in the financial overviews when its value is zero
+     * Whether this group is soft-deleted. Must be false for a new group, and cannot be true while a product uses the group or it is the high VAT group in the server settings
      * @type {boolean}
      * @memberof UpdateVatGroupRequest
      */
@@ -9295,6 +9325,24 @@ export interface UserToInactiveAdministrativeCostResponse {
      * @memberof UserToInactiveAdministrativeCostResponse
      */
     'nickname'?: string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'balance': DineroObject;
+    /**
+     * The date of the user\'s last transfer or transaction (ISO string)
+     * @type {string}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'lastActivityAt': string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'chargeAmount': DineroObject;
 }
 /**
  * 
@@ -9510,7 +9558,8 @@ export const VatGroupErrorResponseCodeEnum = {
     VatGroupNotFound: 'VAT_GROUP_NOT_FOUND',
     InvalidVatGroup: 'INVALID_VAT_GROUP',
     CannotCreateDeleted: 'CANNOT_CREATE_DELETED',
-    VatGroupInUse: 'VAT_GROUP_IN_USE'
+    VatGroupInUse: 'VAT_GROUP_IN_USE',
+    VatGroupConfigured: 'VAT_GROUP_CONFIGURED'
 } as const;
 
 export type VatGroupErrorResponseCodeEnum = typeof VatGroupErrorResponseCodeEnum[keyof typeof VatGroupErrorResponseCodeEnum];
@@ -9522,13 +9571,13 @@ export type VatGroupErrorResponseCodeEnum = typeof VatGroupErrorResponseCodeEnum
  */
 export interface VatGroupRequest {
     /**
-     * Name of the VAT group
+     * Name of the VAT group, not blank and at most 255 characters. Surrounding whitespace is removed
      * @type {string}
      * @memberof VatGroupRequest
      */
     'name': string;
     /**
-     * Whether this group should be hidden in the financial overviews when its value is zero
+     * Whether this group is soft-deleted. Must be false for a new group, and cannot be true while a product uses the group or it is the high VAT group in the server settings
      * @type {boolean}
      * @memberof VatGroupRequest
      */
@@ -9540,7 +9589,7 @@ export interface VatGroupRequest {
      */
     'hidden': boolean;
     /**
-     * VAT percentage
+     * VAT percentage, from 0 to 100
      * @type {number}
      * @memberof VatGroupRequest
      */
@@ -10073,6 +10122,8 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
          * @param {string} [entityId] Filter on the id of the object that was mutated
+         * @param {GetAllAuditLogEntriesSystemActorEnum} [systemActor] Filter on the part of the system that performed the mutation
+         * @param {boolean} [automated] Only mutations by the system (true), or leave them out (false)
          * @param {string} [fromDate] Filter on mutations recorded on or after this ISO date (inclusive)
          * @param {string} [tillDate] Filter on mutations recorded strictly before this ISO date (exclusive)
          * @param {number} [take] Number of entries to return
@@ -10080,7 +10131,7 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllAuditLogEntries: async (actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllAuditLogEntries: async (actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/audit-logs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -10111,6 +10162,14 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
 
             if (entityId !== undefined) {
                 localVarQueryParameter['entityId'] = entityId;
+            }
+
+            if (systemActor !== undefined) {
+                localVarQueryParameter['systemActor'] = systemActor;
+            }
+
+            if (automated !== undefined) {
+                localVarQueryParameter['automated'] = automated;
             }
 
             if (fromDate !== undefined) {
@@ -10157,6 +10216,8 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
          * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
          * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
          * @param {string} [entityId] Filter on the id of the object that was mutated
+         * @param {GetAllAuditLogEntriesSystemActorEnum} [systemActor] Filter on the part of the system that performed the mutation
+         * @param {boolean} [automated] Only mutations by the system (true), or leave them out (false)
          * @param {string} [fromDate] Filter on mutations recorded on or after this ISO date (inclusive)
          * @param {string} [tillDate] Filter on mutations recorded strictly before this ISO date (exclusive)
          * @param {number} [take] Number of entries to return
@@ -10164,8 +10225,8 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllAuditLogEntries(actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedAuditLogEntryResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllAuditLogEntries(actorId, action, entityType, entityId, fromDate, tillDate, take, skip, options);
+        async getAllAuditLogEntries(actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedAuditLogEntryResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllAuditLogEntries(actorId, action, entityType, entityId, systemActor, automated, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['AuditLogsApi.getAllAuditLogEntries']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -10188,7 +10249,7 @@ export const AuditLogsApiFactory = function (configuration?: Configuration, base
          * @throws {RequiredError}
          */
         getAllAuditLogEntries(requestParameters: AuditLogsApiGetAllAuditLogEntriesRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedAuditLogEntryResponse> {
-            return localVarFp.getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.systemActor, requestParameters.automated, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -10208,7 +10269,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
@@ -10226,6 +10287,20 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityId?: string
+
+    /**
+     * Filter on the part of the system that performed the mutation
+     * @type {'LDAP_SYNC' | 'GEWISDB_SYNC' | 'USER_EXPIRY' | 'STRIPE' | 'PAYMENT_LINK' | 'PASSWORD_RESET_REQUEST'}
+     * @memberof AuditLogsApiGetAllAuditLogEntries
+     */
+    readonly systemActor?: GetAllAuditLogEntriesSystemActorEnum
+
+    /**
+     * Only mutations by the system (true), or leave them out (false)
+     * @type {boolean}
+     * @memberof AuditLogsApiGetAllAuditLogEntries
+     */
+    readonly automated?: boolean
 
     /**
      * Filter on mutations recorded on or after this ISO date (inclusive)
@@ -10272,7 +10347,7 @@ export class AuditLogsApi extends BaseAPI {
      * @memberof AuditLogsApi
      */
     public getAllAuditLogEntries(requestParameters: AuditLogsApiGetAllAuditLogEntriesRequest = {}, options?: RawAxiosRequestConfig) {
-        return AuditLogsApiFp(this.configuration).getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return AuditLogsApiFp(this.configuration).getAllAuditLogEntries(requestParameters.actorId, requestParameters.action, requestParameters.entityType, requestParameters.entityId, requestParameters.systemActor, requestParameters.automated, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -10359,7 +10434,10 @@ export const GetAllAuditLogEntriesActionEnum = {
     StripeDepositSettle: 'stripe_deposit.settle',
     PaymentRequestStart: 'payment_request.start',
     PaymentRequestSettle: 'payment_request.settle',
-    PaymentRequestSettleRefused: 'payment_request.settle_refused'
+    PaymentRequestSettleRefused: 'payment_request.settle_refused',
+    StripeDepositSettleFailed: 'stripe_deposit.settle_failed',
+    TerminalPaymentSettleFailed: 'terminal_payment.settle_failed',
+    PaymentRequestSettleFailed: 'payment_request.settle_failed'
 } as const;
 export type GetAllAuditLogEntriesActionEnum = typeof GetAllAuditLogEntriesActionEnum[keyof typeof GetAllAuditLogEntriesActionEnum];
 /**
@@ -10393,6 +10471,18 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     StripeDeposit: 'StripeDeposit'
 } as const;
 export type GetAllAuditLogEntriesEntityTypeEnum = typeof GetAllAuditLogEntriesEntityTypeEnum[keyof typeof GetAllAuditLogEntriesEntityTypeEnum];
+/**
+ * @export
+ */
+export const GetAllAuditLogEntriesSystemActorEnum = {
+    LdapSync: 'LDAP_SYNC',
+    GewisdbSync: 'GEWISDB_SYNC',
+    UserExpiry: 'USER_EXPIRY',
+    Stripe: 'STRIPE',
+    PaymentLink: 'PAYMENT_LINK',
+    PasswordResetRequest: 'PASSWORD_RESET_REQUEST'
+} as const;
+export type GetAllAuditLogEntriesSystemActorEnum = typeof GetAllAuditLogEntriesSystemActorEnum[keyof typeof GetAllAuditLogEntriesSystemActorEnum];
 
 
 /**
@@ -16642,7 +16732,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -17092,7 +17182,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -17290,7 +17380,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
          * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17763,7 +17853,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+     * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
      * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -19473,7 +19563,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
          * @summary List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)
          * @param {number} [forId] Filter by beneficiary user id.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetAllPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetAllPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -19481,7 +19571,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllPaymentRequests: async (forId?: number, createdById?: number, status?: GetAllPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllPaymentRequests: async (forId?: number, createdById?: number, status?: Array<GetAllPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/payment-requests`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -19506,7 +19596,7 @@ export const PaymentRequestsApiAxiosParamCreator = function (configuration?: Con
                 localVarQueryParameter['createdById'] = createdById;
             }
 
-            if (status !== undefined) {
+            if (status) {
                 localVarQueryParameter['status'] = status;
             }
 
@@ -19698,7 +19788,7 @@ export const PaymentRequestsApiFp = function(configuration?: Configuration) {
          * @summary List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)
          * @param {number} [forId] Filter by beneficiary user id.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetAllPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetAllPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -19706,7 +19796,7 @@ export const PaymentRequestsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllPaymentRequests(forId?: number, createdById?: number, status?: GetAllPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
+        async getAllPaymentRequests(forId?: number, createdById?: number, status?: Array<GetAllPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllPaymentRequests(forId, createdById, status, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PaymentRequestsApi.getAllPaymentRequests']?.[index]?.url;
@@ -19874,11 +19964,11 @@ export interface PaymentRequestsApiGetAllPaymentRequestsRequest {
     readonly createdById?: number
 
     /**
-     * Comma-separated list of derived statuses.
-     * @type {'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'}
+     * Derived statuses of the payment requests (OR relation)
+     * @type {Array<'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'>}
      * @memberof PaymentRequestsApiGetAllPaymentRequests
      */
-    readonly status?: GetAllPaymentRequestsStatusEnum
+    readonly status?: Array<GetAllPaymentRequestsStatusEnum>
 
     /**
      * Filter requests created on or after this ISO date (inclusive).
@@ -24667,12 +24757,14 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
+         * @param {string} [reference] Only return seller payouts whose reference contains this text
+         * @param {boolean} [reversed] Only return reversed (&#x60;true&#x60;) or active (&#x60;false&#x60;) seller payouts
          * @param {number} [take] Number of seller payouts to return
          * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllSellerPayouts: async (requestedById?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllSellerPayouts: async (requestedById?: number, fromDate?: string, tillDate?: string, reference?: string, reversed?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/seller-payouts`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -24699,6 +24791,14 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
 
             if (tillDate !== undefined) {
                 localVarQueryParameter['tillDate'] = tillDate;
+            }
+
+            if (reference !== undefined) {
+                localVarQueryParameter['reference'] = reference;
+            }
+
+            if (reversed !== undefined) {
+                localVarQueryParameter['reversed'] = reversed;
             }
 
             if (take !== undefined) {
@@ -25002,13 +25102,15 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
+         * @param {string} [reference] Only return seller payouts whose reference contains this text
+         * @param {boolean} [reversed] Only return reversed (&#x60;true&#x60;) or active (&#x60;false&#x60;) seller payouts
          * @param {number} [take] Number of seller payouts to return
          * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllSellerPayouts(requestedById?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedSellerPayoutResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllSellerPayouts(requestedById, fromDate, tillDate, take, skip, options);
+        async getAllSellerPayouts(requestedById?: number, fromDate?: string, tillDate?: string, reference?: string, reversed?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedSellerPayoutResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllSellerPayouts(requestedById, fromDate, tillDate, reference, reversed, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.getAllSellerPayouts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -25139,7 +25241,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          * @throws {RequiredError}
          */
         getAllSellerPayouts(requestParameters: SellerPayoutsApiGetAllSellerPayoutsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedSellerPayoutResponse> {
-            return localVarFp.getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.reference, requestParameters.reversed, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -25283,6 +25385,20 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
     readonly tillDate?: string
+
+    /**
+     * Only return seller payouts whose reference contains this text
+     * @type {string}
+     * @memberof SellerPayoutsApiGetAllSellerPayouts
+     */
+    readonly reference?: string
+
+    /**
+     * Only return reversed (&#x60;true&#x60;) or active (&#x60;false&#x60;) seller payouts
+     * @type {boolean}
+     * @memberof SellerPayoutsApiGetAllSellerPayouts
+     */
+    readonly reversed?: boolean
 
     /**
      * Number of seller payouts to return
@@ -25454,7 +25570,7 @@ export class SellerPayoutsApi extends BaseAPI {
      * @memberof SellerPayoutsApi
      */
     public getAllSellerPayouts(requestParameters: SellerPayoutsApiGetAllSellerPayoutsRequest = {}, options?: RawAxiosRequestConfig) {
-        return SellerPayoutsApiFp(this.configuration).getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return SellerPayoutsApiFp(this.configuration).getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.reference, requestParameters.reversed, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -30153,7 +30269,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
          * @param {number} id The id of the beneficiary user.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetUsersPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetUsersPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -30161,7 +30277,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersPaymentRequests: async (id: number, createdById?: number, status?: GetUsersPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersPaymentRequests: async (id: number, createdById?: number, status?: Array<GetUsersPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersPaymentRequests', 'id', id)
             const localVarPath = `/users/{id}/payment-requests`
@@ -30185,7 +30301,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
                 localVarQueryParameter['createdById'] = createdById;
             }
 
-            if (status !== undefined) {
+            if (status) {
                 localVarQueryParameter['status'] = status;
             }
 
@@ -31569,7 +31685,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @summary Get the PaymentRequests where the given user is the beneficiary.   Regular users can hit this for their own id; admins can hit it for any user.
          * @param {number} id The id of the beneficiary user.
          * @param {number} [createdById] Filter by creator user id.
-         * @param {GetUsersPaymentRequestsStatusEnum} [status] Comma-separated list of derived statuses.
+         * @param {Array<GetUsersPaymentRequestsStatusEnum>} [status] Derived statuses of the payment requests (OR relation)
          * @param {string} [fromDate] Filter requests created on or after this ISO date (inclusive).
          * @param {string} [tillDate] Filter requests created strictly before this ISO date (exclusive).
          * @param {number} [take] How many rows the endpoint should return
@@ -31577,7 +31693,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersPaymentRequests(id: number, createdById?: number, status?: GetUsersPaymentRequestsStatusEnum, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
+        async getUsersPaymentRequests(id: number, createdById?: number, status?: Array<GetUsersPaymentRequestsStatusEnum>, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePaymentRequestResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersPaymentRequests(id, createdById, status, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersPaymentRequests']?.[index]?.url;
@@ -32824,11 +32940,11 @@ export interface UsersApiGetUsersPaymentRequestsRequest {
     readonly createdById?: number
 
     /**
-     * Comma-separated list of derived statuses.
-     * @type {'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'}
+     * Derived statuses of the payment requests (OR relation)
+     * @type {Array<'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'>}
      * @memberof UsersApiGetUsersPaymentRequests
      */
-    readonly status?: GetUsersPaymentRequestsStatusEnum
+    readonly status?: Array<GetUsersPaymentRequestsStatusEnum>
 
     /**
      * Filter requests created on or after this ISO date (inclusive).

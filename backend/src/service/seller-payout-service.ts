@@ -26,6 +26,8 @@ import {
   FindManyOptions,
   FindOptionsRelations,
   FindOptionsWhere,
+  IsNull,
+  Not,
 } from 'typeorm';
 import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import SellerPayout from '../entity/transactions/payout/seller-payout';
@@ -60,6 +62,10 @@ export interface SellerPayoutFilterParameters {
   requestedById?: number;
   fromDate?: Date;
   tillDate?: Date;
+  /** Text that the reference contains. */
+  reference?: string;
+  /** Only reversed (`true`) or active (`false`) payouts. */
+  reversed?: boolean;
 }
 
 export interface SellerPayoutWindow {
@@ -385,6 +391,7 @@ export default class SellerPayoutService extends WithManager {
     const filterMapping: FilterMapping = {
       sellerPayoutId: 'id',
       requestedById: 'requestedBy.id',
+      reference: '%reference%',
     };
 
     const relations: FindOptionsRelations<SellerPayout> = {
@@ -393,6 +400,9 @@ export default class SellerPayoutService extends WithManager {
     };
 
     const whereOptions: FindOptionsWhere<SellerPayout> = QueryFilter.createFilterWhereClause(filterMapping, params);
+    if (params.reversed !== undefined) {
+      whereOptions.transfer = { reversedBy: { id: params.reversed ? Not(IsNull()) : IsNull() } };
+    }
     const whereOptionsDates = QueryFilter.createFilterWhereDateRange<SellerPayout>('startDate', 'endDate', params.fromDate, params.tillDate);
 
     let where: FindOptionsWhere<SellerPayout>[];

@@ -23,13 +23,16 @@
  */
 
 import { RequestWithToken } from '../../../middleware/token-middleware';
-import { asDate, asNumber } from '../../../helpers/validators';
+import { asDate, asNumber, asStrictBoolean } from '../../../helpers/validators';
 import { InvalidInputError } from '../../../errors';
-import { AuditAction, AuditEntityType } from '../../../entity/audit/audit-log-entry';
+import { AuditAction, AuditEntityType, SystemActor } from '../../../entity/audit/audit-log-entry';
 import { AuditLogFilterParameters } from '../../../service/audit-service';
 
 export function parseAuditLogFilterParameters(req: RequestWithToken): AuditLogFilterParameters {
-  const { action, entityType, entityId } = req.query;
+  const { systemActor, action, entityType, entityId } = req.query;
+  if (systemActor !== undefined && !Object.values(SystemActor).includes(systemActor as SystemActor)) {
+    throw new InvalidInputError(`Invalid systemActor '${systemActor}'. Must be one of: ${Object.values(SystemActor).join(', ')}`);
+  }
   if (action !== undefined && !Object.values(AuditAction).includes(action as AuditAction)) {
     throw new InvalidInputError(`Invalid action '${action}'. Must be one of: ${Object.values(AuditAction).join(', ')}`);
   }
@@ -41,6 +44,8 @@ export function parseAuditLogFilterParameters(req: RequestWithToken): AuditLogFi
   }
   return {
     actorId: asNumber(req.query.actorId),
+    systemActor: systemActor as SystemActor | undefined,
+    automated: asStrictBoolean(req.query.automated, 'automated'),
     action: action as AuditAction,
     entityType: entityType as AuditEntityType,
     entityId: entityId as string | undefined,

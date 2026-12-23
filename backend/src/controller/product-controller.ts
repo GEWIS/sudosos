@@ -47,7 +47,7 @@ import { validateImageUpload } from '../helpers/image-validation';
 import { isFail } from '../helpers/specification-validation';
 import { getRequestBody } from '../helpers/request-body';
 import { InternalServerErrorResponse, ProductErrorResponse, sendError } from './response/error-response';
-import { NotFoundError } from '../errors';
+import { InvalidVatGroupError, NotFoundError } from '../errors';
 
 export default class ProductController extends BaseController {
   private logger: Logger = log4js.getLogger('ProductController');
@@ -179,7 +179,7 @@ export default class ProductController extends BaseController {
    * @param {CreateProductRequest} request.body.required - The product which should be created
    * @security JWT
    * @return {ProductResponse} 201 - The created product entity
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {ValidationResponse|ProductErrorResponse} 400 - Validation error, or the VAT group was just deleted (`INVALID_VAT_GROUP`)
    * @return {ProductErrorResponse} 404 - Product owner not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -202,6 +202,10 @@ export default class ProductController extends BaseController {
 
       res.status(201).json(ProductService.asProductResponse(revision));
     } catch (error) {
+      if (error instanceof InvalidVatGroupError) {
+        sendError<ProductErrorResponse>(res, 400, 'INVALID_VAT_GROUP', 'Invalid VAT group.');
+        return;
+      }
       this.logger.error('product.create.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -216,7 +220,7 @@ export default class ProductController extends BaseController {
    * @param {UpdateProductRequest} request.body.required - The product which should be updated
    * @security JWT
    * @return {ProductResponse} 200 - The updated product entity
-   * @return {ValidationResponse} 400 - Validation error
+   * @return {ValidationResponse|ProductErrorResponse} 400 - Validation error, or the VAT group was just deleted (`INVALID_VAT_GROUP`)
    * @return {ProductErrorResponse} 404 - Product not found error
    * @return {InternalServerErrorResponse} 500 - Could not update product or internal server error
    */
@@ -241,6 +245,10 @@ export default class ProductController extends BaseController {
 
       res.json(ProductService.asProductResponse(revision));
     } catch (error) {
+      if (error instanceof InvalidVatGroupError) {
+        sendError<ProductErrorResponse>(res, 400, 'INVALID_VAT_GROUP', 'Invalid VAT group.');
+        return;
+      }
       this.logger.error('product.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

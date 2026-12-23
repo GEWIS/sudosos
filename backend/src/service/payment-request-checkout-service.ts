@@ -42,7 +42,8 @@ import PaymentRequestAttempt from '../entity/payment-request/payment-request-att
 import AuditService, { AuditActor } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
-import { PaymentInProgressError } from '../errors';
+import UserService from './user-service';
+import { ConflictError, PaymentInProgressError } from '../errors';
 
 /**
  * Start Stripe payment sessions for a PaymentRequest, and close a request
@@ -122,7 +123,8 @@ export default class PaymentRequestCheckoutService extends WithManager {
    * at Stripe. See {@link PaymentRequestService.markFulfilledExternally}.
    *
    * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
-   * @throws InvalidInputError if the reason is empty or too long.
+   * @throws InvalidPaymentRequestError if the reason is empty or too long.
+   * @throws ConflictError if the beneficiary is soft-deleted.
    * @throws PaymentInProgressError if a payment for the request may still succeed.
    */
   public async markFulfilledExternally(
@@ -131,6 +133,14 @@ export default class PaymentRequestCheckoutService extends WithManager {
     // Validate first: a refused call must not end the payer's session.
     PaymentRequestService.assertPending(request, 'mark-fulfilled');
     PaymentRequestService.describeExternalFulfilment(request, reason, actor);
+    const beneficiary = await this.manager.findOne(User, UserService.getOptions({
+      id: request.for.id,
+      allowDeleted: true,
+      allowPos: true,
+    }));
+    if (beneficiary?.deleted) {
+      throw new ConflictError(`Beneficiary user ${request.for.id} is deleted.`);
+    }
     const resolvedIntentIds = await this.resolveOpenIntents(request.id);
     return new PaymentRequestService(this.manager)
       .markFulfilledExternally(request, reason, actor, resolvedIntentIds);

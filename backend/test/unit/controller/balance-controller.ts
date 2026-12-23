@@ -163,6 +163,7 @@ describe('BalanceController', (): void => {
           .validateModel('BalanceResponse', res.body, false, true);
         expect(validation.valid).to.be.true;
         expect(res.body.id).to.equal(targetUser.id);
+        expect(res.body.deleted).to.be.true;
 
         const nonAdminRes = await request(ctx.app)
           .get(`/balances/${targetUser.id}`)
@@ -231,6 +232,34 @@ describe('BalanceController', (): void => {
       expect(res2.status).to.equal(200);
       const body2 = res2.body as PaginatedBalanceResponse;
       expect(body2.records.length).to.equal(ctx.users.filter((u) => !u.deleted).length);
+    });
+    it.each([
+      { balance: 'the current balance', query: {} },
+      { balance: 'a past balance', query: { date: '2000-01-01T00:00:00.000Z' } },
+    ])('should tell which accounts are deleted with $balance', async ({ query }) => {
+      const { id } = ctx.users[1];
+      await User.update(id, { deleted: true });
+      try {
+        const list = async (includeDeleted: boolean) => {
+          const res = await request(ctx.app)
+            .get('/balances/all')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .query({ includeDeleted, take: 10000, ...query });
+          expect(res.status).to.equal(200);
+          return (res.body as PaginatedBalanceResponse).records;
+        };
+
+        const all = await list(true);
+        expect(all).to.have.length(ctx.users.length);
+        expect(all.filter((b) => b.deleted === true).map((b) => b.id)).to.deep.equal([id]);
+        expect(all.filter((b) => b.deleted === false)).to.have.length(ctx.users.length - 1);
+
+        const open = await list(false);
+        expect(open).to.have.length(ctx.users.length - 1);
+        expect(open.every((b) => b.deleted === false)).to.be.true;
+      } finally {
+        await User.update(id, { deleted: false });
+      }
     });
     it('should return only balances satisfying minimum', async () => {
       const minBalance = 100;

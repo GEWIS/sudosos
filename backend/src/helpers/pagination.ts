@@ -51,25 +51,29 @@ export interface PaginationResult {
   count: number;
 }
 
+type QueryValue = Request['query'][string];
+
+function isValidPaginationValue(value: QueryValue): boolean {
+  if (!value) return true;
+  const parsed = parseInt(value as string, 10);
+  // The length check rejects values which `parseInt` only reads partially, such as `12.5`.
+  return parsed >= 0 && parsed.toString().length === value.length;
+}
+
+/**
+ * Parses a value accepted by {@link isValidPaginationValue}. Empty and repeated parameters count as missing.
+ */
+function parsePaginationValue(value: QueryValue): number | undefined {
+  return value && typeof value === 'string' ? parseInt(value, 10) : undefined;
+}
+
 /**
  * Checks that the `take` and `skip` query parameters, when present, are valid
  * non-negative integers.
  */
 export function validateRequestPagination(req: Request): boolean {
-  const urlParams = req.query || {};
-
-  if (urlParams.take) {
-    const t = parseInt(urlParams.take as string, 10);
-    if (Number.isNaN(t) || t.toString().length !== urlParams.take.length
-      || t < 0 || !Number.isInteger(t)) return false;
-  }
-  if (urlParams.skip) {
-    const s = parseInt(urlParams.skip as string, 10);
-    if (Number.isNaN(s) || s.toString().length !== urlParams.skip.length
-      || s < 0 || !Number.isInteger(s)) return false;
-  }
-
-  return true;
+  const { take, skip } = req.query || {};
+  return isValidPaginationValue(take) && isValidPaginationValue(skip);
 }
 
 /**
@@ -82,27 +86,13 @@ export function validateRequestPagination(req: Request): boolean {
 export function parseRequestPagination(req: Request): { take: number, skip: number } {
   if (!validateRequestPagination(req)) throw new InvalidInputError('Invalid pagination parameters');
 
-  const maxTake = maxPagination();
+  const query = req.query || {};
+  const take = parsePaginationValue(query.take);
 
-  // Take defaults to the configured pagination default (25 unless PAGINATION_DEFAULT is set); skip to 0.
-  let [take, skip] = [
-    defaultPagination(),
-    0,
-  ];
-
-  const urlParams = req.query || {};
-
-  if (urlParams.take != null && typeof urlParams.take !== 'object') {
-    const parsedTake = parseInt(urlParams.take, 10);
-    if (!Number.isNaN(parsedTake) && parsedTake >= 0) take = Math.min(parsedTake, maxTake);
-  }
-
-  if (urlParams.skip != null && typeof urlParams.skip !== 'object') {
-    const parsedSkip = parseInt(urlParams.skip, 10);
-    if (!Number.isNaN(parsedSkip) && parsedSkip >= 0) skip = parsedSkip;
-  }
-
-  return { take, skip };
+  return {
+    take: take === undefined ? defaultPagination() : Math.min(take, maxPagination()),
+    skip: parsePaginationValue(query.skip) ?? 0,
+  };
 }
 
 /**

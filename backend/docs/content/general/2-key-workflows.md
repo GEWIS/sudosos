@@ -23,7 +23,8 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - product revisions exist and match the request
 - container/POS configuration matches (what is available where)
 - debt rules (`canGoIntoDebt` for the buyer)
-- the buyer is not an organ and is never one of the sellers (`TransactionService.verifyTransaction`)
+- the buyer is not an organ or an `INTEGRATION` account and is never one of the sellers (`TransactionService.verifyTransaction`)
+- the buyer is not a `POINT_OF_SALE` account, which has no balance. Only a terminal payment books a sale on one. Creating, validating and correcting a transaction answer `400 INVALID_TRANSACTION`
 - POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
 - POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
 
@@ -114,6 +115,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - webhook event authenticity (signature verification)
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
+- a success that cannot be booked: the credit and the `SUCCEEDED` status roll back together, the webhook answers 500 and Stripe delivers the event again. `StripePaymentIntent.settlementFailedAt` holds the first failure until a delivery books the payment, and the audit log gets one `stripe_deposit.settle_failed`, `terminal_payment.settle_failed` or `payment_request.settle_failed` with the Stripe id. A success after a stored cancellation is recorded the same way, but it answers 204 and is never booked, so it needs a manual refund in Stripe
 - account closure: `UserService.resolveOpenDeposits` cancels the recipient's unpaid deposits at Stripe before the transaction that deletes them opens; `UserService.closeUser` then refuses any deposit that is still open, such as one started since. A processing or paid deposit blocks `DELETE /users/{id}` and `POST /write-offs` with 409 `DEPOSIT_PENDING`. `POST /write-offs` checks the account, its balance and the high VAT group first, so a write-off refused for one of those cancels no deposits. A payment that still races the deletion is credited and logged as `stripe_deposit.deleted_recipient` for a refund.
 
 ## Terminal Payment (Stripe physical payment)
@@ -153,7 +155,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `GET /payment-requests` (admin only: list all)
 - `GET /users/:id/payment-requests` (admin for any user, regular users only for themselves)
 - `GET /payment-requests/:id` (read a single request; admin sees all, user sees own)
-- `POST /payment-requests/:id/cancel` (cancel a PENDING request)
+- `POST /payment-requests/:id/cancel` (cancel a PENDING request; admin can cancel any, regular users can only cancel requests they created themselves)
 - `POST /payment-requests/:id/start` (authenticated: start a Stripe session)
 - `POST /payment-requests/:id/mark-fulfilled` (admin escape hatch for out-of-band payment)
 - `GET /public/payment-requests/:id` (unauthenticated: fetch a trimmed view via share link)
@@ -172,6 +174,8 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Critical checks**
 - amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
+- the amount must be positive and in the system currency and precision (`400 INVALID_AMOUNT`)
+- a request of a deleted user cannot be marked fulfilled (`409 USER_DELETED`), because that would credit a closed account
 - the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests
 - cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing
@@ -269,7 +273,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - the charge's transfer (user → void)
 
 **Critical checks**
-- the amount is the `administrativeCostValue` server setting, capped at the balance; users without a positive balance are never warned or charged. `GET /inactive-administrative-costs/eligible-users` returns the setting as `administrativeCostValue`, so the admin sees the fee before charging it
+- the amount is the `administrativeCostValue` server setting, capped at the balance; users without a positive balance are never warned or charged. `GET /inactive-administrative-costs/eligible-users` returns the setting as `administrativeCostValue`, and the balance, last activity and capped fee (`chargeAmount`) of each user, so the admin sees what will be charged
 - both `POST` endpoints check eligibility again with the users locked, and skip users that are not eligible, so a second run charges nobody twice
 - `POST /inactive-administrative-costs` charges one user by hand: it skips the inactivity and warning checks, but refuses a user without a positive balance with `409 INSUFFICIENT_BALANCE`
 

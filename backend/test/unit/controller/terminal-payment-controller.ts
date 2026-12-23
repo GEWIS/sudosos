@@ -154,6 +154,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       name: pointOfSale.barRevision.name,
       containers: [containers.alcoholic.id, containers.nonAlcoholic.id],
       useAuthentication: false,
+      revision: pointOfSale.bar.currentRevision,
     }, adminUser);
     const selfServiceRevision = await new PointOfSaleService().createPointOfSale({
       ownerId: catalogue!.owner.id,
@@ -411,7 +412,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
 
         expect(res.status).to.equal(400);
         // Already blocked by transaction validator.
-        if (type === UserType.ORGAN) {
+        if (type === UserType.ORGAN || type === UserType.INTEGRATION) {
           expect(res.body).to.deep.equal({
             code: 'INVALID_TERMINAL_PAYMENT',
             message: 'Could not validate terminalPayment.',

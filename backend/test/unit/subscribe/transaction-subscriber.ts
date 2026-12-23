@@ -474,7 +474,9 @@ describe('TransactionSubscriber', () => {
 
       const transactionService = new TransactionService();
       const persistedAdmin = await User.findOne({ where: { type: UserType.LOCAL_ADMIN } });
-      const verification = await transactionService.verifyTransaction(transactionRequest, false, persistedAdmin);
+      const verification = await transactionService.verifyTransaction(
+        transactionRequest, false, persistedAdmin, undefined, { allowPointOfSaleBuyer: true },
+      );
       if (!verification.valid || !verification.context) {
         throw new Error('Invalid transaction in test');
       }

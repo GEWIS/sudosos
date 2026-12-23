@@ -50,9 +50,10 @@ import {
   sendError,
 } from './response/error-response';
 import {
+  ConflictError,
   IllegalPaymentRequestTransitionError,
-  InvalidInputError,
   InvalidPaymentRequestBeneficiaryError,
+  InvalidPaymentRequestError,
   PaymentInProgressError,
 } from '../errors';
 
@@ -100,7 +101,7 @@ export default class PaymentRequestController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(
             req.token.roles, 'update',
-            await PaymentRequestController.getRelation(req),
+            await PaymentRequestController.getCancelRelation(req),
             'PaymentRequest', ['*'],
           ),
           handler: this.cancelPaymentRequest.bind(this),
@@ -174,6 +175,18 @@ export default class PaymentRequestController extends BaseController {
   }
 
   /**
+   * Relation for cancelling a payment request, based on its creator rather
+   * than its beneficiary: a beneficiary cannot cancel a request someone else
+   * issued for them.
+   */
+  public static async getCancelRelation(req: RequestWithToken): Promise<string> {
+    const request = await PaymentRequestController.loadPaymentRequest(
+      req as RequestWithToken & { paymentRequest?: PaymentRequest | null },
+    );
+    return (request != null && request.createdBy.id === req.token.user.id) ? 'own' : 'all';
+  }
+
+  /**
    * GET /payment-requests
    * @summary List PaymentRequests (paginated, with filtering by beneficiary, creator, and status)
    * @operationId getAllPaymentRequests
@@ -181,13 +194,13 @@ export default class PaymentRequestController extends BaseController {
    * @security JWT
    * @param {integer} forId.query - Filter by beneficiary user id.
    * @param {integer} createdById.query - Filter by creator user id.
-   * @param {string} status.query - enum:PENDING,PAID,EXPIRED,CANCELLED - Comma-separated list of derived statuses.
+   * @param {Array<string>} status.query - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived statuses of the payment requests (OR relation)
    * @param {string} fromDate.query - Filter requests created on or after this ISO date (inclusive).
    * @param {string} tillDate.query - Filter requests created strictly before this ISO date (exclusive).
    * @param {integer} take.query - How many rows the endpoint should return
    * @param {integer} skip.query - How many rows to skip (for pagination)
    * @return {PaginatedBasePaymentRequestResponse} 200 - All existing payment requests
-   * @return {PaymentRequestErrorResponse} 400 - Validation error
+   * @return {PaymentRequestErrorResponse} 400 - Invalid filter (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllPaymentRequests(req: RequestWithToken, res: Response): Promise<void> {
@@ -251,7 +264,7 @@ export default class PaymentRequestController extends BaseController {
    * @param {CreatePaymentRequestRequest} request.body.required - The request to create
    * @security JWT
    * @return {CreatedPaymentRequestResponse} 201 - The created payment request
-   * @return {PaymentRequestErrorResponse} 400 - Validation error
+   * @return {PaymentRequestErrorResponse} 400 - Validation error (`INVALID_EXPIRES_AT`, `INVALID_AMOUNT`, `DESCRIPTION_TOO_LONG`), invalid beneficiary (`INVALID_BENEFICIARY`)
    * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -259,21 +272,30 @@ export default class PaymentRequestController extends BaseController {
     this.logger.trace('payment_request.create', { request: req.body });
     const body = req.body as CreatePaymentRequestRequest;
 
+    const expiresAt = new Date(body.expiresAt);
+    if (Number.isNaN(expiresAt.getTime())) {
+      sendError<PaymentRequestErrorResponse>(
+        res, 400, 'INVALID_EXPIRES_AT', 'Invalid expiresAt; must be a valid ISO-8601 timestamp.',
+      );
+      return;
+    }
+
+    // Dinero throws on an amount that is not an integer, so check before building one.
+    if (!body.amount || !PaymentRequestService.isPayableAmount(body.amount)) {
+      sendError<PaymentRequestErrorResponse>(
+        res, 400, 'INVALID_AMOUNT',
+        `Amount must be a positive integer in ${Dinero.defaultCurrency} with precision ${Dinero.defaultPrecision}.`,
+      );
+      return;
+    }
+
     try {
-      const forUser = await new UserService().getSingleUser(body.forId, { allowPos: true });
+      const forUser = await new UserService().getSingleUser(body.forId, {
+        allowPos: true,
+        allowDeleted: true,
+      });
       if (!forUser) {
         sendError<PaymentRequestErrorResponse>(res, 404, 'BENEFICIARY_NOT_FOUND', 'Beneficiary user not found.');
-        return;
-      }
-
-      let expiresAt: Date;
-      try {
-        expiresAt = new Date(body.expiresAt);
-        if (Number.isNaN(expiresAt.getTime())) throw new InvalidInputError('Invalid expiresAt');
-      } catch {
-        sendError<PaymentRequestErrorResponse>(
-          res, 400, 'INVALID_EXPIRES_AT', 'Invalid expiresAt; must be a valid ISO-8601 timestamp.',
-        );
         return;
       }
 
@@ -290,6 +312,10 @@ export default class PaymentRequestController extends BaseController {
       };
       res.status(201).json(response);
     } catch (e) {
+      if (e instanceof InvalidPaymentRequestError) {
+        sendError<PaymentRequestErrorResponse>(res, 400, e.code, e.message);
+        return;
+      }
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
         sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
         return;
@@ -346,7 +372,7 @@ export default class PaymentRequestController extends BaseController {
    * @param {string} id.path.required - UUID v4 of the payment request.
    * @security JWT
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
-   * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
+   * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary (`INVALID_BENEFICIARY`)
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
    * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
    * @return {InternalServerErrorResponse} 500 - Internal server error
@@ -394,9 +420,9 @@ export default class PaymentRequestController extends BaseController {
    * @param {MarkFulfilledExternallyRequest} request.body.required - The audit reason
    * @security JWT
    * @return {BasePaymentRequestResponse} 200 - The marked-paid payment request
-   * @return {PaymentRequestErrorResponse} 400 - Validation error
+   * @return {PaymentRequestErrorResponse} 400 - Missing reason (`REASON_REQUIRED`) or reason too long (`REASON_TOO_LONG`)
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`), a payment is in progress (`PAYMENT_IN_PROGRESS`), or the beneficiary is deleted (`USER_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async markFulfilledExternally(req: RequestWithToken, res: Response): Promise<void> {
@@ -425,6 +451,14 @@ export default class PaymentRequestController extends BaseController {
       }
       if (e instanceof IllegalPaymentRequestTransitionError) {
         sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
+        return;
+      }
+      if (e instanceof InvalidPaymentRequestError) {
+        sendError<PaymentRequestErrorResponse>(res, 400, e.code, e.message);
+        return;
+      }
+      if (e instanceof ConflictError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'USER_DELETED', e.message);
         return;
       }
       this.logger.error('payment_request.mark_fulfilled_externally.failed', e);

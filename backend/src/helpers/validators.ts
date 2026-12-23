@@ -106,6 +106,25 @@ export function asBoolean(input: any): boolean | undefined {
 }
 
 /**
+ * Converts the input to a boolean, refusing anything other than 'true' or 'false' (case-insensitive).
+ * Use it where {@link asBoolean} would turn a typo into `false`.
+ * @param input - The raw value.
+ * @param name - Name of the parameter, for the error message.
+ * @returns The boolean, or `undefined` if omitted.
+ * @throws InvalidInputError when the input is not a boolean.
+ */
+export function asStrictBoolean(input: unknown, name: string): boolean | undefined {
+  if (input === undefined) return undefined;
+  if (typeof input === 'boolean') return input;
+  if (typeof input === 'string') {
+    const normalized = input.toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  throw new InvalidInputError(`${name} must be a boolean.`);
+}
+
+/**
  * Converts the input to a Date object.
  * @returns The parsed Date object.
  * @throws InvalidInputError when the input is not a valid date.

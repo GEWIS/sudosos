@@ -836,6 +836,7 @@ describe('ContainerService', async (): Promise<void> => {
         useAuthentication: false,
         containers: (await containersOf(otherPos.pointOfSaleId, 2)).map((c) => c.id),
         cashierRoleIds: [],
+        revision: 2,
       }, updatePointOfSaleRequestSpecFactory());
       expect(isFail(validation)).to.be.false;
       // The old revision still says what the POS sold before.

@@ -1766,7 +1766,7 @@ export default class UserController extends BaseController {
    * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the beneficiary user.
    * @param {integer} createdById.query - Filter by creator user id.
-   * @param {string} status.query - enum:PENDING,PAID,EXPIRED,CANCELLED - Comma-separated list of derived statuses.
+   * @param {Array<string>} status.query - enum:PENDING,PAID,EXPIRED,CANCELLED - Derived statuses of the payment requests (OR relation)
    * @param {string} fromDate.query - Filter requests created on or after this ISO date (inclusive).
    * @param {string} tillDate.query - Filter requests created strictly before this ISO date (exclusive).
    * @param {integer} take.query - How many rows the endpoint should return
@@ -2005,6 +2005,7 @@ export default class UserController extends BaseController {
    * @operationId deleteUserRole
    * @security JWT
    * @return 204 - Success
+   * @return {UserErrorResponse} 400 - The role is a system default role (`SYSTEM_DEFAULT_ROLE`)
    * @return {UserErrorResponse} 404 - User or role not found
    * @return {UserErrorResponse} 409 - Removing the role would leave nobody able to manage roles
    * @return {InternalServerErrorResponse} 500 - Internal server error

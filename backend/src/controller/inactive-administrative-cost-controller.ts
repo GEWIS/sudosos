@@ -342,8 +342,8 @@ export default class InactiveAdministrativeCostController extends BaseController
 
   /**
    * GET /inactive-administrative-costs/eligible-users
-   * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the
-   * configured fee
+   * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their
+   * balance, last activity and the amount a charge would deduct now
    * @operationId getInactiveAdministrativeCostsEligibleUsers
    * @tags inactiveAdministrativeCosts - Operations of the inactive administrative cost controller
    * @security JWT
@@ -352,7 +352,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * and not charged in the last year. Both only contain users with a positive balance.
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
-   * @return {PaginatedUserToInactiveAdministrativeCostResponse} 200 - List of eligible users and the configured fee
+   * @return {PaginatedUserToInactiveAdministrativeCostResponse} 200 - List of eligible users with their balance, last activity and charge amount, and the configured fee
    * @return {InactiveAdministrativeCostErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -370,13 +370,12 @@ export default class InactiveAdministrativeCostController extends BaseController
     }
 
     try {
-      const usersResponses = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification });
+      const eligibleUsers = await new InactiveAdministrativeCostService().checkInactiveUsers({ notification });
+      const usersResponses = eligibleUsers
+        .slice(pagination.skip, pagination.skip + pagination.take)
+        .map((eligible) => InactiveAdministrativeCostService.asUserToInactiveAdministrativeCostResponse(eligible));
       const response: PaginatedUserToInactiveAdministrativeCostResponse = {
-        ...toResponse(
-          usersResponses.slice(pagination.skip, pagination.skip + pagination.take),
-          usersResponses.length,
-          pagination,
-        ),
+        ...toResponse(usersResponses, eligibleUsers.length, pagination),
         administrativeCostValue: DineroTransformer.Instance
           .from(InactiveAdministrativeCostService.getAdministrativeCostValue()).toObject(),
       };

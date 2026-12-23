@@ -28,6 +28,30 @@ import { InvalidInputError } from '../../../errors';
 import { PaymentRequestStatus } from '../../../entity/payment-request/payment-request-status';
 import { PaymentRequestFilterParameters } from '../../../service/payment-request-service';
 
+const PAYMENT_REQUEST_STATUSES = new Set<unknown>(Object.values(PaymentRequestStatus));
+
+function parseId(value: string, field: string): number {
+  try {
+    return asNumber(value);
+  } catch {
+    throw new InvalidInputError(`Invalid ${field}`);
+  }
+}
+
+function parseDate(value: string, field: string): Date {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new InvalidInputError(`Invalid ${field}`);
+  return date;
+}
+
+function parseStatuses(value: unknown): PaymentRequestStatus[] {
+  const statuses: unknown[] = Array.isArray(value) ? value : [value];
+  for (const status of statuses) {
+    if (!PAYMENT_REQUEST_STATUSES.has(status)) throw new InvalidInputError(`Invalid status: ${String(status)}`);
+  }
+  return statuses as PaymentRequestStatus[];
+}
+
 /**
  * Parses list-PaymentRequests query parameters into
  * {@link stripe/payment-request-service!PaymentRequestFilterParameters | PaymentRequestFilterParameters}.
@@ -40,37 +64,10 @@ export function parseGetPaymentRequestsFilters(
 ): PaymentRequestFilterParameters {
   const q = req.query || {};
   const filters: PaymentRequestFilterParameters = {};
-  if (!options.ignoreForId && typeof q.forId === 'string') {
-    try {
-      filters.forId = asNumber(q.forId);
-    } catch {
-      throw new InvalidInputError('Invalid forId');
-    }
-  }
-  if (typeof q.createdById === 'string') {
-    try {
-      filters.createdById = asNumber(q.createdById);
-    } catch {
-      throw new InvalidInputError('Invalid createdById');
-    }
-  }
-  if (typeof q.status === 'string' && q.status.length > 0) {
-    const allowed = Object.values(PaymentRequestStatus) as string[];
-    const tokens = q.status.split(',').map((s) => s.trim().toUpperCase());
-    for (const t of tokens) {
-      if (!allowed.includes(t)) throw new InvalidInputError(`Invalid status: ${t}`);
-    }
-    filters.status = tokens as PaymentRequestStatus[];
-  }
-  if (typeof q.fromDate === 'string') {
-    const d = new Date(q.fromDate);
-    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid fromDate');
-    filters.fromDate = d;
-  }
-  if (typeof q.tillDate === 'string') {
-    const d = new Date(q.tillDate);
-    if (Number.isNaN(d.getTime())) throw new InvalidInputError('Invalid tillDate');
-    filters.tillDate = d;
-  }
+  if (!options.ignoreForId && typeof q.forId === 'string') filters.forId = parseId(q.forId, 'forId');
+  if (typeof q.createdById === 'string') filters.createdById = parseId(q.createdById, 'createdById');
+  if (q.status !== undefined) filters.status = parseStatuses(q.status);
+  if (typeof q.fromDate === 'string') filters.fromDate = parseDate(q.fromDate, 'fromDate');
+  if (typeof q.tillDate === 'string') filters.tillDate = parseDate(q.tillDate, 'tillDate');
   return filters;
 }

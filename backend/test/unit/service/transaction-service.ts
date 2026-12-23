@@ -1297,6 +1297,7 @@ describe('TransactionService', (): void => {
           name: current.name,
           useAuthentication: current.useAuthentication,
           containers: current.containers.map((container) => container.container.id),
+          revision: current.revision,
         }, seller);
 
         const update = withOneMoreOfFirstRow(req);
@@ -1505,6 +1506,7 @@ describe('TransactionService', (): void => {
             ...currentPos.containers.map((container) => container.container.id),
             otherReq.subTransactions[0].container.id,
           ],
+          revision: currentPos.revision,
         }, seller);
 
         const saved = await create({
