@@ -191,7 +191,6 @@ describe('BannerController', async (): Promise<void> => {
 
       // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(banners.length).to.equal(await Banner.count());
@@ -217,7 +216,6 @@ describe('BannerController', async (): Promise<void> => {
 
       // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -442,7 +440,6 @@ describe('BannerController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
 
       const bannerResponses = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       // test if returned banners are active
       expect(bannerResponses.length).to.equal(activeBanners.length);
@@ -467,7 +464,6 @@ describe('BannerController', async (): Promise<void> => {
 
       // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);

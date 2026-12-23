@@ -87,8 +87,8 @@ export default class InactiveAdministrativeCostController extends BaseController
   }
 
   /**
-     * @inheritDoc
-     */
+   * @inheritDoc
+   */
   public getPolicy(): Policy {
     return {
       '/': {

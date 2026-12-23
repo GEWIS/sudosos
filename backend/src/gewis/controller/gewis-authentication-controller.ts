@@ -44,19 +44,19 @@ import {
 } from '../../controller/response/error-response';
 
 /**
-  * The GEWIS authentication controller is responsible for:
-  * - Verifying user authentications.
-  * - Handing out json web tokens.
-  */
+ * The GEWIS authentication controller is responsible for:
+ * - Verifying user authentications.
+ * - Handing out json web tokens.
+ */
 export default class GewisAuthenticationController extends BaseController {
   /**
-    * Reference to the logger instance.
-    */
+   * Reference to the logger instance.
+   */
   private logger: Logger = log4js.getLogger('GewisAuthenticationController');
 
   /**
-    * Reference to the token handler of the application.
-    */
+   * Reference to the token handler of the application.
+   */
   private tokenHandler: TokenHandler;
 
   /**
@@ -65,11 +65,11 @@ export default class GewisAuthenticationController extends BaseController {
   private gewiswebSecret: string;
 
   /**
-    * Creates a new authentication controller instance.
-    * @param options - The options passed to the base controller.
-    * @param tokenHandler - The token handler for creating signed tokens.
-    * @param gewiswebSecret - The shared JWT secret with gewisweb.
-    */
+   * Creates a new authentication controller instance.
+   * @param options - The options passed to the base controller.
+   * @param tokenHandler - The token handler for creating signed tokens.
+   * @param gewiswebSecret - The shared JWT secret with gewisweb.
+   */
   public constructor(
     options: BaseControllerOptions,
     tokenHandler: TokenHandler,
@@ -82,8 +82,8 @@ export default class GewisAuthenticationController extends BaseController {
   }
 
   /**
-    * @inheritDoc
-    */
+   * @inheritDoc
+   */
   public getPolicy(): Policy {
     return {
       '/gewisweb': {
@@ -122,18 +122,18 @@ export default class GewisAuthenticationController extends BaseController {
   }
 
   /**
-    * POST /authentication/gewisweb
-    * @summary GEWIS login verification based on gewisweb JWT tokens.
-    * This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS
-    * token if the GEWIS token is valid.
-    * @operationId gewisWebAuthentication
-    * @tags authenticate - Operations of the authentication controller
-    * @param {GewiswebAuthenticationRequest} request.body.required - The mock login.
-    * @return {AuthenticationResponse} 200 - The created json web token.
-    * @return {ValidationResponse} 400 - Validation error.
-    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_GEWISWEB_TOKEN`, `INVALID_CREDENTIALS`).
-    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
-    */
+   * POST /authentication/gewisweb
+   * @summary GEWIS login verification based on gewisweb JWT tokens.
+   * This method verifies the validity of the gewisweb JWT token, and returns a SudoSOS
+   * token if the GEWIS token is valid.
+   * @operationId gewisWebAuthentication
+   * @tags authenticate - Operations of the authentication controller
+   * @param {GewiswebAuthenticationRequest} request.body.required - The mock login.
+   * @return {AuthenticationResponse} 200 - The created json web token.
+   * @return {ValidationResponse} 400 - Validation error.
+   * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_GEWISWEB_TOKEN`, `INVALID_CREDENTIALS`).
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
+   */
   public async gewiswebLogin(req: Request, res: Response): Promise<void> {
     const body = req.body as GewiswebAuthenticationRequest;
 

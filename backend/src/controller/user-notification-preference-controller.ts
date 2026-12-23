@@ -50,22 +50,22 @@ import { MandatoryNotificationPreferenceError } from '../errors';
 
 export default class UserNotificationController extends BaseController {
   /**
-     * Reference to the logger instance
-     */
+   * Reference to the logger instance
+   */
   private logger: Logger = log4js.getLogger('UserNotificationPreferenceController');
 
   /**
-     * Creates a new UserNotificationPreference controller instance
-     * @param options - The options passed to the base controller.
-     */
+   * Creates a new UserNotificationPreference controller instance
+   * @param options - The options passed to the base controller.
+   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
   }
 
   /**
-     * @inheritDoc
-     */
+   * @inheritDoc
+   */
   public getPolicy(): Policy {
     return {
       '/': {
@@ -89,23 +89,23 @@ export default class UserNotificationController extends BaseController {
   }
 
   /**
-     * GET /user-notification-preferences
-     * @summary Returns all user notification preferences in the system.
-     * @operationId getAllUserNotificationPreferences
-     * @tags userNotificationPreferences - Operations of the user notification preference controller
-     * @security JWT
-     * @param {integer} userNotificationPreferenceId.query - Filter on the user notification preference id
-     * @param {integer} userId.query - Filter on the user id
-     * @param {string} type.query - Filter on the notification type
-     * @param {string} channel.query - Filter on the notification channel
-     * @param {boolean} enabled.query - Filter on enabled preferences
-     * @param {boolean} isMandatory.query - Filter on mandatory preferences
-     * @param {integer} take.query - How many notification preferences the endpoint should return
-     * @param {integer} skip.query - How many notification preferences should be skipped (for pagination)
-     * @return {PaginatedUserNotificationPreferenceResponse} 200 - Matching notification preferences
-     * @return {UserNotificationPreferenceErrorResponse} 400 - Validation error
-     * @return {InternalServerErrorResponse} 500 - Internal server error
-     */
+   * GET /user-notification-preferences
+   * @summary Returns all user notification preferences in the system.
+   * @operationId getAllUserNotificationPreferences
+   * @tags userNotificationPreferences - Operations of the user notification preference controller
+   * @security JWT
+   * @param {integer} userNotificationPreferenceId.query - Filter on the user notification preference id
+   * @param {integer} userId.query - Filter on the user id
+   * @param {string} type.query - Filter on the notification type
+   * @param {string} channel.query - Filter on the notification channel
+   * @param {boolean} enabled.query - Filter on enabled preferences
+   * @param {boolean} isMandatory.query - Filter on mandatory preferences
+   * @param {integer} take.query - How many notification preferences the endpoint should return
+   * @param {integer} skip.query - How many notification preferences should be skipped (for pagination)
+   * @return {PaginatedUserNotificationPreferenceResponse} 200 - Matching notification preferences
+   * @return {UserNotificationPreferenceErrorResponse} 400 - Validation error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
   public async getAllUserNotificationPreferences(req: RequestWithToken, res: Response): Promise<void> {
     const { body } = req;
     this.logger.trace('user_notification_preference.list', { filters: body });
@@ -137,16 +137,16 @@ export default class UserNotificationController extends BaseController {
   }
 
   /**
-     * GET /user-notification-preferences/{id}
-     * @summary Return a single user notification preferences in the system.
-     * @operationId getSingleUserNotificationPreference
-     * @tags userNotificationPreferences - Operations of the user notification preference controller
-     * @security JWT
-     * @param {integer} id.path.required - The id of the user notification preference
-     * @return {BaseUserNotificationPreferenceResponse} 200 - The existing user notification preference
-     * @return {UserNotificationPreferenceErrorResponse} 404 - User notification preference not found
-     * @return {InternalServerErrorResponse} 500 - Internal server error
-     */
+   * GET /user-notification-preferences/{id}
+   * @summary Return a single user notification preferences in the system.
+   * @operationId getSingleUserNotificationPreference
+   * @tags userNotificationPreferences - Operations of the user notification preference controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the user notification preference
+   * @return {BaseUserNotificationPreferenceResponse} 200 - The existing user notification preference
+   * @return {UserNotificationPreferenceErrorResponse} 404 - User notification preference not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
   public async getSingleUserNotificationPreference(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     const userNotificationPreferenceId = parseInt(id, 10);
@@ -173,19 +173,19 @@ export default class UserNotificationController extends BaseController {
   }
 
   /**
-     * PATCH /user-notification-preferences/{id}
-     * @summary Update a user notification preferences in the system.
-     * @operationId updateUserNotificationPreference
-     * @tags userNotificationPreferences - Operations of the user notification preference controller
-     * @security JWT
-     * @param {integer} id.path.required - The id of the user notification preference
-     * @param {UserNotificationPreferenceUpdateRequest} request.body.required -
-     * The user notification preference update to process
-     * @return {BaseUserNotificationPreferenceResponse} 200 - The updated user notification preference
-     * @return {UserNotificationPreferenceErrorResponse} 400 - Invalid request or mandatory preference
-     * @return {UserNotificationPreferenceErrorResponse} 404 - User notification preference not found
-     * @return {InternalServerErrorResponse} 500 - Internal server error
-     */
+   * PATCH /user-notification-preferences/{id}
+   * @summary Update a user notification preferences in the system.
+   * @operationId updateUserNotificationPreference
+   * @tags userNotificationPreferences - Operations of the user notification preference controller
+   * @security JWT
+   * @param {integer} id.path.required - The id of the user notification preference
+   * @param {UserNotificationPreferenceUpdateRequest} request.body.required -
+   * The user notification preference update to process
+   * @return {BaseUserNotificationPreferenceResponse} 200 - The updated user notification preference
+   * @return {UserNotificationPreferenceErrorResponse} 400 - Invalid request or mandatory preference
+   * @return {UserNotificationPreferenceErrorResponse} 404 - User notification preference not found
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
   public async updateUserNotificationPreference(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as UserNotificationPreferenceUpdateRequest;
     const { id } = req.params;

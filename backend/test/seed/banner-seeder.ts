@@ -30,9 +30,6 @@ export default class BannerSeeder extends WithManager {
   /**
    * Create a BannerImage object. When not in a testing environment, a banner image
    * will also be saved on disk.
-   *
-   * @param banner
-   * @param createdBy
    */
   public defineBannerImage(banner: Banner, createdBy: User): BannerImage {
     const downloadName = `banner-${banner.id}.png`;
@@ -57,7 +54,6 @@ export default class BannerSeeder extends WithManager {
   /**
    * Seeds a default dataset of banners based on the given users.
    * When not in a testing environment, actual images will also be saved to disk.
-   * @param users
    */
   public async seed(users: User[]): Promise<{
     banners: Banner[],

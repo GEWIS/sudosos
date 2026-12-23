@@ -81,7 +81,6 @@ import Permission from '../../../src/entity/rbac/permission';
  * Tests if a POS response is equal to the request.
  * @param source - The source from which the POS was created.
  * @param response - The received POS.
- * @return true if the source and response describe the same POS.
  */
 function pointOfSaleEq(source: CreatePointOfSaleRequest, response: PointOfSaleResponse) {
   expect(source.name).to.eq(response.name);
@@ -242,7 +241,6 @@ describe('PointOfSaleController', async () => {
       expect(res.status).to.equal(200);
 
       const pointsOfSale = res.body.records as PointOfSaleResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const activePointOfSaleCount = await PointOfSale.count({
@@ -276,7 +274,6 @@ describe('PointOfSaleController', async () => {
 
       // number of banners returned is number of banners in database
       const containers = res.body.records as ContainerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const activePointOfSaleCount = await PointOfSale.count({
@@ -940,7 +937,6 @@ describe('PointOfSaleController', async () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
       const containers = res.body.records as ContainerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(res.status).to.equal(200);
@@ -1116,7 +1112,6 @@ describe('PointOfSaleController', async () => {
 
       expect(res.status).to.equal(200);
       expect(res.body.records).to.deep.equal(records.slice(skip, skip + take));
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       expect(pagination).to.deep.equal({ take, skip, count: records.length });
     });
@@ -1161,7 +1156,6 @@ describe('PointOfSaleController', async () => {
         expect(res.body.records.length).to.equal(1);
         expect(res.body.records[0].id).to.equal(productRevision.productId);
         expect(res.body.records[0].revision).to.equal(productRevision.revision);
-        // eslint-disable-next-line no-underscore-dangle
         expect(res.body._pagination.count).to.equal(1);
       } finally {
         await fixture.cleanup();
@@ -1191,7 +1185,6 @@ describe('PointOfSaleController', async () => {
 
         expect(res.status).to.equal(200);
         expect(res.body.records.map((p: ProductResponse) => p.id)).to.deep.equal([activeRevision.productId]);
-        // eslint-disable-next-line no-underscore-dangle
         expect(res.body._pagination.count).to.equal(1);
       } finally {
         await fixture.cleanup();
@@ -1204,7 +1197,6 @@ describe('PointOfSaleController', async () => {
 
       expect(res.status).to.equal(200);
       expect(res.body.records).to.deep.equal([]);
-      // eslint-disable-next-line no-underscore-dangle
       expect(res.body._pagination.count).to.equal(0);
     });
   });
@@ -1213,7 +1205,7 @@ describe('PointOfSaleController', async () => {
     async function expectError(req: CreatePointOfSaleRequest, error: string) {
       const body: Record<string, unknown> = { ...req, ...extraFields };
       omitFields.forEach((f) => delete body[f]);
-      // @ts-ignore
+      // @ts-expect-error - `type` is not typed as an HTTP method name
       const res = await ((request(ctx.app)[type])(route)
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body));

@@ -133,9 +133,9 @@ describe('GewisDBSyncService', () => {
       syncService = new GewisDBSyncService();
       membersApiStub = sinon.createStubInstance(MembersApi);
       basicApiStub = sinon.createStubInstance(BasicApi);
-      // @ts-ignore
+      // @ts-expect-error - `api` is private
       syncService.api = membersApiStub as any;
-      // @ts-ignore
+      // @ts-expect-error - `pinger` is private
       syncService.pinger = basicApiStub as any;
 
       basicApiStub.healthGet.resolves({ data: { healthy: true, sync_paused: false } } as any);

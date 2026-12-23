@@ -41,9 +41,9 @@ export default class ProductCategoryController extends BaseController {
   private logger: Logger = log4js.getLogger('ProductCategoryController');
 
   /**
-     * Creates a new productcategory controller instance.
-     * @param options - The options passed to the base controller.
-     */
+   * Creates a new productcategory controller instance.
+   * @param options - The options passed to the base controller.
+   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);

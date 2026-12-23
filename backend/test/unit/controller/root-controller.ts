@@ -91,7 +91,6 @@ describe('RootController', async (): Promise<void> => {
 
       // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(banners.length).to.equal(await Banner.count());
@@ -115,7 +114,6 @@ describe('RootController', async (): Promise<void> => {
 
       // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -185,7 +183,7 @@ describe('RootController', async (): Promise<void> => {
 
       expect(res.status).to.equal(500);
       expect(res.body).to.equal('Internal server error.');
-      // @ts-ignore
+      // @ts-expect-error - TypeScript does not see the assignment inside the `forEach` callback
       stub.restore();
     });
   });

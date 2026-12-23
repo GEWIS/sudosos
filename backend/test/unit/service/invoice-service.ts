@@ -1032,7 +1032,6 @@ describe('InvoiceService', () => {
           });
           expect(transactions).to.not.be.empty;
           for (const transaction of transactions) {
-            // eslint-disable-next-line no-await-in-loop
             await new TransactionService().deleteTransaction(transaction.id, creditor);
           }
 
@@ -1468,7 +1467,6 @@ describe('InvoiceService', () => {
           const second = await createInvoiceWithTransfers(debtor.id, creditor.id, 1);
           for (const invoice of [first, second]) {
             const cents = invoice.transfer.amountInclVat.getAmount();
-            // eslint-disable-next-line no-await-in-loop
             await Transfer.update(invoice.transfer.id, {
               amountInclVat: DineroTransformer.Instance.from(cents + 100),
             });
@@ -1801,7 +1799,6 @@ describe('InvoiceService', () => {
             .deleteInvoice(invoice.id, creditor));
 
           for (const transactionId of transactionIds) {
-            // eslint-disable-next-line no-await-in-loop
             await new TransactionService().deleteTransaction(transactionId, creditor);
           }
 

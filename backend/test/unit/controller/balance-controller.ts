@@ -411,7 +411,6 @@ describe('BalanceController', (): void => {
 
       // number of banners returned is number of banners in database
       const balances = res.body.records as BalanceResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const count = ctx.users.length;

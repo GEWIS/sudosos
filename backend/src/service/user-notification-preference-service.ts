@@ -54,20 +54,20 @@ export interface UserNotificationPreferenceFilterParams {
    */
   userNotificationPreferenceId?: number;
   /**
-     * Filter based on user id.
-     */
+   * Filter based on user id.
+   */
   userId?: number;
   /**
-     * Filter based on notification code.
-     */
+   * Filter based on notification code.
+   */
   type?: string;
   /**
-     * Filter based on notification channel.
-     */
+   * Filter based on notification channel.
+   */
   channel?: string;
   /**
-     * Filter based on enabled notifications.
-     */
+   * Filter based on enabled notifications.
+   */
   enabled?: boolean;
   /**
    * Filter based on whether the notification is mandatory

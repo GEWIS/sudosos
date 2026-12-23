@@ -1093,7 +1093,6 @@ describe('UserService', async (): Promise<void> => {
           stripeId: `pi_closure_${depositCount}`, amount: DineroTransformer.Instance.from(1000),
         });
         for (const state of states) {
-          // eslint-disable-next-line no-await-in-loop
           await StripePaymentIntentStatus.save({ stripePaymentIntent, state });
         }
         const transfer = credited ? await Transfer.save({

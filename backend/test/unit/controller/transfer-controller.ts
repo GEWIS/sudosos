@@ -194,7 +194,6 @@ describe('TransferController', async (): Promise<void> => {
 
       // number of banners returned is number of banners in database
       const transfers = res.body.records as TransferResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const TransferCount = await Transfer.count();

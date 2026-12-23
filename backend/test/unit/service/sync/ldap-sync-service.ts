@@ -711,7 +711,7 @@ describe('LdapSyncService', () => {
       let mockAdService: sinon.SinonStubbedInstance<ADService>;
       beforeEach(() => {
         mockAdService = sinon.createStubInstance(ADService);
-        // @ts-ignore
+        // @ts-expect-error - `adService` is private
         ldapSyncService.adService = mockAdService;
       });
       describe('fetchSharedAccounts function', () => {
@@ -773,7 +773,7 @@ describe('LdapSyncService', () => {
           stubs.push(stub);
 
           mockAdService.getLDAPGroups.resolves(rolesMock);
-          // @ts-ignore
+          // @ts-expect-error - `fetchUserRoles` is private
           await ldapSyncService.fetchUserRoles();
 
           expect(mockAdService.getLDAPGroups.calledOnceWith(sinon.match.any, process.env.LDAP_ROLE_FILTER)).to.be.true;
@@ -797,7 +797,7 @@ describe('LdapSyncService', () => {
           stubs.push(stub);
 
           mockAdService.getLDAPGroups.resolves(rolesMock);
-          // @ts-ignore
+          // @ts-expect-error - `fetchUserRoles` is private
           await ldapSyncService.fetchUserRoles();
 
           expect(mockAdService.updateRoleMembership.calledOnceWith(
@@ -823,7 +823,7 @@ describe('LdapSyncService', () => {
               { cn: managedRole.name, objectGUID: 'guid1' },
               { cn: systemRole.name, objectGUID: 'guid2' },
             ]);
-            // @ts-ignore
+            // @ts-expect-error - `fetchUserRoles` is private
             await ldapSyncService.fetchUserRoles();
 
             expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.equal(managedRole.name);
@@ -831,7 +831,7 @@ describe('LdapSyncService', () => {
             expect((await Role.findOne({ where: { id: systemRole.id } })).ldapGroup).to.be.null;
 
             mockAdService.getLDAPGroups.resolves([]);
-            // @ts-ignore
+            // @ts-expect-error - `fetchUserRoles` is private
             await ldapSyncService.fetchUserRoles();
 
             expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.be.null;
@@ -843,7 +843,7 @@ describe('LdapSyncService', () => {
           const role = await Role.save(Object.assign(new Role(), { name: 'LDAP audited group role' }));
           try {
             mockAdService.getLDAPGroups.resolves([{ cn: role.name, objectGUID: 'guid1' }]);
-            // @ts-ignore
+            // @ts-expect-error - `fetchUserRoles` is private
             await ldapSyncService.fetchUserRoles();
 
             let entries = await AuditLogEntry.find({
@@ -853,14 +853,14 @@ describe('LdapSyncService', () => {
             expect(entries[0].systemActor).to.equal(SystemActor.LDAP_SYNC);
             expect(entries[0].changes).to.deep.equal({ ldapGroup: { before: null, after: role.name } });
 
-            // @ts-ignore
+            // @ts-expect-error - `fetchUserRoles` is private
             await ldapSyncService.fetchUserRoles();
             expect(await AuditLogEntry.count({
               where: { action: AuditAction.ROLE_UPDATE, entityType: AuditEntityType.ROLE, entityId: String(role.id) },
             })).to.equal(1);
 
             mockAdService.getLDAPGroups.resolves([]);
-            // @ts-ignore
+            // @ts-expect-error - `fetchUserRoles` is private
             await ldapSyncService.fetchUserRoles();
             entries = await AuditLogEntry.find({
               where: { action: AuditAction.ROLE_UPDATE, entityType: AuditEntityType.ROLE, entityId: String(role.id) },
@@ -880,7 +880,7 @@ describe('LdapSyncService', () => {
           }));
           try {
             mockAdService.getLDAPGroups.resolves(undefined);
-            // @ts-ignore
+            // @ts-expect-error - `fetchUserRoles` is private
             await ldapSyncService.fetchUserRoles();
 
             expect((await Role.findOne({ where: { id: managedRole.id } })).ldapGroup).to.equal(managedRole.name);
@@ -909,7 +909,7 @@ describe('LdapSyncService', () => {
 
           mockAdService.getLDAPGroupMembers.resolves(serviceAccountsMock);
           mockAdService.filterUnboundGUID.resolves([newResult]);
-          // @ts-ignore
+          // @ts-expect-error - `fetchServiceAccounts` is private
           await ldapSyncService.fetchServiceAccounts();
 
           expect(mockAdService.getLDAPGroupMembers.calledOnceWith(sinon.match.any, Config.get().ldap.serviceAccountFilter)).to.be.true;
@@ -921,11 +921,11 @@ describe('LdapSyncService', () => {
       describe('fetch function', () => {
         it('should run all sync functions', async () => {
           setDefaultLDAPEnv();
-          // @ts-ignore
+          // @ts-expect-error - `fetchSharedAccounts` is private
           ldapSyncService.fetchSharedAccounts = sinon.stub().resolves();
-          // @ts-ignore
+          // @ts-expect-error - `fetchUserRoles` is private
           ldapSyncService.fetchUserRoles = sinon.stub().resolves();
-          // @ts-ignore
+          // @ts-expect-error - `fetchServiceAccounts` is private
           ldapSyncService.fetchServiceAccounts = sinon.stub().resolves();
 
           const result = await ldapSyncService.fetch();

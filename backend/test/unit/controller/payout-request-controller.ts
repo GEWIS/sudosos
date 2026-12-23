@@ -157,7 +157,6 @@ describe('PayoutRequestController', () => {
       expect(res.status).to.equal(200);
 
       const payoutRequests = res.body.records as BasePayoutRequestResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(payoutRequests.length).to.equal(pagination.take);

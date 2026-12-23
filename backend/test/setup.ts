@@ -135,13 +135,11 @@ process.env = new Proxy(originalEnv, {
   set(target, property, value) {
     Config.reset();
     // Node stores environment values as strings.
-    // eslint-disable-next-line no-param-reassign
     target[property as string] = value as string;
     return true;
   },
   deleteProperty(target, property) {
     Config.reset();
-    // eslint-disable-next-line no-param-reassign
     delete target[property as string];
     return true;
   },

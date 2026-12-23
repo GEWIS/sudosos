@@ -186,7 +186,6 @@ describe('Pagination', (): void => {
     });
 
     it('should keep a null cursor on the last page', () => {
-      // eslint-disable-next-line no-underscore-dangle
       expect(toCursorResponse([], 0, { take: 2, skip: 0 }, null)._pagination.nextCursor).to.be.null;
     });
   });

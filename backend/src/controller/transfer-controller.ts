@@ -349,17 +349,17 @@ export default class TransferController extends BaseController {
   }
 
   /**
-     * DELETE /transfers/{id}
-     * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
-     * @operationId deleteTransfer
-     * @tags transfers - Operations of the transfer controller
-     * @param {integer} id.path.required - The id of the transfer which should be undone
-     * @security JWT
-     * @return 204 - Transfer successfully reversed
-     * @return {TransferErrorResponse} 404 - Not found error
-     * @return {TransferErrorResponse} 409 - The transfer is referenced by another entity (`TRANSFER_REFERENCED`), already reversed (`TRANSFER_ALREADY_REVERSED`), a reversal itself (`TRANSFER_IS_REVERSAL`), or belongs to a deleted user (`USER_DELETED`)
-     * @return {InternalServerErrorResponse} 500 - Internal server error
-     */
+   * DELETE /transfers/{id}
+   * @summary Undoes a manual transfer. The transfer is kept, and a transfer in the opposite direction is added.
+   * @operationId deleteTransfer
+   * @tags transfers - Operations of the transfer controller
+   * @param {integer} id.path.required - The id of the transfer which should be undone
+   * @security JWT
+   * @return 204 - Transfer successfully reversed
+   * @return {TransferErrorResponse} 404 - Not found error
+   * @return {TransferErrorResponse} 409 - The transfer is referenced by another entity (`TRANSFER_REFERENCED`), already reversed (`TRANSFER_ALREADY_REVERSED`), a reversal itself (`TRANSFER_IS_REVERSAL`), or belongs to a deleted user (`USER_DELETED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
   public async deleteTransfer(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
     this.logger.trace('transfer.delete', { id });

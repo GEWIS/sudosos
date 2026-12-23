@@ -134,11 +134,9 @@ export default class PayoutRequestSeeder extends WithManager {
 
       payoutRequests.push(this.manager.save(newPayoutReq).then(async (payoutRequest) => {
         await Promise.all(statusses.map((s) => {
-          // eslint-disable-next-line no-param-reassign
           s.payoutRequest = payoutRequest;
           return this.manager.save(s);
         }));
-        // eslint-disable-next-line no-param-reassign
         payoutRequest.payoutRequestStatus = statusses;
         return payoutRequest;
       }));

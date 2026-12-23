@@ -55,7 +55,6 @@ import { InvalidInputError } from '../../../src/errors';
 
 /**
  * Test if the price excluding VAT in the response is correct
- * @param response
  */
 function correctPriceExclVat(response: ProductResponse) {
   const priceInclVat = Math.round(
@@ -68,8 +67,6 @@ function correctPriceExclVat(response: ProductResponse) {
 
 /**
  * Test if all the product responses are part of the product set array.
- * @param response
- * @param superset
  */
 function returnsAll(response: ProductResponse[], superset: Product[]) {
   expect(response).to.not.be.empty;
@@ -88,8 +85,6 @@ interface ProductWithRevision {
 
 /**
  * Test if all the product responses are part of the product set array.
- * @param response
- * @param superset
  */
 function returnsAllRevisions(response: ProductResponse[], superset: ProductWithRevision[]) {
   expect(response).to.not.be.empty;
@@ -203,7 +198,6 @@ describe('ProductService', async (): Promise<void> => {
         if (p.vat !== undefined || p.priceExclVat !== undefined) {
           correctPriceExclVat(p);
         } else {
-          // eslint-disable-next-line no-await-in-loop
           const productRevision = await ProductRevision.findOne({
             where: { product: { id: p.id }, revision: p.revision },
             relations: {

@@ -85,7 +85,6 @@ describe('TransactionController', (): void => {
     tokenHandler: TokenHandler,
   };
 
-  // eslint-disable-next-line func-names
   beforeAll(async function test(): Promise<void> {
     const logger: Logger = log4js.getLogger('TransactionControllerTest');
     logger.level = 'ALL';
@@ -242,7 +241,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(transactions.length).to.equal(pagination.take);
@@ -531,7 +529,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(transactions.length).to.equal(take);
@@ -561,7 +558,6 @@ describe('TransactionController', (): void => {
       expect(res.status).to.equal(200);
 
       const transactions = res.body.records as BaseTransactionResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
 
