@@ -59,12 +59,18 @@ export async function truncateAllTables(dataSource: DataSource): Promise<void> {
       await queryRunner.query(`TRUNCATE TABLE \`${tableName}\`;`);
     }
 
-    await queryRunner.query('SET FOREIGN_KEY_CHECKS = 1;'); // Re-enable FK checks
     console.log('All tables truncated successfully.');
   } catch (err) {
     console.error('Failed to truncate tables:', err);
     throw err;
   } finally {
-    await queryRunner.release();
+    // The connection goes back to the pool, so turn the checks on again even when a truncate failed.
+    try {
+      await queryRunner.query('SET FOREIGN_KEY_CHECKS = 1;');
+    } catch (reEnableErr) {
+      console.error('Failed to re-enable foreign key checks:', reEnableErr);
+    } finally {
+      await queryRunner.release();
+    }
   }
 }

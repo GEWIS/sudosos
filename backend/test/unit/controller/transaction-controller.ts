@@ -1083,7 +1083,7 @@ describe('TransactionController', (): void => {
     });
 
     describe('POS token verification for lesser tokens', () => {
-      it('should return HTTP 403 when token with posId has no posId and strictPosToken is true', async () => {
+      it('should return HTTP 201 when the token has no posId and strictPosToken is true', async () => {
         await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
         
         const token = await ctx.tokenHandler.signToken({

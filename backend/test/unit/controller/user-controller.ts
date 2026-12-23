@@ -23,13 +23,14 @@ import { expect } from 'chai';
 import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import MemberUser from '../../../src/entity/user/member-user';
 import BalanceService from '../../../src/service/balance-service';
 import Product from '../../../src/entity/product/product';
+import { PaginatedProductResponse } from '../../../src/controller/response/product-response';
 import ProductService from '../../../src/service/product-service';
 import Transaction from '../../../src/entity/transactions/transaction';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -1527,6 +1528,17 @@ describe('UserController', (): void => {
   });
 
   describe('GET /users/:id/products', () => {
+    /** Expects the products of the user and of the organs the user is a member of. */
+    async function expectOwnedProducts(body: PaginatedProductResponse, userId: number) {
+      const memberships = await OrganMembership.find({ where: { userId } });
+      const ownerIds = [userId, ...memberships.map((m) => m.organId)];
+      const expected = await Product.count({ where: { owner: { id: In(ownerIds) } } });
+      expect(expected).to.be.greaterThan(0);
+      expect(body._pagination.count).to.equal(expected);
+      expect(body.records).to.not.be.empty;
+      body.records.forEach((product) => expect(product.owner.id).to.be.oneOf(ownerIds));
+    }
+
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/users/1/products')
@@ -1544,8 +1556,7 @@ describe('UserController', (): void => {
         .get('/users/1/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-
-      // TODO: test response validity
+      await expectOwnedProducts(res.body, 1);
     });
     it('should give an HTTP 403 when user requests products (s)he does not own', async () => {
       const res = await request(ctx.app)
@@ -1564,8 +1575,7 @@ describe('UserController', (): void => {
         .get('/users/2/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-
-      // TODO: test response validity
+      await expectOwnedProducts(res.body, 2);
     });
     it('should give an HTTP 404 when admin requests products from unknown user', async () => {
       const res = await request(ctx.app)

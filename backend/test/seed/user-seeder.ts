@@ -148,7 +148,7 @@ export default class UserSeeder extends WithManager {
   }
 
   /**
-   * Seeds a default set of pass users and stores them in the database.
+   * Seeds hash authenticators for the first `count` users, using each user id as the password.
    */
   public async seedHashAuthenticator<T extends HashBasedAuthenticationMethod>(
     users: User[],
@@ -158,8 +158,7 @@ export default class UserSeeder extends WithManager {
     const authUsers: T[] = [];
 
     const promises: Promise<any>[] = [];
-    const toMap: User[] = count >= users.length ? users : users.slice(count);
-    await Promise.all(toMap.map((user) => this.hashPassword(user.id.toString(), (encrypted: any) => {
+    await Promise.all(users.slice(0, count).map((user) => this.hashPassword(user.id.toString(), (encrypted: any) => {
       const authUser = Object.assign(new Type(), {
         user,
         hash: encrypted,

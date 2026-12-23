@@ -80,7 +80,6 @@ describe('InactiveAdministrativeCostController', async () => {
     validInactiveAdministrativeCostRequest: CreateInactiveAdministrativeCostRequest,
     token: string,
     inactiveAdministrativeCosts: InactiveAdministrativeCost[],
-    transfers: Transfer[],
     users: User[],
     mailer: Mailer,
   };
@@ -115,11 +114,9 @@ describe('InactiveAdministrativeCostController', async () => {
     await User.save(localUser);
     const users = await new UserSeeder().seed();
 
-    const transfers = await new TransferSeeder().seed(users, new Date(2019, 1), new Date(2020, 1));
+    await new TransferSeeder().seed(users, new Date(2019, 1), new Date(2020, 1));
 
-    const { inactiveAdministrativeCosts, inactiveAdministrativeCostsTransfers } = await new InactiveAdministrativeCostSeeder().seed([localUser, adminUser], begin, end);
-
-    transfers.concat(inactiveAdministrativeCostsTransfers);
+    const { inactiveAdministrativeCosts } = await new InactiveAdministrativeCostSeeder().seed([localUser, adminUser], begin, end);
 
     const app = express();
     const specification = await Swagger.initialize(app);
@@ -177,7 +174,6 @@ describe('InactiveAdministrativeCostController', async () => {
       token,
       adminToken,
       inactiveAdministrativeCosts,
-      transfers,
       users,
       mailer,
     };
@@ -310,7 +306,7 @@ describe('InactiveAdministrativeCostController', async () => {
 
       expect(res.status).to.equal(403);
     });
-    it('should create an InactiveAdministrativeCost and return an HTTP 200 if admin.', async () => {
+    it('should create an InactiveAdministrativeCost and return an HTTP 201 if admin.', async () => {
       const count = await InactiveAdministrativeCost.count();
       const res = await request(ctx.app)
         .post('/inactive-administrative-costs')

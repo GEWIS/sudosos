@@ -59,12 +59,6 @@ const FAKE_READERS: Stripe.Terminal.Reader[] = [
   {
     id: FAKE_READER_ID,
     label: 'Available test terminal',
-    last_seen_at: new Date().getTime() - 1000 * 60 * 15,
-    action: null,
-  } as any,
-  {
-    id: FAKE_READER_ID,
-    label: 'Available test terminal',
     last_seen_at: new Date().getTime(),
     action: null,
   } as any,

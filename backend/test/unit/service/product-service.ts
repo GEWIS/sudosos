@@ -815,7 +815,6 @@ describe('ProductService', async (): Promise<void> => {
 
       expect(productFromPos.name).to.eq(productUpdate.name);
       expect(productFromPos.category.id).to.eq(productUpdate.category);
-      expect(productFromPos.name).to.eq(productUpdate.name);
       expect(productFromPos.priceInclVat.getAmount()).to.eq(productUpdate.priceInclVat.amount);
 
       await PointOfSaleRevision.delete({ pointOfSaleId: pos.pointOfSaleId });

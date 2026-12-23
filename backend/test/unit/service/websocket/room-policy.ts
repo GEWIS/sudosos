@@ -132,7 +132,7 @@ describe('RoomPolicyRegistry', () => {
 
       const registration = registry.findRegistration('pos:123:transactions');
       expect(registration).to.not.be.undefined;
-      expect(registration?.pattern).to.be.oneOf(['pos:{id}:transactions', 'pos:123:transactions']);
+      expect(registration?.pattern).to.equal('pos:{id}:transactions');
     });
 
     it('should not match different entity types', () => {

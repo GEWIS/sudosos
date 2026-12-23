@@ -99,11 +99,17 @@ describe('Pagination', (): void => {
     it('should return false when take is a float', async () => {
       const req = { ...ctx.req } as any as RequestWithToken;
       req.query.take = '12.345';
+
+      const response = validateRequestPagination(req);
+      expect(response).to.be.false;
     });
 
     it('should return false when skip is a float', async () => {
       const req = { ...ctx.req } as any as RequestWithToken;
       req.query.skip = '12.345';
+
+      const response = validateRequestPagination(req);
+      expect(response).to.be.false;
     });
 
     it('should return false when both take and skip are strings', async () => {

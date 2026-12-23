@@ -212,7 +212,7 @@ export default class FineSeeder extends WithManager {
       transfers.push(transfer);
 
       userFineGroup.waivedTransfers = [...(userFineGroup.waivedTransfers ?? []), transfer];
-      userFineGroups.push(userFineGroup);
+      newUserFineGroups.push(userFineGroup);
     }
 
     return {
@@ -231,7 +231,6 @@ export default class FineSeeder extends WithManager {
       .map((t) => t.subTransactions));
 
     let newUsers = users;
-
 
     const {
       fines: fines1,
