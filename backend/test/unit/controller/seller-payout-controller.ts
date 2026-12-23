@@ -35,6 +35,7 @@ import SellerPayoutController from '../../../src/controller/seller-payout-contro
 import {
   PaginatedSellerPayoutResponse,
   SellerPayoutPreviewResponse,
+  SellerPayoutReportResponse,
   SellerPayoutResponse,
 } from '../../../src/controller/response/seller-payout-response';
 import { calculateBalance } from '../../helpers/balance';
@@ -42,7 +43,6 @@ import {
   CreateSellerPayoutRequest,
   UpdateSellerPayoutRequest,
 } from '../../../src/controller/request/seller-payout-request';
-import { ReportResponse } from '../../../src/controller/response/report-response';
 import { PdfVersionResponse } from '../../../src/controller/response/simple-file-response';
 import SellerPayoutService from '../../../src/service/seller-payout-service';
 import dinero from 'dinero.js';
@@ -324,10 +324,10 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
 
-      const validation = ctx.specification.validateModel('ReportResponse', res.body, false, true);
+      const validation = ctx.specification.validateModel('SellerPayoutReportResponse', res.body, false, true);
       expect(validation.valid).to.be.true;
 
-      const body = res.body as ReportResponse;
+      const body = res.body as SellerPayoutReportResponse;
       expect(body.totalInclVat.amount).equals(sellerPayout.amount.getAmount());
     });
     it('should return HTTP 404 if seller payout does not exist', async () => {
@@ -1051,7 +1051,7 @@ describe('SellerPayoutController', () => {
       expect(reversed.body.reversedAt).to.equal(reversal.createdAt.toISOString());
       expect(ctx.specification.validateModel('SellerPayoutResponse', reversed.body, false, true).valid).to.be.true;
     });
-    it('should return HTTP 409 when changing or deleting a reversed seller payout', async () => {
+    it('should return HTTP 409 when changing, deleting or reporting a reversed seller payout', async () => {
       const { id } = ctx.sellerPayouts[0];
       const body = { code: 'SELLER_PAYOUT_REVERSED', message: 'Seller payout is reversed.' };
 
@@ -1067,6 +1067,12 @@ describe('SellerPayoutController', () => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(deleted.status).to.equal(409);
       expect(deleted.body).to.deep.equal(body);
+
+      const report = await request(ctx.app)
+        .get(`/seller-payouts/${id}/report`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(report.status).to.equal(409);
+      expect(report.body).to.deep.equal(body);
     });
     it('should keep the PDF of a reversed seller payout, but not make a new one', async () => {
       const compileStub = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));

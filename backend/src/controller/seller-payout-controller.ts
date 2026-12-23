@@ -33,7 +33,6 @@ import { parseSellerPayoutFilters, parseSellerPayoutWindow } from './request/fil
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
 import { sellerPayoutRequestSpec } from './request/validators/seller-payout-request-spec';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
-import ReportService, { SalesReportService } from '../service/report-service';
 import {
   ConflictError, NotFoundError, PdfError, SellerPayoutNotAllowedError, TransferNotReversibleError,
 } from '../errors';
@@ -245,13 +244,14 @@ export default class SellerPayoutController extends BaseController {
 
   /**
    * GET /seller-payouts/{id}/report
-   * @summary Get a single seller payout's sales report
+   * @summary Get the live sales report over the window of a seller payout, and the totals of the sales it paid out
    * @operationId getSellerPayoutReport
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout whose report should be returned
-   * @return {ReportResponse} 200 - The sales report that belongs to the given seller payout
+   * @return {SellerPayoutReportResponse} 200 - The sales report that belongs to the given seller payout
    * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
+   * @return {SellerPayoutErrorResponse} 409 - The seller payout is reversed, so it has no sales anymore (`SELLER_PAYOUT_REVERSED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async getSellerPayoutReport(req: RequestWithToken, res: Response): Promise<void> {
@@ -267,13 +267,13 @@ export default class SellerPayoutController extends BaseController {
         return;
       }
 
-      const report = await new SalesReportService().getReport({
-        forId: sellerPayout.requestedBy.id,
-        fromDate: sellerPayout.startDate,
-        tillDate: sellerPayout.endDate,
-      });
-      res.json(ReportService.asReportResponse(report));
+      const report = await service.getSellerPayoutReport(sellerPayout);
+      res.json(SellerPayoutService.asSellerPayoutReportResponse(report));
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
+        return;
+      }
       this.logger.error('seller_payout.get_report.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

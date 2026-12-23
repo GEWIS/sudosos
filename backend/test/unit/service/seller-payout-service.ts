@@ -28,6 +28,7 @@ import SubTransaction from '../../../src/entity/transactions/sub-transaction';
 import SellerPayout from '../../../src/entity/transactions/payout/seller-payout';
 import { expect } from 'chai';
 import SellerPayoutService, { CreateSellerPayoutParams } from '../../../src/service/seller-payout-service';
+import { ReportTotals } from '../../../src/service/report-service';
 import { calculateBalance } from '../../helpers/balance';
 import dinero from 'dinero.js';
 import BalanceService from '../../../src/service/balance-service';
@@ -772,6 +773,41 @@ describe('SellerPayoutService', () => {
       expect(await SellerPayout.findOne({ where: { id } })).to.be.null;
       await expect(service.deleteSellerPayout(id, ctx.users[0])).to.eventually.be
         .rejectedWith(`Payout with ID "${id}" not found.`);
+    });
+  });
+
+  describe('#getSellerPayoutReport', () => {
+    it('should report the live window next to the linked sales, and refuse a reversed payout', async () => {
+      const buyer = await createParty('Report buyer');
+      const seller = await createParty('Report seller');
+      const price = (await loadTemplate()).subTransactionRows[0].product.priceInclVat.getAmount();
+      const service = new SellerPayoutService();
+      const totals = ({ transactionCount, totalInclVat }: ReportTotals) => [transactionCount, totalInclVat.getAmount()];
+      const params = {
+        requestedById: seller.id,
+        startDate: new Date('2023-03-01T00:00:00.000Z'),
+        endDate: new Date('2023-04-01T00:00:00.000Z'),
+        reference: 'REPORT',
+      };
+
+      await createSale(new Date('2023-03-10T00:00:00.000Z'), buyer, [seller]);
+      const payout = await service.createSellerPayout(params, ctx.users[0]);
+      const before = await service.getSellerPayoutReport(payout);
+      expect(totals(before.report)).to.deep.equal([1, price]);
+      expect(totals(before.linkedSales)).to.deep.equal([1, price]);
+      expect(before.linkedSales.totalExclVat.getAmount()).to.equal(before.report.totalExclVat.getAmount());
+
+      // A sale that ends up in the window after it was paid out.
+      await createSale(new Date('2023-03-20T00:00:00.000Z'), buyer, [seller]);
+      const drifted = await service.getSellerPayoutReport(payout);
+      expect(totals(drifted.report)).to.deep.equal([2, 2 * price]);
+      expect(totals(drifted.linkedSales)).to.deep.equal([1, price]);
+
+      await service.deleteSellerPayout(payout.id, ctx.users[0]);
+      const replacement = await service.createSellerPayout(params, ctx.users[0]);
+      const [[reversed]] = await service.getSellerPayouts({ sellerPayoutId: payout.id });
+      await expect(service.getSellerPayoutReport(reversed)).to.be.rejectedWith(ConflictError);
+      expect(totals((await service.getSellerPayoutReport(replacement)).linkedSales)).to.deep.equal([2, 2 * price]);
     });
   });
 });

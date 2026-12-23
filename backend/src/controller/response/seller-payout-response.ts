@@ -57,6 +57,26 @@ export interface PaginatedSellerPayoutResponse {
 }
 
 /**
+ * @typedef {object} LinkedSalesResponse
+ * @property {integer} transactionCount.required - Number of transactions with these sales
+ * @property {DineroObject} totalExclVat.required - Total value of these sales, excluding VAT
+ * @property {DineroObject} totalInclVat.required - Total value of these sales, including VAT
+ */
+export interface LinkedSalesResponse {
+  transactionCount: number;
+  totalExclVat: DineroObject;
+  totalInclVat: DineroObject;
+}
+
+/**
+ * @typedef {allOf|ReportResponse} SellerPayoutReportResponse
+ * @property {LinkedSalesResponse} linkedSales.required - The sales that this payout paid out. The rest of the report covers all sales in the window, also those that are not paid out.
+ */
+export interface SellerPayoutReportResponse extends ReportResponse {
+  linkedSales: LinkedSalesResponse;
+}
+
+/**
  * @typedef {object} SalesDayTotalResponse
  * @property {integer} transactionCount.required - Number of transactions with these sales
  * @property {DineroObject} totalInclVat.required - Total value of these sales, including VAT
