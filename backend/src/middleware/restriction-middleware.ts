@@ -93,65 +93,87 @@ export default class RestrictionMiddleware {
    * @param next - the express next function to continue processing of the request.
    */
   private async enforce(req: RequestWithToken, res: Response, next: NextFunction): Promise<void> {
-    const { lesser, own, acceptedTOS, availableDuringMaintenance } = this.restrictionsImpl();
+    const restrictions = this.restrictionsImpl();
 
     // Endpoints available during maintenance skip the lookup, so probes like
     // GET /ping keep answering when the database is down.
-    if (!availableDuringMaintenance) {
-      try {
-        const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
-        if (maintenance && !req.token?.overrideMaintenance) {
-          sendError<RestrictionErrorResponse>(
-            res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
-          );
-          return;
-        }
-      } catch (e) {
-        getConfiguredLogger('RestrictionMiddleware').error('restriction.check.failed', e);
-        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-        return;
+    if (!restrictions.availableDuringMaintenance && await this.rejectDuringMaintenance(req, res)) return;
+
+    // Without a token no token middleware ran before this point, so there is nothing to restrict.
+    if (req.token && this.rejectRestrictedToken(req, res, req.token, restrictions)) return;
+
+    next();
+  }
+
+  /**
+   * Sends an error response when maintenance mode, or a failing lookup of it, blocks the request.
+   * @param req - the express request to handle.
+   * @param res - the express response object.
+   * @returns whether a response was sent.
+   */
+  private async rejectDuringMaintenance(req: RequestWithToken, res: Response): Promise<boolean> {
+    try {
+      const maintenance = await ServerSettingsStore.getSettingFromDatabase('maintenanceMode') as ISettings['maintenanceMode'];
+      if (maintenance && !req.token?.overrideMaintenance) {
+        sendError<RestrictionErrorResponse>(
+          res, 503, 'MAINTENANCE_MODE', 'Service is in maintenance mode. Please try again later.',
+        );
+        return true;
       }
+    } catch (e) {
+      getConfiguredLogger('RestrictionMiddleware').error('restriction.check.failed', e);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return true;
     }
 
-    // No token middleware ran before this point, so there is no token to restrict.
-    if (!req.token) {
-      next();
-      return;
-    }
+    return false;
+  }
 
+  /**
+   * Sends an error response when the token violates the lesser token or TOS restrictions.
+   * @param req - the express request to handle.
+   * @param res - the express response object.
+   * @param token - the token of the request.
+   * @param restrictions - the restrictions of this endpoint.
+   * @returns whether a response was sent.
+   */
+  private rejectRestrictedToken(
+    req: RequestWithToken,
+    res: Response,
+    token: NonNullable<RequestWithToken['token']>,
+    { lesser, own, acceptedTOS }: Partial<TokenRestrictions>,
+  ): boolean {
     // Default-deny: a token that carries a posId ("lesser" token, minted by PIN/NFC/EAN
     // login at a point of sale) is only accepted on endpoints that explicitly opt in via
     // `restrictions: { lesser: true }`. Endpoints without a lesser opt-in reject such
     // tokens so a PIN-derived token can never be used as a full member identity.
-    if (!lesser && req.token.posId) {
+    if (!lesser && token.posId) {
       sendError<RestrictionErrorResponse>(
         res, 403, 'LESSER_TOKEN_FORBIDDEN',
         'You have a lesser token, but this endpoint only accepts full-rights tokens.',
       );
-      return;
+      return true;
     }
 
     // Lesser tokens may only act on their own account: the `id` path parameter
     // must reference the user the token was minted for. Full tokens are unaffected.
-    if (own && req.token.posId && Number(req.params.id) !== req.token.user.id) {
+    if (own && token.posId && Number(req.params.id) !== token.user.id) {
       sendError<RestrictionErrorResponse>(
         res, 403, 'LESSER_TOKEN_OWN_ONLY',
         'You have a lesser token, but this endpoint only accepts requests for your own account.',
       );
-      return;
+      return true;
     }
 
-    if ((acceptedTOS === undefined || acceptedTOS)
-      && req.token.acceptedToS === TermsOfServiceStatus.NOT_ACCEPTED
-    ) {
+    if (acceptedTOS !== false && token.acceptedToS === TermsOfServiceStatus.NOT_ACCEPTED) {
       sendError<RestrictionErrorResponse>(
         res, 403, 'TOS_NOT_ACCEPTED',
         'You have not yet accepted the Terms of Service. Please do this first.',
       );
-      return;
+      return true;
     }
 
-    next();
+    return false;
   }
 
   /**
