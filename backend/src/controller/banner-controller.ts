@@ -337,8 +337,7 @@ export default class BannerController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnActiveBanners(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('banner.list_active', { filters: body });
+    this.logger.trace('banner.list_active', { query: req.query });
 
     let take;
     let skip;

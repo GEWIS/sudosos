@@ -253,8 +253,7 @@ export default class TransferController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllTransfers(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('transfer.list', { filters: body });
+    this.logger.trace('transfer.list', { query: req.query });
 
     let filters;
     let take;

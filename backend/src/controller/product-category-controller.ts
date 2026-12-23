@@ -89,8 +89,7 @@ export default class ProductCategoryController extends BaseController {
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async returnAllProductCategories(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('product_category.list', { filters: body });
+    this.logger.trace('product_category.list', { query: req.query });
 
     let take;
     let skip;

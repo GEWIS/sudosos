@@ -192,8 +192,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async getAllInactiveAdministrativeCosts(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('inactive_administrative_cost.list', { filters: body });
+    this.logger.trace('inactive_administrative_cost.list', { query: req.query });
 
     let take;
     let skip;
@@ -355,8 +354,7 @@ export default class InactiveAdministrativeCostController extends BaseController
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async checkInactiveUsers(req: RequestWithToken, res: Response): Promise<void> {
-    const { body } = req;
-    this.logger.trace('inactive_administrative_cost.check_inactive_users', { request: body });
+    this.logger.trace('inactive_administrative_cost.check_inactive_users', { query: req.query });
 
     let notification: boolean;
     let pagination;
