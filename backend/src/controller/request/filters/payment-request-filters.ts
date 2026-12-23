@@ -54,13 +54,15 @@ export function parseGetPaymentRequestsFilters(
       throw new InvalidInputError('Invalid createdById');
     }
   }
-  if (typeof q.status === 'string' && q.status.length > 0) {
+  if (q.status !== undefined) {
     const allowed = Object.values(PaymentRequestStatus) as string[];
-    const tokens = q.status.split(',').map((s) => s.trim().toUpperCase());
-    for (const t of tokens) {
-      if (!allowed.includes(t)) throw new InvalidInputError(`Invalid status: ${t}`);
+    const statuses = Array.isArray(q.status) ? q.status : [q.status];
+    for (const status of statuses) {
+      if (typeof status !== 'string' || !allowed.includes(status)) {
+        throw new InvalidInputError(`Invalid status: ${String(status)}`);
+      }
     }
-    filters.status = tokens as PaymentRequestStatus[];
+    filters.status = statuses as PaymentRequestStatus[];
   }
   if (typeof q.fromDate === 'string') {
     const d = new Date(q.fromDate);

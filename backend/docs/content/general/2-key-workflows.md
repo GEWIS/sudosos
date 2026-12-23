@@ -149,7 +149,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `GET /payment-requests` (admin only: list all)
 - `GET /users/:id/payment-requests` (admin for any user, regular users only for themselves)
 - `GET /payment-requests/:id` (read a single request; admin sees all, user sees own)
-- `POST /payment-requests/:id/cancel` (cancel a PENDING request)
+- `POST /payment-requests/:id/cancel` (cancel a PENDING request; admin can cancel any, regular users can only cancel requests they created themselves)
 - `POST /payment-requests/:id/start` (authenticated: start a Stripe session)
 - `POST /payment-requests/:id/mark-fulfilled` (admin escape hatch for out-of-band payment)
 - `GET /public/payment-requests/:id` (unauthenticated: fetch a trimmed view via share link)
@@ -168,6 +168,8 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Critical checks**
 - amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
+- the amount must be positive and in the system currency and precision (`400 INVALID_AMOUNT`)
+- a request of a deleted user cannot be marked fulfilled (`409 USER_DELETED`), because that would credit a closed account
 - the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests
 - cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing

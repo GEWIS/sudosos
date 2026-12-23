@@ -37,9 +37,10 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import {
+  ConflictError,
   IllegalPaymentRequestTransitionError,
-  InvalidInputError,
   InvalidPaymentRequestBeneficiaryError,
+  InvalidPaymentRequestError,
   PaymentInProgressError,
 } from '../../../src/errors';
 
@@ -324,7 +325,49 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
     await ctx.checkoutService.startPayment(request, ctx.member);
 
     await expect(ctx.checkoutService.markFulfilledExternally(request, 'x'.repeat(255), ctx.admin))
-      .to.be.rejectedWith(InvalidInputError);
+      .to.be.rejectedWith(InvalidPaymentRequestError);
     expect(paymentIntentsCancelStub.called).to.equal(false);
+  });
+
+  it('keeps the checkout open when the beneficiary is soft-deleted', async () => {
+    const beneficiary = await User.save({
+      firstName: 'Deleted Checkout Beneficiary',
+      type: UserType.MEMBER,
+      active: true,
+    } as User);
+    let requestId: string | undefined;
+    let intentId: number | undefined;
+    try {
+      const request = await ctx.service.createPaymentRequest({
+        for: beneficiary,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(1500),
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      requestId = request.id;
+      await ctx.checkoutService.startPayment(request, ctx.member);
+      const attempt = await PaymentRequestAttempt.findOneOrFail({
+        where: { paymentRequestUuid: request.id },
+        relations: { paymentIntent: true },
+      });
+      intentId = attempt.paymentIntent.id;
+      await User.update(beneficiary.id, { deleted: true });
+
+      const transferCountBefore = await Transfer.count();
+      await expect(ctx.checkoutService.markFulfilledExternally(request, 'Bank transfer', ctx.admin))
+        .to.be.rejectedWith(ConflictError);
+      expect(paymentIntentsCancelStub.called).to.equal(false);
+      expect(paymentIntentsRetrieveStub.called).to.equal(false);
+      expect(await Transfer.count()).to.equal(transferCountBefore);
+      expect((await ctx.service.getPaymentRequest(request.id))!.status)
+        .to.equal(PaymentRequestStatus.PENDING);
+    } finally {
+      if (requestId) {
+        await PaymentRequestAttempt.delete({ paymentRequestUuid: requestId });
+        await PaymentRequest.delete({ id: requestId });
+      }
+      if (intentId !== undefined) await StripePaymentIntent.delete({ id: intentId });
+      await User.delete(beneficiary.id);
+    }
   });
 });
