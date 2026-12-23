@@ -63,15 +63,34 @@ class CronApplication {
     this.logger.info('cron.stopping');
     this.tasks.forEach((task) => task.stop());
     // The mail queue uses the shared Redis connection, so close it before quitting it.
-    if (this.mailer) {
-      await this.mailer.close();
-    }
-    if (this.redisConnection) {
-      await this.redisConnection.quit();
-    }
+    await this.mailer?.close();
+    await this.redisConnection?.quit();
     await this.connection.destroy();
     this.logger.info('cron.stopped');
   }
+}
+
+/**
+ * Schedules a job that logs when it starts, finishes and fails. A failed run does not stop
+ * the later ones.
+ * @param logger - The logger for the runs of the job.
+ * @param event - The start of the log messages of the job, like `cron.sync_balances`.
+ * @param expression - The cron expression for when to run the job.
+ * @param run - The work to do.
+ * @param summarize - Picks what to log about the result when the job finishes.
+ */
+function scheduleJob<T>(
+  logger: Logger, event: string, expression: string, run: () => Promise<T>, summarize?: (result: T) => object,
+): ScheduledTask {
+  return cron.schedule(expression, async () => {
+    logger.debug(`${event}.started`);
+    try {
+      const result = await run();
+      logger.debug(`${event}.finished`, ...(summarize ? [summarize(result)] : []));
+    } catch (error) {
+      logger.error(`${event}.failed`, error);
+    }
+  }, SCHEDULE_OPTIONS);
 }
 
 async function createCronTasks(): Promise<CronApplication> {
@@ -99,50 +118,16 @@ async function createCronTasks(): Promise<CronApplication> {
   await DefaultRoles.synchronize();
 
   await new BalanceService().updateBalances({});
-  const syncBalances = cron.schedule('41 1 * * *', () => {
-    logger.debug('cron.sync_balances.started');
-    new BalanceService().updateBalances({}).then(() => {
-      logger.debug('cron.sync_balances.finished');
-    }).catch((error => {
-      logger.error('cron.sync_balances.failed', error);
-    }));
-  }, SCHEDULE_OPTIONS);
-  const updateWrapped = () => {
-    logger.debug('cron.sync_wrapped.started');
-    new WrappedService().updateWrapped().then(() => {
-      logger.debug('cron.sync_wrapped.finished');
-    }).catch((error => {
-      logger.error('cron.sync_wrapped.failed', error);
-    }));
-  };
-  const syncWrapped = cron.schedule('45 1 * 12 *', updateWrapped, SCHEDULE_OPTIONS);
-  const closeWrapped = cron.schedule('15 6 1 1 *', updateWrapped, SCHEDULE_OPTIONS);
-  const syncUserNotificationPreferences = cron.schedule('0 1 * * *', () => {
-    logger.debug('cron.sync_notification_preferences.started');
-    new UserNotificationPreferenceService().syncAllUserNotificationPreferences().then(() => {
-      logger.debug('cron.sync_notification_preferences.finished');
-    }).catch((error) => {
-      logger.error('cron.sync_notification_preferences.failed', error);
-    });
-  }, SCHEDULE_OPTIONS);
-  const deactivateExpiredUsers = cron.schedule('45 2 * * *', () => {
-    logger.debug('cron.deactivate_expired_users.started');
-    new UserExpiryService().deactivateExpiredUsers().then(() => {
-      logger.debug('cron.deactivate_expired_users.finished');
-    }).catch((error) => {
-      logger.error('cron.deactivate_expired_users.failed', error);
-    });
-  }, SCHEDULE_OPTIONS);
-  const notifyNearExpirationUsers = cron.schedule('45 3 * * *', () => {
-    logger.debug('cron.notify_near_expiration_users.started');
-    new UserExpiryService().notifyNearExpirationUsers().then(() => {
-      logger.debug('cron.notify_near_expiration_users.finished');
-    }).catch((error) => {
-      logger.error('cron.notify_near_expiration_users.failed', error);
-    });
-  }, SCHEDULE_OPTIONS);
 
-  application.tasks = [syncBalances, syncWrapped, closeWrapped, syncUserNotificationPreferences, deactivateExpiredUsers, notifyNearExpirationUsers];
+  application.tasks = [
+    scheduleJob(logger, 'cron.sync_balances', '41 1 * * *', () => new BalanceService().updateBalances({})),
+    scheduleJob(logger, 'cron.sync_wrapped', '45 1 * 12 *', () => new WrappedService().updateWrapped()),
+    // Once more after New Year, to close the past year.
+    scheduleJob(logger, 'cron.sync_wrapped', '15 6 1 1 *', () => new WrappedService().updateWrapped()),
+    scheduleJob(logger, 'cron.sync_notification_preferences', '0 1 * * *', () => new UserNotificationPreferenceService().syncAllUserNotificationPreferences()),
+    scheduleJob(logger, 'cron.deactivate_expired_users', '45 2 * * *', () => new UserExpiryService().deactivateExpiredUsers()),
+    scheduleJob(logger, 'cron.notify_near_expiration_users', '45 3 * * *', () => new UserExpiryService().notifyNearExpirationUsers()),
+  ];
 
   const syncServiceFactory = new UserSyncServiceFactory();
   const syncServices = syncServiceFactory.createSyncServices({
@@ -154,31 +139,15 @@ async function createCronTasks(): Promise<CronApplication> {
     application.logger.info('cron.user_sync.registering', { services: syncServices.map(s => s.constructor.name) });
     const syncManager = new UserSyncManager(syncServices);
 
-    // Before `syncBalances`, so the two do not run at the same time.
-    const userSyncer = cron.schedule('11 1 * * *', async () => {
-      logger.debug('cron.user_sync.started');
-      try {
-        const results = await syncManager.run();
-        logger.debug('cron.user_sync.finished', {
-          passed: results.passed.length,
-          failed: results.failed.length,
-          skipped: results.skipped.length,
-        });
-      } catch (error) {
-        logger.error('cron.user_sync.failed', error);
-      }
-    }, SCHEDULE_OPTIONS);
-    application.tasks.push(userSyncer);
-
-    const userFetcher = cron.schedule('*/15 * * * *', async () => {
-      logger.debug('cron.user_fetch.started');
-      try {
-        await syncManager.fetch();
-      } catch (error) {
-        logger.error('cron.user_fetch.failed', error);
-      }
-    }, SCHEDULE_OPTIONS);
-    application.tasks.push(userFetcher);
+    application.tasks.push(
+      // Before `cron.sync_balances`, so the two do not run at the same time.
+      scheduleJob(logger, 'cron.user_sync', '11 1 * * *', () => syncManager.run(), (results) => ({
+        passed: results.passed.length,
+        failed: results.failed.length,
+        skipped: results.skipped.length,
+      })),
+      scheduleJob(logger, 'cron.user_fetch', '*/15 * * * *', () => syncManager.fetch()),
+    );
   } else {
     application.logger.warn('cron.user_sync.skipped');
   }
