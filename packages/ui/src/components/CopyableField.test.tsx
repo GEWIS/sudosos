@@ -10,13 +10,14 @@ function stubClipboard(writeText: (value: string) => Promise<void>) {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 }
 
-function Controlled({ onCopy }: { onCopy: () => void }) {
+function Controlled({ onCopy, onCopyError }: { onCopy: () => void; onCopyError?: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <CopyableField
       copied={copied}
       label="IBAN"
       labels={labels}
+      onCopyError={onCopyError}
       onCopy={() => {
         setCopied(true);
         onCopy();
@@ -48,6 +49,18 @@ describe('<CopyableField />', () => {
     const button = screen.getByRole('button', { name: 'Copy IBAN' });
     await act(async () => button.click());
     expect(onCopy).not.toHaveBeenCalled();
+    expect(button.textContent).toBe('Copy');
+  });
+
+  it('does not confirm a copy when there is no clipboard, and reports it', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const onCopy = vi.fn();
+    const onCopyError = vi.fn();
+    render(<Controlled onCopy={onCopy} onCopyError={onCopyError} />);
+    const button = screen.getByRole('button', { name: 'Copy IBAN' });
+    await act(async () => button.click());
+    expect(onCopy).not.toHaveBeenCalled();
+    expect(onCopyError).toHaveBeenCalledTimes(1);
     expect(button.textContent).toBe('Copy');
   });
 });
