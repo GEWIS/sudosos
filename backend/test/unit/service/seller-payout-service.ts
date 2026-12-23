@@ -597,6 +597,30 @@ describe('SellerPayoutService', () => {
       const [[transfer]] = await new TransferService().getTransfers({ id: payout.transfer.id });
       expect(TransferService.asTransferResponse(transfer).sellerPayout.reversedAt).to.equal(reversedAt);
     });
+    it('should return the money to a seller whose cached balance includes a payout dated in the future', async () => {
+      const day = 86400000;
+      const seller = await createParty('FutureWindowSeller');
+      const buyer = ctx.users.find((u) => u.type === UserType.LOCAL_USER);
+      await createSale(new Date(), buyer, [seller]);
+      const balanceOf = async () => (await new BalanceService().getBalance(seller.id)).amount.amount;
+      const earned = await balanceOf();
+      expect(earned).to.be.greaterThan(0);
+
+      // The transfer of the payout is dated at the end of the window, so after its reversal.
+      const service = new SellerPayoutService();
+      const payout = await service.createSellerPayout({
+        startDate: new Date(Date.now() - day),
+        endDate: new Date(Date.now() + day),
+        requestedById: seller.id,
+        reference: 'FUTURE',
+      }, ctx.users[0]);
+      await new BalanceService().updateBalances({ ids: [seller.id] });
+      expect(await balanceOf()).to.equal(0);
+
+      await service.deleteSellerPayout(payout.id, ctx.users[0]);
+
+      expect(await balanceOf()).to.equal(earned);
+    });
     it('should not change or reverse a reversed payout', async () => {
       const { id, transfer } = ctx.sellerPayouts[0];
       const service = new SellerPayoutService();
