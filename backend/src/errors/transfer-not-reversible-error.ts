@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the transfer-not-reversible-error.
- *
  * @module internal/errors
  */
 

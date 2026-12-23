@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the audit-service.
- *
  * @module audit-logs
  */
 

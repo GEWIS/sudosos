@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the rbac role manager.
- *
  * @module rbac
  */
 

@@ -19,10 +19,7 @@
  */
 
 /**
- * This is the module page of the sub-transaction.
- *
  * @module transactions
- * @mergeTarget
  */
 import { Entity, ManyToOne, OneToMany } from 'typeorm';
 import SubTransaction from '../sub-transaction';

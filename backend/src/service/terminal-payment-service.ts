@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the terminal payment service
- *
  * @module stripe/terminal-payment
  */
 

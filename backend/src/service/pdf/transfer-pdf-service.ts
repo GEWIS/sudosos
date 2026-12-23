@@ -20,8 +20,6 @@
 
 
 /**
- * This is the page of transfer-pdf-service.
- *
  * @module internal/pdf/transfer-pdf-service
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-ordering.
- *
  * @module catalogue/point-of-sale
  */
 

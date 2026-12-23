@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the invalid-payment-request-beneficiary-error.
- *
  * @module internal/errors
  */
 

@@ -19,7 +19,9 @@
  */
 
 /**
- * This is the module page of GEWIS.
+ * Everything that is specific to GEWIS: logging in with a GEWIS Web token, linking a user to a
+ * membership number, and syncing members with GEWISDB. A `MemberUser` stores the link between a
+ * {@link users!User | User} and the membership number.
  *
  * @module GEWIS
  * @mergeTarget

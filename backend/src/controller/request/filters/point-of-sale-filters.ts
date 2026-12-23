@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the point-of-sale-filters.
- *
  * @module internal/request-filters
  */
 

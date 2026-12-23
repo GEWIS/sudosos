@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the report-service.
- *
  * @module internal/reports
  */
 

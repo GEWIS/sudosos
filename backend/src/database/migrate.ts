@@ -19,7 +19,9 @@
  */
 
 /**
- * This is the module page of migrate.
+ * Runs all pending TypeORM migrations in one transaction, and is started by `pnpm run migrate`.
+ * The migrations are in `src/migrations/`. TypeORM only knows the ones that are registered in
+ * `src/database/database.ts`.
  *
  * @module internal/migrations
  * @mergeTarget

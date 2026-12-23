@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of token-handler.
- *
  * @module authentication
  */
 

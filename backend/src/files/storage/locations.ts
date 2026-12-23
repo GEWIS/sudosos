@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the locations.
- *
  * @module internal/files/storage
  */
 

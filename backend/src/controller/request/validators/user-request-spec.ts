@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-request-spec.
- *
  * @module internal/spec/user-request-spec
  */
 

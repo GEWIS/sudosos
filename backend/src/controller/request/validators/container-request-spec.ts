@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the container-request-spec.
- *
  * @module internal/spec/container-request-spec
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the banner-request-spec.
- *
  * @module internal/spec/banner-request-spec
  */
 

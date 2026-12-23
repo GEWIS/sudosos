@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of fine-report-pdf-service.
- *
  * @module internal/pdf/fine-report-pdf-service
  */
 

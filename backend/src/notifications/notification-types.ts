@@ -20,10 +20,7 @@
 
 
 /**
- * This is the module page of the notification-types.
- *
  * @module notifications
- *
  */
 
 import MailMessage from '../mailer/mail-message';

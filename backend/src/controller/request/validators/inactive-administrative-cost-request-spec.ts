@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the inactive-administrative-cost-spec.
- *
  * @module internal/spec/inactive-administrative-cost-spec
  */
 

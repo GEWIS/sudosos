@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the write-off-response.
- *
  * @module write-offs
  */
 

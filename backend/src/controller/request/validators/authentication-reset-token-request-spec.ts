@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the authentication-reset-token-request-spec.
- *
  * @module internal/spec/authentication-reset-token-request-spec
  */
 

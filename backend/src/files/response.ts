@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the put-file-in-response.
- *
  * @module internal/files
  */
 

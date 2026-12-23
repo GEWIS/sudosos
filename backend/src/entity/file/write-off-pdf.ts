@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of write-off-pdf.
- *
  * @module write-offs
  */
 

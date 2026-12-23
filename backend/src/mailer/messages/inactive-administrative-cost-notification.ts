@@ -25,8 +25,6 @@ import { InactiveAdministrativeCostNotificationOptions } from '../../notificatio
 
 
 /**
- * This is the module page of the inactive-administrative-cost-notification.
- *
  * @module internal/mailer
  */
 

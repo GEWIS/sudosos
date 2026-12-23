@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-sync-service-factory.
- *
  * @module internal/user-sync-service-factory
  */
 

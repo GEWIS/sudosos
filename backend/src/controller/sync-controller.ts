@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of sync-controller.
- *
  * @module internal/controllers
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of invoice-status.
- *
  * @module invoicing
  */
 

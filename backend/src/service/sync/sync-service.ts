@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the abstract sync-service.
- *
  * @module internal/sync-service
  */
 

@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the terminal-paid-transaction-error.
- *
  * @module internal/errors
  */
 

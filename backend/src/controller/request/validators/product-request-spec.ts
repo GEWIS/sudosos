@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-request-spec.
- *
  * @module internal/spec/product-request-spec
  */
 

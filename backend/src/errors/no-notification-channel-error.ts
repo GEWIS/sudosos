@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the no-notification-channel-error.
- *
  * @module internal/errors
  */
 

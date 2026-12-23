@@ -20,8 +20,6 @@
 
 
 /**
- * This is the page of transaction-pdf-service.
- *
  * @module internal/pdf/transaction-pdf-service
  */
 

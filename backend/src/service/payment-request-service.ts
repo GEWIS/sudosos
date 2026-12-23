@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request-service.
- *
  * Service layer for {@link stripe/payment-request!PaymentRequest | PaymentRequest}.
  * Owns creation, lookup, cancellation, payment session bootstrap, and the
  * settlement-time hook invoked from the Stripe webhook flow in

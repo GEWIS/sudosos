@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the request-validator-middleware.
- *
  * @module internal/middleware
  */
 

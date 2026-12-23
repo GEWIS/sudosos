@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the external-service-error.
- *
  * @module internal/errors
  */
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payment-request.
- *
  * A `PaymentRequest` is an immutable, unauthenticated, shareable request to
  * top up a specific user's balance with a specific amount before a specific
  * deadline. It is the domain primitive behind what end-users perceive as a

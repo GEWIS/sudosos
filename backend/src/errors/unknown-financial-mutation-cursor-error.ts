@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the unknown-financial-mutation-cursor-error.
- *
  * @module internal/errors
  */
 
