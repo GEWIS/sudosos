@@ -206,6 +206,8 @@ async function main() {
     SMTP_PORT: String(smtpStub.port),
     SMTP_FROM: 'sudosos-verify@example.test',
     SMTP_TLS: 'false',
+    SMTP_USERNAME: '',
+    SMTP_PASSWORD: '',
     VERIFY_STRIPE_PROCESSING_FILE: path.join(scratchDir, 'stripe-processing'),
     LOG_LEVEL: 'error',
   };
