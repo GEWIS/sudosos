@@ -64,11 +64,7 @@ export function canOpenInvoices(can: CanCheck): boolean {
 }
 
 export function canOpenPaymentRequests(can: CanCheck): boolean {
-  return (
-    can('get', 'all', 'PaymentRequest', '*') ||
-    can('create', 'all', 'PaymentRequest', '*') ||
-    can('update', 'all', 'PaymentRequest', '*')
-  );
+  return can('get', 'all', 'PaymentRequest', '*');
 }
 
 export function canOpenDebtAndFines(can: CanCheck): boolean {
