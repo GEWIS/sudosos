@@ -110,7 +110,7 @@ export async function getUserBalanceCents(
 export async function setCreatedAt(
   manager: EntityManager,
   target: EntityTarget<ObjectLiteral>,
-  id: number,
+  id: number | string,
   createdAt: Date,
 ): Promise<void> {
   const { tableName, columns } = manager.connection.getMetadata(target);
