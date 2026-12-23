@@ -759,7 +759,94 @@ export const scenario = {
     if (params.recipientEmail !== undefined) args.push('--recipient-email', params.recipientEmail);
     return runScenario<InspectedInvoiceResult>(args);
   },
+
+  arrangePayoutRequest(params: {
+    forUserId: number;
+    amountCents: number;
+    actorUserId?: number;
+    bankAccountName?: string;
+    bankAccountNumber?: string;
+    state?: 'created' | 'approved' | 'denied' | 'cancelled';
+    createdAt?: string;
+    markRequesterDeleted?: boolean;
+    count?: number;
+  }) {
+    const args = [
+      'arrange-payout-request',
+      '--for-user',
+      String(params.forUserId),
+      '--amount',
+      String(params.amountCents),
+    ];
+    if (params.actorUserId !== undefined) args.push('--actor-user', String(params.actorUserId));
+    if (params.bankAccountName !== undefined) args.push('--bank-account-name', params.bankAccountName);
+    if (params.bankAccountNumber !== undefined)
+      args.push('--bank-account-number', params.bankAccountNumber);
+    if (params.state !== undefined) args.push('--state', params.state);
+    if (params.createdAt !== undefined) args.push('--created-at', params.createdAt);
+    if (params.markRequesterDeleted) args.push('--mark-requester-deleted');
+    if (params.count !== undefined) args.push('--count', String(params.count));
+    return runScenario<ArrangedPayoutRequestResult>(args);
+  },
+
+  transitionPayoutRequest(params: {
+    id: number;
+    state: 'approved' | 'denied' | 'cancelled';
+    actorUserId: number;
+  }) {
+    return runScenario<TransitionedPayoutRequestResult>([
+      'transition-payout-request',
+      '--id',
+      String(params.id),
+      '--state',
+      params.state,
+      '--actor-user',
+      String(params.actorUserId),
+    ]);
+  },
+
+  inspectPayoutRequest(id: number) {
+    return runScenario<InspectedPayoutRequestResult>(['inspect-payout-request', '--id', String(id)]);
+  },
 };
+
+export interface ArrangedPayoutRequestResult {
+  ok: true;
+  ids: number[];
+  payoutRequest: {
+    id: number;
+    status: 'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED';
+    amount: { amount: number; currency: string; precision: number };
+    bankAccountName: string;
+    bankAccountNumber: string;
+    requestedBy: { id: number; firstName: string; lastName: string };
+    approvedBy?: { id: number; firstName: string; lastName: string };
+    statuses: Array<{
+      id: number;
+      state: 'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED';
+      changedBy?: { id: number; firstName: string; lastName: string };
+    }>;
+  };
+  requesterBalanceCents: number;
+}
+
+export interface TransitionedPayoutRequestResult {
+  ok: true;
+  payoutRequest: ArrangedPayoutRequestResult['payoutRequest'];
+  requesterBalanceCents: number;
+}
+
+export interface InspectedPayoutRequestResult {
+  ok: true;
+  found: boolean;
+  payoutRequest: ArrangedPayoutRequestResult['payoutRequest'] | null;
+  transferId?: number | null;
+  transferAmountCents?: number | null;
+  transferDescription?: string | null;
+  requesterBalanceCents?: number;
+  pdfCount?: number;
+  auditActions?: string[];
+}
 
 export interface ArrangedPosResult {
   ok: true;
