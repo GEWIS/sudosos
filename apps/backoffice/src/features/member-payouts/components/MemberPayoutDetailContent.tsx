@@ -7,6 +7,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  CopyableField,
   EmptyState,
   Money,
   PageHeader,
@@ -35,7 +36,6 @@ import {
   ConfirmPayoutActionDialog,
   type PayoutConfirmAction,
 } from './ConfirmPayoutActionDialog';
-import { CopyableField } from './CopyableField';
 import { PayoutStatusBadge } from './PayoutStatusBadge';
 
 export interface MemberPayoutDetailReadyProps {
@@ -280,6 +280,14 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
     eligibility.canCancel ||
     eligibility.canDownloadPdf;
 
+  function copyLabels(label: string) {
+    return {
+      copy: t('actions.copy'),
+      copied: t('actions.copied'),
+      copyField: t('actions.copyField', { label }),
+    };
+  }
+
   async function handleConfirm(action: PayoutConfirmAction) {
     await onAction(action);
     setConfirmAction(null);
@@ -337,6 +345,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                 <CopyableField
                   copied={copiedField === 'reference'}
                   label={t('detail.reference')}
+                  labels={copyLabels(t('detail.reference'))}
                   mono
                   onCopy={() => setCopiedField('reference')}
                   value={reference}
@@ -344,12 +353,14 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                 <CopyableField
                   copied={copiedField === 'accountName'}
                   label={t('detail.accountName')}
+                  labels={copyLabels(t('detail.accountName'))}
                   onCopy={() => setCopiedField('accountName')}
                   value={payout.bankAccountName}
                 />
                 <CopyableField
                   copied={copiedField === 'iban'}
                   label={t('detail.iban')}
+                  labels={copyLabels(t('detail.iban'))}
                   mono
                   onCopy={() => setCopiedField('iban')}
                   value={payout.bankAccountNumber}

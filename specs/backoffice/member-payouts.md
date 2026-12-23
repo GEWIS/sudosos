@@ -191,7 +191,7 @@ Run every scenario under `NODE_ENV=test` with real backend RBAC and `scripts/ver
 - **Client state:** TanStack Router search params for filters and pagination; local component state for confirm/create dialogs and copy feedback. No store libraries, no raw `useEffect`.
 - **Shared UI & helpers reused (no new `@sudosos/ui` primitives required):**
   - Reuses `Combobox`, `DataTable`, `Badge`, `Money`, `Dialog`, `Alert`, `Card`, `CardTitle`, `PageHeader`, `EmptyState`, `Skeleton`, `Button`, `FormField`, `Input` from `@sudosos/ui`, plus `apps/backoffice/src/lib/PaginationFooter.tsx`, `pagination.pure.ts`, and `api-error.pure.ts`.
-  - Feature-local copy-to-clipboard button with keyboard accessibility and ARIA live confirmation.
+  - `CopyableField` from `@sudosos/ui`: copy-to-clipboard button with keyboard accessibility and ARIA live confirmation.
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 

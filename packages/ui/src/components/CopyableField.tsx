@@ -1,10 +1,16 @@
-import { Button } from '@sudosos/ui';
 import { Check, Copy } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { Button } from './Button';
+
+export interface CopyableFieldLabels {
+  copy: string;
+  copied: string;
+  copyField: string;
+}
 
 export interface CopyableFieldProps {
   label: string;
   value: string;
+  labels: CopyableFieldLabels;
   copied: boolean;
   onCopy: () => void;
   mono?: boolean;
@@ -13,12 +19,11 @@ export interface CopyableFieldProps {
 export function CopyableField({
   label,
   value,
+  labels,
   copied,
   onCopy,
   mono = false,
 }: CopyableFieldProps) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'member-payouts' });
-
   async function handleCopy() {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       try {
@@ -46,10 +51,10 @@ export function CopyableField({
       </div>
       <div className="flex items-center gap-2">
         <span aria-live="polite" className="sr-only">
-          {copied ? t('actions.copied') : ''}
+          {copied ? labels.copied : ''}
         </span>
         <Button
-          aria-label={t('actions.copyField', { label })}
+          aria-label={labels.copyField}
           onClick={() => void handleCopy()}
           size="sm"
           type="button"
@@ -60,7 +65,7 @@ export function CopyableField({
           ) : (
             <Copy aria-hidden="true" className="size-3.5" />
           )}
-          {copied ? t('actions.copied') : t('actions.copy')}
+          {copied ? labels.copied : labels.copy}
         </Button>
       </div>
     </div>
