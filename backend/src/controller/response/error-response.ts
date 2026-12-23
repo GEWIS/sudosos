@@ -346,7 +346,7 @@ export type TransferErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} VatGroupErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE - Reason the VAT group operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,VAT_GROUP_NOT_FOUND,INVALID_VAT_GROUP,CANNOT_CREATE_DELETED,VAT_GROUP_IN_USE,VAT_GROUP_CONFIGURED - Reason the VAT group operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type VatGroupErrorResponse = ErrorResponse<
@@ -355,6 +355,7 @@ export type VatGroupErrorResponse = ErrorResponse<
 | 'INVALID_VAT_GROUP'
 | 'CANNOT_CREATE_DELETED'
 | 'VAT_GROUP_IN_USE'
+| 'VAT_GROUP_CONFIGURED'
 >;
 
 /**
@@ -423,7 +424,7 @@ export type ProductCategoryErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} ProductErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,OWNER_NOT_FOUND,PRODUCT_NOT_FOUND,INVALID_UPLOAD - Reason the product operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,OWNER_NOT_FOUND,PRODUCT_NOT_FOUND,INVALID_UPLOAD,INVALID_VAT_GROUP - Reason the product operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type ProductErrorResponse = ErrorResponse<
@@ -431,6 +432,7 @@ export type ProductErrorResponse = ErrorResponse<
 | 'OWNER_NOT_FOUND'
 | 'PRODUCT_NOT_FOUND'
 | 'INVALID_UPLOAD'
+| 'INVALID_VAT_GROUP'
 >;
 
 /**

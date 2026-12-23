@@ -33,7 +33,9 @@
  * ### Deleted vs. hidden
  * Two flags control visibility, and they solve different problems:
  * - `deleted` — soft deletion. A group can only be marked deleted once no products reference it
- *   (see `canSetVatGroupToDeleted`). The row stays in the database so historical
+ *   and it is not the `highVatGroupId` server setting, which write-offs and the fine and inactive
+ *   administrative cost reports use (see `VatGroupService.updateVatGroup`). The row stays in the
+ *   database so historical
  *   {@link transactions/sub-transactions!SubTransaction | SubTransaction} rows and revisions keep
  *   resolving.
  * - `hidden` — excludes the group from user-facing pickers without affecting historical data.

@@ -50,6 +50,7 @@ import ProductController from '../../../src/controller/product-controller';
 import { DineroObject } from '../../../src/controller/response/dinero-object';
 import { DiskStorage, MAX_UPLOAD_FILE_SIZE } from '../../../src/files/storage';
 import VatGroup from '../../../src/entity/vat-group';
+import VatGroupService from '../../../src/service/vat-group-service';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import ProductRevision from '../../../src/entity/product/product-revision';
@@ -638,6 +639,23 @@ describe('ProductController', async (): Promise<void> => {
       expect(res.body.valid).to.be.false;
       expect(res.body.errors).to.be.an('array').with.length.greaterThan(0);
       expect(res.body.errors[0]).to.include('vat: 5 is an invalid VAT group.');
+    });
+    it.each(['post', 'patch'] as const)('should return HTTP 400 on %s if the VAT group is deleted right after the validation', async (method) => {
+      const vatGroup = ctx.vatGroups.find((v) => v.deleted === true);
+      const { id, currentRevision } = await Product.findOneByOrFail({ currentRevision: Not(IsNull()) });
+      const count = await Product.count();
+      // What the validation saw just before the group was deleted.
+      stubs.push(sinon.stub(VatGroupService.prototype, 'getSingleVatGroup')
+        .resolves(Object.assign(new VatGroup(), vatGroup, { deleted: false })));
+
+      const res = await request(ctx.app)[method](method === 'post' ? '/products' : `/products/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...(method === 'post' ? ctx.validCreateProductReq : ctx.validProductReq), vat: vatGroup.id });
+
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_VAT_GROUP');
+      expect(await Product.count()).to.equal(count);
+      expect((await Product.findOneByOrFail({ id })).currentRevision).to.equal(currentRevision);
     });
     it('should return an HTTP 400 if owner is not of type organ', async () => {
       const res = await request(ctx.app)

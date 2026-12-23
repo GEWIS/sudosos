@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
 import express, { Application } from 'express';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
@@ -43,6 +43,11 @@ import {
   VatGroupSeeder,
 } from '../../seed';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
+import ProductRevision from '../../../src/entity/product/product-revision';
+import ProductService from '../../../src/service/product-service';
+import VatGroupService from '../../../src/service/vat-group-service';
+import { InvalidVatGroupError, VatGroupNotDeletableError } from '../../../src/errors';
 
 describe('VatGroupController', () => {
   let ctx: {
@@ -72,6 +77,8 @@ describe('VatGroupController', () => {
     const users = await new UserSeeder().seed();
     const vatGroups = await new VatGroupSeeder().seed();
     await new ProductSeeder().seed(users, undefined, vatGroups, 100);
+    ServerSettingsStore.deleteInstance();
+    await ServerSettingsStore.getInstance().initialize();
 
     const validUpdateVatGroupReq: UpdateVatGroupRequest = {
       name: 'CustomVATGroup',
@@ -502,6 +509,91 @@ describe('VatGroupController', () => {
         code: 'VAT_GROUP_IN_USE',
         message: 'Cannot set "deleted" to true, because the VAT group is still used by one or more products.',
       });
+    });
+    describe('the high VAT group', () => {
+      let highVatGroup: VatGroup;
+      const put = (body: Partial<UpdateVatGroupRequest>) => request(ctx.app)
+        .put(`/vat-groups/${highVatGroup.id}`)
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send({ ...ctx.validUpdateVatGroupReq, ...body });
+
+      beforeEach(async () => {
+        highVatGroup = await VatGroup.save({ name: 'Write-offs', percentage: 21 } as VatGroup);
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', highVatGroup.id);
+      });
+
+      afterEach(async () => {
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', -1);
+      });
+
+      it('should return HTTP 409 when deleting it, and change nothing', async () => {
+        const res = await put({ name: 'Renamed', deleted: true });
+
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('VAT_GROUP_CONFIGURED');
+        const stored = await VatGroup.findOneByOrFail({ id: highVatGroup.id });
+        expect(stored.deleted).to.be.false;
+        expect(stored.name).to.equal('Write-offs');
+        expect(await AuditLogEntry.countBy({
+          action: AuditAction.VAT_GROUP_UPDATE, entityId: String(highVatGroup.id),
+        })).to.equal(0);
+      });
+
+      it('should still rename and hide it', async () => {
+        const res = await put({ name: 'Renamed', hidden: true });
+
+        expect(res.status).to.equal(200);
+        expect(res.body).to.include({ name: 'Renamed', hidden: true, deleted: false });
+      });
+
+      it('should delete it once another group is configured', async () => {
+        await ServerSettingsStore.getInstance().setSetting('highVatGroupId', ctx.vatGroups[0].id);
+
+        const res = await put({ deleted: true });
+
+        expect(res.status).to.equal(200);
+        expect(res.body.deleted).to.be.true;
+      });
+    });
+
+    // Only MariaDB (the coverage-mariadb CI job) interleaves these; SQLite runs them one by one.
+    it.each(['created', 'moved'])('should never leave a product %s at the same moment with a deleted VAT group', async (how) => {
+      const sample = await ProductRevision.findOneOrFail({
+        where: { product: { deletedAt: IsNull() } },
+        relations: { product: { owner: true }, category: true, vat: true },
+      });
+      const fields = {
+        name: 'Race', alcoholPercentage: 0, category: sample.category.id, priceInclVat: sample.priceInclVat.toObject(),
+      };
+      const products = new ProductService();
+      const create = (vat: number) => products.createProduct({ ...fields, vat, ownerId: sample.product.owner.id }, ctx.user);
+      const move = (id: number, vat: number) => products.updateProduct({ ...fields, vat, id }, ctx.user);
+      const deleteGroup = (id: number) => new VatGroupService()
+        .updateVatGroup(id, { name: 'Raced', deleted: true, hidden: false }, ctx.user);
+      const { id: otherVat } = await VatGroup.save({ name: 'Other', percentage: 9 } as VatGroup);
+
+      for (let round = 0; round < 6; round += 1) {
+        const { id: vat } = await VatGroup.save({ name: 'Raced', percentage: 9 } as VatGroup);
+        const moved = how === 'moved' ? await create(otherVat) : undefined;
+
+        // Alternate who goes first.
+        const deleteFirst = round % 2 === 1 ? deleteGroup(vat) : undefined;
+        const [used, deleted] = await Promise.allSettled([
+          moved ? move(moved.productId, vat) : create(vat),
+          deleteFirst ?? deleteGroup(vat),
+        ]);
+
+        const inUse = await ProductRevision.countBy({ vat: { id: vat } });
+        const group = await VatGroup.findOneByOrFail({ id: vat });
+        if (used.status === 'fulfilled') {
+          expect((deleted as PromiseRejectedResult).reason).to.be.instanceOf(VatGroupNotDeletableError);
+          expect({ inUse, deleted: group.deleted }).to.deep.equal({ inUse: 1, deleted: false });
+        } else {
+          expect(used.reason).to.be.instanceOf(InvalidVatGroupError);
+          expect(deleted.status).to.equal('fulfilled');
+          expect({ inUse, deleted: group.deleted }).to.deep.equal({ inUse: 0, deleted: true });
+        }
+      }
     });
     it('should return HTTP 404 if VAT group does not exist with given id', async () => {
       const id = ctx.vatGroups[0].id + 1000;

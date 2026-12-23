@@ -29,7 +29,8 @@
  * @property {string} name.required - Name of the VAT group, not blank and at most 255 characters.
  * Surrounding whitespace is removed
  * @property {boolean} deleted.required - Whether this group is soft-deleted. Must be false for a
- * new group, and cannot become true while a product uses the group
+ * new group, and cannot be true while a product uses the group or it is the high VAT group in the
+ * server settings
  * @property {boolean} hidden.required - Whether this group should
  * be hidden from transactions
  */
