@@ -33,11 +33,13 @@ import { parseSellerPayoutFilters } from './request/filters/seller-payout-filter
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
 import ReportService, { SalesReportService } from '../service/report-service';
 import { ConflictError, NotFoundError, PdfError, TransferNotReversibleError } from '../errors';
-import { PdfUrlResponse, PdfVersionResponse } from './response/simple-file-response';
+import { PdfVersionResponse } from './response/simple-file-response';
 import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
 import { InternalServerErrorResponse, SellerPayoutErrorResponse, sendError } from './response/error-response';
 import { attachmentDisposition } from '../files/response';
+import { ReturnFileType } from '../helpers/pdf';
+import { sendPdfOrHtml } from '../helpers/express-pdf';
 
 /**
  * Controller for the `/seller-payouts` endpoints in the
@@ -91,10 +93,10 @@ export default class SellerPayoutController extends BaseController {
           handler: this.getSellerPayoutReport.bind(this),
         },
       },
-      '/:id(\\d+)/report/pdf': {
+      '/:id(\\d+)/report/pdf/download': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
-          handler: this.getSellerPayoutReportPdf.bind(this),
+          handler: this.downloadSellerPayoutReportPdf.bind(this),
         },
       },
       '/:id(\\d+)/report/pdfs': {
@@ -220,21 +222,21 @@ export default class SellerPayoutController extends BaseController {
   }
 
   /**
-   * GET /seller-payouts/{id}/report/pdf
-   * @summary Get a single seller payout's sales report as PDF
-   * @operationId getSellerPayoutReportPdf
+   * GET /seller-payouts/{id}/report/pdf/download
+   * @summary Download the current pdf of a seller payout report.
+   * @operationId downloadSellerPayoutReportPdf
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout whose report should be returned
-   * @return {PdfUrlResponse} 200 - The requested report
+   * @returns {string} 200 - The requested seller payout report PDF - application/pdf
    * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
    * @return {SellerPayoutErrorResponse} 409 - The seller payout was reversed before it got a PDF (`SELLER_PAYOUT_REVERSED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    * @return {SellerPayoutErrorResponse} 502 - PDF generation failed.
    */
-  public async getSellerPayoutReportPdf(req: RequestWithToken, res: Response): Promise<void> {
+  public async downloadSellerPayoutReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
-    this.logger.trace('seller_payout.get_report_pdf', { id });
+    this.logger.trace('seller_payout.download_report_pdf', { id });
 
     try {
       const sellerPayoutId = Number(req.params.id);
@@ -245,8 +247,8 @@ export default class SellerPayoutController extends BaseController {
         return;
       }
 
-      const pdf = await new SellerPayoutPdfService().getOrCreate(sellerPayout);
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
+      const data = await new SellerPayoutPdfService().download(sellerPayout);
+      sendPdfOrHtml(res, data, `seller-payout-${sellerPayoutId}`, ReturnFileType.PDF);
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
@@ -256,7 +258,7 @@ export default class SellerPayoutController extends BaseController {
         sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
         return;
       }
-      this.logger.error('seller_payout.get_report_pdf.failed', error);
+      this.logger.error('seller_payout.download_report_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<SellerPayoutErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
