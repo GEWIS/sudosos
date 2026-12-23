@@ -29,26 +29,11 @@ import { BodyValidator } from '../controller/policy';
 import { sendValidationError } from '../controller/response/validation-response';
 import { ConfigurationError } from '../errors';
 
-/**
- * This class is responsible for:
- * - validating request models as middleware.
- */
 export default class RequestValidatorMiddleware {
-  /**
-   * A reference to the Swagger specification that needs to be validated against.
-   */
   private readonly specification: SwaggerSpecification;
 
-  /**
-   * The name of the Swagger model that needs to be validated against.
-   */
   private readonly validator: BodyValidator;
 
-  /**
-   * Creates a new request model validator middleware instance.
-   * @param specification - the swagger specification.
-   * @param validator - the validator properties.
-   */
   public constructor(specification: SwaggerSpecification, validator: BodyValidator) {
     this.specification = specification;
     this.validator = validator;

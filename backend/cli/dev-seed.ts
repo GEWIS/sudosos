@@ -19,8 +19,6 @@
  */
 
 /**
- * Dev seed entry point.
- *
  * Creates a minimal but complete dataset for local development and manual testing.
  * Covers every major entity type so the frontend and POS can be used immediately.
  *
@@ -57,19 +55,17 @@ import { applyConfiguredLogLevel } from '../src/helpers/logging';
 import ServerSettingsStore from '../src/server-settings/server-settings-store';
 
 export default async function devSeed() {
-  // 1. Users
   const { admin, user, alice, bob, organ, invoice } = await new UserSeeder().init();
   const logger = log4js.getLogger('DevSeed');
   logger.info('Users created: admin, user, alice, bob, organ, invoice');
 
-  // 2. Roles. GEWIS admins are regular users with extra roles, so admin keeps the buyer roles
+  // GEWIS admins are regular users with extra roles, so admin keeps the buyer roles
   // and gets Super admin by assignment.
   const roles = await DefaultRoles.synchronize();
   const superAdmin = roles.find((r) => r.name === 'Super admin');
   await AssignedRole.save(Object.assign(new AssignedRole(), { userId: admin.id, roleId: superAdmin.id }));
   logger.info('Default roles synchronized, Super admin assigned to admin');
 
-  // 3. Catalogue
   const vatGroups = await new VatGroupSeeder().init();
   await ServerSettingsStore.getInstance().setSetting('highVatGroupId', vatGroups.high.id);
   const categories = await new ProductCategorySeeder().init();
@@ -78,40 +74,38 @@ export default async function devSeed() {
   const { barRevision } = await new PointOfSaleSeeder().init(organ, containers);
   logger.info('Catalogue created: products, containers, Bar POS');
 
-  // 4. Transactions - alice and bob buy from Bar; invoice user also buys (for invoicing)
+  // Transactions - alice and bob buy from Bar; invoice user also buys (for invoicing)
   await new TransactionSeeder().init([alice, bob], barRevision);
   const { transactions: invoiceTransactions } = await new TransactionSeeder().init([invoice], barRevision);
   logger.info('Transactions created: alice and bob purchasing from Bar, invoice user purchasing for invoice');
 
-  // 5. Stripe deposits - credits alice with EUR 50.00 and user with EUR 20.00
+  // Stripe deposits - credits alice with EUR 50.00 and user with EUR 20.00
   await new DepositSeeder().init(alice);
   await new DepositSeeder().init(user, 2000);
   logger.info('Stripe deposits created: alice +EUR 50.00, user +EUR 20.00');
 
-  // 6. Payout requests - alice has a pending request, user's has been approved by admin
+  // Payout requests - alice has a pending request, user's has been approved by admin
   await new PayoutRequestSeeder().init(alice);
   await new PayoutRequestSeeder().init(user, 1500, admin);
   logger.info('Payout requests created: alice requests EUR 10.00 (pending), user requests EUR 15.00 (approved)');
 
-  // 7. Fines - bob's is still outstanding, alice's gets waived
+  // Fines - bob's is still outstanding, alice's gets waived
   await new FineSeeder().init(bob);
   await new FineSeeder().initWaived(alice);
   logger.info('Fines created: bob fined EUR 5.00 (outstanding), alice fined EUR 5.00 (waived)');
 
-  // 8. Inactive administrative cost - bob charged EUR 0.05
   await new InactiveAdministrativeCostSeeder().init(bob);
   logger.info('Inactive administrative cost created: bob charged EUR 0.05');
 
-  // 9. Seller payouts - organ withdraws revenue twice, in two separate payouts
+  // Seller payouts - organ withdraws revenue twice, in two separate payouts
   await new SellerPayoutSeeder().init(organ, dinero({ amount: 500 }));
   await new SellerPayoutSeeder().init(organ, dinero({ amount: 200 }), 'DEV-002');
   logger.info('Seller payouts created: organ withdraws EUR 5.00 and EUR 2.00');
 
-  // 10. Invoice - invoice for invoice user, rows derived from invoice user's transactions
+  // Invoice - invoice for invoice user, rows derived from invoice user's transactions
   await new InvoiceSeeder().init(invoice, admin, invoiceTransactions);
   logger.info('Invoice created: invoice user (rows matched to transactions)');
 
-  // 11. Write-off - a closed user is written off
   const { user: closedUser } = await new WriteOffSeeder().init();
   logger.info(`Write-off created: user ${closedUser.id} written off`);
 }
@@ -143,6 +137,6 @@ async function createApp() {
 }
 
 if (require.main === module) {
-  // eslint-disable-next-line @typescript-eslint/no-floating-promises
+  // eslint-disable-next-line @typescript-eslint/no-floating-promises -- Entry point; nothing awaits the returned promise.
   createApp();
 }

@@ -35,7 +35,8 @@ import { runInSerialTransaction } from '../database/with-manager';
  * transaction: on MariaDB the REPEATABLE READ snapshot starts at the first plain
  * read, so reads made after the lock see what earlier lock holders committed.
  *
- * SQLite has no row locks; start the transaction with {@link runInSerialTransaction}
+ * SQLite has no row locks; start the transaction with
+ * {@link internal/database!runInSerialTransaction | runInSerialTransaction}
  * (as {@link runInTransactionWithLockedUsers} does) to serialise it there instead.
  * @param manager - The manager of the open transaction.
  * @param entity - The entity whose rows to lock.
@@ -54,17 +55,19 @@ export async function lockRows(
   }
 }
 
-/**
- * @param manager - The manager of the open transaction.
- * @param userIds - The users to lock.
- */
 export async function lockUsers(manager: EntityManager, userIds: (number | undefined)[]): Promise<void> {
   await lockRows(manager, User, userIds);
 }
 
 /**
- * Like {@link runWithLockedUsers}, but joins the caller's transaction when
- * `manager` belongs to one: the users are then locked inside it.
+ * Run work in a transaction that first locks the given users' rows.
+ * Use it for check-then-write money paths, such as checking a balance before
+ * charging it, so concurrent requests for the same user run one after another.
+ *
+ * Joins the caller's transaction when `manager` belongs to one, and starts a new
+ * one otherwise. Inside a transaction, always pass its manager: on SQLite a new
+ * transaction waits for every earlier one started through
+ * {@link internal/database!runInSerialTransaction | runInSerialTransaction}.
  * @param manager - The manager of the caller's transaction, if any.
  * @param userIds - The users whose rows to lock.
  * @param work - The work to run with the transaction's manager.
@@ -86,7 +89,8 @@ export async function runInTransactionWithLockedUsers<T>(
  * charging it, so concurrent requests for the same user run one after another.
  *
  * Never call it from inside another transaction: on SQLite it waits for every
- * earlier transaction started through {@link runInSerialTransaction}. Services
+ * earlier transaction started through
+ * {@link internal/database!runInSerialTransaction | runInSerialTransaction}. Services
  * use {@link runInTransactionWithLockedUsers}, which joins the caller's transaction.
  * @param userIds - The users whose rows to lock.
  * @param work - The work to run with the transaction's manager.

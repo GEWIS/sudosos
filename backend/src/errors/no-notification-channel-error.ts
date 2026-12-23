@@ -24,7 +24,7 @@
  */
 
 /**
- * Thrown when a notification has no channel to be sent over, because the user enabled none.
+ * Thrown when no enabled channel can deliver a notification.
  */
 export class NoNotificationChannelError extends Error {
   constructor(message?: string) {

@@ -44,12 +44,11 @@ interface HttpErrorLike {
 }
 
 /**
- * This class is responsible for:
- * - turning errors passed to `next(err)` into structured error responses.
- *
- * It must be registered after all routers. Malformed JSON bodies become a `400`
- * validation error and too large bodies a `413`, instead of Express' default HTML
- * error page. Any other error is logged and answered with a `500`.
+ * Turns errors passed to `next(err)` into structured error responses. It must be
+ * registered after all routers. Malformed JSON bodies become a `400` validation
+ * error, too large bodies a `413`, and other exposed client errors their own 4xx
+ * status, instead of Express' default HTML error page. Any other error is logged
+ * and answered with a `500`.
  */
 export default class ErrorMiddleware {
   private readonly logger: Logger;

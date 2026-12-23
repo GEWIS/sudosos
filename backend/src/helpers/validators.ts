@@ -30,8 +30,8 @@ import { ReturnFileType } from './pdf';
 import { InvalidInputError } from '../errors';
 
 /**
- * Returns whether the given object is a number
- * @param number - The object to check
+ * Returns whether the value is a finite number or a canonical numeric string.
+ * @param number - The value to check
  * @param canBeUndefined - Whether number is also allowed to be undefined
  */
 export function isNumber(number: any, canBeUndefined?: boolean): boolean {
@@ -41,17 +41,14 @@ export function isNumber(number: any, canBeUndefined?: boolean): boolean {
   if (typeof number === 'number') return Number.isFinite(number);
   if (typeof number !== 'string') return false;
 
-  // Parse the object to a number
   const p = Number(number);
-  // If it is NaN or Infinity, return false
   if (!Number.isFinite(p)) return false;
-  // If the length of the number is not equal to the length of the string, return false
-  // Otherwise, return true
+  // Rejects non-canonical strings such as '1e3', ' 1' or '01' that Number would otherwise accept.
   return p.toString().length === number.length;
 }
 
 /**
- * Returns whether a given date string is actually a date
+ * Returns whether the value is a valid date accepted by the `Date` constructor.
  * @param date - Any value that the `Date` constructor accepts
  * @param canBeUndefined - Whether date is also allowed to be undefined
  */
@@ -62,9 +59,8 @@ export function isDate(date: any, canBeUndefined?: boolean): boolean {
 
 /**
  * Converts the input to a string.
- * @param input - The input which should be converted.
  * @returns The string value, or undefined if omitted or empty.
- * @throws {InvalidInputError} - If the input is not a string.
+ * @throws InvalidInputError when the input is not a string.
  */
 export function asString(input: any): string | undefined {
   if (input === undefined || input === '') return undefined;
@@ -74,9 +70,8 @@ export function asString(input: any): string | undefined {
 
 /**
  * Converts the input to a number.
- * @param input - The input which should be converted.
- * @returns The parsed integer.
- * @throws {InvalidInputError} - If the input is not a valid integer.
+ * @returns The parsed number, or `undefined` if no input is given.
+ * @throws InvalidInputError when the input is not a valid number.
  */
 export function asNumber(input: any): number | undefined {
   if (!isNumber(input, true)) throw new InvalidInputError(`Input '${input}' is not a number.`);
@@ -85,9 +80,8 @@ export function asNumber(input: any): number | undefined {
 
 /**
  * Converts the input to a Dinero object.
- * @param input - The input which should be converted.
- * @returns The parsed dinero object.
- * @throws {InvalidInputError} - If the input is not a valid integer.
+ * @returns The parsed `Dinero` object, or `undefined` if no input is given.
+ * @throws InvalidInputError when the input is not a valid number or not a safe integer.
  */
 export function asDinero(input: any): Dinero | undefined {
   const parsed = asNumber(input);
@@ -99,8 +93,7 @@ export function asDinero(input: any): Dinero | undefined {
 }
 
 /**
- * Converts the input to a boolean
- * @param input - The input which should be converted.
+ * Converts the input to a boolean.
  * @returns `true` for 'true' (case-insensitive), a non-zero numeric string or a truthy non-string.
  * `undefined` if omitted, otherwise `false`.
  */
@@ -114,9 +107,8 @@ export function asBoolean(input: any): boolean | undefined {
 
 /**
  * Converts the input to a Date object.
- * @param input - The input which should be converted.
  * @returns The parsed Date object.
- * @throws {InvalidInputError} - If the input is not a valid date.
+ * @throws InvalidInputError when the input is not a valid date.
  */
 export function asDate(input: any): Date | undefined {
   if (!isDate(input, true)) throw new InvalidInputError(`Input '${input}' is not a date.`);
@@ -124,10 +116,10 @@ export function asDate(input: any): Date | undefined {
 }
 
 /**
- * Converts the input to a InvoiceState
+ * Converts the input to an `InvoiceState`.
  * @param input - The name or the (stringified) number of the state.
- * @returns The parsed InvoiceState.
- * @throws {InvalidInputError} - If the input is not a valid InvoiceState
+ * @returns The parsed `InvoiceState`, or `undefined` if the input is empty.
+ * @throws InvalidInputError when the input is not a valid `InvoiceState`.
  */
 export function asInvoiceState(input: any): InvoiceState | undefined {
   if (input === undefined || input === null || input === '') return undefined;
@@ -143,9 +135,9 @@ export function asInvoiceState(input: any): InvoiceState | undefined {
 }
 
 /**
- * Converts the input to a list of InvoiceStates
+ * Converts the input to a list of `InvoiceState` values.
  * @param input - A single state or a list of states, each as accepted by {@link asInvoiceState}.
- * @throws {InvalidInputError} - If the input contains an invalid or empty InvoiceState
+ * @throws InvalidInputError when the input contains an invalid or empty `InvoiceState`.
  */
 export function asArrayOfInvoiceStates(input: any): InvoiceState[] | undefined {
   if (input === undefined || input === null || input === '') return undefined;
@@ -155,20 +147,18 @@ export function asArrayOfInvoiceStates(input: any): InvoiceState[] | undefined {
 }
 
 /**
- * Converts the input to a UserType
- * @param input - The input which should be converted.
- * @returns The parsed UserType as a number representation.
- * @throws {InvalidInputError} - If the input is not a valid UserType
+ * Converts the input to a `UserType`.
+ * @returns The matching `UserType`, or `undefined` if the input is `undefined` or `null`.
+ * @throws InvalidInputError when the input is not a valid `UserType`.
  */
 export function asUserType(input: any): UserType | undefined {
   if (input === undefined || input === null) return undefined;
 
-  // Convert input to a number if it's a string representation of a number
+  // `UserType` values are strings, so stringify other input before the lookup.
   if (typeof input !== 'string') {
     input = input.toString();
   }
 
-  // Check if input is a valid userType
   if (!Object.values(UserType).includes(input)) {
     throw new InvalidInputError(`Input '${input}' is not a valid UserType.`);
   }
@@ -177,9 +167,9 @@ export function asUserType(input: any): UserType | undefined {
 }
 
 /**
- * Converts the input to a list of UserTypes
+ * Converts the input to a list of `UserType` values.
  * @param input - One value or an array of values
- * @throws {InvalidInputError} - If the input is not a valid UserType
+ * @throws InvalidInputError when an element other than `null` or `undefined` is not a valid `UserType`.
  */
 export function asArrayOfUserTypes(input: any): UserType[] | undefined {
   if (!input) return undefined;
@@ -189,7 +179,7 @@ export function asArrayOfUserTypes(input: any): UserType[] | undefined {
 }
 
 /**
- * Converts the input to a list of numbers
+ * Converts the input to a list of numbers.
  * @param input - The raw array. Anything else gives `undefined`, also a single number.
  */
 export function asArrayOfNumbers(input: any): number[] | undefined {
@@ -199,9 +189,9 @@ export function asArrayOfNumbers(input: any): number[] | undefined {
 }
 
 /**
- * Converts the input to a list of dates
+ * Converts the input to a list of dates.
  * @param input - One value or an array of values
- * @throws {InvalidInputError} - If array contains one or more invalid or undefined dates
+ * @throws InvalidInputError when an element is an invalid or `undefined` date.
  */
 export function asArrayOfDates(input: any): Date[] | undefined {
   if (!input) return undefined;
@@ -212,9 +202,9 @@ export function asArrayOfDates(input: any): Date[] | undefined {
 }
 
 /**
- * Converts the inputs to a from and till date
- * @throws {InvalidInputError} - If tillDate is before fromDate
- * @throws {InvalidInputError} - If any of the inputs is not a valid date
+ * Converts the inputs to a from and till date.
+ * @throws InvalidInputError when `tillDate` is before or equal to `fromDate`.
+ * @throws InvalidInputError when `asDate` rejects either input.
  */
 export function asFromAndTillDate(fromDate: any, tillDate: any): { fromDate: Date, tillDate: Date } {
   const filters = {
@@ -231,9 +221,8 @@ export function asFromAndTillDate(fromDate: any, tillDate: any): { fromDate: Dat
 /**
  * Converts the input to a ReturnFileType. Defaults to PDF when no input is
  * given.
- * @param input - The input which should be converted.
- * @returns The parsed ReturnFileType.
- * @throws {InvalidInputError} - If the input is not a valid ReturnFileType
+ * @returns The parsed `ReturnFileType`.
+ * @throws InvalidInputError when a non-empty input is not a valid `ReturnFileType`.
  */
 export function asReturnFileType(input: any): ReturnFileType {
   if (input === undefined || input === null || input === '') return ReturnFileType.PDF;

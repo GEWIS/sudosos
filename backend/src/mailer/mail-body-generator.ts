@@ -68,7 +68,7 @@ export default class MailBodyGenerator<T> {
   }
 
   /**
-   * Get a localized salutation (including the comma afterward)
+   * Returns the localized salutation without trailing punctuation; callers add the comma.
    * @private
    */
   private getLocalizedSalutation(to: User) {
@@ -96,7 +96,7 @@ SudoSOS`;
   }
 
   /**
-   * Add a salutation to the given html in the given language for the given user
+   * Prepends the localized salutation and comma to the given HTML.
    * @private
    */
   public getHtmlWithSalutation(html: string, to: User) {

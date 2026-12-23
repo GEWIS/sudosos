@@ -52,7 +52,6 @@ export default async function migrate() {
 }
 
 if (require.main === module) {
-  // Only execute the application directly if this is the main execution file.
   const logger = getAppLogger('Migration');
   migrate().catch((e) => {
     logger.error('database.migrations.failed', e);

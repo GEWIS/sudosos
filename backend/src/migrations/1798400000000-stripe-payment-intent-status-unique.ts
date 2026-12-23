@@ -25,7 +25,7 @@ const INDEX = 'IDX_stripe_payment_intent_status_stripePaymentIntentId_state';
 const FOREIGN_KEY_INDEX = 'IDX_stripe_payment_intent_status_stripePaymentIntentId';
 
 /**
- * Add the unique index on (stripePaymentIntentId, state) that the
+ * Adds the unique index on (stripePaymentIntentId, state) that the
  * StripePaymentIntentStatus entity declares, but no migration created.
  */
 export class StripePaymentIntentStatusUnique1798400000000 implements MigrationInterface {

@@ -178,12 +178,6 @@ export const PERMISSION_VOCABULARY: readonly PermissionVocabularyEntry[] = [
   { entity: 'WriteOff', action: 'get', relations: ['all'], attributes: [] },
 ];
 
-/**
- * Finds the vocabulary entry for the given entity and action.
- * @param entity - The entity the permission is about.
- * @param action - The action on that entity.
- * @returns The entry, or `undefined` when no access check asks about this pair.
- */
 export function findVocabularyEntry(entity: string, action: string): PermissionVocabularyEntry | undefined {
   return PERMISSION_VOCABULARY.find((e) => e.entity === entity && e.action === action);
 }

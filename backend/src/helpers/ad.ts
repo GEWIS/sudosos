@@ -68,8 +68,8 @@ export interface LDAPUser {
 }
 
 /**
- * Function that takes a valid ADUser response and binds it
- * to a existing User such that the AD user can authenticate as the existing user.
+ * Binds an AD user response to an existing User so the AD user can authenticate
+ * as that user.
  * @param manager - Transaction manager.
  * @param ADUser - The AD user to bind.
  * @param user - The User to bind to.
@@ -83,7 +83,8 @@ export async function bindUser(manager: EntityManager,
 }
 
 /**
- * Makes and bind an LDAP connection.
+ * Creates an LDAP client bound as the configured reader, or returns `undefined`
+ * when LDAP is disabled or the reader bind fails.
  */
 export async function getLDAPConnection(): Promise<Client | undefined> {
   const logger: Logger = log4js.getLogger('LDAPConnection');
@@ -100,7 +101,6 @@ export async function getLDAPConnection(): Promise<Client | undefined> {
     url: ldapSettings.url,
   });
 
-  // Bind LDAP Reader
   try {
     await client.bind(ldapSettings.reader, ldapSettings.readerPassword);
   } catch (error) {
@@ -124,8 +124,8 @@ export interface LDAPResult {
 }
 
 /**
- * Wrapper for typing the untyped ldap result.
- * @param ldapResult - Search result to type
+ * Maps an LDAP result to a user, renaming `employeeNumber` to `mNumber`.
+ * @param ldapResult - Search result to map
  */
 export function userFromLDAP(ldapResult: LDAPResult): LDAPUser {
   const {

@@ -38,9 +38,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
     const idType = isSqlite ? 'integer' : 'int';
     const timestampType = isSqlite ? 'datetime' : 'datetime(6)';
     const timestampDefault = isSqlite ? 'CURRENT_TIMESTAMP' : 'CURRENT_TIMESTAMP(6)';
-    //
-    // Section A. Core RBAC, Users, VAT, Categories
-    //
     await queryRunner.createTable(new Table({
       name: 'user',
       engine: 'InnoDB',
@@ -247,9 +244,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    //
-    // Section B. Files and Products
-    //
     await queryRunner.createTable(new Table({
       name: 'product_image',
       engine: 'InnoDB',
@@ -402,9 +396,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    //
-    // Section C. Containers and POS
-    //
     await queryRunner.createTable(new Table({
       name: 'container',
       engine: 'InnoDB',
@@ -607,7 +598,7 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // now that POS exists, wire product_ordering.posId -> point_of_sale.id
+    // product_ordering is created before point_of_sale, so this foreign key is added here.
     await queryRunner.createForeignKey('product_ordering', new TableForeignKey({
       onDelete: 'NO ACTION',
       onUpdate: 'NO ACTION',
@@ -748,7 +739,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // Also include POS cashier role join table now
     await queryRunner.createTable(new Table({
       name: 'point_of_sale_cashier_roles_role',
       engine: 'InnoDB',
@@ -776,11 +766,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section D. Transfers, Transactions, Subtransactions, Balances, UpdatedProduct
-    // =========================
-
-    // transfer
     await queryRunner.createTable(new Table({
       name: 'transfer',
       engine: 'InnoDB',
@@ -826,7 +811,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // transaction
     await queryRunner.createTable(new Table({
       name: 'transaction',
       engine: 'InnoDB',
@@ -871,7 +855,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // sub_transaction
     await queryRunner.createTable(new Table({
       name: 'sub_transaction',
       engine: 'InnoDB',
@@ -916,7 +899,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // sub_transaction_row
     await queryRunner.createTable(new Table({
       name: 'sub_transaction_row',
       engine: 'InnoDB',
@@ -952,10 +934,9 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         onDelete: 'CASCADE',
         onUpdate: 'NO ACTION',
       }),
-      // FK to invoice will be attached in Section E after invoice table is created
+      // The invoice foreign key is added after the invoice table is created.
     ]);
 
-    // balance
     await queryRunner.createTable(new Table({
       name: 'balance',
       engine: 'InnoDB',
@@ -999,7 +980,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // updated_product
     await queryRunner.createTable(new Table({
       name: 'updated_product',
       engine: 'InnoDB',
@@ -1045,11 +1025,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section E. Invoices and relations
-    // =========================
-
-    // invoice_pdf
     await queryRunner.createTable(new Table({
       name: 'invoice_pdf',
       engine: 'InnoDB',
@@ -1073,7 +1048,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // invoice
     await queryRunner.createTable(new Table({
       name: 'invoice',
       engine: 'InnoDB',
@@ -1139,7 +1113,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // sub_transaction_row.invoiceId -> invoice.id
     await queryRunner.createForeignKey('sub_transaction_row', new TableForeignKey({
       onDelete: 'RESTRICT',
       onUpdate: 'NO ACTION',
@@ -1149,7 +1122,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // invoice_status
     await queryRunner.createTable(new Table({
       name: 'invoice_status',
       engine: 'InnoDB',
@@ -1185,7 +1157,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // invoice_user
     await queryRunner.createTable(new Table({
       name: 'invoice_user',
       engine: 'InnoDB',
@@ -1216,7 +1187,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // inv_sub_tra_row_del_inv_sub_tra_row
     await queryRunner.createTable(new Table({
       name: 'inv_sub_tra_row_del_inv_sub_tra_row',
       engine: 'InnoDB',
@@ -1243,7 +1213,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         onUpdate: 'CASCADE',
       }),
     ]);
-    // stripe_payment_intent
     await queryRunner.createTable(new Table({
       name: 'stripe_payment_intent',
       engine: 'InnoDB',
@@ -1263,7 +1232,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       ],
     }), true);
 
-    // stripe_payment_intent_status
     await queryRunner.createTable(new Table({
       name: 'stripe_payment_intent_status',
       engine: 'InnoDB',
@@ -1288,7 +1256,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // stripe_deposit
     await queryRunner.createTable(new Table({
       name: 'stripe_deposit',
       engine: 'InnoDB',
@@ -1328,10 +1295,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         referencedColumnNames: ['id'],
       }),
     ]);
-
-    // =========================
-    // Section G. Events and shifts
-    // =========================
 
     await queryRunner.createTable(new Table({
       name: 'event',
@@ -1478,10 +1441,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section H. Fines
-    // =========================
-
     await queryRunner.createTable(new Table({
       name: 'user_fine_group',
       engine: 'InnoDB',
@@ -1516,7 +1475,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // user.currentFinesId -> user_fine_group.id
     await queryRunner.createForeignKey('user', new TableForeignKey({
       name: 'FK_b42ca95830a90a240d46c70572c',
       columnNames: ['currentFinesId'],
@@ -1597,10 +1555,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section I. Vouchers
-    // =========================
-
     await queryRunner.createTable(new Table({
       name: 'voucher_group',
       engine: 'InnoDB',
@@ -1653,11 +1607,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // =========================
-    // Section J. Payouts, WriteOffs
-    // =========================
-
-    // write_off_pdf
     await queryRunner.createTable(new Table({
       name: 'write_off_pdf',
       engine: 'InnoDB',
@@ -1681,7 +1630,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // write_off
     await queryRunner.createTable(new Table({
       name: 'write_off',
       engine: 'InnoDB',
@@ -1723,7 +1671,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // payout_request_pdf
     await queryRunner.createTable(new Table({
       name: 'payout_request_pdf',
       engine: 'InnoDB',
@@ -1747,7 +1694,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // payout_request
     await queryRunner.createTable(new Table({
       name: 'payout_request',
       engine: 'InnoDB',
@@ -1806,7 +1752,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       }),
     ]);
 
-    // payout_request_status
     await queryRunner.createTable(new Table({
       name: 'payout_request_status',
       engine: 'InnoDB',
@@ -1831,7 +1776,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       onUpdate: 'NO ACTION',
     }));
 
-    // seller_payout_pdf
     await queryRunner.createTable(new Table({
       name: 'seller_payout_pdf',
       engine: 'InnoDB',
@@ -1855,7 +1799,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
       referencedColumnNames: ['id'],
     }));
 
-    // seller_payout
     await queryRunner.createTable(new Table({
       name: 'seller_payout',
       engine: 'InnoDB',
@@ -1899,10 +1842,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         referencedColumnNames: ['id'],
       }),
     ]);
-
-    // =========================
-    // Section K. Files, banners, server settings, base file
-    // =========================
 
     await queryRunner.createTable(new Table({
       name: 'base_file',
@@ -2000,10 +1939,6 @@ export class InitialSQLMigration1743601882766 implements MigrationInterface {
         { name: 'UQ_47b83d413b2f2d6684c10468650', columnNames: ['key'] },
       ],
     }), true);
-
-    // =========================
-    // Section L. Authenticators and local accounts
-    // =========================
 
     await queryRunner.createTable(new Table({
       name: 'ean_authenticator',

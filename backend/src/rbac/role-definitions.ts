@@ -40,11 +40,8 @@ export type AssignmentCheck = (user: User) => Promise<boolean>;
 export type AllowedAttribute = string;
 
 /**
- * The action definition interface defines a mapping from ownership relation
- * of the subject entity to the allowed attributes. The ownership relations are
- * 'own', 'organ', and 'all'.
- *
- * Using the 'all' relation defines access regardless of ownership.
+ * Maps an ownership relation to the attributes the role may access through it. Using the
+ * 'all' relation grants access regardless of ownership.
  */
 export interface ActionDefinition {
   [relation: string]: Set<AllowedAttribute>;

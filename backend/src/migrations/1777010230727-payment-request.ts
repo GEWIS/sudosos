@@ -106,7 +106,6 @@ export class PaymentRequest1777010230727 implements MigrationInterface {
       ],
     }), true);
 
-    // Foreign keys
     await queryRunner.createForeignKey('payment_request', new TableForeignKey({
       columnNames: ['forId'],
       referencedColumnNames: ['id'],
@@ -139,7 +138,6 @@ export class PaymentRequest1777010230727 implements MigrationInterface {
       onUpdate: 'NO ACTION',
     }));
 
-    // Indexes
     await queryRunner.createIndex('payment_request', new TableIndex({
       name: 'IDX_payment_request_createdAt',
       columnNames: ['createdAt'],
@@ -170,7 +168,7 @@ export class PaymentRequest1777010230727 implements MigrationInterface {
       columnNames: ['paidAt'],
     }));
 
-    // Composite index for the most common query: "open requests for user X"
+    // Composite index for filtering a user's requests by paid state.
     await queryRunner.createIndex('payment_request', new TableIndex({
       name: 'IDX_payment_request_forId_paidAt',
       columnNames: ['forId', 'paidAt'],

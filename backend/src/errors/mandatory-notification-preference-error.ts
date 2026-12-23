@@ -24,7 +24,7 @@
  */
 
 /**
- * Thrown when a mandatory notification preference is disabled.
+ * Thrown when a mandatory notification preference is updated.
  */
 export class MandatoryNotificationPreferenceError extends Error {
   constructor(message?: string) {

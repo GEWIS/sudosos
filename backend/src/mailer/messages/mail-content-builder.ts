@@ -35,8 +35,7 @@ export interface MailContentFunctions<T> {
   getTitle: MailContentFunction<T>;
 
   /**
-   * Short, bottom text explaining in the templated email why
-   * the received got this email.
+   * Short footer text explaining why the recipient received this email.
    */
   getReasonForEmail?: MailContentFunction<T>;
 }
@@ -50,8 +49,7 @@ export interface MailContent {
    */
   title: string;
   /**
-   * Short, bottom text explaining in the templated email why
-   * the received got this email.
+   * Short footer text explaining why the recipient received this email.
    */
   reason?: string;
 }

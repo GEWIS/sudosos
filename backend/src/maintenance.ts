@@ -56,9 +56,6 @@ class MaintenanceApplication {
   }
 }
 
-/**
- * Validates that the environment is set to development
- */
 function validateDevelopmentEnvironment(logger: Logger): void {
   const config = Config.get();
   if (!config.app.isDevelopment) {
@@ -75,42 +72,34 @@ function validateDevelopmentEnvironment(logger: Logger): void {
  */
 async function performMaintenanceTasks(application: MaintenanceApplication): Promise<void> {
   const config = Config.get();
-  // Set up monetary value configuration
   dinero.defaultCurrency = config.currency.code as Currency;
   dinero.defaultPrecision = config.currency.precision;
   application.logger.info('maintenance.monetary_configured');
 
-  // Initialize database-stored settings
   const store = ServerSettingsStore.getInstance();
   if (!store.initialized) {
     await store.initialize();
     application.logger.info('maintenance.server_settings_initialized');
   }
 
-  // Setup RBAC
   application.roleManager = await new RoleManager().initialize();
   application.logger.info('maintenance.role_manager_initialized');
 
-  // Synchronize SudoSOS system roles
   application.logger.info('maintenance.sync_default_roles.started');
   await DefaultRoles.synchronize();
   application.logger.info('maintenance.sync_default_roles.finished');
 
-  // Update balances
   application.logger.info('maintenance.update_balances.started');
   await new BalanceService().updateBalances({});
   application.logger.info('maintenance.update_balances.finished');
 
-  // Sync user notification preferences
   application.logger.info('maintenance.sync_notification_preferences.started');
   await new UserNotificationPreferenceService().syncAllUserNotificationPreferences();
   application.logger.info('maintenance.sync_notification_preferences.finished');
-  // Update wrapped
   application.logger.info('maintenance.update_wrapped.started');
   await new WrappedService().updateWrapped({});
   application.logger.info('maintenance.update_wrapped.finished');
 
-  // Setup user synchronization services based on environment variables
   const syncServices: UserSyncService[] = [];
 
   if (config.ldap.enabled) {
@@ -131,16 +120,13 @@ async function performMaintenanceTasks(application: MaintenanceApplication): Pro
     application.logger.info('maintenance.gewisdb_sync.disabled', { reason: 'missing API key or URL' });
   }
 
-  // Run user synchronization if services are configured
   if (syncServices.length > 0) {
     application.logger.info('maintenance.user_sync.started');
     const syncManager = new UserSyncManager(syncServices);
     
-    // Fetch users first
     await syncManager.fetch();
     application.logger.info('maintenance.user_sync.fetched');
     
-    // Then sync users
     await syncManager.run();
     application.logger.info('maintenance.user_sync.finished');
   } else {
@@ -150,12 +136,8 @@ async function performMaintenanceTasks(application: MaintenanceApplication): Pro
   application.logger.info('maintenance.tasks_finished');
 }
 
-/**
- * Main maintenance function
- */
 async function runMaintenance(): Promise<void> {
   try {
-    // Initialize application
     const application = new MaintenanceApplication();
     application.logger = getAppLogger('Maintenance');
     application.connection = await Database.initialize();
@@ -163,10 +145,8 @@ async function runMaintenance(): Promise<void> {
 
     console.log = (message: any, ...additional: any[]) => application.logger.debug(message, ...additional);
 
-    // Validate environment
     validateDevelopmentEnvironment(application.logger);
     
-    // Perform maintenance tasks
     await performMaintenanceTasks(application);
     
     application.logger.info('maintenance.finished');
@@ -182,6 +162,5 @@ async function runMaintenance(): Promise<void> {
 }
 
 if (require.main === module) {
-  // Only execute the maintenance directly if this is the main execution file
   void runMaintenance();
 }

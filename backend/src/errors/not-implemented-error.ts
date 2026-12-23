@@ -27,7 +27,7 @@ export class NotImplementedError extends Error {
     super(message);
     this.name = 'NotImplementedError';
 
-    // Ensure the error stack trace includes this constructor call
+    // Start the stack trace at the caller rather than this constructor
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, NotImplementedError);
     }

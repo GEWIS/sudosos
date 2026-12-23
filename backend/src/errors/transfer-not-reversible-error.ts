@@ -32,7 +32,7 @@ const MESSAGES = {
 export type TransferNotReversibleCode = keyof typeof MESSAGES;
 
 /**
- * Thrown when a transfer cannot be reversed in its current state.
+ * Thrown when a transfer cannot be deleted or reversed in its current state.
  */
 export class TransferNotReversibleError extends Error {
   public constructor(public readonly code: TransferNotReversibleCode) {

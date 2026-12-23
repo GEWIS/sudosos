@@ -142,7 +142,6 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
     }
 
     if (currentBalance >= 0) return;
-    // User is now in debt
 
     const balanceBefore = await new BalanceService(manager).getBalance(
       user.id,
@@ -150,11 +149,9 @@ export default class TransactionSubscriber implements EntitySubscriberInterface 
     );
 
     if (balanceBefore?.amount == null || balanceBefore.amount.amount < 0) return;
-    // User was not in debt before this new transaction
 
     if (!NotifyDebtUserTypes.includes(user.type)) return;
 
-    // User should be notified of debt
     try {
       await Notifier.getInstance().notify({
         type: NotificationTypes.UserDebtNotification,

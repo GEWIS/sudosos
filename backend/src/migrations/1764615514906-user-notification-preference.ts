@@ -159,8 +159,6 @@ export class UserNotificationPreference1764615514906 implements MigrationInterfa
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    // --- user_notification_preference reversals ---
-
     await queryRunner.dropForeignKey(
       'user_notification_preference',
       'FK_user_notification_preference_userId',
@@ -172,9 +170,6 @@ export class UserNotificationPreference1764615514906 implements MigrationInterfa
     );
 
     await queryRunner.dropTable('user_notification_preference');
-
-
-    // --- notification_log reversals ---
 
     await queryRunner.dropForeignKey(
       'notification_log',
