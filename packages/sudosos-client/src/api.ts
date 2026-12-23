@@ -24696,12 +24696,14 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
+         * @param {string} [reference] Only return seller payouts whose reference contains this text
+         * @param {boolean} [reversed] Only return reversed (&#x60;true&#x60;) or active (&#x60;false&#x60;) seller payouts
          * @param {number} [take] Number of seller payouts to return
          * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllSellerPayouts: async (requestedById?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllSellerPayouts: async (requestedById?: number, fromDate?: string, tillDate?: string, reference?: string, reversed?: boolean, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/seller-payouts`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -24728,6 +24730,14 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
 
             if (tillDate !== undefined) {
                 localVarQueryParameter['tillDate'] = tillDate;
+            }
+
+            if (reference !== undefined) {
+                localVarQueryParameter['reference'] = reference;
+            }
+
+            if (reversed !== undefined) {
+                localVarQueryParameter['reversed'] = reversed;
             }
 
             if (take !== undefined) {
@@ -25031,13 +25041,15 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
+         * @param {string} [reference] Only return seller payouts whose reference contains this text
+         * @param {boolean} [reversed] Only return reversed (&#x60;true&#x60;) or active (&#x60;false&#x60;) seller payouts
          * @param {number} [take] Number of seller payouts to return
          * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllSellerPayouts(requestedById?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedSellerPayoutResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllSellerPayouts(requestedById, fromDate, tillDate, take, skip, options);
+        async getAllSellerPayouts(requestedById?: number, fromDate?: string, tillDate?: string, reference?: string, reversed?: boolean, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedSellerPayoutResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAllSellerPayouts(requestedById, fromDate, tillDate, reference, reversed, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['SellerPayoutsApi.getAllSellerPayouts']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -25168,7 +25180,7 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          * @throws {RequiredError}
          */
         getAllSellerPayouts(requestParameters: SellerPayoutsApiGetAllSellerPayoutsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedSellerPayoutResponse> {
-            return localVarFp.getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.reference, requestParameters.reversed, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -25312,6 +25324,20 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
     readonly tillDate?: string
+
+    /**
+     * Only return seller payouts whose reference contains this text
+     * @type {string}
+     * @memberof SellerPayoutsApiGetAllSellerPayouts
+     */
+    readonly reference?: string
+
+    /**
+     * Only return reversed (&#x60;true&#x60;) or active (&#x60;false&#x60;) seller payouts
+     * @type {boolean}
+     * @memberof SellerPayoutsApiGetAllSellerPayouts
+     */
+    readonly reversed?: boolean
 
     /**
      * Number of seller payouts to return
@@ -25483,7 +25509,7 @@ export class SellerPayoutsApi extends BaseAPI {
      * @memberof SellerPayoutsApi
      */
     public getAllSellerPayouts(requestParameters: SellerPayoutsApiGetAllSellerPayoutsRequest = {}, options?: RawAxiosRequestConfig) {
-        return SellerPayoutsApiFp(this.configuration).getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return SellerPayoutsApiFp(this.configuration).getAllSellerPayouts(requestParameters.requestedById, requestParameters.fromDate, requestParameters.tillDate, requestParameters.reference, requestParameters.reversed, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
