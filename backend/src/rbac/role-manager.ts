@@ -34,9 +34,8 @@ import { EntityManager, In } from 'typeorm';
 import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
-import Config from '../config';
-import { runInTransaction } from '../database/with-manager';
 import AuditService, { AuditActor } from '../service/audit-service';
+import RBACService from '../service/rbac-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
 /**
@@ -175,6 +174,11 @@ export default class RoleManager {
    * during the sync never sees the role without its users. Deleted users are
    * not assigned. System default roles are left alone: they are bound to user
    * types and organs, not to assignments.
+   *
+   * Nobody is removed when that would leave no one able to manage roles, see
+   * {@link RBACService.findLockout}. The role then keeps its current users until a
+   * later call no longer causes a lockout. This is logged, not thrown, so the sync
+   * continues with the other roles.
    * @param users - The users being set the role
    * @param roleName - The role to set
    * @param actor - The user or system part that set the role membership, recorded in the audit log.
@@ -183,10 +187,7 @@ export default class RoleManager {
   public async setRoleUsers(users: User[], roleName: string, actor: AuditActor): Promise<AssignedRole[] | undefined> {
     const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
 
-    return runInTransaction(undefined, async (manager) => {
-      if (!Config.get().database.isSqlite) {
-        await manager.createQueryBuilder(Role, 'role').setLock('pessimistic_write').getMany();
-      }
+    return new RBACService().inRbacTransaction(async (manager) => {
       const role = await manager.findOne(Role, { where: { name: roleName } });
       if (!role) {
         this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
@@ -204,24 +205,29 @@ export default class RoleManager {
       const toRemove = current.filter((a) => !wanted.has(a.userId)).map((a) => a.userId);
       const toAdd = Array.from(wanted).filter((id) => !currentIds.has(id));
 
-      if (toRemove.length > 0) {
-        await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
-      }
       const audit = new AuditService(manager);
-      for (const userId of toRemove) {
-        await audit.log(actor, {
-          action: AuditAction.ROLE_UNASSIGN,
-          entityType: AuditEntityType.ROLE,
-          entityId: role.id,
-          changes: { userId },
-        });
-      }
-      if (toAdd.length === 0) return [];
+      // Add before removing, so the lockout check counts the new users.
       const added = toAdd.map((userId) => Object.assign(new AssignedRole(), { userId, roleId: role.id }));
       const saved = await manager.save(AssignedRole, added);
       for (const userId of toAdd) {
         await audit.log(actor, {
           action: AuditAction.ROLE_ASSIGN,
+          entityType: AuditEntityType.ROLE,
+          entityId: role.id,
+          changes: { userId },
+        });
+      }
+
+      if (toRemove.length === 0) return saved;
+      const lost = await new RBACService(manager).findLockout({ assignments: { roleId: role.id, userIds: toRemove } });
+      if (lost.length > 0) {
+        this.logger.warn('rbac.set_role_users.lockout', { roleName, permissions: lost, keptUserIds: toRemove });
+        return saved;
+      }
+      await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
+      for (const userId of toRemove) {
+        await audit.log(actor, {
+          action: AuditAction.ROLE_UNASSIGN,
           entityType: AuditEntityType.ROLE,
           entityId: role.id,
           changes: { userId },

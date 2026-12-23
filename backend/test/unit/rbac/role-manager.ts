@@ -32,6 +32,7 @@ import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { RbacSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import Permission from '../../../src/entity/rbac/permission';
 import User from '../../../src/entity/user/user';
 import Config from '../../../src/config';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
@@ -276,16 +277,16 @@ describe('RoleManager', (): void => {
       expect(keptAfter.createdAt.getTime()).to.equal(keptBefore.createdAt.getTime());
       await Role.remove(role);
     });
-    it('should roll back deletions when saving new assignments fails', async () => {
+    it('should roll back new assignments when removing old ones fails', async () => {
       const [kept, removed, added] = await (await UserFactory()).clone(3);
       const role = await Role.save({ name: 'LDAP rollback role' });
       await AssignedRole.save([{ roleId: role.id, userId: kept.id }, { roleId: role.id, userId: removed.id }]);
 
-      const saveStub = sinon.stub(EntityManager.prototype, 'save').rejects(new Error('save failed'));
+      const deleteStub = sinon.stub(EntityManager.prototype, 'delete').rejects(new Error('delete failed'));
       try {
-        await expect(ctx.manager.setRoleUsers([kept, added], role.name, SystemActor.LDAP_SYNC)).to.be.rejectedWith('save failed');
+        await expect(ctx.manager.setRoleUsers([kept, added], role.name, SystemActor.LDAP_SYNC)).to.be.rejectedWith('delete failed');
       } finally {
-        saveStub.restore();
+        deleteStub.restore();
       }
 
       try {
@@ -332,6 +333,76 @@ describe('RoleManager', (): void => {
         await AuditLogEntry.delete({ entityId: String(role.id) });
         await Role.remove(role);
       }
+    });
+    describe('when the role lets its users manage roles', () => {
+      const makeManagerRole = async (name: string, holders: User[]): Promise<Role> => {
+        const role = await Role.save({ name });
+        await Permission.save({
+          roleId: role.id, entity: 'Role', action: 'update', relation: 'all', attributes: ['*'],
+        });
+        await AssignedRole.save(holders.map((user) => AssignedRole.create({ roleId: role.id, userId: user.id })));
+        return role;
+      };
+      const holderIds = async (role: Role): Promise<number[]> => (
+        await AssignedRole.find({ where: { roleId: role.id } })
+      ).map((a) => a.userId);
+      const cleanUp = async (...roles: Role[]) => {
+        for (const role of roles) {
+          await AuditLogEntry.delete({ entityType: AuditEntityType.ROLE, entityId: String(role.id) });
+          await Role.remove(role);
+        }
+      };
+
+      it('should keep the last role managers and record nothing when the new list is empty', async () => {
+        const holders = await (await UserFactory()).clone(2);
+        const role = await makeManagerRole('LDAP last managers', holders);
+        try {
+          const result = await ctx.manager.setRoleUsers([], role.name, SystemActor.LDAP_SYNC);
+
+          expect(result).to.deep.equal([]);
+          expect(await holderIds(role)).to.have.members(holders.map((u) => u.id));
+          expect(await AuditLogEntry.count({
+            where: { entityType: AuditEntityType.ROLE, entityId: String(role.id) },
+          })).to.equal(0);
+        } finally {
+          await cleanUp(role);
+        }
+      });
+      it('should replace the last role manager by a new active one', async () => {
+        const [previous, next] = await (await UserFactory()).clone(2);
+        const role = await makeManagerRole('LDAP replaced manager', [previous]);
+        try {
+          await ctx.manager.setRoleUsers([next], role.name, SystemActor.LDAP_SYNC);
+
+          expect(await holderIds(role)).to.deep.equal([next.id]);
+        } finally {
+          await cleanUp(role);
+        }
+      });
+      it('should add an inactive user but keep the last active role manager', async () => {
+        const [previous, inactive] = await (await UserFactory()).clone(2);
+        await User.update(inactive.id, { active: false });
+        const role = await makeManagerRole('LDAP inactive manager', [previous]);
+        try {
+          await ctx.manager.setRoleUsers([inactive], role.name, SystemActor.LDAP_SYNC);
+
+          expect(await holderIds(role)).to.have.members([previous.id, inactive.id]);
+        } finally {
+          await cleanUp(role);
+        }
+      });
+      it('should remove every user when another role still lets someone manage roles', async () => {
+        const [holder, other] = await (await UserFactory()).clone(2);
+        const role = await makeManagerRole('LDAP emptied managers', [holder]);
+        const otherRole = await makeManagerRole('Other managers', [other]);
+        try {
+          await ctx.manager.setRoleUsers([], role.name, SystemActor.LDAP_SYNC);
+
+          expect(await holderIds(role)).to.deep.equal([]);
+        } finally {
+          await cleanUp(role, otherRole);
+        }
+      });
     });
     it('should record removed users even when no users are added', async () => {
       const [removed] = await (await UserFactory()).clone(1);
