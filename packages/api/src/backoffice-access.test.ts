@@ -420,20 +420,18 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates PaymentRequests strictly on all get, create, or update', () => {
-    for (const action of ['get', 'create', 'update'] as const) {
-      const check = checkerFor([
-        { action, relation: 'all', resource: 'PaymentRequest', attributes: ['*'] },
-      ]);
-      expect(canOpenPaymentRequests(check)).toBe(true);
-      expect(hasAnyBackofficeCapability(check)).toBe(true);
-    }
+  it('gates PaymentRequests on get:all only, which the list needs', () => {
+    const readOnly = checkerFor([
+      { action: 'get', relation: 'all', resource: 'PaymentRequest', attributes: ['*'] },
+    ]);
+    expect(canOpenPaymentRequests(readOnly)).toBe(true);
+    expect(hasAnyBackofficeCapability(readOnly)).toBe(true);
     expect(
       canOpenPaymentRequests(
         checkerFor([
+          { action: 'create', relation: 'all', resource: 'PaymentRequest', attributes: ['*'] },
+          { action: 'update', relation: 'all', resource: 'PaymentRequest', attributes: ['*'] },
           { action: 'get', relation: 'own', resource: 'PaymentRequest', attributes: ['*'] },
-          { action: 'create', relation: 'own', resource: 'PaymentRequest', attributes: ['*'] },
-          { action: 'update', relation: 'own', resource: 'PaymentRequest', attributes: ['*'] },
         ]),
       ),
     ).toBe(false);

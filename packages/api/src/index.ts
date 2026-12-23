@@ -483,6 +483,33 @@ export {
   type PayoutRequestsListParams,
   type PayoutRequestState,
 } from './domains/payout-requests';
+export type {
+  BasePaymentRequestResponse,
+  CreatedPaymentRequestResponse,
+  CreatePaymentRequestRequest,
+  MarkFulfilledExternallyRequest,
+  PaginatedBasePaymentRequestResponse,
+  PaymentRequestErrorResponse,
+} from './generated/types.gen';
+export {
+  cancelPaymentRequestOptions,
+  createPaymentRequestOptions,
+  isPaymentRequestOutcomeUnknown,
+  markPaymentRequestPaidOptions,
+  PAYMENT_REQUESTS_PAGE_SIZE,
+  paymentRequestDetailOptions,
+  paymentRequestFailure,
+  paymentRequestsListOptions,
+  useCancelPaymentRequest,
+  useCreatePaymentRequest,
+  useMarkPaymentRequestPaid,
+  usePaymentRequest,
+  usePaymentRequests,
+  type PaymentRequestErrorCode,
+  type PaymentRequestFailure,
+  type PaymentRequestsListParams,
+  type PaymentRequestStatus,
+} from './domains/payment-requests';
 export {
   accountLookupOptions,
   auditLogEntriesOptions,
