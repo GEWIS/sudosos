@@ -97,6 +97,13 @@ export function formatSellerPayoutNumber(id: number): string {
   return `SDS-SP-${String(id).padStart(4, '0')}`;
 }
 
+export function formatEuroCents(cents: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'EUR',
+  }).format(cents / 100);
+}
+
 export function formatOrganName(user: {
   id?: number;
   firstName?: string | null;
