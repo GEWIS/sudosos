@@ -477,13 +477,13 @@ export default class PaymentRequestService extends WithManager {
   }
 
   /**
-   * Refuse to close a request that can still be paid. Call it while holding the lock of
-   * {@link lockPendingRequest}, which starting a payment takes too.
+   * Refuse to start or close a request that can still be paid. Call it while holding the
+   * lock of {@link lockPendingRequest}.
    * @param requestId - The id of the locked request.
    * @param resolvedIntentIds - Intents already known to be cancelled at Stripe.
    * @throws PaymentInProgressError if any other intent is open.
    */
-  private async assertNoOpenIntents(requestId: string, resolvedIntentIds: number[]): Promise<void> {
+  public async assertNoOpenIntents(requestId: string, resolvedIntentIds: number[]): Promise<void> {
     const open = await this.getOpenPaymentIntents(requestId);
     if (open.some((intent) => !resolvedIntentIds.includes(intent.id))) {
       throw new PaymentInProgressError(requestId);

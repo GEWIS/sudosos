@@ -318,6 +318,59 @@ export default class StripeService extends WithManager {
     return payable;
   }
 
+  /**
+   * Resume the open checkout of one payment request, or refuse when a payment is already in
+   * progress. Older open intents are cancelled so only one intent stays payable. Only an intent
+   * in `requires_payment_method` can be resumed in Payment Element; intents in `requires_action`
+   * or `requires_confirmation` are cancelled along with any older intents so the caller creates
+   * a fresh one.
+   *
+   * This talks to Stripe, so call it outside a transaction.
+   * @param paymentIntents - Open payment intents of one payment request.
+   * @returns `'IN_PROGRESS'` if a payment may still succeed, `undefined` if no resumable intent
+   *   remains at Stripe, or the newest intent to resume.
+   * @throws ExternalServiceError if Stripe returns no usable client secret.
+   */
+  public async resumePaymentIntent(
+    paymentIntents: StripePaymentIntent[],
+  ): Promise<'IN_PROGRESS' | { stripeId: string, clientSecret: string } | undefined> {
+    const newestFirst = [...paymentIntents].sort((a, b) => b.id - a.id);
+    const intents: {
+      intent: StripePaymentIntent,
+      status: Stripe.PaymentIntent.Status,
+      clientSecret: string | null,
+    }[] = [];
+    for (const intent of newestFirst) {
+      const { status, client_secret: clientSecret } = await this.stripe.paymentIntents.retrieve(intent.stripeId);
+      if (status === 'canceled') continue;
+      intents.push({ intent, status, clientSecret });
+    }
+
+    const resumed = intents[0];
+    if (!resumed) return undefined;
+    if (intents.some(({ status }) => !CANCELLABLE_PAYMENT_INTENT_STATUSES.includes(status))) {
+      return 'IN_PROGRESS';
+    }
+
+    // Payment Element rejects intents in `requires_action` or `requires_confirmation` with
+    // `payment_intent_unexpected_state` (e.g. after backing out of an iDEAL redirect or 3DS
+    // challenge). Cancel every open intent so the caller mints a clean `requires_payment_method` one.
+    if (resumed.status !== 'requires_payment_method') {
+      const payable = await this.cancelOpenPaymentIntents(intents.map(({ intent }) => intent));
+      return payable.length > 0 ? 'IN_PROGRESS' : undefined;
+    }
+
+    const others = intents.slice(1).map(({ intent }) => intent);
+    if (others.length > 0 && (await this.cancelOpenPaymentIntents(others)).length > 0) {
+      return 'IN_PROGRESS';
+    }
+
+    if (!resumed.clientSecret?.trim()) {
+      throw new ExternalServiceError('Stripe did not return a usable client secret.');
+    }
+    return { stripeId: resumed.intent.stripeId, clientSecret: resumed.clientSecret };
+  }
+
   public static async getOwnStripeDeposit(
     id: number, userId: number, manager: EntityManager = AppDataSource.manager,
   ): Promise<StripeDeposit | undefined> {

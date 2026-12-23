@@ -374,7 +374,7 @@ export default class PaymentRequestController extends BaseController {
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
    * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary (`INVALID_BENEFICIARY`)
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentAuthenticated(req: RequestWithToken, res: Response): Promise<void> {
@@ -397,6 +397,10 @@ export default class PaymentRequestController extends BaseController {
       };
       res.status(200).json(response);
     } catch (e) {
+      if (e instanceof PaymentInProgressError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'PAYMENT_IN_PROGRESS', e.message);
+        return;
+      }
       if (e instanceof IllegalPaymentRequestTransitionError) {
         sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;

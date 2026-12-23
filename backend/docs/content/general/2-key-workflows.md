@@ -173,7 +173,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - the amount must be positive and in the system currency and precision (`400 INVALID_AMOUNT`)
 - a request of a deleted user cannot be marked fulfilled (`409 USER_DELETED`), because that would credit a closed account
 - the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
-- `startPayment` rejects non-`PENDING` requests
+- `startPayment` rejects non-`PENDING` requests. Starting again returns the checkout that is still open, on any device, so a request has one payable intent; while a payment is processing it answers `409 PAYMENT_IN_PROGRESS`.
 - cancelling and marking fulfilled first cancel every open Stripe intent of the request, so an abandoned checkout cannot be paid later. While a payment is processing they answer `409 PAYMENT_IN_PROGRESS` and change nothing
 - once a Stripe payment settles the request, its other open checkouts are cancelled at Stripe
 - a Stripe payment that succeeds after the request was paid or cancelled is not credited. It is logged as `payment_request.settle.already_closed` and recorded in the audit log as `payment_request.settle_refused`, both with the Stripe id, and needs a manual refund in Stripe

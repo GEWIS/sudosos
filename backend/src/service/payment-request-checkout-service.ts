@@ -39,6 +39,7 @@ import PaymentRequestService from './payment-request-service';
 import StripeService from './stripe-service';
 import WithManager from '../database/with-manager';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
+import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import AuditService, { AuditActor } from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
@@ -66,9 +67,10 @@ export default class PaymentRequestCheckoutService extends WithManager {
    * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
    * @throws InvalidPaymentRequestBeneficiaryError if the beneficiary is no
    *   longer payable (soft-deleted, type became invalid, etc.).
+   * @throws PaymentInProgressError if a payment for the request may still succeed.
    *
-   * @returns the created Stripe PaymentIntent's ID and the
-   *   Stripe `client_secret` the caller forwards to the browser.
+   * @returns the open Stripe PaymentIntent's ID and the Stripe `client_secret` the caller
+   *   forwards to the browser. Returns the checkout that is still open when there is one.
    */
   public async startPayment(
     request: PaymentRequest, actor: AuditActor,
@@ -76,34 +78,58 @@ export default class PaymentRequestCheckoutService extends WithManager {
     PaymentRequestService.assertPending(request, 'start payment on');
     PaymentRequestService.validatePayable(request.for);
 
+    const open = await new PaymentRequestService(this.manager).getOpenPaymentIntents(request.id);
+    if (open.length > 0) {
+      const resumed = await this.resumeCheckout(request.id, open);
+      if (resumed) return resumed;
+    }
+
     // The attempt is saved in the same transaction as the intent: an intent without one could be
     // paid but never settle the request.
-    const { stripePaymentIntent, clientSecret } = await new StripeService(this.manager).createStripePaymentIntent(
-      request.for,
-      request.amount,
-      'digital',
-      { paymentRequestId: request.id },
-      async (manager, paymentIntent) => {
-        const attempt = new PaymentRequestAttempt();
-        attempt.paymentRequest = request;
-        attempt.paymentIntent = paymentIntent;
-        const saved = await manager.getRepository(PaymentRequestAttempt).save(attempt);
-        await new AuditService(manager).log(actor, {
-          action: AuditAction.PAYMENT_REQUEST_START,
-          entityType: AuditEntityType.PAYMENT_REQUEST,
-          entityId: request.id,
-          changes: { stripeId: paymentIntent.stripeId, amount: request.amount.toObject() },
-        });
-        return saved;
-      },
-      async (manager) => {
-        // Lock before any read or insert in the transaction: the request may have been closed
-        // while Stripe was called, and closing checks open attempts under the same lock.
-        await new PaymentRequestService(manager).lockPendingRequest(request.id, 'start payment on');
-      },
-    );
+    try {
+      const { stripePaymentIntent, clientSecret } = await new StripeService(this.manager).createStripePaymentIntent(
+        request.for,
+        request.amount,
+        'digital',
+        { paymentRequestId: request.id },
+        async (manager, paymentIntent) => {
+          const attempt = new PaymentRequestAttempt();
+          attempt.paymentRequest = request;
+          attempt.paymentIntent = paymentIntent;
+          const saved = await manager.getRepository(PaymentRequestAttempt).save(attempt);
+          await new AuditService(manager).log(actor, {
+            action: AuditAction.PAYMENT_REQUEST_START,
+            entityType: AuditEntityType.PAYMENT_REQUEST,
+            entityId: request.id,
+            changes: { stripeId: paymentIntent.stripeId, amount: request.amount.toObject() },
+          });
+          return saved;
+        },
+        async (manager) => {
+          // Lock before any read or insert in the transaction: the request may have been closed
+          // while Stripe was called, and closing checks open attempts under the same lock.
+          const service = new PaymentRequestService(manager);
+          await service.lockPendingRequest(request.id, 'start payment on');
+          // Another start may have saved an intent while Stripe was called.
+          await service.assertNoOpenIntents(request.id, open.map((intent) => intent.id));
+        },
+      );
 
-    return { intentId: stripePaymentIntent.stripeId, clientSecret };
+      return { intentId: stripePaymentIntent.stripeId, clientSecret };
+    } catch (error) {
+      if (!(error instanceof PaymentInProgressError)) throw error;
+      const service = new PaymentRequestService(this.manager);
+      const currentOpen = await service.getOpenPaymentIntents(request.id);
+      if (currentOpen.length > 0) {
+        const resumed = await this.resumeCheckout(request.id, currentOpen);
+        if (resumed) return resumed;
+      }
+      // If the request settled or was closed while racing, report the terminal state
+      // instead of a stale PaymentInProgressError.
+      const fresh = await service.getPaymentRequest(request.id);
+      if (fresh) PaymentRequestService.assertPending(fresh, 'start payment on');
+      throw error;
+    }
   }
 
   /**
@@ -171,6 +197,21 @@ export default class PaymentRequestCheckoutService extends WithManager {
         }, error);
       }
     }
+  }
+
+  /**
+   * Continue the open checkout of a request, or report a payment in progress.
+   * @returns The resumed checkout, or `undefined` when no open intent is left to resume.
+   * @throws PaymentInProgressError if a payment for the request may still succeed.
+   */
+  private async resumeCheckout(
+    requestId: string,
+    open: StripePaymentIntent[],
+  ): Promise<{ intentId: string; clientSecret: string } | undefined> {
+    const resumed = await new StripeService(this.manager).resumePaymentIntent(open);
+    if (resumed === 'IN_PROGRESS') throw new PaymentInProgressError(requestId);
+    if (!resumed) return undefined;
+    return { intentId: resumed.stripeId, clientSecret: resumed.clientSecret };
   }
 
   /**
