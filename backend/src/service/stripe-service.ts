@@ -50,6 +50,9 @@ import BalanceService from './balance-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViolationError } from '../errors';
+import {
+  hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentProcessing,
+} from '../helpers/payment-intent-state';
 
 export { STRIPE_API_VERSION };
 
@@ -70,6 +73,11 @@ export type StartStripeDepositError = 'AMOUNT_TOO_LOW' | 'AMOUNT_TOO_HIGH' | 'ID
 export type StartStripeDepositResult =
   | { deposit: StripeDeposit, clientSecret: string }
   | { error: StartStripeDepositError };
+
+/**
+ * Why a start must not create a new deposit: it is refused, or it repeats an earlier start.
+ */
+type DepositStartStop = { error: StartStripeDepositError } | { replay: StripeDeposit };
 
 /**
  * A normalised view of a Stripe Terminal reader, as used internally by
@@ -178,15 +186,11 @@ export default class StripeService extends WithManager {
       relations: { stripePaymentIntent: { paymentIntentStatuses: true } },
     });
     const since = now.getTime() - DEPOSIT_RESERVATION_WINDOW_MS;
-    return deposits.filter((d) => {
-      const states = new Set(d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state));
-      // Stripe accepted a cancellation through the API before the webhook records its status.
-      if (d.stripePaymentIntent.cancelledWithAPI || states.has(StripePaymentIntentState.CANCELLED)) return false;
+    return deposits.filter(({ stripePaymentIntent, createdAt }) => {
+      if (isPaymentIntentCancelled(stripePaymentIntent)) return false;
       // A paid deposit whose settlement failed is still waiting for Stripe's retry or recovery.
-      if (d.stripePaymentIntent.settlementFailedAt) return true;
-      if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)
-        && !states.has(StripePaymentIntentState.FAILED)) return true;
-      return d.createdAt.getTime() >= since;
+      if (stripePaymentIntent.settlementFailedAt) return true;
+      return isPaymentIntentProcessing(stripePaymentIntent) || createdAt.getTime() >= since;
     }).reduce((sum, d) => sum + d.stripePaymentIntent.amount.getAmount(), 0);
   }
 
@@ -243,16 +247,7 @@ export default class StripeService extends WithManager {
       },
     });
 
-    return deposits.filter((d) => {
-      const statuses = d.stripePaymentIntent?.paymentIntentStatuses ?? [];
-      const hasProcessing = statuses.some((s) => s.state === StripePaymentIntentState.PROCESSING);
-      const isTerminal = statuses.some(
-        (s) => s.state === StripePaymentIntentState.SUCCEEDED
-          || s.state === StripePaymentIntentState.FAILED
-          || s.state === StripePaymentIntentState.CANCELLED,
-      );
-      return hasProcessing && !isTerminal;
-    });
+    return deposits.filter((d) => isPaymentIntentProcessing(d.stripePaymentIntent));
   }
 
   /**
@@ -269,10 +264,7 @@ export default class StripeService extends WithManager {
       where: { to: { id: userId }, transfer: IsNull() },
       relations: { stripePaymentIntent: { paymentIntentStatuses: true } },
     });
-    return deposits.filter((d) => !d.stripePaymentIntent.cancelledWithAPI
-      && !d.stripePaymentIntent.paymentIntentStatuses.some(
-        (s) => s.state === StripePaymentIntentState.CANCELLED,
-      ));
+    return deposits.filter((d) => !isPaymentIntentCancelled(d.stripePaymentIntent));
   }
 
   /**
@@ -337,33 +329,39 @@ export default class StripeService extends WithManager {
   }
 
   public static asStripeDepositReceiptResponse(deposit: StripeDeposit): StripeDepositReceiptResponse {
-    const { id, stripePaymentIntent, transfer } = deposit;
-    const { amount, paymentIntentStatuses } = stripePaymentIntent;
-    const receipt: StripeDepositReceiptResponse = {
-      id, amount: amount.toObject(), status: 'PENDING', transferId: null,
+    const status = StripeService.getReceiptStatus(deposit);
+    return {
+      id: deposit.id,
+      amount: deposit.stripePaymentIntent.amount.toObject(),
+      status,
+      transferId: status === 'POSTED' ? deposit.transfer.id : null,
     };
+  }
 
-    // Events are unordered. Success and cancellation are final and exclude each other, so both
-    // together cannot confirm an outcome. A failure only ends one attempt: the same intent can
-    // still succeed or be cancelled, and that outcome wins.
-    const states = new Set(paymentIntentStatuses.map((event) => event.state));
-    const succeeded = states.has(StripePaymentIntentState.SUCCEEDED);
-    const cancelled = states.has(StripePaymentIntentState.CANCELLED);
-    if (succeeded && cancelled) return receipt;
+  /**
+   * Events are unordered. Success and cancellation are final and exclude each other, so both
+   * together cannot confirm an outcome. A failure only ends one attempt: the same intent can
+   * still succeed or be cancelled, and that outcome wins.
+   */
+  private static getReceiptStatus(
+    { stripePaymentIntent, transfer, to }: StripeDeposit,
+  ): StripeDepositReceiptResponse['status'] {
+    const { amount } = stripePaymentIntent;
+    const succeeded = hasPaymentIntentState(stripePaymentIntent, StripePaymentIntentState.SUCCEEDED);
+    const cancelled = hasPaymentIntentState(stripePaymentIntent, StripePaymentIntentState.CANCELLED);
 
-    if (transfer) {
-      if (succeeded && transfer.fromId === null
-        && transfer.toId === deposit.to.id && amount.getAmount() > 0 && amount.equalsTo(transfer.amountInclVat)) {
-        return { ...receipt, status: 'POSTED', transferId: transfer.id };
-      }
-      return receipt;
+    if (succeeded && !cancelled) {
+      const credited = transfer && transfer.fromId === null && transfer.toId === to.id
+        && amount.getAmount() > 0 && amount.equalsTo(transfer.amountInclVat);
+      return credited ? 'POSTED' : 'PENDING';
     }
+    // The events contradict each other, or there is a transfer without a success.
+    if (succeeded || transfer) return 'PENDING';
 
-    if (succeeded) return receipt;
-    if (cancelled) receipt.status = 'CANCELLED';
-    else if (states.has(StripePaymentIntentState.FAILED)) receipt.status = 'FAILED';
-    else if (states.has(StripePaymentIntentState.PROCESSING)) receipt.status = 'PROCESSING';
-    return receipt;
+    if (cancelled) return 'CANCELLED';
+    if (hasPaymentIntentState(stripePaymentIntent, StripePaymentIntentState.FAILED)) return 'FAILED';
+    if (hasPaymentIntentState(stripePaymentIntent, StripePaymentIntentState.PROCESSING)) return 'PROCESSING';
+    return 'PENDING';
   }
 
   public static async getStripeDeposit(
@@ -577,83 +575,98 @@ export default class StripeService extends WithManager {
   public async startStripeDeposit(
     user: User, amount: Dinero, idempotencyKey?: string,
   ): Promise<StartStripeDepositResult> {
-    type StartStep = StartStripeDepositResult | { replay: StripeDeposit };
-    const storedKey = idempotencyKey === undefined ? undefined : StripeService.hashIdempotencyKey(idempotencyKey);
+    const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
 
-    /** Why this start must not create a new deposit, or undefined when it may. */
-    const check = async (manager: EntityManager, lockRows: boolean): Promise<StartStep | undefined> => {
-      if (lockRows) {
-        // Serialise deposit starts for this user across processes.
-        const lockedUser = await manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
-          .where('u.id = :id', { id: user.id }).getOne();
-        if (!lockedUser || lockedUser.deleted) {
-          throw new ConflictError('Cannot start deposit for deleted user.');
-        }
-      }
-
-      if (storedKey !== undefined) {
-        const existing = await manager.findOne(StripeDeposit, {
-          where: { to: { id: user.id }, idempotencyKey: storedKey },
-        });
-        if (existing) {
-          if (!existing.stripePaymentIntent.amount.equalsTo(amount)) return { error: 'IDEMPOTENCY_KEY_REUSED' };
-          return { replay: existing };
-        }
-      }
-
-      const request: StripeRequest = { amount: amount.toObject() };
-      const balance = await new BalanceService(manager).getBalance(user.id);
-      if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) return { error: 'AMOUNT_TOO_LOW' };
-
-      const reserved = await new StripeService(manager, this.stripe).getReservedDepositAmount(user.id);
-      if (!StripeService.validateStripeRequestMaximumAmount(balance, request, reserved)) {
-        return { error: 'AMOUNT_TOO_HIGH' };
-      }
-      return undefined;
-    };
-
-    const locked = <T>(work: (manager: EntityManager, lockRows: boolean) => Promise<T>): Promise<T> => (
-      Config.get().database.isSqlite
-        ? work(this.manager, false)
-        : runInTransaction(this.manager, (manager) => work(manager, true)));
-
-    const step = await StripeService.withDepositLock(user.id, async (): Promise<StartStep> => {
+    const result = await StripeService.withDepositLock(user.id, async () => {
       // Check first, so a refused start creates no intent at Stripe.
-      const refused = await locked(check);
-      if (refused) return refused;
-
-      const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital');
-
-      // Check again: another process may have started a deposit while Stripe was called.
-      let saved: StartStep;
-      try {
-        saved = await locked(async (manager, lockRows) => {
-          const refusedNow = await check(manager, lockRows);
-          if (refusedNow) return refusedNow;
-          // Webhooks must only see a committed wallet intent together with its recipient.
-          // On SQLite the checks run outside a transaction, so open one just for the saves.
-          const deposit = await runInTransaction(manager, async (m) => {
-            const stripePaymentIntent = await StripeService.savePaymentIntent(m, paymentIntent.id, amount);
-            return StripeService.saveDeposit(m, stripePaymentIntent, user, amount, storedKey ?? null);
-          });
-          return { deposit, clientSecret: paymentIntent.client_secret };
-        });
-      } catch (error) {
-        await this.cancelUnsavedPaymentIntent(paymentIntent.id);
-        throw error;
-      }
-      if (!('deposit' in saved)) await this.cancelUnsavedPaymentIntent(paymentIntent.id);
-      return saved;
+      const stop = await this.runWithRowLocks((service) => service.checkDepositStart(user, amount, storedKey));
+      return stop ?? this.createCheckedDeposit(user, amount, storedKey);
     });
+    if (!('replay' in result)) return result;
 
-    if ('replay' in step) {
-      // Retrieve outside the DB transaction so Stripe I/O does not hold a pooled connection or row lock.
-      const intent = await this.stripe.paymentIntents.retrieve(step.replay.stripePaymentIntent.stripeId);
-      if (!intent.client_secret?.trim()) throw new ExternalServiceError('Stripe did not return a usable client secret.');
-      return { deposit: step.replay, clientSecret: intent.client_secret };
+    // Retrieve outside the DB transaction so Stripe I/O does not hold a pooled connection or row lock.
+    const intent = await this.stripe.paymentIntents.retrieve(result.replay.stripePaymentIntent.stripeId);
+    if (!intent.client_secret?.trim()) throw new ExternalServiceError('Stripe did not return a usable client secret.');
+    return { deposit: result.replay, clientSecret: intent.client_secret };
+  }
+
+  /**
+   * Create the payment intent at Stripe, then check the start again and save the deposit. The
+   * intent is cancelled at Stripe when no deposit is saved for it.
+   */
+  private async createCheckedDeposit(
+    user: User, amount: Dinero, storedKey: string | null,
+  ): Promise<StartStripeDepositResult | DepositStartStop> {
+    const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital');
+
+    let result: StartStripeDepositResult | DepositStartStop;
+    try {
+      result = await this.runWithRowLocks(async (service) => {
+        // Check again: another process may have started a deposit while Stripe was called.
+        const stop = await service.checkDepositStart(user, amount, storedKey);
+        if (stop) return stop;
+        // Webhooks must only see a committed wallet intent together with its recipient.
+        // On SQLite the checks run outside a transaction, so open one just for the saves.
+        const deposit = await runInTransaction(service.manager, async (manager) => {
+          const stripePaymentIntent = await StripeService.savePaymentIntent(manager, paymentIntent.id, amount);
+          return StripeService.saveDeposit(manager, stripePaymentIntent, user, amount, storedKey);
+        });
+        return { deposit, clientSecret: paymentIntent.client_secret };
+      });
+    } catch (error) {
+      await this.cancelUnsavedPaymentIntent(paymentIntent.id);
+      throw error;
+    }
+    if (!('deposit' in result)) await this.cancelUnsavedPaymentIntent(paymentIntent.id);
+    return result;
+  }
+
+  /**
+   * Run the work in a transaction, so the row locks it takes are held until it is done.
+   * SQLite has no row locks, so there it runs without one.
+   * @param work - The work to run, with the service to use for it.
+   */
+  private runWithRowLocks<T>(work: (service: StripeService) => Promise<T>): Promise<T> {
+    if (Config.get().database.isSqlite) return work(this);
+    return runInTransaction(this.manager, (manager) => work(new StripeService(manager, this.stripe)));
+  }
+
+  /**
+   * Check whether the user may start a deposit, with a lock on the user where the database has
+   * row locks. Call it through {@link runWithRowLocks}.
+   * @returns Why the start must not create a new deposit, or undefined when it may.
+   */
+  private async checkDepositStart(
+    user: User, amount: Dinero, storedKey: string | null,
+  ): Promise<DepositStartStop | undefined> {
+    if (!Config.get().database.isSqlite) {
+      // Serialise deposit starts for this user across processes.
+      const lockedUser = await this.manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
+        .where('u.id = :id', { id: user.id }).getOne();
+      if (!lockedUser || lockedUser.deleted) {
+        throw new ConflictError('Cannot start deposit for deleted user.');
+      }
     }
 
-    return step;
+    if (storedKey !== null) {
+      const existing = await this.manager.findOne(StripeDeposit, {
+        where: { to: { id: user.id }, idempotencyKey: storedKey },
+      });
+      if (existing) {
+        if (!existing.stripePaymentIntent.amount.equalsTo(amount)) return { error: 'IDEMPOTENCY_KEY_REUSED' };
+        return { replay: existing };
+      }
+    }
+
+    const request: StripeRequest = { amount: amount.toObject() };
+    const balance = await new BalanceService(this.manager).getBalance(user.id);
+    if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) return { error: 'AMOUNT_TOO_LOW' };
+
+    const reserved = await this.getReservedDepositAmount(user.id);
+    if (!StripeService.validateStripeRequestMaximumAmount(balance, request, reserved)) {
+      return { error: 'AMOUNT_TOO_HIGH' };
+    }
+    return undefined;
   }
 
   /**

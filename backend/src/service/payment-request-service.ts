@@ -44,6 +44,7 @@ import AuditService from './audit-service';
 import UserService from './user-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { PaginationParameters } from '../helpers/pagination';
+import { hasPaymentIntentState, isPaymentIntentCancelled } from '../helpers/payment-intent-state';
 import { toMySQLString } from '../helpers/timestamps';
 import Notifier from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
@@ -447,9 +448,8 @@ export default class PaymentRequestService extends WithManager {
       where: { paymentRequestUuid: requestId },
       relations: { paymentIntent: { paymentIntentStatuses: true } },
     });
-    return attempts.map((attempt) => attempt.paymentIntent).filter((intent) => !intent.cancelledWithAPI
-      && !intent.paymentIntentStatuses.some((s) => s.state === StripePaymentIntentState.SUCCEEDED
-        || s.state === StripePaymentIntentState.CANCELLED));
+    return attempts.map((attempt) => attempt.paymentIntent).filter((intent) => !isPaymentIntentCancelled(intent)
+      && !hasPaymentIntentState(intent, StripePaymentIntentState.SUCCEEDED));
   }
 
   /**
