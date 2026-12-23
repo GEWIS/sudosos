@@ -1,0 +1,160 @@
+{
+  "nav": "Payment requests",
+  "title": "Payment requests",
+  "states": {
+    "PENDING": "Pending",
+    "PAID": "Paid",
+    "EXPIRED": "Expired",
+    "CANCELLED": "Cancelled"
+  },
+  "actions": {
+    "create": "New payment request",
+    "clearFilters": "Clear filters",
+    "retry": "Try again",
+    "previous": "Previous",
+    "next": "Next",
+    "backToList": "Back to payment requests",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyLink": "Copy payment link",
+    "close": "Close",
+    "dialogCancel": "Cancel",
+    "submit": "Create payment request",
+    "submitting": "Creating...",
+    "done": "Done",
+    "cancel": "Cancel request",
+    "keep": "Keep request",
+    "confirmCancel": "Confirm cancellation",
+    "markPaid": "Mark paid",
+    "confirmMarkPaid": "Mark {{amount}} paid",
+    "working": "Working...",
+    "viewList": "View the list",
+    "checkRequest": "Check the request"
+  },
+  "filters": {
+    "statusLabel": "Status",
+    "beneficiaryLabel": "Beneficiary",
+    "beneficiaryPlaceholder": "Search beneficiary...",
+    "creatorLabel": "Creator",
+    "creatorPlaceholder": "Search creator...",
+    "fromLabel": "Created from",
+    "tillLabel": "Created till",
+    "noMatch": "No matching users found.",
+    "searching": "Searching...",
+    "searchError": "Could not search users."
+  },
+  "table": {
+    "beneficiary": "Beneficiary",
+    "amount": "Amount",
+    "status": "Status",
+    "expiresAt": "Expires",
+    "creator": "Creator",
+    "createdAt": "Created",
+    "inactive": "Inactive",
+    "empty": "No payment requests yet.",
+    "noMatches": "No payment requests match the current filters.",
+    "loadError": "Could not load payment requests.",
+    "pageSummary": "Page {{page}} of {{totalPages}} ({{count}} total)",
+    "pageSize": "Rows",
+    "paginationNav": "Payment requests pagination",
+    "goToPage": "Go to page {{page}}",
+    "refreshError": "Could not refresh payment requests."
+  },
+  "notEnabled": {
+    "title": "Payment links are not enabled on this server",
+    "description": "Payment requests need online payments to be configured."
+  },
+  "noAccess": {
+    "title": "No access to payment requests",
+    "description": "Your account does not have permission to view payment requests."
+  },
+  "create": {
+    "title": "New payment request",
+    "description": "The beneficiary gets an email with a payment link. Paying it adds the amount to their balance.",
+    "beneficiaryLabel": "Beneficiary",
+    "beneficiaryPlaceholder": "Search by name...",
+    "ineligible": "Cannot receive payment links",
+    "inactive": "Inactive",
+    "balanceLabel": "Current balance",
+    "payOffDebt": "Pay off debt ({{amount}})",
+    "debtDescription": "Debt payoff",
+    "amountLabel": "Amount (EUR)",
+    "amountPlaceholder": "0.00",
+    "expiryLabel": "Expires at",
+    "presets": "Expiry presets",
+    "preset": "{{days}} days",
+    "descriptionLabel": "Description (optional)",
+    "createdTitle": "Payment request created",
+    "createdSummary": "{{amount}} for {{name}}.",
+    "emailSent": "The link was emailed to {{recipient}}.",
+    "emailNotSent": "No email was sent. Pass the link on to {{name}} yourself.",
+    "validation": {
+      "beneficiaryRequired": "Select a beneficiary.",
+      "amountInvalid": "Enter an amount above €0 with at most two decimals.",
+      "expiryRequired": "Enter an expiry date and time.",
+      "expiryPast": "The expiry must be in the future.",
+      "descriptionTooLong": "The description must be 255 characters or fewer."
+    },
+    "balanceError": "Could not load the balance, so the debt cannot be filled in."
+  },
+  "share": {
+    "label": "Payment link",
+    "copyFailed": "Could not copy the link. Select it and copy it yourself."
+  },
+  "detail": {
+    "requestCard": "Request",
+    "actionsCard": "Actions",
+    "beneficiary": "Beneficiary",
+    "inactiveBadge": "Inactive",
+    "deletedBadge": "Deleted",
+    "amount": "Amount",
+    "description": "Description",
+    "noDescription": "No description",
+    "createdAt": "Created",
+    "updatedAt": "Last updated",
+    "expiresAt": "Expires",
+    "creator": "Created by",
+    "reference": "Reference",
+    "paidOnline": "Paid online",
+    "markedPaid": "Marked paid by {{name}}",
+    "cancelledBy": "Cancelled by {{name}}",
+    "cancelled": "Cancelled",
+    "expiredHint": "To record a late bank transfer, create a new request for the same amount and mark it paid.",
+    "deletedHint": "This account is deleted, so the request cannot be marked paid.",
+    "accountError": "Could not check the beneficiary account, so the request cannot be marked paid.",
+    "notFoundTitle": "Payment request not found",
+    "notFoundDescription": "This payment request does not exist or the link is invalid.",
+    "loadError": "Could not load this payment request.",
+    "refreshError": "Could not refresh this payment request.",
+    "version": "Version"
+  },
+  "cancelDialog": {
+    "title": "Cancel payment request",
+    "description": "Cancel the {{amount}} request for {{name}}? The payment link stops working."
+  },
+  "markPaidDialog": {
+    "title": "Mark payment request paid",
+    "description": "This records a bank transfer and adds {{amount}} to the balance of {{name}}. It cannot be undone here.",
+    "reasonLabel": "Reason",
+    "reasonCount": "{{count}} / {{max}} characters",
+    "reasonRequired": "Enter a reason.",
+    "reasonTooLong": "The reason is too long."
+  },
+  "unknown": {
+    "title": "We could not confirm the result",
+    "createBody": "The payment request may have been created. Check the list before you try again, or you could create a second one.",
+    "createConfirm": "I checked the list and the request is not there",
+    "cancelBody": "The request may have been cancelled. Check its status before you try again.",
+    "cancelConfirm": "I checked the request and it was not cancelled",
+    "markPaidBody": "The request may have been marked paid. Check its status before you try again.",
+    "markPaidConfirm": "I checked the request and it was not marked paid",
+    "settled": "The request is now {{status}}.",
+    "listNotRefreshed": "Choose \"View the list\". You can tick this once it has loaded."
+  },
+  "errors": {
+    "notPending": "This request is no longer pending.",
+    "paymentInProgress": "A payment is being processed. Try again in a few minutes.",
+    "forbidden": "You do not have permission to perform this action.",
+    "generic": "Something went wrong. Try again."
+  }
+}

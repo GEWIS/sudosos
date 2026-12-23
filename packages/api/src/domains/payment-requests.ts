@@ -7,7 +7,9 @@ import {
   markPaymentRequestFulfilledExternallyMutation,
 } from '../generated/@tanstack/react-query.gen';
 import type {
+  BasePaymentRequestResponse,
   GetAllPaymentRequestsData,
+  PaginatedBasePaymentRequestResponse,
   PaymentRequestErrorResponse,
 } from '../generated/types.gen';
 import { ApiError } from '../http';
@@ -60,6 +62,21 @@ const PAID_QUERY_IDS = [
   'returnSingleFineHandoutEvent',
   'getFineReport',
 ] as const;
+
+const SERVER_STILL_PENDING_RETRY_MS = 30_000;
+const MAX_TIMER_MS = 2_147_000_000;
+
+function untilExpiry(
+  requests: readonly Pick<BasePaymentRequestResponse, 'status' | 'expiresAt'>[],
+): number | false {
+  const expiries = requests
+    .filter((request) => request.status === 'PENDING')
+    .map((request) => Date.parse(request.expiresAt));
+  if (expiries.length === 0) return false;
+  const remaining = Math.min(...expiries) - Date.now();
+  if (remaining <= 0) return SERVER_STILL_PENDING_RETRY_MS;
+  return Math.min(remaining + 1000, MAX_TIMER_MS);
+}
 
 function isErrorCode(code: unknown): code is PaymentRequestErrorCode {
   return typeof code === 'string' && Object.hasOwn(ERROR_CODES, code);
@@ -136,6 +153,8 @@ export function paymentRequestsListOptions(params: PaymentRequestsListParams = {
     }),
     staleTime: 0,
     refetchOnWindowFocus: true,
+    refetchInterval: (query: { state: { data?: PaginatedBasePaymentRequestResponse } }) =>
+      untilExpiry(query.state.data?.records ?? []),
     retry: false,
   };
 }
@@ -149,6 +168,8 @@ export function paymentRequestDetailOptions(uuid: string) {
     ...getSinglePaymentRequestOptions({ path: { id: uuid } }),
     staleTime: 0,
     refetchOnWindowFocus: true,
+    refetchInterval: (query: { state: { data?: BasePaymentRequestResponse } }) =>
+      untilExpiry(query.state.data ? [query.state.data] : []),
     retry: false,
   };
 }
