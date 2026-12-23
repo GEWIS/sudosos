@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the update-nfc-request-spec.
- *
  * @module internal/spec/update-nfc-request-spec
  */
 
@@ -32,8 +30,7 @@ import AuthenticationService from '../../../service/authentication-service';
 import { DUPLICATE_TOKEN, ZERO_LENGTH_STRING } from './validation-errors';
 
 /**
- * nfcCode may not be empty
- * @param p
+ * Rejects an empty NFC code and one already in use.
  */
 const validNfc = async (p: string) => {
   if (p === '') return toFail(ZERO_LENGTH_STRING());

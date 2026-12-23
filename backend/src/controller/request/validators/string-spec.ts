@@ -19,19 +19,16 @@
  */
 
 /**
- * This is the module page of the string-spec.
- *
  * @module internal/spec/string-spec
  */
 
 import {
   Specification, toFail, toPass, ValidationError,
 } from '../../../helpers/specification-validation';
-import { MAX_STRING_SIZE, NULL_VALUE, ZERO_LENGTH_STRING } from './validation-errors';
+import {
+  MAX_STRING_SIZE, NULL_VALUE, REQUIRED_VALUE, ZERO_LENGTH_STRING,
+} from './validation-errors';
 
-/**
- * Checks if the string attribute is not an empty string.
- */
 export const nonZeroString = (p: string) => {
   if (p === '') {
     return toFail(ZERO_LENGTH_STRING());
@@ -46,6 +43,11 @@ export const maxLength = (length: number) => (p: string) => {
   return toPass(p);
 };
 
+const notUndefined = (p: string) => {
+  if (p === undefined) return toFail(REQUIRED_VALUE());
+  return toPass(p);
+};
+
 export const notNull = (p: string) => {
   if (p === null) return toFail(NULL_VALUE());
   return toPass(p);
@@ -57,10 +59,10 @@ export const notBlank = (p: string) => {
 };
 
 /**
- * Specification for a required, non-empty NOT NULL varchar(255) column.
+ * Specification for a required, non-blank varchar(255) string. Rejects a missing value.
  */
 export function requiredNonEmptyColumnSpec(): Specification<string, ValidationError> {
-  return [notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
+  return [notUndefined, notNull, notBlank, maxLength(255)] as Specification<string, ValidationError>;
 }
 
 /**

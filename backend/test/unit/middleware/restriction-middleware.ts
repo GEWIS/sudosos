@@ -130,7 +130,6 @@ describe('RestrictionMiddleware', (): void => {
     });
 
     it('should not be in maintenance mode by default', async () => {
-      // Check precondition
       await expect(ServerSettingsStore.getInstance().getSettingFromDatabase('maintenanceMode')).to.eventually.equal(false);
 
       const token = await ctx.tokenHandler.signToken({ user: ctx.userAccepted, roles: [] }, '39');
@@ -188,7 +187,6 @@ describe('RestrictionMiddleware', (): void => {
         message: 'Internal server error.',
       });
 
-      // Cleanup
       stub.restore();
     });
     it('should not query the database if endpoint is available during maintenance', async () => {
@@ -336,7 +334,6 @@ describe('RestrictionMiddleware', (): void => {
       });
     });
     it('should reject not accepted users by default', async () => {
-      // sanity check
       ctx.acceptTOS = undefined;
       let token = await ctx.tokenHandler.signToken({
         user: ctx.userAccepted, roles: [], acceptedToS: TermsOfServiceStatus.ACCEPTED,

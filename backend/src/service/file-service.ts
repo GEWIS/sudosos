@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the file-service.
- *
  * @module internal/files
  */
 
@@ -42,9 +40,6 @@ import { getConfiguredLogger } from '../helpers/logging';
 import Config from '../config';
 import { ConfigurationError, InvalidInputError } from '../errors';
 
-/**
- *  Possible storage methods that can be used
- */
 export type StorageMethod = 'disk';
 
 export interface DownloadFileResponse {
@@ -67,9 +62,6 @@ export default class FileService {
     }
   }
 
-  /**
-   * Create a new file in storage, given the provided parameters
-   */
   public async createFile(file: BaseFile, fileData: Buffer): Promise<BaseFile> {
     let location: string;
     try {
@@ -92,23 +84,14 @@ export default class FileService {
     return file;
   }
 
-  /**
-   * Read and return the given file from storage
-   */
   public async getFile(file: BaseFile): Promise<Buffer> {
     return this.fileStorage.getFile(file);
   }
 
-  /**
-   * Remove the given file from storage
-   */
   public async removeFile(file: BaseFile): Promise<void> {
     await this.fileStorage.deleteFile(file);
   }
 
-  /**
-   * Upload a simple file to the database and put in storage
-   */
   public async uploadSimpleFile(
     createdBy: User, uploadedFile: FileUpload, fileEntity: SimpleFileRequest,
   ) {
@@ -124,9 +107,6 @@ export default class FileService {
     return this.createFile(file, uploadedFile.data);
   }
 
-  /**
-   * Get the given simple file object and data from storage
-   */
   public async getSimpleFile(id: number): Promise<DownloadFileResponse | undefined> {
     const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
@@ -138,9 +118,6 @@ export default class FileService {
     return { file, data };
   }
 
-  /**
-   * Delete the simple file with given ID from storage and database
-   */
   public async deleteSimpleFile(id: number): Promise<void> {
     const file = await AppDataSource.manager.findOne(BaseFile, { where: { id } });
 
@@ -154,7 +131,7 @@ export default class FileService {
   /**
    * Upload a pdf file to storage and insert its row.
    * @param pdf - The pdf row to insert
-   * @param fileData - The file data
+   * @param fileData - The contents of the pdf, written to storage before the row is saved
    * @param manager - The entity manager to save with, so the pdf follows the caller's transaction
    */
   public async uploadPdf<S extends Pdf>(
@@ -177,8 +154,8 @@ export default class FileService {
   /**
    * Upload an entity image to the given entity and replace the old one, if it exists.
    * The new file is written before the database is updated, and the old file is only removed after commit,
-   * so a storage or database failure keeps the existing image intact.
-   * @param manager - The entity manager to save with, so the image follows the caller's transaction
+   * so a storage or database failure keeps the existing image intact. Pass the caller's transaction
+   * manager to have the image saved in that transaction.
    */
   public async uploadEntityImage(
     entity: Product, uploadedFile: FileUpload, createdBy: User, manager?: EntityManager,

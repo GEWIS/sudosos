@@ -47,9 +47,6 @@ import User, { TermsOfServiceStatus } from '../entity/user/user';
  * The contents of the JWT used for user authentication.
  */
 export default class JsonWebToken {
-  /**
-   * The token holds a reference to the user to which this token belongs.
-   */
   public user: User;
 
   /**
@@ -70,7 +67,8 @@ export default class JsonWebToken {
    * The ids of the roles in {@link roles} when the token was signed. Ids are
    * never reused, so a role that is deleted, or a new role that takes the name
    * of a deleted or renamed one, never grants its permissions to this token.
-   * Absent in tokens signed before ids were added.
+   * Optional; tokens signed before ids were added lack it. When absent, the
+   * stored role names are kept.
    */
   public roleIds?: number[];
 
@@ -80,20 +78,16 @@ export default class JsonWebToken {
    */
   public overrideMaintenance?: boolean;
 
-  /**
-   * All the organs that the user is a part of.
-   */
   public organs?: User[];
 
   /**
    * The POS identifier. If present, this token is a "lesser" token
    * (restricted access token created via PIN/NFC authentication).
-   * The presence of posId indicates a lesser token.
    */
   public posId?: number;
 
   /**
-   * The JWT expiry field. Set automatically by signing the token.
+   * The JWT issued-at field. Set automatically by signing the token.
    */
   public readonly iat?: number;
 

@@ -20,8 +20,6 @@
 
 
 /**
- * This is the module page of the invalid-input-error.
- *
  * @module internal/errors
  */
 

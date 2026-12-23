@@ -42,7 +42,6 @@ describe('UserSettingsStore', () => {
       user2: undefined,
     };
 
-    // Create test users
     ctx.user1 = Object.assign(new User(), {
       firstName: 'Test',
       lastName: 'User1',
@@ -133,7 +132,7 @@ describe('UserSettingsStore', () => {
     it('should handle undefined language setting', async () => {
       const store = new UserSettingsStore();
 
-      // Set language to undefined (should not store it, return default)
+      // The default language is undefined
       const result = await store.getSetting(ctx.user1.id, 'language');
       expect(result).to.equal(undefined);
     });
@@ -269,22 +268,20 @@ describe('UserSettingsStore', () => {
     it('should only update provided settings', async () => {
       const store = new UserSettingsStore();
 
-      // Set initial values
       await store.setSetting(ctx.user1.id, 'betaEnabled', false);
       await store.setSetting(ctx.user1.id, 'language', 'en-US');
 
-      // Update only betaEnabled
       await store.setSettings(ctx.user1.id, { betaEnabled: true }, ctx.user1);
 
       const settings = await store.getAllSettings(ctx.user1.id);
       expect(settings.betaEnabled).to.equal(true);
-      expect(settings.language).to.equal('en-US'); // Should remain unchanged
+      // Should remain unchanged
+      expect(settings.language).to.equal('en-US');
     });
 
     it('should handle partial updates with undefined values', async () => {
       const store = new UserSettingsStore();
 
-      // Set initial values
       await store.setSetting(ctx.user1.id, 'betaEnabled', true);
       await store.setSetting(ctx.user1.id, 'language', 'nl-NL');
 
@@ -293,7 +290,8 @@ describe('UserSettingsStore', () => {
 
       const settings = await store.getAllSettings(ctx.user1.id);
       expect(settings.betaEnabled).to.equal(true);
-      expect(settings.language).to.equal('nl-NL'); // Should remain unchanged
+      // Should remain unchanged
+      expect(settings.language).to.equal('nl-NL');
     });
 
     it('should handle dashboardTheme in batch update', async () => {

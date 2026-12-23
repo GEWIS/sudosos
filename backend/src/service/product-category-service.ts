@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-category-service.
- *
  * @module catalogue/product-categories
  */
 
@@ -38,17 +36,8 @@ import User from '../entity/user/user';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
-/**
- * Define productCategory filtering parameters used to filter query results.
- */
 export interface ProductCategoryFilterParameters {
-  /**
-   * Filter based on product id.
-   */
   id?: number;
-  /**
-   * Filter based on product owner.
-   */
   name?: string;
   /**
    * Whether to only return root categories (so categories without parents)
@@ -79,16 +68,7 @@ export class ProductCategoryDeleteError extends Error {
   }
 }
 
-/**
- * Service class for the `product category` entity.
- */
 export default class ProductCategoryService extends WithManager {
-  /**
-   * Creates a productCategoryResponse from a productCategory
-   * @param {ProductCategory.model} productCategory - productCategory
-   * @returns {ProductCategoryResponse.model} - a productCategoryResponse
-   * created with the productCategory
-   */
   public static asProductCategoryResponse(productCategory: ProductCategory)
   : ProductCategoryResponse {
     return {
@@ -101,10 +81,6 @@ export default class ProductCategoryService extends WithManager {
     };
   }
 
-  /**
-   * Build FindManyOptions for ProductCategory queries based on the given filter parameters.
-   * @param params - The filtering parameters.
-   */
   public static getOptions(params: ProductCategoryFilterParameters = {}): FindManyOptions<ProductCategory> {
     const filterMapping: FilterMapping = {
       id: 'id',
@@ -122,9 +98,6 @@ export default class ProductCategoryService extends WithManager {
     };
   }
 
-  /**
-   * Query for getting the productCategories.
-   */
   public async getProductCategories(
     filters: ProductCategoryFilterParameters = {}, pagination: PaginationParameters = {},
   ): Promise<[ProductCategory[], number]> {
@@ -134,10 +107,6 @@ export default class ProductCategoryService extends WithManager {
     return this.manager.findAndCount(ProductCategory, { ...options, take, skip });
   }
 
-  /**
-   * Returns a single product category.
-   * @param id - The category to return.
-   */
   public async getSingleProductCategory(id: number): Promise<ProductCategory | undefined> {
     return this.manager.findOne(ProductCategory, ProductCategoryService.getOptions({ id }));
   }
@@ -235,7 +204,7 @@ export default class ProductCategoryService extends WithManager {
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param id - The id of the productCategory that needs to be deleted.
    * @param actor - The user deleting the category, recorded in the audit log.
-   * @throws {ProductCategoryDeleteError} when the category does not exist or is still in use.
+   * @throws ProductCategoryDeleteError when the category does not exist or is still in use.
    */
   public async deleteProductCategory(id: number, actor: User): Promise<ProductCategory> {
     return runInTransaction(this.manager, async (m) => {
@@ -275,11 +244,8 @@ export default class ProductCategoryService extends WithManager {
 
   /**
    * Verifies whether the productCategory request translates to a valid productCategory.
-   * @param {ProductCategoryRequest.model} request
-   * - the productCategory request to verify
-   * @param {number} excludeId
-   * - optional category id being updated (excluded from uniqueness and checked for cycles)
-   * @returns {boolean} - whether productCategory is ok or not
+   * @param request - the productCategory request to verify
+   * @param excludeId - optional category id being updated (excluded from uniqueness and checked for cycles)
    */
   public async verifyProductCategory(
     request: ProductCategoryRequest,

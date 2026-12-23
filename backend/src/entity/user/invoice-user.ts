@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the invoice-user.
- *
  * @module invoicing
  */
 
@@ -43,33 +41,27 @@ export interface InvoiceUserDefaults {
 @Entity()
 export default class InvoiceUser extends BaseEntityWithoutId {
   @PrimaryColumn()
-  // id of the linked user.
   public userId: number;
 
   @OneToOne(() => User, { nullable: false })
   @JoinColumn({ name: 'userId' })
-  // Linked user entity.
   public user: User;
 
+  /** Whether invoices should be generated automatically. */
   @Column({
     default: false,
   })
-  // Whether invoices should be automagically generated if possible.
   public automatic: boolean;
 
   @Column()
-  // Default street to use on invoices.
   public street: string;
 
   @Column()
-  // Default postal code to use on invoices.
   public postalCode: string;
 
   @Column()
-  // Default city to use on invoices.
   public city: string;
 
   @Column()
-  // Default country to use on invoices.
   public country: string;
 }

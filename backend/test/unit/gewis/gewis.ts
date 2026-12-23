@@ -140,7 +140,7 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
     const controller = new UserController({
       specification: spec,
       roleManager,
-    }, tokenHandler);
+    });
 
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());

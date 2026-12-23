@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-data-export-service.
- *
  * @module users
  */
 
@@ -297,7 +295,7 @@ export async function redactOtherUsers<T>(
  */
 export default class UserDataExportService extends WithManager {
   /**
-   * Build the data export of a user.
+   * Collects the user's data and redacts references and free text about other people.
    * @param user - The user to export, with `memberUser` loaded (see {@link UserService.getOptions}).
    * @param roles - The roles the user has, as given by the role manager.
    */

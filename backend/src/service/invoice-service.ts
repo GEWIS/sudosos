@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the page of invoice-service.
- *
  * @module invoicing
  */
 
@@ -74,9 +72,6 @@ import { ConflictError, InvalidInputError, InvalidStateTransitionError, Invarian
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
-/**
- * User types that may be invoiced.
- */
 export const INVOICABLE_USER_TYPES: readonly UserType[] = [
   UserType.MEMBER,
   UserType.LOCAL_USER,
@@ -141,7 +136,6 @@ interface DriftedInvoiceRow {
 export default class InvoiceService extends WithManager {
   /**
    * Parses an invoiced row, or its copy on a deleted invoice, to a InvoiceEntryResponse
-   * @param row
    */
   private static asInvoiceEntryResponse(row: SubTransactionRow | DeletedInvoiceEntry): InvoiceEntryResponse {
     const transactionId = row instanceof SubTransactionRow
@@ -157,10 +151,6 @@ export default class InvoiceService extends WithManager {
     };
   }
 
-  /**
-   * Parses an invoiceStatus Object to a InvoiceStatusResponse
-   * @param invoiceStatus - The invoiceStatus to parse
-   */
   private static asInvoiceStatusResponse(invoiceStatus: InvoiceStatus): InvoiceStatusResponse {
     return {
       createdAt: invoiceStatus.createdAt.toISOString(),
@@ -169,10 +159,6 @@ export default class InvoiceService extends WithManager {
     } as InvoiceStatusResponse;
   }
 
-  /**
-   * Parses an Invoice Object to a BaseInvoiceResponse
-   * @param invoice - The Invoice to parse
-   */
   public static asBaseInvoiceResponse(invoice: Invoice): BaseInvoiceResponse {
     const latestStatus = getLatestStatus(invoice.invoiceStatus);
     const history = [...invoice.invoiceStatus].sort((a, b) => (
@@ -201,10 +187,6 @@ export default class InvoiceService extends WithManager {
     };
   }
 
-  /**
-   * Parses an Invoice Object to a InvoiceResponse
-   * @param invoice - The Invoice to parse
-   */
   public static asInvoiceResponse(invoice: Invoice)
   : InvoiceResponse {
     const rows: Array<SubTransactionRow | DeletedInvoiceEntry> = InvoiceService.isState(invoice, InvoiceState.DELETED)
@@ -235,9 +217,10 @@ export default class InvoiceService extends WithManager {
 
 
   /**
-   * Creates a Transfer for an Invoice from TransactionResponses
+   * Creates an invoice transfer to the recipient, checking first that the given
+   * transactions all originate from them.
    * @param forId - The user which receives the Invoice/Transfer
-   * @param transactions - The array of transactions which to create the Transfer for
+   * @param transactions - Transactions that must all originate from the recipient
    * @param amount - The amount to transfer
    */
   public async createTransfer(forId: number,
@@ -284,7 +267,7 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Deletes the given invoice and makes an undo transfer, together with the audit entry for it.
-   * @param invoiceId
+   * @param invoiceId - Database id of the invoice, not its reference
    * @param actor - The user deleting the invoice, recorded on its status and in the audit log
    * @returns the deleted invoice, or undefined when it does not exist.
    * @throws InvalidStateTransitionError when the invoice is already deleted, is paid, or its recipient is deleted.
@@ -316,7 +299,6 @@ export default class InvoiceService extends WithManager {
       throw new InvalidStateTransitionError('Invoice is paid.');
     }
 
-    // Find base invoice.
     const invoice = await this.manager.findOne(Invoice, { ...InvoiceService.getOptions({ invoiceId, returnInvoiceEntries: true }) });
     if (!invoice) return undefined;
 
@@ -338,7 +320,6 @@ export default class InvoiceService extends WithManager {
       throw new InvalidStateTransitionError('Invoice recipient is deleted.');
     }
 
-    // Extract amount from transfer
     const amount: DineroObject = invoice.transfer.amountInclVat.toObject();
 
     // We create an undo transfer that sends the money back to the void.
@@ -355,7 +336,6 @@ export default class InvoiceService extends WithManager {
       invoice.creditTransfer = transfer;
     });
 
-    // Create a new InvoiceStatus
     const invoiceStatus: InvoiceStatus = Object.assign(new InvoiceStatus(), {
       invoice,
       changedBy: byId,
@@ -372,7 +352,6 @@ export default class InvoiceService extends WithManager {
     await this.manager.save(DeletedInvoiceEntry, invoice.deletedEntries);
     await this.removeSubTransactionInvoice(invoice);
 
-    // Add it to the invoice and save it.
     await this.manager.save(Invoice, invoice).then(async () => {
       invoice.invoiceStatus.push(invoiceStatus);
       await this.manager.save(InvoiceStatus, invoiceStatus);
@@ -400,7 +379,7 @@ export default class InvoiceService extends WithManager {
    *
    * It is not possible to change the amount or details of the transfer itself.
    *
-   * @param update
+   * @param update - The fields to change, and optionally the state to move to
    * @param actor - The user updating the invoice, recorded in the audit log
    * @returns the updated invoice, or undefined when it does not exist.
    * @throws InvalidInputError when the invoice is deleted or paid, the requested state is DELETED or
@@ -441,7 +420,6 @@ export default class InvoiceService extends WithManager {
     const { byId, invoiceId, state, ...props } = update;
     const base: Invoice = await this.manager.findOne(Invoice, InvoiceService.getOptions({ invoiceId }));
 
-    // Return undefined if base does not exist.
     if (!base) return undefined;
     if (state === InvoiceState.DELETED) {
       throw new InvalidInputError('Invoice state cannot be set to DELETED; delete the invoice instead.');
@@ -479,15 +457,12 @@ export default class InvoiceService extends WithManager {
         { ...props, date: props.date ? InvoiceService.parseDate(props.date) : undefined },
       );
     }
-    // Return the newly updated Invoice.
-
     const options = InvoiceService.getOptions({ invoiceId: base.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
   }
 
   /**
    * Removes the invoice reference from all sub transaction rows
-   * @param invoice
    */
   async removeSubTransactionInvoice(invoice: Invoice) {
     invoice.subTransactionRows = [];
@@ -502,8 +477,8 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Set a reference to an Invoice for all given sub Transactions.
-   * @param invoice
-   * @param subTransactions
+   * @param invoice - The saved invoice to link the rows to
+   * @param subTransactions - Sub transactions with their rows loaded
    */
   async setSubTransactionInvoice(invoice: Invoice,
     subTransactions: SubTransaction[]) {
@@ -617,12 +592,11 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Returns the default Invoice Params for an invoice user.
-   * @param userId
+   * @param userId - An invoice or organ user. Any other type gives `undefined`.
    */
-  public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults> {
+  public async getDefaultInvoiceParams(userId: number): Promise<InvoiceUserDefaults | undefined> {
     const user = await this.manager.findOne(User, UserService.getOptions({ id: userId }));
 
-    // Only load defaults for invoice and organ users.
     if (!user || ![UserType.INVOICE, UserType.ORGAN].includes(user.type)) return undefined;
 
     const invoiceUser = await this.manager.findOne(InvoiceUser, { where: { userId }, relations: {
@@ -643,8 +617,8 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Checks if any of the transactions are already invoiced
-   * @param transactions - The transactions to check
+   * Throws a ConflictError when any sub-transaction row is already invoiced.
+   * @param transactions - Transactions with their sub-transaction rows and invoices loaded
    */
   public async checkIfInvoiced(transactions: Transaction[]) {
     transactions.forEach((t) => {
@@ -686,7 +660,7 @@ export default class InvoiceService extends WithManager {
    * Gets the transactions of a user that can be invoiced, newest first. Leaves out transactions
    * with an invoiced row and those paid by card terminal.
    * @param params - The user and the date range
-   * @param pagination
+   * @param pagination - Page to return; the count covers all pages.
    */
   public async getEligibleTransactions(
     params: InvoiceTransactionsRequest, pagination: PaginationParameters = {},
@@ -771,7 +745,7 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Creates an Invoice from an CreateInvoiceRequest, together with the audit entry for it.
+   * Creates an Invoice from the given parameters, together with the audit entry for it.
    * @param invoiceRequest - The Invoice request to create
    * @param actor - The user creating the invoice, recorded in the audit log
    */
@@ -826,7 +800,6 @@ export default class InvoiceService extends WithManager {
 
     const transfer = await this.createTransfer(forId, transactions, invoiceRequest.amount);
 
-    // Create a new Invoice
     const newInvoice: Invoice = Object.assign(new Invoice(), {
       toId: forId,
       transfer: transfer.id,
@@ -842,14 +815,13 @@ export default class InvoiceService extends WithManager {
       date: invoiceRequest.date ? InvoiceService.parseDate(invoiceRequest.date) : new Date(),
     });
 
-    // Create a new InvoiceStatus
     const invoiceStatus: InvoiceStatus = Object.assign(new InvoiceStatus(), {
       invoice: newInvoice,
       changedBy: byId,
       state: InvoiceState.CREATED,
     });
 
-    // First save the Invoice, then the status.
+    // The status rows need the invoice id, so save the invoice before its statuses.
     await this.manager.save(Invoice, newInvoice).then(async () => {
       newInvoice.invoiceStatus.push(invoiceStatus);
       await this.manager.save(InvoiceStatus, invoiceStatus);
@@ -864,17 +836,13 @@ export default class InvoiceService extends WithManager {
 
   /**
    * @returns the invoice with its statuses, transfers and recipient, or undefined when it does not exist.
-   * @param invoiceId
+   * @param invoiceId - Database id of the invoice, not its reference
    * @param returnInvoiceEntries - Whether to load the invoiced rows too
    */
   public async getSingleInvoice(invoiceId: number, returnInvoiceEntries = false): Promise<Invoice | undefined> {
     return await this.manager.findOne(Invoice, InvoiceService.getOptions({ invoiceId, returnInvoiceEntries })) ?? undefined;
   }
 
-  /**
-   * Returns database entities based on the given filter params.
-   * @param params - The filter params to apply
-   */
   public async getInvoices(params: InvoiceFilterParameters = {})
   : Promise<Invoice[]> {
     const options = { ...InvoiceService.getOptions(params) };
@@ -882,7 +850,7 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Function that returns all the invoices based on the given params.
+   * Returns a page of invoices matching the filter, together with the total count.
    * @param params - The filter params to apply
    * @param pagination - The pagination params to apply
    */
@@ -911,7 +879,7 @@ export default class InvoiceService extends WithManager {
     let stateFilter: FindOptionsWhere<Invoice> = { };
     if (params.latestState !== undefined) {
       stateFilter.invoiceStatus = {
-        // Get the latest status
+        // Only match the latest status of each invoice.
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
         state: In([params.latestState].flat()),
       };
@@ -967,11 +935,8 @@ export default class InvoiceService extends WithManager {
 
   /**
    * Get all invoices that contain any subtransaction rows from the given transaction
-   * @param transactionId - The transaction ID
-   * @returns Array of invoices
    */
   public async getTransactionInvoices(transactionId: number): Promise<Invoice[]> {
-    // Load transaction with all relations needed
     const transaction = await this.manager.findOne(Transaction, {
       where: { id: transactionId },
       relations: {
@@ -991,7 +956,6 @@ export default class InvoiceService extends WithManager {
 
     if (!transaction) return [];
 
-    // Collect all unique invoices from subtransaction rows
     const invoiceMap = new Map<number, Invoice>();
     transaction.subTransactions.forEach((subTransaction) => {
       subTransaction.subTransactionRows.forEach((row) => {
@@ -1005,7 +969,7 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
-   * Returns the drifted invoices and their expected/actual amounts in pages.
+   * Returns drifted invoice rows with their expected and actual amounts, and the total count.
    * A deleted invoice without a credit transfer counts as drifted with an expected amount of 0:
    * its original transfer was never reversed.
    */

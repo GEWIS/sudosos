@@ -48,7 +48,8 @@ export function encodeFinancialMutationCursor(cursor: FinancialMutationCursor): 
 }
 
 /**
- * @throws {InvalidInputError} if the input is not a cursor produced by {@link encodeFinancialMutationCursor}
+ * @throws InvalidInputError if the input is not a cursor produced by
+ * {@link encodeFinancialMutationCursor}
  */
 export function decodeFinancialMutationCursor(input: unknown): FinancialMutationCursor {
   if (typeof input !== 'string') throw new InvalidInputError('Invalid cursor.');

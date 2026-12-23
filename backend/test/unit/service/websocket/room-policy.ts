@@ -79,7 +79,7 @@ describe('RoomPolicyRegistry', () => {
       });
 
       const registration = registry.findRegistration('pos:123:transactions');
-      // find() returns the first match, so policy1 will be returned
+      // The first match wins, so policy1 is returned
       expect(registration?.policy).to.equal(policy1);
     });
   });
@@ -130,11 +130,9 @@ describe('RoomPolicyRegistry', () => {
         policy: policy2,
       });
 
-      // Should find the first one (pattern match)
       const registration = registry.findRegistration('pos:123:transactions');
       expect(registration).to.not.be.undefined;
-      // Note: find() returns first match, so it depends on order
-      expect(registration?.pattern).to.be.oneOf(['pos:{id}:transactions', 'pos:123:transactions']);
+      expect(registration?.pattern).to.equal('pos:{id}:transactions');
     });
 
     it('should not match different entity types', () => {

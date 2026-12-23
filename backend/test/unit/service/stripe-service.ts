@@ -102,7 +102,6 @@ describe.skipIf(shouldSkipStripe)('StripeService', async (): Promise<void> => {
           amount: ctx.dineroTransformer.from(1000),
         }));
         for (const state of states) {
-          // eslint-disable-next-line no-await-in-loop
           await StripePaymentIntentStatus.save(Object.assign(new StripePaymentIntentStatus(), {
             stripePaymentIntent: intent,
             state,
@@ -130,11 +129,8 @@ describe.skipIf(shouldSkipStripe)('StripeService', async (): Promise<void> => {
         expect(resultIds).to.not.include(laterCancelled.id);
       } finally {
         for (const dep of [stillProcessing, laterFailed, laterCancelled]) {
-          // eslint-disable-next-line no-await-in-loop
           await StripeDeposit.delete(dep.id);
-          // eslint-disable-next-line no-await-in-loop
           await StripePaymentIntentStatus.delete({ stripePaymentIntent: { id: dep.stripePaymentIntent.id } });
-          // eslint-disable-next-line no-await-in-loop
           await StripePaymentIntent.delete(dep.stripePaymentIntent.id);
         }
       }

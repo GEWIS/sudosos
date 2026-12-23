@@ -101,14 +101,14 @@ export const LocalUserTypes = [
 ];
 
 /**
- * All users that have required TOS restrictions.
+ * User types whose accounts are required to accept the terms of service.
  */
 export const TOSRequired = [
   UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
 ];
 
 /**
- * All users that should be notified when in debt.
+ * User types that are notified when a transaction puts them into debt.
  */
 export const NotifyDebtUserTypes: UserType[] = [
   UserType.LOCAL_ADMIN, UserType.LOCAL_USER, UserType.MEMBER,
@@ -132,7 +132,7 @@ export const DataExportUserTypes: UserType[] = [
 ];
 
 /**
- * All users that have made inactive administrative costs.
+ * User types eligible to be warned about or charged inactive administrative costs.
  */
 export const EligibleInactiveUsers: UserType[] = [
   UserType.LOCAL_USER, UserType.MEMBER,
@@ -156,11 +156,13 @@ export const PayoutRequestUserTypes: UserType[] = [
 
 /**
  * **Inactive** (`active: false`): the user can only log in and top up their balance.
- * Intended for e.g. alumni who have graduated but still have an outstanding debt.
+ * Intended for e.g. alumni who have graduated but still have an outstanding debt. An inactive
+ * local admin cannot log in at all.
  *
  * **Soft-deleted** (`deleted: true`): the account is archived but the database record
  * is preserved for transaction history. A user can only be soft-deleted once their
- * balance is exactly €0.00; otherwise the account should first be set to inactive.
+ * balance is exactly €0.00; otherwise the account should first be set to inactive. The user
+ * of a point of sale has no balance, and is soft-deleted together with the point of sale.
  *
  * @typedef {BaseEntity} User
  * @property {string} firstName.required - First name of the user.
@@ -195,8 +197,8 @@ export default class User extends BaseEntity {
   public nickname: string;
 
   /**
-   * Whether this user is active. Inactive users (`active: false`) can only log in
-   * and top up their balance — e.g. alumni who still have an outstanding debt.
+   * Whether this user is active. Inactive users are rejected in new transactions, and
+   * inactive local admins cannot log in.
    */
   @Column({
     default: false,
@@ -223,8 +225,8 @@ export default class User extends BaseEntity {
   public email: string;
 
   /**
-   * Whether this user has been soft-deleted. Only allowed when the balance is exactly
-   * €0.00; the record is preserved to maintain transaction history integrity.
+   * Whether this user has been soft-deleted. Deletion through UserService requires a balance
+   * of exactly €0.00; the record is preserved to maintain transaction history integrity.
    */
   @Column({
     default: false,
@@ -276,9 +278,9 @@ export default class User extends BaseEntity {
 
   /**
    * Whether the near-expiration warning email has already been sent to this user.
-   * Set to `true` after the daily notification CRON sends the 30-day warning so
-   * that the user is not re-notified each day during the warning window. Reset
-   * to `false` when `expiryDate` is changed via PATCH.
+   * Set to `true` before the daily notification CRON dispatches the 30-day warning,
+   * so the user is notified at most once during the warning window. Reset to `false`
+   * when `expiryDate` is changed via PATCH or the account is converted to `MEMBER`.
    */
   @Column({
     default: false,
@@ -319,7 +321,6 @@ export default class User extends BaseEntity {
    * Get the full name of the given user.
    * Separate static method, as user objects taken from tokens
    * do not have any class methods.
-   * @param user
    */
   public static fullName(user: User): string {
     let name = user.firstName;

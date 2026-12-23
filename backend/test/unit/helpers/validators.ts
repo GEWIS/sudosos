@@ -18,7 +18,7 @@
  *  @license
  */
 
-import { asArrayOfInvoiceStates, asArrayOfUserTypes, asInvoiceState, asNumber, asReturnFileType, asString, asUserType, isNumber } from '../../../src/helpers/validators';
+import { asArrayOfInvoiceStates, asArrayOfUserTypes, asFromAndTillDate, asInvoiceState, asNumber, asReturnFileType, asString, asUserType, isNumber } from '../../../src/helpers/validators';
 import { ReturnFileType } from '../../../src/helpers/pdf';
 import { expect } from 'chai';
 import { UserType } from '../../../src/entity/user/user';
@@ -130,6 +130,26 @@ describe('Validators', (): void => {
       expect(() => asReturnFileType('TEX')).to.throw(InvalidInputError);
       expect(() => asReturnFileType(1)).to.throw(InvalidInputError);
       expect(() => asReturnFileType(['PDF'])).to.throw(InvalidInputError);
+    });
+  });
+  describe('asFromAndTillDate', (): void => {
+    it('should parse a valid date range', () => {
+      const from = '2026-01-01T00:00:00.000Z';
+      const till = '2026-02-01T00:00:00.000Z';
+      const result = asFromAndTillDate(from, till);
+      expect(result.fromDate).to.deep.equal(new Date(from));
+      expect(result.tillDate).to.deep.equal(new Date(till));
+    });
+    it('should throw InvalidInputError when either date is missing', () => {
+      const date = '2026-01-01T00:00:00.000Z';
+      expect(() => asFromAndTillDate(undefined, undefined)).to.throw(InvalidInputError, 'fromDate and tillDate are required.');
+      expect(() => asFromAndTillDate(date, undefined)).to.throw(InvalidInputError, 'fromDate and tillDate are required.');
+      expect(() => asFromAndTillDate(undefined, date)).to.throw(InvalidInputError, 'fromDate and tillDate are required.');
+    });
+    it('should throw InvalidInputError when tillDate is not after fromDate', () => {
+      const date = '2026-01-01T00:00:00.000Z';
+      expect(() => asFromAndTillDate(date, date)).to.throw(InvalidInputError);
+      expect(() => asFromAndTillDate('2026-02-01T00:00:00.000Z', date)).to.throw(InvalidInputError);
     });
   });
 });

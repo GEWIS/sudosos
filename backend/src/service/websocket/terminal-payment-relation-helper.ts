@@ -19,15 +19,13 @@
  */
 
 /**
- * This is the module page of the terminal payment relation helper.
- *
  * @module websocket
  */
 
 import { AppDataSource } from '../../database/app-data-source';
 
 /**
- * Determine the RBAC relation between a user and a single TerminalPayment.
+ * Determines the RBAC relation between a user and a single TerminalPayment.
  *
  * Deliberately avoids TerminalPaymentService: that reaches TransactionService,
  * which imports WebSocketService, so importing it from the websocket layer

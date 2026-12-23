@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the vat-group-filters.
- *
  * @module internal/request-filters
  */
 
@@ -28,9 +26,6 @@ import { RequestWithToken } from '../../../middleware/token-middleware';
 import { asBoolean, asNumber } from '../../../helpers/validators';
 import { VatGroupFilterParameters } from '../../../service/vat-group-service';
 
-/**
- * Parse VAT group filter parameters from the query string of an HTTP GET request.
- */
 export function parseGetVatGroupsFilters(req: RequestWithToken): VatGroupFilterParameters {
   return {
     vatGroupId: asNumber(req.query.vatGroupId),

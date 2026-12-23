@@ -80,6 +80,8 @@ export interface AuthenticationResult {
   acceptedToS: TermsOfServiceStatus,
 }
 
+const BCRYPT_MIN_ROUNDS = 4;
+
 /**
  * The authentication service is responsible for verifying user authentications and handing out json web tokens.
  */
@@ -93,9 +95,11 @@ export default class AuthenticationService extends WithManager {
 
   /**
    * Amount of salt rounds to use for PIN authentication (lower for performance).
+   * Bcrypt silently raises lower values to its minimum. Without the same minimum here, every hash
+   * would look outdated and every login would rehash the PIN.
    */
   private static get BCRYPT_ROUNDS_PIN(): number {
-    return Config.get().auth.bcryptRoundsPin;
+    return Math.max(Config.get().auth.bcryptRoundsPin, BCRYPT_MIN_ROUNDS);
   }
 
   /**
@@ -146,7 +150,7 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Helper function hashes the given string with salt.
+   * Hashes the given string with a salt.
    * @param password - password to hash
    */
   public async hashPassword(password: string): Promise<string> {
@@ -155,7 +159,7 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Helper function hashes a PIN with fewer rounds for better performance.
+   * Hashes a PIN with fewer rounds for better performance.
    * @param pin - PIN code to hash
    */
   public async hashPinPassword(pin: string): Promise<string> {
@@ -192,18 +196,16 @@ export default class AuthenticationService extends WithManager {
     try {
       const currentRounds = this.extractBcryptRounds(authenticator.hash);
       if (currentRounds === null) {
-        // Not a valid bcrypt hash, skip migration
         return;
       }
 
-      // If the hash uses more rounds than the target, migrate it
       if (currentRounds > AuthenticationService.BCRYPT_ROUNDS_PIN) {
         const newHash = await this.hashPinPassword(pin);
         authenticator.hash = newHash;
         await this.manager.save(PinAuthenticator, authenticator);
       }
     } catch (error) {
-      // Log error but don't throw
+      // The login already succeeded with the old hash, so a failed rehash must not fail it.
       getConfiguredLogger('AuthenticationService').warn('authentication.migrate_pin.failed', error);
     }
   }
@@ -234,8 +236,7 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Function that checks if the provided request corresponds to a valid reset token in the DB.
-   * @param request
+   * Checks if the provided request corresponds to a valid reset token in the DB.
    */
   public async isResetTokenRequestValid(request: AuthenticationResetTokenRequest):
   Promise<ResetToken | undefined> {
@@ -268,8 +269,6 @@ export default class AuthenticationService extends WithManager {
   /**
    * Converts the internal object representation to an authentication response, which can be
    * returned in the API response.
-   * @param result - The result of the authentication.
-   * @returns The authentication response.
    */
   public static asAuthenticationResponse(
     result: AuthenticationResult,
@@ -339,17 +338,14 @@ export default class AuthenticationService extends WithManager {
     });
 
     if (authenticator) {
-      // We only need to update the hash
       authenticator.hash = hash;
     } else {
-      // We must create the authenticator
       authenticator = Object.assign(new Type(), {
         user,
         hash,
       });
     }
 
-    // Save and return
     // TypeORM asks for DeepPartial even when saving a loaded entity.
     await repo.save(authenticator as unknown as DeepPartial<T>);
     return authenticator;
@@ -360,13 +356,12 @@ export default class AuthenticationService extends WithManager {
    * If the user has no Authentication set it will create the authentication.
    * @param user - The user for which to set the authentication
    * @param pass - Code to set
-   * @param Type
+   * @param Type - The authenticator entity to store the hash in. A PIN is hashed with fewer rounds.
    * @param actor - The user recorded in the audit log
    */
   public async setUserAuthenticationHash<T extends HashBasedAuthenticationMethod>(user: User,
     pass: string, Type: new () => T, actor: User): Promise<T> {
     const kind = AuthenticationService.authenticatorKind(Type);
-    // Use lower rounds for PIN authenticators
     const hash = kind === 'pin'
       ? await this.hashPinPassword(pass)
       : await this.hashPassword(pass);
@@ -387,7 +382,7 @@ export default class AuthenticationService extends WithManager {
    * Sets the NFC authenticator of a user.
    * @param user - The user for which to set the authentication
    * @param nfcCode - NFC code to set
-   * @param Type
+   * @param Type - The authenticator entity to store the code in
    * @param actor - The user recorded in the audit log
    */
   public async setUserAuthenticationNfc<T extends NfcAuthenticator>(user: User,
@@ -402,10 +397,8 @@ export default class AuthenticationService extends WithManager {
       });
 
       if (authenticator) {
-        // We only need to update the nfcCode
         authenticator.nfcCode = nfcCode;
       } else {
-        // We must create the authenticator
         authenticator = Object.assign(new Type(), {
           user,
           nfcCode,
@@ -446,10 +439,6 @@ export default class AuthenticationService extends WithManager {
       .getOne();
   }
 
-  /**
-   * Looks up the local user that can request a password reset for an email address.
-   * @param accountMail - The email entered on the reset form.
-   */
   public async getLocalUserForReset(accountMail: string): Promise<User | undefined> {
     return this.manager.findOne(User, UserService.getOptions({
       email: accountMail,
@@ -457,10 +446,6 @@ export default class AuthenticationService extends WithManager {
     }));
   }
 
-  /**
-   * Looks up the PIN authenticator of a user.
-   * @param userId - The user to look up.
-   */
   public async getPinAuthenticator(userId: number): Promise<PinAuthenticator | undefined> {
     return this.manager.findOne(PinAuthenticator, {
       where: { user: { id: userId } },
@@ -468,10 +453,6 @@ export default class AuthenticationService extends WithManager {
     });
   }
 
-  /**
-   * Looks up the local password authenticator of a user.
-   * @param userId - The user to look up.
-   */
   public async getLocalAuthenticator(userId: number): Promise<LocalAuthenticator | undefined> {
     return this.manager.findOne(LocalAuthenticator, {
       where: { user: { id: userId } },
@@ -501,18 +482,10 @@ export default class AuthenticationService extends WithManager {
     });
   }
 
-  /**
-   * Returns whether an NFC code is already in use.
-   * @param nfcCode - The NFC code to check.
-   */
   public async isNfcCodeInUse(nfcCode: string): Promise<boolean> {
     return this.manager.exists(NfcAuthenticator, { where: { nfcCode } });
   }
 
-  /**
-   * Returns whether the user has an NFC authenticator.
-   * @param userId - The user to check.
-   */
   public async hasNfcAuthenticator(userId: number): Promise<boolean> {
     return this.manager.exists(NfcAuthenticator, { where: { userId } });
   }
@@ -635,51 +608,47 @@ export default class AuthenticationService extends WithManager {
     onNewUser: (ADUser: LDAPUser) => Promise<User>): Promise<User | undefined> {
     const logger = getConfiguredLogger('AuthenticationService');
 
+    if (password === '') return undefined;
+
     const ldapSettings = getLDAPSettings();
     const client = await getLDAPConnection();
-
-    if (!client || password === '') {
-      return undefined;
-    }
-
-    // replace all appearances of %u with uid
-    const replacerUid = new RegExp('%u', 'g');
-
-    // Use a function, because a replacement string treats `$` patterns such as `$'` specially.
-    const filterstr = ldapSettings.userFilter.replace(replacerUid, () => escapeFilter`${uid}`);
+    if (!client) return undefined;
 
     let ADUser: LDAPUser;
-    // Get user data
     try {
-      const { searchEntries } = await client.search(ldapSettings.base, {
-        scope: 'sub',
-        filter: filterstr,
-        explicitBufferAttributes: ['objectGUID'],
-      });
-      if (searchEntries[0]) {
+      // Replace all appearances of %u with the uid.
+      const replacerUid = new RegExp('%u', 'g');
+
+      // Use a function, because a replacement string treats `$` patterns such as `$'` specially.
+      const filterstr = ldapSettings.userFilter.replace(replacerUid, () => escapeFilter`${uid}`);
+
+      try {
+        const { searchEntries } = await client.search(ldapSettings.base, {
+          scope: 'sub',
+          filter: filterstr,
+          explicitBufferAttributes: ['objectGUID'],
+        });
+        if (!searchEntries[0]) {
+          logger.trace('authentication.ldap_user_not_found');
+          return undefined;
+        }
         ADUser = userFromLDAP(searchEntries[0] as any as LDAPResult);
-      } else {
-        logger.trace('authentication.ldap_user_not_found');
+      } catch (error) {
+        logger.error('authentication.ldap_search.failed', error);
         return undefined;
       }
-    } catch (error) {
-      logger.error('authentication.ldap_search.failed', error);
-      await client.unbind();
-      return undefined;
-    }
 
-    // EXTRACT ROLES FROM GROUPS
-    if (ADUser.mail === '' || ADUser.dn === '' || !ADUser) {
-      logger.trace('authentication.ldap_user_invalid');
-      return undefined;
-    }
+      if (ADUser.mail === '' || ADUser.dn === '') {
+        logger.trace('authentication.ldap_user_invalid');
+        return undefined;
+      }
 
-    // Bind user.
-    try {
-      await client.bind(ADUser.dn, password);
-    } catch (ex) {
-      logger.trace('authentication.ldap_bind.failed', ex);
-      return undefined;
+      try {
+        await client.bind(ADUser.dn, password);
+      } catch (ex) {
+        logger.trace('authentication.ldap_bind.failed', ex);
+        return undefined;
+      }
     } finally {
       await client.unbind();
     }
@@ -690,7 +659,6 @@ export default class AuthenticationService extends WithManager {
       relations: UserService.getRelations<LDAPAuthenticator>(),
     });
 
-    // If there is no user associated with the GUID we create the user and bind it.
     if (authenticator) return authenticator.user.deleted ? undefined : authenticator.user;
     return onNewUser(ADUser);
   }
@@ -698,7 +666,6 @@ export default class AuthenticationService extends WithManager {
   /**
    * Get a list of all organs this user is a member of, plus the user itself.
    * Deleted and non-organ entries are left out, as in RoleManager.getUserOrgans.
-   * @param user
    */
   public async getMemberAuthenticators(user: User): Promise<User[]> {
     const users = (await this.manager.find(OrganMembership, { where: { user: { id: user.id } }, relations: {
@@ -741,42 +708,29 @@ export default class AuthenticationService extends WithManager {
       .find(OrganMembership, { where: { organ: { id: organ.id } } });
     const before = [...new Set(existingMemberships.map((m) => m.userId))]
       .sort((a, b) => a - b);
-    
-    // Build a map of userId -> index for existing members
     const existingIndices = new Map<number, number>();
     existingMemberships.forEach(m => existingIndices.set(m.userId, m.index));
-    
-    // Track which indices are used (by users staying in the organ)
     const usedIndices = new Set<number>();
-    
-    // Determine which users are staying (in both old and new lists)
     const newUserIds = new Set(users.map(u => u.id));
     const stayingUserIds = existingMemberships
       .filter(m => newUserIds.has(m.userId))
       .map(m => m.userId);
-    
-    // Reserve indices for staying users
     stayingUserIds.forEach(userId => {
       const index = existingIndices.get(userId)!;
       usedIndices.add(index);
     });
-    
-    // Helper to find lowest available index
     const findLowestAvailable = (): number => {
       let index = 0;
       while (usedIndices.has(index)) index++;
       return index;
     };
 
-    // Now delete all existing memberships
     if (existingMemberships.length !== 0) {
       await this.manager.delete(OrganMembership, { organ });
     }
 
     const memberships: OrganMembership[] = [];
 
-    // First, recreate memberships for staying users with their preserved indices
-    // This ensures their indices are definitely in usedIndices before processing new users
     users.filter(user => existingIndices.has(user.id)).forEach((user) => {
       const index = existingIndices.get(user.id)!;
       memberships.push(Object.assign(new OrganMembership(), {
@@ -786,8 +740,7 @@ export default class AuthenticationService extends WithManager {
       }));
     });
 
-    // Then, create memberships for new users with lowest available indices
-    // This makes it impossible for new users to get an index that belongs to a staying user
+    // New users get the lowest free index, so preserved indices are never taken.
     users.filter(user => !existingIndices.has(user.id)).forEach((user) => {
       const index = findLowestAvailable();
       usedIndices.add(index);
@@ -806,13 +759,13 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Resets the user local authenticator if token matches stored hash
-   * @param resetToken - The stored reset token
-   * @param token - Passcode of the reset token
+   * Replaces the user's local password authenticator and deletes their reset tokens.
+   * @param resetToken - The stored reset token whose user is reset. The caller must validate the request first.
    * @param newPassword - New password to set for the authentication
    */
-  public async resetLocalUsingToken(resetToken: ResetToken,
-    token: string, newPassword: string): Promise<LocalAuthenticator | undefined> {
+  public async resetLocalUsingToken(
+    resetToken: ResetToken, newPassword: string,
+  ): Promise<LocalAuthenticator | undefined> {
     const hash = await this.hashPassword(newPassword);
     return runInTransaction(this.manager, async (manager) => {
       const auth = await this.saveAuthenticationHash(manager, resetToken.user, hash, LocalAuthenticator);
@@ -864,7 +817,6 @@ export default class AuthenticationService extends WithManager {
 
   /**
    * Creates a ResetToken for the given user without invalidating existing unexpired tokens.
-   * @param user
    */
   public async createResetToken(user: User): Promise<ResetTokenInfo> {
     const now = new Date();
@@ -878,7 +830,6 @@ export default class AuthenticationService extends WithManager {
   /**
    * Creates a self-service reset token unless the user already requested one within the cooldown
    * window or has reached the maximum number of active reset tokens.
-   * @param user
    */
   public async requestResetToken(user: User): Promise<ResetTokenInfo | null> {
     return AuthenticationService.withResetRequestLock(user.id, async () => {
@@ -946,7 +897,7 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Created a salted JWT token for the given userId.
+   * Creates a salted JWT token for the given user.
    * @param params.user - The user for which to generate the token
    * @param params.context - Authentication context with role manager and token handler
    * @param params.salt - Optional salt for token generation. If not provided, a new salt will be generated.
@@ -966,7 +917,6 @@ export default class AuthenticationService extends WithManager {
     // Safety net: login paths already reject deleted users as invalid credentials
     if (user.deleted) throw new DeletedUserError();
 
-    // Update lastSeen locally
     user.lastSeen = new Date();
 
     // Save in background without awaiting

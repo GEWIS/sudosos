@@ -282,7 +282,6 @@ export class TerminalPayment1782294145719 implements MigrationInterface {
       columnNames: ['createdAt'],
     }));
 
-    // terminal_payment
     await queryRunner.createTable(new Table({
       name: 'terminal_payment',
       columns: [

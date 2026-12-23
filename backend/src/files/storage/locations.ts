@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the locations.
- *
  * @module internal/files/storage
  */
 
@@ -36,3 +34,7 @@ export const SELLER_PAYOUT_PDF_LOCATION = './data/seller_payouts';
 export const PAYOUT_REQUEST_PDF_LOCATION = './data/payout_requests';
 
 export const WRITE_OFF_PDF_LOCATION = './data/write_offs';
+
+export const FINE_REPORT_PDF_LOCATION = './data/fine_reports';
+
+export const INACTIVE_ADMINISTRATIVE_COST_REPORT_PDF_LOCATION = './data/inactive_cost_reports';

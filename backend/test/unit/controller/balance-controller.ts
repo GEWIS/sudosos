@@ -302,7 +302,7 @@ describe('BalanceController', (): void => {
       expect(res.status).to.equal(200);
 
       const body = res.body as PaginatedBalanceResponse;
-      // Users with at most 10000 fine and a negative balance
+      // Users with total fines at most maxFine and a negative balance
       const users = ctx.userFineGroups
         .filter((u) => u.fines.reduce((sum, f) => sum + f.amount.getAmount(), 0) <= maxFine)
         .filter((u) => calculateBalance(u.user, ctx.transactions, ctx.subTransactions, ctx.transfers).amount.getAmount() < 0);
@@ -409,9 +409,7 @@ describe('BalanceController', (): void => {
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // number of banners returned is number of banners in database
       const balances = res.body.records as BalanceResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       const count = ctx.users.length;

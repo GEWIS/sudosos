@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of pdf-file.
- *
  * @module internal/files
  */
 

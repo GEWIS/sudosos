@@ -19,69 +19,93 @@
  */
 
 import { expect } from 'chai';
-import { PDF_VAT_HIGH } from '../../../../src/helpers/pdf';
 import DineroTransformer from '../../../../src/entity/transformer/dinero-transformer';
 import FineReportPdfService from '../../../../src/service/pdf/fine-report-pdf-service';
-import { FineReport } from '../../../../src/entity/report/fine-report';
+import FineReport from '../../../../src/entity/report/fine-report';
 
 describe('FineReportPdfService', () => {
   const fromDate = new Date('2022-01-01');
   const toDate = new Date('2022-12-31');
+  const reference = 'Q4 reconciliation';
 
-  const makeReport = (init?: Partial<FineReport>) => new FineReport({
+  const makeReport = (init?: Partial<FineReport>) => Object.assign(new FineReport(), {
+    id: 12,
     fromDate,
     toDate,
+    reference,
+    vatPercentage: 21,
     count: 10,
     handedOut: DineroTransformer.Instance.from(200),
     waivedCount: 5,
     waivedAmount: DineroTransformer.Instance.from(100),
+    totalInclVat: DineroTransformer.Instance.from(100),
+    totalExclVat: DineroTransformer.Instance.from(83),
+    vatAmount: DineroTransformer.Instance.from(17),
     ...init,
   });
 
   describe('getParameters', () => {
-    it('formats the entity amounts and computes the VAT split', async () => {
+    it('formats the stored report figures, number and reference', async () => {
       const report = makeReport();
       const service = new FineReportPdfService();
       const params = await service.getParameters(report);
 
+      expect(params.number).to.equal('SDS-FR-0012');
+      expect(params.reference).to.equal(reference);
       expect(params.fromDate).to.equal(fromDate.toLocaleDateString('nl-NL'));
       expect(params.toDate).to.equal(toDate.toLocaleDateString('nl-NL'));
       expect(params.count).to.equal(10);
       expect(params.waivedCount).to.equal(5);
       expect(params.handedOut).to.equal(report.handedOut.toFormat());
       expect(params.waivedAmount).to.equal(report.waivedAmount.toFormat());
-      expect(params.totalInclVat).to.equal(DineroTransformer.Instance.from(100).toFormat());
-      expect(params.totalExclVat).to.equal(
-        DineroTransformer.Instance.from(Math.round(100 / (1 + (PDF_VAT_HIGH / 100)))).toFormat(),
-      );
-      expect(params.vatPercentage).to.equal(PDF_VAT_HIGH);
-    });
-
-    it('splits the VAT over the total of the period, not per fine', async () => {
-      // 100 fines of EUR 1.00. Rounding per fine would give EUR 17.00 VAT.
-      const params = await new FineReportPdfService().getParameters(makeReport({
-        count: 100,
-        handedOut: DineroTransformer.Instance.from(10000),
-        waivedCount: 0,
-        waivedAmount: DineroTransformer.Instance.from(0),
-      }));
-
-      expect(params.totalExclVat).to.equal(DineroTransformer.Instance.from(8264).toFormat());
-      expect(params.vatAmount).to.equal(DineroTransformer.Instance.from(1736).toFormat());
+      expect(params.totalInclVat).to.equal(report.totalInclVat.toFormat());
+      expect(params.totalExclVat).to.equal(report.totalExclVat.toFormat());
+      expect(params.vatAmount).to.equal(report.vatAmount.toFormat());
       expect(params.vatPercentage).to.equal(21);
     });
 
-    it('returns a total of zero when handed out equals waived', async () => {
+    it('prints the stored VAT rate and split without recalculating them', async () => {
+      const report = makeReport({
+        id: 12345,
+        vatPercentage: 9,
+        totalInclVat: DineroTransformer.Instance.from(-100),
+        totalExclVat: DineroTransformer.Instance.from(-92),
+        vatAmount: DineroTransformer.Instance.from(-8),
+      });
+      const params = await new FineReportPdfService().getParameters(report);
+
+      expect(params.number).to.equal('SDS-FR-12345');
+      expect(params.vatPercentage).to.equal(9);
+      expect(params.totalInclVat).to.equal(DineroTransformer.Instance.from(-100).toFormat());
+      expect(params.totalExclVat).to.equal(DineroTransformer.Instance.from(-92).toFormat());
+      expect(params.vatAmount).to.equal(DineroTransformer.Instance.from(-8).toFormat());
+    });
+
+    it('returns stored zero totals when handed out equals waived', async () => {
       const report = makeReport({
         waivedCount: 10,
         handedOut: DineroTransformer.Instance.from(100),
         waivedAmount: DineroTransformer.Instance.from(100),
+        totalInclVat: DineroTransformer.Instance.from(0),
+        totalExclVat: DineroTransformer.Instance.from(0),
+        vatAmount: DineroTransformer.Instance.from(0),
       });
       const service = new FineReportPdfService();
       const params = await service.getParameters(report);
 
       expect(params.totalInclVat).to.equal(DineroTransformer.Instance.from(0).toFormat());
       expect(params.totalExclVat).to.equal(DineroTransformer.Instance.from(0).toFormat());
+      expect(params.vatAmount).to.equal(DineroTransformer.Instance.from(0).toFormat());
+    });
+
+    it('stamps CANCELLED on a cancelled report and keeps the printed figures', async () => {
+      const service = new FineReportPdfService();
+      const active = await service.getParameters(makeReport());
+      const cancelled = await service.getParameters(makeReport({ cancelledAt: new Date('2026-01-02') }));
+
+      expect(active.watermark).to.be.undefined;
+      expect(cancelled.watermark).to.equal('CANCELLED');
+      expect(cancelled).to.deep.equal({ ...active, watermark: 'CANCELLED' });
     });
 
     it('omits the waived row when there are no waived fines', async () => {
@@ -105,6 +129,8 @@ describe('FineReportPdfService', () => {
       const params = await service.getParameters(makeReport());
       const html = service.render(params);
       expect(html).to.be.a('string');
+      expect(html).to.include(params.number);
+      expect(html).to.include(params.reference);
       expect(html).to.include(params.totalInclVat);
       expect(html).to.include(`${params.vatPercentage}%`);
     });
@@ -118,7 +144,9 @@ describe('FineReportPdfService', () => {
       expect(buffer).to.be.instanceOf(Buffer);
       const text = buffer.toString('utf-8');
       expect(text).to.include(report.handedOut.toFormat());
-      expect(text).to.include(`${PDF_VAT_HIGH}%`);
+      expect(text).to.include(`${report.vatPercentage}%`);
+      expect(text).to.include(reference);
+      expect(text).to.include('SDS-FR-0012');
     });
   });
 });

@@ -29,11 +29,9 @@ import AuthenticationMethod from './authentication-method';
 
 const bufferTransformer = {
   to: (buffer: Buffer): string => {
-    // Convert Buffer to hex string when saving to DB
     return buffer.toString('hex');
   },
   from: (hex: string): Buffer => {
-    // Convert hex string back to Buffer when retrieving from DB
     return Buffer.from(hex, 'hex');
   },
 };
@@ -48,7 +46,7 @@ const bufferTransformer = {
  * 3. **AC** searches for the user in the LDAP server.
  * 4. **AC** attempts to bind the user to the LDAP server.
  * 5. **AC** returns a `401 Unauthorized` error if the user is not found, or the password is incorrect.
- * 7. **AC** returns a `200 OK` response if the user is found in the LDAP server and the bind succeeds.
+ * 6. **AC** returns a `200 OK` response if the user is found in the LDAP server and the bind succeeds.
  *
  * If a user can log in but does not have a **bound** account in SudoSOS, one will be created and bound (see {@link internal/services!AuthenticationService.LDAPAuthentication | AuthenticationService.LDAPAuthentication}).
  * Accounts are bounded using the **objectGUID** of the AD user, which will be saved and stored in the database using the `LDAPAuthenticator` entity.

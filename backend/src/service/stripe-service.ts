@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the stripe-service.
- *
  * @module stripe
  */
 
@@ -101,7 +99,7 @@ export class StripeFactory {
   /**
    * Create a configured Stripe SDK client using the private key from the
    * application config.
-   * @throws {ConfigurationError} when the `STRIPE_PRIVATE_KEY` environment variable is not set.
+   * @throws ConfigurationError when the `STRIPE_PRIVATE_KEY` environment variable is not set.
    */
   public static create(): Stripe {
     const config = Config.get();
@@ -124,8 +122,8 @@ export default class StripeService extends WithManager {
   private logger: Logger;
 
   /**
-   * @param manager Entity manager to use, e.g. the manager of a running transaction.
-   * @param stripe Stripe client to reuse; a new one is created when omitted.
+   * @param manager - Entity manager to use, e.g. the manager of a running transaction.
+   * @param stripe - Stripe client to reuse; a new one is created when omitted.
    */
   constructor(manager?: EntityManager, stripe?: Stripe) {
     super(manager);
@@ -135,35 +133,34 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Topup should be at least 10 euros or the user's negative balance.
-   * @param balance
-   * @param request
+   * A top-up must be at least the configured minimum (`MIN_TOPUP`, default 10 euros)
+   * or equal the user's negative balance.
+   * @param balance - The user's current balance, in cents.
+   * @param request - The top-up to check, in cents.
    */
   public static validateStripeRequestMinimumAmount(balance: BalanceResponse, request: StripeRequest): boolean {
     const minimumTopup = Config.get().stripe.minTopupAmount;
 
-    //check for negative and zero
     if (request.amount.amount <= 0) {
       return false;
     }
 
-    // Check if top-up is enough
     if (request.amount.amount >= minimumTopup) return true;
     return request.amount.amount === -1 * balance.amount.amount;
   }
 
   /**
-   * Topup should be at most 150 euros minus user's positive balance or user's negative balance.
-   * @param balance
-   * @param request
-   * @param reserved Amount of open deposits that may still credit the user, in cents.
+   * A top-up may not take the balance, plus reserved open deposits, above the configured
+   * maximum balance (`MAX_BALANCE`, default 150 euros).
+   * @param balance - The user's current balance, in cents.
+   * @param request - The top-up to check, in cents.
+   * @param reserved - Amount of open deposits that may still credit the user, in cents.
    */
   public static validateStripeRequestMaximumAmount(
     balance: BalanceResponse, request: StripeRequest, reserved = 0,
   ): boolean {
     const maximumBalance = Config.get().stripe.maxBalanceAmount;
 
-    // Check if top-up will not exceed max balance
     return maximumBalance >= (balance.amount.amount + reserved + request.amount.amount);
   }
 
@@ -172,8 +169,8 @@ export default class StripeService extends WithManager {
    * A deposit holds room until it is credited or cancelled. A failed attempt does not end it:
    * Stripe lets the payer retry the same intent. A processing deposit without a failure holds
    * room at any age; any other one only for {@link DEPOSIT_RESERVATION_WINDOW_MS} after creation.
-   * @param userId The recipient of the deposits.
-   * @param now The current time.
+   * @param userId - The recipient of the deposits.
+   * @param now - The current time.
    */
   public async getReservedDepositAmount(userId: number, now = new Date()): Promise<number> {
     const deposits = await this.manager.find(StripeDeposit, {
@@ -183,7 +180,8 @@ export default class StripeService extends WithManager {
     const since = now.getTime() - DEPOSIT_RESERVATION_WINDOW_MS;
     return deposits.filter((d) => {
       const states = new Set(d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state));
-      if (states.has(StripePaymentIntentState.CANCELLED)) return false;
+      // Stripe accepted a cancellation through the API before the webhook records its status.
+      if (d.stripePaymentIntent.cancelledWithAPI || states.has(StripePaymentIntentState.CANCELLED)) return false;
       if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)
         && !states.has(StripePaymentIntentState.FAILED)) return true;
       return d.createdAt.getTime() >= since;
@@ -215,7 +213,6 @@ export default class StripeService extends WithManager {
 
   /**
    * Convert an internal {@link StripePaymentTerminal} into its API response shape.
-   * @param terminal
    */
   public static asStripePaymentTerminalResponse(terminal: StripePaymentTerminal): StripePaymentTerminalResponse {
     return {
@@ -260,8 +257,8 @@ export default class StripeService extends WithManager {
    * Deposits to the user that may still credit them: not yet linked to a transfer, and not
    * cancelled (failed intents reset to `requires_payment_method` at Stripe and remain payable).
    * Includes deposits that succeeded but were never credited.
-   * @param userId The recipient of the deposits.
-   * @param manager Entity manager to use, e.g. the manager of a running transaction.
+   * @param userId - The recipient of the deposits.
+   * @param manager - Entity manager to use, e.g. the manager of a running transaction.
    */
   public static async getOpenStripeDeposits(
     userId: number, manager: EntityManager = AppDataSource.manager,
@@ -279,7 +276,7 @@ export default class StripeService extends WithManager {
   /**
    * Cancel the given open deposits at Stripe where the payer has not paid yet, so they can
    * no longer credit the recipient. See {@link cancelOpenPaymentIntents}.
-   * @param deposits Open deposits, as returned by {@link getOpenStripeDeposits}.
+   * @param deposits - Open deposits, as returned by {@link getOpenStripeDeposits}.
    * @returns The deposits that are processing or paid, and so may still credit the recipient.
    */
   public async cancelOpenStripeDeposits(deposits: StripeDeposit[]): Promise<StripeDeposit[]> {
@@ -293,7 +290,7 @@ export default class StripeService extends WithManager {
    * each cancellation through the `payment_intent.canceled` webhook.
    *
    * This talks to Stripe, so call it outside a transaction.
-   * @param paymentIntents Payment intents that may still be open.
+   * @param paymentIntents - Payment intents that may still be open.
    * @returns The intents that are processing or paid, and so may still settle.
    */
   public async cancelOpenPaymentIntents(paymentIntents: StripePaymentIntent[]): Promise<StripePaymentIntent[]> {
@@ -384,7 +381,7 @@ export default class StripeService extends WithManager {
 
   /**
    * Get a payment intent with the given ID, if it exists
-   * @param stripeId
+   * @param stripeId - ID of the payment intent at Stripe, not the database ID.
    */
   public async getPaymentIntent(stripeId: string): Promise<StripePaymentIntent | undefined> {
     const paymentIntent = await this.manager.getRepository(StripePaymentIntent).findOne({
@@ -420,15 +417,15 @@ export default class StripeService extends WithManager {
    * on the network. Call this outside a transaction for the same reason. If the save fails,
    * the intent is cancelled at Stripe: nobody received its client secret, and it must not stay
    * payable without a record that settles it.
-   * @param user For whom the payment intent is for
-   * @param amount The amount to be deposited/paid using Stripe
-   * @param paymentMethod The payment method to use: 'digital' for an online
+   * @param user - For whom the payment intent is for
+   * @param amount - The amount to be deposited/paid using Stripe
+   * @param paymentMethod - The payment method to use: 'digital' for an online
    * deposit (automatic payment methods) or 'terminal' for a card-present
    * payment captured automatically by a Stripe Terminal.
-   * @param metadata Optional extra metadata to attach to the payment intent
-   * @param link Optional work that saves the records the intent belongs to, run with the
+   * @param metadata - Optional extra metadata to attach to the payment intent
+   * @param link - Optional work that saves the records the intent belongs to, run with the
    * transaction's manager right after the intent is saved
-   * @param beforeSave Optional work run at the start of the save transaction, before any read or
+   * @param beforeSave - Optional work run at the start of the save transaction, before any read or
    * insert (e.g. taking a row lock on MariaDB without hitting `ER_CHECKREAD`). Uses
    * {@link runInSerialTransaction} when provided.
    * @returns The saved {@link StripePaymentIntent}, the Stripe client secret
@@ -538,10 +535,11 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Create deposit with a payment intent and save it to the database
-   * @param user User that wants to deposit some money into their account
-   * @param amount The amount to be deposited
-   * @param metadata Optional metadata to attach to the payment intent
+   * Creates a deposit with a payment intent and saves both to the database.
+   * @param user - User that wants to deposit some money into their account
+   * @param amount - The amount to be deposited
+   * @param metadata - Optional metadata to attach to the payment intent
+   * @param idempotencyKey - Optional key from the client, unique per user
    * @returns The created deposit entity and the Stripe client secret
    */
   public async createStripeDeposit(
@@ -570,9 +568,9 @@ export default class StripeService extends WithManager {
    *
    * With an idempotency key, a repeat returns the deposit and client secret of the first start
    * without checking the limits again. A repeat with another amount is refused.
-   * @param user User that wants to deposit some money into their account
-   * @param amount The amount to be deposited
-   * @param idempotencyKey Optional key from the client, unique per user
+   * @param user - User that wants to deposit some money into their account
+   * @param amount - The amount to be deposited
+   * @param idempotencyKey - Optional key from the client, unique per user
    */
   public async startStripeDeposit(
     user: User, amount: Dinero, idempotencyKey?: string,
@@ -678,7 +676,7 @@ export default class StripeService extends WithManager {
 
   /**
    * Create the transfer that belongs to the now paid paymentIntent
-   * @param paymentIntent Stripe PaymentIntent that has been successfully paid
+   * @param paymentIntent - Stripe PaymentIntent that has been successfully paid
    */
   public async handleStripeDepositPaid(paymentIntent: StripePaymentIntent) {
     return runInTransaction(this.manager, async (manager) => {
@@ -721,7 +719,7 @@ export default class StripeService extends WithManager {
   /**
    * Cancel the in-progress action (e.g. a payment being collected) on a Stripe
    * Terminal reader, freeing it up for a new payment.
-   * @param readerId The Stripe reader ID whose current action should be cancelled.
+   * @param readerId - The Stripe reader ID whose current action should be cancelled.
    * @returns The updated Stripe reader.
    */
   public async cancelTerminalAction(readerId: string) {
@@ -732,7 +730,6 @@ export default class StripeService extends WithManager {
   /**
    * Cancel a payment intent on Stripe. Note that this will trigger a webhook
    * by Stripe, which should be handled correctly to prevent infinite loops.
-   * @param paymentIntent
    */
   public async cancelPaymentIntent(paymentIntent: StripePaymentIntent) {
     paymentIntent.cancelledWithAPI = true;
@@ -742,7 +739,7 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Get all Stripe Payment Terminals available in Stripe
+   * Lists the Stripe Terminal readers and maps them to {@link StripePaymentTerminal}.
    */
   public async getTerminals(): Promise<StripePaymentTerminal[]> {
     const terminals = await this.stripe.terminal.readers.list();
@@ -757,9 +754,6 @@ export default class StripeService extends WithManager {
     });
   }
 
-  /**
-   * Get the Stripe Payment Terminal with the given ID
-   */
   public async getSingleTerminal(id: string): Promise<StripePaymentTerminal | undefined> {
     const terminals = await this.getTerminals();
     return terminals.find((t) => t.id === id);
@@ -771,8 +765,8 @@ export default class StripeService extends WithManager {
    * WATCH OUT: when a terminal is already processing a payment, this "new"
    * payment will silently override the existing payment! Only call this
    * method when you are sure that the reader is available.
-   * @param terminalId The Stripe reader ID that should process the payment.
-   * @param paymentIntent The Stripe ID of the payment intent to collect.
+   * @param terminalId - The Stripe reader ID that should process the payment.
+   * @param paymentIntent - The Stripe ID of the payment intent to collect.
    */
   public async startTerminalPayment(terminalId: string, paymentIntent: string): Promise<void> {
     await this.stripe.terminal.readers.processPaymentIntent(

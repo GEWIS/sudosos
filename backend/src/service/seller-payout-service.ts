@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the seller-payout-service.
- *
  * @module seller-payouts
  */
 
@@ -85,11 +83,6 @@ export default class SellerPayoutService extends WithManager {
     return payout.transfer?.reversedBy != null;
   }
 
-  /**
-   * Get seller payouts from database
-   * @param params
-   * @param pagination
-   */
   public async getSellerPayouts(
     params: SellerPayoutFilterParameters,
     pagination: PaginationParameters = {},
@@ -107,7 +100,7 @@ export default class SellerPayoutService extends WithManager {
   /**
    * Create a new seller payout, together with the audit entry for it. The seller is
    * locked first, so two payouts for overlapping windows cannot both pass the overlap check.
-   * @param params
+   * @param params - The seller, the reference and the period to settle
    * @param actor - The user creating the payout, recorded in the audit log
    * @throws NotFoundError when the seller does not exist or is deleted.
    * @throws ConflictError when the window overlaps a payout of the seller that is not reversed.
@@ -229,8 +222,8 @@ export default class SellerPayoutService extends WithManager {
   /**
    * Update an existing seller payout, together with the audit entry for it. The new amount
    * settles the whole window, so sales in it that were not paid out yet are linked too.
-   * @param id
-   * @param params
+   * @param id - Database id of the payout
+   * @param params - The new amount; the period stays the same
    * @param actor - The user updating the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
    * @throws ConflictError when the payout is reversed.
@@ -270,7 +263,7 @@ export default class SellerPayoutService extends WithManager {
    * Undo a seller payout by reversing its transfer, together with the audit entry for it.
    * The payout, its transfer and its stored PDFs are kept. Its sales are unlinked, so they
    * can be corrected, and its window can be paid out again with a new payout.
-   * @param id
+   * @param id - Database id of the payout
    * @param actor - The user deleting the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
    * @throws ConflictError when the payout is already reversed.
@@ -289,10 +282,6 @@ export default class SellerPayoutService extends WithManager {
     });
   }
 
-  /**
-   * Create filter options object
-   * @param params
-   */
   public static getOptions(params: SellerPayoutFilterParameters): FindManyOptions<SellerPayout> {
     const filterMapping: FilterMapping = {
       sellerPayoutId: 'id',

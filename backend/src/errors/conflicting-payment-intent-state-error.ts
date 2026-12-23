@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the conflicting-payment-intent-state-error.
- *
  * @module internal/errors
  */
 

@@ -76,13 +76,11 @@ describe('AuthenticationController', async (): Promise<void> => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // Initialize ServerSettingsStore for tests
     ServerSettingsStore.deleteInstance();
     await ServerSettingsStore.getInstance().initialize();
 
     await ensureProductionRoles();
 
-    // Initialize context
     ctx = {
       connection: connection,
       app: express(),
@@ -421,7 +419,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       let hashAuthStub: sinon.SinonStub;
 
       beforeEach(() => {
-        // Mock the HashAuthentication method
         hashAuthStub = sinon.stub(AuthenticationService.prototype, 'HashAuthentication')
           .resolves({
             user: ctx.user,
@@ -437,7 +434,7 @@ describe('AuthenticationController', async (): Promise<void> => {
         }
       });
 
-      it('should call HashAuthentication with correct posId when user is a POS', async () => {
+      it('should call HashAuthentication without a posId when user is a POS', async () => {
         await PointOfSale.save({
           owner: ctx.user,
           user: ctx.posUser,
@@ -460,11 +457,12 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/key')
           .send(keyRequest);
 
-        // Verify HashAuthentication was called
         expect(hashAuthStub.calledOnce).to.be.true;
         const callArgs = hashAuthStub.getCall(0).args;
         expect(callArgs[0]).to.equal('1');
         expect(callArgs[2]).to.deep.include({ roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler });
+        // A posId would make this a lesser token, but the point of sale itself needs a full one.
+        expect(callArgs[3]).to.be.undefined;
       });
 
       it('should call HashAuthentication without a posId when user is not a POS', async () => {
@@ -484,12 +482,11 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/key')
           .send(keyRequest);
 
-        // Verify HashAuthentication was called without posId (undefined)
         expect(hashAuthStub.calledOnce).to.be.true;
         const callArgs = hashAuthStub.getCall(0).args;
         expect(callArgs[0]).to.equal('1');
         expect(callArgs[2]).to.deep.include({ roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler });
-        expect(callArgs[3]).to.be.undefined; // posId should be undefined for non-POS users
+        expect(callArgs[3]).to.be.undefined;
       });
     });
   });
@@ -525,7 +522,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     };
 
     function stubLDAP(searchEntries: any[]) {
-      // Stub LDAP functions
       process.env.LDAP_SERVER_URL = 'ldaps://gewisdc03.gewis.nl:636';
       process.env.LDAP_BASE = 'DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';
@@ -632,7 +628,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
       try {
         await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-          // eslint-disable-next-line no-param-reassign
           user.type = UserType.LOCAL_USER;
           await User.save(user);
 
@@ -660,7 +655,6 @@ describe('AuthenticationController', async (): Promise<void> => {
   describe('PUT /authentication/local', () => {
     it('should reset local if token is correct', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -689,7 +683,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 400 if the new password is not strong enough', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -709,7 +702,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 401 if user does not exist', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -732,7 +724,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 401 if the user has requested no reset', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const password = 'Password2!';
@@ -756,7 +747,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       const { RESET_TOKEN_EXPIRES } = process.env;
       process.env.RESET_TOKEN_EXPIRES = '0';
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         const resetToken = await new AuthenticationService().createResetToken(user);
@@ -782,7 +772,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     });
     it('should return an HTTP 401 if the wrong token password is provided', async () => {
       await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        // eslint-disable-next-line no-param-reassign
         user.type = UserType.LOCAL_USER;
         await User.save(user);
         await new AuthenticationService().createResetToken(user);
@@ -807,7 +796,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       const notifyStub = sinon.stub(Notifier.getInstance(), 'notify').resolves();
       try {
         await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-          // eslint-disable-next-line no-param-reassign
           user.type = UserType.LOCAL_USER;
           await User.save(user);
 

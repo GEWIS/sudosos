@@ -84,7 +84,6 @@ export class UserAdministrativeCost1761845457283 implements MigrationInterface {
       isUnique: false,
     }));
 
-    // Add foreign keys
     await queryRunner.createForeignKey(
       this.INACTIVE_ADMINISTRATIVE_COST_TABLE,
       new TableForeignKey({

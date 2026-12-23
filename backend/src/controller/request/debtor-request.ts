@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the debtor-request.
- *
  * @module debtors
  */
 
@@ -57,8 +55,28 @@ export interface NotifyDebtRequest {
  */
 export interface WaiveFinesRequest {
   /**
-   * The amount of fines that have to be waived. Cannot be
-   * negative or more than the total amount of unpaid fines.
+   * The amount of fines to waive. Must be positive and at most the total unpaid fines;
+   * defaults to the total when omitted.
    */
   amount?: DineroObject;
+}
+
+/**
+ * @typedef {object} CreateFineReportRequest
+ * @property {string} fromDate.required - Start date of the report, inclusive
+ * @property {string} toDate.required - End date of the report, exclusive
+ * @property {string} reference.required - Reference text printed on the report
+ */
+export interface CreateFineReportRequest {
+  fromDate: string;
+  toDate: string;
+  reference: string;
+}
+
+/**
+ * @typedef {object} UpdateFineReportRequest
+ * @property {string} reference.required - New reference text printed on the report
+ */
+export interface UpdateFineReportRequest {
+  reference: string;
 }

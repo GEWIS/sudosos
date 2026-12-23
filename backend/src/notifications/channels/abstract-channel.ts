@@ -25,8 +25,6 @@ import NotificationLog from '../../entity/notifications/notification-log';
 import { NotificationChannels } from '../../entity/notifications/user-notification-preference';
 
 /**
- * This is the module page of the abstract-notification-channel.
- *
  * @module notifications
  */
 

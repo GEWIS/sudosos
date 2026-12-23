@@ -34,7 +34,6 @@ describe('RequestValidatorMiddleware', (): void => {
   };
 
   beforeAll(async () => {
-    // Initialize context
     ctx = {
       app: express(),
       specification: undefined,
@@ -44,6 +43,11 @@ describe('RequestValidatorMiddleware', (): void => {
       },
     };
     ctx.specification = await getSpecification(ctx.app);
+    // A blank body still needs the required properties, so TestModel cannot show the difference.
+    ctx.specification.components.schemas.OptionalTestModel = {
+      type: 'object',
+      properties: { name: { type: 'string' } },
+    };
 
     ctx.app.use(express.json());
     ctx.app.post('/test', new RequestValidatorMiddleware(
@@ -53,7 +57,10 @@ describe('RequestValidatorMiddleware', (): void => {
       ctx.specification, { modelName: 'TestModel', allowExtraProperties: true },
     ).getMiddleware());
     ctx.app.post('/test-blank', new RequestValidatorMiddleware(
-      ctx.specification, { modelName: 'TestModel', allowBlankTarget: true },
+      ctx.specification, { modelName: 'OptionalTestModel', allowBlankTarget: true },
+    ).getMiddleware());
+    ctx.app.post('/test-no-blank', new RequestValidatorMiddleware(
+      ctx.specification, { modelName: 'OptionalTestModel' },
     ).getMiddleware());
     ctx.app.use((req: any, res: Response) => {
       res.end('Success');
@@ -91,21 +98,21 @@ describe('RequestValidatorMiddleware', (): void => {
     it('should give an HTTP 200 when model has extra property when allowed', async () => {
       const value = { ...ctx.value, value2: 1234 };
       const res = await request(ctx.app)
-        .post('/test-additional')
+        .post('/test-extra')
         .send(value);
 
       expect(res.status).to.equal(200);
     });
     it('should give an HTTP 400 when blank model not allowed', async () => {
       const res = await request(ctx.app)
-        .post('/test')
+        .post('/test-no-blank')
         .send({});
 
       expect(res.status).to.equal(400);
     });
     it('should give an HTTP 200 when blank model allowed', async () => {
       const res = await request(ctx.app)
-        .post('/test-additional')
+        .post('/test-blank')
         .send({});
 
       expect(res.status).to.equal(200);

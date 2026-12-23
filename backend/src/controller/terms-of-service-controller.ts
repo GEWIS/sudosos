@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the terms-of-service-controller.
- *
  * @module terms-of-service
  */
 
@@ -37,23 +35,16 @@ import {
 import { NotFoundError } from '../errors';
 
 export default class TermsOfServiceController extends BaseController {
-  /**
-     * Reference to the logger instance.
-     */
   private logger: Logger = log4js.getLogger('TermsOfServiceController');
 
-  /**
-     * Creates a new terms of service controller instance.
-     * @param options - The options passed to the base controller.
-     */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
   }
 
   /**
-     * @inheritDoc
-     */
+   * @inheritDoc
+   */
   public getPolicy(): Policy {
     return {
       '/': {
@@ -66,17 +57,17 @@ export default class TermsOfServiceController extends BaseController {
   }
 
   /**
-     * GET /terms-of-service
-     * @summary Get a terms of service version by version number
-     * @operationId getTermsOfService
-     * @tags termsOfService - Operations of the terms of service controller
-     * @security JWT
-     * @param {string} version.query.required - The version of the terms of service to retrieve (e.g. "1.0")
-     * @return {TermsOfServiceResponse} 200 - The requested terms of service version
-     * @return {TermsOfServiceErrorResponse} 400 - Version query parameter is required (`MISSING_VERSION`)
-     * @return {TermsOfServiceErrorResponse} 404 - Terms of service version not found (`TOS_NOT_FOUND`)
-     * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
-     */
+   * GET /terms-of-service
+   * @summary Get a terms of service version by version number
+   * @operationId getTermsOfService
+   * @tags termsOfService - Operations of the terms of service controller
+   * @security JWT
+   * @param {string} version.query.required - The version of the terms of service to retrieve (e.g. "1.0")
+   * @return {TermsOfServiceResponse} 200 - The requested terms of service version
+   * @return {TermsOfServiceErrorResponse} 400 - Version query parameter is required (`MISSING_VERSION`)
+   * @return {TermsOfServiceErrorResponse} 404 - Terms of service version not found (`TOS_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   */
   public async getTOS(req: Request, res: Response): Promise<void> {
     const { version } = req.query;
     if (!version) {

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the rbac-service.
- *
  * @module rbac
  */
 
@@ -83,7 +81,7 @@ export const ROLE_MANAGEMENT_PERMISSIONS: ReadonlyArray<Pick<PermissionRule, 'en
 interface LockoutExclusion {
   roleId?: number;
   permission?: Omit<PermissionRule, 'attributes'> & { roleId: number };
-  assignment?: { roleId: number; userId: number };
+  assignments?: { roleId: number; userIds: number[] };
 }
 
 interface RoleFilterParameters {
@@ -113,10 +111,6 @@ export default class RBACService extends WithManager {
       && relation === p2.relation.toLowerCase());
   }
 
-  /**
-   * Map list of permissions to an entity response
-   * @param permissions
-   */
   public static asPermissionResponse(permissions: Permission[]): PermissionResponse[] {
     const entities = permissions.reduce((e: string[], permission) => {
       if (e.includes(permission.entity)) return e;
@@ -131,7 +125,6 @@ export default class RBACService extends WithManager {
       }, []);
       return {
         entity: entityName,
-        // Map every action permission to response
         actions: actions.map((actionName): ActionResponse => {
           const actionPermissions = entityPermissions.filter((p) => p.action === actionName);
           const relationMap = new Map<string, string[]>();
@@ -146,7 +139,6 @@ export default class RBACService extends WithManager {
           }
           return {
             action: actionName,
-            // Map every relation permission to response
             relations: Array.from(relationMap.entries()).map(([relation, attributes]): RelationResponse => ({
               relation,
               attributes,
@@ -158,10 +150,8 @@ export default class RBACService extends WithManager {
   }
 
   /**
-   * Converts a Role object to an RoleResponse, which can be
-   * returned in the API response. If any permissions are
-   * present, those are parsed as well.
-   * @param role - The role definitions to parse
+   * Maps a role to its API response. The permissions are converted only when
+   * they are loaded on the role.
    */
   public static asRoleResponse(role: Role): RoleResponse {
     return {
@@ -173,7 +163,6 @@ export default class RBACService extends WithManager {
       systemDefault: role.systemDefault,
       userTypes: role.userTypes ?? [],
       ldapGroup: role.ldapGroup ?? null,
-      // Map every entity permission to response
       permissions: role.permissions ? this.asPermissionResponse(role.permissions) : undefined,
     };
   }
@@ -181,7 +170,6 @@ export default class RBACService extends WithManager {
   /**
    * Convert a human-readable permission definition to a list of
    * database permission rules
-   * @param def
    */
   public static definitionToRules(def: PermissionDefinition): PermissionRule[] {
     const permissions: PermissionRule[] = [];
@@ -199,7 +187,6 @@ export default class RBACService extends WithManager {
   /**
    * Convert a list of database permission rules to a human-readable
    * permissions object
-   * @param rules
    */
   public static rulesToDefinition(rules: PermissionRule[]): PermissionDefinition {
     return rules.reduce((permDef: PermissionDefinition, permission1, i1, rolePermissions) => {
@@ -237,10 +224,6 @@ export default class RBACService extends WithManager {
     return this.manager.findAndCount(Role, { ...options, take, skip });
   }
 
-  /**
-   * Returns the roles with the given IDs.
-   * @param ids - The role IDs to look up.
-   */
   public async getRolesByIds(ids: number[]): Promise<Role[]> {
     if (ids.length === 0) return [];
     return this.manager.find(Role, { where: { id: In(ids) } });
@@ -269,7 +252,7 @@ export default class RBACService extends WithManager {
    * connection and does not support row locks or overlapping transactions.
    * Joins the transaction of the service's manager if there is one.
    */
-  private async inRbacTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
+  public async inRbacTransaction<T>(fn: (manager: EntityManager) => Promise<T>): Promise<T> {
     if (Config.get().database.isSqlite) {
       const previous = RBACService.sqliteTransactionQueue;
       let release!: () => void;
@@ -409,8 +392,8 @@ export default class RBACService extends WithManager {
     const heldRoleIds = new Set<number>([
       ...userTypes.map((t) => t.roleId),
       ...assignments
-        .filter((a) => !(exclude.assignment && a.roleId === exclude.assignment.roleId
-          && a.userId === exclude.assignment.userId))
+        .filter((a) => !(exclude.assignments && a.roleId === exclude.assignments.roleId
+          && exclude.assignments.userIds.includes(a.userId)))
         .map((a) => a.roleId),
     ]);
 
@@ -420,20 +403,29 @@ export default class RBACService extends WithManager {
   }
 
   /**
-   * Refuse a change that would leave nobody able to manage roles. A role
-   * management permission that some custom role grants to someone before the
-   * change must still be granted to someone afterwards. Permissions nobody had
-   * before the change are not required, so an existing gap never blocks a change.
-   * The system default roles do not count: they cannot be edited, and only local
-   * admins hold Super admin.
-   * @throws RbacError with code `ROLE_MANAGEMENT_LOCKOUT`.
+   * The role management permissions (as `entity:action`) that a change would take
+   * away from everyone. A role management permission that some custom role grants to
+   * someone before the change must still be granted to someone afterwards.
+   * Permissions nobody had before the change are not required, so an existing gap
+   * never blocks a change. The system default roles do not count: they cannot be
+   * edited, and only local admins hold Super admin.
+   * @param exclude - what the change takes away.
    */
-  public async assertNoLockout(exclude: LockoutExclusion): Promise<void> {
+  public async findLockout(exclude: LockoutExclusion): Promise<string[]> {
     const [before, after] = await Promise.all([
       this.roleManagementCoverage(),
       this.roleManagementCoverage(exclude),
     ]);
-    const lost = Array.from(before).filter((p) => !after.has(p));
+    return Array.from(before).filter((p) => !after.has(p));
+  }
+
+  /**
+   * Refuse a change that would leave nobody able to manage roles, see
+   * {@link RBACService.findLockout}.
+   * @throws RbacError with code `ROLE_MANAGEMENT_LOCKOUT`.
+   */
+  public async assertNoLockout(exclude: LockoutExclusion): Promise<void> {
+    const lost = await this.findLockout(exclude);
     if (lost.length > 0) {
       throw new RbacError('ROLE_MANAGEMENT_LOCKOUT', `This change would leave no custom role granting ${lost.join(', ')} to anyone.`);
     }
@@ -646,8 +638,8 @@ export default class RBACService extends WithManager {
    * Look up the user and role, verify the role is custom and within the actor's
    * permissions, and assign it inside one locked RBAC transaction so concurrent
    * permission or role edits cannot race past the escalation check.
-   * @param userId - the id of the user to assign the role to.
-   * @param roleId - the id of the role to assign.
+   * @param userId - the user who gets the role; point of sale users are allowed.
+   * @param roleId - the role to assign, which must be a custom role.
    * @param actor - the user assigning the role, for the audit log.
    * @param roleManager - the role manager to check permissions with.
    * @param actorRoles - the role names of the user assigning the role.
@@ -710,7 +702,7 @@ export default class RBACService extends WithManager {
       if (!role) throw new RbacError('ROLE_NOT_FOUND', 'Role not found.');
       const assignment = await manager.findOne(AssignedRole, { where: { userId: user.id, roleId: role.id } });
       if (!assignment) return;
-      await rbac.assertNoLockout({ assignment: { roleId: role.id, userId: user.id } });
+      await rbac.assertNoLockout({ assignments: { roleId: role.id, userIds: [user.id] } });
       await manager.delete(AssignedRole, { userId: user.id, roleId: role.id });
       await new AuditService(manager).log(actor, {
         action: AuditAction.ROLE_UNASSIGN,
@@ -721,10 +713,6 @@ export default class RBACService extends WithManager {
     });
   }
 
-  /**
-   * Build findOptions object
-   * @param params
-   */
   public static getOptions(params: RoleFilterParameters): FindManyOptions<Role> {
     const filterMapping: FilterMapping = {
       roleId: 'id',

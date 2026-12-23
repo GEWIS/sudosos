@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the transaction-filters.
- *
  * @module internal/request-filters
  */
 

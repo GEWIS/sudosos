@@ -74,7 +74,6 @@ describe('Mailer', () => {
   });
 
   beforeEach(async () => {
-    // Restore the default stub
     rootStubs?.mail.restore();
 
     try {
@@ -108,7 +107,6 @@ describe('Mailer', () => {
     });
   };
 
-  // eslint-disable-next-line func-names
   it('should correctly queue mail in English by default', async function () {
     const mailer = Mailer.getInstance();
     const template = new HelloWorld({ name: ctx.user.firstName });
@@ -125,9 +123,6 @@ describe('Mailer', () => {
     ]);
   });
 
-
-
-  // eslint-disable-next-line func-names
   it('should correctly queue mail in Dutch', async function () {
     const mailer = Mailer.getInstance();
     await mailer.send(ctx.user, new HelloWorld({ name: ctx.user.firstName }), Language.DUTCH);
@@ -143,7 +138,6 @@ describe('Mailer', () => {
     ]);
   });
 
-  // eslint-disable-next-line func-names
   it('should reject when invalid language is provided', async function () {
     const mailer = Mailer.getInstance();
 
@@ -152,7 +146,6 @@ describe('Mailer', () => {
     await expect(promise).to.eventually.be.rejected;
   });
 
-  // eslint-disable-next-line func-names
   it('should send mail directly via SMTP when initialised without Redis', async function () {
     // The test's beforeEach restores the global nodemailer stub, so we
     // create our own for this test via the sandbox.
@@ -160,11 +153,11 @@ describe('Mailer', () => {
     sandbox.stub(nodemailer, 'createTransport').returns({ sendMail: sendMailStub } as any);
 
     Mailer.reset();
-    const noRedisMailer = new Mailer(/* no redis connection */);
+    // No Redis connection
+    const noRedisMailer = new Mailer();
 
     await noRedisMailer.send(ctx.user, new HelloWorld({ name: ctx.user.firstName }));
 
-    // sendMail should have been called once with the correct recipient.
     expect(sendMailStub.calledOnce).to.be.true;
     expect(sendMailStub.firstCall.args[0]).to.have.property('to', ctx.user.email);
 

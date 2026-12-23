@@ -35,6 +35,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
 import TransferSubscriber from '../../../src/subscriber/transfer-subscriber';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import sinon from 'sinon';
 
 describe('TransferSubscriber', (): void => {
@@ -50,6 +51,9 @@ describe('TransferSubscriber', (): void => {
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
+    // Handing out fines locks a server setting.
+    ServerSettingsStore.deleteInstance();
+    await ServerSettingsStore.getInstance().initialize();
 
     const users = await new UserSeeder().seed();
     const { transactions } = await new TransactionSeeder().seed(users, undefined, new Date('2020-02-12'), new Date('2021-11-30'), 1);
@@ -88,7 +92,6 @@ describe('TransferSubscriber', (): void => {
         },
       });
       expect(fine.userFineGroup.userId).to.equal(user.id);
-      // Sanity check
 
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
@@ -97,7 +100,6 @@ describe('TransferSubscriber', (): void => {
       expect(dbUser.currentFines).to.not.be.undefined;
       // Positive number to be added
       const transferAmount = debt.subtract(fine.amount).multiply(-1);
-      // Sanity check
       expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(transferAmount.getAmount() * -1);
 
       await addTransfer(user, [], true, undefined, transferAmount.getAmount());
@@ -124,7 +126,6 @@ describe('TransferSubscriber', (): void => {
         },
       });
       expect(fine.userFineGroup.userId).to.equal(user.id);
-      // Sanity check
 
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
@@ -135,7 +136,6 @@ describe('TransferSubscriber', (): void => {
       const transferAmount = debt.subtract(fine.amount)
         .multiply(-1)
         .subtract(dinero({ amount: 1 }));
-      // Sanity check
       expect((await new BalanceService().getBalance(user.id)).amount.amount).to.be.lessThan(transferAmount.getAmount() * -1);
 
       await addTransfer(user, [], true, undefined, transferAmount.getAmount());
@@ -162,16 +162,14 @@ describe('TransferSubscriber', (): void => {
         },
       });
       expect(fine.userFineGroup.userId).to.equal(user.id);
-      // Sanity check
 
       let dbUser = await User.findOne({ where: { id: user.id }, relations: {
         currentFines: true,
       } });
       expect(dbUser.currentFines).to.not.be.null;
       expect(dbUser.currentFines).to.not.be.undefined;
-      // Positive number to be added, but not enough to pay the full debt
+      // Negative amount that cancels the user's balance after the fine
       const transferAmount = debt.subtract(fine.amount);
-      // Sanity check
       expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(transferAmount.getAmount());
 
       await addTransfer(user, [], false, undefined, transferAmount.getAmount());

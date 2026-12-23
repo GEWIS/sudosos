@@ -108,20 +108,16 @@ export default class FineSeeder extends WithManager {
       toId: user.id,
       amountInclVat,
       description: 'Dev seed waived fine',
+      waivedFines: userFineGroup,
     });
-    userFineGroup.waivedTransfer = waivedTransfer;
-    await this.manager.save(UserFineGroup, userFineGroup);
+    userFineGroup.waivedTransfers = [...(userFineGroup.waivedTransfers ?? []), waivedTransfer];
 
     return { fineHandoutEvent, fine, fineTransfer, waivedTransfer };
   }
 
   /**
-   * Handout fines for all eligible users on the given reference date. Reuse the given user fine groups if it exists
-   * @param users
-   * @param transactions
-   * @param transfers
-   * @param userFineGroups
-   * @param firstReferenceDate
+   * Fines every second user whose balance at the reference date is below EUR 5.00,
+   * reusing any provided user fine groups.
    */
   public async seedSingleFines(
     users: User[],
@@ -131,11 +127,10 @@ export default class FineSeeder extends WithManager {
     userFineGroups: UserFineGroup[] = [],
     firstReferenceDate: Date = new Date(),
   ) {
-    // Get all users that are in debt and should get fined
+    // Only users whose balance is below EUR 5.00 are candidates for a fine.
     const debtors = users.filter((u) =>
       calculateBalance(u, transactions, subTransactions, transfers, firstReferenceDate).amount.getAmount() < 500);
 
-    // Create a map from users to userFineGroups and initialize it with the existing userFineGroups
     const userFineGroupMap = new Map<User, UserFineGroup>();
     userFineGroups.forEach((g) => userFineGroupMap.set(g.user, g));
 
@@ -159,7 +154,7 @@ export default class FineSeeder extends WithManager {
         userFineGroupMap.set(u, userFineGroup);
       }
 
-      // Fine everyone 5 euros
+      // The seeded fine is EUR 5.00 per user.
       const amountInclVat = dinero({ amount: 500 });
       const transfer = await this.manager.save(Transfer, {
         from: u,
@@ -188,8 +183,8 @@ export default class FineSeeder extends WithManager {
   }
 
   /**
-   * Waive some of the fines: for each 2/5th group, waive half the total fines.
-   * @param userFineGroups
+   * Waives half the total fine amount of every fifth user fine group, starting at
+   * index 1.
    */
   public async seedWaivers(userFineGroups: UserFineGroup[]) {
     const transfers: Transfer[] = [];
@@ -212,12 +207,12 @@ export default class FineSeeder extends WithManager {
         toId: user.id,
         amountInclVat: amountToWaive,
         description: 'Seeded waiver',
+        waivedFines: userFineGroup,
       });
       transfers.push(transfer);
 
-      userFineGroup.waivedTransfer = transfer;
-      await this.manager.save(UserFineGroup, userFineGroup);
-      userFineGroups.push(userFineGroup);
+      userFineGroup.waivedTransfers = [...(userFineGroup.waivedTransfers ?? []), transfer];
+      newUserFineGroups.push(userFineGroup);
     }
 
     return {
@@ -228,20 +223,14 @@ export default class FineSeeder extends WithManager {
 
   /**
    * Add two fineHandoutEvents to the database, one on 2021-01-01 and the other at the current time.
-   * @param users
-   * @param transactions
-   * @param transfers
-   * @param addCurrentFines Whether the created fines should be linked to the user, meaning these
-   * fines are marked as "unpaid"
-   * @param waiveFines Whether some of the fines should be waived
+   * With `addCurrentFines`, users with a user fine group whose balance is still negative get
+   * `currentFines` set to that group. With `waiveFines`, some of the fines are waived.
    */
   public async seed(users: User[], transactions: Transaction[], transfers: Transfer[], addCurrentFines = false, waiveFines = false) {
     const subTransactions: SubTransaction[] = Array.prototype.concat(...transactions
       .map((t) => t.subTransactions));
 
-    // Make a copy of users, so we can update currentFines
     let newUsers = users;
-
 
     const {
       fines: fines1,
@@ -257,19 +246,16 @@ export default class FineSeeder extends WithManager {
       fineHandoutEvent: fineHandoutEvent2,
     } = await this.seedSingleFines(users, transactions, subTransactions, [...transfers, ...fineTransfers1], userFineGroups1);
 
-    // Remove duplicates
     let userFineGroups = [...userFineGroups1, ...userFineGroups2]
       .filter((g, i, groups) => groups.findIndex((g2) => g2.id === g.id) === i);
     const fines = [...fines1, ...fines2];
 
-    // Add also a reference to the fine in the UserFineGroup
     fines.forEach((f) => {
       const i = userFineGroups.findIndex((g) => g.id === f.userFineGroup.id);
       if (userFineGroups[i].fines === undefined) userFineGroups[i].fines = [];
       userFineGroups[i].fines.push(f);
     });
 
-    // Optionally waive some of the fines
     let waiveTransfers: Transfer[] = [];
     if (waiveFines) {
       const result = await this.seedWaivers(userFineGroups);

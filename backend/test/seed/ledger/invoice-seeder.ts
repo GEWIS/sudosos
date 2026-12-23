@@ -38,7 +38,7 @@ export default class InvoiceSeeder extends WithManager {
    * @param transactions - Transactions made by invoiceUser whose rows will be attached to the invoice.
    */
   public async init(invoiceUser: User, admin: User, transactions: Transaction[]): Promise<Invoice> {
-    const { subTransactionRows, cost } = this.defineInvoiceEntries(0, 0, transactions);
+    const { subTransactionRows, cost } = this.defineInvoiceEntries(0, transactions);
 
     const transfer = Object.assign(new Transfer(), {
       from: null,
@@ -83,7 +83,7 @@ export default class InvoiceSeeder extends WithManager {
     return invoice;
   }
 
-  private defineInvoiceEntries(invoiceId: number, startEntryId: number,
+  private defineInvoiceEntries(invoiceId: number,
     transactions: Transaction[]): { subTransactionRows: SubTransactionRow[], cost: number } {
     const subTransactions = (
       transactions.map((t) => t.subTransactions).reduce((acc, tSub) => acc.concat(tSub)));
@@ -119,10 +119,9 @@ export default class InvoiceSeeder extends WithManager {
       const to: User = invoiceUsers[i];
 
       const { subTransactionRows, cost } = (
-        this.defineInvoiceEntries(i + 1, 1, invoiceTransactions));
-      // Edgecase in the seeder
+        this.defineInvoiceEntries(i + 1, invoiceTransactions));
+      // Skip users whose transactions come to a cost of 0.
       if (cost === 0) {
-        // eslint-disable-next-line no-continue
         continue;
       }
 

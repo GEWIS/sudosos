@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the audit-log-entry.
- *
  * @module audit-logs
  */
 
@@ -51,6 +49,8 @@ export enum AuditEntityType {
   FINE = 'Fine',
   FINE_HANDOUT_EVENT = 'FineHandoutEvent',
   USER_FINE_GROUP = 'UserFineGroup',
+  FINE_REPORT = 'FineReport',
+  INACTIVE_ADMINISTRATIVE_COST_REPORT = 'InactiveAdministrativeCostReport',
   PAYMENT_REQUEST = 'PaymentRequest',
   INACTIVE_ADMINISTRATIVE_COST = 'InactiveAdministrativeCost',
   ROLE = 'Role',
@@ -100,6 +100,12 @@ export enum AuditAction {
   FINE_DELETE = 'fine.delete',
   FINE_HANDOUT_DELETE = 'fine.delete_handout',
   FINE_WAIVE = 'fine.waive',
+  FINE_REPORT_CREATE = 'fine_report.create',
+  FINE_REPORT_UPDATE = 'fine_report.update',
+  FINE_REPORT_DELETE = 'fine_report.delete',
+  INACTIVE_ADMINISTRATIVE_COST_REPORT_CREATE = 'inactive_administrative_cost_report.create',
+  INACTIVE_ADMINISTRATIVE_COST_REPORT_UPDATE = 'inactive_administrative_cost_report.update',
+  INACTIVE_ADMINISTRATIVE_COST_REPORT_DELETE = 'inactive_administrative_cost_report.delete',
   PAYMENT_REQUEST_CREATE = 'payment_request.create',
   PAYMENT_REQUEST_CANCEL = 'payment_request.cancel',
   PAYMENT_REQUEST_MARK_FULFILLED = 'payment_request.mark_fulfilled',
@@ -162,7 +168,8 @@ export enum SystemActor {
 
 /**
  * A single mutation, recorded so that it stays answerable who changed
- * what. Entries are append-only: nothing updates or deletes them.
+ * what. Entries are append-only: nothing updates or deletes them, except that removing a
+ * user clears the `actor` of their entries.
  *
  * @typedef {allOf|BaseEntity} AuditLogEntry
  * @property {User} actor - The user that performed the mutation, absent when the

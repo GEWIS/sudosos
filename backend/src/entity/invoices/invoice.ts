@@ -32,7 +32,8 @@
  * - saves the invoice with status `CREATED` and links its
  *   {@link transactions/sub-transactions!SubTransactionRow | SubTransactionRows}.
  *
- * For `INVOICE` users, missing address fields are filled in from their {@link InvoiceUser}.
+ * For `INVOICE` and `ORGAN` users with an {@link InvoiceUser}, missing billing details
+ * (addressee and address) are filled in from their defaults.
  *
  * ### Status
  * The status is the latest {@link InvoiceStatus} row: `CREATED`, `SENT`, `PAID` or `DELETED`.
@@ -79,22 +80,12 @@ import DeletedInvoiceEntry from './deleted-invoice-entry';
 
 @Entity()
 export default class Invoice extends BaseEntity {
-
-  /**
-   * The ID of the account for whom the invoice is
-   */
   @Column({ nullable: false })
   public toId: number;
 
-  /**
-   * The account for whom the invoice is
-   */
   @ManyToOne(() => User, { nullable: false })
   public to: User;
 
-  /**
-   * The transfer entity representing the invoice.
-   */
   @OneToOne(() => Transfer, {
     nullable: false,
   })
@@ -109,21 +100,12 @@ export default class Invoice extends BaseEntity {
     { cascade: true })
   public invoiceStatus: InvoiceStatus[];
 
-  /**
-   * Name of the addressed
-   */
   @Column()
   public addressee: string;
 
-  /**
-   * Special attention to the addressee
-   */
   @Column({ nullable: true, default: '' })
   public attention: string;
 
-  /**
-   * The description of the invoice
-   */
   @Column({ nullable: true, default: '' })
   public description: string;
 
@@ -131,33 +113,18 @@ export default class Invoice extends BaseEntity {
   @OneToMany(() => InvoicePdf, (pdf) => pdf.invoice)
   public pdfs?: InvoicePdf[];
 
-  /**
-   * The reference of the invoice
-   */
   @Column()
   public reference: string;
 
-  /**
-   * Street to use on the invoice
-   */
   @Column()
   public street: string;
 
-  /**
-   * Postal code to use on the invoice
-   */
   @Column()
   public postalCode:string;
 
-  /**
-   * City to use on the invoice
-   */
   @Column()
   public city: string;
 
-  /**
-   * Country to use on the invoice
-   */
   @Column()
   public country: string;
 
@@ -165,15 +132,12 @@ export default class Invoice extends BaseEntity {
   public creditTransferId?: number;
 
   /**
-   * If this invoice is deleted, this will be credit transfer.
+   * The transfer that reverses this invoice when it is deleted; `null` until then.
    */
   @OneToOne(() => Transfer, (t) => t.creditInvoice, { nullable: true })
   @JoinColumn()
   public creditTransfer?: Transfer;
 
-  /**
-   * Date of the invoice
-   */
   @Column({
     type: 'datetime',
     default: () => 'CURRENT_TIMESTAMP',

@@ -57,9 +57,7 @@ describe('RbacController', async (): Promise<void> => {
     assignments: AssignedRole[],
   };
 
-  // initialize context
   beforeAll(async () => {
-    // start app
     const connection = await database.initialize();
     const app = express();
     const specification = await Swagger.initialize(app);
@@ -81,7 +79,6 @@ describe('RbacController', async (): Promise<void> => {
 
     const assignments = await AssignedRole.find();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -93,7 +90,6 @@ describe('RbacController', async (): Promise<void> => {
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/rbac', controller.getRouter());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -416,7 +412,6 @@ describe('RbacController', async (): Promise<void> => {
       expect(role.permissions).to.deep.equal([]);
       expect(await Role.count()).to.equal(ctx.roles.length + 1);
 
-      // Cleanup
       await Role.delete({ name: role.name });
     });
     it('should return an HTTP 400 if name is empty', async () => {
@@ -474,7 +469,6 @@ describe('RbacController', async (): Promise<void> => {
     afterEach(async () => {
       if (!newRole) return;
 
-      // Cleanup
       await Role.remove(newRole);
 
     });
@@ -583,7 +577,6 @@ describe('RbacController', async (): Promise<void> => {
     afterEach(async () => {
       if (!newRole) return;
 
-      // Cleanup
       await Role.remove(newRole);
     });
 
@@ -673,7 +666,6 @@ describe('RbacController', async (): Promise<void> => {
     afterEach(async () => {
       if (!newRole) return;
 
-      // Cleanup
       await Role.remove(newRole);
     });
 
@@ -916,7 +908,6 @@ describe('RbacController', async (): Promise<void> => {
     afterEach(async () => {
       if (!newRole) return;
 
-      // Cleanup
       await Role.remove(newRole);
     });
     it('should return an HTTP 204 and correctly delete single permission', async () => {

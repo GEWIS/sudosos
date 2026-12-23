@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the pdf-error.
- *
  * @module internal/errors
  */
 
@@ -29,7 +27,7 @@ export class PdfError extends Error {
     super(message);
     this.name = 'PdfError';
 
-    // Ensure the error stack trace includes this constructor call
+    // Start the stack trace at the caller rather than this constructor
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, PdfError);
     }

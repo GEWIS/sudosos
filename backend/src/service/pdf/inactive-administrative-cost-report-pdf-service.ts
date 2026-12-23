@@ -19,28 +19,45 @@
  */
 
 /**
- * This is the page of inactive-administrative-cost-report-pdf-service.
- *
  * @module internal/pdf/inactive-administrative-cost-report-pdf-service
  */
 
-import { PdfService } from './pdf-service';
-import { InactiveAdministrativeCostReport } from '../../entity/report/inactive-administrative-cost-report';
+import { StoredPdfService } from './pdf-service';
+import InactiveAdministrativeCostReport from '../../entity/report/inactive-administrative-cost-report';
+import InactiveAdministrativeCostReportPdf from '../../entity/file/inactive-administrative-cost-report-pdf';
+import User from '../../entity/user/user';
 import { createInactiveAdministrativeCostReportPdf, IInactiveAdministrativeCostReportPdf } from '../../html/inactive-administrative-cost-report.html';
+import { INACTIVE_ADMINISTRATIVE_COST_REPORT_PDF_LOCATION } from '../../files/storage';
 
-export default class InactiveAdministrativeCostReportPdfService extends PdfService<InactiveAdministrativeCostReport, IInactiveAdministrativeCostReportPdf> {
+export default class InactiveAdministrativeCostReportPdfService extends StoredPdfService<InactiveAdministrativeCostReport, InactiveAdministrativeCostReportPdf, IInactiveAdministrativeCostReportPdf> {
+  readonly location = INACTIVE_ADMINISTRATIVE_COST_REPORT_PDF_LOCATION;
+
+  readonly pdfConstructor = InactiveAdministrativeCostReportPdf;
+
+  readonly documentRelation = 'inactiveAdministrativeCostReport';
 
   render = createInactiveAdministrativeCostReportPdf;
 
+  isIssued(): boolean {
+    return true;
+  }
+
+  getOwner(entity: InactiveAdministrativeCostReport): User {
+    return entity.createdBy;
+  }
+
   async getParameters(entity: InactiveAdministrativeCostReport): Promise<IInactiveAdministrativeCostReportPdf> {
     return {
+      number: `SDS-IC-${String(entity.id).padStart(4, '0')}`,
+      reference: entity.reference,
       fromDate: entity.fromDate.toLocaleDateString('nl-NL'),
       toDate: entity.toDate.toLocaleDateString('nl-NL'),
-      totalAmountInclVat: entity.totalAmountInclVat.toFormat(),
-      totalAmountExclVat: entity.totalAmountExclVat.toFormat(),
+      totalAmountInclVat: entity.totalInclVat.toFormat(),
+      totalAmountExclVat: entity.totalExclVat.toFormat(),
       vatAmount: entity.vatAmount.toFormat(),
       vatPercentage: entity.vatPercentage,
       count: entity.count,
+      watermark: entity.cancelledAt ? 'CANCELLED' : undefined,
     };
   }
 }

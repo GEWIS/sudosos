@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the payout-service.
- *
  * @module payout-requests
  */
 
@@ -100,9 +98,7 @@ export default class PayoutRequestService extends WithManager {
    * The order comes from the status history, like `updatedAt` in the response, because the
    * column does not change when a request is denied or cancelled. Requests with an equal
    * time are ordered by id, so they keep their place across pages.
-   * @param filters
-   * @param pagination
-   * @returns {[PayoutRequest[], number]} payout requests and total count
+   * @returns payout requests and total count
    */
   public async getPayoutRequests(
     filters: PayoutRequestFilters, pagination: PaginationParameters = {},
@@ -122,9 +118,7 @@ export default class PayoutRequestService extends WithManager {
   }
 
   /**
-   * Get single payout request
-   * @param id
-   * @returns {PayoutRequest | undefined} the payout request entity or undefined if not found
+   * @returns the payout request entity or undefined if not found
    */
   public async getSinglePayoutRequest(id: number): Promise<PayoutRequest | undefined> {
     const payoutRequest = await this.manager.findOne(PayoutRequest, PayoutRequestService.getOptions({ id }));
@@ -138,9 +132,9 @@ export default class PayoutRequestService extends WithManager {
    * Create a new payout request together with its CREATED status and the audit entry,
    * in one transaction. The requester is locked first, so concurrent requests cannot
    * both pass the balance check.
-   * @param payoutRequestRequest
+   * @param payoutRequestRequest - The requester (`forId`), the amount and the bank account to pay out to
    * @param actor - The user creating the request, recorded in the audit log
-   * @returns {PayoutRequest} the created payout request entity
+   * @returns the created payout request entity
    * @throws NotFoundError when the requester does not exist.
    * @throws InvalidInputError when the requester's user type cannot request payouts.
    * @throws InsufficientBalanceError when the requester's balance is below the amount.
@@ -182,12 +176,12 @@ export default class PayoutRequestService extends WithManager {
 
   /**
    * Verify that the status of the payout request with given id can be changed to the given state
-   * @param id
-   * @param state
-   * @throws {InvalidStateTransitionError} if the payout request cannot move to the given state
+   * @throws NotFoundError if the payout request does not exist
+   * @throws InvalidStateTransitionError if the payout request cannot move to the given state
    */
   public async canUpdateStatus(id: number, state: PayoutRequestState) {
     const payoutRequest = await this.getSinglePayoutRequest(id);
+    if (!payoutRequest) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
     const currentStates = payoutRequest.payoutRequestStatus.map((s) => s.state as PayoutRequestState);
     const allStatuses = Object.values(PayoutRequestState);
 
@@ -230,10 +224,11 @@ export default class PayoutRequestService extends WithManager {
    * spend the same balance, and the transition is checked inside that transaction, with
    * the request row locked where the database supports it, so concurrent updates cannot
    * both pass the check.
-   * @param id ID of payout request
-   * @param state State to change payout request to
-   * @param actor Who performs the update, recorded on the new status and in the audit log
-   * @returns {PayoutRequest} the updated payout request entity
+   * @param id - Database id of the payout request
+   * @param state - State to change payout request to
+   * @param actor - Who performs the update: a user is recorded on the new status and in the audit log,
+   * a system actor only in the audit log
+   * @returns the updated payout request entity
    * @throws NotFoundError when the payout request does not exist.
    * @throws InvalidStateTransitionError when the request cannot move to the given state.
    * @throws ConflictError when approving a request of a deleted user.
@@ -312,7 +307,8 @@ export default class PayoutRequestService extends WithManager {
    * own audit entry. Call it in the transaction that deletes the user, with the user locked, so
    * no request can be created or approved in the meantime.
    * @param requestedById - The user whose requests to cancel.
-   * @param actor - Who closes the account, recorded on the statuses and in the audit log.
+   * @param actor - Who closes the account: a user is recorded on the statuses and in the audit log,
+   * a system actor only in the audit log.
    */
   public async cancelOpenPayoutRequests(requestedById: number, actor: AuditActor): Promise<void> {
     const [open] = await this.getPayoutRequests({ requestedById, status: [PayoutRequestState.CREATED] });
@@ -344,7 +340,6 @@ export default class PayoutRequestService extends WithManager {
     let stateFilter: FindOptionsWhere<PayoutRequest> = { };
     if (params.status) {
       stateFilter.payoutRequestStatus = {
-        // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
         // An empty list matches nothing; `IN ()` is not valid SQL.
         state: params.status.length > 0 ? In(params.status) : Raw(() => '1 = 0'),

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of balance-service.
- *
  * @module balance
  */
 
@@ -68,10 +66,9 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
 
 
 /**
- * Converts the input to a BalanceOrderColumn
- * @param input - The input which should be converted.
- * @returns BalanceOrderColumn - The parsed BalanceOrderColumn.
- * @throws {InvalidInputError} - If the input is not a valid BalanceOrderColumn
+ * Converts the input to a BalanceOrderColumn.
+ * @throws InvalidInputError if the input is not a valid BalanceOrderColumn.
+ * @returns the matching BalanceOrderColumn, or `undefined` if no input is given.
  */
 export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined {
   if (!input) return undefined;
@@ -83,7 +80,7 @@ export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined
 
 /**
  * A row count for LIMIT or OFFSET, which some drivers cannot bind as a parameter.
- * @throws {TypeError} when the value is not a non-negative integer
+ * @throws TypeError when the value is not a non-negative integer
  */
 function asSqlCount(value: unknown): number {
   const n = Number(value);
@@ -95,7 +92,6 @@ export default class BalanceService extends WithManager {
   /**
    * Parse the given SQL date to a ISO date. This custom conversion is necessary, because
    * SQLite returns timestamps in UTC, while MariaDB/MySQL returns timestamps in the local timezone.
-   * @param rawDate
    * @private
    */
   private static sqlTimeToISOTime(rawDate: any): string | null {
@@ -153,8 +149,7 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Update the balance cache with active values
-   * Insafe Query! Safety leveraged by type safety
+   * Recalculates the cached balances of the given users, or of every user if no ids are given.
    */
   public async updateBalances(params: UpdateBalanceParameters) {
     const isSqlite = Config.get().database.isSqlite;
@@ -203,7 +198,7 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Clear balance cache
+   * Deletes the cached balances of the given users, or of every user if no ids are given.
    */
   public async clearBalanceCache(ids?: number | number[]) {
     if (ids) {
@@ -217,11 +212,8 @@ export default class BalanceService extends WithManager {
   /**
    * Get balance of users matching the given filters.
    *
-   * See {@link GetBalanceParameters} for the full list of filter fields (user ids, date snapshot,
-   * min/max balance and fine, user types, ordering, `includeDeleted`, `active`).
+   * See {@link GetBalanceParameters} for the full list of filter fields.
    *
-   * @param params - filter fields; see {@link GetBalanceParameters}.
-   * @param pagination - pagination options.
    * @returns the balances and the total count.
    */
   public async getBalances({
@@ -347,13 +339,23 @@ export default class BalanceService extends WithManager {
       + 'inner join `user` as u on u.id = userBalance.id '
       + 'left join `transaction` as lt on lt.id = userBalance.lastTransactionId '
       + 'left join ( '
-        + 'select sum(fine.amount) as fine, max(user_fine_group.createdAt) as fineSince, max(transfer.amountInclVat) as fineWaived, count(fine.id) as nrFines, user.id as id '
-        + 'from fine '
-        + 'inner join `user_fine_group` on fine.userFineGroupId = user_fine_group.id '
-        + 'inner join `user` on user_fine_group.userId = user.id '
-        + 'left join `transfer` on user_fine_group.waivedTransferId = transfer.id '
-        + 'where user.currentFinesId = user_fine_group.id '
-        + 'group by user.id '
+        + 'select fine_sum.id as id, fine_sum.fine as fine, fine_sum.fineSince as fineSince, '
+        + 'waiver_sum.fineWaived as fineWaived, fine_sum.nrFines as nrFines '
+        + 'from ( '
+          + 'select user.id as id, user_fine_group.id as groupId, '
+          + 'sum(fine.amount) as fine, max(user_fine_group.createdAt) as fineSince, count(fine.id) as nrFines '
+          + 'from fine '
+          + 'inner join `user_fine_group` on fine.userFineGroupId = user_fine_group.id '
+          + 'inner join `user` on user_fine_group.userId = user.id '
+          + 'where user.currentFinesId = user_fine_group.id '
+          + 'group by user.id, user_fine_group.id '
+        + ') as fine_sum '
+        + 'left join ( '
+          + 'select fineGroupId, sum(amountInclVat) as fineWaived '
+          + 'from `transfer` '
+          + 'where fineGroupId is not null '
+          + 'group by fineGroupId '
+        + ') as waiver_sum on waiver_sum.fineGroupId = fine_sum.groupId '
       + ') as f on f.id = userBalance.id '
       + 'left join `member_user` mu on mu.userId = userBalance.id '
       + `where u.type not in ('${UserType.POINT_OF_SALE}') `;
@@ -412,18 +414,17 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Get balance for single user
-   * @param id ID of user
-   * @param date Date to calculate balance for
+   * Get the balance of a single user at the given date, including deleted users.
+   * @returns the balance, or undefined when the user does not exist.
    */
-  public async getBalance(id: number, date?: Date): Promise<BalanceResponse> {
+  public async getBalance(id: number, date?: Date): Promise<BalanceResponse | undefined> {
     return (await this.getBalances({ ids: [id], includeDeleted: true, date }))[0][0];
   }
 
   /**
-   * Get the total balance of SudoSOS and
-   * @param date Date to check the balances for
-   * @param includeDeleted allow balances of deleted users to be returned
+   * Get the positive and negative balance totals of SudoSOS, overall and per user type.
+   * @param date - Date to check the balances for
+   * @param includeDeleted - allow balances of deleted users to be returned
    */
   public async calculateTotalBalances(date: Date, includeDeleted?: boolean): Promise<TotalBalanceResponse> {
     const getBalancesResponse = await this.getBalances({ date, includeDeleted });

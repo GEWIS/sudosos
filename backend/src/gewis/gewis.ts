@@ -19,7 +19,9 @@
  */
 
 /**
- * This is the module page of GEWIS.
+ * Everything that is specific to GEWIS: logging in with a GEWIS Web token, linking a user to a
+ * membership number, and syncing members with GEWISDB. A `MemberUser` stores the link between a
+ * {@link users!User | User} and the membership number.
  *
  * @module GEWIS
  * @mergeTarget
@@ -39,9 +41,6 @@ import AuditService from '../service/audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import { webResponseToUpdate } from './helpers/gewis-helper';
 
-/**
- * The GEWIS-specific module with definitions and helper functions.
- */
 export default class Gewis extends WithManager {
   private readonly logger = log4js.getLogger('Gewis');
 
@@ -51,8 +50,8 @@ export default class Gewis extends WithManager {
   }
 
   /**
-   * This function creates a new user if needed and binds it to a GEWIS number and AD account.
-   * @param ADUser
+   * Creates a user if needed and binds it to a GEWIS membership number and AD account.
+   * @param ADUser - The LDAP entry of the member. Without an m-number, no user is created or bound.
    * @param syncActor - The sync that binds the account instead of the member themselves.
    */
   public async findOrCreateGEWISUserAndBind(
@@ -65,7 +64,6 @@ export default class Gewis extends WithManager {
     try {
       const memberId = asNumber(ADUser.mNumber);
       memberUser = await runInTransaction(this.manager, async (manager) => {
-        // Check if Member User already exists.
         const existing = await manager.findOne(MemberUser, {
           where: { memberId },
           relations: { user: true },
@@ -73,7 +71,6 @@ export default class Gewis extends WithManager {
         if (existing) {
           // Deleted users may not log in; reject before binding so no authenticator is created
           if (existing.user.deleted) return undefined;
-          // If user exists we only have to bind the AD user
           await bindUser(manager, ADUser, existing.user);
           await new AuditService(manager).log(syncActor ?? existing.user, {
             action: AuditAction.USER_SET_AUTHENTICATOR,
@@ -83,7 +80,6 @@ export default class Gewis extends WithManager {
           });
           return existing;
         }
-        // If m-account does not exist we create an account and bind it.
         const u = await new AuthenticationService(manager).createUserAndBind(ADUser, syncActor);
         return new Gewis(manager).createMemberUser(u, memberId);
       });
@@ -128,8 +124,7 @@ export default class Gewis extends WithManager {
   }
 
   /**
-   * Function that creates a SudoSOS user based on the payload provided by the GEWIS Web token.
-   * @param token
+   * Creates a SudoSOS user and member link from a GEWIS Web token.
    */
   public async createUserFromWeb(token: GewiswebToken): Promise<MemberUser> {
     const user = Object.assign(new User(), {
@@ -157,8 +152,8 @@ export default class Gewis extends WithManager {
   }
 
   /**
-   * Function that turns a local User into a Member User.
-   * @param user - The local user
+   * Links a SudoSOS User to a membership number as a MemberUser.
+   * @param user - The SudoSOS user
    * @param memberId - Member ID of the user (e.g., GEWIS member ID)
    */
   public async createMemberUser(user: User, memberId: number): Promise<MemberUser> {
@@ -168,13 +163,6 @@ export default class Gewis extends WithManager {
     });
 
     await this.manager.save(memberUser);
-    // 09-08-2022 (Roy): code block below (temporarily) disabled, because the huge amount of queries
-    // in this chain makes the request too slow for the test suite
-    //
-    // // This would be the place to make a PIN Code and mail it to the user.
-    // // This is not meant for production code
-    // await AuthenticationService
-    //   .setUserAuthenticationHash<PinAuthenticator>(user, memberId.toString(), PinAuthenticator);
 
     return memberUser;
   }

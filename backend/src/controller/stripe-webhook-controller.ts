@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the stripe-webhook-controller.
- *
  * @module stripe
  */
 
@@ -44,10 +42,6 @@ import {
 export default class StripeWebhookController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeWebhookController');
 
-  /**
-   * Create a new stripe webhook controller instance
-   * @param options
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);

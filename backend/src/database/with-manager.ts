@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the with-manager.
- *
  * @module internal/database
  */
 

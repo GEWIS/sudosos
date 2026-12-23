@@ -32,13 +32,6 @@ export interface DevPointOfSale {
 }
 
 export default class PointOfSaleSeeder extends WithManager {
-  /**
-   * Defines pointsofsale objects based on the parameters passed.
-   *
-   * @param start - The number of pointsofsale that already exist.
-   * @param count - The number of pointsofsale to generate.
-   * @param owner - The user that is owner of the pointsofsale.
-   */
   private async definePointsOfSale(
     start: number,
     count: number,
@@ -67,24 +60,17 @@ export default class PointOfSaleSeeder extends WithManager {
   }
 
   /**
-   * Defines pointsofsale revisions based on the parameters passed.
-   *
-   * @param start - The number of pointsofsale revisions that already exist.
-   * @param count - The number of pointsofsale revisions to generate.
-   * @param dateOffset - The date offset from 2000-1-1, where 0 is before, 1 is during, 2 is after.
-   * @param pointOfSale - The pointsofsale that the pointsofsale revisions belong to.
-   * @param containerRevisions - The container revisions that will be added to
-   * the pointsofsale revisions.
+   * Defines point-of-sale revisions with one-day periods: `dateOffset` 0 starts
+   * two days after 1 January 2020, 1 on the date, and 2 two days before.
    */
   private definePointOfSaleRevisions(
-    start: number,
     count: number,
     dateOffset: number,
     pointOfSale: PointOfSale,
     containerRevisions: ContainerRevision[],
   ): PointOfSaleRevision[] {
     const revisions: PointOfSaleRevision[] = [];
-    // Only allow products with same owner in container.
+    // Only containers with the same owner as the point of sale are allowed.
     const candidates = containerRevisions.filter((c) => c.container.owner === pointOfSale.owner);
     const startDate = new Date(new Date(2020, 0, 1).getTime() + ((1000 * 60 * 60 * 24) * (2 - (dateOffset * 2))));
     const endDate = new Date(new Date(2020, 0, 1).getTime() + ((1000 * 60 * 60 * 24) * (3 - (dateOffset * 2))));
@@ -104,10 +90,8 @@ export default class PointOfSaleSeeder extends WithManager {
   }
 
   /**
-   * Creates the minimal "Bar" point of sale for dev seeding.
-   *
-   * @param owner - The organ user that owns the POS.
-   * @param containers - Dev containers returned by ContainerSeeder.init().
+   * Creates the minimal "Bar" point of sale for dev seeding, using the containers
+   * returned by `ContainerSeeder.init()`.
    */
   public async init(owner: User, containers: DevContainers): Promise<DevPointOfSale> {
     const barPosUser = await this.manager.save(User, Object.assign(new User(), {
@@ -137,13 +121,9 @@ export default class PointOfSaleSeeder extends WithManager {
   }
 
   /**
-   * Seeds a default dataset of pointsofsale revisions,
-   * based on the supplied user and container revision dataset.
-   * Every user of type local admin and organ will get containers.
-   *
-   * @param users - The dataset of users to base the pointsofsale dataset on.
-   * @param containerRevisions - The dataset of container revisions to base
-   * the pointsofsale dataset on.
+   * Seeds a default dataset of point-of-sale revisions, based on the supplied user
+   * and container revision dataset. Every local admin, member and organ user gets
+   * four points of sale.
    */
   public async seed(
     users: User[],
@@ -172,7 +152,6 @@ export default class PointOfSaleSeeder extends WithManager {
       for (let o = 0; o < pos.length; o += 1) {
         pos[o].currentRevision = (pos[o].id % 3) + 1;
         rev = rev.concat(this.definePointOfSaleRevisions(
-          pointOfSaleRevisions.length,
           pos[o].currentRevision,
           pos[o].currentRevision - 1,
           pos[o],
@@ -180,7 +159,7 @@ export default class PointOfSaleSeeder extends WithManager {
         ));
       }
 
-      // Revisions can only be saved AFTER the containers themselves.
+      // Revisions can only be saved AFTER the points of sale themselves.
       promises.push(this.manager.save(PointOfSale, pos).then(() => this.manager.save(PointOfSaleRevision, rev)));
 
       pointsOfSale = pointsOfSale.concat(pos);

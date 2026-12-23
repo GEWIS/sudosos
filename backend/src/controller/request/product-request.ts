@@ -19,16 +19,11 @@
  */
 
 /**
- * This is the module page of the product-request.
- *
  * @module catalogue/products
  */
 
 import { DineroObject } from '../response/dinero-object';
 
-/**
- * Base parameters shared between product create and update requests.
- */
 export interface BaseProductParams {
   priceInclVat: DineroObject;
   vat: number;
@@ -40,23 +35,14 @@ export interface BaseProductParams {
   priceList?: boolean;
 }
 
-/**
- * Parameters for creating a new `product`.
- */
 export default interface CreateProductParams extends BaseProductParams {
   ownerId: number;
 }
 
-/**
- * Parameters for updating an existing `product`.
- */
 export interface UpdateProductParams extends BaseProductParams {
   id: number;
 }
 
-/**
- * Union of create and update product params.
- */
 export type ProductRequest = UpdateProductParams | CreateProductParams;
 
 /**

@@ -21,17 +21,14 @@
 /**
  * BAC GEWIS letterhead and payment details.
  *
- * Single source of truth for the BAC-as-sender data that appears on the
- * Invoice PDF (and any future PDF that needs to render BAC's letterhead).
- * Edit here when GEWIS moves office, changes IBAN, etc.
+ * Single source of truth for the BAC-as-sender data in the PDF footers and
+ * invoice payment details. Edit here when GEWIS moves office, changes IBAN, etc.
  */
 export const BAC = {
   name: 'BAr Commissie GEWIS',
-  postbus: 'Postbus 513, 5600MB Eindhoven',
   /** Visiting address, split to mirror a "Bill to" recipient block. */
   street: 'De Groene Loper 5',
   postalCity: '5612AE Eindhoven',
-  country: 'The Netherlands',
   phone: '+31 40 247 2815',
   email: 'bacpm@gewis.nl',
   iban: 'NL69 ABNA 062 05 77 770',

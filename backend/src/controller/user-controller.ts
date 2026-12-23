@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of user-controller.
- *
  * @module users
  */
 
@@ -50,7 +48,6 @@ import ContainerService from '../service/container-service';
 import TransferService from '../service/transfer-service';
 import PaymentRequestService from '../service/payment-request-service';
 import AuthenticationService from '../service/authentication-service';
-import TokenHandler from '../authentication/token-handler';
 import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
 import UpdatePinRequest from './request/update-pin-request';
@@ -96,7 +93,7 @@ import ReportService, { BuyerReportService, SalesReportService } from '../servic
 import { ReturnFileType } from '../helpers/pdf';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
-import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, UnknownFinancialMutationCursorError } from '../errors';
+import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
@@ -111,23 +108,9 @@ import TermsOfServiceService from '../service/terms-of-service-service';
 export default class UserController extends BaseController {
   private logger: Logger = log4js.getLogger('UserController');
 
-  /**
-   * Reference to the token handler of the application.
-   */
-  private tokenHandler: TokenHandler;
-
-  /**
-   * Create a new user controller instance.
-   * @param options - The options passed to the base controller.
-   * @param tokenHandler
-   */
-  public constructor(
-    options: BaseControllerOptions,
-    tokenHandler: TokenHandler,
-  ) {
+  public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    this.tokenHandler = tokenHandler;
     globalAsyncValidatorRegistry.register('CreateUserRequest', createUserRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdatePinRequest', updatePinRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdateNfcRequest', updateNfcRequestSpecFactory);
@@ -476,12 +459,10 @@ export default class UserController extends BaseController {
   }
 
   /**
-   * Function to determine which credentials are needed to GET
-   *    'all' if user is not connected to User
-   *    'organ' if user is connected to User via organ
-   *    'own' if user is connected to User
-   * @param req
-   * @return whether User is connected to used token
+   * Determines the caller's relation to the user in the path: `'organ'` when the user is an
+   * organ in the caller's token, `'own'` when the caller is that user, and `'all'` otherwise.
+   * @param req - Request with the user id as param.
+   * @returns The relation to the user: `'organ'`, `'own'` or `'all'`.
    */
   static getRelation(req: RequestWithToken): string {
     if (userTokenInOrgan(req, asNumber(req.params.id))) return 'organ';
@@ -578,7 +559,6 @@ export default class UserController extends BaseController {
     this.logger.trace('user.list_by_type', { userType: parameters.userType });
     const userType = req.params.userType.toUpperCase();
 
-    // If it does not exist, return a 404 error
     const type = UserType[userType as keyof typeof UserType];
     if (!type || Number(userType)) {
       sendError<UserErrorResponse>(res, 404, 'UNKNOWN_USER_TYPE', 'Unknown userType.');
@@ -644,9 +624,7 @@ export default class UserController extends BaseController {
     this.logger.trace('user.update_pin', { id: params.id });
 
     try {
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(parseInt(params.id, 10));
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -686,9 +664,7 @@ export default class UserController extends BaseController {
     this.logger.trace('user.update_nfc', { id: params.id });
 
     try {
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(parseInt(params.id, 10));
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -720,9 +696,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.delete_nfc', { id: parameters.id });
 
     try {
-      // Get the user object if it exists (include deleted users so admins can unlink stale NFC cards)
+      // Include deleted users so admins can unlink stale NFC cards.
       const user = await new UserService().getSingleUser(parseInt(parameters.id, 10), { allowDeleted: true });
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -759,9 +734,9 @@ export default class UserController extends BaseController {
 
     try {
       const userId = parseInt(params.id, 10);
-      // Get the user object if it exists (including active POS users for till API keys)
+      // Include POS users so till API keys can be updated.
       const user = await new UserService().getSingleUser(userId, { allowPos: true });
-      // If it does not exist, or belongs to a soft-deleted POS, return a 404 error
+      // A POS user without a pointOfSale has a soft-deleted point of sale, so treat it as missing.
       if (user == null || (user.type === UserType.POINT_OF_SALE && !user.pointOfSale)) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -794,12 +769,11 @@ export default class UserController extends BaseController {
     this.logger.trace('user.delete_key', { id: params.id });
 
     try {
-      // Get the user object if it exists (including deleted users and POS users so admins can revoke stale keys)
+      // Include deleted users and POS users so admins can revoke stale keys.
       const user = await new UserService().getSingleUser(parseInt(params.id, 10), {
         allowDeleted: true,
         allowPos: true,
       });
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -835,9 +809,7 @@ export default class UserController extends BaseController {
 
     try {
       const id = Number.parseInt(parameters.id, 10);
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(id);
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -917,9 +889,7 @@ export default class UserController extends BaseController {
 
     try {
       const organId = asNumber(parameters.id);
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(organId, { allowDeleted: true });
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -959,9 +929,8 @@ export default class UserController extends BaseController {
     this.logger.trace('user.get', { id: parameters.id });
 
     try {
-      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      // Include deleted users so admins can audit closed accounts.
       const user = await new UserService().getSingleUser(asNumber(parameters.id), { allowDeleted: true });
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1089,9 +1058,7 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(id);
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1373,7 +1340,6 @@ export default class UserController extends BaseController {
       return;
     }
 
-    // Handle request
     try {
       const id = parseInt(parameters.id, 10);
       const owner = await new UserService().getSingleUser(id);
@@ -1424,11 +1390,8 @@ export default class UserController extends BaseController {
       return;
     }
 
-    // handle request
     try {
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(parseInt(id, 10));
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1473,11 +1436,8 @@ export default class UserController extends BaseController {
       return;
     }
 
-    // handle request
     try {
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(parseInt(id, 10));
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1523,8 +1483,6 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_transactions', { id });
 
-    // Parse the filters given in the query parameters. If there are any issues,
-    // the parse method will throw an exception. We will then return a 400 error.
     let filters;
     try {
       filters = parseGetTransactionsFilters(req);
@@ -1763,8 +1721,6 @@ export default class UserController extends BaseController {
     const { id } = req.params;
     this.logger.trace('user.get_transfers', { id });
 
-    // Parse the filters given in the query parameters. If there are any issues,
-    // the parse method will throw an exception. We will then return a 400 error.
     let filters;
     try {
       filters = parseGetTransferFilters(req);
@@ -1784,11 +1740,8 @@ export default class UserController extends BaseController {
       return;
     }
 
-    // handle request
     try {
-      // Get the user object if it exists
       const user = await new UserService().getSingleUser(parseInt(id, 10));
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1874,9 +1827,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      // Include deleted users so admins can audit closed accounts.
       const user = await new UserService().getSingleUser(id, { allowDeleted: true });
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -1933,9 +1885,8 @@ export default class UserController extends BaseController {
 
     try {
       const id = parseInt(parameters.id, 10);
-      // Get the user object if it exists (include deleted users so admins can audit closed accounts)
+      // Include deleted users so admins can audit closed accounts.
       const user = await new UserService().getSingleUser(id, { allowDeleted: true });
-      // If it does not exist, return a 404 error
       if (user == null) {
         sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
@@ -2000,7 +1951,7 @@ export default class UserController extends BaseController {
    * @return 204 - Success
    * @return {UserErrorResponse} 400 - Invalid waive amount (`INVALID_WAIVE_AMOUNT`)
    * @return {UserErrorResponse} 404 - User not found error.
-   * @return {UserErrorResponse} 409 - User has no fines (`NO_FINES`)
+   * @return {UserErrorResponse} 409 - User has no fines (`NO_FINES`) or the waiver would remove a reported waiver (`REPORTED_WAIVER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async waiveUserFines(req: RequestWithToken, res: Response): Promise<void> {
@@ -2036,6 +1987,10 @@ export default class UserController extends BaseController {
       await new DebtorService().waiveFines(id, { amount: amountToWaive } as WaiveFinesParams, req.token.user);
       res.status(204).send();
     } catch (e) {
+      if (e instanceof ReportedRecordError) {
+        sendError<UserErrorResponse>(res, 409, 'REPORTED_WAIVER', 'Waiver would remove a reported waiver.');
+        return;
+      }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.waive_fines.failed', e);
     }

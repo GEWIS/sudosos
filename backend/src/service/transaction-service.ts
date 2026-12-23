@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the transaction-service.
- *
  * @module transactions
  */
 
@@ -189,22 +187,19 @@ export function sumSubTransactionRows(rows: SubTransactionRow[]): Dinero.Dinero 
 
 export default class TransactionService extends WithManager {
   /**
-   * Gets total cost of a transaction with values stored in the database
-   * @returns {DineroObject.model} - the total cost of a transaction
-   * @param rows
+   * Calculates the total cost of the rows from the prices stored in the database.
+   * @param rows - The products and amounts to add up; the prices in them are ignored
    * @param productMap - Optional map of pre-loaded products to avoid queries
    */
   public async getTotalCost(
     rows: SubTransactionRowRequest[],
     productMap?: Map<string, ProductRevision>,
   ): Promise<Dinero.Dinero> {
-    // If product map is provided, use it; otherwise batch load all products
     let products: Map<string, ProductRevision>;
 
     if (productMap) {
       products = productMap;
     } else {
-      // Batch load all products in a single query
       const productKeys = rows.map((row) => ({ id: row.product.id, revision: row.product.revision }));
       const uniqueProducts = Array.from(
         new Map(productKeys.map((p) => [`${p.id}-${p.revision}`, p])).values(),
@@ -214,7 +209,6 @@ export default class TransactionService extends WithManager {
         return dinero({ amount: 0 });
       }
 
-      // Batch load all products in parallel using Promise.all
       const allProducts = await Promise.all(
         uniqueProducts.map((p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
           productRevision: p.revision,
@@ -223,7 +217,6 @@ export default class TransactionService extends WithManager {
         }))),
       );
 
-      // Filter out null results
       const validProducts = allProducts.filter((p): p is ProductRevision => p !== null);
 
       products = new Map();
@@ -232,12 +225,11 @@ export default class TransactionService extends WithManager {
       });
     }
 
-    // Calculate total cost in a single pass using reduce
     return rows.reduce((total, row) => {
       const key = `${row.product.id}-${row.product.revision}`;
       const product = products.get(key);
       if (!product) {
-        return total; // Skip missing products instead of adding 0
+        return total;
       }
       return total.add(product.priceInclVat.multiply(row.amount));
     }, dinero({ amount: 0 }));
@@ -245,9 +237,8 @@ export default class TransactionService extends WithManager {
 
   /**
    * Verifies whether a user has a sufficient balance to complete the transaction
-   * @param {TransactionRequest.model} req - the transaction request to verify
+   * @param req - the transaction request to verify
    * @param totalCost - Optional pre-calculated total cost to avoid recalculation
-   * @returns {boolean} - whether user's balance is ok or not
    */
   public async verifyBalance(req: TransactionRequest, totalCost?: Dinero.Dinero): Promise<boolean> {
     let cost: Dinero.Dinero;
@@ -260,19 +251,11 @@ export default class TransactionService extends WithManager {
       cost = await this.getTotalCost(rows);
     }
 
-    // get user balance and compare
     const userBalance = dinero((await new BalanceService(this.manager).getBalance(req.from)).amount);
 
-    // return whether user balance is sufficient to complete the transaction
     return userBalance.greaterThanOrEqual(cost);
   }
 
-  /**
-   * Tests whether a dinero request equals a dinero object
-   * @param {DineroObject.model} req - dinero request
-   * @param {DineroObject.model} din - dinero object
-   * @returns {boolean} - equality of the parameters
-   */
   public static dineroEq(req: DineroObject, din: Dinero.Dinero): boolean {
     const price = dinero(req);
     return price.equalsTo(din);
@@ -280,11 +263,10 @@ export default class TransactionService extends WithManager {
 
   /**
    * Verifies whether a sub transaction row within a sub transaction is valid (using context)
-   * @param {SubTransactionRowRequest.model} req - the sub transaction row request to verify
-   * @param container
+   * @param req - the sub transaction row request to verify
+   * @param container - the container revision that must hold the product
    * @param context - transaction context with loaded entities
    * @param allowDeleted - whether the product may be soft-deleted
-   * @returns {boolean} - whether sub transaction row is ok or not
    */
   private async verifySubTransactionRow(
     req: SubTransactionRowRequest,
@@ -292,13 +274,11 @@ export default class TransactionService extends WithManager {
     context: TransactionContext,
     allowDeleted = false,
   ): Promise<boolean> {
-    // check if fields provided in subtransactionrow
     if (!req.product || !req.totalPriceInclVat
       || !req.amount || req.amount <= 0 || !Number.isInteger(req.amount)) {
       return false;
     }
 
-    // check if product is in the container
     if (!container.products.some((product) => product.product
       && (allowDeleted || product.product.deletedAt == null)
       && product.product.id === req.product.id
@@ -306,14 +286,12 @@ export default class TransactionService extends WithManager {
       return false;
     }
 
-    // check if product exists using context
     const productKey = `${req.product.id}-${req.product.revision}`;
     const product = context.products.get(productKey);
     if (!product) {
       return false;
     }
 
-    // check whether the request price corresponds to the database price using cached product
     const cost = await this.getTotalCost([req], context.products);
     return TransactionService.dineroEq(req.totalPriceInclVat, cost);
   }
@@ -321,12 +299,11 @@ export default class TransactionService extends WithManager {
 
   /**
    * Verifies whether a sub transaction within a transaction is valid (using context)
-   * @param {SubTransactionRequest.model} req - the sub transaction request to verify
-   * @param {PointOfSaleRevision.model} pointOfSale - the point of sale in the request
+   * @param req - the sub transaction request to verify
+   * @param pointOfSale - the point of sale in the request
    * @param context - transaction context with loaded entities
-   * @param isUpdate
+   * @param isUpdate - whether an existing transaction is edited, in which case an inactive seller is accepted
    * @param allowDeleted - whether the products may be soft-deleted
-   * @returns {boolean} - whether sub transaction is ok or not
    */
   private async verifySubTransaction(
     req: SubTransactionRequest,
@@ -335,25 +312,21 @@ export default class TransactionService extends WithManager {
     isUpdate?: boolean,
     allowDeleted = false,
   ): Promise<boolean> {
-    // check if fields provided in the transaction
     if (!req.to || !req.container || !req.totalPriceInclVat
       || !req.subTransactionRows || req.subTransactionRows.length === 0) {
       return false;
     }
 
-    // check if container is in the point of sale
     if (!pointOfSale.containers.some((container) => container.container && container.container.id === req.container.id
       && container.revision === req.container.revision)) {
       return false;
     }
 
-    // check if to user exists using context
     const user = context.users.get(req.to);
     if (!user || (!isUpdate && !user.active)) {
       return false;
     }
 
-    // check whether the request price corresponds to the database price using cached products
     const rows: SubTransactionRowRequest[] = [];
     req.subTransactionRows.forEach((row) => rows.push(row));
     const cost = await this.getTotalCost(rows, context.products);
@@ -361,19 +334,16 @@ export default class TransactionService extends WithManager {
       return false;
     }
 
-    // get container from context
     const containerKey = `${req.container.id}-${req.container.revision}`;
     const container = context.containers.get(containerKey);
     if (!container) {
       return false;
     }
 
-    // check whether the to user is the container owner
     if (container.container.owner.id !== req.to) {
       return false;
     }
 
-    // verify subtransaction rows using context
     const verification = await Promise.all(req.subTransactionRows.map(
       async (row) => this.verifySubTransactionRow(row, container, context, allowDeleted),
     ));
@@ -385,7 +355,8 @@ export default class TransactionService extends WithManager {
   /**
    * Returns whether a user is allowed to ring up purchases for other users on the given POS.
    * Owners, the POS's dedicated account, members of the owning organ, and users holding any
-   * of the POS's `cashierRoles` are authorized.
+   * of the POS's `cashierRoles` are authorized. If those include the system default seller role,
+   * members of any organ that is not deleted are authorized too.
    */
   public async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
     if (user.id === pos.owner.id) {
@@ -507,7 +478,7 @@ export default class TransactionService extends WithManager {
 
   /**
    * Verifies whether a transaction is valid and returns context with loaded entities
-   * @param {TransactionRequest.model} req - the transaction request to verify
+   * @param req - the transaction request to verify
    * @param isUpdate - whether this verification is for updating an existing transaction
    * @param actor - optional authenticated caller initiating the transaction
    * @param posTokenPosId - optional `posId` claim from a POS-bound lesser JWT
@@ -515,7 +486,6 @@ export default class TransactionService extends WithManager {
    * @param verifyOptions.skipPosAuthorization - do not check who may sell at the point of sale
    * @param verifyOptions.allowDeletedCatalogue - accept a point of sale, containers and products
    * that were soft-deleted since, for a sale that has already been paid
-   * @returns {Promise<{valid: boolean, context?: TransactionContext, reason?: TransactionVerificationFailureReason}>}
    */
   public async verifyTransaction(
     req: TransactionRequest,
@@ -530,14 +500,12 @@ export default class TransactionService extends WithManager {
       products: new Map(),
     };
 
-    // check fields provided in the transaction
     if (!req.from || !req.createdBy
       || !req.subTransactions || req.subTransactions.length === 0
       || !req.pointOfSale || !req.totalPriceInclVat) {
       return { valid: false };
     }
 
-    // Collect all user IDs needed
     const userIds = new Set<number>([req.from, req.createdBy]);
     req.subTransactions.forEach((sub) => {
       if (sub.to) {
@@ -545,7 +513,6 @@ export default class TransactionService extends WithManager {
       }
     });
 
-    // Batch load all users
     const users = await this.manager.find(User, UserService.getOptions({
       id: Array.from(userIds), allowDeleted: true, allowPos: true,
     }));
@@ -568,11 +535,9 @@ export default class TransactionService extends WithManager {
       return { valid: false };
     }
 
-    // Collect all product IDs/revisions for batch loading
     const rows: SubTransactionRowRequest[] = [];
     req.subTransactions.forEach((sub) => sub.subTransactionRows.forEach((row) => rows.push(row)));
 
-    // Batch load all products in parallel using Promise.all
     const productKeys = rows.map((row) => ({ id: row.product.id, revision: row.product.revision }));
     const uniqueProducts = Array.from(
       new Map(productKeys.map((p) => [`${p.id}-${p.revision}`, p])).values(),
@@ -587,7 +552,6 @@ export default class TransactionService extends WithManager {
         }))),
       );
 
-      // Filter out null results and add to context
       allProducts
         .filter((p): p is ProductRevision => p !== null)
         .forEach((product) => {
@@ -595,7 +559,6 @@ export default class TransactionService extends WithManager {
         });
     }
 
-    // Calculate total cost using loaded products
     const cost = await this.getTotalCost(rows, context.products);
     context.totalCost = cost;
     if (!TransactionService.dineroEq(req.totalPriceInclVat, cost)) {
@@ -605,7 +568,6 @@ export default class TransactionService extends WithManager {
     const allowDeleted = verifyOptions?.allowDeletedCatalogue ?? false;
     const notDeleted = allowDeleted ? {} : { deletedAt: IsNull() };
 
-    // Load point of sale
     const pointOfSale = await this.manager.findOne(PointOfSaleRevision, {
       withDeleted: allowDeleted,
       where: {
@@ -627,7 +589,6 @@ export default class TransactionService extends WithManager {
     }
     context.pointOfSale = pointOfSale;
 
-    // Load all containers
     const containerKeys = req.subTransactions.map((sub) => ({
       id: sub.container.id,
       revision: sub.container.revision,
@@ -636,7 +597,6 @@ export default class TransactionService extends WithManager {
       new Map(containerKeys.map((c) => [`${c.id}-${c.revision}`, c])).values(),
     );
 
-    // Batch load all containers in parallel using Promise.all
     const allContainers = await Promise.all(
       uniqueContainers.map(async ({ id, revision }) => {
         return this.manager.findOne(ContainerRevision, {
@@ -653,14 +613,12 @@ export default class TransactionService extends WithManager {
       }),
     );
 
-    // Filter out null results and add to context
     allContainers
       .filter((c): c is ContainerRevision => c !== null)
       .forEach((container) => {
         context.containers.set(`${container.containerId}-${container.revision}`, container);
       });
 
-    // Verify subtransactions using context
     const verification = await Promise.all(req.subTransactions.map(
       async (sub) => this.verifySubTransaction(sub, pointOfSale, context, isUpdate, allowDeleted),
     ));
@@ -683,9 +641,8 @@ export default class TransactionService extends WithManager {
 
   /**
    * Creates a transaction from a transaction request
-   * @param {TransactionRequest.model} req - the transaction request to cast
+   * @param req - the transaction request to cast
    * @param context - transaction context with loaded entities (required)
-   * @returns {Transaction.model} - the transaction
    */
   public async asTransaction(
     req: TransactionRequest,
@@ -697,24 +654,18 @@ export default class TransactionService extends WithManager {
 
     const transaction = new Transaction();
 
-    // get users from context
     transaction.from = context.users.get(req.from);
     transaction.createdBy = context.users.get(req.createdBy);
 
-    // set subtransactions using context
     transaction.subTransactions = await Promise.all(req.subTransactions.map(
       async (subTransaction) => this.asSubTransaction(subTransaction, context),
     ));
 
-    // get point of sale revision from context
     transaction.pointOfSale = context.pointOfSale;
 
     return transaction;
   }
 
-  /**
-   * Transform an existing subtransactionrow into a request
-   */
   public asSubTransactionRowRequest(t: SubTransactionRow): SubTransactionRowRequest {
     const totalPriceInclVat = t.product.priceInclVat.multiply(t.amount);
     return {
@@ -727,9 +678,6 @@ export default class TransactionService extends WithManager {
     };
   }
 
-  /**
-   * Transform an existing subtransaction into a request
-   */
   public asSubTransactionRequest(t: SubTransaction): SubTransactionRequest {
     const subTransactionRows = t.subTransactionRows.map((r) => this.asSubTransactionRowRequest(r));
     const totalPriceInclVat = subTransactionRows.reduce(
@@ -747,9 +695,6 @@ export default class TransactionService extends WithManager {
     };
   }
 
-  /**
-   * Transform an existing transaction into a request
-   */
   public asTransactionRequest(t: Transaction): TransactionRequest {
     const subTransactions = t.subTransactions.map((s) => this.asSubTransactionRequest(s));
     const totalPriceInclVat = subTransactions.reduce(
@@ -771,8 +716,7 @@ export default class TransactionService extends WithManager {
 
   /**
    * Creates a transaction response from a transaction
-   * @returns {TransactionResponse.model} - the transaction response
-   * @param transaction
+   * @param transaction - the transaction with its sub transactions, users and point of sale loaded
    * @param paidByTerminal - from isPaidByTerminal, or getTransactionsPaidByTerminal for a list
    */
   public static asTransactionResponse(
@@ -807,7 +751,6 @@ export default class TransactionService extends WithManager {
   /**
    * Whether the transaction was paid with a card terminal. The payment is already captured
    * by Stripe, so such a transaction must not be edited or deleted.
-   * @param id - the id of the transaction
    */
   public async isPaidByTerminal(id: number): Promise<boolean> {
     // Referenced by name, importing the entity here causes a circular import.
@@ -831,9 +774,8 @@ export default class TransactionService extends WithManager {
 
   /**
    * Creates a sub transaction from a sub transaction request
-   * @param {SubTransactionRequest.model} req - the sub transaction request to cast
+   * @param req - the sub transaction request to cast
    * @param context - transaction context with loaded entities (required)
-   * @returns {SubTransaction.model} - the sub transaction
    */
   private async asSubTransaction(
     req: SubTransactionRequest,
@@ -843,17 +785,13 @@ export default class TransactionService extends WithManager {
       return undefined;
     }
 
-    // the subtransaction
     const subTransaction = {} as SubTransaction;
 
-    // get user from context
     subTransaction.to = context.users.get(req.to);
 
-    // get container revision from context
     const containerKey = `${req.container.id}-${req.container.revision}`;
     subTransaction.container = context.containers.get(containerKey);
 
-    // sub transaction rows using context
     subTransaction.subTransactionRows = await Promise.all(req.subTransactionRows.map(
       async (row) => this.asSubTransactionRow(row, subTransaction, context),
     ));
@@ -861,12 +799,6 @@ export default class TransactionService extends WithManager {
     return subTransaction;
   }
 
-
-  /**
-   * Creates a sub transaction response from a sub transaction
-   * @returns {SubTransactionResponse.model} - the sub transaction response
-   * @param subTransaction
-   */
   public static asSubTransactionResponse(
     subTransaction: SubTransaction,
   ): SubTransactionResponse | undefined {
@@ -893,10 +825,9 @@ export default class TransactionService extends WithManager {
 
   /**
    * Creates a sub transaction row from a sub transaction row request (using context)
-   * @param {SubTransactionRowRequest.model} req - the sub transaction row request to cast
-   * @param {SubTransaction.model} subTransaction - the sub transaction to connect
+   * @param req - the sub transaction row request to cast
+   * @param subTransaction - the sub transaction to connect
    * @param context - transaction context with loaded entities
-   * @returns {SubTransactionRow.model} - the sub transaction row
    */
   private async asSubTransactionRow(
     req: SubTransactionRowRequest,
@@ -907,7 +838,6 @@ export default class TransactionService extends WithManager {
       return undefined;
     }
 
-    // get product from context
     const productKey = `${req.product.id}-${req.product.revision}`;
     const product = context.products.get(productKey);
     return { product, amount: req.amount, subTransaction } as SubTransactionRow;
@@ -915,8 +845,8 @@ export default class TransactionService extends WithManager {
 
 
   /**
-   * Invalidates user balance cache
-   * @param {TransactionResponse.model} transaction - transaction holding users to invalidate
+   * Invalidates the cached balance of the buyer and every seller in the transaction.
+   * @param transaction - transaction holding users to invalidate
    */
   public async invalidateBalanceCache(transaction: Transaction): Promise<void> {
     await new BalanceService(this.manager).clearBalanceCache(TransactionService.involvedUserIds(transaction));
@@ -932,7 +862,6 @@ export default class TransactionService extends WithManager {
     // Extract fromDate and tillDate, as they cannot be directly passed to QueryFilter.
     const { fromDate, tillDate, ...p } = params;
 
-    // Mapping for sub-transaction-related filters
     const subFilterMapping: FilterMapping = {
       transactionId: 'transaction.id',
       toId: 'subTransaction.toId',
@@ -945,7 +874,6 @@ export default class TransactionService extends WithManager {
       productRevision: 'subTransactionRow.productRevision',
     };
 
-    // Mapping for main transaction filters
     const mainFilterMapping: FilterMapping = {
       fromId: 'transaction.fromId',
       createdById: 'transaction.createdById',
@@ -964,7 +892,6 @@ export default class TransactionService extends WithManager {
       .addSelect('MAX(terminalPayment.id)', 'terminalPaymentId')
       .groupBy('transaction.id');
 
-    // Transaction main filters
     if (p.excludeById) {
       query.andWhere('transaction.createdById != :excludeById', { excludeById: p.excludeById });
     }
@@ -1061,8 +988,8 @@ export default class TransactionService extends WithManager {
    *
    * We use UNION to combine the two queries, and then apply the pagination.
    *
-   * @param {TransactionFilterParameters} params - the filter parameters
-   * @param {PaginationParameters} pagination
+   * @param params - the filter parameters
+   * @param pagination - Applied after the two queries are combined
    * @param user - A user that is involved in all transactions
    * @param after - Only return transactions that sort after this cursor; the count ignores it
    * @private
@@ -1075,7 +1002,6 @@ export default class TransactionService extends WithManager {
   ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
-    // For the "from" side
     const qbFrom = this.buildGetTransactionsQueryBase({
       ...params,
       fromId: user.id,
@@ -1089,7 +1015,6 @@ export default class TransactionService extends WithManager {
       excludeFromId: user.id,
     });
 
-    // Convert to positional SQL and params
     const { sql: sqlFromPos, values: valsFrom } = convertToPositional(
       qbFrom.getQuery(),
       qbFrom.getParameters(),
@@ -1111,7 +1036,6 @@ export default class TransactionService extends WithManager {
       qbToPage.getParameters(),
     );
 
-    // Combine for UNION, use positional params
     const unionSql = `
     SELECT * FROM (
       ${pageSqlFrom}
@@ -1142,9 +1066,9 @@ export default class TransactionService extends WithManager {
 
   /**
    * Returns all transactions requested with the filter
-   * @param {TransactionFilterParameters.model} params - the filter parameters
-   * @param {PaginationParameters} pagination
-   * @param {User.model} user - A user that is involved in all transactions
+   * @param params - the filter parameters
+   * @param pagination - Page to return; the count covers all pages.
+   * @param user - A user that is involved in all transactions
    * @param after - Only return transactions that sort after this cursor; the count ignores it
    * @returns the transactions without sub transactions, and the total count
    */
@@ -1176,8 +1100,8 @@ export default class TransactionService extends WithManager {
    * @param req - the transaction request to save
    * @param actor - the authenticated caller creating the transaction
    * @param posTokenPosId - the `posId` claim of a POS-bound lesser JWT, if any
-   * @throws {InvalidTransactionError} when the request fails verification
-   * @throws {InsufficientBalanceError} when a buyer who cannot go into debt cannot pay
+   * @throws InvalidTransactionError when the request fails verification
+   * @throws InsufficientBalanceError when a buyer who cannot go into debt cannot pay
    */
   public async purchase(req: TransactionRequest, actor: User, posTokenPosId?: number): Promise<Transaction> {
     return runInTransactionWithLockedUsers(this.manager, [req.from], async (manager) => {
@@ -1199,9 +1123,8 @@ export default class TransactionService extends WithManager {
 
   /**
    * Saves a transaction to the database, the transaction request should be verified beforehand
-   * @param {TransactionRequest.model} req - the transaction request to save
+   * @param req - the transaction request to save
    * @param context - transaction context with loaded entities (required)
-   * @returns {TransactionResponse.model} - the saved transaction
    */
   public async createTransaction(
     req: TransactionRequest,
@@ -1268,10 +1191,10 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Gets a single transaction from the database by id
-   * @param {integer} id - the id of the requested transaction
+   * Gets a single transaction by id, including soft-deleted products, containers and points of sale.
+   * @param id - the id of the requested transaction
    * @param options - Optional extra relations to load, see {@link getOptions}
-   * @returns {Transaction.model} - the requested transaction transaction
+   * @returns the transaction, or `undefined` when it does not exist
    */
   public async getSingleTransaction(
     id: number, options?: Pick<TransactionOptions, 'includeInvoice' | 'includePointOfSaleOwner'>,
@@ -1367,11 +1290,11 @@ export default class TransactionService extends WithManager {
    * @param req - new transaction request
    * @param actor - the user updating the transaction, recorded in the audit log
    * @returns the updated transaction, or undefined when the request is invalid
-   * @throws {NotFoundError} when the transaction does not exist
-   * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
-   * @throws {InvoicedTransactionError} when any of its rows is on an invoice
-   * @throws {PaidOutTransactionError} when any of its rows was paid out in a seller payout
-   * @throws {InsufficientBalanceError} when the buyer cannot pay the new total
+   * @throws NotFoundError when the transaction does not exist
+   * @throws TerminalPaidTransactionError when the transaction was paid by card terminal
+   * @throws InvoicedTransactionError when any of its rows is on an invoice
+   * @throws PaidOutTransactionError when any of its rows was paid out in a seller payout
+   * @throws InsufficientBalanceError when the buyer cannot pay the new total
    */
   public async updateTransaction(id: number, req: TransactionRequest, actor: User):
   Promise<Transaction | undefined> {
@@ -1465,17 +1388,16 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Deletes a transaction, together with the audit entry for it.
+   * Deletes a transaction and records the deletion in the audit log.
    *
    * The buyer and the sellers are locked first, so this delete and a seller payout
    * wait for each other instead of deadlocking on the sub-transactions.
-   * @param {number} id - the id of the requested transaction
+   * @param id - the id of the requested transaction
    * @param actor - the user deleting the transaction, recorded in the audit log
-   * @returns the deleted transaction
-   * @throws {NotFoundError} when the transaction does not exist
-   * @throws {TerminalPaidTransactionError} when the transaction was paid by card terminal
-   * @throws {InvoicedTransactionError} when any of its rows is on an invoice
-   * @throws {PaidOutTransactionError} when any of its rows was paid out in a seller payout
+   * @throws NotFoundError when the transaction does not exist
+   * @throws TerminalPaidTransactionError when the transaction was paid by card terminal
+   * @throws InvoicedTransactionError when any of its rows is on an invoice
+   * @throws PaidOutTransactionError when any of its rows was paid out in a seller payout
    */
   public async deleteTransaction(id: number, actor: User): Promise<Transaction> {
     const existing = await this.manager.findOne(Transaction, {

@@ -122,7 +122,6 @@ describe('BaseController', (): void => {
   };
 
   beforeAll(async () => {
-    // Initialize context
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the ad-service.
- *
  * @module internal/ldap
  */
 
@@ -52,8 +50,8 @@ export default class ADService extends WithManager {
   }
 
   /**
-   * Creates and binds a Shared (Organ) group to an actual User
-   * @param sharedUser - The group that needs an account.
+   * Creates an organ account for an AD shared group and binds the group to it.
+   * @param sharedUser - The AD group to create an account for.
    */
   async toSharedUser(sharedUser: LDAPGroup): Promise<User> {
     return runInTransaction(this.manager, async (manager) => {
@@ -76,8 +74,7 @@ export default class ADService extends WithManager {
   }
 
   /**
-   * Create a new user account for the given service account.
-   * @param serviceAccount
+   * Creates an integration account for the AD service account and binds it.
    */
   async toServiceAccount(serviceAccount: LDAPUser): Promise<User> {
     return runInTransaction(this.manager, async (manager) => {
@@ -102,18 +99,17 @@ export default class ADService extends WithManager {
   }
 
   /**
-   * Creates an account for all new GUIDs
-   * @param ldapUsers
+   * Creates or binds accounts for unbound LDAP entries.
+   * @param ldapUsers - The LDAP entries; those already bound to a user are skipped.
    */
   public async createAccountIfNew(ldapUsers: LDAPUser[]) {
     const filtered = (await this.filterUnboundGUID(ldapUsers)) as LDAPUser[];
     for (const u of filtered) {
       if (u.mNumber) {
-        // If mNumber exists, use GEWIS flow (creates MemberUser)
+        // An mNumber identifies a GEWIS member, so resolve it through the GEWIS flow.
         const gewis = new Gewis(this.manager);
         await gewis.findOrCreateGEWISUserAndBind(u, SystemActor.LDAP_SYNC);
       } else {
-        // Otherwise, use default authentication service flow
         const authService = new AuthenticationService(this.manager);
         await authService.createUserAndBind(u, SystemActor.LDAP_SYNC);
       }
@@ -121,10 +117,9 @@ export default class ADService extends WithManager {
   }
 
   /**
-   * This function returns all user objects related to the provided ldapUsers
-   * If createIfNew is true it will create users for all unbounded ldapUsers.
-   * @param ldapUsers - LDAP user object to get users for.
-   * @param createIfNew - Boolean if unknown users should be created.
+   * Returns the users bound to the given LDAP entries.
+   * @param ldapUsers - The LDAP entries whose bound users to return.
+   * @param createIfNew - Creates or binds accounts for unbound entries first.
    */
   public async getUsers(ldapUsers: LDAPUser[],
     createIfNew = false): Promise<User[]> {
@@ -139,8 +134,7 @@ export default class ADService extends WithManager {
   }
 
   /**
-   * Returns all objects with a GUID that is not in the LDAPAuthenticator table.
-   * @param ldapResponses - Array to filter.
+   * Returns the LDAP entries whose GUID has no LDAPAuthenticator.
    */
   async filterUnboundGUID(ldapResponses: LDAPResponse[]) {
     const ids = ldapResponses.map((s) => s.objectGUID);
@@ -149,17 +143,18 @@ export default class ADService extends WithManager {
     } });
     const existing = auths.map((l: LDAPAuthenticator) => l.UUID);
 
-    // Use Buffer.compare to filter out existing GUIDs
+    // GUIDs are binary, so compare their bytes instead of object identity.
     return ldapResponses.filter((response) =>
       !existing.some((uuid) => Buffer.compare(response.objectGUID, uuid) === 0),
     );
   }
 
   /**
-   * Handles and updates a shared group
-   * Gives authentications to the members of the shared group
-   * @param client - The LDAP client
-   * @param sharedAccount - Account to give access
+   * Replaces the members of a shared account with the current members of its AD
+   * group, creating accounts for unbound members when needed.
+   * @param client - An open LDAP connection.
+   * @param sharedAccount - The AD group of the shared account.
+   * @throws NotFoundError when no LDAP authenticator exists for the shared account.
    */
   async updateSharedAccountMembership(client: Client, sharedAccount: LDAPGroup): Promise<void> {
     const auth = await this.manager.findOne(LDAPAuthenticator, {
@@ -168,29 +163,26 @@ export default class ADService extends WithManager {
     });
     if (!auth) throw new NotFoundError('No authenticator found for shared account');
 
-    // Get all the members of the shared account from AD
     const ldapMembers = (await this.getLDAPGroupMembers(client, sharedAccount.dn))
       .searchEntries.map((u) => userFromLDAP(u));
 
-    // Turn the ldapMembers into SudoSOS users
     const members = await this.getUsers(ldapMembers, true);
 
-    // Set the memberAuthenticator accordingly
     await new AuthenticationService(this.manager).setMemberAuthenticator(members, auth.user, SystemActor.LDAP_SYNC);
   }
 
   /**
-   * Gives Users the correct role.
-   *    Note that this creates Users if they do not exists in the LDAPAuth. table.
-   * @param client
-   * @param ldapRole - the AD entry linked to this role.
-   * @param roleManager - Reference to the application role manager
+   * Replaces the members of the role named after the AD group's cn with the group's
+   * current members, creating accounts for unbound members when needed. Roles that
+   * are missing or system defaults are left unchanged.
+   * @param client - An open LDAP connection.
+   * @param ldapRole - The AD group whose cn names the role.
+   * @param roleManager - The role manager to update.
    */
   async updateRoleMembership(client: Client, ldapRole: LDAPGroup, roleManager: RoleManager): Promise<void> {
     const ldapMembers = (await this.getLDAPGroupMembers(client, ldapRole.dn))
       .searchEntries.map((u) => userFromLDAP(u));
 
-    // Turn the ldapMembers into SudoSOS users
     const members = await this.getUsers(ldapMembers, true);
 
     await roleManager.setRoleUsers(members, ldapRole.cn, SystemActor.LDAP_SYNC);
@@ -198,9 +190,8 @@ export default class ADService extends WithManager {
 
   /**
    * Retrieves the LDAP entry matching the provided GUID, or undefined if there is none.
-   *
-   * @param client
-   * @param guid
+   * @param client - An open LDAP connection
+   * @param guid - The binary `objectGUID` of the entry
    */
   public async getLDAPResponseFromGUID(client: Client, guid: Buffer): Promise<LDAPUser | undefined> {
     const results = await client.search(Config.get().ldap.base, {
@@ -218,9 +209,10 @@ export default class ADService extends WithManager {
   }
 
   /**
-   * Gets all LDAP Users in the DN group
-   * @param client - The LDAP Connection
-   * @param dn - DN Of the group to get members of
+   * Gets all LDAP users that are members of the DN group, including through nested
+   * groups.
+   * @param client - An open LDAP connection.
+   * @param dn - The DN of the group whose members to return.
    */
   public getLDAPGroupMembers(client: Client, dn: string):
   Promise<Pick<SearchResult, 'searchReferences'> & { searchEntries: LDAPResult[] }> {
@@ -232,9 +224,10 @@ export default class ADService extends WithManager {
   }
 
   /**
-   * Gets all LDAP Groups in the given baseDN
-   * @param client - The LDAP Connection
-   * @param baseDN - Base DN to search in
+   * Gets all LDAP entries that have a CN in the given base DN.
+   * @param client - An open LDAP connection.
+   * @param baseDN - The base DN to search in.
+   * @returns The matching entries, or undefined when the search fails.
    */
   public async getLDAPGroups<T>(client: Client, baseDN: string): Promise<T[] | undefined> {
     try {

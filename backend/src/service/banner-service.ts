@@ -37,10 +37,6 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import type { FileUpload } from '../files/storage';
 
-
-/**
- * Filter parameters for the `banner` entity.
- */
 export interface BannerFilterParameters {
   bannerId?: number,
   active?: boolean,
@@ -58,14 +54,10 @@ export interface BannerFilterParameters {
   order?: 'ASC' | 'DESC',
 }
 
-/**
- * Service class for the `banner` entity,
- */
 export default class BannerService extends WithManager {
   /**
-   * Creates a banner from a banner request
-   * @param {BannerRequest.model} bannerReq - banner request
-   * @returns {Banner.model} - a banner entity created with the banner request
+   * Maps a request to an unsaved banner, parsing its ISO 8601 dates.
+   * @returns `undefined` if no request is given.
    */
   public static asBanner(bannerReq: BannerRequest): Banner {
     if (!bannerReq) {
@@ -79,9 +71,9 @@ export default class BannerService extends WithManager {
   }
 
   /**
-   * Creates a banner response from a banner
-   * @param {Banner.model} banner - banner
-   * @returns {BannerResponse.model} - a banner response created with the banner
+   * Maps a banner to its response, serializing its dates as ISO 8601 and setting `image` to the
+   * download name of its image or `null`.
+   * @returns `undefined` if no banner is given.
    */
   public static asBannerResponse(banner: Banner): BannerResponse {
     if (!banner) {
@@ -109,10 +101,8 @@ export default class BannerService extends WithManager {
   }
 
   /**
-   * Returns all banners with options.
-   * @param filters - The filtering parameters.
-   * @param pagination - The pagination options.
-   * @returns {[Banner[], number]} - tuple of banners and total count
+   * Returns the banners matching the filters.
+   * @returns the banners for the requested page and the total number of matching banners.
    */
   public async getBanners(
     filters: BannerFilterParameters, pagination: PaginationParameters = {},
@@ -126,7 +116,6 @@ export default class BannerService extends WithManager {
 
     let whereClause = QueryFilter.createFilterWhereClause(mapping, filters);
 
-    // Handle expired filter
     if (filters.expired !== undefined) {
       const now = new Date();
       whereClause = {
@@ -160,9 +149,6 @@ export default class BannerService extends WithManager {
     return this.manager.findOne(Banner, { where: { id }, relations: { image: true } });
   }
 
-  /**
-   * The fields of a banner recorded in the audit log.
-   */
   private static auditedFields(banner: Banner): Record<string, unknown> {
     return {
       name: banner.name,
@@ -175,9 +161,9 @@ export default class BannerService extends WithManager {
 
   /**
    * Saves a banner to the database, together with the audit entry for it.
-   * @param bannerReq
+   * @param bannerReq - The fields of the new banner; its dates are ISO 8601 strings.
    * @param actor - The user creating the banner, recorded in the audit log.
-   * @returns {Banner.model} - saved banner
+   * @returns saved banner
    */
   public async createBanner(bannerReq: BannerRequest, actor: User): Promise<Banner> {
     return runInTransaction(this.manager, async (manager) => {
@@ -187,11 +173,7 @@ export default class BannerService extends WithManager {
         action: AuditAction.BANNER_CREATE,
         entityType: AuditEntityType.BANNER,
         entityId: banner.id,
-        changes: {
-          name: banner.name,
-          startDate: banner.startDate.toISOString(),
-          endDate: banner.endDate.toISOString(),
-        },
+        changes: BannerService.auditedFields(banner),
       });
       return banner;
     });
@@ -200,23 +182,20 @@ export default class BannerService extends WithManager {
   /**
    * Updates and returns banner with given id, together with the audit entry for it.
    * @param id - requested banner id
-   * @param bannerReq
+   * @param bannerReq - The new field values; its dates are ISO 8601 strings.
    * @param actor - The user updating the banner, recorded in the audit log.
-   * @returns {Banner.model} - updated banner
+   * @returns updated banner
    */
   public async updateBanner(id: number, bannerReq: BannerRequest, actor: User): Promise<Banner> {
     return runInTransaction(this.manager, async (manager) => {
-      // check if banner in database
       const bannerFound = await manager.findOne(Banner, { where: { id } });
 
-      // return undefined if banner not found
       if (!bannerFound) {
         return undefined;
       }
 
       const before = BannerService.auditedFields(bannerFound);
 
-      // patch banner if found
       const banner = BannerService.asBanner(bannerReq);
       await manager.update(Banner, id, banner);
       const updated = await manager.findOne(Banner, { where: { id }, relations: {
@@ -241,9 +220,9 @@ export default class BannerService extends WithManager {
    * Removes the banner and image rows in a transaction before deleting the storage file,
    * so a database failure cannot leave a dangling row pointing to a missing file.
    * @param id - requested banner id
-   * @param fileService
+   * @param fileService - Removes the image file from storage after the transaction.
    * @param actor - The user deleting the banner, recorded in the audit log.
-   * @returns {Banner.model} - deleted banner
+   * @returns deleted banner
    */
   public async deleteBanner(id: number, fileService: FileService, actor: User): Promise<Banner> {
     const banner = await runInTransaction(this.manager, async (manager) => {
@@ -268,9 +247,7 @@ export default class BannerService extends WithManager {
         entityType: AuditEntityType.BANNER,
         entityId: id,
         changes: {
-          name: existing.name,
-          startDate: existing.startDate.toISOString(),
-          endDate: existing.endDate.toISOString(),
+          ...BannerService.auditedFields(existing),
           image: bannerImage ? bannerImage.downloadName : null,
         },
       });

@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the pagination.
- *
  * @module helpers
  */
 
@@ -54,8 +52,8 @@ export interface PaginationResult {
 }
 
 /**
- * Check whether the possible take and skip query parameters are valid
- * @param req
+ * Checks that the `take` and `skip` query parameters, when present, are valid
+ * non-negative integers.
  */
 export function validateRequestPagination(req: Request): boolean {
   const urlParams = req.query || {};
@@ -75,19 +73,18 @@ export function validateRequestPagination(req: Request): boolean {
 }
 
 /**
- * Extract possible pagination parameters from the request and put them in the take and skip
- * variables. If one of them (or all of them) is not defined, default values are set.
+ * Extracts the `take` and `skip` query parameters from the request.
+ * Missing values fall back to the configured default take and to 0, and `take` is
+ * capped at {@link maxPagination}.
  *
- * @param req
- * @throws {InvalidInputError} pagination query parameters are not positive integers or undefined
+ * @throws InvalidInputError when a pagination query parameter is not a valid non-negative integer.
  */
 export function parseRequestPagination(req: Request): { take: number, skip: number } {
   if (!validateRequestPagination(req)) throw new InvalidInputError('Invalid pagination parameters');
 
   const maxTake = maxPagination();
 
-  // Set the default take and skip to the values set in the environment variables.
-  // If these are not set, choose 25 and 0 respectively
+  // Take defaults to the configured pagination default (25 unless PAGINATION_DEFAULT is set); skip to 0.
   let [take, skip] = [
     defaultPagination(),
     0,
@@ -95,13 +92,11 @@ export function parseRequestPagination(req: Request): { take: number, skip: numb
 
   const urlParams = req.query || {};
 
-  // Parse and validate the take URL parameter
   if (urlParams.take != null && typeof urlParams.take !== 'object') {
     const parsedTake = parseInt(urlParams.take, 10);
     if (!Number.isNaN(parsedTake) && parsedTake >= 0) take = Math.min(parsedTake, maxTake);
   }
 
-  // Parse and validate the skip URL parameter
   if (urlParams.skip != null && typeof urlParams.skip !== 'object') {
     const parsedSkip = parseInt(urlParams.skip, 10);
     if (!Number.isNaN(parsedSkip) && parsedSkip >= 0) skip = parsedSkip;
@@ -111,7 +106,7 @@ export function parseRequestPagination(req: Request): { take: number, skip: numb
 }
 
 /**
- * Build a paginated response from a [records, count] tuple.
+ * Build a paginated response from the given records and total count.
  * Use this in controllers to wrap service results into the standard paginated response format.
  *
  * @param records - The records to include in the response

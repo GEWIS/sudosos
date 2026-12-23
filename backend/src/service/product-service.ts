@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the product-service.
- *
  * @module catalogue/products
  */
 
@@ -62,57 +60,24 @@ import type { FileUpload } from '../files/storage';
 import { currentRevisionSubQuery, nextRevision, reviseParents } from '../helpers/revisions';
 import { splitVat } from '../helpers/vat';
 
-/**
- * Define product filtering parameters used to filter query results.
- */
 export interface ProductFilterParameters {
-  /**
-   * Filter based on product id.
-   */
   productId?: number;
-  /**
-   * Filter based on product revision.
-   */
   productRevision?: number;
-  /**
-   * Filter based on product owner.
-   */
   ownerId?: number | number[];
-  /**
-   * Filter based on the product category id.
-   */
   categoryId?: number;
-  /**
-   * Filter based on the product category name.
-   */
   categoryName?: string;
-  /**
-   * Filter based on the VAT group id.
-   */
   vatGroupId?: number;
   /**
    * Filter based on a partial match of the product name.
    */
   productName?: string;
-  /**
-   * Filter based on product price.
-   */
   priceInclVat?: Dinero;
-  /**
-   * Filter based on alcohol percentage.
-   */
   alcoholPercentage?: number;
   /**
    * Filter by whether the product contains alcohol (alcoholPercentage > 0).
    */
   alcoholic?: boolean;
-  /**
-   * Filter on featured products
-   */
   featured?: boolean;
-  /**
-   * Filter on preferred products
-   */
   preferred?: boolean;
   /**
    * Filter on shown on narrowcasting screens
@@ -127,9 +92,6 @@ export interface ProductFilterParameters {
   allowDeleted?: boolean;
 }
 
-/**
- * Service class for the `product` entity.
- */
 export default class ProductService extends WithManager {
 
   public static asBaseProductResponse(revision: ProductRevision): BaseProductResponse {
@@ -239,7 +201,6 @@ export default class ProductService extends WithManager {
         owner,
       });
 
-      // Save the product.
       await m.save(base);
 
       const update: UpdateProductParams = {
@@ -271,7 +232,7 @@ export default class ProductService extends WithManager {
    * The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
-   * @param update - The product update
+   * @param update - The new product fields. Omitted display flags keep their current value.
    * @param actor - The user updating the product, recorded in the audit log.
    * @returns The new revision, or undefined if the product does not exist.
    */
@@ -296,7 +257,7 @@ export default class ProductService extends WithManager {
     });
   }
 
-  private async reviseProduct(update: UpdateProductParams): Promise<ProductRevision> {
+  private async reviseProduct(update: UpdateProductParams): Promise<ProductRevision | undefined> {
     return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(Product, { where: { id: update.id } });
       if (!base) return undefined;
@@ -308,24 +269,20 @@ export default class ProductService extends WithManager {
         ? await m.findOne(ProductRevision, { where: { productId: base.id, revision: base.currentRevision } })
         : null;
 
-      // Set base product, then the oldest settings and then the newest.
+      // The update overrides the previous revision, which overrides the defaults.
       const productRevision: ProductRevision = Object.assign(new ProductRevision(), {
         product,
-        // Apply the update.
         ...update,
         featured: update.featured ?? previous?.featured ?? false,
         preferred: update.preferred ?? previous?.preferred ?? false,
         priceList: update.priceList ?? previous?.priceList ?? false,
-        // Increment revision.
         revision,
-        // Fix dinero
+        // The request carries a plain Dinero object; convert it back to a Dinero instance.
         priceInclVat: DineroTransformer.Instance.from(update.priceInclVat.amount),
       });
 
-      // First save the revision.
       await m.save(productRevision);
 
-      // Increment current revision.
       base.currentRevision = revision;
       await m.save(base);
       await new ProductService(m).propagateProductUpdate(base.id);
@@ -481,10 +438,6 @@ export default class ProductService extends WithManager {
     return this.manager.findOne(Product, { where: { id: productId }, relations: { owner: true } });
   }
 
-  /**
-   * Returns a FindManyOptions based on the given parameters
-   * @param params - The parameters to filter on
-   */
   public static getOptions(params: ProductFilterParameters): FindManyOptions<ProductRevision> {
     const filterMapping: FilterMapping = {
       productId: 'productId',

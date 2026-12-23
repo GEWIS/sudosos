@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of fine.
- *
  * @module fines
  */
 
@@ -34,6 +32,12 @@ import UserFineGroup from './userFineGroup';
 
 @Entity()
 export default class Fine extends BaseEntity {
+  /**
+   * Whether a stored fine report covers this fine's transfer. Set on loaded fines
+   * by the service before responding; not stored, because reports define it.
+   */
+  public reported = false;
+
   @ManyToOne(() => FineHandoutEvent, { nullable: false })
   @JoinColumn()
   public fineHandoutEvent: FineHandoutEvent;

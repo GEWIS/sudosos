@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the user-service.
- *
  * @module users
  */
 
@@ -181,24 +179,21 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Returns FindOptionsRelations for loading user with nested relations
-   * When base is empty string, returns direct User relations
-   * When base is provided (default: 'user'), wraps user relations in that relation name
-   * @param options - Options object
-   * @param options.base - Base relation name (default: 'user', empty string for direct User relations)
+   * Returns the relation tree for loading a user, wrapped in a base relation unless
+   * `base` is empty.
+   * @param options - Where to place the user relations and whether to include the point of sale.
+   * @param options.base - Relation name to nest under (default: 'user', empty string for direct user relations)
    * @param options.pos - Whether to include pointOfSale relation (default: false)
-   * @returns FindOptionsRelations for the specified entity type
+   * @returns Relations for the requested entity type
    */
   public static getRelations<T = any>(options: { base?: string; pos?: boolean } = {}): FindOptionsRelations<T> {
     const { base = 'user', pos = false } = options;
     const userRelations = this.getUserRelations({ pos });
 
-    // If base is empty, return direct User relations
     if (base === '') {
       return userRelations as FindOptionsRelations<T>;
     }
 
-    // Otherwise, wrap in the base relation
     return {
       [base]: userRelations,
     } as FindOptionsRelations<T>;
@@ -219,11 +214,9 @@ export default class UserService extends WithManager {
 
     const relations: FindOptionsRelations<User> = UserService.getUserRelations({ pos: true });
 
-    // Build where clause, but handle id, type and email separately
     const { id, type, email, ...otherParams } = params;
     const baseWhere = QueryFilter.createFilterWhereClause(filterMapping, otherParams);
 
-    // Handle id array properly with In() operator
     let idFilter: any;
     if (id !== undefined) {
       if (Array.isArray(id)) {
@@ -242,20 +235,17 @@ export default class UserService extends WithManager {
       where.email = Raw((alias) => `LOWER(${alias}) = :email`, { email: email.trim().toLowerCase() });
     }
 
-    // Handle deleted filter
     if (params.allowDeleted) {
-      // Allow both deleted and non-deleted users
       delete where.deleted;
     } else if (params.deleted === undefined) {
       where.deleted = false;
     }
 
-    // Handle pointOfSaleId filter
+    // A pointOfSaleId filter must include POINT_OF_SALE users; otherwise exclude them
+    // unless a type filter or allowPos asks for them.
     if (params.pointOfSaleId !== undefined) {
       where.pointOfSale = { id: params.pointOfSaleId };
-      // When filtering by pointOfSaleId, we need to allow POINT_OF_SALE type users
     } else if (!params.type && !params.allowPos) {
-      // Exclude POINT_OF_SALE type unless type filter is explicitly set or allowPos is true
       where.type = Not(UserType.POINT_OF_SALE);
     }
 
@@ -268,7 +258,7 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Function for getting all Users
+   * Gets all users matching the filters.
    * @param filters - Query filters to apply
    * @param pagination - Pagination to adhere to
    */
@@ -277,10 +267,8 @@ export default class UserService extends WithManager {
   ): Promise<[User[], number]> {
     const { take, skip } = pagination;
 
-    // Pre-process organId and assignedRoleIds to get user IDs
     const processedFilters = { ...filters };
     if (filters.organId) {
-      // This allows us to search for organ members
       const userIds = await OrganMembership
         .find({ where: { organ: { id: filters.organId } }, relations: {
           user: true,
@@ -288,23 +276,18 @@ export default class UserService extends WithManager {
       processedFilters.id = userIds.map((auth) => auth.user.id);
     }
     if (filters.assignedRoleIds) {
-      // Get all user IDs of the user belonging to any of the given roles
       const assignedRoles = await AssignedRole
         .find({ where: { roleId: In(filters.assignedRoleIds as number[]) } });
       const userIds = assignedRoles.map((r) => r.userId);
       if (processedFilters.id && Array.isArray(processedFilters.id)) {
-        // If we already have a list of IDs to filter on, we need to filter on the intersection
         processedFilters.id = processedFilters.id.filter((id) => userIds.includes(id));
       } else if (processedFilters.id) {
-        // If we only have a single ID to filter on, only keep it if it exists in one of the roles
         processedFilters.id = userIds.includes(processedFilters.id as number) ? processedFilters.id : [-1];
       } else {
-        // No existing filter on user ID, so we set the filter to the list of users in these groups
         processedFilters.id = userIds;
       }
     }
 
-    // Handle search by getting matching user IDs first
     let searchUserIds: number[] | undefined;
     if (processedFilters.search) {
       const escapeLikeWildcard = (value: string) => value.replace(/[%_]/g, '\\$&');
@@ -318,7 +301,6 @@ export default class UserService extends WithManager {
         .select('user.id', 'id')
         .where('user.type != :posType', { posType: UserType.POINT_OF_SALE });
 
-      // Only filter by deleted if allowDeleted is not true
       if (!processedFilters.allowDeleted) {
         searchBuilder.andWhere('user.deleted = :deleted', { deleted: processedFilters.deleted ?? false });
       }
@@ -346,16 +328,16 @@ export default class UserService extends WithManager {
       const searchResults = await searchBuilder.getRawMany();
       searchUserIds = searchResults.map((r) => r.id);
 
-      // Combine with existing id filter
       if (processedFilters.id) {
         const existingIds = Array.isArray(processedFilters.id) ? processedFilters.id : [processedFilters.id];
         processedFilters.id = existingIds.filter((id) => searchUserIds.includes(id));
-        // If intersection is empty, no users will match
         if (processedFilters.id.length === 0) {
-          processedFilters.id = [-1]; // Use invalid ID to ensure no results
+          // An invalid ID ensures no users match.
+          processedFilters.id = [-1];
         }
       } else {
-        processedFilters.id = searchUserIds.length > 0 ? searchUserIds : [-1]; // Use invalid ID if no search results
+        // Use an invalid ID if no search results.
+        processedFilters.id = searchUserIds.length > 0 ? searchUserIds : [-1];
       }
 
       // Remove search from filters as it's now handled via id filter
@@ -369,13 +351,11 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Function for getting a single user based on ID
+   * Gets a single user based on ID.
    * @param id - ID of the user to return
    * @param options - Lookup options
    * @param options.allowDeleted - Whether to include soft-deleted users (default: false)
    * @param options.allowPos - Whether to include point of sale users (default: false)
-   * @returns User if exists
-   * @returns undefined if user does not exist
    */
   public async getSingleUser(
     id: number,
@@ -450,13 +430,12 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Function for creating a user
+   * Creates a user.
    * @param createUserRequest - The user to create
    * @param actor - The user creating the account, recorded in the audit log.
    * @returns The created user
    */
   public async createUser(createUserRequest: CreateUserRequest, actor: User): Promise<User | undefined> {
-    // Check if user needs to accept TOS.
     const tosRequired = TOSRequired.includes(createUserRequest.type);
 
     let expiryDate: Date | undefined;
@@ -510,7 +489,6 @@ export default class UserService extends WithManager {
   /**
    * Which authentication methods are configured for a user. Only says whether each
    * method exists, never its secret.
-   * @param userId - The ID of the user.
    */
   public async getAuthenticatorStatus(userId: number): Promise<AuthenticatorStatusResponse> {
     const [pin, nfc, local, key, ldap] = await Promise.all([
@@ -585,14 +563,14 @@ export default class UserService extends WithManager {
    * Deleting also cancels the payout requests of the user that are still open, so none can be
    * approved for the closed account.
    *
-   * @param {number} userId - The ID of the user to close the account for.
+   * @param userId - The ID of the user to close the account for.
    * @param actor - Who closes the account, recorded on the payout requests it cancels. The caller
    * records the closing itself in the audit log.
    * @param deleted - Whether the user is being deleted or not.
    * @param resolvedDepositIds - Open deposits that {@link resolveOpenDeposits} resolved.
-   * @throws {ConflictError} if the user has a non-zero balance and is being deleted.
+   * @throws ConflictError if the user has a non-zero balance and is being deleted.
    * @throws OpenDepositsError if the user is being deleted while a deposit to them is still open.
-   * @returns {Promise<void>} - A promise that resolves when the user account has been closed.
+   * @returns The updated user, or undefined if the user does not exist.
    */
   public async closeUser(
     userId: number, actor: AuditActor, deleted = false, resolvedDepositIds: number[] = [],
@@ -713,7 +691,7 @@ export default class UserService extends WithManager {
   /**
    * Accept the ToS for the user with the given ID.
    * @param userId - ID of the user to accept the ToS for.
-   * @param params
+   * @param params - The accepted version, which must be the current one, and the consent to extensive data processing.
    * @returns The result of processing the request
    */
   public async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {
@@ -770,12 +748,12 @@ export default class UserService extends WithManager {
    * Combined query to return a users transfers and transactions from the database.
    * Both queries return rows in the order of the combined history, so a page lies within
    * the first `skip + take` rows of each.
-   * @param user - The user of which to get.
+   * @param user - The user whose history to return.
    * @param filters - Filter parameters to adhere to
    * @param paginationParameters - Pagination Parameters to adhere to.
    * @param after - Only return mutations after this cursor. Unlike `skip`, this keeps deep
    * pages cheap, and inserted mutations do not shift the next page.
-   * @throws {UnknownFinancialMutationCursorError} if the cursor's mutation does not exist
+   * @throws UnknownFinancialMutationCursorError if the cursor's mutation does not exist
    */
   public async getUserFinancialMutations(
     user: User,
@@ -861,7 +839,7 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Function that checks if the users are both members of at least one organ that is not deleted.
+   * Checks whether the two users are both members of at least one non-deleted organ.
    * @param left - User to check
    * @param right - User to check
    */
@@ -893,7 +871,6 @@ export default class UserService extends WithManager {
 
       let removedLocalAuthenticator = false;
       if (toType === UserType.MEMBER) {
-        // When an account is converted to a member account, remove local authenticator if it exists
         const localAuthenticator = await manager.findOne(LocalAuthenticator, { where: { user: { id: user.id } }, relations: {
           user: true,
         } });
@@ -936,7 +913,6 @@ export default class UserService extends WithManager {
         }));
         return;
       case UserType.MEMBER:
-        // Notify the user of the change made to their account
         await afterCommit(this.manager, () => Notifier.getInstance().notify({
           type: NotificationTypes.UserTypeUpdated,
           userId: user.id,

@@ -48,8 +48,8 @@ export default class DeletedInvoiceEntry extends BaseEntity {
   public amount: number;
 
   /**
-   * The id of the row this entry was copied from. Not a foreign key: the row may be deleted
-   * since, but the id still orders the entries on the invoice PDF.
+   * The id of the row this entry was copied from. Not a foreign key, because the row may
+   * have been deleted since; the id still orders the entries on the invoice PDF.
    */
   @Column({ type: 'integer' })
   public subTransactionRowId: number;

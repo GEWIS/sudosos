@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the rbac role manager.
- *
  * @module rbac
  */
 
@@ -34,15 +32,10 @@ import { EntityManager, In } from 'typeorm';
 import OrganMembership from '../entity/organ/organ-membership';
 import { SELLER_ROLE } from './default-roles';
 import { AllowedAttribute } from './role-definitions';
-import Config from '../config';
-import { runInTransaction } from '../database/with-manager';
 import AuditService, { AuditActor } from '../service/audit-service';
+import RBACService from '../service/rbac-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 
-/**
- * The role manager is responsible for the management of registered roles in the system,
- * and performing access checks based on user roles and user access.
- */
 export default class RoleManager {
   private logger: Logger;
 
@@ -58,24 +51,24 @@ export default class RoleManager {
   /**
    * Performs an access check for the given parameters.
    * This method can be used to verify if a user with the given role(s)
-   * is permitted to perform the given action (eg. create, read, update, delete) on the given
+   * is permitted to perform the given action (eg. create, get, update, delete) on the given
    * properties of the given data entity, to which the user has the given relations.
    *
    * @param roles - The role name or list of role names to perform the check for.
    *    If a single role is supplied as string, it is converted to a list.
    * @param action - The action on the entity to check access for.
-   *    Commonly used actions are 'create', 'read', 'update', and 'delete'.
+   *    Commonly used actions are 'create', 'get', 'update', and 'delete'.
    * @param relations - The ownership relations towards the object.
    *    The ownership relations describes the status of the user related to the object:
    *    the user can be the owner, creator, editor, or not related at all.
-   *    Commonly used ownership relations are 'own', 'created' and 'all'.
+   *    Commonly used ownership relations are 'own', 'organ' and 'all'.
    * @param entity - The entity type name of the object. Most often this is a
    *    database entity, but it could also be a computed entity such as 'balance'.
    * @param attributes - The list of attributes to access. The wildcard '*' can be
    *    used to verify that the user is allowed to access all properties. An empty list
    *    still requires a permission for the given action, relation and entity.
    * @param manager - Optional transaction entity manager to query permissions with.
-   * @returns {boolean} - True if access is allowed, false otherwise.
+   * @returns True if access is allowed, false otherwise.
    */
   public async can(
     roles: string | string[],
@@ -85,7 +78,6 @@ export default class RoleManager {
     attributes: AllowedAttribute[],
     manager?: EntityManager,
   ): Promise<boolean> {
-    // Convert roles to array if a single role is given.
     let rolesArray: string[];
     if (typeof roles === 'string') {
       rolesArray = [roles];
@@ -101,8 +93,6 @@ export default class RoleManager {
       relationsArray.push('all');
     }
 
-    // Given the entity, action and relation, try to find whether such a permission exists for the
-    // given roles.
     const findOptions = { where: {
       entity, action, relation: In(relationsArray), role: { name: In(rolesArray) },
     } };
@@ -115,24 +105,19 @@ export default class RoleManager {
       return false;
     }
 
-    // For all found permission records, get a single list of all attributes the user is allowed to access
     const allAttributes = applicablePermissions.map((perm) => perm.attributes).flat();
 
-    // If the user has a wildcard as attribute, they are allowed to access everything, so return true.
     const hasStar = allAttributes.some((a) => a === '*');
     if (hasStar) {
       return true;
     }
 
-    // Find all attributes that the user should have, but the current set of permissions does not provide
     const disallowedAttributes = attributes.filter((a) => !allAttributes.includes(a));
-    // Return whether the user is allowed to access all attributes
     return disallowedAttributes.length === 0;
   }
 
   /**
-   * Returns all the ORGANS the user has rights over
-   * @param user
+   * Returns the organs the user is a member of, excluding deleted ones and non-organ user records.
    */
   public async getUserOrgans(user: User) {
     const organs = (await OrganMembership.find({ where: { user: { id: user.id } }, relations: {
@@ -142,11 +127,12 @@ export default class RoleManager {
   }
 
   /**
-   * Get all role names for which the given user passes the assignment check.
+   * Returns the roles the user holds: roles assigned directly to the user, roles bound to the
+   * user's type, and the Seller role when the user is a member of an organ.
    * @param user - The user for which role checking is performed.
-   * @param getPermissions - Whether the permissions of each role should also be returned
-   * @param knownOrgans - Optional pre-fetched organ memberships for the user.
-   * @returns a list of role names.
+   * @param getPermissions - Whether to load the permissions relation on each role.
+   * @param knownOrgans - Optional pre-fetched organs of the user, to avoid querying memberships.
+   * @returns The roles the user holds.
    */
   public async getRoles(user: User, getPermissions = false, knownOrgans?: User[]): Promise<Role[]> {
     const roles = await Role.find({ where: [{
@@ -156,7 +142,7 @@ export default class RoleManager {
     }], relations: { permissions: getPermissions } });
 
     const organs = knownOrgans ?? await this.getUserOrgans(user);
-    // If a user is part of an organ he gains seller rights.
+    // A user who is a member of an organ also gets the Seller role.
     if (organs.length > 0) {
       const sellerRole = await Role.findOne({
         where: { name: SELLER_ROLE, systemDefault: true },
@@ -176,6 +162,11 @@ export default class RoleManager {
    * during the sync never sees the role without its users. Deleted users are
    * not assigned. System default roles are left alone: they are bound to user
    * types and organs, not to assignments.
+   *
+   * Nobody is removed when that would leave no one able to manage roles, see
+   * {@link RBACService.findLockout}. The role then keeps its current users until a
+   * later call no longer causes a lockout. This is logged, not thrown, so the sync
+   * continues with the other roles.
    * @param users - The users being set the role
    * @param roleName - The role to set
    * @param actor - The user or system part that set the role membership, recorded in the audit log.
@@ -184,10 +175,7 @@ export default class RoleManager {
   public async setRoleUsers(users: User[], roleName: string, actor: AuditActor): Promise<AssignedRole[] | undefined> {
     const wanted = new Set(users.filter((u) => u && !u.deleted).map((u) => u.id));
 
-    return runInTransaction(undefined, async (manager) => {
-      if (!Config.get().database.isSqlite) {
-        await manager.createQueryBuilder(Role, 'role').setLock('pessimistic_write').getMany();
-      }
+    return new RBACService().inRbacTransaction(async (manager) => {
       const role = await manager.findOne(Role, { where: { name: roleName } });
       if (!role) {
         this.logger.warn('rbac.set_role_users.role_not_found', { roleName });
@@ -205,24 +193,29 @@ export default class RoleManager {
       const toRemove = current.filter((a) => !wanted.has(a.userId)).map((a) => a.userId);
       const toAdd = Array.from(wanted).filter((id) => !currentIds.has(id));
 
-      if (toRemove.length > 0) {
-        await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
-      }
       const audit = new AuditService(manager);
-      for (const userId of toRemove) {
-        await audit.log(actor, {
-          action: AuditAction.ROLE_UNASSIGN,
-          entityType: AuditEntityType.ROLE,
-          entityId: role.id,
-          changes: { userId },
-        });
-      }
-      if (toAdd.length === 0) return [];
+      // Add before removing, so the lockout check counts the new users.
       const added = toAdd.map((userId) => Object.assign(new AssignedRole(), { userId, roleId: role.id }));
       const saved = await manager.save(AssignedRole, added);
       for (const userId of toAdd) {
         await audit.log(actor, {
           action: AuditAction.ROLE_ASSIGN,
+          entityType: AuditEntityType.ROLE,
+          entityId: role.id,
+          changes: { userId },
+        });
+      }
+
+      if (toRemove.length === 0) return saved;
+      const lost = await new RBACService(manager).findLockout({ assignments: { roleId: role.id, userIds: toRemove } });
+      if (lost.length > 0) {
+        this.logger.warn('rbac.set_role_users.lockout', { roleName, permissions: lost, keptUserIds: toRemove });
+        return saved;
+      }
+      await manager.delete(AssignedRole, { roleId: role.id, userId: In(toRemove) });
+      for (const userId of toRemove) {
+        await audit.log(actor, {
+          action: AuditAction.ROLE_UNASSIGN,
           entityType: AuditEntityType.ROLE,
           entityId: role.id,
           changes: { userId },

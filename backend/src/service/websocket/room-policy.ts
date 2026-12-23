@@ -38,39 +38,24 @@ export interface WebSocketRequestContext {
  */
 export type RoomPolicy = (context: WebSocketRequestContext) => Promise<boolean>;
 
-/**
- * Room registration with its policy.
- */
 export interface RoomRegistration {
   /**
    * Room pattern (e.g., "pos:{id}:transactions" or exact match like "system").
-   * Supports patterns with {id} placeholder. This is for human readability.
+   * Supports patterns with {id} placeholder.
    */
   pattern: string;
-  /**
-   * Policy function that determines if a user can subscribe to this room.
-   */
   policy: RoomPolicy;
 }
 
-/**
- * Registry for room policies.
- */
 export class RoomPolicyRegistry {
   private registrations: RoomRegistration[] = [];
 
-  /**
-   * Registers a room with its policy.
-   * @param registration - The room registration.
-   */
   register(registration: RoomRegistration): void {
     this.registrations.push(registration);
   }
 
   /**
-   * Finds a room registration that matches the given room name.
-   * @param room - The room name to match.
-   * @returns The matching registration or undefined.
+   * Returns the first registration whose pattern matches the room, or undefined if none do.
    */
   findRegistration(room: string): RoomRegistration | undefined {
     return this.registrations.find(reg => matchesRoomPattern(reg.pattern, room));

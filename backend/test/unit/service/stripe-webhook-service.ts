@@ -176,7 +176,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       await testStatusCreation(ctxDeposit.stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
 
       deposit = await StripeService.getStripeDeposit(ctxDeposit.id, { transfer: { to: true }, to: true });
-      // Correct transfer should have been created
       expect(deposit.transfer).to.not.be.null;
       expect(ctx.dineroTransformer.to(deposit.transfer.amountInclVat))
         .to.equal(ctx.dineroTransformer.to(deposit.stripePaymentIntent.amount));
@@ -271,7 +270,6 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       expect(terminalPayment.getState()).to.equal(TerminalPaymentState.CANCELLED);
       expect(terminalPayment.stripePaymentIntent.paymentIntentStatuses.length).to.equal(2);
 
-      // Remove status for this test
       const stateEntity = terminalPayment.stripePaymentIntent.paymentIntentStatuses.find((s) => s.state !== StripePaymentIntentState.CREATED);
       expect(stateEntity).to.not.be.undefined;
       await StripePaymentIntentStatus.remove(stateEntity);
@@ -560,7 +558,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
 
       // The service swallows the error and only logs it, so stub the logger to intercept it.
       // log4js.getLogger() returns a fresh Logger wrapper each call, so we stub the shared
-      // Logger prototype to also affect the instance the service created in beforeAll.
+      // Logger prototype to affect every Logger, including the one StripeWebhookService creates.
       const loggerProto = Object.getPrototypeOf(log4js.getLogger('StripeController'));
       const errorStub = sinon.stub(loggerProto, 'error');
       try {
@@ -783,8 +781,8 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       const { id: intentId, stripeId } = terminalPayment.stripePaymentIntent;
       stubStripeCancellation();
 
-      // payment_intent.payment_failed commits its FAILED status right after
-      // this webhook has read the intent, so this webhook does not see it
+      // The payment_intent.payment_failed event commits its FAILED status right
+      // after this webhook has read the intent, so this webhook does not see it
       const staleIntent = await new StripeService().getPaymentIntent(stripeId);
       await StripePaymentIntentStatus.save({ stripePaymentIntentId: intentId, state: StripePaymentIntentState.FAILED } as StripePaymentIntentStatus);
       await AppDataSource.manager.transaction((manager) => new StripeWebhookService(manager)
@@ -902,16 +900,12 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
 
       // Declined twice on the same reader
       for (let i = 0; i < 2; i += 1) {
-        // eslint-disable-next-line no-await-in-loop
         await handleWebhookEvent(readerActionFailedEvent(stripeId, 'card_declined', readerId));
-        // eslint-disable-next-line no-await-in-loop
         terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
         expect(terminalPayment.getState()).to.equal(TerminalPaymentState.DECLINED);
         expect(countFailedStatuses(terminalPayment)).to.equal(1);
 
-        // eslint-disable-next-line no-await-in-loop
         await retry();
-        // eslint-disable-next-line no-await-in-loop
         terminalPayment = await new TerminalPaymentService().getTerminalPayment(id);
         expect(terminalPayment.getState()).to.equal(TerminalPaymentState.PROCESSING);
       }

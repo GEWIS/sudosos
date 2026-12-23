@@ -23,13 +23,14 @@ import { expect } from 'chai';
 import { request } from '../../helpers/request';
 
 import { SwaggerSpecification } from 'swagger-model-validator';
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import UserController from '../../../src/controller/user-controller';
 import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import MemberUser from '../../../src/entity/user/member-user';
 import BalanceService from '../../../src/service/balance-service';
 import Product from '../../../src/entity/product/product';
+import { PaginatedProductResponse } from '../../../src/controller/response/product-response';
 import ProductService from '../../../src/service/product-service';
 import Transaction from '../../../src/entity/transactions/transaction';
 import TokenHandler from '../../../src/authentication/token-handler';
@@ -58,6 +59,7 @@ import OrganSetting from '../../../src/entity/organ-setting';
 import UserSetting from '../../../src/entity/user-setting';
 import UserSettingsStore from '../../../src/user-settings/user-settings-store';
 import OrganSettingsStore from '../../../src/organ-settings/organ-settings-store';
+import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UpdatePinRequest from '../../../src/controller/request/update-pin-request';
 import {
@@ -163,9 +165,12 @@ describe('UserController', (): void => {
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
-    ctx = { connection } as any; // on timeout forces connection to close
+    // Expose the connection to afterAll early, so it closes even if this hook times out.
+    ctx = { connection } as any;
     const app = express();
     const database = await seedDatabase(new Date('2020-01-01T00:00:00.000Z'), new Date('2023-12-30T23:59:59.000Z'));
+    ServerSettingsStore.deleteInstance();
+    await ServerSettingsStore.getInstance().initialize();
 
     redis = new Redis({
       host: process.env.REDIS_HOST || 'localhost',
@@ -232,7 +237,6 @@ describe('UserController', (): void => {
     ctx.adminToken = await signTokenFor(ctx.users[6], tokenHandler, 'admin');
     ctx.organMemberToken = await signTokenFor(ctx.users[7], tokenHandler, 'organ', [ctx.organ]);
 
-    // Create a POS user
     const posUser = await User.save(Object.assign(new User(), {
       firstName: 'POS',
       lastName: 'Terminal',
@@ -247,7 +251,7 @@ describe('UserController', (): void => {
     ctx.controller = new UserController({
       specification: ctx.specification,
       roleManager,
-    }, tokenHandler);
+    });
 
     const transactionController = new TransactionController({
       specification: ctx.specification,
@@ -314,7 +318,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted);
 
       const users = (res.body as PaginatedUserResponse).records;
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
@@ -363,7 +366,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted);
 
       const users = res.body.records as User[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -383,7 +385,6 @@ describe('UserController', (): void => {
       const filteredUsers = await queryUserBackend(searchQuery);
       expect(filteredUsers).length.to.gt(0);
       const users = res.body.records as UserResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
 
@@ -426,14 +427,12 @@ describe('UserController', (): void => {
         ofAge: true,
       };
 
-      // Create the user
       const createUserRes = await request(ctx.app)
         .post('/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(user);
       expect(createUserRes.status).to.equal(201);
 
-      // Search for the user
       const searchQuery = 'Één bier';
       const searchRes = await request(ctx.app)
         .get('/users')
@@ -588,7 +587,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted && u.type === UserType.MEMBER);
 
       const users = res.body.records as UserResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
@@ -609,7 +607,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted && u.type === UserType.INVOICE);
 
       const users = res.body.records as UserResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
       const spec = await Swagger.importSpecification();
       expect(users.length).to.equal(Math.min(activeUsers.length, pagination.take));
@@ -639,7 +636,6 @@ describe('UserController', (): void => {
       const activeUsers = ctx.users.filter((u) => !u.deleted && u.type === UserType.MEMBER);
 
       const users = res.body.records as User[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -1163,7 +1159,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
       expect((res.body as UserResponse).nickname).to.be.null;
 
-      // Cleanup
+      // Restore the original nickname for the later tests.
       await User.update(user.id, { nickname });
     });
     ['firstName', 'lastName', 'email'].forEach((field) => {
@@ -1532,6 +1528,17 @@ describe('UserController', (): void => {
   });
 
   describe('GET /users/:id/products', () => {
+    /** Expects the products of the user and of the organs the user is a member of. */
+    async function expectOwnedProducts(body: PaginatedProductResponse, userId: number) {
+      const memberships = await OrganMembership.find({ where: { userId } });
+      const ownerIds = [userId, ...memberships.map((m) => m.organId)];
+      const expected = await Product.count({ where: { owner: { id: In(ownerIds) } } });
+      expect(expected).to.be.greaterThan(0);
+      expect(body._pagination.count).to.equal(expected);
+      expect(body.records).to.not.be.empty;
+      body.records.forEach((product) => expect(product.owner.id).to.be.oneOf(ownerIds));
+    }
+
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/users/1/products')
@@ -1549,8 +1556,7 @@ describe('UserController', (): void => {
         .get('/users/1/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-
-      // TODO: test response validity
+      await expectOwnedProducts(res.body, 1);
     });
     it('should give an HTTP 403 when user requests products (s)he does not own', async () => {
       const res = await request(ctx.app)
@@ -1569,8 +1575,7 @@ describe('UserController', (): void => {
         .get('/users/2/products')
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(200);
-
-      // TODO: test response validity
+      await expectOwnedProducts(res.body, 2);
     });
     it('should give an HTTP 404 when admin requests products from unknown user', async () => {
       const res = await request(ctx.app)
@@ -2003,7 +2008,6 @@ describe('UserController', (): void => {
       );
 
       const mutations = res.body.records as FinancialMutationResponse[];
-      // eslint-disable-next-line no-underscore-dangle
       const pagination = res.body._pagination as PaginationResult;
 
       expect(pagination.take).to.equal(take);
@@ -2156,7 +2160,6 @@ describe('UserController', (): void => {
     });
 
     it('should correctly accept ToS if not accepted', async () => {
-      // Sanity check
       let user = await User.findOne({ where: { id: userNotAccepted.id } });
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
 
@@ -2176,7 +2179,6 @@ describe('UserController', (): void => {
       expect(acceptance).to.not.be.null;
     });
     it('should correctly accept ToS if not required', async () => {
-      // Sanity check
       let user = await User.findOne({ where: { id: userNotRequired.id } });
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
 
@@ -2240,7 +2242,6 @@ describe('UserController', (): void => {
     it('should return 409 if ToS version already accepted', async () => {
       const { id } = ctx.users[0];
 
-      // Sanity check
       const user = await User.findOne({ where: { id } });
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
 
@@ -3391,12 +3392,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      // Restore the shared user fixture so later tests see its fines again.
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it("should correctly waive a part of a user's fines", async () => {
@@ -3413,12 +3414,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.not.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      // Restore the shared user fixture so later tests see its fines again.
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it('should record the waiver against the user fine group', async () => {
@@ -3439,9 +3440,9 @@ describe('UserController', (): void => {
       expect(entry.entityId).to.equal(String(user.currentFines!.id));
       expect(entry.changes).to.deep.equal({ userId: user.id, amount: amount.toObject() });
 
-      // Cleanup
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      // Restore the shared user fixture so later tests see its fines again.
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it("should correctly waive all user's fines if no body is given", async () => {
@@ -3457,12 +3458,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      // Restore the shared user fixture so later tests see its fines again.
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it("should correctly waive all user's fines if an empty body is given", async () => {
@@ -3479,12 +3480,12 @@ describe('UserController', (): void => {
 
       const dbUser = await User.findOne({ where: { id: user.id }, relations: { currentFines: true } });
       expect(dbUser.currentFines).to.be.null;
-      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfer: true } });
-      expect(dbFineGroup.waivedTransfer).to.not.be.null;
-      expect(dbFineGroup.waivedTransfer.amountInclVat.getAmount()).to.equal(amount.getAmount());
+      const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
+      expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
+      expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
-      await Transfer.remove(dbFineGroup.waivedTransfer);
+      // Restore the shared user fixture so later tests see its fines again.
+      await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
     it('should return 400 if amount to waive is zero', async () => {
@@ -4016,17 +4017,13 @@ describe('UserController', (): void => {
   describe('DELETE /users/{id}/roles/{roleId}', () => {
     it('should return an HTTP 204 and remove the role from user if admin', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-
-        // Create a new role
         const role = await Role.save({ name: 'Test 1', systemDefault: false } as Role);
 
-        // Assign the role to the user
         await AssignedRole.save({
           userId: user.id,
           roleId: role.id,
         });
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.undefined;
 
         const res = await request(ctx.app)
@@ -4034,7 +4031,6 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(204);
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
       });
     });
@@ -4085,10 +4081,8 @@ describe('UserController', (): void => {
   describe('POST /users/{id}/roles', () => {
     it('should return an HTTP 204 and add the role to user if admin', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        // Create a new role
         const role = await Role.save({ name: 'Test 2', systemDefault: false } as Role);
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
 
         const res = await request(ctx.app)
@@ -4097,7 +4091,6 @@ describe('UserController', (): void => {
           .send({ roleId: role.id });
         expect(res.status).to.equal(204);
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
       });
     });
@@ -4951,7 +4944,7 @@ describe('UserController', (): void => {
       expect(body.organs.map((o) => o.id)).to.include(ctx.organ.id);
       expect(body.wrapped[0].organs[0].organ.id).to.equal(ctx.organ.id);
 
-      // Step 3: createdTransactions and sales (minimal shape, no buyer or product rows).
+      // createdTransactions and sales have a minimal shape, without buyer or product rows.
       const expectedTotal = ctx.productRevisions[0].priceInclVat.multiply(2).toObject();
       expect(body.createdTransactions).to.have.lengthOf(1);
       expect(Object.keys(body.createdTransactions[0])).to.have.members([
@@ -4969,7 +4962,7 @@ describe('UserController', (): void => {
       expect(body.sales[0].pointOfSale.id).to.equal(ctx.pointOfSaleRevisions[0].pointOfSale.id);
       expect(body.sales[0].totalPriceInclVat).to.deep.equal(expectedTotal);
 
-      // Step 4: auditLog (only subject's entries, without `changes` or `actor`).
+      // auditLog contains only the subject's entries, without `changes` or `actor`.
       expect(body.auditLog).to.have.lengthOf(1);
       expect(Object.keys(body.auditLog[0])).to.have.members([
         'action', 'entityType', 'entityId', 'createdAt',
@@ -4978,7 +4971,7 @@ describe('UserController', (): void => {
       expect(body.auditLog[0].entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
       expect(body.auditLog[0].entityId).to.equal('audit-entity-1');
 
-      // Step 4+: paymentRequests includes paid, cancelled, pending, and self-created requests for subject.
+      // paymentRequests includes paid, cancelled, pending, and self-created requests for the subject.
       expect(body.paymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
         paymentRequest.id,
         cancelledPr.id,
@@ -5006,7 +4999,7 @@ describe('UserController', (): void => {
       });
       expect(exportedSelfPr?.description).to.equal('Created for self');
 
-      // Step 4: createdPaymentRequests (`for` redacted for person, kept for organ, self excluded).
+      // createdPaymentRequests: `for` is redacted for a person, kept for an organ, and self is excluded.
       expect(body.createdPaymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
         prForCanary.id,
         prForOrgan.id,
@@ -5346,13 +5339,11 @@ describe('UserController', (): void => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // First update settings
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ betaEnabled: true, language: 'nl-NL' });
 
-      // Then get them
       const res = await request(ctx.app)
         .get(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
@@ -5474,13 +5465,11 @@ describe('UserController', (): void => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // Update settings
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ betaEnabled: true, language: 'en-US' });
 
-      // Get settings to verify persistence
       const res = await request(ctx.app)
         .get(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
@@ -5494,34 +5483,30 @@ describe('UserController', (): void => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // Set initial values
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ betaEnabled: true, language: 'nl-NL' });
 
-      // Update only one setting
       const res = await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ language: 'en-US' });
 
       expect(res.status).to.equal(200);
-      expect(res.body.betaEnabled).to.equal(true); // Should remain unchanged
-      expect(res.body.language).to.equal('en-US'); // Should be updated
+      expect(res.body.betaEnabled).to.equal(true);
+      expect(res.body.language).to.equal('en-US');
     });
 
     it('should return HTTP 200 and handle null dashboardTheme', async () => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // Set dashboardTheme first
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ dashboardTheme: { organId: 1, organName: 'Test' } });
 
-      // Then set it to null
       const res = await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)

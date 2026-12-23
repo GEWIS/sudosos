@@ -245,6 +245,12 @@ export const AuditLogEntryResponseActionEnum = {
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
     FineWaive: 'fine.waive',
+    FineReportCreate: 'fine_report.create',
+    FineReportUpdate: 'fine_report.update',
+    FineReportDelete: 'fine_report.delete',
+    InactiveAdministrativeCostReportCreate: 'inactive_administrative_cost_report.create',
+    InactiveAdministrativeCostReportUpdate: 'inactive_administrative_cost_report.update',
+    InactiveAdministrativeCostReportDelete: 'inactive_administrative_cost_report.delete',
     PaymentRequestCreate: 'payment_request.create',
     PaymentRequestCancel: 'payment_request.cancel',
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
@@ -303,10 +309,12 @@ export const AuditLogEntryResponseEntityTypeEnum = {
     VatGroup: 'VatGroup',
     PointOfSale: 'PointOfSale',
     Fine: 'Fine',
+    FineReport: 'FineReport',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
+    InactiveAdministrativeCostReport: 'InactiveAdministrativeCostReport',
     Role: 'Role',
     User: 'User',
     ServerSetting: 'ServerSetting',
@@ -1000,6 +1008,12 @@ export interface BaseFineHandoutEventResponse {
      * @memberof BaseFineHandoutEventResponse
      */
     'count': number;
+    /**
+     * Whether any fine in this handout event is covered by a stored fine report
+     * @type {boolean}
+     * @memberof BaseFineHandoutEventResponse
+     */
+    'reported': boolean;
 }
 /**
  * 
@@ -1043,6 +1057,12 @@ export interface BaseInactiveAdministrativeCostResponse {
      * @memberof BaseInactiveAdministrativeCostResponse
      */
     'amount': DineroObject;
+    /**
+     * Whether the cost is covered by a stored report
+     * @type {boolean}
+     * @memberof BaseInactiveAdministrativeCostResponse
+     */
+    'reported': boolean;
 }
 /**
  * 
@@ -1967,6 +1987,68 @@ export interface CreateContainerRequest {
     'ownerId': number;
 }
 /**
+ * @type CreateFineReport400Response
+ * @export
+ */
+export type CreateFineReport400Response = DebtorErrorResponse | ValidationResponse;
+
+/**
+ * 
+ * @export
+ * @interface CreateFineReportRequest
+ */
+export interface CreateFineReportRequest {
+    /**
+     * Start date of the report, inclusive
+     * @type {string}
+     * @memberof CreateFineReportRequest
+     */
+    'fromDate': string;
+    /**
+     * End date of the report, exclusive
+     * @type {string}
+     * @memberof CreateFineReportRequest
+     */
+    'toDate': string;
+    /**
+     * Reference text printed on the report
+     * @type {string}
+     * @memberof CreateFineReportRequest
+     */
+    'reference': string;
+}
+/**
+ * @type CreateInactiveAdministrativeCostReport400Response
+ * @export
+ */
+export type CreateInactiveAdministrativeCostReport400Response = InactiveAdministrativeCostErrorResponse | ValidationResponse;
+
+/**
+ * 
+ * @export
+ * @interface CreateInactiveAdministrativeCostReportRequest
+ */
+export interface CreateInactiveAdministrativeCostReportRequest {
+    /**
+     * Start date of the report, inclusive
+     * @type {string}
+     * @memberof CreateInactiveAdministrativeCostReportRequest
+     */
+    'fromDate': string;
+    /**
+     * End date of the report, exclusive
+     * @type {string}
+     * @memberof CreateInactiveAdministrativeCostReportRequest
+     */
+    'toDate': string;
+    /**
+     * Reference text printed on the report
+     * @type {string}
+     * @memberof CreateInactiveAdministrativeCostReportRequest
+     */
+    'reference': string;
+}
+/**
  * 
  * @export
  * @interface CreateInactiveAdministrativeCostRequest
@@ -2468,7 +2550,16 @@ export const DebtorErrorResponseCodeEnum = {
     FineNotFound: 'FINE_NOT_FOUND',
     UserDeleted: 'USER_DELETED',
     FinesAlreadyHandedOut: 'FINES_ALREADY_HANDED_OUT',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    InvalidDateRange: 'INVALID_DATE_RANGE',
+    FineReportNotFound: 'FINE_REPORT_NOT_FOUND',
+    OverlappingReport: 'OVERLAPPING_REPORT',
+    ReportedFine: 'REPORTED_FINE',
+    ReportedFineHandout: 'REPORTED_FINE_HANDOUT',
+    ReportedWaiver: 'REPORTED_WAIVER',
+    VatGroupNotConfigured: 'VAT_GROUP_NOT_CONFIGURED',
+    FineReportCancelled: 'FINE_REPORT_CANCELLED',
+    PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
 
 export type DebtorErrorResponseCodeEnum = typeof DebtorErrorResponseCodeEnum[keyof typeof DebtorErrorResponseCodeEnum];
@@ -2595,6 +2686,12 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
     FineWaive: 'fine.waive',
+    FineReportCreate: 'fine_report.create',
+    FineReportUpdate: 'fine_report.update',
+    FineReportDelete: 'fine_report.delete',
+    InactiveAdministrativeCostReportCreate: 'inactive_administrative_cost_report.create',
+    InactiveAdministrativeCostReportUpdate: 'inactive_administrative_cost_report.update',
+    InactiveAdministrativeCostReportDelete: 'inactive_administrative_cost_report.delete',
     PaymentRequestCreate: 'payment_request.create',
     PaymentRequestCancel: 'payment_request.cancel',
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
@@ -2653,10 +2750,12 @@ export const ExportedAuditLogEntryResponseEntityTypeEnum = {
     VatGroup: 'VatGroup',
     PointOfSale: 'PointOfSale',
     Fine: 'Fine',
+    FineReport: 'FineReport',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
+    InactiveAdministrativeCostReport: 'InactiveAdministrativeCostReport',
     Role: 'Role',
     User: 'User',
     ServerSetting: 'ServerSetting',
@@ -2897,6 +2996,12 @@ export interface FineHandoutEventResponse {
      */
     'count': number;
     /**
+     * Whether any fine in this handout event is covered by a stored fine report
+     * @type {boolean}
+     * @memberof FineHandoutEventResponse
+     */
+    'reported': boolean;
+    /**
      * Fines that have been handed out
      * @type {Array<FineResponse>}
      * @memberof FineHandoutEventResponse
@@ -2906,9 +3011,100 @@ export interface FineHandoutEventResponse {
 /**
  * 
  * @export
+ * @interface FineReportPreviewResponse
+ */
+export interface FineReportPreviewResponse {
+    /**
+     * From date of the report
+     * @type {string}
+     * @memberof FineReportPreviewResponse
+     */
+    'fromDate': string;
+    /**
+     * To date of the report
+     * @type {string}
+     * @memberof FineReportPreviewResponse
+     */
+    'toDate': string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportPreviewResponse
+     */
+    'totalInclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportPreviewResponse
+     */
+    'totalExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportPreviewResponse
+     */
+    'vatAmount': DineroObject;
+    /**
+     * VAT percentage applied to the fine report
+     * @type {number}
+     * @memberof FineReportPreviewResponse
+     */
+    'vatPercentage': number;
+    /**
+     * Number of fines
+     * @type {number}
+     * @memberof FineReportPreviewResponse
+     */
+    'count': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportPreviewResponse
+     */
+    'handedOut': DineroObject;
+    /**
+     * Number of fine groups with a waiver in the period
+     * @type {number}
+     * @memberof FineReportPreviewResponse
+     */
+    'waivedCount': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportPreviewResponse
+     */
+    'waived': DineroObject;
+}
+/**
+ * 
+ * @export
  * @interface FineReportResponse
  */
 export interface FineReportResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof FineReportResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof FineReportResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof FineReportResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof FineReportResponse
+     */
+    'version'?: number;
     /**
      * From date of the report
      * @type {string}
@@ -2922,6 +3118,42 @@ export interface FineReportResponse {
      */
     'toDate': string;
     /**
+     * Reference text of the report
+     * @type {string}
+     * @memberof FineReportResponse
+     */
+    'reference': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof FineReportResponse
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportResponse
+     */
+    'totalInclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportResponse
+     */
+    'totalExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof FineReportResponse
+     */
+    'vatAmount': DineroObject;
+    /**
+     * VAT percentage applied to the fine report
+     * @type {number}
+     * @memberof FineReportResponse
+     */
+    'vatPercentage': number;
+    /**
      * Number of fines
      * @type {number}
      * @memberof FineReportResponse
@@ -2934,7 +3166,7 @@ export interface FineReportResponse {
      */
     'handedOut': DineroObject;
     /**
-     * Number of fines waived
+     * Number of fine groups with a waiver in the period
      * @type {number}
      * @memberof FineReportResponse
      */
@@ -2945,6 +3177,12 @@ export interface FineReportResponse {
      * @memberof FineReportResponse
      */
     'waived': DineroObject;
+    /**
+     * When the report was deleted, which cancelled it
+     * @type {string}
+     * @memberof FineReportResponse
+     */
+    'cancelledAt'?: string | null;
 }
 /**
  * 
@@ -3006,6 +3244,12 @@ export interface FineResponse {
      * @memberof FineResponse
      */
     'referenceBalance'?: DineroObject;
+    /**
+     * Whether this fine is covered by a stored fine report
+     * @type {boolean}
+     * @memberof FineResponse
+     */
+    'reported': boolean;
 }
 /**
  * 
@@ -3132,7 +3376,14 @@ export const InactiveAdministrativeCostErrorResponseCodeEnum = {
     UserDeleted: 'USER_DELETED',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
     NotImplemented: 'NOT_IMPLEMENTED',
-    PdfServiceFailed: 'PDF_SERVICE_FAILED'
+    PdfServiceFailed: 'PDF_SERVICE_FAILED',
+    InvalidDateRange: 'INVALID_DATE_RANGE',
+    CostReportNotFound: 'COST_REPORT_NOT_FOUND',
+    OverlappingReport: 'OVERLAPPING_REPORT',
+    ReportedCost: 'REPORTED_COST',
+    VatGroupNotConfigured: 'VAT_GROUP_NOT_CONFIGURED',
+    CostReportCancelled: 'COST_REPORT_CANCELLED',
+    PdfNotFound: 'PDF_NOT_FOUND'
 } as const;
 
 export type InactiveAdministrativeCostErrorResponseCodeEnum = typeof InactiveAdministrativeCostErrorResponseCodeEnum[keyof typeof InactiveAdministrativeCostErrorResponseCodeEnum];
@@ -3140,9 +3391,82 @@ export type InactiveAdministrativeCostErrorResponseCodeEnum = typeof InactiveAdm
 /**
  * 
  * @export
+ * @interface InactiveAdministrativeCostReportPreviewResponse
+ */
+export interface InactiveAdministrativeCostReportPreviewResponse {
+    /**
+     * The start date of the report (ISO string)
+     * @type {string}
+     * @memberof InactiveAdministrativeCostReportPreviewResponse
+     */
+    'fromDate': string;
+    /**
+     * The end date of the report (ISO string)
+     * @type {string}
+     * @memberof InactiveAdministrativeCostReportPreviewResponse
+     */
+    'toDate': string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof InactiveAdministrativeCostReportPreviewResponse
+     */
+    'totalAmountInclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof InactiveAdministrativeCostReportPreviewResponse
+     */
+    'totalAmountExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof InactiveAdministrativeCostReportPreviewResponse
+     */
+    'vatAmount': DineroObject;
+    /**
+     * VAT percentage
+     * @type {number}
+     * @memberof InactiveAdministrativeCostReportPreviewResponse
+     */
+    'vatPercentage': number;
+    /**
+     * Number of inactive administrative costs transactions in the report
+     * @type {number}
+     * @memberof InactiveAdministrativeCostReportPreviewResponse
+     */
+    'count': number;
+}
+/**
+ * 
+ * @export
  * @interface InactiveAdministrativeCostReportResponse
  */
 export interface InactiveAdministrativeCostReportResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof InactiveAdministrativeCostReportResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof InactiveAdministrativeCostReportResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof InactiveAdministrativeCostReportResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof InactiveAdministrativeCostReportResponse
+     */
+    'version'?: number;
     /**
      * The start date of the report (ISO string)
      * @type {string}
@@ -3155,6 +3479,18 @@ export interface InactiveAdministrativeCostReportResponse {
      * @memberof InactiveAdministrativeCostReportResponse
      */
     'toDate': string;
+    /**
+     * Reference text of the report
+     * @type {string}
+     * @memberof InactiveAdministrativeCostReportResponse
+     */
+    'reference': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof InactiveAdministrativeCostReportResponse
+     */
+    'createdBy': BaseUserResponse;
     /**
      * 
      * @type {DineroObject}
@@ -3185,6 +3521,12 @@ export interface InactiveAdministrativeCostReportResponse {
      * @memberof InactiveAdministrativeCostReportResponse
      */
     'count': number;
+    /**
+     * When the report was deleted, which cancelled it
+     * @type {string}
+     * @memberof InactiveAdministrativeCostReportResponse
+     */
+    'cancelledAt'?: string | null;
 }
 /**
  * 
@@ -3228,6 +3570,12 @@ export interface InactiveAdministrativeCostResponse {
      * @memberof InactiveAdministrativeCostResponse
      */
     'amount': DineroObject;
+    /**
+     * Whether the cost is covered by a stored report
+     * @type {boolean}
+     * @memberof InactiveAdministrativeCostResponse
+     */
+    'reported': boolean;
     /**
      * 
      * @type {TransferResponse}
@@ -4096,6 +4444,44 @@ export interface PaginatedFineHandoutEventResponse {
      * @memberof PaginatedFineHandoutEventResponse
      */
     'records': Array<BaseFineHandoutEventResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface PaginatedFineReportResponse
+ */
+export interface PaginatedFineReportResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedFineReportResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Returned fine reports
+     * @type {Array<FineReportResponse>}
+     * @memberof PaginatedFineReportResponse
+     */
+    'records': Array<FineReportResponse>;
+}
+/**
+ * 
+ * @export
+ * @interface PaginatedInactiveAdministrativeCostReportResponse
+ */
+export interface PaginatedInactiveAdministrativeCostReportResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedInactiveAdministrativeCostReportResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * Returned inactive administrative cost reports
+     * @type {Array<InactiveAdministrativeCostReportResponse>}
+     * @memberof PaginatedInactiveAdministrativeCostReportResponse
+     */
+    'records': Array<InactiveAdministrativeCostReportResponse>;
 }
 /**
  * 
@@ -7653,6 +8039,32 @@ export interface UpdateContainerRequest {
 /**
  * 
  * @export
+ * @interface UpdateFineReportRequest
+ */
+export interface UpdateFineReportRequest {
+    /**
+     * New reference text printed on the report
+     * @type {string}
+     * @memberof UpdateFineReportRequest
+     */
+    'reference': string;
+}
+/**
+ * 
+ * @export
+ * @interface UpdateInactiveAdministrativeCostReportRequest
+ */
+export interface UpdateInactiveAdministrativeCostReportRequest {
+    /**
+     * New reference text printed on the report
+     * @type {string}
+     * @memberof UpdateInactiveAdministrativeCostReportRequest
+     */
+    'reference': string;
+}
+/**
+ * 
+ * @export
  * @interface UpdateInvoiceRequest
  */
 export interface UpdateInvoiceRequest {
@@ -8053,6 +8465,12 @@ export interface UpdateUserRequest {
     'productSelfService'?: boolean;
 }
 /**
+ * @type UpdateVatGroup400Response
+ * @export
+ */
+export type UpdateVatGroup400Response = ValidationResponse | VatGroupErrorResponse;
+
+/**
  * API Request for updating an existing `vat group` entity. Only mutable fields; the rate itself cannot change on an existing group.
  * @export
  * @interface UpdateVatGroupRequest
@@ -8264,7 +8682,8 @@ export const UserErrorResponseCodeEnum = {
     MissingMemberId: 'MISSING_MEMBER_ID',
     PdfServiceFailed: 'PDF_SERVICE_FAILED',
     RoleEscalation: 'ROLE_ESCALATION',
-    RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT'
+    RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT',
+    ReportedWaiver: 'REPORTED_WAIVER'
 } as const;
 
 export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
@@ -9597,14 +10016,14 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
 
     /**
      * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'}
+     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
@@ -9702,6 +10121,12 @@ export const GetAllAuditLogEntriesActionEnum = {
     FineDelete: 'fine.delete',
     FineDeleteHandout: 'fine.delete_handout',
     FineWaive: 'fine.waive',
+    FineReportCreate: 'fine_report.create',
+    FineReportUpdate: 'fine_report.update',
+    FineReportDelete: 'fine_report.delete',
+    InactiveAdministrativeCostReportCreate: 'inactive_administrative_cost_report.create',
+    InactiveAdministrativeCostReportUpdate: 'inactive_administrative_cost_report.update',
+    InactiveAdministrativeCostReportDelete: 'inactive_administrative_cost_report.delete',
     PaymentRequestCreate: 'payment_request.create',
     PaymentRequestCancel: 'payment_request.cancel',
     PaymentRequestMarkFulfilled: 'payment_request.mark_fulfilled',
@@ -9762,10 +10187,12 @@ export const GetAllAuditLogEntriesEntityTypeEnum = {
     VatGroup: 'VatGroup',
     PointOfSale: 'PointOfSale',
     Fine: 'Fine',
+    FineReport: 'FineReport',
     FineHandoutEvent: 'FineHandoutEvent',
     UserFineGroup: 'UserFineGroup',
     PaymentRequest: 'PaymentRequest',
     InactiveAdministrativeCost: 'InactiveAdministrativeCost',
+    InactiveAdministrativeCostReport: 'InactiveAdministrativeCostReport',
     Role: 'Role',
     User: 'User',
     ServerSetting: 'ServerSetting',
@@ -13771,6 +14198,46 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @summary Store a report of all fines for a period
+         * @param {CreateFineReportRequest} createFineReportRequest The period and reference of the report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createFineReport: async (createFineReportRequest: CreateFineReportRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'createFineReportRequest' is not null or undefined
+            assertParamExists('createFineReport', 'createFineReportRequest', createFineReportRequest)
+            const localVarPath = `/fines/reports`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createFineReportRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Delete a fine
          * @param {number} id The id of the fine which should be deleted
          * @param {*} [options] Override http request option.
@@ -13847,13 +14314,97 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Get a report of all fines
-         * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [tillDate] The end date of the report, exclusive
+         * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+         * @param {number} id The id of the stored fine report
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReport: async (fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        deleteFineReport: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('deleteFineReport', 'id', id)
+            const localVarPath = `/fines/reports/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of a fine report
+         * @param {number} id The id of the stored fine report
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadStoredFineReportPdfVersion: async (id: number, pdfId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadStoredFineReportPdfVersion', 'id', id)
+            // verify required parameter 'pdfId' is not null or undefined
+            assertParamExists('downloadStoredFineReportPdfVersion', 'pdfId', pdfId)
+            const localVarPath = `/fines/reports/{id}/pdfs/{pdfId}/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)))
+                .replace(`{${"pdfId"}}`, encodeURIComponent(String(pdfId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Get a report of all fines
+         * @param {string} fromDate The start date of the report, inclusive
+         * @param {string} tillDate The end date of the report, exclusive
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getFineReport: async (fromDate: string, tillDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'fromDate' is not null or undefined
+            assertParamExists('getFineReport', 'fromDate', fromDate)
+            // verify required parameter 'tillDate' is not null or undefined
+            assertParamExists('getFineReport', 'tillDate', tillDate)
             const localVarPath = `/fines/report`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -13891,19 +14442,16 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Get a report of all fines in pdf format
-         * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} tillDate The end date of the report, exclusive
-         * @param {GetFineReportPdfFileTypeEnum} [fileType] The file type of the report (default PDF)
+         * @summary Get a stored fine report
+         * @param {number} id The id of the stored fine report
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReportPdf: async (fromDate: string, tillDate: string, fileType?: GetFineReportPdfFileTypeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'fromDate' is not null or undefined
-            assertParamExists('getFineReportPdf', 'fromDate', fromDate)
-            // verify required parameter 'tillDate' is not null or undefined
-            assertParamExists('getFineReportPdf', 'tillDate', tillDate)
-            const localVarPath = `/fines/report/pdf`;
+        getStoredFineReport: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getStoredFineReport', 'id', id)
+            const localVarPath = `/fines/reports/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -13919,17 +14467,81 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
-            if (fromDate !== undefined) {
-                localVarQueryParameter['fromDate'] = fromDate;
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Download the pdf of a stored fine report
+         * @param {number} id The id of the stored fine report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredFineReportPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getStoredFineReportPdf', 'id', id)
+            const localVarPath = `/fines/reports/{id}/pdf`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
             }
 
-            if (tillDate !== undefined) {
-                localVarQueryParameter['tillDate'] = tillDate;
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a fine report, newest first
+         * @param {number} id The id of the stored fine report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredFineReportPdfs: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getStoredFineReportPdfs', 'id', id)
+            const localVarPath = `/fines/reports/{id}/pdfs`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
             }
 
-            if (fileType !== undefined) {
-                localVarQueryParameter['fileType'] = fileType;
-            }
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
     
@@ -13976,6 +14588,50 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(handoutFinesRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Get all stored fine reports, newest first
+         * @param {number} [take] How many fine reports the endpoint should return
+         * @param {number} [skip] How many fine reports should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listFineReports: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/fines/reports`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -14144,6 +14800,50 @@ export const DebtorsApiAxiosParamCreator = function (configuration?: Configurati
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @summary Update the reference of a stored fine report
+         * @param {number} id The id of the stored fine report
+         * @param {UpdateFineReportRequest} updateFineReportRequest The new reference
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateFineReport: async (id: number, updateFineReportRequest: UpdateFineReportRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('updateFineReport', 'id', id)
+            // verify required parameter 'updateFineReportRequest' is not null or undefined
+            assertParamExists('updateFineReport', 'updateFineReportRequest', updateFineReportRequest)
+            const localVarPath = `/fines/reports/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateFineReportRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -14169,6 +14869,19 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.calculateFines(referenceDates, userTypes, active, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.calculateFines']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Store a report of all fines for a period
+         * @param {CreateFineReportRequest} createFineReportRequest The period and reference of the report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async createFineReport(createFineReportRequest: CreateFineReportRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createFineReport(createFineReportRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.createFineReport']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -14199,13 +14912,40 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get a report of all fines
-         * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [tillDate] The end date of the report, exclusive
+         * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+         * @param {number} id The id of the stored fine report
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFineReport(fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
+        async deleteFineReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteFineReport(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.deleteFineReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of a fine report
+         * @param {number} id The id of the stored fine report
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadStoredFineReportPdfVersion(id: number, pdfId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadStoredFineReportPdfVersion(id, pdfId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.downloadStoredFineReportPdfVersion']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Get a report of all fines
+         * @param {string} fromDate The start date of the report, inclusive
+         * @param {string} tillDate The end date of the report, exclusive
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getFineReport(fromDate: string, tillDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportPreviewResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReport(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.getFineReport']?.[index]?.url;
@@ -14213,17 +14953,41 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get a report of all fines in pdf format
-         * @param {string} fromDate The start date of the report, inclusive
-         * @param {string} tillDate The end date of the report, exclusive
-         * @param {GetFineReportPdfFileTypeEnum} [fileType] The file type of the report (default PDF)
+         * @summary Get a stored fine report
+         * @param {number} id The id of the stored fine report
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFineReportPdf(fromDate: string, tillDate: string, fileType?: GetFineReportPdfFileTypeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getFineReportPdf(fromDate, tillDate, fileType, options);
+        async getStoredFineReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredFineReport(id, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['DebtorsApi.getFineReportPdf']?.[index]?.url;
+            const operationBasePath = operationServerMap['DebtorsApi.getStoredFineReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Download the pdf of a stored fine report
+         * @param {number} id The id of the stored fine report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getStoredFineReportPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredFineReportPdf(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.getStoredFineReportPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a fine report, newest first
+         * @param {number} id The id of the stored fine report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getStoredFineReportPdfs(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PdfVersionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredFineReportPdfs(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.getStoredFineReportPdfs']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -14237,6 +15001,20 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.handoutFines(handoutFinesRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['DebtorsApi.handoutFines']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Get all stored fine reports, newest first
+         * @param {number} [take] How many fine reports the endpoint should return
+         * @param {number} [skip] How many fine reports should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async listFineReports(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedFineReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.listFineReports(take, skip, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.listFineReports']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -14292,6 +15070,20 @@ export const DebtorsApiFp = function(configuration?: Configuration) {
             const operationBasePath = operationServerMap['DebtorsApi.returnSingleFineHandoutEvent']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
+        /**
+         * 
+         * @summary Update the reference of a stored fine report
+         * @param {number} id The id of the stored fine report
+         * @param {UpdateFineReportRequest} updateFineReportRequest The new reference
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateFineReport(id: number, updateFineReportRequest: UpdateFineReportRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FineReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateFineReport(id, updateFineReportRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['DebtorsApi.updateFineReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
     }
 };
 
@@ -14311,6 +15103,16 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          */
         calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserToFineResponse> {
             return localVarFp.calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Store a report of all fines for a period
+         * @param {DebtorsApiCreateFineReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createFineReport(requestParameters: DebtorsApiCreateFineReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineReportResponse> {
+            return localVarFp.createFineReport(requestParameters.createFineReportRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14334,23 +15136,63 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+         * @param {DebtorsApiDeleteFineReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteFineReport(requestParameters: DebtorsApiDeleteFineReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteFineReport(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of a fine report
+         * @param {DebtorsApiDownloadStoredFineReportPdfVersionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadStoredFineReportPdfVersion(requestParameters: DebtorsApiDownloadStoredFineReportPdfVersionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadStoredFineReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get a report of all fines
          * @param {DebtorsApiGetFineReportRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReport(requestParameters: DebtorsApiGetFineReportRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<FineReportResponse> {
+        getFineReport(requestParameters: DebtorsApiGetFineReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineReportPreviewResponse> {
             return localVarFp.getFineReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
-         * @summary Get a report of all fines in pdf format
-         * @param {DebtorsApiGetFineReportPdfRequest} requestParameters Request parameters.
+         * @summary Get a stored fine report
+         * @param {DebtorsApiGetStoredFineReportRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFineReportPdf(requestParameters: DebtorsApiGetFineReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.getFineReportPdf(requestParameters.fromDate, requestParameters.tillDate, requestParameters.fileType, options).then((request) => request(axios, basePath));
+        getStoredFineReport(requestParameters: DebtorsApiGetStoredFineReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineReportResponse> {
+            return localVarFp.getStoredFineReport(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Download the pdf of a stored fine report
+         * @param {DebtorsApiGetStoredFineReportPdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredFineReportPdf(requestParameters: DebtorsApiGetStoredFineReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.getStoredFineReportPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of a fine report, newest first
+         * @param {DebtorsApiGetStoredFineReportPdfsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredFineReportPdfs(requestParameters: DebtorsApiGetStoredFineReportPdfsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<PdfVersionResponse>> {
+            return localVarFp.getStoredFineReportPdfs(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14361,6 +15203,16 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          */
         handoutFines(requestParameters: DebtorsApiHandoutFinesRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineHandoutEventResponse> {
             return localVarFp.handoutFines(requestParameters.handoutFinesRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get all stored fine reports, newest first
+         * @param {DebtorsApiListFineReportsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listFineReports(requestParameters: DebtorsApiListFineReportsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedFineReportResponse> {
+            return localVarFp.listFineReports(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -14401,6 +15253,16 @@ export const DebtorsApiFactory = function (configuration?: Configuration, basePa
          */
         returnSingleFineHandoutEvent(requestParameters: DebtorsApiReturnSingleFineHandoutEventRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineHandoutEventResponse> {
             return localVarFp.returnSingleFineHandoutEvent(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Update the reference of a stored fine report
+         * @param {DebtorsApiUpdateFineReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateFineReport(requestParameters: DebtorsApiUpdateFineReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<FineReportResponse> {
+            return localVarFp.updateFineReport(requestParameters.id, requestParameters.updateFineReportRequest, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -14448,6 +15310,20 @@ export interface DebtorsApiCalculateFinesRequest {
 }
 
 /**
+ * Request parameters for createFineReport operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiCreateFineReportRequest
+ */
+export interface DebtorsApiCreateFineReportRequest {
+    /**
+     * The period and reference of the report
+     * @type {CreateFineReportRequest}
+     * @memberof DebtorsApiCreateFineReport
+     */
+    readonly createFineReportRequest: CreateFineReportRequest
+}
+
+/**
  * Request parameters for deleteFine operation in DebtorsApi.
  * @export
  * @interface DebtorsApiDeleteFineRequest
@@ -14476,6 +15352,41 @@ export interface DebtorsApiDeleteFineHandoutRequest {
 }
 
 /**
+ * Request parameters for deleteFineReport operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiDeleteFineReportRequest
+ */
+export interface DebtorsApiDeleteFineReportRequest {
+    /**
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiDeleteFineReport
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for downloadStoredFineReportPdfVersion operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiDownloadStoredFineReportPdfVersionRequest
+ */
+export interface DebtorsApiDownloadStoredFineReportPdfVersionRequest {
+    /**
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiDownloadStoredFineReportPdfVersion
+     */
+    readonly id: number
+
+    /**
+     * The id of the stored pdf version
+     * @type {number}
+     * @memberof DebtorsApiDownloadStoredFineReportPdfVersion
+     */
+    readonly pdfId: number
+}
+
+/**
  * Request parameters for getFineReport operation in DebtorsApi.
  * @export
  * @interface DebtorsApiGetFineReportRequest
@@ -14486,42 +15397,56 @@ export interface DebtorsApiGetFineReportRequest {
      * @type {string}
      * @memberof DebtorsApiGetFineReport
      */
-    readonly fromDate?: string
+    readonly fromDate: string
 
     /**
      * The end date of the report, exclusive
      * @type {string}
      * @memberof DebtorsApiGetFineReport
      */
-    readonly tillDate?: string
+    readonly tillDate: string
 }
 
 /**
- * Request parameters for getFineReportPdf operation in DebtorsApi.
+ * Request parameters for getStoredFineReport operation in DebtorsApi.
  * @export
- * @interface DebtorsApiGetFineReportPdfRequest
+ * @interface DebtorsApiGetStoredFineReportRequest
  */
-export interface DebtorsApiGetFineReportPdfRequest {
+export interface DebtorsApiGetStoredFineReportRequest {
     /**
-     * The start date of the report, inclusive
-     * @type {string}
-     * @memberof DebtorsApiGetFineReportPdf
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiGetStoredFineReport
      */
-    readonly fromDate: string
+    readonly id: number
+}
 
+/**
+ * Request parameters for getStoredFineReportPdf operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiGetStoredFineReportPdfRequest
+ */
+export interface DebtorsApiGetStoredFineReportPdfRequest {
     /**
-     * The end date of the report, exclusive
-     * @type {string}
-     * @memberof DebtorsApiGetFineReportPdf
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiGetStoredFineReportPdf
      */
-    readonly tillDate: string
+    readonly id: number
+}
 
+/**
+ * Request parameters for getStoredFineReportPdfs operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiGetStoredFineReportPdfsRequest
+ */
+export interface DebtorsApiGetStoredFineReportPdfsRequest {
     /**
-     * The file type of the report (default PDF)
-     * @type {'PDF' | 'HTML'}
-     * @memberof DebtorsApiGetFineReportPdf
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiGetStoredFineReportPdfs
      */
-    readonly fileType?: GetFineReportPdfFileTypeEnum
+    readonly id: number
 }
 
 /**
@@ -14536,6 +15461,27 @@ export interface DebtorsApiHandoutFinesRequest {
      * @memberof DebtorsApiHandoutFines
      */
     readonly handoutFinesRequest: HandoutFinesRequest
+}
+
+/**
+ * Request parameters for listFineReports operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiListFineReportsRequest
+ */
+export interface DebtorsApiListFineReportsRequest {
+    /**
+     * How many fine reports the endpoint should return
+     * @type {number}
+     * @memberof DebtorsApiListFineReports
+     */
+    readonly take?: number
+
+    /**
+     * How many fine reports should be skipped (for pagination)
+     * @type {number}
+     * @memberof DebtorsApiListFineReports
+     */
+    readonly skip?: number
 }
 
 /**
@@ -14602,6 +15548,27 @@ export interface DebtorsApiReturnSingleFineHandoutEventRequest {
 }
 
 /**
+ * Request parameters for updateFineReport operation in DebtorsApi.
+ * @export
+ * @interface DebtorsApiUpdateFineReportRequest
+ */
+export interface DebtorsApiUpdateFineReportRequest {
+    /**
+     * The id of the stored fine report
+     * @type {number}
+     * @memberof DebtorsApiUpdateFineReport
+     */
+    readonly id: number
+
+    /**
+     * The new reference
+     * @type {UpdateFineReportRequest}
+     * @memberof DebtorsApiUpdateFineReport
+     */
+    readonly updateFineReportRequest: UpdateFineReportRequest
+}
+
+/**
  * DebtorsApi - object-oriented interface
  * @export
  * @class DebtorsApi
@@ -14618,6 +15585,18 @@ export class DebtorsApi extends BaseAPI {
      */
     public calculateFines(requestParameters: DebtorsApiCalculateFinesRequest, options?: RawAxiosRequestConfig) {
         return DebtorsApiFp(this.configuration).calculateFines(requestParameters.referenceDates, requestParameters.userTypes, requestParameters.active, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Store a report of all fines for a period
+     * @param {DebtorsApiCreateFineReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public createFineReport(requestParameters: DebtorsApiCreateFineReportRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).createFineReport(requestParameters.createFineReportRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14646,26 +15625,74 @@ export class DebtorsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Cancel a stored fine report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+     * @param {DebtorsApiDeleteFineReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public deleteFineReport(requestParameters: DebtorsApiDeleteFineReportRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).deleteFineReport(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Download a stored pdf version of a fine report
+     * @param {DebtorsApiDownloadStoredFineReportPdfVersionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public downloadStoredFineReportPdfVersion(requestParameters: DebtorsApiDownloadStoredFineReportPdfVersionRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).downloadStoredFineReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Get a report of all fines
      * @param {DebtorsApiGetFineReportRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof DebtorsApi
      */
-    public getFineReport(requestParameters: DebtorsApiGetFineReportRequest = {}, options?: RawAxiosRequestConfig) {
+    public getFineReport(requestParameters: DebtorsApiGetFineReportRequest, options?: RawAxiosRequestConfig) {
         return DebtorsApiFp(this.configuration).getFineReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
-     * @summary Get a report of all fines in pdf format
-     * @param {DebtorsApiGetFineReportPdfRequest} requestParameters Request parameters.
+     * @summary Get a stored fine report
+     * @param {DebtorsApiGetStoredFineReportRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof DebtorsApi
      */
-    public getFineReportPdf(requestParameters: DebtorsApiGetFineReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return DebtorsApiFp(this.configuration).getFineReportPdf(requestParameters.fromDate, requestParameters.tillDate, requestParameters.fileType, options).then((request) => request(this.axios, this.basePath));
+    public getStoredFineReport(requestParameters: DebtorsApiGetStoredFineReportRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).getStoredFineReport(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Download the pdf of a stored fine report
+     * @param {DebtorsApiGetStoredFineReportPdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public getStoredFineReportPdf(requestParameters: DebtorsApiGetStoredFineReportPdfRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).getStoredFineReportPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary List the stored pdf versions of a fine report, newest first
+     * @param {DebtorsApiGetStoredFineReportPdfsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public getStoredFineReportPdfs(requestParameters: DebtorsApiGetStoredFineReportPdfsRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).getStoredFineReportPdfs(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14678,6 +15705,18 @@ export class DebtorsApi extends BaseAPI {
      */
     public handoutFines(requestParameters: DebtorsApiHandoutFinesRequest, options?: RawAxiosRequestConfig) {
         return DebtorsApiFp(this.configuration).handoutFines(requestParameters.handoutFinesRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Get all stored fine reports, newest first
+     * @param {DebtorsApiListFineReportsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public listFineReports(requestParameters: DebtorsApiListFineReportsRequest = {}, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).listFineReports(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -14727,16 +15766,20 @@ export class DebtorsApi extends BaseAPI {
     public returnSingleFineHandoutEvent(requestParameters: DebtorsApiReturnSingleFineHandoutEventRequest, options?: RawAxiosRequestConfig) {
         return DebtorsApiFp(this.configuration).returnSingleFineHandoutEvent(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
+
+    /**
+     * 
+     * @summary Update the reference of a stored fine report
+     * @param {DebtorsApiUpdateFineReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof DebtorsApi
+     */
+    public updateFineReport(requestParameters: DebtorsApiUpdateFineReportRequest, options?: RawAxiosRequestConfig) {
+        return DebtorsApiFp(this.configuration).updateFineReport(requestParameters.id, requestParameters.updateFineReportRequest, options).then((request) => request(this.axios, this.basePath));
+    }
 }
 
-/**
- * @export
- */
-export const GetFineReportPdfFileTypeEnum = {
-    Pdf: 'PDF',
-    Html: 'HTML'
-} as const;
-export type GetFineReportPdfFileTypeEnum = typeof GetFineReportPdfFileTypeEnum[keyof typeof GetFineReportPdfFileTypeEnum];
 
 
 /**
@@ -15069,6 +16112,46 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
     return {
         /**
          * 
+         * @summary Store a report of all inactive administrative costs for a period
+         * @param {CreateInactiveAdministrativeCostReportRequest} createInactiveAdministrativeCostReportRequest The period and reference of the report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createInactiveAdministrativeCostReport: async (createInactiveAdministrativeCostReportRequest: CreateInactiveAdministrativeCostReportRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'createInactiveAdministrativeCostReportRequest' is not null or undefined
+            assertParamExists('createInactiveAdministrativeCostReport', 'createInactiveAdministrativeCostReportRequest', createInactiveAdministrativeCostReportRequest)
+            const localVarPath = `/inactive-administrative-costs/reports`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createInactiveAdministrativeCostReportRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Charge one user by hand, without checking whether they are inactive or were warned.
          * @param {CreateInactiveAdministrativeCostRequest} createInactiveAdministrativeCostRequest The inactive administrative cost which should be created
          * @param {*} [options] Override http request option.
@@ -15147,6 +16230,86 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
+         * @summary Cancel a stored inactive administrative cost report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteInactiveAdministrativeCostReport: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('deleteInactiveAdministrativeCostReport', 'id', id)
+            const localVarPath = `/inactive-administrative-costs/reports/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadStoredInactiveAdministrativeCostReportPdfVersion: async (id: number, pdfId: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('downloadStoredInactiveAdministrativeCostReportPdfVersion', 'id', id)
+            // verify required parameter 'pdfId' is not null or undefined
+            assertParamExists('downloadStoredInactiveAdministrativeCostReportPdfVersion', 'pdfId', pdfId)
+            const localVarPath = `/inactive-administrative-costs/reports/{id}/pdfs/{pdfId}/download`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)))
+                .replace(`{${"pdfId"}}`, encodeURIComponent(String(pdfId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns all inactive administrative costs in the system.
          * @param {number} [fromId] Filter on the id of the user
          * @param {number} [inactiveAdministrativeCostId] Filter on the id of entity
@@ -15202,61 +16365,17 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         /**
          * 
          * @summary Get a report of all inactive administrative costs
-         * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [tillDate] The end date of the report, exclusive
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getInactiveAdministrativeCostReport: async (fromDate?: string, tillDate?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/inactive-administrative-costs/report`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication JWT required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            if (fromDate !== undefined) {
-                localVarQueryParameter['fromDate'] = fromDate;
-            }
-
-            if (tillDate !== undefined) {
-                localVarQueryParameter['tillDate'] = tillDate;
-            }
-
-
-    
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Get a report of all inactive administrative costs in pdf format
          * @param {string} fromDate The start date of the report, inclusive
          * @param {string} tillDate The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostReportPdf: async (fromDate: string, tillDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getInactiveAdministrativeCostReport: async (fromDate: string, tillDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'fromDate' is not null or undefined
-            assertParamExists('getInactiveAdministrativeCostReportPdf', 'fromDate', fromDate)
+            assertParamExists('getInactiveAdministrativeCostReport', 'fromDate', fromDate)
             // verify required parameter 'tillDate' is not null or undefined
-            assertParamExists('getInactiveAdministrativeCostReportPdf', 'tillDate', tillDate)
-            const localVarPath = `/inactive-administrative-costs/report/pdf`;
+            assertParamExists('getInactiveAdministrativeCostReport', 'tillDate', tillDate)
+            const localVarPath = `/inactive-administrative-costs/report`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
             let baseOptions;
@@ -15380,6 +16499,120 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
+         * @summary Get a stored inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredInactiveAdministrativeCostReport: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getStoredInactiveAdministrativeCostReport', 'id', id)
+            const localVarPath = `/inactive-administrative-costs/reports/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Download the pdf of a stored inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredInactiveAdministrativeCostReportPdf: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getStoredInactiveAdministrativeCostReportPdf', 'id', id)
+            const localVarPath = `/inactive-administrative-costs/reports/{id}/pdf`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of an inactive administrative cost report, newest first
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredInactiveAdministrativeCostReportPdfs: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getStoredInactiveAdministrativeCostReportPdfs', 'id', id)
+            const localVarPath = `/inactive-administrative-costs/reports/{id}/pdfs`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be fined
          * @param {*} [options] Override http request option.
@@ -15412,6 +16645,50 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(handoutInactiveAdministrativeCostsRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Get all stored inactive administrative cost reports, newest first
+         * @param {number} [take] How many reports the endpoint should return
+         * @param {number} [skip] How many reports should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listInactiveAdministrativeCostReports: async (take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/inactive-administrative-costs/reports`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -15458,6 +16735,50 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @summary Update the reference of a stored inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {UpdateInactiveAdministrativeCostReportRequest} updateInactiveAdministrativeCostReportRequest The new reference
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateInactiveAdministrativeCostReport: async (id: number, updateInactiveAdministrativeCostReportRequest: UpdateInactiveAdministrativeCostReportRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('updateInactiveAdministrativeCostReport', 'id', id)
+            // verify required parameter 'updateInactiveAdministrativeCostReportRequest' is not null or undefined
+            assertParamExists('updateInactiveAdministrativeCostReport', 'updateInactiveAdministrativeCostReportRequest', updateInactiveAdministrativeCostReportRequest)
+            const localVarPath = `/inactive-administrative-costs/reports/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateInactiveAdministrativeCostReportRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -15468,6 +16789,19 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
 export const InactiveAdministrativeCostsApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = InactiveAdministrativeCostsApiAxiosParamCreator(configuration)
     return {
+        /**
+         * 
+         * @summary Store a report of all inactive administrative costs for a period
+         * @param {CreateInactiveAdministrativeCostReportRequest} createInactiveAdministrativeCostReportRequest The period and reference of the report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async createInactiveAdministrativeCostReport(createInactiveAdministrativeCostReportRequest: CreateInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createInactiveAdministrativeCostReport(createInactiveAdministrativeCostReportRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.createInactiveAdministrativeCostReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
         /**
          * 
          * @summary Charge one user by hand, without checking whether they are inactive or were warned.
@@ -15496,6 +16830,33 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
+         * @summary Cancel a stored inactive administrative cost report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteInactiveAdministrativeCostReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteInactiveAdministrativeCostReport(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.deleteInactiveAdministrativeCostReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {number} pdfId The id of the stored pdf version
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async downloadStoredInactiveAdministrativeCostReportPdfVersion(id: number, pdfId: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.downloadStoredInactiveAdministrativeCostReportPdfVersion(id, pdfId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.downloadStoredInactiveAdministrativeCostReportPdfVersion']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns all inactive administrative costs in the system.
          * @param {number} [fromId] Filter on the id of the user
          * @param {number} [inactiveAdministrativeCostId] Filter on the id of entity
@@ -15513,29 +16874,15 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         /**
          * 
          * @summary Get a report of all inactive administrative costs
-         * @param {string} [fromDate] The start date of the report, inclusive
-         * @param {string} [tillDate] The end date of the report, exclusive
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getInactiveAdministrativeCostReport(fromDate?: string, tillDate?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReport(fromDate, tillDate, options);
-            const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostReport']?.[index]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Get a report of all inactive administrative costs in pdf format
          * @param {string} fromDate The start date of the report, inclusive
          * @param {string} tillDate The end date of the report, exclusive
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getInactiveAdministrativeCostReportPdf(fromDate: string, tillDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReportPdf(fromDate, tillDate, options);
+        async getInactiveAdministrativeCostReport(fromDate: string, tillDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportPreviewResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getInactiveAdministrativeCostReport(fromDate, tillDate, options);
             const index = configuration?.serverIndex ?? 0;
-            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostReportPdf']?.[index]?.url;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getInactiveAdministrativeCostReport']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -15568,6 +16915,45 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
+         * @summary Get a stored inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getStoredInactiveAdministrativeCostReport(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredInactiveAdministrativeCostReport(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getStoredInactiveAdministrativeCostReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Download the pdf of a stored inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getStoredInactiveAdministrativeCostReportPdf(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredInactiveAdministrativeCostReportPdf(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getStoredInactiveAdministrativeCostReportPdf']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of an inactive administrative cost report, newest first
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getStoredInactiveAdministrativeCostReportPdfs(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<PdfVersionResponse>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getStoredInactiveAdministrativeCostReportPdfs(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.getStoredInactiveAdministrativeCostReportPdfs']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {HandoutInactiveAdministrativeCostsRequest} handoutInactiveAdministrativeCostsRequest The users that should be fined
          * @param {*} [options] Override http request option.
@@ -15577,6 +16963,20 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
             const localVarAxiosArgs = await localVarAxiosParamCreator.handoutInactiveAdministrativeCostsUsers(handoutInactiveAdministrativeCostsRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.handoutInactiveAdministrativeCostsUsers']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Get all stored inactive administrative cost reports, newest first
+         * @param {number} [take] How many reports the endpoint should return
+         * @param {number} [skip] How many reports should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async listInactiveAdministrativeCostReports(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedInactiveAdministrativeCostReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.listInactiveAdministrativeCostReports(take, skip, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.listInactiveAdministrativeCostReports']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -15592,6 +16992,20 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
             const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.notifyInactiveAdministrativeCostsUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
+        /**
+         * 
+         * @summary Update the reference of a stored inactive administrative cost report
+         * @param {number} id The id of the stored inactive administrative cost report
+         * @param {UpdateInactiveAdministrativeCostReportRequest} updateInactiveAdministrativeCostReportRequest The new reference
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateInactiveAdministrativeCostReport(id: number, updateInactiveAdministrativeCostReportRequest: UpdateInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<InactiveAdministrativeCostReportResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateInactiveAdministrativeCostReport(id, updateInactiveAdministrativeCostReportRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['InactiveAdministrativeCostsApi.updateInactiveAdministrativeCostReport']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
     }
 };
 
@@ -15602,6 +17016,16 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
 export const InactiveAdministrativeCostsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
     const localVarFp = InactiveAdministrativeCostsApiFp(configuration)
     return {
+        /**
+         * 
+         * @summary Store a report of all inactive administrative costs for a period
+         * @param {InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<InactiveAdministrativeCostReportResponse> {
+            return localVarFp.createInactiveAdministrativeCostReport(requestParameters.createInactiveAdministrativeCostReportRequest, options).then((request) => request(axios, basePath));
+        },
         /**
          * 
          * @summary Charge one user by hand, without checking whether they are inactive or were warned.
@@ -15624,6 +17048,26 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
+         * @summary Cancel a stored inactive administrative cost report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+         * @param {InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteInactiveAdministrativeCostReport(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Download a stored pdf version of an inactive administrative cost report
+         * @param {InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        downloadStoredInactiveAdministrativeCostReportPdfVersion(requestParameters: InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersionRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.downloadStoredInactiveAdministrativeCostReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Returns all inactive administrative costs in the system.
          * @param {InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCostsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -15639,18 +17083,8 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<InactiveAdministrativeCostReportResponse> {
+        getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<InactiveAdministrativeCostReportPreviewResponse> {
             return localVarFp.getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get a report of all inactive administrative costs in pdf format
-         * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest} requestParameters Request parameters.
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
-            return localVarFp.getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15674,6 +17108,36 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
+         * @summary Get a stored inactive administrative cost report
+         * @param {InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<InactiveAdministrativeCostReportResponse> {
+            return localVarFp.getStoredInactiveAdministrativeCostReport(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Download the pdf of a stored inactive administrative cost report
+         * @param {InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.getStoredInactiveAdministrativeCostReportPdf(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary List the stored pdf versions of an inactive administrative cost report, newest first
+         * @param {InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getStoredInactiveAdministrativeCostReportPdfs(requestParameters: InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfsRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<PdfVersionResponse>> {
+            return localVarFp.getStoredInactiveAdministrativeCostReportPdfs(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Charge the given users. Users that are not eligible for a charge are skipped.
          * @param {InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -15681,6 +17145,16 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
          */
         handoutInactiveAdministrativeCostsUsers(requestParameters: InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<InactiveAdministrativeCostResponse>> {
             return localVarFp.handoutInactiveAdministrativeCostsUsers(requestParameters.handoutInactiveAdministrativeCostsRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get all stored inactive administrative cost reports, newest first
+         * @param {InactiveAdministrativeCostsApiListInactiveAdministrativeCostReportsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listInactiveAdministrativeCostReports(requestParameters: InactiveAdministrativeCostsApiListInactiveAdministrativeCostReportsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedInactiveAdministrativeCostReportResponse> {
+            return localVarFp.listInactiveAdministrativeCostReports(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -15692,8 +17166,32 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         notifyInactiveAdministrativeCostsUsers(requestParameters: InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCostsUsersRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.notifyInactiveAdministrativeCostsUsers(requestParameters.handoutInactiveAdministrativeCostsRequest, options).then((request) => request(axios, basePath));
         },
+        /**
+         * 
+         * @summary Update the reference of a stored inactive administrative cost report
+         * @param {InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig): AxiosPromise<InactiveAdministrativeCostReportResponse> {
+            return localVarFp.updateInactiveAdministrativeCostReport(requestParameters.id, requestParameters.updateInactiveAdministrativeCostReportRequest, options).then((request) => request(axios, basePath));
+        },
     };
 };
+
+/**
+ * Request parameters for createInactiveAdministrativeCostReport operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostReportRequest
+ */
+export interface InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostReportRequest {
+    /**
+     * The period and reference of the report
+     * @type {CreateInactiveAdministrativeCostReportRequest}
+     * @memberof InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostReport
+     */
+    readonly createInactiveAdministrativeCostReportRequest: CreateInactiveAdministrativeCostReportRequest
+}
 
 /**
  * Request parameters for createInactiveAdministrativeCosts operation in InactiveAdministrativeCostsApi.
@@ -15721,6 +17219,41 @@ export interface InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostR
      * @memberof InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCost
      */
     readonly id: number
+}
+
+/**
+ * Request parameters for deleteInactiveAdministrativeCostReport operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostReportRequest
+ */
+export interface InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostReportRequest {
+    /**
+     * The id of the stored inactive administrative cost report
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostReport
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for downloadStoredInactiveAdministrativeCostReportPdfVersion operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersionRequest
+ */
+export interface InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersionRequest {
+    /**
+     * The id of the stored inactive administrative cost report
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersion
+     */
+    readonly id: number
+
+    /**
+     * The id of the stored pdf version
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersion
+     */
+    readonly pdfId: number
 }
 
 /**
@@ -15769,33 +17302,12 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostRepo
      * @type {string}
      * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReport
      */
-    readonly fromDate?: string
-
-    /**
-     * The end date of the report, exclusive
-     * @type {string}
-     * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReport
-     */
-    readonly tillDate?: string
-}
-
-/**
- * Request parameters for getInactiveAdministrativeCostReportPdf operation in InactiveAdministrativeCostsApi.
- * @export
- * @interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest
- */
-export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest {
-    /**
-     * The start date of the report, inclusive
-     * @type {string}
-     * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdf
-     */
     readonly fromDate: string
 
     /**
      * The end date of the report, exclusive
      * @type {string}
-     * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdf
+     * @memberof InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReport
      */
     readonly tillDate: string
 }
@@ -15843,6 +17355,48 @@ export interface InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEli
 }
 
 /**
+ * Request parameters for getStoredInactiveAdministrativeCostReport operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportRequest
+ */
+export interface InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportRequest {
+    /**
+     * The id of the stored inactive administrative cost report
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReport
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for getStoredInactiveAdministrativeCostReportPdf operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfRequest
+ */
+export interface InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfRequest {
+    /**
+     * The id of the stored inactive administrative cost report
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdf
+     */
+    readonly id: number
+}
+
+/**
+ * Request parameters for getStoredInactiveAdministrativeCostReportPdfs operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfsRequest
+ */
+export interface InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfsRequest {
+    /**
+     * The id of the stored inactive administrative cost report
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfs
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for handoutInactiveAdministrativeCostsUsers operation in InactiveAdministrativeCostsApi.
  * @export
  * @interface InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest
@@ -15854,6 +17408,27 @@ export interface InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCost
      * @memberof InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsers
      */
     readonly handoutInactiveAdministrativeCostsRequest: HandoutInactiveAdministrativeCostsRequest
+}
+
+/**
+ * Request parameters for listInactiveAdministrativeCostReports operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiListInactiveAdministrativeCostReportsRequest
+ */
+export interface InactiveAdministrativeCostsApiListInactiveAdministrativeCostReportsRequest {
+    /**
+     * How many reports the endpoint should return
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiListInactiveAdministrativeCostReports
+     */
+    readonly take?: number
+
+    /**
+     * How many reports should be skipped (for pagination)
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiListInactiveAdministrativeCostReports
+     */
+    readonly skip?: number
 }
 
 /**
@@ -15871,12 +17446,45 @@ export interface InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCosts
 }
 
 /**
+ * Request parameters for updateInactiveAdministrativeCostReport operation in InactiveAdministrativeCostsApi.
+ * @export
+ * @interface InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReportRequest
+ */
+export interface InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReportRequest {
+    /**
+     * The id of the stored inactive administrative cost report
+     * @type {number}
+     * @memberof InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReport
+     */
+    readonly id: number
+
+    /**
+     * The new reference
+     * @type {UpdateInactiveAdministrativeCostReportRequest}
+     * @memberof InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReport
+     */
+    readonly updateInactiveAdministrativeCostReportRequest: UpdateInactiveAdministrativeCostReportRequest
+}
+
+/**
  * InactiveAdministrativeCostsApi - object-oriented interface
  * @export
  * @class InactiveAdministrativeCostsApi
  * @extends {BaseAPI}
  */
 export class InactiveAdministrativeCostsApi extends BaseAPI {
+    /**
+     * 
+     * @summary Store a report of all inactive administrative costs for a period
+     * @param {InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public createInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiCreateInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).createInactiveAdministrativeCostReport(requestParameters.createInactiveAdministrativeCostReportRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
     /**
      * 
      * @summary Charge one user by hand, without checking whether they are inactive or were warned.
@@ -15903,6 +17511,30 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Cancel a stored inactive administrative cost report. The report and its pdfs are kept, a pdf version with a CANCELLED watermark is added, and the period is freed for a new report.
+     * @param {InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public deleteInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiDeleteInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).deleteInactiveAdministrativeCostReport(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Download a stored pdf version of an inactive administrative cost report
+     * @param {InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public downloadStoredInactiveAdministrativeCostReportPdfVersion(requestParameters: InactiveAdministrativeCostsApiDownloadStoredInactiveAdministrativeCostReportPdfVersionRequest, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).downloadStoredInactiveAdministrativeCostReportPdfVersion(requestParameters.id, requestParameters.pdfId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns all inactive administrative costs in the system.
      * @param {InactiveAdministrativeCostsApiGetAllInactiveAdministrativeCostsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -15921,20 +17553,8 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      * @throws {RequiredError}
      * @memberof InactiveAdministrativeCostsApi
      */
-    public getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest = {}, options?: RawAxiosRequestConfig) {
+    public getInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig) {
         return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReport(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get a report of all inactive administrative costs in pdf format
-     * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest} requestParameters Request parameters.
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     * @memberof InactiveAdministrativeCostsApi
-     */
-    public getInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig) {
-        return InactiveAdministrativeCostsApiFp(this.configuration).getInactiveAdministrativeCostReportPdf(requestParameters.fromDate, requestParameters.tillDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -15963,6 +17583,42 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get a stored inactive administrative cost report
+     * @param {InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public getStoredInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).getStoredInactiveAdministrativeCostReport(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Download the pdf of a stored inactive administrative cost report
+     * @param {InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public getStoredInactiveAdministrativeCostReportPdf(requestParameters: InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfRequest, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).getStoredInactiveAdministrativeCostReportPdf(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary List the stored pdf versions of an inactive administrative cost report, newest first
+     * @param {InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public getStoredInactiveAdministrativeCostReportPdfs(requestParameters: InactiveAdministrativeCostsApiGetStoredInactiveAdministrativeCostReportPdfsRequest, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).getStoredInactiveAdministrativeCostReportPdfs(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Charge the given users. Users that are not eligible for a charge are skipped.
      * @param {InactiveAdministrativeCostsApiHandoutInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -15975,6 +17631,18 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get all stored inactive administrative cost reports, newest first
+     * @param {InactiveAdministrativeCostsApiListInactiveAdministrativeCostReportsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public listInactiveAdministrativeCostReports(requestParameters: InactiveAdministrativeCostsApiListInactiveAdministrativeCostReportsRequest = {}, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).listInactiveAdministrativeCostReports(requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Warn users that they will be charged in a year. Users that are not eligible for a warning are skipped.
      * @param {InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCostsUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -15983,6 +17651,18 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
      */
     public notifyInactiveAdministrativeCostsUsers(requestParameters: InactiveAdministrativeCostsApiNotifyInactiveAdministrativeCostsUsersRequest, options?: RawAxiosRequestConfig) {
         return InactiveAdministrativeCostsApiFp(this.configuration).notifyInactiveAdministrativeCostsUsers(requestParameters.handoutInactiveAdministrativeCostsRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Update the reference of a stored inactive administrative cost report
+     * @param {InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReportRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof InactiveAdministrativeCostsApi
+     */
+    public updateInactiveAdministrativeCostReport(requestParameters: InactiveAdministrativeCostsApiUpdateInactiveAdministrativeCostReportRequest, options?: RawAxiosRequestConfig) {
+        return InactiveAdministrativeCostsApiFp(this.configuration).updateInactiveAdministrativeCostReport(requestParameters.id, requestParameters.updateInactiveAdministrativeCostReportRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -21040,7 +22720,7 @@ export const ProductsApiAxiosParamCreator = function (configuration?: Configurat
         /**
          * 
          * @summary Upload a new image for a product
-         * @param {number} id The id of the product which should be returned
+         * @param {number} id The id of the product whose image should be updated
          * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21192,7 +22872,7 @@ export const ProductsApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Upload a new image for a product
-         * @param {number} id The id of the product which should be returned
+         * @param {number} id The id of the product whose image should be updated
          * @param {File} file The file to upload
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21482,7 +23162,7 @@ export interface ProductsApiUpdateProductRequest {
  */
 export interface ProductsApiUpdateProductImageRequest {
     /**
-     * The id of the product which should be returned
+     * The id of the product whose image should be updated
      * @type {number}
      * @memberof ProductsApiUpdateProductImage
      */
@@ -22757,8 +24437,8 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
-         * @param {number} [take] Number of write-offs to return
-         * @param {number} [skip] Number of write-offs to skip
+         * @param {number} [take] Number of seller payouts to return
+         * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22813,7 +24493,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         /**
          * 
          * @summary Get a single seller payout\'s sales report
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22851,7 +24531,7 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         /**
          * 
          * @summary Get a single seller payout\'s sales report as PDF
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -23062,8 +24742,8 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
          * @param {number} [requestedById] Requested by user ID
          * @param {string} [fromDate] Only return seller payouts whose endDate is after this date (exclusive)
          * @param {string} [tillDate] Only return seller payouts whose startDate is before this date (exclusive)
-         * @param {number} [take] Number of write-offs to return
-         * @param {number} [skip] Number of write-offs to skip
+         * @param {number} [take] Number of seller payouts to return
+         * @param {number} [skip] Number of seller payouts to skip
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -23076,7 +24756,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Get a single seller payout\'s sales report
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -23089,7 +24769,7 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Get a single seller payout\'s sales report as PDF
-         * @param {number} id ID of the seller payout that should be returned
+         * @param {number} id ID of the seller payout whose report should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -23319,14 +24999,14 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
     readonly tillDate?: string
 
     /**
-     * Number of write-offs to return
+     * Number of seller payouts to return
      * @type {number}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
     readonly take?: number
 
     /**
-     * Number of write-offs to skip
+     * Number of seller payouts to skip
      * @type {number}
      * @memberof SellerPayoutsApiGetAllSellerPayouts
      */
@@ -23340,7 +25020,7 @@ export interface SellerPayoutsApiGetAllSellerPayoutsRequest {
  */
 export interface SellerPayoutsApiGetSellerPayoutReportRequest {
     /**
-     * ID of the seller payout that should be returned
+     * ID of the seller payout whose report should be returned
      * @type {number}
      * @memberof SellerPayoutsApiGetSellerPayoutReport
      */
@@ -23354,7 +25034,7 @@ export interface SellerPayoutsApiGetSellerPayoutReportRequest {
  */
 export interface SellerPayoutsApiGetSellerPayoutReportPdfRequest {
     /**
-     * ID of the seller payout that should be returned
+     * ID of the seller payout whose report should be returned
      * @type {number}
      * @memberof SellerPayoutsApiGetSellerPayoutReportPdf
      */
@@ -32235,7 +33915,7 @@ export const VatGroupsApiAxiosParamCreator = function (configuration?: Configura
         },
         /**
          * 
-         * @summary Create a new VAT group
+         * @summary Update an existing VAT group
          * @param {number} id The ID of the VAT group which should be updated
          * @param {UpdateVatGroupRequest} updateVatGroupRequest The VAT group information
          * @param {*} [options] Override http request option.
@@ -32334,7 +34014,7 @@ export const VatGroupsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new VAT group
+         * @summary Update an existing VAT group
          * @param {number} id The ID of the VAT group which should be updated
          * @param {UpdateVatGroupRequest} updateVatGroupRequest The VAT group information
          * @param {*} [options] Override http request option.
@@ -32388,7 +34068,7 @@ export const VatGroupsApiFactory = function (configuration?: Configuration, base
         },
         /**
          * 
-         * @summary Create a new VAT group
+         * @summary Update an existing VAT group
          * @param {VatGroupsApiUpdateVatGroupRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -32549,7 +34229,7 @@ export class VatGroupsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new VAT group
+     * @summary Update an existing VAT group
      * @param {VatGroupsApiUpdateVatGroupRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

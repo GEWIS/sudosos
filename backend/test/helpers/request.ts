@@ -22,7 +22,7 @@ import http from 'http';
 import { request as chaiHttpRequest } from 'chai-http';
 import { loopbackHost } from './network-helpers';
 
-// chai-http starts a server for each request(app) and agent(app), and sends requests to 127.0.0.1.
+// Chai-http starts a server for each request(app) and agent(app), and sends requests to 127.0.0.1.
 // With test files running in parallel, that can reach another worker's server (see loopbackHost).
 // Report the loopback address the server is bound to, so chai-http sends the request there instead.
 const listenOnLoopback = (app: unknown): unknown => {

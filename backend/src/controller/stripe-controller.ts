@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the stripe-controller.
- *
  * @module stripe
  */
 
@@ -50,10 +48,6 @@ export default class StripeController extends BaseController {
 
   private stripeService: StripeService;
 
-  /**
-   * Create a new stripe controller instance
-   * @param options
-   */
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
@@ -162,7 +156,7 @@ export default class StripeController extends BaseController {
           );
           return;
         }
-        // Limits follow the ToS. Open deposits count against the maximum.
+        // The configured minimum top-up and maximum balance apply; open deposits count against the maximum.
         if (result.error === 'AMOUNT_TOO_LOW') {
           sendError<StripeDepositLimitResponse>(res, 400, 'AMOUNT_TOO_LOW', 'Top-up amount is too low.');
         } else {

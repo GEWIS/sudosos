@@ -95,14 +95,12 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     // Only for the admin: open deposits of the local user would count against its balance cap.
     const { stripeDeposits } = await new DepositSeeder().seed([adminUser]);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -114,19 +112,16 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/stripe', controller.getRouter());
 
-    // Valid Stripe deposit initiation request
     const validDinero = DineroTransformer.Instance.from(1950);
     const validStripeRequest: StripeRequest = {
       amount: validDinero.toObject(),
     };
 
-    // Too low Stripe deposit initiation request
     const minimumDinero = DineroTransformer.Instance.from(500);
     const minimumStripeRequest: StripeRequest = {
       amount: minimumDinero.toObject(),
     };
 
-    // Too high Stripe deposit initiation request
     const maximumDinero = DineroTransformer.Instance.from(15600);
     const maximumStripeRequest: StripeRequest = {
       amount: maximumDinero.toObject(),
@@ -183,9 +178,7 @@ describe.skipIf(shouldSkipStripe)('StripeController', async (): Promise<void> =>
       const stripePaymentIntent = await ctx.stripe.paymentIntents.retrieve(paymentIntent.stripeId);
       expect(stripePaymentIntent).to.not.be.null;
       expect(stripePaymentIntent.amount).to.equal(ctx.validStripeRequest.amount.amount);
-      // Correct description
       expect(stripePaymentIntent.description).to.equal(`SudoSOS deposit of ${ctx.validStripeRequest.amount.currency} ${(ctx.validStripeRequest.amount.amount / 100).toFixed(2)} for ${User.fullName(ctx.localUser)}.`);
-      // Correct metadata
       expect(stripePaymentIntent.metadata).to.deep.equal({
         service: ctx.serviceName,
         userId: ctx.localUser.id.toString(),

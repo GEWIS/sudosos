@@ -19,8 +19,6 @@
  */
 
 /**
- * This is the module page of the debtor-response.
- *
  * @module debtors
  */
 
@@ -43,21 +41,71 @@ export interface UserToFineResponse {
 }
 
 /**
- * @typedef {object} FineReportResponse
+ * @typedef {object} FineReportPreviewResponse
  * @property {string} fromDate.required - From date of the report
  * @property {string} toDate.required - To date of the report
+ * @property {DineroObject} totalInclVat.required - Total amount of fines including VAT
+ * @property {DineroObject} totalExclVat.required - Total amount of fines excluding VAT
+ * @property {DineroObject} vatAmount.required - VAT amount of the fines
+ * @property {number} vatPercentage.required - VAT percentage applied to the fine report
  * @property {number} count.required - Number of fines
  * @property {DineroObject} handedOut.required - Amount of fines handed out
- * @property {number} waivedCount.required - Number of fines waived
+ * @property {number} waivedCount.required - Number of fine groups with a waiver in the period
  * @property {DineroObject} waived.required - Amount of fines waived
  */
-export interface FineReportResponse {
+export interface FineReportPreviewResponse {
   fromDate: string;
   toDate: string;
+  totalInclVat: DineroObject;
+  totalExclVat: DineroObject;
+  vatAmount: DineroObject;
+  vatPercentage: number;
   count: number;
   handedOut: DineroObject;
   waivedCount: number;
   waived: DineroObject;
+}
+
+/**
+ * @typedef {allOf|BaseResponse} FineReportResponse
+ * @property {string} fromDate.required - From date of the report
+ * @property {string} toDate.required - To date of the report
+ * @property {string} reference.required - Reference text of the report
+ * @property {BaseUserResponse} createdBy.required - User that created the report
+ * @property {DineroObject} totalInclVat.required - Total amount of fines including VAT
+ * @property {DineroObject} totalExclVat.required - Total amount of fines excluding VAT
+ * @property {DineroObject} vatAmount.required - VAT amount of the fines
+ * @property {number} vatPercentage.required - VAT percentage applied to the fine report
+ * @property {number} count.required - Number of fines
+ * @property {DineroObject} handedOut.required - Amount of fines handed out
+ * @property {number} waivedCount.required - Number of fine groups with a waiver in the period
+ * @property {DineroObject} waived.required - Amount of fines waived
+ * @property {string} cancelledAt - When the report was deleted, which cancelled it - json:{"nullable":true}
+ */
+export interface FineReportResponse extends BaseResponse {
+  fromDate: string;
+  toDate: string;
+  reference: string;
+  createdBy: BaseUserResponse;
+  totalInclVat: DineroObject;
+  totalExclVat: DineroObject;
+  vatAmount: DineroObject;
+  vatPercentage: number;
+  count: number;
+  handedOut: DineroObject;
+  waivedCount: number;
+  waived: DineroObject;
+  cancelledAt?: string | null;
+}
+
+/**
+ * @typedef {object} PaginatedFineReportResponse
+ * @property {PaginationResult} _pagination.required - Pagination metadata
+ * @property {Array<FineReportResponse>} records.required - Returned fine reports
+ */
+export interface PaginatedFineReportResponse {
+  _pagination: PaginationResult;
+  records: FineReportResponse[];
 }
 
 /**
@@ -67,6 +115,7 @@ export interface FineReportResponse {
  * @property {integer} fineHandoutEventId - ID of the fine handout round that created this fine
  * @property {string} referenceDate - Reference date of the fine handout round
  * @property {DineroObject} referenceBalance - The user's balance on the reference date, which determined the fine. Absent for older fines whose balance is unknown.
+ * @property {boolean} reported.required - Whether this fine is covered by a stored fine report
  */
 export interface FineResponse extends BaseResponse {
   amount: DineroObject;
@@ -74,6 +123,7 @@ export interface FineResponse extends BaseResponse {
   fineHandoutEventId?: number;
   referenceDate?: string;
   referenceBalance?: DineroObject;
+  reported: boolean;
 }
 
 /**
@@ -81,11 +131,13 @@ export interface FineResponse extends BaseResponse {
  * @property {string} referenceDate.required - Reference date of fines
  * @property {BaseUserResponse} createdBy.required - User that handed out the fines
  * @property {number} count.required - The amount of fines that were handed out
+ * @property {boolean} reported.required - Whether any fine in this handout event is covered by a stored fine report
  */
 export interface BaseFineHandoutEventResponse extends BaseResponse {
   referenceDate: string;
   createdBy: BaseUserResponse;
   count: number;
+  reported: boolean;
 }
 
 /**
