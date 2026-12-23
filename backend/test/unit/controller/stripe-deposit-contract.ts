@@ -328,10 +328,11 @@ describe('Stripe deposit contract', () => {
   describe('getReservedDepositAmount', () => {
     const service = () => new StripeService(undefined, {} as Stripe);
     let sequence = 0;
-    async function seed(value: number, states: State[], transfer?: Transfer) {
+    async function seed(value: number, states: State[], transfer?: Transfer, cancelledWithAPI = false) {
       const stripePaymentIntent = await StripePaymentIntent.save({
         stripeId: `pi_reserved_${sequence++}`,
         amount: money(value),
+        cancelledWithAPI,
         paymentIntentStatuses: states.map((state) => ({ state })),
       });
       return StripeDeposit.save({ to: localUser, stripePaymentIntent, transfer });
@@ -345,6 +346,8 @@ describe('Stripe deposit contract', () => {
       await seed(8, [State.PROCESSING, State.SUCCEEDED]);
       await seed(16, [State.PROCESSING, State.FAILED]);
       await seed(32, [State.CANCELLED]);
+      // Cancelled through the API, but the webhook has not arrived yet.
+      await seed(256, [State.CREATED], undefined, true);
       await seed(128, [State.CREATED, State.PROCESSING, State.CANCELLED]);
       const latest = await seed(64, [State.PROCESSING, State.SUCCEEDED], credit);
 

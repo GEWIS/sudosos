@@ -173,11 +173,7 @@ export default class BannerService extends WithManager {
         action: AuditAction.BANNER_CREATE,
         entityType: AuditEntityType.BANNER,
         entityId: banner.id,
-        changes: {
-          name: banner.name,
-          startDate: banner.startDate.toISOString(),
-          endDate: banner.endDate.toISOString(),
-        },
+        changes: BannerService.auditedFields(banner),
       });
       return banner;
     });
@@ -251,9 +247,7 @@ export default class BannerService extends WithManager {
         entityType: AuditEntityType.BANNER,
         entityId: id,
         changes: {
-          name: existing.name,
-          startDate: existing.startDate.toISOString(),
-          endDate: existing.endDate.toISOString(),
+          ...BannerService.auditedFields(existing),
           image: bannerImage ? bannerImage.downloadName : null,
         },
       });

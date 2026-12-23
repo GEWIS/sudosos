@@ -290,6 +290,8 @@ describe('BannerService', () => {
         expect(entry.actor.id).to.equal(ctx.users[0].id);
         expect(entry.changes).to.deep.equal({
           name: req.name,
+          duration: req.duration,
+          active: req.active,
           startDate: req.startDate,
           endDate: req.endDate,
         });
@@ -489,6 +491,8 @@ describe('BannerService', () => {
       expect(entry.actor.id).to.equal(ctx.users[0].id);
       expect(entry.changes).to.deep.equal({
         name: 'Audit Delete Banner',
+        duration: 10,
+        active: true,
         startDate: '2026-01-01T00:00:00.000Z',
         endDate: '2026-12-31T00:00:00.000Z',
         image: 'banner-audit-delete.png',
