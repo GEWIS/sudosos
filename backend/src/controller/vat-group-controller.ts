@@ -33,15 +33,20 @@ import { parseGetVatGroupsFilters } from './request/filters/vat-group-filters';
 import { InternalServerErrorResponse, VatGroupErrorResponse, sendError } from './response/error-response';
 import { UpdateVatGroupRequest, VatGroupRequest } from './request/vat-group-request';
 
+/** The name is checked as it is stored: trimmed, and in a varchar(255) column. */
 function verifyUpdateVatGroup(vr: UpdateVatGroupRequest): boolean {
-  return vr.name !== ''
-    && typeof vr.deleted === 'boolean';
+  if (typeof vr.name !== 'string') return false;
+  const { length } = vr.name.trim();
+  return length > 0 && length <= 255
+    && typeof vr.deleted === 'boolean'
+    && typeof vr.hidden === 'boolean';
 }
 
 function verifyVatGroup(vr: VatGroupRequest): boolean {
   return verifyUpdateVatGroup(vr)
     && typeof vr.percentage === 'number'
-    && vr.percentage >= 0;
+    && vr.percentage >= 0
+    && vr.percentage <= 100;
 }
 
 export default class VatGroupController extends BaseController {
@@ -162,7 +167,7 @@ export default class VatGroupController extends BaseController {
    * @param {VatGroupRequest} request.body.required - The VAT group which should be created
    * @security JWT
    * @return {VatGroupResponse} 201 - The created VAT group entity
-   * @return {VatGroupErrorResponse} 400 - Validation error
+   * @return {ValidationResponse|VatGroupErrorResponse} 400 - Validation error (`INVALID_VAT_GROUP`, `CANNOT_CREATE_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createVatGroup(req: RequestWithToken, res: Response): Promise<void> {
@@ -181,7 +186,7 @@ export default class VatGroupController extends BaseController {
     }
 
     try {
-      const vatGroup = await new VatGroupService().createVatGroup(body, req.token.user);
+      const vatGroup = await new VatGroupService().createVatGroup({ ...body, name: body.name.trim() }, req.token.user);
       res.status(201).json(VatGroupService.asVatGroupResponse(vatGroup));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -229,7 +234,7 @@ export default class VatGroupController extends BaseController {
         }
       }
 
-      const vatGroup = await new VatGroupService().updateVatGroup(id, body, req.token.user);
+      const vatGroup = await new VatGroupService().updateVatGroup(id, { ...body, name: body.name.trim() }, req.token.user);
       res.status(200).json(VatGroupService.asVatGroupResponse(vatGroup));
     } catch (error) {
       this.logger.error('vat_group.update.failed', { id }, error);

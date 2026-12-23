@@ -26,9 +26,10 @@
  * API Request for updating an existing `vat group` entity. Only mutable fields; the rate itself
  * cannot change on an existing group.
  * @typedef {object} UpdateVatGroupRequest
- * @property {string} name.required - Name of the VAT group
- * @property {boolean} deleted.required - Whether this group should be hidden
- * in the financial overviews when its value is zero
+ * @property {string} name.required - Name of the VAT group, not blank and at most 255 characters.
+ * Surrounding whitespace is removed
+ * @property {boolean} deleted.required - Whether this group is soft-deleted. Must be false for a
+ * new group, and cannot become true while a product uses the group
  * @property {boolean} hidden.required - Whether this group should
  * be hidden from transactions
  */
@@ -42,7 +43,7 @@ export interface UpdateVatGroupRequest {
  * API Request for creating a new `vat group` entity. Adds the immutable `percentage` on top of
  * the mutable fields in {@link UpdateVatGroupRequest}.
  * @typedef {allOf|UpdateVatGroupRequest} VatGroupRequest
- * @property {number} percentage.required - VAT percentage
+ * @property {number} percentage.required - VAT percentage, from 0 to 100
  */
 export interface VatGroupRequest extends UpdateVatGroupRequest {
   percentage: number,
