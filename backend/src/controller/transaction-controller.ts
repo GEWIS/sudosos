@@ -299,30 +299,7 @@ export default class TransactionController extends BaseController {
 
       res.status(200).json(TransactionService.asTransactionResponse(transaction, false));
     } catch (error) {
-      if (error instanceof NotFoundError) {
-        sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
-        return;
-      }
-      if (error instanceof TerminalPaidTransactionError) {
-        sendError<TransactionErrorResponse>(
-          res, 409, 'TERMINAL_PAID_TRANSACTION',
-          'Transaction was paid by card terminal and cannot be modified.',
-        );
-        return;
-      }
-      if (error instanceof InvoicedTransactionError) {
-        sendError<TransactionErrorResponse>(
-          res, 409, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
-        );
-        return;
-      }
-      if (error instanceof PaidOutTransactionError) {
-        sendError<TransactionErrorResponse>(
-          res, 409, 'TRANSACTION_UPDATE_FAILED',
-          'Transaction is part of a seller payout. Delete the payout first.',
-        );
-        return;
-      }
+      if (this.sendModificationError(res, error)) return;
       if (error instanceof InsufficientBalanceError) {
         sendError<TransactionErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
@@ -352,33 +329,42 @@ export default class TransactionController extends BaseController {
       await new TransactionService().deleteTransaction(parseInt(id, 10), req.token.user);
       res.status(204).send();
     } catch (error) {
-      if (error instanceof NotFoundError) {
-        sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
-        return;
-      }
-      if (error instanceof TerminalPaidTransactionError) {
-        sendError<TransactionErrorResponse>(
-          res, 409, 'TERMINAL_PAID_TRANSACTION',
-          'Transaction was paid by card terminal and cannot be modified.',
-        );
-        return;
-      }
-      if (error instanceof InvoicedTransactionError) {
-        sendError<TransactionErrorResponse>(
-          res, 409, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
-        );
-        return;
-      }
-      if (error instanceof PaidOutTransactionError) {
-        sendError<TransactionErrorResponse>(
-          res, 409, 'TRANSACTION_UPDATE_FAILED',
-          'Transaction is part of a seller payout. Delete the payout first.',
-        );
-        return;
-      }
+      if (this.sendModificationError(res, error)) return;
       this.logger.error('transaction.delete.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
+  }
+
+  /**
+   * Sends the response for a transaction that cannot be updated or deleted.
+   * @returns false when the error is something else, in which case nothing is sent.
+   */
+  private sendModificationError(res: Response, error: unknown): boolean {
+    if (error instanceof NotFoundError) {
+      sendError<TransactionErrorResponse>(res, 404, 'TRANSACTION_NOT_FOUND', 'Transaction not found.');
+      return true;
+    }
+    if (error instanceof TerminalPaidTransactionError) {
+      sendError<TransactionErrorResponse>(
+        res, 409, 'TERMINAL_PAID_TRANSACTION',
+        'Transaction was paid by card terminal and cannot be modified.',
+      );
+      return true;
+    }
+    if (error instanceof InvoicedTransactionError) {
+      sendError<TransactionErrorResponse>(
+        res, 409, 'TRANSACTION_UPDATE_FAILED', 'Transaction has invoiced rows and cannot be modified.',
+      );
+      return true;
+    }
+    if (error instanceof PaidOutTransactionError) {
+      sendError<TransactionErrorResponse>(
+        res, 409, 'TRANSACTION_UPDATE_FAILED',
+        'Transaction is part of a seller payout. Delete the payout first.',
+      );
+      return true;
+    }
+    return false;
   }
 
   /**
