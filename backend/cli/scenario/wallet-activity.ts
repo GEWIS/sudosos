@@ -54,7 +54,7 @@ import InvoiceService from '../../src/service/invoice-service';
 import PayoutRequestService from '../../src/service/payout-request-service';
 import DebtorService from '../../src/service/debtor-service';
 import InactiveAdministrativeCostService from '../../src/service/inactive-administrative-cost-service';
-import { emitJson, findUserByEmail, getUserBalanceCents, parseIntOption, setCreatedAt, withBackend } from './core';
+import { emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, parseIntOption, setCreatedAt, withBackend } from './core';
 
 export const READER_ID = 'tmr_scenario';
 const POINT_OF_SALE = 'Scenario Bar';
@@ -100,8 +100,9 @@ async function arrangeUser(
 ): Promise<User> {
   const existing = await findUserByEmail(manager, email);
   if (existing) return existing;
-  const created = await new UserService().createUser({ firstName, lastName, email, type, ofAge: true, canGoIntoDebt: true });
-  const user = await new UserService().updateUser(created.id, { active: true });
+  const actor = await findScenarioActor(manager);
+  const created = await new UserService().createUser({ firstName, lastName, email, type, ofAge: true, canGoIntoDebt: true }, actor);
+  const user = await new UserService().updateUser(created.id, { active: true }, actor);
   if (user.tosRequired) {
     const version = await TermsOfServiceService.getCurrentVersion();
     const result = await new UserService().acceptToS(user.id, { version, extensiveDataProcessing: true });
@@ -254,8 +255,8 @@ class History {
       transaction, false, undefined, undefined, { skipPosAuthorization: true },
     );
     if (!valid || !context) throw new Error('Invalid scenario card payment');
-    const created = await service.createTerminalPayment({ transaction }, context);
-    await service.startTerminalPayment(created.id, { stripeTerminalId: READER_ID });
+    const created = await service.createTerminalPayment({ transaction }, context, this.admin);
+    await service.startTerminalPayment(created.id, { stripeTerminalId: READER_ID }, this.admin);
     await new StripeWebhookService(this.manager)
       .createNewPaymentIntentStatus(created.stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
     const paid = await service.getTerminalPayment(created.id);
@@ -422,7 +423,7 @@ export function register(program: Command): void {
         const posMembers = existingMemberships.map((membership) => membership.user);
         if (!posMembers.some((member) => member.id === other.id)) {
           posMembers.push(other);
-          await new AuthenticationService(manager).setMemberAuthenticator(posMembers, posOwner);
+          await new AuthenticationService(manager).setMemberAuthenticator(posMembers, posOwner, admin);
         }
         const history = new History(manager, account, admin, other, catalogue, now, Boolean(now));
 
@@ -449,7 +450,7 @@ export function register(program: Command): void {
           await manager.delete(Transfer, deletedTransfer);
           await new BalanceService(manager).clearBalanceCache([id]);
         }
-        if (opts.deactivate) await new UserService().updateUser(id, { active: false });
+        if (opts.deactivate) await new UserService().updateUser(id, { active: false }, admin);
 
         return {
           ok: true,

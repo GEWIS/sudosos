@@ -33,7 +33,7 @@ import ContainerService from '../../src/service/container-service';
 import ProductCategoryService from '../../src/service/product-category-service';
 import ProductService from '../../src/service/product-service';
 import UserService from '../../src/service/user-service';
-import { emitJson, parseIntOption, withBackend } from './core';
+import { emitJson, findScenarioActor, parseIntOption, withBackend } from './core';
 
 function requireTest(): void {
   if (!Config.get().app.isTest) {
@@ -59,6 +59,7 @@ async function findOrCreateCatalogOrgan(
     where: { firstName: name, type: UserType.ORGAN },
   });
   if (!organ) {
+    const actor = await findScenarioActor(manager);
     const created = await new UserService().createUser({
       firstName: name,
       lastName: '',
@@ -66,7 +67,7 @@ async function findOrCreateCatalogOrgan(
       type: UserType.ORGAN,
       ofAge: true,
       canGoIntoDebt: false,
-    });
+    }, actor);
     if (!created) {
       throw new Error(`Failed to create organ "${name}".`);
     }

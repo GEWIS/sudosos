@@ -151,8 +151,8 @@ export function register(program: Command): void {
 
         stubStripeHardwareAndIntents();
         const payments = new TerminalPaymentService(manager);
-        const payment = await payments.createTerminalPayment({ transaction: request }, context);
-        await payments.startTerminalPayment(payment.id, { stripeTerminalId: READER_ID });
+        const payment = await payments.createTerminalPayment({ transaction: request }, context, buyer);
+        await payments.startTerminalPayment(payment.id, { stripeTerminalId: READER_ID }, buyer);
         await new StripeWebhookService(manager)
           .createNewPaymentIntentStatus(payment.stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
         const paid = await payments.getTerminalPayment(payment.id);

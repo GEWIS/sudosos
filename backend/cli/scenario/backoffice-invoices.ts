@@ -114,6 +114,7 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
     where: { firstName: organName, type: UserType.ORGAN, deleted: false },
   });
   if (!organ) {
+    const actor = await findAdminActor(manager);
     const created = await new UserService().createUser({
       firstName: organName,
       lastName: '',
@@ -121,13 +122,14 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
       type: UserType.ORGAN,
       ofAge: true,
       canGoIntoDebt: false,
-    });
+    }, actor);
     if (!created) {
       throw new Error(`Failed to create organ "${organName}".`);
     }
-    organ = (await new UserService().updateUser(created.id, { active: true })) ?? created;
+    organ = (await new UserService().updateUser(created.id, { active: true }, actor)) ?? created;
   } else if (!organ.active) {
-    organ = (await new UserService().updateUser(organ.id, { active: true })) ?? organ;
+    const actor = await findAdminActor(manager);
+    organ = (await new UserService().updateUser(organ.id, { active: true }, actor)) ?? organ;
   }
   return organ;
 }
@@ -180,9 +182,10 @@ async function createInvoiceSale(
     throw new Error(`Buyer "${params.buyerEmail}" cannot be an ORGAN account.`);
   }
 
+  const actor = await findAdminActor(manager);
   const wasInactive = !buyer.active;
   if (wasInactive) {
-    buyer = (await new UserService().updateUser(buyer.id, { active: true })) ?? buyer;
+    buyer = (await new UserService().updateUser(buyer.id, { active: true }, actor)) ?? buyer;
   }
   if (buyer.tosRequired) {
     const accepted = await new TermsOfServiceService(manager).haveUsersAcceptedCurrent([buyer]);
@@ -201,7 +204,7 @@ async function createInvoiceSale(
   const totalCents = params.items.reduce((sum, item) => sum + item.priceCents * item.qty, 0);
   const buyerBalanceCents = await getUserBalanceCents(manager, buyer.id);
   if (buyerBalanceCents < totalCents && !buyer.canGoIntoDebt) {
-    buyer = (await new UserService().updateUser(buyer.id, { canGoIntoDebt: true })) ?? buyer;
+    buyer = (await new UserService().updateUser(buyer.id, { canGoIntoDebt: true }, actor)) ?? buyer;
   }
 
   const sellerOrgan = await findOrCreateOrgan(manager, params.sellerOrganName);
@@ -310,7 +313,7 @@ async function createInvoiceSale(
   }
 
   if (wasInactive) {
-    await new UserService().updateUser(buyer.id, { active: false });
+    await new UserService().updateUser(buyer.id, { active: false }, actor);
   }
 
   await new BalanceService(manager).updateBalances({ ids: [buyer.id, sellerOrgan.id] });

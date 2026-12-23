@@ -26,7 +26,7 @@ import path from 'node:path';
 import Sharp from 'sharp';
 import User, { UserType } from '../../src/entity/user/user';
 import UserService from '../../src/service/user-service';
-import { emitJson, findUserByEmail, withBackend } from './core';
+import { emitJson, findScenarioActor, findUserByEmail, withBackend } from './core';
 import Banner from '../../src/entity/banner';
 import { BANNER_IMAGE_LOCATION } from '../../src/files/storage';
 import BannerService from '../../src/service/banner-service';
@@ -41,6 +41,7 @@ function parsePrefix(value: string | undefined): string {
 async function findOrCreateAdmin(manager: EntityManager, email: string): Promise<User> {
   const existing = await findUserByEmail(manager, email);
   if (existing) return existing;
+  const actor = await findScenarioActor(manager);
   const created = await new UserService().createUser({
     firstName: 'Scenario',
     lastName: 'Admin',
@@ -48,9 +49,9 @@ async function findOrCreateAdmin(manager: EntityManager, email: string): Promise
     type: UserType.LOCAL_ADMIN,
     ofAge: true,
     canGoIntoDebt: true,
-  });
+  }, actor);
   if (!created) throw new Error(`Failed to create scenario admin "${email}".`);
-  return new UserService().updateUser(created.id, { active: true }) ?? created;
+  return new UserService().updateUser(created.id, { active: true }, actor) ?? created;
 }
 
 function toBannerSummary(banner: Banner) {
@@ -63,11 +64,11 @@ function toBannerSummary(banner: Banner) {
   };
 }
 
-async function deleteBannerByName(name: string, fileService: FileService): Promise<number[]> {
+async function deleteBannerByName(name: string, fileService: FileService, actor: User): Promise<number[]> {
   const [all] = await new BannerService().getBanners({}, {});
   const deleted: number[] = [];
   for (const banner of all.filter((candidate) => candidate.name === name)) {
-    await new BannerService().deleteBanner(banner.id, fileService);
+    await new BannerService().deleteBanner(banner.id, fileService, actor);
     deleted.push(banner.id);
   }
   return deleted;
@@ -128,14 +129,14 @@ export function register(program: Command): void {
         ];
 
         for (const definition of definitions) {
-          await deleteBannerByName(definition.name, fileService);
+          await deleteBannerByName(definition.name, fileService, creator);
           const createdBanner = await new BannerService().createBanner({
             name: definition.name,
             duration: definition.duration,
             active: definition.active,
             startDate: definition.startDate,
             endDate: definition.endDate,
-          });
+          }, creator);
           let banner = await Banner.findOneOrFail({ where: { id: createdBanner.id }, relations: { image: true } });
           if (definition.withImage) {
             await fileService.uploadEntityImage(
@@ -150,14 +151,14 @@ export function register(program: Command): void {
 
         for (let index = 0; index < extra; index += 1) {
           const name = `${prefix}extra ${String(index + 1).padStart(2, '0')}`;
-          await deleteBannerByName(name, fileService);
+          await deleteBannerByName(name, fileService, creator);
           const createdBanner = await new BannerService().createBanner({
             name,
             duration: 30,
             active: index % 2 === 0,
             startDate: new Date(now - (11 + index) * day).toISOString(),
             endDate: new Date(now - (10 + index) * day).toISOString(),
-          });
+          }, creator);
           created.push(await Banner.findOneOrFail({ where: { id: createdBanner.id }, relations: { image: true } }));
         }
 
@@ -207,12 +208,13 @@ export function register(program: Command): void {
     .option('--prefix <prefix>', 'Name prefix to delete', DEFAULT_PREFIX)
     .action(async (opts: { prefix?: string }) => {
       const prefix = parsePrefix(opts.prefix);
-      const result = await withBackend(async () => {
+      const result = await withBackend(async ({ manager }) => {
+        const actor = await findScenarioActor(manager);
         const fileService = new FileService(BANNER_IMAGE_LOCATION);
         const [banners] = await new BannerService().getBanners({}, {});
         const deleted: Array<{ id: number; name: string }> = [];
         for (const banner of banners.filter((candidate) => candidate.name.startsWith(prefix))) {
-          await new BannerService().deleteBanner(banner.id, fileService);
+          await new BannerService().deleteBanner(banner.id, fileService, actor);
           deleted.push({ id: banner.id, name: banner.name });
         }
         return { ok: true, prefix, deleted };

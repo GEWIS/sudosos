@@ -37,6 +37,7 @@ import PointOfSaleService from '../../src/service/point-of-sale-service';
 import TransactionService from '../../src/service/transaction-service';
 import {
   emitJson,
+  findScenarioActor,
   findUserByEmail,
   getUserBalanceCents,
   parseIntOption,
@@ -71,6 +72,7 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
     where: { firstName: organName, type: UserType.ORGAN, deleted: false },
   });
   if (!organ) {
+    const actor = await findScenarioActor(manager);
     const created = await new UserService().createUser({
       firstName: organName,
       lastName: '',
@@ -78,13 +80,14 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
       type: UserType.ORGAN,
       ofAge: true,
       canGoIntoDebt: false,
-    });
+    }, actor);
     if (!created) {
       throw new Error(`Failed to create organ "${organName}".`);
     }
-    organ = (await new UserService().updateUser(created.id, { active: true })) ?? created;
+    organ = (await new UserService().updateUser(created.id, { active: true }, actor)) ?? created;
   } else if (!organ.active) {
-    organ = (await new UserService().updateUser(organ.id, { active: true })) ?? organ;
+    const actor = await findScenarioActor(manager);
+    organ = (await new UserService().updateUser(organ.id, { active: true }, actor)) ?? organ;
   }
   return organ;
 }
@@ -251,8 +254,9 @@ export function register(program: Command): void {
         if (buyer.type === UserType.ORGAN) {
           throw new Error(`Buyer "${opts.buyerEmail}" cannot be an ORGAN account.`);
         }
+        const actor = await findScenarioActor(manager);
         if (!buyer.active) {
-          buyer = (await new UserService().updateUser(buyer.id, { active: true })) ?? buyer;
+          buyer = (await new UserService().updateUser(buyer.id, { active: true }, actor)) ?? buyer;
         }
         if (buyer.tosRequired) {
           const accepted = await new TermsOfServiceService(manager).haveUsersAcceptedCurrent([buyer]);
@@ -278,7 +282,7 @@ export function register(program: Command): void {
         } else {
           const buyerBalanceCents = await getUserBalanceCents(manager, buyer.id);
           if (buyerBalanceCents < priceCents && !buyer.canGoIntoDebt) {
-            buyer = (await new UserService().updateUser(buyer.id, { canGoIntoDebt: true })) ?? buyer;
+            buyer = (await new UserService().updateUser(buyer.id, { canGoIntoDebt: true }, actor)) ?? buyer;
           }
         }
 
