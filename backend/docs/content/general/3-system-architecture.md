@@ -117,8 +117,9 @@ What `changes` holds depends on the kind of action:
   (`UserService.diffForAudit`), and a member number is not stored. `entityId` points to the
   user, who has the current values.
 
-Read them through `GET /audit-logs`, which filters on actor, action, object and a
-`createdAt` date range. The `AuditLog` permission gates it; only Super admin holds
+Read them through `GET /audit-logs`, which filters on actor, system actor, action, object
+and a `createdAt` date range. `automated=false` leaves out the entries with a `systemActor`,
+but keeps those of removed users. The `AuditLog` permission gates it; only Super admin holds
 it by default.
 
 Two rules keep the trail trustworthy:
