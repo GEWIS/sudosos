@@ -23,20 +23,9 @@
  */
 
 import { RequestWithToken } from '../../../middleware/token-middleware';
-import { asDate, asNumber, asString } from '../../../helpers/validators';
+import { asDate, asNumber, asStrictBoolean, asString } from '../../../helpers/validators';
 import { SellerPayoutFilterParameters, SellerPayoutWindow } from '../../../service/seller-payout-service';
 import { InvalidInputError } from '../../../errors';
-
-function parseOptionalBoolean(value: unknown, name: string): boolean | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') {
-    const normalized = value.toLowerCase();
-    if (normalized === 'true') return true;
-    if (normalized === 'false') return false;
-  }
-  throw new InvalidInputError(`${name} must be a boolean.`);
-}
 
 /**
  * @throws InvalidInputError when a filter is invalid, or `fromDate` is after `tillDate`.
@@ -56,7 +45,7 @@ export function parseSellerPayoutFilters(req: RequestWithToken): SellerPayoutFil
     fromDate,
     tillDate,
     reference: asString(req.query.reference),
-    reversed: parseOptionalBoolean(req.query.reversed, 'reversed'),
+    reversed: asStrictBoolean(req.query.reversed, 'reversed'),
   };
 }
 

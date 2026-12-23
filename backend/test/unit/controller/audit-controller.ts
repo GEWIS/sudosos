@@ -126,6 +126,7 @@ describe('AuditController', () => {
 
       expect(enumOf('action')).to.have.members(Object.values(AuditAction));
       expect(enumOf('entityType')).to.have.members(Object.values(AuditEntityType));
+      expect(enumOf('systemActor')).to.have.members(Object.values(SystemActor));
     });
   });
 
@@ -214,6 +215,51 @@ describe('AuditController', () => {
 
       expect(res.status).to.equal(200);
       expect(res.body._pagination.count).to.equal(1);
+    });
+
+    describe('system actor filters', () => {
+      // Next to the three entries by users: two by the system and one by a user that was removed.
+      beforeEach(async () => {
+        for (const systemActor of [SystemActor.STRIPE, SystemActor.LDAP_SYNC]) {
+          await new AuditService().log(systemActor, {
+            action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: 1,
+          });
+        }
+        const removed = await new AuditService().log(ctx.admin, {
+          action: AuditAction.BANNER_DELETE, entityType: AuditEntityType.BANNER, entityId: 1,
+        });
+        await AuditLogEntry.update(removed.id, { actor: null });
+      });
+
+      it.each([
+        { query: 'systemActor=STRIPE', expected: ['STRIPE'] },
+        { query: 'systemActor=USER_EXPIRY', expected: [] },
+        { query: 'automated=true', expected: ['LDAP_SYNC', 'STRIPE'] },
+        { query: 'automated=false', expected: [undefined, undefined, undefined, undefined] },
+        { query: 'automated=true&systemActor=STRIPE', expected: ['STRIPE'] },
+        { query: 'automated=false&systemActor=STRIPE', expected: [] },
+        { query: 'automated=false&entityType=Banner', expected: [undefined] },
+        { query: 'automated=true&entityType=Invoice', expected: [] },
+      ])('should filter on $query', async ({ query, expected }) => {
+        const res = await request(ctx.app)
+          .get(`/audit-logs?${query}`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect((res.body.records as AuditLogEntryResponse[]).map((e) => e.systemActor)).to.deep.equal(expected);
+        expect(res.body._pagination.count).to.equal(expected.length);
+      });
+
+      it('should count and page only the matching entries', async () => {
+        const res = await request(ctx.app)
+          .get('/audit-logs?automated=false&take=1&skip=1')
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(200);
+        expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: 4 });
+        expect((res.body.records as AuditLogEntryResponse[]).map((e) => e.action))
+          .to.deep.equal([AuditAction.PRODUCT_DELETE]);
+      });
     });
 
     it('should filter on the action', async () => {
@@ -311,6 +357,11 @@ describe('AuditController', () => {
 
     [
       ['actorId is not a number', 'actorId=abc'],
+      ['systemActor is unknown', 'systemActor=GREMLIN'],
+      ['systemActor is empty', 'systemActor='],
+      ['systemActor is given twice', 'systemActor=STRIPE&systemActor=LDAP_SYNC'],
+      ['automated is not a boolean', 'automated=nope'],
+      ['automated is empty', 'automated='],
       ['action is unknown', 'action=invoice.explode'],
       ['entityType is unknown', 'entityType=Unicorn'],
       ['entityId is given twice', 'entityId=1&entityId=2'],
