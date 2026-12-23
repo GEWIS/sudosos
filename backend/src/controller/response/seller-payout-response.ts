@@ -26,6 +26,7 @@ import BaseResponse from './base-response';
 import { BaseUserResponse } from './user-response';
 import { DineroObject } from './dinero-object';
 import { PaginationResult } from '../../helpers/pagination';
+import { ReportResponse } from './report-response';
 
 /**
  * @typedef {allOf|BaseResponse} SellerPayoutResponse
@@ -53,4 +54,34 @@ export interface SellerPayoutResponse extends BaseResponse {
 export interface PaginatedSellerPayoutResponse {
   _pagination: PaginationResult,
   records: SellerPayoutResponse[],
+}
+
+/**
+ * @typedef {object} SalesDayTotalResponse
+ * @property {integer} transactionCount.required - Number of transactions with these sales
+ * @property {DineroObject} totalInclVat.required - Total value of these sales, including VAT
+ */
+export interface SalesDayTotalResponse {
+  transactionCount: number;
+  totalInclVat: DineroObject;
+}
+
+/**
+ * @typedef {object} SalesDayResponse
+ * @property {string} date.required - The day in Dutch time (`YYYY-MM-DD`)
+ * @property {SalesDayTotalResponse} paid.required - Sales that a seller payout already paid out
+ * @property {SalesDayTotalResponse} unpaid.required - Sales that are not paid out yet
+ */
+export interface SalesDayResponse {
+  date: string;
+  paid: SalesDayTotalResponse;
+  unpaid: SalesDayTotalResponse;
+}
+
+/**
+ * @typedef {allOf|ReportResponse} SellerPayoutPreviewResponse
+ * @property {Array<SalesDayResponse>} days.required - The days in the window with sales, oldest first
+ */
+export interface SellerPayoutPreviewResponse extends ReportResponse {
+  days: SalesDayResponse[];
 }

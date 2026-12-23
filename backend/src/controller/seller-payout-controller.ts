@@ -28,16 +28,18 @@ import log4js, { Logger } from 'log4js';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
-import SellerPayoutService from '../service/seller-payout-service';
-import { parseSellerPayoutFilters } from './request/filters/seller-payout-filters';
+import SellerPayoutService, { SellerPayoutWindow } from '../service/seller-payout-service';
+import { parseSellerPayoutFilters, parseSellerPayoutWindow } from './request/filters/seller-payout-filters';
 import { CreateSellerPayoutRequest, UpdateSellerPayoutRequest } from './request/seller-payout-request';
 import ReportService, { SalesReportService } from '../service/report-service';
 import { ConflictError, NotFoundError, PdfError, TransferNotReversibleError } from '../errors';
-import { PdfUrlResponse, PdfVersionResponse } from './response/simple-file-response';
+import { PdfVersionResponse } from './response/simple-file-response';
 import userTokenInOrgan from '../helpers/token-helper';
 import SellerPayoutPdfService from '../service/pdf/seller-payout-pdf-service';
 import { InternalServerErrorResponse, SellerPayoutErrorResponse, sendError } from './response/error-response';
 import { attachmentDisposition } from '../files/response';
+import { ReturnFileType } from '../helpers/pdf';
+import { sendPdfOrHtml } from '../helpers/express-pdf';
 
 /**
  * Controller for the `/seller-payouts` endpoints in the
@@ -47,7 +49,7 @@ import { attachmentDisposition } from '../files/response';
  * `PATCH /seller-payouts/<id>` is the lever for reconciling once drift is found.
  *
  * Members of the requesting organ (Seller role) may read that organ's payouts, reports and
- * PDFs; creating, updating and deleting require the `all` relation.
+ * PDFs; previewing, creating, updating and deleting require the `all` relation.
  */
 export default class SellerPayoutController extends BaseController {
   private logger: Logger = log4js.getLogger('SellerPayoutController');
@@ -68,6 +70,13 @@ export default class SellerPayoutController extends BaseController {
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', 'all', 'SellerPayout', ['*']),
           handler: this.createSellerPayout.bind(this),
           body: { modelName: 'CreateSellerPayoutRequest' },
+        },
+      },
+      '/preview': {
+        GET: {
+          policy: async (req) => await this.roleManager.can(req.token.roles, 'get', 'all', 'SellerPayout', ['*'])
+            || this.roleManager.can(req.token.roles, 'create', 'all', 'SellerPayout', ['*']),
+          handler: this.previewSellerPayout.bind(this),
         },
       },
       '/:id(\\d+)': {
@@ -91,10 +100,10 @@ export default class SellerPayoutController extends BaseController {
           handler: this.getSellerPayoutReport.bind(this),
         },
       },
-      '/:id(\\d+)/report/pdf': {
+      '/:id(\\d+)/report/pdf/download': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', await SellerPayoutController.getRelation(req), 'SellerPayout', ['*']),
-          handler: this.getSellerPayoutReportPdf.bind(this),
+          handler: this.downloadSellerPayoutReportPdf.bind(this),
         },
       },
       '/:id(\\d+)/report/pdfs': {
@@ -149,6 +158,47 @@ export default class SellerPayoutController extends BaseController {
       res.json(toResponse(records.map(SellerPayoutService.asSellerPayoutResponse), count, { take, skip }));
     } catch (error) {
       this.logger.error('seller_payout.list.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /seller-payouts/preview
+   * @summary Preview the sales a new seller payout would settle, in total and per day. Creates nothing.
+   * @operationId previewSellerPayout
+   * @tags sellerPayouts - Operations of the seller payout controller
+   * @security JWT
+   * @param {integer} requestedById.query.required - The seller to preview the payout of
+   * @param {string} startDate.query.required - Start of the window (inclusive)
+   * @param {string} endDate.query.required - End of the window (exclusive), which may be in the future
+   * @return {SellerPayoutPreviewResponse} 200 - The sales report of the window, and the days with sales
+   * @return {SellerPayoutErrorResponse} 400 - A parameter is missing or invalid (`INVALID_FILTER`), the window is empty (`INVALID_DATE_RANGE`), or the seller does not exist or is deleted (`USER_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async previewSellerPayout(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('seller_payout.preview', { query: req.query });
+
+    let window: SellerPayoutWindow;
+    try {
+      window = parseSellerPayoutWindow(req);
+    } catch (e) {
+      sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
+      return;
+    }
+    if (window.startDate >= window.endDate) {
+      sendError<SellerPayoutErrorResponse>(res, 400, 'INVALID_DATE_RANGE', 'EndDate must be after startDate.');
+      return;
+    }
+
+    try {
+      const preview = await new SellerPayoutService().previewSellerPayout(window);
+      res.json(SellerPayoutService.asSellerPayoutPreviewResponse(preview));
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<SellerPayoutErrorResponse>(res, 400, 'USER_NOT_FOUND', 'RequestedBy user not found.');
+        return;
+      }
+      this.logger.error('seller_payout.preview.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
@@ -220,21 +270,21 @@ export default class SellerPayoutController extends BaseController {
   }
 
   /**
-   * GET /seller-payouts/{id}/report/pdf
-   * @summary Get a single seller payout's sales report as PDF
-   * @operationId getSellerPayoutReportPdf
+   * GET /seller-payouts/{id}/report/pdf/download
+   * @summary Download the current pdf of a seller payout report.
+   * @operationId downloadSellerPayoutReportPdf
    * @tags sellerPayouts - Operations of the seller payout controller
    * @security JWT
    * @param {integer} id.path.required - ID of the seller payout whose report should be returned
-   * @return {PdfUrlResponse} 200 - The requested report
+   * @returns {string} 200 - The requested seller payout report PDF - application/pdf
    * @return {SellerPayoutErrorResponse} 404 - SellerPayout not found.
    * @return {SellerPayoutErrorResponse} 409 - The seller payout was reversed before it got a PDF (`SELLER_PAYOUT_REVERSED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    * @return {SellerPayoutErrorResponse} 502 - PDF generation failed.
    */
-  public async getSellerPayoutReportPdf(req: RequestWithToken, res: Response): Promise<void> {
+  public async downloadSellerPayoutReportPdf(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
-    this.logger.trace('seller_payout.get_report_pdf', { id });
+    this.logger.trace('seller_payout.download_report_pdf', { id });
 
     try {
       const sellerPayoutId = Number(req.params.id);
@@ -245,8 +295,8 @@ export default class SellerPayoutController extends BaseController {
         return;
       }
 
-      const pdf = await new SellerPayoutPdfService().getOrCreate(sellerPayout);
-      res.status(200).json({ pdf: pdf.downloadName } as PdfUrlResponse);
+      const data = await new SellerPayoutPdfService().download(sellerPayout);
+      sendPdfOrHtml(res, data, `seller-payout-${sellerPayoutId}`, ReturnFileType.PDF);
     } catch (error) {
       if (error instanceof NotFoundError) {
         sendError<SellerPayoutErrorResponse>(res, 404, 'SELLER_PAYOUT_NOT_FOUND', 'Seller Payout not found.');
@@ -256,7 +306,7 @@ export default class SellerPayoutController extends BaseController {
         sendError<SellerPayoutErrorResponse>(res, 409, 'SELLER_PAYOUT_REVERSED', error.message);
         return;
       }
-      this.logger.error('seller_payout.get_report_pdf.failed', error);
+      this.logger.error('seller_payout.download_report_pdf.failed', error);
       if (error instanceof PdfError) {
         sendError<SellerPayoutErrorResponse>(res, 502, 'PDF_SERVICE_FAILED', 'PDF Generator service failed.');
         return;
