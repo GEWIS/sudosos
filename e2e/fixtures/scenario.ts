@@ -1036,6 +1036,131 @@ export const scenario = {
   inspectTransfer(id: number) {
     return runScenario<InspectedTransferResult>(['inspect-transfer', '--id', String(id)]);
   },
+
+  arrangeDebtor(params: {
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    type: 'MEMBER' | 'LOCAL_USER' | 'LOCAL_ADMIN' | 'INVOICE' | 'ORGAN';
+    balanceHistory: Array<{ at: string; cents: number }>;
+    inactive?: boolean;
+    nfc?: boolean;
+    deleted?: boolean;
+  }) {
+    const args = [
+      'arrange-debtor',
+      '--email',
+      params.email,
+      '--type',
+      params.type,
+      '--balance-history',
+      params.balanceHistory.map(({ at, cents }) => `${at}=${cents}`).join(','),
+    ];
+    if (params.firstName !== undefined) args.push('--first-name', params.firstName);
+    if (params.lastName !== undefined) args.push('--last-name', params.lastName);
+    if (params.inactive) args.push('--inactive');
+    if (params.nfc) args.push('--nfc');
+    if (params.deleted) args.push('--deleted');
+    return runScenario<ArrangedDebtorResult>(args);
+  },
+
+  arrangeFineRound(params: { at: string; referenceDate: string; userEmails?: string[] }) {
+    return runScenario<ArrangedFineRoundResult>([
+      'arrange-fine-round',
+      '--at',
+      params.at,
+      '--reference-date',
+      params.referenceDate,
+      ...(params.userEmails ?? []).flatMap((email) => ['--user', email]),
+    ]);
+  },
+
+  arrangeWaiver(params: { email: string; totalCents: number; at: string }) {
+    return runScenario<ArrangedWaiverResult>([
+      'arrange-waiver',
+      '--email',
+      params.email,
+      '--total-cents',
+      String(params.totalCents),
+      '--at',
+      params.at,
+    ]);
+  },
+
+  arrangeIdleUser(params: {
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    balanceCents: number;
+    idleYears: number;
+    warnedAt?: string;
+    chargedAt?: string;
+    feeCents?: number;
+  }) {
+    const args = [
+      'arrange-idle-user',
+      '--email',
+      params.email,
+      '--balance-cents',
+      String(params.balanceCents),
+      '--idle-years',
+      String(params.idleYears),
+    ];
+    if (params.firstName !== undefined) args.push('--first-name', params.firstName);
+    if (params.lastName !== undefined) args.push('--last-name', params.lastName);
+    if (params.warnedAt !== undefined) args.push('--warned-at', params.warnedAt);
+    if (params.chargedAt !== undefined) args.push('--charged-at', params.chargedAt);
+    if (params.feeCents !== undefined) args.push('--fee-cents', String(params.feeCents));
+    return runScenario<ArrangedIdleUserResult>(args);
+  },
+
+  arrangeWriteOff(params: { email: string; at?: string }) {
+    const args = ['arrange-write-off', '--email', params.email];
+    if (params.at !== undefined) args.push('--at', params.at);
+    return runScenario<ArrangedWriteOffResult>(args);
+  },
+
+  arrangeDebtReport(params: { kind: DebtReportKind; from: string; to: string; reference: string }) {
+    return runScenario<ArrangedDebtReportResult>([
+      'arrange-debt-report',
+      '--kind',
+      params.kind,
+      '--from',
+      params.from,
+      '--to',
+      params.to,
+      '--reference',
+      params.reference,
+    ]);
+  },
+
+  inspectDebtReport(params: { id: number; kind: DebtReportKind }) {
+    return runScenario<InspectedDebtReportResult>([
+      'inspect-debt-report',
+      '--id',
+      String(params.id),
+      '--kind',
+      params.kind,
+    ]);
+  },
+
+  inspectDebt(email: string) {
+    return runScenario<InspectedDebtResult>(['inspect-debt', '--email', email]);
+  },
+
+  inspectFineRounds() {
+    return runScenario<InspectedFineRoundsResult>(['inspect-fine-rounds']);
+  },
+
+  inspectDebtAudit(params: { entityType: DebtAuditEntityType; entityId: number }) {
+    return runScenario<InspectedDebtAuditResult>([
+      'inspect-debt-audit',
+      '--entity-type',
+      params.entityType,
+      '--entity-id',
+      String(params.entityId),
+    ]);
+  },
 };
 
 export interface ArrangedPayoutRequestResult {
@@ -1347,6 +1472,208 @@ export interface InspectedSellerPayoutResult {
   pdfIds?: number[];
   auditActions?: string[];
   organBalanceCents?: number;
+}
+
+export type DebtReportKind = 'fines' | 'inactivity-fees';
+
+export type DebtAuditEntityType =
+  | 'Fine'
+  | 'FineHandoutEvent'
+  | 'UserFineGroup'
+  | 'FineReport'
+  | 'WriteOff'
+  | 'InactiveAdministrativeCost'
+  | 'InactiveAdministrativeCostReport';
+
+export interface ArrangedDebtorResult {
+  ok: true;
+  user: {
+    id: number;
+    email: string;
+    firstName: string;
+    lastName: string;
+    type: string;
+    active: boolean;
+    deleted: boolean;
+  };
+  balanceHistory: Array<{ at: string; balanceCents: number }>;
+  balanceCents: number;
+}
+
+export interface ArrangedFineRoundResult {
+  ok: true;
+  roundId: number;
+  createdAt: string;
+  referenceDate: string;
+  fines: Array<{
+    id: number;
+    userId: number;
+    email: string;
+    amountCents: number;
+    transferId: number;
+  }>;
+  movedRoundIds: number[];
+}
+
+export interface ArrangedWaiverResult {
+  ok: true;
+  userId: number;
+  fineGroupId: number;
+  transferId: number;
+  amountCents: number;
+  totalCents: number;
+  balanceCents: number;
+}
+
+export interface ArrangedIdleUserResult {
+  ok: true;
+  user: { id: number; email: string; firstName: string; lastName: string };
+  lastActivity: string;
+  warnedAt: string | null;
+  fee: { id: number; amountCents: number; transferId: number; createdAt: string } | null;
+  balanceCents: number;
+}
+
+export interface ArrangedWriteOffResult {
+  ok: true;
+  writeOffId: number;
+  userId: number;
+  amountCents: number;
+  transferId: number;
+  balanceCents: number;
+}
+
+export interface InspectedDebtReport {
+  id: number;
+  fromDate: string;
+  toDate: string;
+  reference: string;
+  createdById: number;
+  cancelledAt: string | null;
+  count: number;
+  handedOutCents?: number;
+  waivedCount?: number;
+  waivedCents?: number;
+  totalInclVatCents: number;
+  totalExclVatCents: number;
+  vatCents: number;
+  vatPercentage: number;
+}
+
+export interface DebtReportPdfVersion {
+  id: number;
+  createdAt: string;
+  documentVersion: number;
+}
+
+export interface DebtAuditEntry {
+  id: number;
+  createdAt: string;
+  action: string;
+  actorId: number | null;
+  actorName: string;
+  changes: Record<string, unknown> | null;
+}
+
+export interface ArrangedDebtReportResult {
+  ok: true;
+  kind: DebtReportKind;
+  report: InspectedDebtReport;
+  pdfVersions: DebtReportPdfVersion[];
+}
+
+export interface InspectedDebtReportResult {
+  ok: true;
+  kind: DebtReportKind;
+  report: InspectedDebtReport | null;
+  pdfVersions: DebtReportPdfVersion[];
+  audits: DebtAuditEntry[];
+}
+
+export interface InspectedFine {
+  id: number;
+  createdAt: string;
+  amountCents: number;
+  referenceBalanceCents: number | null;
+  transferId: number | null;
+  reported: boolean;
+}
+
+export interface InspectedDebtFine extends InspectedFine {
+  fineGroupId: number;
+  roundId: number;
+}
+
+export interface InspectedWaiver {
+  transferId: number;
+  createdAt: string;
+  amountCents: number;
+  fineGroupId: number;
+}
+
+export interface InspectedDebtResult {
+  ok: true;
+  user: {
+    id: number;
+    email: string;
+    firstName: string;
+    lastName: string;
+    type: string;
+    active: boolean;
+    deleted: boolean;
+    canGoIntoDebt: boolean;
+  };
+  balanceCents: number;
+  inactiveNotificationSentAt: string | null;
+  hasNfc: boolean;
+  currentFines: {
+    id: number;
+    createdAt: string;
+    fines: InspectedDebtFine[];
+    waivers: InspectedWaiver[];
+  } | null;
+  fines: InspectedDebtFine[];
+  waivers: InspectedWaiver[];
+  writeOffs: Array<{
+    id: number;
+    createdAt: string;
+    amountCents: number;
+    transfer: {
+      id: number;
+      createdAt: string;
+      fromId: number | null;
+      toId: number | null;
+      amountCents: number;
+      vatGroup: { id: number; percentage: number } | null;
+    } | null;
+  }>;
+  inactivityFees: Array<{
+    id: number;
+    createdAt: string;
+    amountCents: number;
+    transferId: number;
+    reported: boolean;
+  }>;
+  notifications: Array<{ type: string; handler: string | null; createdAt: string }>;
+}
+
+export interface InspectedFineRoundsResult {
+  ok: true;
+  rounds: Array<{
+    id: number;
+    referenceDate: string;
+    createdAt: string;
+    createdBy: { id: number; name: string } | null;
+    reported: boolean;
+    fines: Array<InspectedFine & { userId: number; email: string }>;
+  }>;
+}
+
+export interface InspectedDebtAuditResult {
+  ok: true;
+  entityType: DebtAuditEntityType;
+  entityId: string;
+  audits: DebtAuditEntry[];
 }
 
 export interface LocalLoginResponse {
