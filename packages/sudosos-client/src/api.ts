@@ -6451,6 +6451,50 @@ export type RootErrorResponseCodeEnum = typeof RootErrorResponseCodeEnum[keyof t
 /**
  * 
  * @export
+ * @interface SalesDayResponse
+ */
+export interface SalesDayResponse {
+    /**
+     * The day in Dutch time (`YYYY-MM-DD`)
+     * @type {string}
+     * @memberof SalesDayResponse
+     */
+    'date': string;
+    /**
+     * 
+     * @type {SalesDayTotalResponse}
+     * @memberof SalesDayResponse
+     */
+    'paid': SalesDayTotalResponse;
+    /**
+     * 
+     * @type {SalesDayTotalResponse}
+     * @memberof SalesDayResponse
+     */
+    'unpaid': SalesDayTotalResponse;
+}
+/**
+ * 
+ * @export
+ * @interface SalesDayTotalResponse
+ */
+export interface SalesDayTotalResponse {
+    /**
+     * Number of transactions with these sales
+     * @type {number}
+     * @memberof SalesDayTotalResponse
+     */
+    'transactionCount': number;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof SalesDayTotalResponse
+     */
+    'totalInclVat': DineroObject;
+}
+/**
+ * 
+ * @export
  * @interface SellerPayoutErrorResponse
  */
 export interface SellerPayoutErrorResponse {
@@ -6483,6 +6527,61 @@ export const SellerPayoutErrorResponseCodeEnum = {
 
 export type SellerPayoutErrorResponseCodeEnum = typeof SellerPayoutErrorResponseCodeEnum[keyof typeof SellerPayoutErrorResponseCodeEnum];
 
+/**
+ * 
+ * @export
+ * @interface SellerPayoutPreviewResponse
+ */
+export interface SellerPayoutPreviewResponse {
+    /**
+     * forId
+     * @type {number}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'forId': number;
+    /**
+     * fromDate
+     * @type {string}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'fromDate': string;
+    /**
+     * tillDate
+     * @type {string}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'tillDate': string;
+    /**
+     * 
+     * @type {ReportDataResponse}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'data': ReportDataResponse;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'totalExclVat': DineroObject;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'totalInclVat': DineroObject;
+    /**
+     * transactionCount
+     * @type {number}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'transactionCount'?: number;
+    /**
+     * The days in the window with sales, oldest first
+     * @type {Array<SalesDayResponse>}
+     * @memberof SellerPayoutPreviewResponse
+     */
+    'days': Array<SalesDayResponse>;
+}
 /**
  * 
  * @export
@@ -24644,6 +24743,61 @@ export const SellerPayoutsApiAxiosParamCreator = function (configuration?: Confi
         },
         /**
          * 
+         * @summary Preview the sales a new seller payout would settle, in total and per day. Creates nothing.
+         * @param {number} requestedById The seller to preview the payout of
+         * @param {string} startDate Start of the window (inclusive)
+         * @param {string} endDate End of the window (exclusive), which may be in the future
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        previewSellerPayout: async (requestedById: number, startDate: string, endDate: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'requestedById' is not null or undefined
+            assertParamExists('previewSellerPayout', 'requestedById', requestedById)
+            // verify required parameter 'startDate' is not null or undefined
+            assertParamExists('previewSellerPayout', 'startDate', startDate)
+            // verify required parameter 'endDate' is not null or undefined
+            assertParamExists('previewSellerPayout', 'endDate', endDate)
+            const localVarPath = `/seller-payouts/preview`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (requestedById !== undefined) {
+                localVarQueryParameter['requestedById'] = requestedById;
+            }
+
+            if (startDate !== undefined) {
+                localVarQueryParameter['startDate'] = startDate;
+            }
+
+            if (endDate !== undefined) {
+                localVarQueryParameter['endDate'] = endDate;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Update an existing seller payout
          * @param {number} id ID of the seller payout that should be updated
          * @param {UpdateSellerPayoutRequest} updateSellerPayoutRequest Updated seller payout
@@ -24807,6 +24961,21 @@ export const SellerPayoutsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Preview the sales a new seller payout would settle, in total and per day. Creates nothing.
+         * @param {number} requestedById The seller to preview the payout of
+         * @param {string} startDate Start of the window (inclusive)
+         * @param {string} endDate End of the window (exclusive), which may be in the future
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async previewSellerPayout(requestedById: number, startDate: string, endDate: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SellerPayoutPreviewResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.previewSellerPayout(requestedById, startDate, endDate, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['SellerPayoutsApi.previewSellerPayout']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Update an existing seller payout
          * @param {number} id ID of the seller payout that should be updated
          * @param {UpdateSellerPayoutRequest} updateSellerPayoutRequest Updated seller payout
@@ -24908,6 +25077,16 @@ export const SellerPayoutsApiFactory = function (configuration?: Configuration, 
          */
         getSingleSellerPayout(requestParameters: SellerPayoutsApiGetSingleSellerPayoutRequest, options?: RawAxiosRequestConfig): AxiosPromise<SellerPayoutResponse> {
             return localVarFp.getSingleSellerPayout(requestParameters.id, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Preview the sales a new seller payout would settle, in total and per day. Creates nothing.
+         * @param {SellerPayoutsApiPreviewSellerPayoutRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        previewSellerPayout(requestParameters: SellerPayoutsApiPreviewSellerPayoutRequest, options?: RawAxiosRequestConfig): AxiosPromise<SellerPayoutPreviewResponse> {
+            return localVarFp.previewSellerPayout(requestParameters.requestedById, requestParameters.startDate, requestParameters.endDate, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -25070,6 +25249,34 @@ export interface SellerPayoutsApiGetSingleSellerPayoutRequest {
 }
 
 /**
+ * Request parameters for previewSellerPayout operation in SellerPayoutsApi.
+ * @export
+ * @interface SellerPayoutsApiPreviewSellerPayoutRequest
+ */
+export interface SellerPayoutsApiPreviewSellerPayoutRequest {
+    /**
+     * The seller to preview the payout of
+     * @type {number}
+     * @memberof SellerPayoutsApiPreviewSellerPayout
+     */
+    readonly requestedById: number
+
+    /**
+     * Start of the window (inclusive)
+     * @type {string}
+     * @memberof SellerPayoutsApiPreviewSellerPayout
+     */
+    readonly startDate: string
+
+    /**
+     * End of the window (exclusive), which may be in the future
+     * @type {string}
+     * @memberof SellerPayoutsApiPreviewSellerPayout
+     */
+    readonly endDate: string
+}
+
+/**
  * Request parameters for updateSellerPayout operation in SellerPayoutsApi.
  * @export
  * @interface SellerPayoutsApiUpdateSellerPayoutRequest
@@ -25191,6 +25398,18 @@ export class SellerPayoutsApi extends BaseAPI {
      */
     public getSingleSellerPayout(requestParameters: SellerPayoutsApiGetSingleSellerPayoutRequest, options?: RawAxiosRequestConfig) {
         return SellerPayoutsApiFp(this.configuration).getSingleSellerPayout(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Preview the sales a new seller payout would settle, in total and per day. Creates nothing.
+     * @param {SellerPayoutsApiPreviewSellerPayoutRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof SellerPayoutsApi
+     */
+    public previewSellerPayout(requestParameters: SellerPayoutsApiPreviewSellerPayoutRequest, options?: RawAxiosRequestConfig) {
+        return SellerPayoutsApiFp(this.configuration).previewSellerPayout(requestParameters.requestedById, requestParameters.startDate, requestParameters.endDate, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
