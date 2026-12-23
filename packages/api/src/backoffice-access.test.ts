@@ -140,6 +140,7 @@ const SELLER_ROLE: PermissionEntry[] = [
   { action: 'get', relation: 'organ', resource: 'Balance', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Transaction', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'Transfer', attributes: ['*'] },
+  { action: 'get', relation: 'organ', resource: 'SellerPayout', attributes: ['*'] },
   { action: 'get', relation: 'all', resource: 'User', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'User', attributes: ['*'] },
   { action: 'get', relation: 'organ', resource: 'FinancialOverview', attributes: ['*'] },
@@ -259,7 +260,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canPreviewUserSync(check)).toBe(true);
   });
 
-  it('grants Seller (organ member) exactly the 5 organ-eligible slices and excludes dead grants', () => {
+  it('grants Seller (organ member) the 6 organ-eligible slices and excludes admin-only slices', () => {
     const check = checkerFor([...USER_ROLE, ...BUYER_ROLE, ...AUTHORIZED_BUYER_ROLE, ...SELLER_ROLE]);
     expect(canOpenBackoffice({ user: { id: 5, type: 'MEMBER' }, token: fullToken, can: check })).toBe(
       true,
@@ -272,7 +273,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canOpenPaymentRequests(check)).toBe(false);
     expect(canOpenDebtAndFines(check)).toBe(false);
     expect(canOpenMemberPayouts(check)).toBe(false);
-    expect(canOpenSellerSettlements(check)).toBe(false);
+    expect(canOpenSellerSettlements(check)).toBe(true);
     expect(canOpenTransactionsTransfers(check)).toBe(true);
     expect(canOpenFinancialReporting(check)).toBe(true);
     expect(canOpenOperations(check)).toBe(false);
@@ -478,17 +479,30 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates SellerSettlements strictly on all get or create SellerPayout', () => {
-    for (const action of ['get', 'create'] as const) {
-      const check = checkerFor([
-        { action, relation: 'all', resource: 'SellerPayout', attributes: ['*'] },
-      ]);
-      expect(canOpenSellerSettlements(check)).toBe(true);
-      expect(hasAnyBackofficeCapability(check)).toBe(true);
-    }
+  it('gates SellerSettlements on get:all or organ-scoped get:organ with active organs', () => {
+    const allGet = checkerFor([
+      { action: 'get', relation: 'all', resource: 'SellerPayout', attributes: ['*'] },
+    ]);
+    expect(canOpenSellerSettlements(allGet)).toBe(true);
+    expect(canOpenSellerSettlements(allGet, [])).toBe(true);
+    expect(hasAnyBackofficeCapability(allGet)).toBe(true);
+
+    const organGet = checkerFor([
+      { action: 'get', relation: 'organ', resource: 'SellerPayout', attributes: ['*'] },
+    ]);
+    expect(canOpenSellerSettlements(organGet)).toBe(true);
+    expect(canOpenSellerSettlements(organGet, [{ id: 10, deleted: false }])).toBe(true);
+    expect(canOpenSellerSettlements(organGet, [{ id: 10, deleted: true }])).toBe(false);
+    expect(canOpenSellerSettlements(organGet, [])).toBe(false);
+    expect(hasAnyBackofficeCapability(organGet)).toBe(true);
+
     expect(
       canOpenSellerSettlements(
-        checkerFor([{ action: 'get', relation: 'organ', resource: 'SellerPayout', attributes: ['*'] }]),
+        checkerFor([
+          { action: 'create', relation: 'all', resource: 'SellerPayout', attributes: ['*'] },
+          { action: 'update', relation: 'all', resource: 'SellerPayout', attributes: ['*'] },
+          { action: 'delete', relation: 'all', resource: 'SellerPayout', attributes: ['*'] },
+        ]),
       ),
     ).toBe(false);
   });
