@@ -4741,6 +4741,12 @@ export interface PaginatedUserToInactiveAdministrativeCostResponse {
      * @memberof PaginatedUserToInactiveAdministrativeCostResponse
      */
     'records': Array<UserToInactiveAdministrativeCostResponse>;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof PaginatedUserToInactiveAdministrativeCostResponse
+     */
+    'administrativeCostValue': DineroObject;
 }
 /**
  * Paginated API Response for the `vat group` entity.
@@ -16548,7 +16554,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -16998,7 +17004,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -17196,7 +17202,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
          * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17669,7 +17675,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Find all users who are eligible for notification or creation of inactive administrative cost
+     * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
      * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
