@@ -130,74 +130,101 @@ export default class TokenMiddleware {
       sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
       return;
     }
+
+    if (!await this.ensureUserActive(req, res)) return;
+    setRequestActor(req.token.user.id);
+
+    if (!await this.resolveTokenRoles(req, res)) return;
+    if (!await this.refreshTokenIfNeeded(req, res, tokenString)) return;
+
+    next();
+  }
+
+  /**
+   * Rejects the token of a deleted user.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async ensureUserActive(req: RequestWithToken, res: Response): Promise<boolean> {
     let deleted: boolean;
     try {
       deleted = await this.options.isUserDeleted(req.token.user.id);
     } catch (error) {
       this.logger.error('token.check_deleted.failed', { userId: req.token.user.id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-      return;
+      return false;
     }
     if (deleted) {
       sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
-      return;
+      return false;
     }
-    setRequestActor(req.token.user.id);
+    return true;
+  }
 
-    // Permission checks match roles by name. Resolve the names from the role ids
-    // in the token, so a deleted role stops counting at once and a role that
-    // reuses its name does not inherit the token.
-    if (Array.isArray(req.token.roleIds)) {
-      try {
-        req.token = { ...req.token, roles: await this.options.resolveRoleNames(req.token.roleIds) };
-      } catch (error) {
-        this.logger.error('token.resolve_roles.failed', { userId: req.token.user.id }, error);
-        sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-        return;
-      }
+  /**
+   * Permission checks match roles by name. Resolve the names from the role ids
+   * in the token, so a deleted role stops counting at once and a role that
+   * reuses its name does not inherit the token.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async resolveTokenRoles(req: RequestWithToken, res: Response): Promise<boolean> {
+    if (!Array.isArray(req.token.roleIds)) return true;
+    try {
+      req.token = { ...req.token, roles: await this.options.resolveRoleNames(req.token.roleIds) };
+      return true;
+    } catch (error) {
+      this.logger.error('token.resolve_roles.failed', { userId: req.token.user.id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return false;
     }
+  }
 
+  /**
+   * Sends a refreshed token in the `Set-Authorization` header once the token is past its
+   * refresh threshold.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async refreshTokenIfNeeded(req: RequestWithToken, res: Response, tokenString: string): Promise<boolean> {
     // There is no need to check if now is after the expiry, as verification would've failed.
     const now = Math.round(new Date().getTime() / 1000);
     const { expiry } = this.options.tokenHandler.getOptions();
     const refreshAfter = req.token.exp - expiry * (1.0 - this.options.refreshFactor);
-    if (now >= refreshAfter) {
-      let resolvedPayload: JsonWebToken | undefined;
-      if (this.options.resolveRefreshPayload) {
-        let refreshed: JsonWebToken | null;
-        try {
-          refreshed = await this.options.resolveRefreshPayload(req.token);
-        } catch (error) {
-          this.logger.error('token.refresh_claims.failed', { userId: req.token.user.id }, error);
-          sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-          return;
-        }
-        if (refreshed === null) {
-          sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
-          return;
-        }
-        resolvedPayload = refreshed;
-      }
-      let newToken: string;
+    if (now < refreshAfter) return true;
+
+    let resolvedPayload: JsonWebToken | undefined;
+    if (this.options.resolveRefreshPayload) {
+      let refreshed: JsonWebToken | null;
       try {
-        newToken = await this.options.tokenHandler.refreshToken(tokenString, randomUUID(), resolvedPayload);
+        refreshed = await this.options.resolveRefreshPayload(req.token);
       } catch (error) {
-        this.logger.error('token.refresh.failed', { userId: req.token.user.id }, error);
+        this.logger.error('token.refresh_claims.failed', { userId: req.token.user.id }, error);
         sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
-        return;
+        return false;
       }
-      if (resolvedPayload) {
-        req.token = {
-          ...resolvedPayload,
-          iat: req.token.iat,
-          exp: req.token.exp,
-          nbf: req.token.nbf,
-        };
+      if (refreshed === null) {
+        sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
+        return false;
       }
-      res.header('Set-Authorization', newToken);
+      resolvedPayload = refreshed;
     }
 
-    next();
+    let newToken: string;
+    try {
+      newToken = await this.options.tokenHandler.refreshToken(tokenString, randomUUID(), resolvedPayload);
+    } catch (error) {
+      this.logger.error('token.refresh.failed', { userId: req.token.user.id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return false;
+    }
+    if (resolvedPayload) {
+      req.token = {
+        ...resolvedPayload,
+        iat: req.token.iat,
+        exp: req.token.exp,
+        nbf: req.token.nbf,
+      };
+    }
+    res.header('Set-Authorization', newToken);
+    return true;
   }
 
   public getMiddleware(): RequestHandler {
