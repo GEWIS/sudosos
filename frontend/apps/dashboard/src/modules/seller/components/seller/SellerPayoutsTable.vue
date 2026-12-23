@@ -96,7 +96,6 @@ import { useToast } from 'openvue/usetoast';
 import { addListenerOnDialogueOverlay } from '@sudosos/sudosos-frontend-common';
 import { formatPrice, formatDateFromString } from '@/utils/formatterUtils';
 import ApiService from '@/services/ApiService';
-import { getSellerPayoutPdfSrc } from '@/utils/urlUtils';
 import { useSellerPayoutStore } from '@/stores/seller-payout.store';
 import { handleError } from '@/utils/errorUtils';
 import { useVerifyPayout } from '@/composables/verifyPayout';
@@ -129,9 +128,14 @@ const viewPayout = (id: number) => {
 const downloadPdf = async (id: number) => {
   downloadingPdf.value = true;
   await ApiService.sellerPayouts
-    .getSellerPayoutReportPdf({ id })
+    .downloadSellerPayoutReportPdf({ id }, { responseType: 'arraybuffer' })
     .then((res) => {
-      if (res.data.pdf) window.location.href = getSellerPayoutPdfSrc(res.data.pdf);
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `SDS-SP-${id}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
     })
     .catch((err) => {
       handleError(err, toast);
