@@ -38,6 +38,9 @@ type KeyOfType<T, V> = keyof {
 /**
  * Defines the mapping from properties on the parameter object, to
  * the respective identifiers in queries.
+ *
+ * {@link QueryFilter.createFilterWhereClause} also supports `relation.property` for nested
+ * properties and `%property%` for a contains search instead of an exact match.
  */
 export interface FilterMapping {
   [key: string]: string;
@@ -89,24 +92,20 @@ export default class QueryFilter {
   ): FindOptionsWhere<any> {
     const where: FindOptionsWhere<any> = {};
 
-    Object.keys(mapping).forEach((param: string) => {
+    Object.entries(mapping).forEach(([param, property]) => {
       const value = params[param];
-      if (value !== undefined) {
-        const property: string = mapping[param];
-        const split = property.split('.');
-        if (split.length === 1 && property.substring(0, 1) === '%') {
-          // No dot, so no nested where clause. However, search starts with a "%"
-          where[property.replace(/^%|%$/g, '')] = this.contains(param, value);
-        } else if (split.length === 1) {
-          where[property] = value;
-        } else {
-          const newMapping: any = {};
-          newMapping[param] = split.slice(1).join('.');
-          where[split[0]] = {
-            ...where[split[0]],
-            ...this.createFilterWhereClause(newMapping, params),
-          };
-        }
+      if (value === undefined) return;
+
+      const [key, ...nestedPath] = property.split('.');
+      if (nestedPath.length > 0) {
+        where[key] = {
+          ...where[key],
+          ...this.createFilterWhereClause({ [param]: nestedPath.join('.') }, params),
+        };
+      } else if (key.startsWith('%')) {
+        where[key.replace(/^%|%$/g, '')] = this.contains(param, value);
+      } else {
+        where[key] = value;
       }
     });
 

@@ -43,6 +43,8 @@ interface HttpErrorLike {
   message?: string;
 }
 
+type MiddlewareErrorResponse = RequestBodyErrorResponse | InternalServerErrorResponse;
+
 /**
  * Turns errors passed to `next(err)` into structured error responses. It must be
  * registered after all routers. Malformed JSON bodies become a `400` validation
@@ -73,27 +75,37 @@ export default class ErrorMiddleware {
     }
 
     const error = (typeof err === 'object' && err !== null ? err : {}) as HttpErrorLike;
-    const status = error.status ?? error.statusCode;
 
     if (error.type === 'entity.parse.failed') {
       sendValidationError(res, ['Malformed JSON request body.']);
       return;
     }
 
+    const { status, code, message } = ErrorMiddleware.classify(error);
+    if (code === 'INTERNAL_SERVER_ERROR') {
+      this.logger.error('request.unhandled_error', { method: req.method, path: req.path }, err);
+    }
+    sendError<MiddlewareErrorResponse>(res, status, code, message);
+  }
+
+  /**
+   * Determines the response for an error. Anything that is not a known client error is a `500`.
+   * @param error - the error passed to `next`.
+   */
+  private static classify(error: HttpErrorLike): MiddlewareErrorResponse & { status: number } {
+    const status = error.status ?? error.statusCode;
+
     if (error.type === 'entity.too.large' || status === 413) {
-      sendError<RequestBodyErrorResponse>(res, 413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
-      return;
+      return { status: 413, code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large.' };
     }
 
     // Other client errors raised while reading the body (unsupported encoding,
     // aborted request, ...). Their messages are marked safe to expose.
     if (error.expose && status !== undefined && status >= 400 && status < 500) {
-      sendError<RequestBodyErrorResponse>(res, status, 'INVALID_REQUEST_BODY', error.message ?? 'Invalid request body.');
-      return;
+      return { status, code: 'INVALID_REQUEST_BODY', message: error.message ?? 'Invalid request body.' };
     }
 
-    this.logger.error('request.unhandled_error', { method: req.method, path: req.path }, err);
-    sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    return { status: 500, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error.' };
   }
 
   /**
