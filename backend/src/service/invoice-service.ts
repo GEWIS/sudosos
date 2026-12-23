@@ -133,6 +133,14 @@ interface DriftedInvoiceRow {
   expected: number | string;
 }
 
+const INVOICE_RELATIONS: FindOptionsRelations<Invoice> = {
+  to: true,
+  invoiceStatus: true,
+  transfer: { to: true, from: true },
+  creditTransfer: { to: true, from: true },
+  pdfs: true,
+};
+
 export default class InvoiceService extends WithManager {
   /**
    * Parses an invoiced row, or its copy on a deleted invoice, to a InvoiceEntryResponse
@@ -288,53 +296,56 @@ export default class InvoiceService extends WithManager {
     });
   }
 
-  private async removeInvoice(invoiceId: number, byId: number): Promise<Invoice | undefined> {
-    // Two deletions of one invoice would each post a credit transfer: run them one after another.
-    await lockRows(this.manager, Invoice, [invoiceId]);
-    const terminalState = await this.getCommittedTerminalState(invoiceId);
-    if (terminalState === InvoiceState.DELETED) {
+  /**
+   * @throws InvalidStateTransitionError when an invoice in this state can no longer be deleted.
+   */
+  private static assertDeletable(state: InvoiceState | null): void {
+    if (state === InvoiceState.DELETED) {
       throw new InvalidStateTransitionError('Invoice is deleted.');
     }
-    if (terminalState === InvoiceState.PAID) {
+    if (state === InvoiceState.PAID) {
       throw new InvalidStateTransitionError('Invoice is paid.');
     }
+  }
 
-    const invoice = await this.manager.findOne(Invoice, { ...InvoiceService.getOptions({ invoiceId, returnInvoiceEntries: true }) });
-    if (!invoice) return undefined;
-
-    if (InvoiceService.isState(invoice, InvoiceState.DELETED)) {
-      throw new InvalidStateTransitionError('Invoice is deleted.');
-    }
-    if (InvoiceService.isState(invoice, InvoiceState.PAID)) {
-      throw new InvalidStateTransitionError('Invoice is paid.');
-    }
-
-    // Lock the recipient row so a concurrent soft-delete cannot race past the check below.
-    await lockRows(this.manager, User, [invoice.to.id]);
-    const recipientQuery = this.manager.createQueryBuilder(User, 'user')
+  /**
+   * Locks the recipient of an invoice, so a concurrent soft-delete cannot race past this check.
+   * @throws InvalidStateTransitionError when the recipient is deleted.
+   */
+  private async lockActiveRecipient(id: number): Promise<void> {
+    await lockRows(this.manager, User, [id]);
+    const query = this.manager.createQueryBuilder(User, 'user')
       .select('user.deleted')
-      .where('user.id = :id', { id: invoice.to.id });
-    if (!Config.get().database.isSqlite) recipientQuery.setLock('pessimistic_read');
-    const recipient = await recipientQuery.getOne();
+      .where('user.id = :id', { id });
+    if (!Config.get().database.isSqlite) query.setLock('pessimistic_read');
+    const recipient = await query.getOne();
     if (!recipient || recipient.deleted) {
       throw new InvalidStateTransitionError('Invoice recipient is deleted.');
     }
+  }
 
-    const amount: DineroObject = invoice.transfer.amountInclVat.toObject();
+  private async removeInvoice(invoiceId: number, byId: number): Promise<Invoice | undefined> {
+    // Two deletions of one invoice would each post a credit transfer: run them one after another.
+    await lockRows(this.manager, Invoice, [invoiceId]);
+    InvoiceService.assertDeletable(await this.getCommittedTerminalState(invoiceId));
+
+    const options = InvoiceService.getOptions({ invoiceId, returnInvoiceEntries: true });
+    const invoice = await this.manager.findOne(Invoice, options);
+    if (!invoice) return undefined;
+    InvoiceService.assertDeletable(getLatestStatus(invoice.invoiceStatus).state);
+
+    await this.lockActiveRecipient(invoice.to.id);
 
     // We create an undo transfer that sends the money back to the void.
-    const undoTransfer: TransferRequest = {
-      amount,
+    const { id: undoTransferId } = await new TransferService(this.manager).createTransfer({
+      amount: invoice.transfer.amountInclVat.toObject(),
       description: 'Deletion of Invoice',
       fromId: invoice.to.id,
       toId: 0,
-    };
-
-    await new TransferService(this.manager).createTransfer(undoTransfer).then(async (response) => {
-      const transfer = await this.manager.findOne(Transfer, { where: { id: response.id } });
-      if (!transfer) throw new InvariantViolationError('Transfer not found during deletion of invoice, aborting');
-      invoice.creditTransfer = transfer;
     });
+    const undoTransfer = await this.manager.findOne(Transfer, { where: { id: undoTransferId } });
+    if (!undoTransfer) throw new InvariantViolationError('Transfer not found during deletion of invoice, aborting');
+    invoice.creditTransfer = undoTransfer;
 
     const invoiceStatus: InvoiceStatus = Object.assign(new InvoiceStatus(), {
       invoice,
@@ -352,12 +363,10 @@ export default class InvoiceService extends WithManager {
     await this.manager.save(DeletedInvoiceEntry, invoice.deletedEntries);
     await this.removeSubTransactionInvoice(invoice);
 
-    await this.manager.save(Invoice, invoice).then(async () => {
-      invoice.invoiceStatus.push(invoiceStatus);
-      await this.manager.save(InvoiceStatus, invoiceStatus);
-    });
+    await this.manager.save(Invoice, invoice);
+    invoice.invoiceStatus.push(invoiceStatus);
+    await this.manager.save(InvoiceStatus, invoiceStatus);
 
-    const options = InvoiceService.getOptions({ invoiceId: invoice.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
   }
 
@@ -416,27 +425,36 @@ export default class InvoiceService extends WithManager {
     return parsed;
   }
 
+  /**
+   * Checks whether an invoice may be updated.
+   * @param current - The current state of the invoice
+   * @param requested - The state to move to, or undefined when only other fields change
+   * @throws InvalidInputError when the update is not allowed.
+   */
+  private static assertUpdatable(current: InvoiceState, requested?: InvoiceState): void {
+    if (requested === InvoiceState.DELETED) {
+      throw new InvalidInputError('Invoice state cannot be set to DELETED; delete the invoice instead.');
+    }
+    if (requested && requested === current) {
+      throw new InvalidInputError('Update state is same as current state.');
+    }
+    if (current === InvoiceState.DELETED) {
+      throw new InvalidInputError('Invoice is deleted.');
+    }
+    if (current === InvoiceState.PAID) {
+      throw new InvalidInputError('Invoice is paid.');
+    }
+    if (requested && requested < current) {
+      throw new InvalidInputError('Invoice state can only move forward.');
+    }
+  }
+
   private async applyInvoiceUpdate(update: UpdateInvoiceParams): Promise<Invoice | undefined> {
     const { byId, invoiceId, state, ...props } = update;
     const base: Invoice = await this.manager.findOne(Invoice, InvoiceService.getOptions({ invoiceId }));
 
     if (!base) return undefined;
-    if (state === InvoiceState.DELETED) {
-      throw new InvalidInputError('Invoice state cannot be set to DELETED; delete the invoice instead.');
-    }
-    if (state && InvoiceService.isState(base, state)) {
-      throw new InvalidInputError('Update state is same as current state.');
-    }
-    if (InvoiceService.isState(base, InvoiceState.DELETED)) {
-      throw new InvalidInputError('Invoice is deleted.');
-    }
-    if (InvoiceService.isState(base, InvoiceState.PAID)) {
-      throw new InvalidInputError('Invoice is paid.');
-    }
-    const { state: currentState } = getLatestStatus(base.invoiceStatus);
-    if (state && state < currentState) {
-      throw new InvalidInputError('Invoice state can only move forward.');
-    }
+    InvoiceService.assertUpdatable(getLatestStatus(base.invoiceStatus).state, state);
 
     if (state) {
       const invoiceStatus: InvoiceStatus = Object.assign(new InvoiceStatus(), {
@@ -700,6 +718,24 @@ export default class InvoiceService extends WithManager {
   }
 
   /**
+   * The fields of a new invoice that come straight from the request.
+   */
+  private static requestedFields(request: CreateInvoiceParams): Partial<Invoice> {
+    return {
+      toId: request.forId,
+      addressee: request.addressee,
+      attention: request.attention,
+      description: request.description,
+      street: request.street,
+      postalCode: request.postalCode,
+      city: request.city,
+      country: request.country,
+      reference: request.reference,
+      date: request.date ? InvoiceService.parseDate(request.date) : new Date(),
+    };
+  }
+
+  /**
    * Builds an unsaved invoice for a PDF preview, without creating a transfer or
    * writing any rows or files.
    * @param invoiceRequest - The invoice request to preview
@@ -723,20 +759,11 @@ export default class InvoiceService extends WithManager {
     const rowsTotal = rows.reduce((sum, row) => sum + row.amount * row.product.priceInclVat.getAmount(), 0);
 
     return Object.assign(new Invoice(), {
-      toId: invoiceRequest.forId,
-      addressee: invoiceRequest.addressee ?? '',
-      attention: invoiceRequest.attention ?? '',
+      ...InvoiceService.requestedFields(invoiceRequest),
       invoiceStatus: [Object.assign(new InvoiceStatus(), {
         state: InvoiceState.CREATED,
         createdAt: new Date(),
       })],
-      description: invoiceRequest.description ?? '',
-      street: invoiceRequest.street ?? '',
-      postalCode: invoiceRequest.postalCode ?? '',
-      city: invoiceRequest.city ?? '',
-      country: invoiceRequest.country ?? '',
-      reference: invoiceRequest.reference ?? '',
-      date: invoiceRequest.date ? InvoiceService.parseDate(invoiceRequest.date) : new Date(),
       subTransactionRows: rows,
       transfer: Object.assign(new Transfer(), {
         amountInclVat: DineroTransformer.Instance.from(invoiceRequest.amount?.amount ?? rowsTotal),
@@ -761,6 +788,33 @@ export default class InvoiceService extends WithManager {
     });
   }
 
+  /**
+   * Loads the transactions of an invoice request, and checks that they can be invoiced
+   * for the requested amount.
+   * @throws NotFoundError when a transaction does not exist.
+   * @throws ConflictError when a transaction is already invoiced.
+   * @throws InvalidInputError when a transaction was paid by card terminal, or the amount is wrong.
+   */
+  private async getTransactionsToInvoice(
+    { transactionIDs, amount }: CreateInvoiceParams,
+  ): Promise<Transaction[]> {
+    const transactions = await this.manager.find(Transaction,
+      TransactionService.getOptions({ id: transactionIDs, includeInvoice: true }));
+    if (transactions.length !== transactionIDs.length) throw new NotFoundError('Transaction not found');
+
+    await this.checkIfInvoiced(transactions);
+
+    const paidByTerminal = await new TransactionService(this.manager)
+      .getTransactionsPaidByTerminal(transactionIDs);
+    if (paidByTerminal.size > 0) {
+      throw new InvalidInputError(`Transactions ${[...paidByTerminal].join(', ')} were paid by card terminal.`);
+    }
+    if (!InvoiceService.amountMatchesTotal(amount, InvoiceService.calculateTransactionsTotal(transactions))) {
+      throw new InvalidInputError('The amount must equal the sum of the selected transactions.');
+    }
+    return transactions;
+  }
+
   private async insertInvoice(invoiceRequest: CreateInvoiceParams): Promise<Invoice> {
     const { forId, byId, transactionIDs } = invoiceRequest;
 
@@ -780,39 +834,13 @@ export default class InvoiceService extends WithManager {
       throw new InvalidInputError('User type cannot be invoiced.');
     }
 
-    const transactions = await this.manager.find(Transaction,
-      TransactionService.getOptions({ id: transactionIDs, includeInvoice: true }));
-    if (transactions.length !== transactionIDs.length) throw new NotFoundError('Transaction not found');
-
-    await this.checkIfInvoiced(transactions);
-
-    const paidByTerminal = await new TransactionService(this.manager)
-      .getTransactionsPaidByTerminal(transactionIDs);
-    if (paidByTerminal.size > 0) {
-      throw new InvalidInputError(`Transactions ${[...paidByTerminal].join(', ')} were paid by card terminal.`);
-    }
-    if (!InvoiceService.amountMatchesTotal(
-      invoiceRequest.amount,
-      InvoiceService.calculateTransactionsTotal(transactions),
-    )) {
-      throw new InvalidInputError('The amount must equal the sum of the selected transactions.');
-    }
-
+    const transactions = await this.getTransactionsToInvoice(invoiceRequest);
     const transfer = await this.createTransfer(forId, transactions, invoiceRequest.amount);
 
     const newInvoice: Invoice = Object.assign(new Invoice(), {
-      toId: forId,
+      ...InvoiceService.requestedFields(invoiceRequest),
       transfer: transfer.id,
-      addressee: invoiceRequest.addressee,
-      attention: invoiceRequest.attention,
       invoiceStatus: [],
-      description: invoiceRequest.description,
-      street: invoiceRequest.street,
-      postalCode:invoiceRequest.postalCode,
-      city: invoiceRequest.city,
-      country: invoiceRequest.country,
-      reference: invoiceRequest.reference,
-      date: invoiceRequest.date ? InvoiceService.parseDate(invoiceRequest.date) : new Date(),
     });
 
     const invoiceStatus: InvoiceStatus = Object.assign(new InvoiceStatus(), {
@@ -822,13 +850,10 @@ export default class InvoiceService extends WithManager {
     });
 
     // The status rows need the invoice id, so save the invoice before its statuses.
-    await this.manager.save(Invoice, newInvoice).then(async () => {
-      newInvoice.invoiceStatus.push(invoiceStatus);
-      await this.manager.save(InvoiceStatus, invoiceStatus);
-
-      const subTransactions = transactions.flatMap((t) => t.subTransactions);
-      await this.setSubTransactionInvoice(newInvoice, subTransactions);
-    });
+    await this.manager.save(Invoice, newInvoice);
+    newInvoice.invoiceStatus.push(invoiceStatus);
+    await this.manager.save(InvoiceStatus, invoiceStatus);
+    await this.setSubTransactionInvoice(newInvoice, transactions.flatMap((t) => t.subTransactions));
 
     const options = InvoiceService.getOptions({ invoiceId: newInvoice.id, returnInvoiceEntries: true });
     return this.manager.findOne(Invoice, options);
@@ -876,49 +901,36 @@ export default class InvoiceService extends WithManager {
       description: '%description%',
     };
 
-    let stateFilter: FindOptionsWhere<Invoice> = { };
-    if (params.latestState !== undefined) {
-      stateFilter.invoiceStatus = {
-        // Only match the latest status of each invoice.
-        id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        state: In([params.latestState].flat()),
-      };
-    }
-
-    const relations: FindOptionsRelations<Invoice> = {
-      to: true,
-      invoiceStatus: true,
-      transfer: { to: true, from: true },
-      creditTransfer: { to: true, from: true },
-      pdfs: true,
-    };
-
-    if (params.returnInvoiceEntries) {
-      relations.subTransactionRows = {
-        product: {
-          vat: true,
-        },
-        subTransaction: {
-          transaction: true,
-        },
-      };
-      relations.deletedEntries = {
-        product: {
-          vat: true,
-        },
-      };
-    }
-
     const where: FindOptionsWhere<Invoice> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
-      ...stateFilter,
+      ...(params.latestState !== undefined ? {
+        invoiceStatus: {
+          // Only match the latest status of each invoice.
+          id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
+          state: In([params.latestState].flat()),
+        },
+      } : {}),
       date: QueryFilter.createFilterWhereDate(params.fromDate, params.tillDate),
     };
 
-    const matchesSearch = params.search === undefined ? undefined : QueryFilter.contains('search', params.search);
-
     const options: FindManyOptions<Invoice> = {
-      where: matchesSearch === undefined ? where : [
+      where,
+      relations: {
+        ...INVOICE_RELATIONS,
+        ...(params.returnInvoiceEntries ? {
+          subTransactionRows: { product: { vat: true }, subTransaction: { transaction: true } },
+          deletedEntries: { product: { vat: true } },
+        } : {}),
+      },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    };
+    if (params.search === undefined) return options;
+
+    // An array of conditions is an OR.
+    const matchesSearch = QueryFilter.contains('search', params.search);
+    return {
+      ...options,
+      where: [
         { ...where, reference: matchesSearch },
         {
           ...where,
@@ -927,10 +939,7 @@ export default class InvoiceService extends WithManager {
             : And(where.description as FindOperator<string>, matchesSearch),
         },
       ],
-      order: { createdAt: 'DESC', id: 'DESC' },
     };
-
-    return { ...options, relations };
   }
 
   /**
@@ -942,13 +951,7 @@ export default class InvoiceService extends WithManager {
       relations: {
         subTransactions: {
           subTransactionRows: {
-            invoice: {
-              to: true,
-              invoiceStatus: { changedBy: true },
-              transfer: { to: true, from: true },
-              creditTransfer: { to: true, from: true },
-              pdfs: true,
-            },
+            invoice: { ...INVOICE_RELATIONS, invoiceStatus: { changedBy: true } },
           },
         },
       },
@@ -1022,13 +1025,7 @@ export default class InvoiceService extends WithManager {
 
     const invoices = await this.manager.find(Invoice, {
       where: { id: In(rows.map((row) => Number(row.id))) },
-      relations: {
-        to: true,
-        invoiceStatus: true,
-        transfer: { to: true, from: true },
-        creditTransfer: { to: true, from: true },
-        pdfs: true,
-      },
+      relations: INVOICE_RELATIONS,
     });
     const byId = new Map(invoices.map((invoice) => [invoice.id, invoice]));
 
