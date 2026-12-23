@@ -25,16 +25,6 @@
 import Config from '../config';
 
 /**
- * Change the timezone of the given date to UTC
- */
-export function dateToUTC(date: Date): Date {
-  const utc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
-    date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds());
-
-  return new Date(utc);
-}
-
-/**
  * Parses a UTC date string, with or without the trailing `Z`. A `Date` is returned as is.
  */
 export function utcToDate(date: string | Date): Date {

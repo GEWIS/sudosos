@@ -23,13 +23,12 @@
  */
 
 import { RequestWithToken } from '../../../middleware/token-middleware';
-import { asBoolean, asNumber } from '../../../helpers/validators';
+import { asNumber } from '../../../helpers/validators';
 import { InactiveAdministrativeCostFilterParameters } from '../../../service/inactive-administrative-cost-service';
 
 export function parseInactiveAdministrativeCostFilterParameters(req: RequestWithToken): InactiveAdministrativeCostFilterParameters {
   return {
     fromId: asNumber(req.query.fromId),
     inactiveAdministrativeCostId: asNumber(req.query.inactiveAdministrativeCostId),
-    notification: asBoolean(req.query.notification),
   };
 }

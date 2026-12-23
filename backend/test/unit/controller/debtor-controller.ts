@@ -143,7 +143,7 @@ describe('DebtorController', () => {
     const userToken = await signTokenFor(localUser, tokenHandler);
 
     const controller = new DebtorController({ specification, roleManager });
-    const userController = new UserController({ specification, roleManager }, tokenHandler);
+    const userController = new UserController({ specification, roleManager });
     app.use(express.json());
     app.use(fileUpload());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());

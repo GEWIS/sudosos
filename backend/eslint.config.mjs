@@ -101,12 +101,10 @@ export default defineConfig([
       'import/external-module-folders': ['node_modules', 'node_modules/@types'],
     },
     rules: {
-      // Environment-dependent rules.
       'no-console': process.env.NODE_ENV === 'production' ? 'error' : 'off',
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
       '@stylistic/linebreak-style': process.env.NODE_ENV === 'production' ? ['error', 'windows'] : ['off', 'windows'],
 
-      // Core rules.
       'class-methods-use-this': 'off',
       'no-loss-of-precision': 'error',
       'no-restricted-syntax': ['error', {
@@ -114,17 +112,14 @@ export default defineConfig([
         message: 'Use `throw new ...Error(...)`.',
       }],
 
-      // Chai rules.
       'chai-friendly/no-unused-expressions': 'error',
       'chai-expect/no-inner-compare': 'error',
       'chai-expect/no-inner-literal': 'error',
       'chai-expect/missing-assertion': 'error',
       'chai-expect/terminating-properties': 'error',
 
-      // Header rule.
       'header/header': ['error', 'NOTICE'],
 
-      // Import rules.
       'import/extensions': ['error', 'ignorePackages', {
         js: 'never',
         mjs: 'never',
@@ -180,7 +175,6 @@ export default defineConfig([
         zones: [srcFromTest, ...serviceToHttp],
       }],
 
-      // TypeScript rules.
       '@typescript-eslint/no-empty-function': ['error', { allow: ['constructors'] }],
       '@typescript-eslint/no-floating-promises': ['error', { checkThenables: true }],
       '@typescript-eslint/await-thenable': ['warn', { allowMixedPromiseArrays: true }],
@@ -227,7 +221,6 @@ export default defineConfig([
       '@typescript-eslint/no-useless-constructor': 'error',
       '@typescript-eslint/return-await': ['error', 'in-try-catch'],
 
-      // Formatting rules moved from @typescript-eslint.
       '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: true }],
       '@stylistic/comma-dangle': ['error', {
         arrays: 'always-multiline',

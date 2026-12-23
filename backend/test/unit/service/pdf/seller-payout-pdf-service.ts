@@ -94,7 +94,6 @@ describe('SellerPayoutPdfService', () => {
     const params = await service.getParameters(payout);
 
     expect(params.reference).to.equal('SDS-SP-0001');
-    expect(params.identifier).to.equal('1');
     expect(params.account).to.equal('Bar Committee');
     expect(params.customerNumber).to.equal('7');
     expect(params.description).to.equal('Some description');

@@ -68,12 +68,7 @@ export interface ContainerFilterParameters {
    */
   containerName?: string;
   ownerId?: number | number[];
-  /**
-   * Filter on containers related to the given user.
-   */
-  userId?: number;
   returnProducts?: boolean;
-  productId?: number;
   returnPointsOfSale?: boolean;
 }
 
