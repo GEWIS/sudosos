@@ -2267,6 +2267,12 @@ export interface CreatePointOfSaleRequest {
     'cashierRoleIds'?: Array<number>;
 }
 /**
+ * @type CreateProduct400Response
+ * @export
+ */
+export type CreateProduct400Response = ProductErrorResponse | ValidationResponse;
+
+/**
  * API Request for creating a `product` entity.
  * @export
  * @interface CreateProductRequest
@@ -5695,7 +5701,8 @@ export const ProductErrorResponseCodeEnum = {
     InvalidFilter: 'INVALID_FILTER',
     OwnerNotFound: 'OWNER_NOT_FOUND',
     ProductNotFound: 'PRODUCT_NOT_FOUND',
-    InvalidUpload: 'INVALID_UPLOAD'
+    InvalidUpload: 'INVALID_UPLOAD',
+    InvalidVatGroup: 'INVALID_VAT_GROUP'
 } as const;
 
 export type ProductErrorResponseCodeEnum = typeof ProductErrorResponseCodeEnum[keyof typeof ProductErrorResponseCodeEnum];
@@ -8698,7 +8705,7 @@ export interface UpdateVatGroupRequest {
      */
     'name': string;
     /**
-     * Whether this group is soft-deleted. Must be false for a new group, and cannot become true while a product uses the group
+     * Whether this group is soft-deleted. Must be false for a new group, and cannot be true while a product uses the group or it is the high VAT group in the server settings
      * @type {boolean}
      * @memberof UpdateVatGroupRequest
      */
@@ -9551,7 +9558,8 @@ export const VatGroupErrorResponseCodeEnum = {
     VatGroupNotFound: 'VAT_GROUP_NOT_FOUND',
     InvalidVatGroup: 'INVALID_VAT_GROUP',
     CannotCreateDeleted: 'CANNOT_CREATE_DELETED',
-    VatGroupInUse: 'VAT_GROUP_IN_USE'
+    VatGroupInUse: 'VAT_GROUP_IN_USE',
+    VatGroupConfigured: 'VAT_GROUP_CONFIGURED'
 } as const;
 
 export type VatGroupErrorResponseCodeEnum = typeof VatGroupErrorResponseCodeEnum[keyof typeof VatGroupErrorResponseCodeEnum];
@@ -9569,7 +9577,7 @@ export interface VatGroupRequest {
      */
     'name': string;
     /**
-     * Whether this group is soft-deleted. Must be false for a new group, and cannot become true while a product uses the group
+     * Whether this group is soft-deleted. Must be false for a new group, and cannot be true while a product uses the group or it is the high VAT group in the server settings
      * @type {boolean}
      * @memberof VatGroupRequest
      */
