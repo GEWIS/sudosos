@@ -127,9 +127,11 @@ A **seller payout** is a payout transfer for a seller over a time range:
 - link those sales to the payout (`SubTransaction.sellerPayoutId`)
 - create a **User → void** transfer for the total amount (`description: Seller payout: <reference>`)
 
-The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, and `GET /seller-payouts/:id/report` is the live report over the window.
+The seller payout PDF prints the linked sales. Its stored versions work like invoice PDFs: `GET /seller-payouts/:id/report/pdfs` lists them, `GET /seller-payouts/:id/report/pdfs/:pdfId/download` returns one, `GET /seller-payouts/:id/report/pdf/download` returns the current one, and `GET /seller-payouts/:id/report` is the live report over the window. The PDF prints the first and last day of the window in Dutch time.
 
 A transaction with a linked sale cannot be updated or deleted. A sale can still be added to a range that was already paid out, by correcting a transaction so that it belongs to this seller. That sale is not linked and shows up as a difference with the live report. `PATCH /seller-payouts/:id` settles it: it sets the new amount, links the sale, and adds a PDF version.
+
+`GET /seller-payouts/preview` shows what a payout over a range would settle before it is created: the sales report over that range, and the days with sales. Each day (in Dutch time) has the number of transactions and the total, split into sales that are already paid out and sales that are not.
 
 A deleted seller payout is **reversed**, not removed: the payout stays visible with `reversedAt`, and a transfer dated now returns the money to the seller. Its sales are unlinked, so they can be corrected or refunded, and the same range can be paid out again with a new number and PDF. The reversed payout keeps the PDFs it already had, but no PDF is made for the reversal, and none is made for a payout that was reversed before it had one.
 

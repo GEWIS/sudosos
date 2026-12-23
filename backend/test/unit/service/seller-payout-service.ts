@@ -115,6 +115,52 @@ describe('SellerPayoutService', () => {
     }));
   };
 
+  describe('#previewSellerPayout', () => {
+    it('should split the sales per Dutch day into paid out and not paid out', async () => {
+      const buyer = await createParty('Preview buyer');
+      const seller = await createParty('Preview seller');
+      const other = await createParty('Other seller');
+      const price = (await loadTemplate()).subTransactionRows[0].product.priceInclVat.getAmount();
+
+      // Just before and after midnight in Amsterdam, in winter time (+01:00).
+      const paidSale = await createSale(new Date('2023-01-14T23:59:59+01:00'), buyer, [seller]);
+      await SubTransaction.update({ transaction: { id: paidSale.id } }, { sellerPayoutId: ctx.sellerPayouts[0].id });
+      await createSale(new Date('2023-01-15T00:00:00+01:00'), buyer, [seller, other]);
+      // One transaction with two sales of this seller, hours later on the same day.
+      await createSale(new Date('2023-01-15T22:30:00+01:00'), buyer, [seller, seller]);
+      // Just after midnight in summer time (+02:00), when it is still the day before in winter time.
+      await createSale(new Date('2023-07-02T00:30:00+02:00'), buyer, [seller]);
+      // Outside the window: the end is exclusive.
+      const endDate = new Date('2023-07-03T00:00:00+02:00');
+      await createSale(endDate, buyer, [seller]);
+
+      const { report, days } = await new SellerPayoutService().previewSellerPayout({
+        requestedById: seller.id, startDate: new Date('2023-01-14T00:00:00+01:00'), endDate,
+      });
+
+      const actual = days.map(({ date, paid, unpaid }) => ({
+        date,
+        paid: [paid.transactionCount, paid.totalInclVat.getAmount()],
+        unpaid: [unpaid.transactionCount, unpaid.totalInclVat.getAmount()],
+      }));
+      expect(actual).to.deep.equal([
+        { date: '2023-01-14', paid: [1, price], unpaid: [0, 0] },
+        { date: '2023-01-15', paid: [0, 0], unpaid: [2, 3 * price] },
+        { date: '2023-07-02', paid: [0, 0], unpaid: [1, price] },
+      ]);
+      expect(report.totalInclVat.getAmount()).to.equal(5 * price);
+      expect(report.transactionCount).to.equal(4);
+    });
+    it('should return no days when the seller has no sales in the window', async () => {
+      const seller = await createParty('Seller without sales');
+      const { report, days } = await new SellerPayoutService().previewSellerPayout({
+        requestedById: seller.id, startDate: new Date('2023-01-01'), endDate: new Date('2023-02-01'),
+      });
+      expect(days).to.deep.equal([]);
+      expect(report.totalInclVat.getAmount()).to.equal(0);
+    });
+  });
+
   describe('#getSellerPayouts', () => {
     it('should return all sellerPayouts', async () => {
       const service = new SellerPayoutService();

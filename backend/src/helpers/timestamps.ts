@@ -66,3 +66,19 @@ export function toLocalMySQLString(date: Date): string {
 export function toMySQLString(date: Date): string {
   return Config.get().database.isSqlite ? toUTCMySQLString(date) : toLocalMySQLString(date);
 }
+
+/**
+ * Formats the day of the date in Dutch notation (`31-3-2026`) and Dutch time,
+ * whatever timezone the server runs in.
+ */
+export function formatDutchDate(date: Date): string {
+  return date.toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' });
+}
+
+/**
+ * Formats the last day that falls in a period with the given exclusive end, like
+ * `formatDutchDate`. A period that ends at midnight does not include the day that starts then.
+ */
+export function formatLastIncludedDutchDate(exclusiveEnd: Date): string {
+  return formatDutchDate(new Date(exclusiveEnd.getTime() - 1));
+}

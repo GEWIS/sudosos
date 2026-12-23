@@ -28,8 +28,9 @@ import SellerPayoutPdf from '../../../../src/entity/file/seller-payout-pdf';
 import { PdfCompiler } from '../../../../src/service/pdf/pdf-service';
 
 describe('SellerPayoutPdfService', () => {
-  const startDate = new Date('2022-01-01');
-  const endDate = new Date('2022-12-31');
+  // March 2026 in Amsterdam time; the clock moves to summer time on 29 March.
+  const startDate = new Date('2026-03-01T00:00:00+01:00');
+  const endDate = new Date('2026-04-01T00:00:00+02:00');
 
   const payout = {
     id: 1,
@@ -97,8 +98,8 @@ describe('SellerPayoutPdfService', () => {
     expect(params.account).to.equal('Bar Committee');
     expect(params.customerNumber).to.equal('7');
     expect(params.description).to.equal('Some description');
-    expect(params.startDate).to.equal(startDate.toLocaleDateString('nl-NL'));
-    expect(params.endDate).to.equal(endDate.toLocaleDateString('nl-NL'));
+    expect(params.startDate).to.equal('1-3-2026');
+    expect(params.endDate).to.equal('31-3-2026');
 
     // Line items sorted by description (Beer before Cola), amounts in euros.
     expect(params.lineItems.map((it) => it.description)).to.deep.equal(['Beer', 'Cola']);

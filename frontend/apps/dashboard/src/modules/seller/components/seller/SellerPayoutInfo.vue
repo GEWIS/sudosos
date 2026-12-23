@@ -103,7 +103,6 @@ import type { PdfVersionResponse, SellerPayoutResponse } from '@gewis/sudosos-cl
 import { useSellerPayoutStore } from '@/stores/seller-payout.store';
 import { formatDateAndTime, formatDateFromString, formatPrice } from '@/utils/formatterUtils';
 import { useVerifyPayout } from '@/composables/verifyPayout';
-import { getSellerPayoutPdfSrc } from '@/utils/urlUtils';
 import { handleError } from '@/utils/errorUtils';
 import ApiService from '@/services/ApiService';
 import ActionButton from '@/components/ActionButton.vue';
@@ -219,12 +218,21 @@ const updatePayoutAmount = async () => {
     });
 };
 
+const savePdf = (data: string, fileName: string) => {
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+};
+
 const downloadPdf = async (id: number) => {
   downloadingPdf.value = true;
   await ApiService.sellerPayouts
-    .getSellerPayoutReportPdf({ id })
+    .downloadSellerPayoutReportPdf({ id }, { responseType: 'arraybuffer' })
     .then((res) => {
-      if (res.data.pdf) window.location.href = getSellerPayoutPdfSrc(res.data.pdf);
+      savePdf(res.data, `SDS-SP-${id}.pdf`);
     })
     .catch((err) => {
       handleError(err, toast);
@@ -238,13 +246,7 @@ const downloadPdfVersion = async (pdfId: number) => {
   await ApiService.sellerPayouts
     .downloadSellerPayoutReportPdfVersion({ id: props.payoutId, pdfId }, { responseType: 'arraybuffer' })
     .then((res) => {
-      const blob = new Blob([res.data], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `SDS-SP-${props.payoutId}-${pdfId}.pdf`;
-      link.click();
-      URL.revokeObjectURL(url);
+      savePdf(res.data, `SDS-SP-${props.payoutId}-${pdfId}.pdf`);
     })
     .catch((err) => {
       handleError(err, toast);

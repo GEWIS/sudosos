@@ -50,6 +50,12 @@
  * be paid out twice. The refusal only checks date ranges though, not whether the prior
  * payout still matches its window.
  *
+ * ### Previewing a window
+ * `GET /seller-payouts/preview` returns the sales report that a new payout over a window would
+ * settle, without creating anything. It also lists the days with sales in Dutch time, split
+ * into sales that a payout already paid out and sales that are not paid out yet, so the
+ * treasurer can pick the days of an activity.
+ *
  * ### One transfer, no approval step
  * Unlike a {@link payout-requests!PayoutRequest | PayoutRequest}, a seller-payout has no
  * status state machine. It is treasurer-initiated and lands already-final. `POST
@@ -70,10 +76,11 @@
  *
  * ### Inspecting the window
  * `GET /seller-payouts/{id}/report` returns the live sales report for the stored window
- * (see the drift note above). `GET /seller-payouts/{id}/report/pdf` stores the printable
- * version using `SellerPayoutPdfService`, with the period and the `reference` printed on
- * it. It prints the linked sales. A `PATCH` that links more sales adds a new version, and
- * earlier versions are kept (`GET /seller-payouts/{id}/report/pdfs`).
+ * (see the drift note above). `GET /seller-payouts/{id}/report/pdf/download` returns the
+ * printable version that `SellerPayoutPdfService` stores, with the first and last day of the
+ * period in Dutch time and the `reference` printed on it. It prints the linked sales. A
+ * `PATCH` that links more sales adds a new version, and earlier versions are kept
+ * (`GET /seller-payouts/{id}/report/pdfs`).
  *
  * @module seller-payouts
  * @mergeTarget
