@@ -30,7 +30,7 @@ import RoleManager from '../../../rbac/role-manager';
 import { EntityManager } from 'typeorm';
 import { getLDAPConnection, LDAPGroup, LDAPUser } from '../../../helpers/ad';
 import RBACService from '../../rbac-service';
-import log4js, { Logger } from 'log4js';
+import { getConfiguredLogger } from '../../../helpers/logging';
 import { UserSyncService } from './user-sync-service';
 import Config from '../../../config';
 import Role from '../../../entity/rbac/role';
@@ -40,7 +40,7 @@ import AuthenticationService from '../../authentication-service';
 import AuditService from '../../audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../../../entity/audit/audit-log-entry';
 import { runInTransaction } from '../../../database/with-manager';
-import { ConfigurationError, OpenDepositsError } from '../../../errors';
+import { ConfigurationError } from '../../../errors';
 
 export default class LdapSyncService extends UserSyncService {
   targets = [UserType.ORGAN, UserType.MEMBER, UserType.INTEGRATION];
@@ -54,7 +54,7 @@ export default class LdapSyncService extends UserSyncService {
 
   private readonly createClient: () => Promise<Client | undefined>;
 
-  private logger: Logger = log4js.getLogger('LdapSyncService');
+  protected logger = getConfiguredLogger('LdapSyncService');
 
   constructor(
     roleManager: RoleManager,
@@ -65,7 +65,6 @@ export default class LdapSyncService extends UserSyncService {
     if (!Config.get().ldap.enabled) throw new ConfigurationError('LDAP is not enabled');
 
     super(manager);
-    this.configureLogger(this.logger);
     this.roleManager = roleManager;
     this.adService = adService ?? new ADService(this.manager);
     this.createClient = createClient;
@@ -167,16 +166,7 @@ export default class LdapSyncService extends UserSyncService {
       if (user.type === UserType.ORGAN) {
         await new AuthenticationService(this.manager).setMemberAuthenticator([], user, SystemActor.LDAP_SYNC);
       }
-      try {
-        const resolvedDepositIds = shouldDelete ? await new UserService(this.manager).resolveOpenDeposits(user.id) : [];
-        await this.closeUser(user, shouldDelete, SystemActor.LDAP_SYNC, resolvedDepositIds);
-      } catch (e) {
-        if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
-        // An open deposit blocks deletion; deactivate the account so it cannot
-        // keep being used while the deposit settles.
-        this.logger.warn('ldap_sync.down.open_deposits', { id: user.id, depositIds: e.depositIds });
-        await this.closeUser(user, false, SystemActor.LDAP_SYNC);
-      }
+      await this.closeOrDeactivateUser(user, shouldDelete, SystemActor.LDAP_SYNC);
     }
   }
 

@@ -28,10 +28,14 @@ import UserService from '../../user-service';
 import AuditService from '../../audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../../../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../../../helpers/lock-users';
+import { getConfiguredLogger } from '../../../helpers/logging';
+import { OpenDepositsError } from '../../../errors';
 
 export abstract class UserSyncService extends SyncService<User> {
 
   targets: UserType[];
+
+  protected logger = getConfiguredLogger('UserSyncService');
 
   guard(user: User): Promise<boolean> {
     return Promise.resolve(this.targets.includes(user.type));
@@ -40,6 +44,28 @@ export abstract class UserSyncService extends SyncService<User> {
   protected abstract sync(user: User, isDryRun?: boolean): Promise<boolean>;
 
   abstract down(user: User, isDryRun?: boolean): Promise<void>;
+
+  /**
+   * Closes a user account and records the change. When an open deposit blocks deletion, the
+   * account is only deactivated, so it cannot keep being used while the deposit settles.
+   * @param user - The user to close.
+   * @param shouldDelete - Whether to delete the user instead of only deactivating them.
+   * @param actor - The system part that closed the account, recorded in the audit log.
+   * @returns The closed user, or undefined when they no longer exist.
+   */
+  protected async closeOrDeactivateUser(
+    user: User, shouldDelete: boolean, actor: SystemActor,
+  ): Promise<User | undefined> {
+    if (!shouldDelete) return this.closeUser(user, false, actor);
+    try {
+      const resolvedDepositIds = await new UserService(this.manager).resolveOpenDeposits(user.id);
+      return await this.closeUser(user, true, actor, resolvedDepositIds);
+    } catch (e) {
+      if (!(e instanceof OpenDepositsError)) throw e;
+      this.logger.warn('user_sync.down.open_deposits', { id: user.id, depositIds: e.depositIds });
+      return this.closeUser(user, false, actor);
+    }
+  }
 
   /**
    * Closes a user account and records the change, locking the user for the work.
