@@ -147,7 +147,8 @@ export default class TerminalPaymentService extends WithManager {
     // authorised cashier or LOCAL_ADMIN for both createdBy and actor). Skip
     // the general POS check here and enforce the terminal policy once below.
     const verification = await this.transactionService.verifyTransaction(
-      params.transaction, false, undefined, posTokenPosId, { skipPosAuthorization: true },
+      params.transaction, false, undefined, posTokenPosId,
+      { skipPosAuthorization: true, allowPointOfSaleBuyer: true },
     );
     if (!verification.valid) {
       return verification;
@@ -456,7 +457,8 @@ export default class TerminalPaymentService extends WithManager {
       // going inactive, POS access changing, or the point of sale, a container or a product being
       // deleted after the payment started must not block it.
       const { valid, context } = await transactionService.verifyTransaction(
-        transactionReq, true, undefined, undefined, { allowDeletedCatalogue: true },
+        transactionReq, true, undefined, undefined,
+        { allowDeletedCatalogue: true, allowPointOfSaleBuyer: true },
       );
       if (!valid) throw new ConflictError('Stored transaction is invalid');
       if (!context) throw new InvariantViolationError('No context given');

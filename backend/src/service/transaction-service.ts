@@ -486,13 +486,17 @@ export default class TransactionService extends WithManager {
    * @param verifyOptions.skipPosAuthorization - do not check who may sell at the point of sale
    * @param verifyOptions.allowDeletedCatalogue - accept a point of sale, containers and products
    * that were soft-deleted since, for a sale that has already been paid
+   * @param verifyOptions.allowPointOfSaleBuyer - accept the account of a point of sale as buyer,
+   * for a terminal payment, which credits that account with the same amount
    */
   public async verifyTransaction(
     req: TransactionRequest,
     isUpdate?: boolean,
     actor?: User,
     posTokenPosId?: number,
-    verifyOptions?: { skipPosAuthorization?: boolean, allowDeletedCatalogue?: boolean },
+    verifyOptions?: {
+      skipPosAuthorization?: boolean, allowDeletedCatalogue?: boolean, allowPointOfSaleBuyer?: boolean,
+    },
   ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
     const context: TransactionContext = {
       users: new Map(),
@@ -525,7 +529,15 @@ export default class TransactionService extends WithManager {
     users.forEach((user) => context.users.set(user.id, user));
 
     const fromUser = context.users.get(req.from);
-    if (!fromUser || fromUser.type === UserType.ORGAN) {
+    const allowedBuyerTypes = [
+      UserType.MEMBER,
+      UserType.LOCAL_USER,
+      UserType.LOCAL_ADMIN,
+      UserType.INVOICE,
+      ...(verifyOptions?.allowPointOfSaleBuyer ? [UserType.POINT_OF_SALE] : []),
+    ];
+    // Organs, integration accounts and (outside terminal payments) till accounts cannot buy.
+    if (!fromUser || !allowedBuyerTypes.includes(fromUser.type)) {
       return { valid: false };
     }
 

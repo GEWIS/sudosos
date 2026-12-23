@@ -23,7 +23,8 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - product revisions exist and match the request
 - container/POS configuration matches (what is available where)
 - debt rules (`canGoIntoDebt` for the buyer)
-- the buyer is not an organ and is never one of the sellers (`TransactionService.verifyTransaction`)
+- the buyer is not an organ or an `INTEGRATION` account and is never one of the sellers (`TransactionService.verifyTransaction`)
+- the buyer is not a `POINT_OF_SALE` account, which has no balance. Only a terminal payment books a sale on one. Creating, validating and correcting a transaction answer `400 INVALID_TRANSACTION`
 - POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
 - POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
 
