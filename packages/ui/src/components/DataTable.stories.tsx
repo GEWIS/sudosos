@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ColumnDef } from '@tanstack/react-table';
+import { useState } from 'react';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { Badge } from './Badge';
-import { DataTable } from './DataTable';
+import { DataTable, type DataTableSort } from './DataTable';
 
 interface SampleMutation {
   id: number;
@@ -66,5 +67,40 @@ export const ClickableRows: Story = {
     await expect(onRowClick).toHaveBeenCalledWith(sampleRows[0]);
     await userEvent.click(canvas.getByText('Borrel purchase'));
     await expect(onRowClick).toHaveBeenCalledTimes(1);
+  },
+};
+
+function SortedTable() {
+  const [sort, setSort] = useState<DataTableSort>({ id: 'description', direction: 'asc' });
+  const rows = [...sampleRows].sort((a, b) => {
+    const order = a.description.localeCompare(b.description);
+    return sort.direction === 'asc' ? order : -order;
+  });
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      sorting={{
+        columnIds: ['description'],
+        current: sort,
+        onSort: (id) => setSort({ id, direction: sort.direction === 'asc' ? 'desc' : 'asc' }),
+      }}
+    />
+  );
+}
+
+export const Sortable: Story = {
+  render: () => <SortedTable />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const header = canvas.getByRole('columnheader', { name: 'Description' });
+    await expect(header).toHaveAttribute('aria-sort', 'ascending');
+    await userEvent.tab();
+    await expect(within(header).getByRole('button')).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect(header).toHaveAttribute('aria-sort', 'descending');
+    await expect(canvas.getAllByRole('row')[1]).toHaveTextContent('Stripe top-up');
+    const amount = canvas.getByRole('columnheader', { name: 'Amount' });
+    await expect(within(amount).queryByRole('button')).toBeNull();
   },
 };

@@ -50,7 +50,15 @@ export {
   type ComboboxProps,
   type ComboboxStatus,
 } from './components/Combobox';
-export { DataTable, type ColumnDef, type DataTableProps } from './components/DataTable';
+export {
+  DataTable,
+  type CellContext,
+  type ColumnDef,
+  type DataTableProps,
+  type DataTableSort,
+  type DataTableSorting,
+  type HeaderContext,
+} from './components/DataTable';
 export {
   CopyableField,
   type CopyableFieldLabels,
@@ -83,6 +91,7 @@ export {
   type DropdownMenuRadioItemProps,
   type DropdownMenuSeparatorProps,
 } from './components/DropdownMenu';
+export { DatePicker, type DatePickerLabels, type DatePickerProps } from './components/DatePicker';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState';
 export { FormField, type FormFieldProps } from './components/FormField';
 export { Input, type InputProps } from './components/Input';
@@ -111,6 +120,7 @@ export {
   type SelectTriggerProps,
 } from './components/Select';
 export { Skeleton, type SkeletonProps } from './components/Skeleton';
+export { Stepper, type StepperProps, type StepperStep } from './components/Stepper';
 export { Collapse, collapseEase, type CollapseProps } from './components/Collapse';
 export {
   StoryDeck,
