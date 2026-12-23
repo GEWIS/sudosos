@@ -78,6 +78,7 @@ export const usePointOfSaleStore = defineStore('pointOfSale', {
         name: pos.name,
         useAuthentication: pos.useAuthentication,
         containers,
+        revision: pos.revision,
       };
       return this.updatePointOfSale(posId, updatePointOfSaleRequest);
     },

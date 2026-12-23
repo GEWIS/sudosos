@@ -65,8 +65,9 @@ const updateFieldValues = (p: PointOfSaleWithContainersResponse) => {
   const useAuthentication = p.useAuthentication;
   const containers = p.containers.map((c) => c.id);
   const cashierRoleIds = p.cashierRoles.map((c) => c.id);
+  const revision = p.revision;
 
-  form.context.resetForm({ values: { name, useAuthentication, cashierRoleIds, containers } });
+  form.context.resetForm({ values: { name, useAuthentication, cashierRoleIds, containers, revision } });
 };
 
 const { t } = useI18n();
@@ -105,6 +106,14 @@ watch(
   () => pointOfSale.value,
   (newValue) => {
     updateFieldValues(newValue!);
+  },
+);
+
+// Every save gives the point of sale a new revision, also a container change elsewhere on the page.
+watch(
+  () => posStore.pointsOfSaleWithContainers[props.posId],
+  (updated) => {
+    if (updated) pointOfSale.value = updated;
   },
 );
 
