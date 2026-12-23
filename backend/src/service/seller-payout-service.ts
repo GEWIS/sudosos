@@ -31,20 +31,23 @@ import QueryFilter, { FilterMapping } from '../helpers/query-filter';
 import SellerPayout from '../entity/transactions/payout/seller-payout';
 import { PaginationParameters } from '../helpers/pagination';
 import { UpdateSellerPayoutRequest } from '../controller/request/seller-payout-request';
-import Dinero from 'dinero.js';
 import TransferService from './transfer-service';
-import User from '../entity/user/user';
+import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
 import { SellerPayoutPreviewResponse, SellerPayoutResponse } from '../controller/response/seller-payout-response';
-import ReportService, { SalesDay, SalesReportService } from './report-service';
+import ReportService, { SalesDay, SalesReportService, SellerPayoutReportService } from './report-service';
 import { SalesReport } from '../entity/report/report';
 import WithManager from '../database/with-manager';
 import SubTransaction from '../entity/transactions/sub-transaction';
-import { ConflictError, InvariantViolationError, NotFoundError } from '../errors';
+import {
+  ConflictError, InvariantViolationError, NotFoundError, SellerPayoutNotAllowedError,
+} from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { lockRows, runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import { toMySQLString } from '../helpers/timestamps';
+
+const TRANSFER_DESCRIPTION_PREFIX = 'Seller payout: ';
 
 export interface SellerPayoutFilterParameters {
   sellerPayoutId?: number;
@@ -121,10 +124,14 @@ export default class SellerPayoutService extends WithManager {
    * Get the sales that a new payout of the seller over this window would settle, and on which
    * days they were made. Creates nothing, and does not check for overlapping payouts.
    * @throws NotFoundError when the seller does not exist or is deleted.
+   * @throws SellerPayoutNotAllowedError when the seller is not an organ.
    */
   public async previewSellerPayout({ requestedById, startDate, endDate }: SellerPayoutWindow): Promise<SellerPayoutPreview> {
     const seller = await this.manager.findOne(User, UserService.getOptions({ id: requestedById }));
     if (!seller) throw new NotFoundError(`User with ID "${requestedById}" not found.`);
+    if (seller.type !== UserType.ORGAN) {
+      throw new SellerPayoutNotAllowedError('INVALID_USER_TYPE', 'Only organs can get a seller payout.');
+    }
 
     const service = new SalesReportService(this.manager);
     const parameters = { forId: requestedById, fromDate: startDate, tillDate: endDate };
@@ -140,6 +147,7 @@ export default class SellerPayoutService extends WithManager {
    * @param params - The seller, the reference and the period to settle
    * @param actor - The user creating the payout, recorded in the audit log
    * @throws NotFoundError when the seller does not exist or is deleted.
+   * @throws SellerPayoutNotAllowedError when the seller is not an organ, or has no sales in the period.
    * @throws ConflictError when the window overlaps a payout of the seller that is not reversed.
    */
   public async createSellerPayout(params: CreateSellerPayoutParams, actor: User): Promise<SellerPayout> {
@@ -169,24 +177,29 @@ export default class SellerPayoutService extends WithManager {
     if (!requestedBy) {
       throw new NotFoundError(`User with ID "${params.requestedById}" not found.`);
     }
+    if (requestedBy.type !== UserType.ORGAN) {
+      throw new SellerPayoutNotAllowedError('INVALID_USER_TYPE', 'Only organs can get a seller payout.');
+    }
 
-    const report = await new SalesReportService(this.manager).getReport({
-      forId: params.requestedById,
-      fromDate: params.startDate,
-      tillDate:params.endDate,
-    });
-    const amount = report.totalInclVat;
+    const { totalInclVat: amount } = await new SalesReportService(this.manager).getTotals(
+      params.requestedById, params.startDate, params.endDate,
+    );
+    if (amount.getAmount() <= 0) {
+      throw new SellerPayoutNotAllowedError('EMPTY_WINDOW', 'The seller has no sales in this period.');
+    }
 
+    const reference = params.reference.trim();
     const transfer = await new TransferService(this.manager).createTransfer({
       createdAt: params.endDate.toISOString(),
       amount: amount.toObject(),
-      description: `Seller payout: ${params.reference}`,
+      description: `${TRANSFER_DESCRIPTION_PREFIX}${reference}`,
       fromId: params.requestedById,
       toId: null,
     });
 
     const payout = await this.manager.getRepository(SellerPayout).save({
       ...params,
+      reference,
       requestedBy,
       amount,
       transfer,
@@ -257,13 +270,15 @@ export default class SellerPayoutService extends WithManager {
   }
 
   /**
-   * Update an existing seller payout, together with the audit entry for it. The new amount
-   * settles the whole window, so sales in it that were not paid out yet are linked too.
+   * Reconcile an existing seller payout, together with the audit entry for it. Sales in its
+   * window that were not paid out yet are linked, and the amount becomes the total of the
+   * linked sales, so the payout, its transfer and its PDF always agree.
    * @param id - Database id of the payout
-   * @param params - The new amount; the period stays the same
+   * @param params - The new reference, if it changes; the period stays the same
    * @param actor - The user updating the payout, recorded in the audit log
    * @throws NotFoundError when the payout does not exist.
    * @throws ConflictError when the payout is reversed.
+   * @throws SellerPayoutNotAllowedError when the seller is deleted, or the payout has no sales.
    */
   public async updateSellerPayout(id: number, params: UpdateSellerPayoutRequest, actor: User): Promise<SellerPayout> {
     return this.withLockedSellerPayout(id, (service, payout) => service.updateInTransaction(payout, params, actor));
@@ -272,26 +287,31 @@ export default class SellerPayoutService extends WithManager {
   private async updateInTransaction(
     payout: SellerPayout, params: UpdateSellerPayoutRequest, actor: User,
   ): Promise<SellerPayout> {
-    const { id, transfer } = payout;
-    const before = { amount: payout.amount.toObject() };
-    const { amount: amountReq, ...rest } = params;
-    const amount = Dinero(amountReq);
-    await this.manager.getRepository(SellerPayout).update(id, {
-      amount,
-      ...rest,
-    });
+    const { id, transfer, requestedBy, startDate, endDate } = payout;
+    if (requestedBy.deleted) throw new SellerPayoutNotAllowedError('USER_DELETED', 'The seller is deleted.');
+
+    await this.linkSales(payout);
+    const { totalInclVat: amount } = await new SellerPayoutReportService(id, this.manager)
+      .getTotals(requestedBy.id, startDate, endDate);
+    if (amount.getAmount() <= 0) {
+      throw new SellerPayoutNotAllowedError('EMPTY_WINDOW', 'The seller payout has no sales.');
+    }
+
+    const before = { amount: payout.amount.toObject(), reference: payout.reference };
+    const reference = params.reference?.trim() ?? payout.reference;
+    await this.manager.getRepository(SellerPayout).update(id, { amount, reference });
 
     transfer.amountInclVat = amount;
+    transfer.description = `${TRANSFER_DESCRIPTION_PREFIX}${reference}`;
     await this.manager.save(transfer);
     await new TransferService(this.manager).invalidateBalanceCaches(transfer);
-    await this.linkSales(payout);
 
     const [[updated]] = await this.getSellerPayouts({ sellerPayoutId: id });
     await new AuditService(this.manager).log(actor, {
       action: AuditAction.SELLER_PAYOUT_UPDATE,
       entityType: AuditEntityType.SELLER_PAYOUT,
       entityId: id,
-      changes: AuditService.diff(before, { amount: updated.amount.toObject() }),
+      changes: AuditService.diff(before, { amount: updated.amount.toObject(), reference: updated.reference }),
     });
     return updated;
   }
