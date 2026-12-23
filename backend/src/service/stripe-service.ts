@@ -180,7 +180,8 @@ export default class StripeService extends WithManager {
     const since = now.getTime() - DEPOSIT_RESERVATION_WINDOW_MS;
     return deposits.filter((d) => {
       const states = new Set(d.stripePaymentIntent.paymentIntentStatuses.map((s) => s.state));
-      if (states.has(StripePaymentIntentState.CANCELLED)) return false;
+      // Stripe accepted a cancellation through the API before the webhook records its status.
+      if (d.stripePaymentIntent.cancelledWithAPI || states.has(StripePaymentIntentState.CANCELLED)) return false;
       if (states.has(StripePaymentIntentState.PROCESSING) && !states.has(StripePaymentIntentState.SUCCEEDED)
         && !states.has(StripePaymentIntentState.FAILED)) return true;
       return d.createdAt.getTime() >= since;

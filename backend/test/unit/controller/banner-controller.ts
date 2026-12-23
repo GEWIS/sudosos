@@ -479,7 +479,7 @@ describe('BannerController', async (): Promise<void> => {
   });
 
   describe('POST /banners', () => {
-    it('should store the given banner in the database and return an HTTP 200 and the banner if admin', async () => {
+    it('should store the given banner in the database and return an HTTP 201 and the banner if admin', async () => {
       const count = await Banner.count();
       const res = await request(ctx.app)
         .post('/banners')
@@ -514,6 +514,8 @@ describe('BannerController', async (): Promise<void> => {
         expect(entry.actor.id).to.equal(ctx.adminUser.id);
         expect(entry.changes).to.deep.equal({
           name: ctx.validBannerReq.name,
+          duration: ctx.validBannerReq.duration,
+          active: ctx.validBannerReq.active,
           startDate: new Date(ctx.validBannerReq.startDate).toISOString(),
           endDate: new Date(ctx.validBannerReq.endDate).toISOString(),
         });
@@ -841,7 +843,7 @@ describe('BannerController', async (): Promise<void> => {
 
       expect(await Banner.findOne({ where: { id: 3 } })).to.be.null;
 
-      expect(previousBannerImage).to.not.be.undefined;
+      expect(previousBannerImage).to.not.be.null;
       expect(await BannerImage.findOne({ where: { id: 3 } })).to.be.null;
     });
     it('should record the deletion in the audit log with the caller as actor', async () => {
@@ -870,6 +872,8 @@ describe('BannerController', async (): Promise<void> => {
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
       expect(entry.changes).to.deep.equal({
         name: 'Controller Delete Banner',
+        duration: 10,
+        active: true,
         startDate: '2026-01-01T00:00:00.000Z',
         endDate: '2026-12-31T00:00:00.000Z',
         image: null,
@@ -899,7 +903,7 @@ describe('BannerController', async (): Promise<void> => {
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      expect(await Banner.findOne({ where: { id: 1 } })).to.not.be.undefined;
+      expect(await Banner.findOne({ where: { id: 1 } })).to.not.be.null;
     });
   });
 
@@ -926,7 +930,7 @@ describe('BannerController', async (): Promise<void> => {
       expect(res.body).to.be.empty;
       expect((await Banner.findOne({ where: { id }, relations: {
         image: true,
-      } })).image).to.be.not.undefined;
+      } })).image).to.not.be.null;
       expect(await BaseFile.count()).to.equal(baseFilesBefore);
       expect(await ProductImage.count()).to.equal(productImagesBefore);
       expect(await BannerImage.count()).to.equal(bannerImagesBefore + 1);
@@ -975,7 +979,9 @@ describe('BannerController', async (): Promise<void> => {
       stubs.push(stub);
 
       const { id } = ctx.banners.filter((banner) => banner.image !== undefined)[0];
-      const { image } = await Banner.findOne({ where: { id } });
+      const { image } = await Banner.findOne({ where: { id }, relations: { image: true } });
+      expect(image).to.not.be.null;
+      expect(image.location).to.not.equal('fileLocation');
 
       const res = await request(ctx.app)
         .post(`/banners/${id}/image`)
@@ -984,9 +990,10 @@ describe('BannerController', async (): Promise<void> => {
 
       expect(res.status).to.equal(204);
       expect(res.body).to.be.empty;
-      expect((await Banner.findOne({ where: { id }, relations: {
-        image: true,
-      } })).image.id).to.not.equal(image);
+      // Replacing an image updates its row, so the id stays the same and only the file changes.
+      const { image: newImage } = await Banner.findOne({ where: { id }, relations: { image: true } });
+      expect(newImage.id).to.equal(image.id);
+      expect(newImage.location).to.equal('fileLocation');
     });
     it('should store the banner image with the extension of its detected format', async () => {
       const stub = sinon.stub(DiskStorage.prototype, 'validateFileLocation');
