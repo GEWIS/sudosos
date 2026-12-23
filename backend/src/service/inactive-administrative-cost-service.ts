@@ -65,7 +65,7 @@ import {
   InvalidInputError,
   ReportedRecordError,
 } from '../errors';
-import { toMySQLString } from '../helpers/timestamps';
+import { toMySQLString, utcToDate } from '../helpers/timestamps';
 import { runInTransactionWithLockedServerSetting } from '../helpers/lock-server-setting';
 
 // Years without activity before a user is warned.
@@ -75,9 +75,10 @@ const ADMINISTRATIVE_COST_HANDOUT_YEARS = 3;
 // Years between the warning and the first charge, and between two charges.
 const ADMINISTRATIVE_COST_INTERVAL_YEARS = 1;
 
-interface EligibleInactiveUser {
+export interface EligibleInactiveUser {
   user: User;
   balance: Dinero;
+  lastActivityAt: Date;
   /** What a handout deducts from the balance, always more than zero. */
   deduction: number;
 }
@@ -132,29 +133,6 @@ export default class InactiveAdministrativeCostService extends WithManager {
       : 0;
   }
 
-  private async lastTransferQuery(userId: number): Promise<Transfer | null> {
-    return this.manager
-      .createQueryBuilder(Transfer, 'transfer')
-      .leftJoin(InactiveAdministrativeCost, 'inactiveAdministrativeCost', 'inactiveAdministrativeCost.transferId = transfer.id')
-      .leftJoin('transfer.reversedBy', 'reversedBy')
-      .where('inactiveAdministrativeCost.id IS NULL')
-      .andWhere('transfer.reversesId IS NULL')
-      .andWhere('reversedBy.id IS NULL')
-      .andWhere('(transfer.fromId = :userId OR transfer.toId = :userId)', { userId })
-      .orderBy('transfer.createdAt', 'DESC')
-      .limit(1)
-      .getOne();
-  }
-
-  private async lastTransactionQuery(userId: number): Promise<Transaction | null> {
-    return this.manager
-      .createQueryBuilder(Transaction, 'transaction')
-      .where('transaction.fromId = :userId', { userId })
-      .orderBy('transaction.createdAt', 'DESC')
-      .limit(1)
-      .getOne();
-  }
-
   public static asBaseInactiveAdministrativeCostResponse(cost: InactiveAdministrativeCost): BaseInactiveAdministrativeCostResponse {
     return {
       id: cost.id,
@@ -170,6 +148,17 @@ export default class InactiveAdministrativeCostService extends WithManager {
     return {
       ...InactiveAdministrativeCostService.asBaseInactiveAdministrativeCostResponse(cost),
       transfer: TransferService.asTransferResponse(cost.transfer),
+    };
+  }
+
+  public static asUserToInactiveAdministrativeCostResponse(
+    eligible: EligibleInactiveUser,
+  ): UserToInactiveAdministrativeCostResponse {
+    return {
+      ...UserService.asBaseUserResponse(eligible.user, false),
+      balance: eligible.balance.toObject(),
+      lastActivityAt: eligible.lastActivityAt.toISOString(),
+      chargeAmount: dinero({ amount: eligible.deduction }).toObject(),
     };
   }
 
@@ -209,26 +198,10 @@ export default class InactiveAdministrativeCostService extends WithManager {
   }
 
   /**
-   * Date of the user's most recent transfer or transaction. Inactive administrative
-   * cost transfers, reversed transfers and their reversals do not count as activity.
-   * Returns null if the user has no activity.
-   */
-  private async getLastActivity(userId: number): Promise<Date | null> {
-    const lastTransfer = await this.lastTransferQuery(userId);
-    const lastTransaction = await this.lastTransactionQuery(userId);
-    if (!lastTransfer || !lastTransaction) return (lastTransfer ?? lastTransaction)?.createdAt ?? null;
-
-    return lastTransfer.createdAt > lastTransaction.createdAt ? lastTransfer.createdAt : lastTransaction.createdAt;
-  }
-
-  /**
    * Whether the user should be warned about upcoming administrative costs: inactive for at
    * least ADMINISTRATIVE_COST_NOTIFY_YEARS, and not warned since their last activity.
    */
-  private async isEligibleForNotification(user: User): Promise<boolean> {
-    const lastActivity = await this.getLastActivity(user.id);
-    if (!lastActivity) return false;
-
+  private static isEligibleForNotification(user: User, lastActivity: Date): boolean {
     const warnedAt = user.inactiveNotificationSentAt;
     return InactiveAdministrativeCostService.yearDifference(lastActivity) >= ADMINISTRATIVE_COST_NOTIFY_YEARS
       && (!warnedAt || warnedAt <= lastActivity);
@@ -239,21 +212,65 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * ADMINISTRATIVE_COST_HANDOUT_YEARS, warned after the last activity at least
    * ADMINISTRATIVE_COST_INTERVAL_YEARS ago, and not charged within that interval.
    */
-  private async isEligibleForHandout(user: User): Promise<boolean> {
+  private static isEligibleForHandout(user: User, lastActivity: Date, lastCostAt: Date | null): boolean {
     const { yearDifference } = InactiveAdministrativeCostService;
 
     const warnedAt = user.inactiveNotificationSentAt;
     if (!warnedAt || yearDifference(warnedAt) < ADMINISTRATIVE_COST_INTERVAL_YEARS) return false;
 
-    const lastActivity = await this.getLastActivity(user.id);
     // Activity after the warning starts the cycle over, so that warning no longer counts.
-    if (!lastActivity || warnedAt <= lastActivity) return false;
+    if (warnedAt <= lastActivity) return false;
     if (yearDifference(lastActivity) < ADMINISTRATIVE_COST_HANDOUT_YEARS) return false;
 
-    const [lastCost] = await this.manager.find(InactiveAdministrativeCost, {
-      ...InactiveAdministrativeCostService.getOptions({ fromId: user.id }), take: 1,
-    });
-    return !lastCost || yearDifference(lastCost.createdAt) >= ADMINISTRATIVE_COST_INTERVAL_YEARS;
+    return !lastCostAt || yearDifference(lastCostAt) >= ADMINISTRATIVE_COST_INTERVAL_YEARS;
+  }
+
+  /**
+   * Last activity per user: the latest counted transfer or purchase. Inactive administrative
+   * cost transfers, reversed transfers and their reversals do not count as activity.
+   */
+  private async getLastActivityByUser(ids: number[]): Promise<Map<number, Date>> {
+    const lastActivity = new Map<number, Date>();
+    const addRows = (rows: { userId: number, createdAt: string | Date }[]) => {
+      for (const row of rows) {
+        const createdAt = utcToDate(row.createdAt);
+        const known = lastActivity.get(row.userId);
+        if (!known || createdAt > known) lastActivity.set(row.userId, createdAt);
+      }
+    };
+
+    // One query per side: a single join on `fromId OR toId` cannot use the index of either column.
+    for (const side of ['transfer.fromId', 'transfer.toId']) {
+      addRows(await this.manager.createQueryBuilder(Transfer, 'transfer')
+        .leftJoin(InactiveAdministrativeCost, 'cost', 'cost.transferId = transfer.id')
+        .leftJoin(Transfer, 'reversal', 'reversal.reversesId = transfer.id')
+        .select(side, 'userId')
+        .addSelect('MAX(transfer.createdAt)', 'createdAt')
+        .where(`${side} IN (:...ids)`, { ids })
+        .andWhere('cost.id IS NULL')
+        .andWhere('transfer.reversesId IS NULL')
+        .andWhere('reversal.id IS NULL')
+        .groupBy(side)
+        .getRawMany());
+    }
+
+    addRows(await this.manager.createQueryBuilder(Transaction, 'transaction')
+      .select('transaction.fromId', 'userId')
+      .addSelect('MAX(transaction.createdAt)', 'createdAt')
+      .where('transaction.fromId IN (:...ids)', { ids })
+      .groupBy('transaction.fromId')
+      .getRawMany());
+    return lastActivity;
+  }
+
+  private async getLastCostByUser(ids: number[]): Promise<Map<number, Date>> {
+    const rows = await this.manager.createQueryBuilder(InactiveAdministrativeCost, 'cost')
+      .select('cost.fromId', 'userId')
+      .addSelect('MAX(cost.createdAt)', 'createdAt')
+      .where('cost.fromId IN (:...ids)', { ids })
+      .groupBy('cost.fromId')
+      .getRawMany<{ userId: number, createdAt: string | Date }>();
+    return new Map(rows.map((row) => [row.userId, utcToDate(row.createdAt)]));
   }
 
   /**
@@ -263,23 +280,36 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * @param ids - Only consider these users.
    */
   private async getEligibleUsers(notification: boolean, ids?: number[]): Promise<EligibleInactiveUser[]> {
+    if (ids?.length === 0) return [];
     const users = await this.manager.find(User, UserService.getOptions({ id: ids, type: EligibleInactiveUsers }));
+    if (users.length === 0) return [];
 
-    const inactiveUsers: User[] = [];
+    const userIds = users.map((user) => user.id);
+    const lastActivityByUser = await this.getLastActivityByUser(userIds);
+    const lastCostByUser = notification ? new Map<number, Date>() : await this.getLastCostByUser(userIds);
+
+    const eligibleUsers: { user: User, lastActivityAt: Date }[] = [];
     for (const user of users) {
-      const isEligible = notification
-        ? await this.isEligibleForNotification(user)
-        : await this.isEligibleForHandout(user);
-      if (isEligible) inactiveUsers.push(user);
-    }
+      const lastActivityAt = lastActivityByUser.get(user.id);
+      if (!lastActivityAt) continue;
 
-    const [balances] = await new BalanceService(this.manager).getBalances({ ids: inactiveUsers.map((u) => u.id) });
+      const isEligible = notification
+        ? InactiveAdministrativeCostService.isEligibleForNotification(user, lastActivityAt)
+        : InactiveAdministrativeCostService.isEligibleForHandout(
+          user, lastActivityAt, lastCostByUser.get(user.id) ?? null,
+        );
+      if (isEligible) eligibleUsers.push({ user, lastActivityAt });
+    }
+    if (eligibleUsers.length === 0) return [];
+
+    const [balances] = await new BalanceService(this.manager)
+      .getBalances({ ids: eligibleUsers.map(({ user }) => user.id) });
     const balanceByUser = new Map(balances.map((b) => [b.id, dinero(b.amount)]));
 
-    return inactiveUsers
-      .map((user) => {
+    return eligibleUsers
+      .map(({ user, lastActivityAt }) => {
         const balance = balanceByUser.get(user.id)!;
-        return { user, balance, deduction: this.getDeductionAmount(balance) };
+        return { user, balance, lastActivityAt, deduction: this.getDeductionAmount(balance) };
       })
       .filter(({ deduction }) => deduction > 0)
       .sort((a, b) => a.user.id - b.user.id);
@@ -290,9 +320,8 @@ export default class InactiveAdministrativeCostService extends WithManager {
    * @param params - `notification` is true for users to warn, otherwise users to charge
    */
   public async checkInactiveUsers(params: { notification?: boolean })
-  : Promise<UserToInactiveAdministrativeCostResponse[]> {
-    const eligible = await this.getEligibleUsers(params.notification ?? false);
-    return eligible.map(({ user }) => UserService.asBaseUserResponse(user, false));
+  : Promise<EligibleInactiveUser[]> {
+    return this.getEligibleUsers(params.notification ?? false);
   }
 
   /**

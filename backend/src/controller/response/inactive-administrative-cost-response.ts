@@ -46,8 +46,14 @@ export interface InactiveAdministrativeCostResponse extends BaseInactiveAdminist
 
 /**
  * @typedef {allOf|BaseUserResponse} UserToInactiveAdministrativeCostResponse
+ * @property {DineroObject} balance.required - The current balance of the user
+ * @property {string} lastActivityAt.required - The date of the user's last transfer or transaction (ISO string)
+ * @property {DineroObject} chargeAmount.required - What a charge would deduct now: the configured fee, or the balance when that is lower
  */
 export interface UserToInactiveAdministrativeCostResponse extends BaseUserResponse {
+  balance: DineroObject;
+  lastActivityAt: string;
+  chargeAmount: DineroObject;
 }
 
 /**
