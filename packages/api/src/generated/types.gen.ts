@@ -2673,6 +2673,30 @@ export type PaginatedSellerPayoutResponse = {
     records: Array<SellerPayoutResponse>;
 };
 
+export type SalesDayTotalResponse = {
+    /**
+     * Number of transactions with these sales
+     */
+    transactionCount: number;
+    totalInclVat: DineroObject;
+};
+
+export type SalesDayResponse = {
+    /**
+     * The day in Dutch time (`YYYY-MM-DD`)
+     */
+    date: string;
+    paid: SalesDayTotalResponse;
+    unpaid: SalesDayTotalResponse;
+};
+
+export type SellerPayoutPreviewResponse = ReportResponse & {
+    /**
+     * The days in the window with sales, oldest first
+     */
+    days: Array<SalesDayResponse>;
+};
+
 export type ServerStatusResponse = {
     /**
      * Whether the server is in maintenance mode
@@ -2705,13 +2729,6 @@ export type SimpleFileResponse = BaseResponse & {
      */
     location: string;
     createdBy: UserResponse;
-};
-
-export type PdfUrlResponse = {
-    /**
-     * The pdf url
-     */
-    pdf?: string;
 };
 
 export type PdfVersionResponse = {
@@ -9056,6 +9073,48 @@ export type CreateSellerPayoutResponses = {
 
 export type CreateSellerPayoutResponse = CreateSellerPayoutResponses[keyof CreateSellerPayoutResponses];
 
+export type PreviewSellerPayoutData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The seller to preview the payout of
+         */
+        requestedById: number;
+        /**
+         * Start of the window (inclusive)
+         */
+        startDate: string;
+        /**
+         * End of the window (exclusive), which may be in the future
+         */
+        endDate: string;
+    };
+    url: '/seller-payouts/preview';
+};
+
+export type PreviewSellerPayoutErrors = {
+    /**
+     * A parameter is missing or invalid (`INVALID_FILTER`), the window is empty (`INVALID_DATE_RANGE`), or the seller does not exist or is deleted (`USER_NOT_FOUND`)
+     */
+    400: SellerPayoutErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type PreviewSellerPayoutError = PreviewSellerPayoutErrors[keyof PreviewSellerPayoutErrors];
+
+export type PreviewSellerPayoutResponses = {
+    /**
+     * The sales report of the window, and the days with sales
+     */
+    200: SellerPayoutPreviewResponse;
+};
+
+export type PreviewSellerPayoutResponse = PreviewSellerPayoutResponses[keyof PreviewSellerPayoutResponses];
+
 export type DeleteSellerPayoutData = {
     body?: never;
     path: {
@@ -9207,7 +9266,7 @@ export type GetSellerPayoutReportResponses = {
 
 export type GetSellerPayoutReportResponse = GetSellerPayoutReportResponses[keyof GetSellerPayoutReportResponses];
 
-export type GetSellerPayoutReportPdfData = {
+export type DownloadSellerPayoutReportPdfData = {
     body?: never;
     path: {
         /**
@@ -9216,10 +9275,10 @@ export type GetSellerPayoutReportPdfData = {
         id: number;
     };
     query?: never;
-    url: '/seller-payouts/{id}/report/pdf';
+    url: '/seller-payouts/{id}/report/pdf/download';
 };
 
-export type GetSellerPayoutReportPdfErrors = {
+export type DownloadSellerPayoutReportPdfErrors = {
     /**
      * SellerPayout not found.
      */
@@ -9238,16 +9297,16 @@ export type GetSellerPayoutReportPdfErrors = {
     502: SellerPayoutErrorResponse;
 };
 
-export type GetSellerPayoutReportPdfError = GetSellerPayoutReportPdfErrors[keyof GetSellerPayoutReportPdfErrors];
+export type DownloadSellerPayoutReportPdfError = DownloadSellerPayoutReportPdfErrors[keyof DownloadSellerPayoutReportPdfErrors];
 
-export type GetSellerPayoutReportPdfResponses = {
+export type DownloadSellerPayoutReportPdfResponses = {
     /**
-     * The requested report
+     * The requested seller payout report PDF
      */
-    200: PdfUrlResponse;
+    200: Blob | File;
 };
 
-export type GetSellerPayoutReportPdfResponse = GetSellerPayoutReportPdfResponses[keyof GetSellerPayoutReportPdfResponses];
+export type DownloadSellerPayoutReportPdfResponse = DownloadSellerPayoutReportPdfResponses[keyof DownloadSellerPayoutReportPdfResponses];
 
 export type GetSellerPayoutReportPdfsData = {
     body?: never;
