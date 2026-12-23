@@ -1,6 +1,6 @@
 # Writing code comments
 
-This page is the standard for comments in `src/`.
+This page is the standard for comments in all of `backend/`: the source, the tests, the CLI scripts and the config files.
 After reading it, you know when to write a comment, which syntax to use, and why Swagger blocks look different.
 
 The syntax is [TSDoc](https://tsdoc.org/). The rules on content follow the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html#comments-documentation).
@@ -55,6 +55,17 @@ This comment says what the signature does not:
 public static asBanner(bannerReq: BannerRequest): Banner
 ```
 
+## Comments inside code
+
+- Explain why: a constraint, a workaround, an ordering or locking requirement, or a security choice.
+- Do not narrate the next line. `// Save the user` above `manager.save(user)` adds nothing.
+- Say what breaks if someone changes the code, when that is not obvious.
+- Start with a capital letter, unless the first word is an identifier. Use `//`, and put the comment above the code.
+- Do not keep commented-out code. Git has the old version.
+- Give a reason with every directive: `// @ts-expect-error - <reason>` or `// eslint-disable-next-line <rule> -- <reason>`. Do not use `@ts-ignore`, because it stays silent when the error is gone.
+- Link an issue in every `TODO`.
+- In tests, keep comments that explain the scenario or an expected number. Arrange, act and assert labels are not needed.
+
 ## Swagger blocks
 
 `express-jsdoc-swagger` builds the API specification from two kinds of comments: `@typedef` blocks on models, and blocks with an `@operationId` on controller methods.
@@ -70,15 +81,19 @@ A change to one of these blocks changes the API. Run `pnpm swagger` in `backend/
 
 ## What the linter checks
 
-`pnpm lint` checks the syntax rules in `src/` with `eslint-plugin-jsdoc`:
+`pnpm lint` checks the syntax rules in `src/` and `test/` with `eslint-plugin-jsdoc`:
 
 - no types
 - a description after every `@param` and `@returns`
 - the hyphen after a `@param` name
 - `@param` names that match the signature
 - `@returns` and `@inheritDoc` instead of `@return` and `@inheritdoc`
+- aligned asterisks
 
-It skips Swagger blocks. A second rule reports comments that only restate the name. It cannot skip single blocks, so it does not run on controllers, entities and `src/helpers/pagination.ts`.
+It skips Swagger blocks. A second rule reports comments that only restate the name. It cannot skip single blocks, so it does not run on controllers, entities, `src/helpers/pagination.ts` and `test/unit/entity/transformer/test-model.ts`.
 If you add a Swagger block to another file, add that file to the `ignores` of this rule in `eslint.config.mjs`.
+
+It also reports `@ts-ignore`, a `@ts-expect-error` without a description, and an `eslint-disable` that is no longer needed.
+It does not check that an `eslint-disable` gives a reason. `cli/` and the config files are not linted.
 
 The linter does not require comments. Whether a comment is useful is up to you and the reviewer.
