@@ -211,24 +211,9 @@ export default class TransferController extends BaseController {
 
     try {
       const summary = await new TransferService().getTransferSummary(filters);
-      res.json({
-        total: { total: summary.total.total.toObject(), count: summary.total.count },
-        deposits: { total: summary.deposits.total.toObject(), count: summary.deposits.count },
-        payoutRequests: { total: summary.payoutRequests.total.toObject(), count: summary.payoutRequests.count },
-        sellerPayouts: { total: summary.sellerPayouts.total.toObject(), count: summary.sellerPayouts.count },
-        invoices: { total: summary.invoices.total.toObject(), count: summary.invoices.count },
-        creditInvoices: { total: summary.creditInvoices.total.toObject(), count: summary.creditInvoices.count },
-        fines: { total: summary.fines.total.toObject(), count: summary.fines.count },
-        waivedFines: { total: summary.waivedFines.total.toObject(), count: summary.waivedFines.count },
-        writeOffs: { total: summary.writeOffs.total.toObject(), count: summary.writeOffs.count },
-        inactiveAdministrativeCosts: { total: summary.inactiveAdministrativeCosts.total.toObject(), count: summary.inactiveAdministrativeCosts.count },
-        terminalPayments: { total: summary.terminalPayments.total.toObject(), count: summary.terminalPayments.count },
-        paymentRequests: { total: summary.paymentRequests.total.toObject(), count: summary.paymentRequests.count },
-        manualCreations: { total: summary.manualCreations.total.toObject(), count: summary.manualCreations.count },
-        manualDeletions: { total: summary.manualDeletions.total.toObject(), count: summary.manualDeletions.count },
-        reversalCreations: { total: summary.reversalCreations.total.toObject(), count: summary.reversalCreations.count },
-        reversalDeletions: { total: summary.reversalDeletions.total.toObject(), count: summary.reversalDeletions.count },
-      });
+      res.json(Object.fromEntries(Object.entries(summary).map(
+        ([key, { total, count }]) => [key, { total: total.toObject(), count }],
+      )));
     } catch (error) {
       this.logger.error('transfer.get_summary.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
