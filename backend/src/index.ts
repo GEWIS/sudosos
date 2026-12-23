@@ -33,7 +33,6 @@ import dinero, { Currency } from 'dinero.js';
 import express from 'express';
 import log4js, { Logger } from 'log4js';
 import { DataSource } from 'typeorm';
-import { ScheduledTask } from 'node-cron';
 import fileUpload from 'express-fileupload';
 import Database from './database/database';
 import Swagger from './start/swagger';
@@ -113,8 +112,6 @@ export class Application {
 
   logger: Logger;
 
-  tasks: ScheduledTask[];
-
   webSocketService: WebSocketService;
 
   redisConnection: Redis | undefined;
@@ -124,18 +121,11 @@ export class Application {
   public async stop(): Promise<void> {
     this.logger.info('application.stopping');
     await util.promisify(this.server.close).bind(this.server)();
-    if (this.webSocketService) {
-      await this.webSocketService.close();
-    }
-    this.tasks.forEach((task) => task.stop());
+    await this.webSocketService?.close();
     // BullMQ handles use the shared Redis connection, so close them before quitting it.
     await Promise.all(this.workers.map((worker) => worker.close()));
-    if (this.mailer) {
-      await this.mailer.close();
-    }
-    if (this.redisConnection) {
-      await this.redisConnection.quit();
-    }
+    await this.mailer?.close();
+    await this.redisConnection?.quit();
     await this.connection.destroy();
     this.logger.info('application.stopped');
   }
@@ -156,34 +146,69 @@ async function createTokenHandler(): Promise<TokenHandler> {
 }
 
 /**
+ * Creates the Express app, with the middleware that every request passes before any route.
+ * @param application - The application to create the app and its API specification for.
+ */
+async function setupExpress(application: Application): Promise<void> {
+  const { isDevelopment } = Config.get().app;
+  const app = express();
+  application.app = app;
+
+  // Keep Express 4's extended query parsing for repeated and bracketed array parameters.
+  app.set('query parser', 'extended');
+  // Registered first, so that requests rejected by later middleware are correlatable too.
+  app.use(new RequestContextMiddleware().getMiddleware());
+  app.use(helmet({
+    // Product images and banners are loaded by the dashboard and POS from another origin.
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    // A development server has no HTTPS, so upgraded requests for the Swagger UI would fail.
+    contentSecurityPolicy: isDevelopment
+      ? { directives: { upgradeInsecureRequests: null } }
+      : undefined,
+  }));
+  application.specification = await Swagger.initialize(app);
+  // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
+  // here is skipped by the general JSON parser below.
+  app.use('/v1/stripe/webhook', express.json({ verify: extractRawBody }));
+  app.use(express.json());
+  // Express 5 leaves req.body undefined without a JSON body; Express 4 set an empty object.
+  app.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
+  app.use(fileUpload({
+    limits: {
+      fileSize: MAX_UPLOAD_FILE_SIZE,
+    },
+    // Without this, an oversized file is cut off at the limit and handled as if complete.
+    abortOnLimit: true,
+  }));
+
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  if (isDevelopment) {
+    app.use('/static/products', express.static('data/products'));
+    app.use('/static/banners', express.static('data/banners'));
+  }
+}
+
+/**
  * Sets up the token handling middleware and initializes the authentication
  * controllers of the application.
- * @param tokenHandler - Reference to the token handler used by the application.
  * @param application - The application on which to bind the middleware
- *                      and controller.
+ *                      and controllers.
+ * @param options - The options for the controllers.
+ * @param tokenHandler - Reference to the token handler used by the application.
  */
-async function setupAuthentication(tokenHandler: TokenHandler, application: Application) {
-  const config = Config.get();
+function setupAuthentication(application: Application, options: BaseControllerOptions, tokenHandler: TokenHandler): void {
   // Registered before the token middleware, so these routes stay public.
-  const controller = new AuthenticationController(
-    {
-      specification: application.specification,
-      roleManager: application.roleManager,
-    },
-    tokenHandler,
-  );
-  application.app.use('/v1/authentication', controller.getRouter());
-
-  // Registered before the token middleware, so these routes stay public.
-  const gewisController = new GewisAuthenticationController(
-    {
-      specification: application.specification,
-      roleManager: application.roleManager,
-    },
-    tokenHandler,
-    config.gewis.gewiswebJwtSecret,
-  );
-  application.app.use('/v1/authentication', gewisController.getRouter());
+  application.app.use('/v1/authentication', new AuthenticationController(options, tokenHandler).getRouter());
+  application.app.use('/v1/authentication', new GewisAuthenticationController(
+    options, tokenHandler, Config.get().gewis.gewiswebJwtSecret,
+  ).getRouter());
 
   // Requires a valid token on every route registered after this point.
   const tokenMiddleware = new TokenMiddleware({
@@ -209,7 +234,62 @@ async function setupAuthentication(tokenHandler: TokenHandler, application: Appl
     },
   });
   application.app.use(tokenMiddleware.getMiddleware());
-  return controller;
+}
+
+/**
+ * Registers the routes that need a valid token. Call it after {@link setupAuthentication}.
+ */
+function registerRoutes(app: express.Express, options: BaseControllerOptions, tokenHandler: TokenHandler): void {
+  const config = Config.get();
+
+  app.use('/v1/rbac', new RbacController(options).getRouter());
+  app.use('/v1/authentication', new AuthenticationSecureController(options, tokenHandler).getRouter());
+  app.use('/v1/authentication/qr', new AuthenticationQRController(options, tokenHandler).getRouter());
+  app.use('/v1/authentication', new MemberAuthenticationSecureController(options, tokenHandler).getRouter());
+  app.use('/v1/balances', new BalanceController(options).getRouter());
+  app.use('/v1/banners', new BannerController(options).getRouter());
+  app.use('/v1/users', new UserController(options).getRouter());
+  app.use('/v1/vat-groups', new VatGroupController(options).getRouter());
+  app.use('/v1/products', new ProductController(options).getRouter());
+  app.use('/v1/product-categories', new ProductCategoryController(options).getRouter());
+  app.use('/v1/points-of-sale', new PointOfSaleController(options).getRouter());
+  app.use('/v1/transactions', new TransactionController(options).getRouter());
+  app.use('/v1/transfers', new TransferController(options).getRouter());
+  app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());
+  app.use('/v1/fines', new DebtorController(options).getRouter());
+  if (config.stripe.enabled) {
+    app.use('/v1/stripe', new StripeController(options).getRouter());
+    app.use('/v1/payment-requests', new PaymentRequestController(options).getRouter());
+    app.use('/v1/terminal-payments', new TerminalPaymentController(options).getRouter());
+  }
+  app.use('/v1/payout-requests', new PayoutRequestController(options).getRouter());
+  app.use('/v1/invoices', new InvoiceController(options).getRouter());
+  app.use('/v1/containers', new ContainerController(options).getRouter());
+  app.use('/v1/write-offs', new WriteOffController(options).getRouter());
+  app.use('/v1/user-notification-preferences', new UserNotificationController(options).getRouter());
+  app.use('/v1/seller-payouts', new SellerPayoutController(options).getRouter());
+  app.use('/v1/audit-logs', new AuditController(options).getRouter());
+  app.use('/v1/server-settings', new ServerSettingsController(options).getRouter());
+  app.use('/v1/sync', new SyncController(options).getRouter());
+  app.use('/v1/terms-of-service', new TermsOfServiceController(options).getRouter());
+  if (config.app.isDevelopment) {
+    app.use('/v1/files', new SimpleFileController(options).getRouter());
+    app.use('/v1/test', new TestController(options).getRouter());
+  }
+}
+
+/** Closes the WebSocket server of an earlier application in this process, as in the tests. */
+function closePreviousWebSocketServer(logger: Logger): void {
+  try {
+    const { server } = WebSocketService.getInstance();
+    if (!server.listening) return;
+    logger.info('application.websocket_server_closing');
+    server.close(() => {
+      logger.info('application.websocket_server_closed');
+    });
+  } catch {
+    // getInstance throws when no instance exists yet.
+  }
 }
 
 export default async function createApp(): Promise<Application> {
@@ -233,46 +313,7 @@ export default async function createApp(): Promise<Application> {
   const store = ServerSettingsStore.getInstance();
   if (!store.initialized) await store.initialize();
 
-  application.app = express();
-  // Keep Express 4's extended query parsing for repeated and bracketed array parameters.
-  application.app.set('query parser', 'extended');
-  // Registered first, so that requests rejected by later middleware are correlatable too.
-  application.app.use(new RequestContextMiddleware().getMiddleware());
-  application.app.use(helmet({
-    // Product images and banners are loaded by the dashboard and POS from another origin.
-    crossOriginResourcePolicy: { policy: 'cross-origin' },
-    // A development server has no HTTPS, so upgraded requests for the Swagger UI would fail.
-    contentSecurityPolicy: config.app.isDevelopment
-      ? { directives: { upgradeInsecureRequests: null } }
-      : undefined,
-  }));
-  application.specification = await Swagger.initialize(application.app);
-  // Only Stripe needs the unparsed body, to verify the webhook signature. A body parsed
-  // here is skipped by the general JSON parser below.
-  application.app.use('/v1/stripe/webhook', express.json({ verify: extractRawBody }));
-  application.app.use(express.json());
-  // Express 5 leaves req.body undefined without a JSON body; Express 4 set an empty object.
-  application.app.use((req, _res, next) => {
-    req.body ??= {};
-    next();
-  });
-  application.app.use(fileUpload({
-    limits: {
-      fileSize: MAX_UPLOAD_FILE_SIZE,
-    },
-    // Without this, an oversized file is cut off at the limit and handled as if complete.
-    abortOnLimit: true,
-  }));
-
-  application.app.use((req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
-
-  if (config.app.isDevelopment) {
-    application.app.use('/static/products', express.static('data/products'));
-    application.app.use('/static/banners', express.static('data/banners'));
-  }
+  await setupExpress(application);
 
   // Production syncs the system roles from the cron process; a development server has no cron.
   if (config.app.isDevelopment) await DefaultRoles.synchronize();
@@ -292,70 +333,21 @@ export default async function createApp(): Promise<Application> {
   }
 
   const tokenHandler = await createTokenHandler();
-  await setupAuthentication(tokenHandler, application);
+  setupAuthentication(application, options, tokenHandler);
 
-  // Close existing instance's server if it exists (e.g., in tests)
-  try {
-    const existingInstance = WebSocketService.getInstance();
-    if (existingInstance.server.listening) {
-      application.logger.info('application.websocket_server_closing');
-      existingInstance.server.close(() => {
-        application.logger.info('application.websocket_server_closed');
-      });
-    }
-  } catch {
-    // getInstance throws when no instance exists yet.
-  }
-
-  const webSocketService = new WebSocketService({
+  closePreviousWebSocketServer(application.logger);
+  application.webSocketService = new WebSocketService({
     tokenHandler,
     roleManager: application.roleManager,
   });
-  application.webSocketService = webSocketService;
 
   application.mailer = new Mailer(application.redisConnection);
 
-  application.tasks = [];
-
-  application.app.use('/v1/rbac', new RbacController(options).getRouter());
-  application.app.use('/v1/authentication', new AuthenticationSecureController(options, tokenHandler).getRouter());
-  application.app.use('/v1/authentication/qr', new AuthenticationQRController(options, tokenHandler).getRouter());
-  application.app.use('/v1/authentication', new MemberAuthenticationSecureController(options, tokenHandler).getRouter());
-  application.app.use('/v1/balances', new BalanceController(options).getRouter());
-  application.app.use('/v1/banners', new BannerController(options).getRouter());
-  application.app.use('/v1/users', new UserController(options).getRouter());
-  application.app.use('/v1/vat-groups', new VatGroupController(options).getRouter());
-  application.app.use('/v1/products', new ProductController(options).getRouter());
-  application.app.use('/v1/product-categories', new ProductCategoryController(options).getRouter());
-  application.app.use('/v1/points-of-sale', new PointOfSaleController(options).getRouter());
-  application.app.use('/v1/transactions', new TransactionController(options).getRouter());
-  application.app.use('/v1/transfers', new TransferController(options).getRouter());
-  application.app.use('/v1/inactive-administrative-costs', new InactiveAdministrativeCostController(options).getRouter());
-  application.app.use('/v1/fines', new DebtorController(options).getRouter());
-  if (config.stripe.enabled) {
-    application.app.use('/v1/stripe', new StripeController(options).getRouter());
-    application.app.use('/v1/payment-requests', new PaymentRequestController(options).getRouter());
-    application.app.use('/v1/terminal-payments', new TerminalPaymentController(options).getRouter());
-  }
-  application.app.use('/v1/payout-requests', new PayoutRequestController(options).getRouter());
-  application.app.use('/v1/invoices', new InvoiceController(options).getRouter());
-  application.app.use('/v1/containers', new ContainerController(options).getRouter());
-  application.app.use('/v1/write-offs', new WriteOffController(options).getRouter());
-  application.app.use('/v1/user-notification-preferences', new UserNotificationController(options).getRouter());
-  application.app.use('/v1/seller-payouts', new SellerPayoutController(options).getRouter());
-  application.app.use('/v1/audit-logs', new AuditController(options).getRouter());
-  application.app.use('/v1/server-settings', new ServerSettingsController(options).getRouter());
-  application.app.use('/v1/sync', new SyncController(options).getRouter());
-  application.app.use('/v1/terms-of-service', new TermsOfServiceController(options).getRouter());
-  if (config.app.isDevelopment) {
-    application.app.use('/v1/files', new SimpleFileController(options).getRouter());
-    application.app.use('/v1/test', new TestController(options).getRouter());
-  }
-
+  registerRoutes(application.app, options, tokenHandler);
   // Registered last, so that errors passed to next(err) by any router get a structured response.
   application.app.use(new ErrorMiddleware().getMiddleware());
 
-  webSocketService.initiateWebSocket(application.redisConnection);
+  application.webSocketService.initiateWebSocket(application.redisConnection);
 
   application.workers = application.redisConnection
     ? [startMailWorker(application.redisConnection)]

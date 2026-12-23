@@ -24,7 +24,7 @@
 
 import dinero, { Dinero } from 'dinero.js';
 import {
-  And, Equal, FindManyOptions, FindOperator, FindOptionsWhere, In, LessThan, Raw, SelectQueryBuilder,
+  And, Equal, FindOperator, FindOptionsRelations, FindOptionsWhere, In, LessThan, Raw, SelectQueryBuilder,
 } from 'typeorm';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
 import Transfer, { TransferCategory } from '../entity/transactions/transfer';
@@ -91,24 +91,29 @@ export interface TransferAggregateResult {
   count: number;
 }
 
-export interface TransferSummaryResult {
-  total: TransferAggregateResult;
-  deposits: TransferAggregateResult;
-  payoutRequests: TransferAggregateResult;
-  sellerPayouts: TransferAggregateResult;
-  invoices: TransferAggregateResult;
-  creditInvoices: TransferAggregateResult;
-  fines: TransferAggregateResult;
-  waivedFines: TransferAggregateResult;
-  writeOffs: TransferAggregateResult;
-  inactiveAdministrativeCosts: TransferAggregateResult;
-  terminalPayments: TransferAggregateResult;
-  paymentRequests: TransferAggregateResult;
-  manualCreations: TransferAggregateResult;
-  manualDeletions: TransferAggregateResult;
-  reversalCreations: TransferAggregateResult;
-  reversalDeletions: TransferAggregateResult;
-}
+/**
+ * The category behind each part of the transfer summary. The total covers every category.
+ */
+const SUMMARY_CATEGORIES = {
+  total: undefined as TransferCategory | undefined,
+  deposits: TransferCategory.DEPOSIT,
+  payoutRequests: TransferCategory.PAYOUT_REQUEST,
+  sellerPayouts: TransferCategory.SELLER_PAYOUT,
+  invoices: TransferCategory.INVOICE,
+  creditInvoices: TransferCategory.CREDIT_INVOICE,
+  fines: TransferCategory.FINE,
+  waivedFines: TransferCategory.WAIVED_FINES,
+  writeOffs: TransferCategory.WRITE_OFF,
+  inactiveAdministrativeCosts: TransferCategory.INACTIVE_ADMINISTRATIVE_COST,
+  terminalPayments: TransferCategory.TERMINAL_PAYMENT,
+  paymentRequests: TransferCategory.PAYMENT_REQUEST,
+  manualCreations: TransferCategory.MANUAL_CREATION,
+  manualDeletions: TransferCategory.MANUAL_DELETION,
+  reversalCreations: TransferCategory.REVERSAL_CREATION,
+  reversalDeletions: TransferCategory.REVERSAL_DELETION,
+} satisfies Record<string, TransferCategory | undefined>;
+
+export type TransferSummaryResult = Record<keyof typeof SUMMARY_CATEGORIES, TransferAggregateResult>;
 
 export interface TransferAggregateFilterParameters {
   fromId?: number,
@@ -117,6 +122,43 @@ export interface TransferAggregateFilterParameters {
   tillDate?: Date,
   category?: TransferCategory,
 }
+
+/**
+ * The user types that can be a side of a manual transfer. Point of sale and integration
+ * users are system accounts that never hold money.
+ */
+const ALLOWED_USER_TYPES = [
+  UserType.MEMBER, UserType.ORGAN, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE,
+];
+
+const INVOICE_RELATIONS = {
+  to: true,
+  invoiceStatus: true,
+  transfer: { to: true, from: true },
+  creditTransfer: { to: true, from: true },
+  pdfs: true,
+};
+
+/**
+ * What {@link TransferService.asTransferResponse} needs, except for the reversal. Together
+ * these already join as many tables as MariaDB allows (61).
+ */
+const TRANSFER_RELATIONS: FindOptionsRelations<Transfer> = {
+  from: true,
+  to: true,
+  vat: true,
+  writeOff: true,
+  invoice: INVOICE_RELATIONS,
+  deposit: { stripePaymentIntent: { paymentIntentStatuses: true } },
+  payoutRequest: { payoutRequestStatus: true, requestedBy: true },
+  sellerPayout: { requestedBy: true },
+  fine: { userFineGroup: { user: true }, fineHandoutEvent: true },
+  waivedFines: { fines: { userFineGroup: true, fineHandoutEvent: true } },
+  inactiveAdministrativeCost: { transfer: true },
+  creditInvoice: INVOICE_RELATIONS,
+  terminalPayment: { finalTransaction: true },
+  paymentRequest: { for: true, createdBy: true, cancelledBy: true, fulfilledBy: true },
+};
 
 export default class TransferService extends WithManager {
   public static asTransferResponse(transfer: Transfer) : TransferResponse {
@@ -186,6 +228,44 @@ export default class TransferService extends WithManager {
   }
 
   /**
+   * The conditions for transfers matching the filters.
+   * @param user - Only match transfers from or to this user
+   */
+  private buildWhere(
+    filters: TransferFilterParameters, user?: User,
+  ): FindOptionsWhere<Transfer> | FindOptionsWhere<Transfer>[] {
+    const filterMapping: FilterMapping = {
+      id: 'id',
+      fromId: 'fromId',
+      toId: 'toId',
+    };
+    let where: FindOptionsWhere<Transfer> = QueryFilter.createFilterWhereClause(filterMapping, filters);
+
+    const { fromDate, tillDate, category } = filters;
+    if (fromDate || tillDate) {
+      const createdAt = Raw<Date>((alias) => [
+        ...(fromDate ? [`${alias} >= :fromDate`] : []),
+        ...(tillDate ? [`${alias} < :tillDate`] : []),
+      ].join(' AND '), {
+        ...(fromDate ? { fromDate: toMySQLString(fromDate) } : {}),
+        ...(tillDate ? { tillDate: toMySQLString(tillDate) } : {}),
+      });
+      where = { ...where, createdAt };
+    }
+    if (category !== undefined) {
+      const categories = Array.isArray(category) ? category : [category];
+      const subQueries = categories.map((c) => this.buildCategorySubQuery(c).getQuery());
+      const id = Raw<number>((alias) => (subQueries.length === 0
+        ? '1 = 0'
+        : `(${subQueries.map((q) => `${alias} IN (${q})`).join(' OR ')})`));
+      where = { ...where, id };
+    }
+
+    // An array of conditions is an OR.
+    return user ? [{ fromId: user.id, ...where }, { toId: user.id, ...where }] : where;
+  }
+
+  /**
    * Returns transfers matching the filters, newest first.
    * @param filters - Parameters to query the transfers with
    * @param pagination - Page to return; the count covers all pages.
@@ -195,108 +275,30 @@ export default class TransferService extends WithManager {
   public async getTransfers(filters: TransferFilterParameters = {},
     pagination: PaginationParameters = {}, user?: User, after?: FinancialMutationCursor)
   : Promise<[Transfer[], number]> {
-    const { take, skip } = pagination;
-
-    const filterMapping: FilterMapping = {
-      id: 'id',
-      fromId: 'fromId',
-      toId: 'toId',
-      type: 'type',
-    };
-
-    let whereClause: FindOptionsWhere<Transfer> = QueryFilter.createFilterWhereClause(filterMapping, filters);
-
-    if (filters.fromDate && filters.tillDate) {
-      whereClause = {
-        ...whereClause,
-        createdAt: Raw(
-          (alias) => `${alias} >= :fromDate AND ${alias} < :tillDate`,
-          { fromDate: toMySQLString(filters.fromDate), tillDate: toMySQLString(filters.tillDate) },
-        ),
-      };
-    } else if (filters.fromDate) {
-      whereClause = {
-        ...whereClause,
-        createdAt: Raw(
-          (alias) => `${alias} >= :fromDate`,
-          { fromDate: toMySQLString(filters.fromDate) },
-        ),
-      };
-    } else if (filters.tillDate) {
-      whereClause = {
-        ...whereClause,
-        createdAt: Raw(
-          (alias) => `${alias} < :tillDate`,
-          { tillDate: toMySQLString(filters.tillDate) },
-        ),
-      };
-    }
-    if (filters.category !== undefined) {
-      const categories = Array.isArray(filters.category) ? filters.category : [filters.category];
-      const subQueries = categories.map((c) => this.buildCategorySubQuery(c).getQuery());
-      whereClause = {
-        ...whereClause,
-        id: Raw(alias => (subQueries.length === 0
-          ? '1 = 0'
-          : `(${subQueries.map((q) => `${alias} IN (${q})`).join(' OR ')})`)),
-      };
-    }
-
-    let whereOptions: any = [];
-
-    // Apparently this is how you make a and-or clause in typeorm without a query builder.
-    if (user) {
-      whereOptions = [{
-        fromId: user.id,
-        ...whereClause,
-      }, {
-        toId: user.id,
-        ...whereClause,
-      }];
-    } else {
-      whereOptions = whereClause;
-    }
-
-    const options: FindManyOptions<Transfer> = {
-      where: after
-        ? TransferService.applyKeyset(whereOptions, financialMutationKeyset(this.manager, 'transfer', after))
-        : whereOptions,
-      relations: {
-        from: true, to: true, vat: true, writeOff: true,
-        invoice: {
-          to: true,
-          invoiceStatus: true,
-          transfer: { to: true, from: true },
-          creditTransfer: { to: true, from: true },
-          pdfs: true,
-        },
-        deposit: { stripePaymentIntent: { paymentIntentStatuses: true } },
-        payoutRequest: { payoutRequestStatus: true, requestedBy: true },
-        sellerPayout: { requestedBy: true },
-        fine: { userFineGroup: { user: true }, fineHandoutEvent: true },
-        waivedFines: { fines: { userFineGroup: true, fineHandoutEvent: true } },
-        inactiveAdministrativeCost: {  transfer: true  },
-        creditInvoice: {
-          to: true,
-          invoiceStatus: true,
-          transfer: { to: true, from: true },
-          creditTransfer: { to: true, from: true },
-          pdfs: true,
-        },
-        terminalPayment: { finalTransaction: true },
-        paymentRequest: { for: true, createdBy: true, cancelledBy: true, fulfilledBy: true },
-      },
-      take,
-      skip,
-      order: { createdAt: 'DESC', id: 'DESC' },
-    };
+    const where = this.buildWhere(filters, user);
 
     const [transfers, count] = await Promise.all([
-      this.manager.find(Transfer, options),
-      this.manager.count(Transfer, { ...options, where: whereOptions }),
+      this.manager.find(Transfer, {
+        where: after
+          ? TransferService.applyKeyset(where, financialMutationKeyset(this.manager, 'transfer', after))
+          : where,
+        relations: TRANSFER_RELATIONS,
+        take: pagination.take,
+        skip: pagination.skip,
+        order: { createdAt: 'DESC', id: 'DESC' },
+      }),
+      this.manager.count(Transfer, { where }),
     ]);
     await this.loadReversals(transfers);
+    await this.markReported(transfers);
 
+    return [transfers, count];
+  }
+
+  /**
+   * Marks whether the fines and inactive administrative costs of the transfers are in a stored report.
+   */
+  private async markReported(transfers: Transfer[]): Promise<void> {
     const fines: Fine[] = [];
     const inactiveCosts: InactiveAdministrativeCost[] = [];
     for (const transfer of transfers) {
@@ -318,8 +320,6 @@ export default class TransferService extends WithManager {
     if (inactiveCosts.length > 0) {
       await new InactiveAdministrativeCostService(this.manager).markInactiveAdministrativeCostsReported(inactiveCosts);
     }
-
-    return [transfers, count];
   }
 
   /**
@@ -465,9 +465,7 @@ export default class TransferService extends WithManager {
       if (!id) continue;
       const user = await this.manager.findOne(User, UserService.getOptions({ id, allowPos: true }));
       if (!user) return reject('USER_NOT_FOUND');
-      // Point of sale and integration users are system accounts that never hold money.
-      const allowedTypes = [UserType.MEMBER, UserType.ORGAN, UserType.LOCAL_USER, UserType.LOCAL_ADMIN, UserType.INVOICE];
-      if (!allowedTypes.includes(user.type)) return reject('USER_TYPE_NOT_ALLOWED');
+      if (!ALLOWED_USER_TYPES.includes(user.type)) return reject('USER_TYPE_NOT_ALLOWED');
     }
 
     const description = typeof request.description === 'string' ? request.description.trim() : '';
@@ -530,26 +528,10 @@ export default class TransferService extends WithManager {
    * @param filters - Optional filters (fromId, toId, fromDate, tillDate)
    */
   public async getTransferSummary(filters: Omit<TransferAggregateFilterParameters, 'category'> = {}): Promise<TransferSummaryResult> {
-    const [total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions, reversalCreations, reversalDeletions] = await Promise.all([
-      this.getTransferAggregate(filters),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.DEPOSIT }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.PAYOUT_REQUEST }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.SELLER_PAYOUT }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.INVOICE }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.CREDIT_INVOICE }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.FINE }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.WAIVED_FINES }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.WRITE_OFF }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.INACTIVE_ADMINISTRATIVE_COST }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.TERMINAL_PAYMENT }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.PAYMENT_REQUEST }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_CREATION }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.MANUAL_DELETION }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.REVERSAL_CREATION }),
-      this.getTransferAggregate({ ...filters, category: TransferCategory.REVERSAL_DELETION }),
-    ]);
-
-    return { total, deposits, payoutRequests, sellerPayouts, invoices, creditInvoices, fines, waivedFines, writeOffs, inactiveAdministrativeCosts, terminalPayments, paymentRequests, manualCreations, manualDeletions, reversalCreations, reversalDeletions };
+    const aggregates = await Promise.all(Object.entries(SUMMARY_CATEGORIES).map(
+      async ([key, category]) => [key, await this.getTransferAggregate({ ...filters, category })] as const,
+    ));
+    return Object.fromEntries(aggregates) as TransferSummaryResult;
   }
 
   /**

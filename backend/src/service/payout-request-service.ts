@@ -62,6 +62,11 @@ export interface PayoutRequestFilters {
   status?: PayoutRequestState[],
 }
 
+/** A payout request in one of these states cannot move to another state. */
+const FINAL_STATES = [
+  PayoutRequestState.APPROVED, PayoutRequestState.DENIED, PayoutRequestState.CANCELLED,
+];
+
 export default class PayoutRequestService extends WithManager {
   public static asBasePayoutRequestResponse(req: PayoutRequest): BasePayoutRequestResponse {
     const latestStatus = getLatestStatus(req.payoutRequestStatus);
@@ -182,39 +187,40 @@ export default class PayoutRequestService extends WithManager {
   public async canUpdateStatus(id: number, state: PayoutRequestState) {
     const payoutRequest = await this.getSinglePayoutRequest(id);
     if (!payoutRequest) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
-    const currentStates = payoutRequest.payoutRequestStatus.map((s) => s.state as PayoutRequestState);
-    const allStatuses = Object.values(PayoutRequestState);
+    PayoutRequestService.assertCanMoveTo(state, payoutRequest.payoutRequestStatus);
+  }
 
-    if (!allStatuses.includes(state)) throw new InvalidStateTransitionError(`unknown status: ${state}.`);
-    if (currentStates.includes(state)) throw new InvalidStateTransitionError(`status ${state} already exists.`);
-
-    switch (state) {
-      case PayoutRequestState.APPROVED:
-        if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw new InvalidStateTransitionError(`status ${PayoutRequestState.DENIED} already exists.`);
-        }
-        if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw new InvalidStateTransitionError(`status ${PayoutRequestState.CANCELLED} already exists.`);
-        }
-        break;
-      case PayoutRequestState.DENIED:
-        if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw new InvalidStateTransitionError(`status ${PayoutRequestState.APPROVED} already exists.`);
-        }
-        if (currentStates.includes(PayoutRequestState.CANCELLED)) {
-          throw new InvalidStateTransitionError(`status ${PayoutRequestState.CANCELLED} already exists.`);
-        }
-        break;
-      case PayoutRequestState.CANCELLED:
-        if (currentStates.includes(PayoutRequestState.APPROVED)) {
-          throw new InvalidStateTransitionError(`status ${PayoutRequestState.APPROVED} already exists.`);
-        }
-        if (currentStates.includes(PayoutRequestState.DENIED)) {
-          throw new InvalidStateTransitionError(`status ${PayoutRequestState.DENIED} already exists.`);
-        }
-        break;
-      default:
+  /**
+   * @param state - The requested state
+   * @param history - Every status the payout request has had
+   * @throws InvalidStateTransitionError if the payout request cannot move to the given state
+   */
+  private static assertCanMoveTo(state: PayoutRequestState, history: PayoutRequestStatus[]): void {
+    if (!Object.values(PayoutRequestState).includes(state)) {
+      throw new InvalidStateTransitionError(`unknown status: ${state}.`);
     }
+
+    const pastStates = history.map((s) => s.state as PayoutRequestState);
+    if (pastStates.includes(state)) throw new InvalidStateTransitionError(`status ${state} already exists.`);
+
+    const finalState = FINAL_STATES.find((s) => pastStates.includes(s));
+    if (FINAL_STATES.includes(state) && finalState) {
+      throw new InvalidStateTransitionError(`status ${finalState} already exists.`);
+    }
+  }
+
+  /**
+   * Checks whether the requester can be paid out.
+   * @throws ConflictError when the requester is deleted.
+   * @throws InsufficientBalanceError when the amount is more than the requester's balance.
+   */
+  private async assertCanPayOut({ requestedBy, amount }: PayoutRequest): Promise<void> {
+    // A closed account can still be credited, for example by a late deposit, so its balance
+    // does not stop the payout.
+    if (requestedBy.deleted) throw new ConflictError(`User ${requestedBy.id} is deleted.`);
+
+    const balance = await new BalanceService(this.manager).getBalance(requestedBy.id);
+    if (balance.amount.amount < amount.getAmount()) throw new InsufficientBalanceError(requestedBy.id);
   }
 
   /**
@@ -258,21 +264,11 @@ export default class PayoutRequestService extends WithManager {
       // Check the transition before the balance: approving debits the requester, so a
       // repeated approval would otherwise be reported as an insufficient balance.
       const service = new PayoutRequestService(m);
-      await service.canUpdateStatus(id, state);
-
-      if (state === PayoutRequestState.APPROVED) {
-        // A closed account can still be credited, for example by a late deposit, so its balance
-        // does not stop the payout.
-        if (payoutRequest.requestedBy.deleted) {
-          throw new ConflictError(`User ${payoutRequest.requestedBy.id} is deleted.`);
-        }
-        const balance = await new BalanceService(m).getBalance(payoutRequest.requestedBy.id);
-        if (balance.amount.amount < payoutRequest.amount.getAmount()) {
-          throw new InsufficientBalanceError(payoutRequest.requestedBy.id);
-        }
-      }
-
-      const previousState = getLatestStatus((await service.getSinglePayoutRequest(id)).payoutRequestStatus)?.state;
+      // Loaded apart from the payout request, because saving that together with this history
+      // would unlink the new status.
+      const { payoutRequestStatus: history } = await service.getSinglePayoutRequest(id);
+      PayoutRequestService.assertCanMoveTo(state, history);
+      if (state === PayoutRequestState.APPROVED) await service.assertCanPayOut(payoutRequest);
 
       const changedBy = typeof actor === 'string' ? null : actor;
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
@@ -296,7 +292,7 @@ export default class PayoutRequestService extends WithManager {
         action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
         entityType: AuditEntityType.PAYOUT_REQUEST,
         entityId: id,
-        changes: AuditService.diff({ state: previousState }, { state }),
+        changes: AuditService.diff({ state: getLatestStatus(history)?.state }, { state }),
       });
       return service.getSinglePayoutRequest(payoutRequest.id);
     });
@@ -332,32 +328,18 @@ export default class PayoutRequestService extends WithManager {
       payoutRequestStatus: { changedBy: true },
     };
 
-    let whereClause: FindOptionsWhere<PayoutRequest> = {
+    const where: FindOptionsWhere<PayoutRequest> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
       createdAt: QueryFilter.createFilterWhereDate(params.fromDate, params.tillDate),
-    };
-
-    let stateFilter: FindOptionsWhere<PayoutRequest> = { };
-    if (params.status) {
-      stateFilter.payoutRequestStatus = {
-        id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
-        // An empty list matches nothing; `IN ()` is not valid SQL.
-        state: params.status.length > 0 ? In(params.status) : Raw(() => '1 = 0'),
-      };
-    }
-
-    let userIdFilter: any = {};
-    if (params.requestedById) {
-      userIdFilter.requestedBy = { id: Array.isArray(params.requestedById) ? In(params.requestedById) : params.requestedById };
-    }
-    if (params.approvedById) {
-      userIdFilter.approvedBy = { id: Array.isArray(params.approvedById) ? In(params.approvedById) : params.approvedById };
-    }
-
-    const where: FindOptionsWhere<PayoutRequest> = {
-      ...whereClause,
-      ...stateFilter,
-      ...userIdFilter,
+      ...(params.status ? {
+        payoutRequestStatus: {
+          // Only match the latest status of each payout request.
+          id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
+          state: In(params.status),
+        },
+      } : {}),
+      ...(params.requestedById ? { requestedBy: { id: In([params.requestedById].flat()) } } : {}),
+      ...(params.approvedById ? { approvedBy: { id: In([params.approvedById].flat()) } } : {}),
     };
 
     return { where, relations };

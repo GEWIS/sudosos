@@ -24,7 +24,6 @@
 
 import { Response } from 'express';
 import log4js, { Logger } from 'log4js';
-import { UploadedFile } from 'express-fileupload';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import BannerRequest from './request/banner-request';
@@ -39,7 +38,7 @@ import { asBoolean } from '../helpers/validators';
 import { asOrderingDirection } from '../helpers/ordering';
 import { isFail } from '../helpers/specification-validation';
 import { BannerErrorResponse, InternalServerErrorResponse, sendError } from './response/error-response';
-import { validateImageUpload } from '../helpers/image-validation';
+import { getUploadedFile, validateImageUpload } from '../helpers/image-validation';
 
 export default class BannerController extends BaseController {
   private logger: Logger = log4js.getLogger('BannerController');
@@ -187,28 +186,11 @@ export default class BannerController extends BaseController {
    */
   public async uploadBannerImage(req: RequestWithToken, res: Response): Promise<void> {
     const { id } = req.params;
-    const { files } = req;
     this.logger.trace('banner.update_image', { id });
 
-    if (!req.files || Object.keys(files).length !== 1) {
-      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'No file or too many files were uploaded.');
-      return;
-    }
-    if (files.file === undefined) {
-      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', "No file is uploaded in the 'file' field.");
-      return;
-    }
-    const file = files.file as UploadedFile;
-    if (file.data === undefined) {
-      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File body data is missing from request.');
-      return;
-    }
-    if (file.name === undefined) {
-      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'File name is missing from request.');
-      return;
-    }
-    if (file.truncated) {
-      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', 'Uploaded file exceeds maximum allowed size.');
+    const upload = getUploadedFile(req.files);
+    if (isFail(upload)) {
+      sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', upload.fail);
       return;
     }
 
@@ -221,7 +203,7 @@ export default class BannerController extends BaseController {
         sendError<BannerErrorResponse>(res, 404, 'BANNER_NOT_FOUND', 'Banner not found.');
         return;
       }
-      const validation = await validateImageUpload(file, 'banner');
+      const validation = await validateImageUpload(upload.pass, 'banner');
       if (isFail(validation)) {
         sendError<BannerErrorResponse>(res, 400, 'INVALID_UPLOAD', validation.fail.value);
         return;

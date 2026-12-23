@@ -100,22 +100,11 @@ const TRANSFER_LINK_KEYS = [
   'writeOff', 'inactiveAdministrativeCost', 'terminalPayment', 'paymentRequest', 'reversesId',
 ] as const;
 
+/** A reference to a user, at `key` of a response or an array. */
 interface UserRefSite {
-  container: Record<string, unknown> | unknown[];
-  key: string | number;
-  id: number;
-}
-
-interface DescriptionRefSite {
-  container: Record<string, unknown> | unknown[];
-  key: string | number;
-  actorId: number;
-}
-
-interface FreeTextSite {
   container: Record<string, unknown>;
   key: string;
-  replacement?: string;
+  id: number;
 }
 
 function isUserReference(value: unknown): value is { id: number; firstName: unknown; lastName: unknown } {
@@ -153,6 +142,35 @@ function isSellerPayoutResponse(record: Record<string, unknown>): boolean {
 }
 
 /**
+ * Redacts the free text of a response that someone other than the subject may have typed,
+ * except for {@link EXTERNAL_FULFILMENT_DESCRIPTION}, which also refers to a user.
+ */
+function redactFreeText(record: Record<string, unknown>, subjectId: number): void {
+  if (isTransferResponse(record)) {
+    const description = record.description as string;
+    if (TRANSFER_LINK_KEYS.every((link) => record[link] == null)) {
+      record.description = REDACTED_TEXT;
+    } else if (record.sellerPayout != null && description.length > 0) {
+      const [, prefix, reference] = SELLER_PAYOUT_DESCRIPTION.exec(description) ?? [undefined, '', description];
+      if (reference.length > 0) record.description = `${prefix}${REDACTED_TEXT}`;
+    }
+  }
+  if (isPaymentRequestResponse(record)) {
+    const { createdBy } = record;
+    if (!isUserReference(createdBy) || createdBy.id !== subjectId) record.description = REDACTED_TEXT;
+  }
+  if (isInvoiceResponse(record)) {
+    for (const key of ['attention', 'description']) {
+      const text = record[key];
+      if (typeof text === 'string' && text.length > 0) record[key] = REDACTED_TEXT;
+    }
+  }
+  if (isSellerPayoutResponse(record) && (record.reference as string).length > 0) {
+    record.reference = REDACTED_TEXT;
+  }
+}
+
+/**
  * Walks a response tree in place and redacts references to any user other than
  * `subjectId` or a type in {@link NON_PERSON_USER_TYPES}.
  *
@@ -174,9 +192,7 @@ export async function redactOtherUsers<T>(
   lookupUserTypes: (ids: number[]) => Promise<Map<number, UserType>>,
 ): Promise<T> {
   const userSites: UserRefSite[] = [];
-  const descriptionSites: DescriptionRefSite[] = [];
-  const freeTextSites: FreeTextSite[] = [];
-  const idsToLookup = new Set<number>();
+  const fulfilmentSites: UserRefSite[] = [];
   const visited = new WeakSet<object>();
 
   const collect = (value: unknown): void => {
@@ -184,66 +200,16 @@ export async function redactOtherUsers<T>(
     if (visited.has(value)) return;
     visited.add(value);
 
-    if (Array.isArray(value)) {
-      for (let i = 0; i < value.length; i += 1) {
-        const entry = value[i];
-        if (isUserReference(entry)) {
-          userSites.push({ container: value, key: i, id: entry.id });
-          if (entry.id !== subjectId) idsToLookup.add(entry.id);
-        }
-        collect(entry);
-      }
-      return;
-    }
-
-    const record = value as Record<string, unknown>;
-    if (isTransferResponse(record)) {
-      if (TRANSFER_LINK_KEYS.every((link) => record[link] == null)) {
-        freeTextSites.push({ container: record, key: 'description' });
-      } else if (record.sellerPayout != null) {
-        const description = record.description as string;
-        const match = SELLER_PAYOUT_DESCRIPTION.exec(description);
-        if (match) {
-          if (match[2].length > 0) {
-            freeTextSites.push({ container: record, key: 'description', replacement: `${match[1]}${REDACTED_TEXT}` });
-          }
-        } else if (description.length > 0) {
-          freeTextSites.push({ container: record, key: 'description' });
-        }
-      }
-    }
-    if (isPaymentRequestResponse(record)) {
-      const { createdBy } = record;
-      if (!isUserReference(createdBy) || createdBy.id !== subjectId) {
-        freeTextSites.push({ container: record, key: 'description' });
-      }
-    }
-    if (isInvoiceResponse(record)) {
-      if (typeof record.attention === 'string' && record.attention.length > 0) {
-        freeTextSites.push({ container: record, key: 'attention' });
-      }
-      if (typeof record.description === 'string' && record.description.length > 0) {
-        freeTextSites.push({ container: record, key: 'description' });
-      }
-    }
-    if (isSellerPayoutResponse(record) && (record.reference as string).length > 0) {
-      freeTextSites.push({ container: record, key: 'reference' });
-    }
-
-    const keys = Object.keys(record);
-    for (let i = 0; i < keys.length; i += 1) {
-      const key = keys[i];
-      const entry = record[key];
+    const container = value as Record<string, unknown>;
+    // Before looking for fulfilment descriptions, so one that is redacted in full is left alone.
+    redactFreeText(container, subjectId);
+    for (const key of Object.keys(container)) {
+      const entry = container[key];
       if (isUserReference(entry)) {
-        userSites.push({ container: record, key, id: entry.id });
-        if (entry.id !== subjectId) idsToLookup.add(entry.id);
+        userSites.push({ container, key, id: entry.id });
       } else if (key === 'description' && typeof entry === 'string') {
         const match = EXTERNAL_FULFILMENT_DESCRIPTION.exec(entry);
-        if (match) {
-          const actorId = Number(match[2]);
-          descriptionSites.push({ container: record, key, actorId });
-          if (actorId !== subjectId) idsToLookup.add(actorId);
-        }
+        if (match) fulfilmentSites.push({ container, key, id: Number(match[2]) });
       }
       collect(entry);
     }
@@ -251,6 +217,8 @@ export async function redactOtherUsers<T>(
 
   collect(root);
 
+  const idsToLookup = new Set([...userSites, ...fulfilmentSites].map(({ id }) => id));
+  idsToLookup.delete(subjectId);
   const types = idsToLookup.size > 0
     ? await lookupUserTypes([...idsToLookup])
     : new Map<number, UserType>();
@@ -262,25 +230,17 @@ export async function redactOtherUsers<T>(
   };
 
   userSites.forEach(({ container, key, id }) => {
-    if (shouldRedact(id)) {
-      (container as Record<string | number, unknown>)[key] = REDACTED_USER;
-    }
+    if (shouldRedact(id)) container[key] = REDACTED_USER;
   });
 
-  descriptionSites.forEach(({ container, key, actorId }) => {
-    const current = (container as Record<string | number, unknown>)[key] as string;
-    (container as Record<string | number, unknown>)[key] = current.replace(
+  fulfilmentSites.forEach(({ container, key, id }) => {
+    container[key] = (container[key] as string).replace(
       EXTERNAL_FULFILMENT_DESCRIPTION,
-      (_match, prefix: string, id: string, separator: string, reason: string) => prefix
-        + (shouldRedact(actorId) ? 'Redacted' : id)
+      (_match, prefix: string, actorId: string, separator: string, reason: string) => prefix
+        + (shouldRedact(id) ? 'Redacted' : actorId)
         + separator
-        + (actorId === subjectId ? reason : REDACTED_TEXT),
+        + (id === subjectId ? reason : REDACTED_TEXT),
     );
-  });
-
-  // Last, so a fully redacted description wins over the partial fulfilment scrub above.
-  freeTextSites.forEach(({ container, key, replacement }) => {
-    container[key] = replacement ?? REDACTED_TEXT;
   });
 
   return root;
