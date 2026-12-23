@@ -283,7 +283,7 @@ Proof screenshots: S1 (filtered list, light and dark, `1280x800`), S3 (correctio
 - **Scenario CLI (`backend/cli/scenario/backoffice-transactions-transfers.ts`, on `next`):**
   - `arrange-till-sales --sales <json>`: till `"Bar"` with the two organ containers, then purchases through `TransactionService` (buyer, cashier, products, quantities), moved to pinned timestamps with the balance caches cleared afterwards; prints ids.
   - `arrange-transaction-lock --transaction-id <id> --terminal | --invoiced | --deleted-till | --deleted-container | --seller-payout`: marks a purchase as terminal-paid, puts a row on an invoice through `InvoiceService`, soft-deletes its till or one of its containers, or creates a seller payout whose window contains it.
-  - `arrange-transfers --kinds`: transfers through the owning services (a fine needs a debt of at least €25.00, built from purchases), then moved to pinned timestamps with the balance caches cleared, because those services stamp the current time. Never waive twice: a second waiver deletes the first waiver transfer.
+  - `arrange-transfers --kinds`: transfers through the owning services (a fine needs a debt of at least €25.00, built from purchases), then moved to pinned timestamps with the balance caches cleared, because those services stamp the current time. Waive once per fine: since PR #612 a second, higher waiver adds a transfer for the difference, and a lower one replaces the waivers that are not in a stored fine report.
   - `inspect-transaction --id` and `inspect-transfer --id`: existence, rows, balances of every affected account, and audit entries.
   - Reuses `arrange-user`, `arrange-organ-member` and `arrange-custom-role`, and `verify-balances` for the balance invariant.
 
