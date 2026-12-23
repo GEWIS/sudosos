@@ -22,7 +22,7 @@
  * @module catalogue/containers
  */
 
-import { FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
+import { FindManyOptions, FindOptionsWhere, In, IsNull, Raw } from 'typeorm';
 import {
   BaseContainerResponse,
   ContainerResponse,
@@ -30,9 +30,8 @@ import {
 } from '../controller/response/container-response';
 import Container from '../entity/container/container';
 import ContainerRevision from '../entity/container/container-revision';
-import QueryFilter, { FilterMapping } from '../helpers/query-filter';
+import QueryFilter from '../helpers/query-filter';
 import ProductRevision from '../entity/product/product-revision';
-import Product from '../entity/product/product';
 import { PaginationParameters } from '../helpers/pagination';
 import { CreateContainerParams, UpdateContainerParams } from '../controller/request/container-request';
 import User from '../entity/user/user';
@@ -258,21 +257,16 @@ export default class ContainerService extends WithManager {
       if (base == null) throw new NotFoundError('Container not found.');
 
       // Get the latest revisions of the products that are not deleted.
-      const opt = ProductService.getOptions({});
-      const productWhere = opt.where as FindOptionsWhere<ProductRevision>;
-      const where: FindOptionsWhere<ProductRevision> = {
-        ...productWhere,
-        product: {
-          ...(productWhere.product as FindOptionsWhere<Product>),
-          id: In(update.products),
-        },
-      };
-      const productRevisions = await m.find(ProductRevision, { ...opt, where });
+      const productOptions = ProductService.getOptions({});
+      const products = await m.find(ProductRevision, {
+        ...productOptions,
+        where: { ...productOptions.where as FindOptionsWhere<ProductRevision>, productId: In(update.products) },
+      });
 
       const revision = nextRevision(base);
       const containerRevision: ContainerRevision = Object.assign(new ContainerRevision(), {
         container: base,
-        products: productRevisions,
+        products,
         name: update.name,
         revision,
       });
@@ -424,56 +418,21 @@ export default class ContainerService extends WithManager {
   }
 
   public static getOptions(params: ContainerFilterParameters): FindManyOptions<ContainerRevision> {
-    const filterMapping: FilterMapping = {
-      containerId: 'containerId',
-      containerName: '%name%',
-    };
+    const { posId, posRevision, containerRevision, ownerId } = params;
 
-    const relations: FindOptionsRelations<ContainerRevision> = {
-      container: {
-        owner: true,
-      },
-    };
-
-    if (params.returnPointsOfSale) relations.pointsOfSale = {
-      pointOfSale: true,
-      containers: true,
-    };
-
-    if (params.returnProducts) relations.products = {
-      product: {
-        image: true,
-        owner: true,
-      },
-      vat: true,
-      category: true,
-    };
-
-    let owner: FindOptionsWhere<User> = {};
-    if (params.ownerId !== undefined) {
-      owner = { id: Array.isArray(params.ownerId) ? In(params.ownerId) : params.ownerId };
-    }
-
-    let revisionFilter: any = {};
-    // Do not filter on revision if we are getting a specific POS
-    if (!params.posId && !params.posRevision) {
-      revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.containerRevision)})`);
-    }
-
-    let where: FindOptionsWhere<ContainerRevision> = {
-      ...QueryFilter.createFilterWhereClause(filterMapping, params),
-      ...revisionFilter,
+    const where: FindOptionsWhere<ContainerRevision> = {
+      ...QueryFilter.createFilterWhereClause({ containerId: 'containerId', containerName: '%name%' }, params),
       pointsOfSale: {
-        pointOfSaleId: params.posId,
-        revision: params.posRevision ?? (params.posId === undefined ? undefined : Raw(
+        pointOfSaleId: posId,
+        revision: posRevision ?? (posId === undefined ? undefined : Raw(
           (alias) => `${alias} = (${currentRevisionSubQuery(PointOfSale, ':posId')})`,
-          { posId: params.posId },
+          { posId },
         )),
       },
       container: {
         deletedAt: IsNull(),
-        owner,
-        ...(params.public !== undefined ? { public: params.public } : {}),
+        owner: ownerId === undefined ? {} : { id: In([ownerId].flat()) },
+        public: params.public,
       },
       products: {
         product: {
@@ -481,13 +440,22 @@ export default class ContainerService extends WithManager {
         },
       },
     };
+    // Do not filter on revision if we are getting a specific POS
+    if (!posId && !posRevision) {
+      where.revision = Raw((alias) => `${alias} = (${this.revisionSubQuery(containerRevision)})`);
+    }
 
-    const options: FindManyOptions<ContainerRevision> = {
+    return {
       where,
+      relations: {
+        container: { owner: true },
+        ...(params.returnPointsOfSale ? { pointsOfSale: { pointOfSale: true, containers: true } } : {}),
+        ...(params.returnProducts ? {
+          products: { product: { image: true, owner: true }, vat: true, category: true },
+        } : {}),
+      },
       order: { createdAt: 'ASC' },
       withDeleted: true,
     };
-
-    return { ...options, relations };
   }
 }

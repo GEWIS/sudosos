@@ -24,9 +24,9 @@
 
 import { EntityManager, FindOptionsRelations } from 'typeorm';
 import { CreateTerminalPaymentRequest, StartTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
-import WithManager, { runInTransaction } from '../database/with-manager';
-import { withSqliteTransactionLock } from '../helpers/database';
+import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import TmpTransaction from '../entity/transactions/terminal/tmp-transaction';
+import Transaction from '../entity/transactions/transaction';
 import TransactionService, {
   TransactionContext,
   TransactionVerificationFailureReason,
@@ -356,12 +356,7 @@ export default class TerminalPaymentService extends WithManager {
   public async cancelTerminalPayment(
     id: number, actor: AuditActor, sendStripeCancellation = true,
   ): Promise<TerminalPayment> {
-    const initial = await this.getTerminalPayment(id);
-    if (!initial) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
-
-    if (!initial.isOpen()) {
-      throw new InvalidStateTransitionError(`TerminalPayment has state "${initial.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
-    }
+    const initial = await this.getOpenTerminalPayment(id);
 
     if (sendStripeCancellation) {
       if (initial.processedByTerminal) {
@@ -370,31 +365,36 @@ export default class TerminalPaymentService extends WithManager {
       await this.stripeService.cancelPaymentIntent(initial.stripePaymentIntent);
     }
 
-    const detach = async (manager: EntityManager): Promise<TerminalPayment> => {
+    return runInSerialTransaction(this.manager, async (manager) => {
       // Serialise with the success webhook, which holds the same lock while it settles the payment.
       await new StripeService(manager).lockPaymentIntent({ terminalPaymentId: id });
-      const tp = await new TerminalPaymentService(manager).getTerminalPayment(id);
-      if (!tp) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
-      if (!tp.isOpen()) {
-        throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
-      }
-      const transaction = tp.temporaryTransaction;
-      tp.temporaryTransaction = null;
-      await manager.save(tp);
-      await manager.getRepository(TmpTransaction).remove(transaction);
+      const service = new TerminalPaymentService(manager);
+      const tp = await service.getOpenTerminalPayment(id);
+      await service.saveWithoutTemporaryTransaction(tp);
       await new AuditService(manager).log(actor, {
         action: AuditAction.TERMINAL_PAYMENT_CANCEL,
         entityType: AuditEntityType.TERMINAL_PAYMENT,
         entityId: tp.id,
       });
       return tp;
-    };
+    });
+  }
 
-    // Callers already inside a transaction (e.g. StripeWebhookService) already hold the SQLite transaction lock.
-    if (this.manager.queryRunner?.isTransactionActive) {
-      return detach(this.manager);
+  private async getOpenTerminalPayment(id: number): Promise<TerminalPayment> {
+    const tp = await this.getTerminalPayment(id);
+    if (!tp) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
+    if (!tp.isOpen()) {
+      throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.CREATED}", "${TerminalPaymentState.PROCESSING}" or "${TerminalPaymentState.DECLINED}"`);
     }
-    return withSqliteTransactionLock(() => runInTransaction(this.manager, detach));
+    return tp;
+  }
+
+  /** Save the payment without its temporary transaction, which is then deleted. */
+  private async saveWithoutTemporaryTransaction(tp: TerminalPayment): Promise<void> {
+    const { temporaryTransaction } = tp;
+    tp.temporaryTransaction = null;
+    await this.manager.save(tp);
+    await this.manager.getRepository(TmpTransaction).remove(temporaryTransaction);
   }
 
   /**
@@ -440,7 +440,8 @@ export default class TerminalPaymentService extends WithManager {
     return runInTransaction(this.manager, async (manager) => {
       if (!paymentIntent.terminalPayment) throw new InvariantViolationError('Given paymentIntent does not have a TerminalPayment');
 
-      const tp = await new TerminalPaymentService(manager).getTerminalPayment(paymentIntent.terminalPayment!.id);
+      const service = new TerminalPaymentService(manager);
+      const tp = await service.getTerminalPayment(paymentIntent.terminalPayment.id);
       if (!tp) throw new NotFoundError(`TerminalPayment with ID "${paymentIntent.terminalPayment.id}" not found!`);
 
       if (tp.getState() !== TerminalPaymentState.PROCESSING && tp.getState() !== TerminalPaymentState.DECLINED) {
@@ -451,18 +452,7 @@ export default class TerminalPaymentService extends WithManager {
         throw new InvariantViolationError('No temporary transaction found to convert to an actual transaction.');
       }
 
-      const transactionService = new TransactionService(manager);
-      const transactionReq = transactionService.asTransactionRequest(temporaryTransaction);
-      // The card is already charged, so only check that the stored purchase is well-formed: users
-      // going inactive, POS access changing, or the point of sale, a container or a product being
-      // deleted after the payment started must not block it.
-      const { valid, context } = await transactionService.verifyTransaction(
-        transactionReq, true, undefined, undefined,
-        { allowDeletedCatalogue: true, allowPointOfSaleBuyer: true },
-      );
-      if (!valid) throw new ConflictError('Stored transaction is invalid');
-      if (!context) throw new InvariantViolationError('No context given');
-      const finalTransaction = await transactionService.createTransaction(transactionReq, context);
+      const finalTransaction = await service.createFinalTransaction(temporaryTransaction);
       tp.finalTransaction = finalTransaction;
 
       const transfer = await new TransferService(manager).createTransfer({
@@ -473,11 +463,7 @@ export default class TerminalPaymentService extends WithManager {
       });
       tp.transfer = transfer;
 
-      tp.temporaryTransaction = null;
-
-      await manager.save(tp);
-
-      await manager.getRepository(TmpTransaction).remove(temporaryTransaction);
+      await service.saveWithoutTemporaryTransaction(tp);
 
       await new AuditService(manager).log(SystemActor.STRIPE, {
         action: AuditAction.TERMINAL_PAYMENT_SETTLE,
@@ -492,5 +478,19 @@ export default class TerminalPaymentService extends WithManager {
 
       return tp;
     });
+  }
+
+  private async createFinalTransaction(temporaryTransaction: TmpTransaction): Promise<Transaction> {
+    const request = this.transactionService.asTransactionRequest(temporaryTransaction);
+    // The card is already charged, so only check that the stored purchase is well-formed: users
+    // going inactive, POS access changing, or the point of sale, a container or a product being
+    // deleted after the payment started must not block it.
+    const { valid, context } = await this.transactionService.verifyTransaction(
+      request, true, undefined, undefined,
+      { allowDeletedCatalogue: true, allowPointOfSaleBuyer: true },
+    );
+    if (!valid) throw new ConflictError('Stored transaction is invalid');
+    if (!context) throw new InvariantViolationError('No context given');
+    return this.transactionService.createTransaction(request, context);
   }
 }

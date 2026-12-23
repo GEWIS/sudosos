@@ -26,7 +26,6 @@ import {
   And,
   Equal,
   FindManyOptions,
-  FindOptionsRelations,
   FindOptionsWhere,
   In,
   IsNull,
@@ -236,7 +235,7 @@ export default class ProductService extends WithManager {
         priceList: product.priceList,
       };
 
-      const created = await new ProductService(m).reviseProduct(update);
+      const created = await new ProductService(m).reviseProduct(base, null, update);
       await new AuditService(m).log(actor, {
         action: AuditAction.PRODUCT_CREATE,
         entityType: AuditEntityType.PRODUCT,
@@ -269,7 +268,7 @@ export default class ProductService extends WithManager {
         relations: { vat: true, category: true },
         withDeleted: true,
       });
-      const updated = await new ProductService(m).reviseProduct(update);
+      const updated = await new ProductService(m).reviseProduct(product, previous, update);
       await new AuditService(m).log(actor, {
         action: AuditAction.PRODUCT_UPDATE,
         entityType: AuditEntityType.PRODUCT,
@@ -280,39 +279,32 @@ export default class ProductService extends WithManager {
     });
   }
 
-  private async reviseProduct(update: UpdateProductParams): Promise<ProductRevision | undefined> {
-    return runInTransaction(this.manager, async (m) => {
-      const base = await m.findOne(Product, { where: { id: update.id } });
-      if (!base) return undefined;
-      const product = { ...base };
-      const revision = nextRevision(base);
+  /**
+   * Saves the next revision of a product and propagates it. Call it inside a transaction.
+   * @param base - The product to revise.
+   * @param previous - The current revision of the product, or null when it has none yet.
+   * @param update - The new product fields. Omitted display flags keep their current value.
+   */
+  private async reviseProduct(
+    base: Product, previous: ProductRevision | null, update: UpdateProductParams,
+  ): Promise<ProductRevision> {
+    const revision = nextRevision(base);
+    await this.manager.save(Object.assign(new ProductRevision(), {
+      product: base,
+      ...update,
+      featured: update.featured ?? previous?.featured ?? false,
+      preferred: update.preferred ?? previous?.preferred ?? false,
+      priceList: update.priceList ?? previous?.priceList ?? false,
+      revision,
+      // The request carries a plain Dinero object; convert it back to a Dinero instance.
+      priceInclVat: DineroTransformer.Instance.from(update.priceInclVat.amount),
+    }));
 
-      // The display flags are optional in the request: an omitted flag keeps its current value.
-      const previous = base.currentRevision
-        ? await m.findOne(ProductRevision, { where: { productId: base.id, revision: base.currentRevision } })
-        : null;
+    base.currentRevision = revision;
+    await this.manager.save(base);
+    await this.propagateProductUpdate(base.id);
 
-      // The update overrides the previous revision, which overrides the defaults.
-      const productRevision: ProductRevision = Object.assign(new ProductRevision(), {
-        product,
-        ...update,
-        featured: update.featured ?? previous?.featured ?? false,
-        preferred: update.preferred ?? previous?.preferred ?? false,
-        priceList: update.priceList ?? previous?.priceList ?? false,
-        revision,
-        // The request carries a plain Dinero object; convert it back to a Dinero instance.
-        priceInclVat: DineroTransformer.Instance.from(update.priceInclVat.amount),
-      });
-
-      await m.save(productRevision);
-
-      base.currentRevision = revision;
-      await m.save(base);
-      await new ProductService(m).propagateProductUpdate(base.id);
-
-      const options = ProductService.getOptions({ productId: base.id });
-      return m.findOne(ProductRevision, { ...options });
-    });
+    return this.manager.findOne(ProductRevision, ProductService.getOptions({ productId: base.id }));
   }
 
   /**
@@ -475,53 +467,30 @@ export default class ProductService extends WithManager {
       priceList: 'priceList',
     };
 
-    const relations: FindOptionsRelations<ProductRevision> = {
-      product: {
-        owner: true,
-        image: true,
-      },
-      vat: true,
-      category: true,
-    };
-
-    if (params.returnContainers) relations.containers = {
-      container: true,
-      products: true,
-    };
-
-    let owner: FindOptionsWhere<User> = {};
-    if (params.ownerId !== undefined) {
-      owner = { id: Array.isArray(params.ownerId) ? In(params.ownerId) : params.ownerId };
-    }
-
-    let revisionFilter: FindOptionsWhere<ProductRevision> = {};
-    revisionFilter.revision = Raw(alias => `${alias} = (${this.revisionSubQuery(params.productRevision)})`);
-
-    let productDeleted: any = { deletedAt: IsNull() };
-    if (params.allowDeleted === true) productDeleted = {};
-
+    const { ownerId, alcoholPercentage, alcoholic } = params;
     const where: FindOptionsWhere<ProductRevision> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
-      ...revisionFilter,
+      revision: Raw((alias) => `${alias} = (${this.revisionSubQuery(params.productRevision)})`),
       product: {
-        ...productDeleted,
-        owner,
+        ...(params.allowDeleted ? {} : { deletedAt: IsNull() }),
+        owner: ownerId === undefined ? {} : { id: In([ownerId].flat()) },
       },
     };
-
-    if (params.alcoholic !== undefined) {
-      const alcoholCondition = params.alcoholic ? MoreThan(0) : LessThanOrEqual(0);
-      where.alcoholPercentage = where.alcoholPercentage !== undefined
-        ? And(Equal(where.alcoholPercentage as number), alcoholCondition)
-        : alcoholCondition;
+    if (alcoholic !== undefined) {
+      const condition = alcoholic ? MoreThan(0) : LessThanOrEqual(0);
+      where.alcoholPercentage = alcoholPercentage === undefined ? condition : And(Equal(alcoholPercentage), condition);
     }
 
-    const options: FindManyOptions<ProductRevision> = {
+    return {
       where,
+      relations: {
+        product: { owner: true, image: true },
+        vat: true,
+        category: true,
+        ...(params.returnContainers ? { containers: { container: true, products: true } } : {}),
+      },
       order: { name: 'ASC' },
       withDeleted: true,
     };
-
-    return { ...options, relations };
   }
 }

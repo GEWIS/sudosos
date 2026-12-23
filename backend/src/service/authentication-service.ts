@@ -702,59 +702,44 @@ export default class AuthenticationService extends WithManager {
     });
   }
 
+  /**
+   * Decides the index of every new member of an organ, by user id. Staying members keep
+   * their index and new members get the lowest free one, so a preserved index is never taken.
+   */
+  private static planMembershipIndices(
+    existingMemberships: readonly OrganMembership[], users: readonly User[],
+  ): Map<number, number> {
+    const newUserIds = new Set(users.map((user) => user.id));
+    const planned = new Map<number, number>();
+    for (const { userId, index } of existingMemberships) {
+      if (newUserIds.has(userId)) planned.set(userId, index);
+    }
+
+    const usedIndices = new Set(planned.values());
+    let nextFreeIndex = 0;
+    for (const userId of newUserIds) {
+      if (planned.has(userId)) continue;
+      while (usedIndices.has(nextFreeIndex)) nextFreeIndex++;
+      planned.set(userId, nextFreeIndex);
+      nextFreeIndex++;
+    }
+    return planned;
+  }
+
   private async replaceMemberships(users: User[], organ: User): Promise<number[]> {
     // Get existing memberships BEFORE deleting anything
     const existingMemberships = await this.manager
       .find(OrganMembership, { where: { organ: { id: organ.id } } });
     const before = [...new Set(existingMemberships.map((m) => m.userId))]
       .sort((a, b) => a - b);
-    const existingIndices = new Map<number, number>();
-    existingMemberships.forEach(m => existingIndices.set(m.userId, m.index));
-    const usedIndices = new Set<number>();
-    const newUserIds = new Set(users.map(u => u.id));
-    const stayingUserIds = existingMemberships
-      .filter(m => newUserIds.has(m.userId))
-      .map(m => m.userId);
-    stayingUserIds.forEach(userId => {
-      const index = existingIndices.get(userId)!;
-      usedIndices.add(index);
-    });
-    const findLowestAvailable = (): number => {
-      let index = 0;
-      while (usedIndices.has(index)) index++;
-      return index;
-    };
 
     if (existingMemberships.length !== 0) {
       await this.manager.delete(OrganMembership, { organ });
     }
 
-    const memberships: OrganMembership[] = [];
-
-    users.filter(user => existingIndices.has(user.id)).forEach((user) => {
-      const index = existingIndices.get(user.id)!;
-      memberships.push(Object.assign(new OrganMembership(), {
-        userId: user.id,
-        organId: organ.id,
-        index,
-      }));
-    });
-
-    // New users get the lowest free index, so preserved indices are never taken.
-    users.filter(user => !existingIndices.has(user.id)).forEach((user) => {
-      const index = findLowestAvailable();
-      usedIndices.add(index);
-      memberships.push(Object.assign(new OrganMembership(), {
-        userId: user.id,
-        organId: organ.id,
-        index,
-      }));
-    });
-
-    // Sequential: a transaction's manager runs one query at a time.
-    for (const membership of memberships) {
-      await this.manager.save(OrganMembership, membership);
-    }
+    const planned = AuthenticationService.planMembershipIndices(existingMemberships, users);
+    await this.manager.save(OrganMembership, Array.from(planned, ([userId, index]) =>
+      Object.assign(new OrganMembership(), { userId, organId: organ.id, index })));
     return before;
   }
 
@@ -828,16 +813,70 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
+   * The unexpired reset tokens of a user, newest first.
+   * @param lockRows - Lock the rows until the transaction ends. SQLite does not support row locks.
+   */
+  private static async findActiveResetTokens(
+    manager: EntityManager, userId: number, now: Date, lockRows: boolean,
+  ): Promise<ResetToken[]> {
+    if (!lockRows) {
+      return manager.find(ResetToken, {
+        where: { userId, expires: MoreThan(now) },
+        order: { createdAt: 'DESC' },
+      });
+    }
+    return manager.createQueryBuilder(ResetToken, 'rt')
+      .setLock('pessimistic_write')
+      .where('rt.userId = :userId', { userId })
+      .andWhere('rt.expires > :now', { now })
+      .orderBy('rt.createdAt', 'DESC')
+      .getMany();
+  }
+
+  /**
+   * Checks the request limits again, now that hashing is done, and saves the reset token.
+   * @param lockRows - Lock the user and their tokens first, so that another server process
+   * cannot pass the same check. Requires a transaction.
+   */
+  private async persistResetTokenIfAllowed(
+    manager: EntityManager, user: User, password: string, hash: string, lockRows: boolean,
+  ): Promise<ResetTokenInfo | null> {
+    if (lockRows) {
+      await manager.createQueryBuilder(User, 'u')
+        .setLock('pessimistic_write')
+        .where('u.id = :id', { id: user.id })
+        .getOne();
+    }
+
+    const now = new Date();
+    await manager.delete(ResetToken, { userId: user.id, expires: LessThanOrEqual(now) });
+
+    const activeTokens = await AuthenticationService.findActiveResetTokens(manager, user.id, now, lockRows);
+    if (this.isResetRequestSuppressed(activeTokens, now)) {
+      return null;
+    }
+
+    return runInTransaction(manager, async (txManager) => {
+      const tokenInfo = await this.saveResetToken(txManager, user, password, hash, now);
+      // Anyone who knows the email address can request a reset, so the account owner is not the actor.
+      await new AuditService(txManager).log(SystemActor.PASSWORD_RESET_REQUEST, {
+        action: AuditAction.USER_REQUEST_PASSWORD_RESET,
+        entityType: AuditEntityType.USER,
+        entityId: user.id,
+      });
+      return tokenInfo;
+    });
+  }
+
+  /**
    * Creates a self-service reset token unless the user already requested one within the cooldown
    * window or has reached the maximum number of active reset tokens.
    */
   public async requestResetToken(user: User): Promise<ResetTokenInfo | null> {
     return AuthenticationService.withResetRequestLock(user.id, async () => {
       const precheckNow = new Date();
-      const precheckActive = await this.manager.find(ResetToken, {
-        where: { userId: user.id, expires: MoreThan(precheckNow) },
-        order: { createdAt: 'DESC' },
-      });
+      const precheckActive = await AuthenticationService
+        .findActiveResetTokens(this.manager, user.id, precheckNow, false);
       if (this.isResetRequestSuppressed(precheckActive, precheckNow)) {
         return null;
       }
@@ -846,53 +885,12 @@ export default class AuthenticationService extends WithManager {
       const password = randomBytes(32).toString('hex');
       const hash = await this.hashPassword(password);
 
-      const persistIfAllowed = async (
-        manager: EntityManager,
-        lockRows: boolean,
-      ): Promise<ResetTokenInfo | null> => {
-        if (lockRows) {
-          await manager.createQueryBuilder(User, 'u')
-            .setLock('pessimistic_write')
-            .where('u.id = :id', { id: user.id })
-            .getOne();
-        }
-
-        const now = new Date();
-        await manager.delete(ResetToken, { userId: user.id, expires: LessThanOrEqual(now) });
-
-        const activeTokens = lockRows
-          ? await manager.createQueryBuilder(ResetToken, 'rt')
-            .setLock('pessimistic_write')
-            .where('rt.userId = :userId', { userId: user.id })
-            .andWhere('rt.expires > :now', { now })
-            .orderBy('rt.createdAt', 'DESC')
-            .getMany()
-          : await manager.find(ResetToken, {
-            where: { userId: user.id, expires: MoreThan(now) },
-            order: { createdAt: 'DESC' },
-          });
-
-        if (this.isResetRequestSuppressed(activeTokens, now)) {
-          return null;
-        }
-
-        return runInTransaction(manager, async (txManager) => {
-          const tokenInfo = await this.saveResetToken(txManager, user, password, hash, now);
-          // Anyone who knows the email address can request a reset, so the account owner is not the actor.
-          await new AuditService(txManager).log(SystemActor.PASSWORD_RESET_REQUEST, {
-            action: AuditAction.USER_REQUEST_PASSWORD_RESET,
-            entityType: AuditEntityType.USER,
-            entityId: user.id,
-          });
-          return tokenInfo;
-        });
-      };
-
       if (Config.get().database.isSqlite) {
-        return persistIfAllowed(this.manager, false);
+        return this.persistResetTokenIfAllowed(this.manager, user, password, hash, false);
       }
 
-      return runInTransaction(this.manager, (manager) => persistIfAllowed(manager, true));
+      return runInTransaction(this.manager, (manager) =>
+        this.persistResetTokenIfAllowed(manager, user, password, hash, true));
     });
   }
 

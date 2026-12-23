@@ -134,6 +134,15 @@ export interface TransactionContext {
   totalCost?: Dinero.Dinero;
 }
 
+/** A checked transaction update that can be applied. */
+interface TransactionReplacement {
+  existing: Transaction;
+  context: TransactionContext;
+  buyer: User;
+  /** The buyer cannot go into debt, and is new or has to pay more than before. */
+  mustCheckBalance: boolean;
+}
+
 /**
  * Filters and extra relations for loading transactions.
  */
@@ -187,6 +196,24 @@ export function sumSubTransactionRows(rows: SubTransactionRow[]): Dinero.Dinero 
 
 export default class TransactionService extends WithManager {
   /**
+   * Loads the product revisions of the rows, including deleted products.
+   * @returns the revisions that exist, by `productId-revision`
+   */
+  private async loadProducts(rows: SubTransactionRowRequest[]): Promise<Map<string, ProductRevision>> {
+    const unique = new Map(rows.map(({ product }) => [`${product.id}-${product.revision}`, product]));
+    const products = await Promise.all(
+      Array.from(unique.values(), (p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
+        productRevision: p.revision,
+        productId: p.id,
+        allowDeleted: true,
+      }))),
+    );
+    return new Map(products
+      .filter((p): p is ProductRevision => p !== null)
+      .map((p) => [`${p.productId}-${p.revision}`, p]));
+  }
+
+  /**
    * Calculates the total cost of the rows from the prices stored in the database.
    * @param rows - The products and amounts to add up; the prices in them are ignored
    * @param productMap - Optional map of pre-loaded products to avoid queries
@@ -195,35 +222,7 @@ export default class TransactionService extends WithManager {
     rows: SubTransactionRowRequest[],
     productMap?: Map<string, ProductRevision>,
   ): Promise<Dinero.Dinero> {
-    let products: Map<string, ProductRevision>;
-
-    if (productMap) {
-      products = productMap;
-    } else {
-      const productKeys = rows.map((row) => ({ id: row.product.id, revision: row.product.revision }));
-      const uniqueProducts = Array.from(
-        new Map(productKeys.map((p) => [`${p.id}-${p.revision}`, p])).values(),
-      );
-
-      if (uniqueProducts.length === 0) {
-        return dinero({ amount: 0 });
-      }
-
-      const allProducts = await Promise.all(
-        uniqueProducts.map((p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
-          productRevision: p.revision,
-          productId: p.id,
-          allowDeleted: true,
-        }))),
-      );
-
-      const validProducts = allProducts.filter((p): p is ProductRevision => p !== null);
-
-      products = new Map();
-      validProducts.forEach((product) => {
-        products.set(`${product.productId}-${product.revision}`, product);
-      });
-    }
+    const products = productMap ?? await this.loadProducts(rows);
 
     return rows.reduce((total, row) => {
       const key = `${row.product.id}-${row.product.revision}`;
@@ -246,9 +245,7 @@ export default class TransactionService extends WithManager {
     if (totalCost) {
       cost = totalCost;
     } else {
-      const rows: SubTransactionRowRequest[] = [];
-      req.subTransactions.forEach((sub) => sub.subTransactionRows.forEach((row) => rows.push(row)));
-      cost = await this.getTotalCost(rows);
+      cost = await this.getTotalCost(req.subTransactions.flatMap((sub) => sub.subTransactionRows));
     }
 
     const userBalance = dinero((await new BalanceService(this.manager).getBalance(req.from)).amount);
@@ -268,12 +265,12 @@ export default class TransactionService extends WithManager {
    * @param context - transaction context with loaded entities
    * @param allowDeleted - whether the product may be soft-deleted
    */
-  private async verifySubTransactionRow(
+  private verifySubTransactionRow(
     req: SubTransactionRowRequest,
     container: ContainerRevision,
     context: TransactionContext,
     allowDeleted = false,
-  ): Promise<boolean> {
+  ): boolean {
     if (!req.product || !req.totalPriceInclVat
       || !req.amount || req.amount <= 0 || !Number.isInteger(req.amount)) {
       return false;
@@ -292,10 +289,8 @@ export default class TransactionService extends WithManager {
       return false;
     }
 
-    const cost = await this.getTotalCost([req], context.products);
-    return TransactionService.dineroEq(req.totalPriceInclVat, cost);
+    return TransactionService.dineroEq(req.totalPriceInclVat, product.priceInclVat.multiply(req.amount));
   }
-
 
   /**
    * Verifies whether a sub transaction within a transaction is valid (using context)
@@ -327,9 +322,7 @@ export default class TransactionService extends WithManager {
       return false;
     }
 
-    const rows: SubTransactionRowRequest[] = [];
-    req.subTransactionRows.forEach((row) => rows.push(row));
-    const cost = await this.getTotalCost(rows, context.products);
+    const cost = await this.getTotalCost(req.subTransactionRows, context.products);
     if (!TransactionService.dineroEq(req.totalPriceInclVat, cost)) {
       return false;
     }
@@ -344,13 +337,8 @@ export default class TransactionService extends WithManager {
       return false;
     }
 
-    const verification = await Promise.all(req.subTransactionRows.map(
-      async (row) => this.verifySubTransactionRow(row, container, context, allowDeleted),
-    ));
-
-    return !verification.includes(false);
+    return req.subTransactionRows.every((row) => this.verifySubTransactionRow(row, container, context, allowDeleted));
   }
-
 
   /**
    * Returns whether a user is allowed to ring up purchases for other users on the given POS.
@@ -477,6 +465,101 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Loads the buyer, the creator and the sellers of a transaction request.
+   * @param isUpdate - accept inactive users and users who did not accept the current terms of service
+   * @param allowPointOfSaleBuyer - accept the account of a point of sale as buyer
+   * @returns the users by id, or `undefined` when they may not take part in the transaction
+   */
+  private async loadVerifiedUsers(
+    req: TransactionRequest, isUpdate = false, allowPointOfSaleBuyer = false,
+  ): Promise<Map<number, User> | undefined> {
+    const userIds = new Set<number>([req.from, req.createdBy]);
+    req.subTransactions.forEach((sub) => {
+      if (sub.to) {
+        userIds.add(sub.to);
+      }
+    });
+
+    const users = await this.manager.find(User, UserService.getOptions({
+      id: Array.from(userIds), allowDeleted: true, allowPos: true,
+    }));
+    if (users.length !== userIds.size
+      || (!isUpdate && (!users.every((user) => user.active)
+        || !await new TermsOfServiceService(this.manager).haveUsersAcceptedCurrent(users)))) {
+      return undefined;
+    }
+
+    const usersById = new Map(users.map((user) => [user.id, user]));
+
+    const fromUser = usersById.get(req.from);
+    const allowedBuyerTypes = [
+      UserType.MEMBER,
+      UserType.LOCAL_USER,
+      UserType.LOCAL_ADMIN,
+      UserType.INVOICE,
+      ...(allowPointOfSaleBuyer ? [UserType.POINT_OF_SALE] : []),
+    ];
+    // Organs, integration accounts and (outside terminal payments) till accounts cannot buy.
+    if (!fromUser || !allowedBuyerTypes.includes(fromUser.type)) {
+      return undefined;
+    }
+
+    // A buyer can never be one of the sellers. Containers created through the API are owned by
+    // organs, which cannot buy, but legacy containers may still be owned by regular users.
+    if (req.subTransactions.some((sub) => sub.to === req.from)) {
+      return undefined;
+    }
+
+    return usersById;
+  }
+
+  private async loadPointOfSale(
+    { id, revision }: TransactionRequest['pointOfSale'], allowDeleted: boolean,
+  ): Promise<PointOfSaleRevision | null> {
+    return this.manager.findOne(PointOfSaleRevision, {
+      withDeleted: allowDeleted,
+      where: {
+        revision,
+        pointOfSale: { id, ...(allowDeleted ? {} : { deletedAt: IsNull() }) },
+      },
+      relations: {
+        pointOfSale: {
+          owner: true,
+          user: true,
+          cashierRoles: true,
+        },
+        containers: true,
+      },
+    });
+  }
+
+  /**
+   * Loads the container revisions of the sub transactions, with their products.
+   * @returns the revisions that exist, by `containerId-revision`
+   */
+  private async loadContainers(
+    subTransactions: SubTransactionRequest[], allowDeleted: boolean,
+  ): Promise<Map<string, ContainerRevision>> {
+    const unique = new Map(subTransactions.map(({ container }) => [`${container.id}-${container.revision}`, container]));
+    const containers = await Promise.all(
+      Array.from(unique.values(), ({ id, revision }) => this.manager.findOne(ContainerRevision, {
+        withDeleted: allowDeleted,
+        where: {
+          revision,
+          container: { id, ...(allowDeleted ? {} : { deletedAt: IsNull() }) },
+        },
+        relations: {
+          container: true,
+          products: true,
+        },
+      })),
+    );
+    return new Map(containers
+      .filter((c): c is ContainerRevision => c !== null)
+      .map((c) => [`${c.containerId}-${c.revision}`, c]));
+  }
+
+  /**
    * Verifies whether a transaction is valid and returns context with loaded entities
    * @param req - the transaction request to verify
    * @param isUpdate - whether this verification is for updating an existing transaction
@@ -498,138 +581,32 @@ export default class TransactionService extends WithManager {
       skipPosAuthorization?: boolean, allowDeletedCatalogue?: boolean, allowPointOfSaleBuyer?: boolean,
     },
   ): Promise<{ valid: boolean; context?: TransactionContext; reason?: TransactionVerificationFailureReason }> {
-    const context: TransactionContext = {
-      users: new Map(),
-      containers: new Map(),
-      products: new Map(),
-    };
-
     if (!req.from || !req.createdBy
       || !req.subTransactions || req.subTransactions.length === 0
       || !req.pointOfSale || !req.totalPriceInclVat) {
       return { valid: false };
     }
 
-    const userIds = new Set<number>([req.from, req.createdBy]);
-    req.subTransactions.forEach((sub) => {
-      if (sub.to) {
-        userIds.add(sub.to);
-      }
-    });
-
-    const users = await this.manager.find(User, UserService.getOptions({
-      id: Array.from(userIds), allowDeleted: true, allowPos: true,
-    }));
-    if (users.length !== userIds.size
-      || (!isUpdate && (!users.every((user) => user.active)
-        || !await new TermsOfServiceService(this.manager).haveUsersAcceptedCurrent(users)))) {
+    const users = await this.loadVerifiedUsers(req, isUpdate, verifyOptions?.allowPointOfSaleBuyer);
+    if (!users) {
       return { valid: false };
     }
 
-    users.forEach((user) => context.users.set(user.id, user));
-
-    const fromUser = context.users.get(req.from);
-    const allowedBuyerTypes = [
-      UserType.MEMBER,
-      UserType.LOCAL_USER,
-      UserType.LOCAL_ADMIN,
-      UserType.INVOICE,
-      ...(verifyOptions?.allowPointOfSaleBuyer ? [UserType.POINT_OF_SALE] : []),
-    ];
-    // Organs, integration accounts and (outside terminal payments) till accounts cannot buy.
-    if (!fromUser || !allowedBuyerTypes.includes(fromUser.type)) {
-      return { valid: false };
-    }
-
-    // A buyer can never be one of the sellers. Containers created through the API are owned by
-    // organs, which cannot buy, but legacy containers may still be owned by regular users.
-    if (req.subTransactions.some((sub) => sub.to === req.from)) {
-      return { valid: false };
-    }
-
-    const rows: SubTransactionRowRequest[] = [];
-    req.subTransactions.forEach((sub) => sub.subTransactionRows.forEach((row) => rows.push(row)));
-
-    const productKeys = rows.map((row) => ({ id: row.product.id, revision: row.product.revision }));
-    const uniqueProducts = Array.from(
-      new Map(productKeys.map((p) => [`${p.id}-${p.revision}`, p])).values(),
-    );
-
-    if (uniqueProducts.length > 0) {
-      const allProducts = await Promise.all(
-        uniqueProducts.map((p) => this.manager.findOne(ProductRevision, ProductService.getOptions({
-          productRevision: p.revision,
-          productId: p.id,
-          allowDeleted: true,
-        }))),
-      );
-
-      allProducts
-        .filter((p): p is ProductRevision => p !== null)
-        .forEach((product) => {
-          context.products.set(`${product.productId}-${product.revision}`, product);
-        });
-    }
-
-    const cost = await this.getTotalCost(rows, context.products);
-    context.totalCost = cost;
-    if (!TransactionService.dineroEq(req.totalPriceInclVat, cost)) {
+    const rows = req.subTransactions.flatMap((sub) => sub.subTransactionRows);
+    const products = await this.loadProducts(rows);
+    const totalCost = await this.getTotalCost(rows, products);
+    if (!TransactionService.dineroEq(req.totalPriceInclVat, totalCost)) {
       return { valid: false };
     }
 
     const allowDeleted = verifyOptions?.allowDeletedCatalogue ?? false;
-    const notDeleted = allowDeleted ? {} : { deletedAt: IsNull() };
-
-    const pointOfSale = await this.manager.findOne(PointOfSaleRevision, {
-      withDeleted: allowDeleted,
-      where: {
-        revision: req.pointOfSale.revision,
-        pointOfSale: { id: req.pointOfSale.id, ...notDeleted },
-      },
-      relations: {
-        pointOfSale: {
-          owner: true,
-          user: true,
-          cashierRoles: true,
-        },
-        containers: true,
-      },
-    });
-
+    const pointOfSale = await this.loadPointOfSale(req.pointOfSale, allowDeleted);
     if (!pointOfSale) {
       return { valid: false };
     }
-    context.pointOfSale = pointOfSale;
 
-    const containerKeys = req.subTransactions.map((sub) => ({
-      id: sub.container.id,
-      revision: sub.container.revision,
-    }));
-    const uniqueContainers = Array.from(
-      new Map(containerKeys.map((c) => [`${c.id}-${c.revision}`, c])).values(),
-    );
-
-    const allContainers = await Promise.all(
-      uniqueContainers.map(async ({ id, revision }) => {
-        return this.manager.findOne(ContainerRevision, {
-          withDeleted: allowDeleted,
-          where: {
-            revision,
-            container: { id, ...notDeleted },
-          },
-          relations: {
-            container: true,
-            products: true,
-          },
-        });
-      }),
-    );
-
-    allContainers
-      .filter((c): c is ContainerRevision => c !== null)
-      .forEach((container) => {
-        context.containers.set(`${container.containerId}-${container.revision}`, container);
-      });
+    const containers = await this.loadContainers(req.subTransactions, allowDeleted);
+    const context: TransactionContext = { users, pointOfSale, containers, products, totalCost };
 
     const verification = await Promise.all(req.subTransactions.map(
       async (sub) => this.verifySubTransaction(sub, pointOfSale, context, isUpdate, allowDeleted),
@@ -993,6 +970,17 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Combines the queries into one, with positional parameters.
+   */
+  private static union(queries: SelectQueryBuilder<Transaction>[]): { sql: string; values: unknown[] } {
+    const parts = queries.map((query) => convertToPositional(query.getQuery(), query.getParameters()));
+    return {
+      sql: parts.map((part) => part.sql).join('\n      UNION\n      '),
+      values: parts.flatMap((part) => part.values),
+    };
+  }
+
+  /**
    * Returns all transactions requested with the filter
    *
    * We split the queries into two parts, instead of using a OR WHERE clause.
@@ -1014,64 +1002,36 @@ export default class TransactionService extends WithManager {
   ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
-    const qbFrom = this.buildGetTransactionsQueryBase({
-      ...params,
-      fromId: user.id,
-    });
-
-    // For the "to" side (exclude transactions already returned by the "from" side so
-    // a user who is both buyer and seller on a transaction is never returned twice)
-    const qbTo = this.buildGetTransactionsQueryBase({
-      ...params,
-      toId: user.id,
-      excludeFromId: user.id,
-    });
-
-    const { sql: sqlFromPos, values: valsFrom } = convertToPositional(
-      qbFrom.getQuery(),
-      qbFrom.getParameters(),
-    );
-    const { sql: sqlToPos, values: valsTo } = convertToPositional(
-      qbTo.getQuery(),
-      qbTo.getParameters(),
-    );
-
+    const queries = [
+      this.buildGetTransactionsQueryBase({ ...params, fromId: user.id }),
+      // Exclude transactions already returned by the "from" side, so a user who is both
+      // buyer and seller on a transaction is never returned twice.
+      this.buildGetTransactionsQueryBase({ ...params, toId: user.id, excludeFromId: user.id }),
+    ];
     const keyset = after ? financialMutationKeyset(this.manager, 'transaction', after) : undefined;
-    const qbFromPage = keyset ? TransactionService.applyKeyset(qbFrom.clone(), keyset) : qbFrom;
-    const qbToPage = keyset ? TransactionService.applyKeyset(qbTo.clone(), keyset) : qbTo;
-    const { sql: pageSqlFrom, values: pageValsFrom } = convertToPositional(
-      qbFromPage.getQuery(),
-      qbFromPage.getParameters(),
-    );
-    const { sql: pageSqlTo, values: pageValsTo } = convertToPositional(
-      qbToPage.getQuery(),
-      qbToPage.getParameters(),
-    );
+    const all = TransactionService.union(queries);
+    const page = keyset
+      ? TransactionService.union(queries.map((query) => TransactionService.applyKeyset(query.clone(), keyset)))
+      : all;
 
-    const unionSql = `
+    const paginated = take !== undefined && skip !== undefined;
+    const pageSql = `
     SELECT * FROM (
-      ${pageSqlFrom}
-      UNION
-      ${pageSqlTo}
+      ${page.sql}
     ) AS merged
     ORDER BY merged.transaction_createdAt DESC, merged.transaction_id DESC
-    ` + (take !== undefined && skip !== undefined ? ' LIMIT ? OFFSET ?' : '');
-
-    const allParams = take !== undefined && skip !== undefined
-      ? [...pageValsFrom, ...pageValsTo, take, skip]
-      : [...pageValsFrom, ...pageValsTo];
+    ` + (paginated ? ' LIMIT ? OFFSET ?' : '');
 
     const countSql = `
     SELECT COUNT(*) as total FROM (
-      ${sqlFromPos}
-      UNION
-      ${sqlToPos}
+      ${all.sql}
     ) AS merged
   `;
-    const countParams = [...valsFrom, ...valsTo];
 
-    const rows: RawTransactionPageRow[] = await this.manager.query(unionSql, allParams);
-    const [{ total }] = await this.manager.query(countSql, countParams);
+    const rows: RawTransactionPageRow[] = await this.manager.query(
+      pageSql, paginated ? [...page.values, take, skip] : page.values,
+    );
+    const [{ total }] = await this.manager.query(countSql, all.values);
 
     return [await this.loadTransactions(rows), Number(total)];
   }
@@ -1340,7 +1300,13 @@ export default class TransactionService extends WithManager {
     });
   }
 
-  private async replaceTransaction(id: number, req: TransactionRequest): Promise<Transaction | undefined> {
+  /**
+   * Checks whether the transaction can be updated to the request, without changing anything.
+   * @returns what {@link replaceTransaction} needs, or `undefined` when the request is invalid
+   */
+  private async prepareReplacement(
+    id: number, req: TransactionRequest,
+  ): Promise<TransactionReplacement | undefined> {
     if (await this.isPaidByTerminal(id)) {
       throw new TerminalPaidTransactionError(id);
     }
@@ -1370,16 +1336,23 @@ export default class TransactionService extends WithManager {
       return undefined;
     }
 
-    const oldCost = existing.subTransactions
-      .flatMap((sub) => sub.subTransactionRows)
-      .reduce((total, row) => total.add(row.product.priceInclVat.multiply(row.amount)), dinero({ amount: 0 }));
+    const oldCost = sumSubTransactionRows(existing.subTransactions.flatMap((sub) => sub.subTransactionRows));
+    const mustCheckBalance = !buyer.canGoIntoDebt
+      && (buyerChanged || context.totalCost!.greaterThan(oldCost));
+
+    return { existing, context, buyer, mustCheckBalance };
+  }
+
+  private async replaceTransaction(id: number, req: TransactionRequest): Promise<Transaction | undefined> {
+    const replacement = await this.prepareReplacement(id, req);
+    if (!replacement) return undefined;
+    const { existing, context, buyer, mustCheckBalance } = replacement;
 
     // Removing the old rows first lets the balance check below see the balance without them.
     await this.manager.delete(SubTransaction, { transaction: { id } });
     await this.invalidateBalanceCache(existing);
 
-    if (!buyer.canGoIntoDebt && (buyerChanged || context.totalCost!.greaterThan(oldCost))
-      && !(await this.verifyBalance(req, context.totalCost))) {
+    if (mustCheckBalance && !(await this.verifyBalance(req, context.totalCost))) {
       throw new InsufficientBalanceError(buyer.id);
     }
 

@@ -47,7 +47,7 @@
  *   back, or their account was deleted while the request was still open, so no transfer is
  *   written.
  *
- * {@link PayoutRequestService.canUpdateStatus | canUpdateStatus} guards the transitions:
+ * {@link PayoutRequestService.updateStatus | updateStatus} guards the transitions:
  * any of the three terminal states locks out the other two, and a state cannot be applied
  * twice. A request of a deleted user can still be denied, but not approved.
  *

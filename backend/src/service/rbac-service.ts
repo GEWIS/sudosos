@@ -75,6 +75,15 @@ export const ROLE_MANAGEMENT_PERMISSIONS: ReadonlyArray<Pick<PermissionRule, 'en
   { entity: 'Roles', action: 'delete' },
 ];
 
+const lowerCaseKey = (p: Pick<PermissionRule, 'entity' | 'action'>) => `${p.entity}:${p.action}`.toLowerCase();
+
+/**
+ * The `entity:action` spelling of each role management permission, by its lower-case key.
+ */
+const ROLE_MANAGEMENT_KEYS = new Map(
+  ROLE_MANAGEMENT_PERMISSIONS.map((p) => [lowerCaseKey(p), `${p.entity}:${p.action}`]),
+);
+
 /**
  * What a pending change takes away, for {@link RBACService.assertNoLockout}.
  */
@@ -112,41 +121,28 @@ export default class RBACService extends WithManager {
   }
 
   public static asPermissionResponse(permissions: Permission[]): PermissionResponse[] {
-    const entities = permissions.reduce((e: string[], permission) => {
-      if (e.includes(permission.entity)) return e;
-      return [...e, permission.entity];
-    }, []);
+    // entity -> action -> relation -> attributes
+    const entities = new Map<string, Map<string, Map<string, Set<string>>>>();
+    for (const { entity, action, relation, attributes } of permissions) {
+      const actions = entities.get(entity) ?? new Map<string, Map<string, Set<string>>>();
+      entities.set(entity, actions);
+      const relations = actions.get(action) ?? new Map<string, Set<string>>();
+      actions.set(action, relations);
+      const merged = relations.get(relation) ?? new Set<string>();
+      relations.set(relation, merged);
+      attributes.forEach((attribute) => merged.add(attribute));
+    }
 
-    return entities.map((entityName): PermissionResponse => {
-      const entityPermissions = permissions.filter((p) => p.entity === entityName);
-      const actions = entityPermissions.reduce((a: string[], permission) => {
-        if (a.includes(permission.action)) return a;
-        return [...a, permission.action];
-      }, []);
-      return {
-        entity: entityName,
-        actions: actions.map((actionName): ActionResponse => {
-          const actionPermissions = entityPermissions.filter((p) => p.action === actionName);
-          const relationMap = new Map<string, string[]>();
-          for (const permission of actionPermissions) {
-            const existing = relationMap.get(permission.relation) ?? [];
-            for (const attribute of permission.attributes) {
-              if (!existing.includes(attribute)) {
-                existing.push(attribute);
-              }
-            }
-            relationMap.set(permission.relation, existing);
-          }
-          return {
-            action: actionName,
-            relations: Array.from(relationMap.entries()).map(([relation, attributes]): RelationResponse => ({
-              relation,
-              attributes,
-            })),
-          };
-        }),
-      };
-    });
+    return Array.from(entities, ([entity, actions]): PermissionResponse => ({
+      entity,
+      actions: Array.from(actions, ([action, relations]): ActionResponse => ({
+        action,
+        relations: Array.from(relations, ([relation, attributes]): RelationResponse => ({
+          relation,
+          attributes: Array.from(attributes),
+        })),
+      })),
+    }));
   }
 
   /**
@@ -368,25 +364,19 @@ export default class RBACService extends WithManager {
    */
   private async roleManagementCoverage(exclude: LockoutExclusion = {}): Promise<Set<string>> {
     const { manager } = this;
-    const canonicalKeys = new Map(
-      ROLE_MANAGEMENT_PERMISSIONS.map((p) => [
-        `${p.entity.toLowerCase()}:${p.action.toLowerCase()}`,
-        `${p.entity}:${p.action}`,
-      ]),
-    );
-    const keyFor = (p: Pick<PermissionRule, 'entity' | 'action'>) => canonicalKeys
-      .get(`${p.entity.toLowerCase()}:${p.action.toLowerCase()}`);
+    const isExcludedPermission = (p: Permission) => p.roleId === exclude.roleId
+      || (exclude.permission !== undefined && p.roleId === exclude.permission.roleId
+        && RBACService.findPermission([p], exclude.permission) !== undefined);
+    const isExcludedAssignment = (a: AssignedRole) => exclude.assignments !== undefined
+      && a.roleId === exclude.assignments.roleId
+      && exclude.assignments.userIds.includes(a.userId);
 
     const permissions = (await manager.find(Permission, {
       where: { role: { systemDefault: false } },
-    })).filter((p) => keyFor(p) !== undefined
+    })).filter((p) => ROLE_MANAGEMENT_KEYS.has(lowerCaseKey(p))
       && p.relation.toLowerCase() === 'all'
       && p.attributes.includes('*')
-      && p.roleId !== exclude.roleId
-      && !(exclude.permission && p.roleId === exclude.permission.roleId
-        && p.entity.toLowerCase() === exclude.permission.entity.toLowerCase()
-        && p.action.toLowerCase() === exclude.permission.action.toLowerCase()
-        && p.relation.toLowerCase() === exclude.permission.relation.toLowerCase()));
+      && !isExcludedPermission(p));
     if (permissions.length === 0) return new Set();
 
     const roleIds = Array.from(new Set(permissions.map((p) => p.roleId)));
@@ -401,15 +391,12 @@ export default class RBACService extends WithManager {
     ]);
     const heldRoleIds = new Set<number>([
       ...userTypes.map((t) => t.roleId),
-      ...assignments
-        .filter((a) => !(exclude.assignments && a.roleId === exclude.assignments.roleId
-          && exclude.assignments.userIds.includes(a.userId)))
-        .map((a) => a.roleId),
+      ...assignments.filter((a) => !isExcludedAssignment(a)).map((a) => a.roleId),
     ]);
 
     return new Set(permissions
       .filter((p) => heldRoleIds.has(p.roleId))
-      .map((p) => keyFor(p) as string));
+      .map((p) => ROLE_MANAGEMENT_KEYS.get(lowerCaseKey(p)) as string));
   }
 
   /**

@@ -64,17 +64,9 @@ export default class InvoiceController extends BaseController {
   public constructor(options: BaseControllerOptions) {
     super(options);
     this.configureLogger(this.logger);
-    globalAsyncValidatorRegistry.register('CreateInvoiceRequest', createInvoiceRequestSpec, async (req) => {
-      const body = req.body as CreateInvoiceRequest;
-      const defaults = typeof body.forId === 'number'
-        ? await new InvoiceService().getDefaultInvoiceParams(body.forId)
-        : undefined;
-      return {
-        ...defaults,
-        ...body,
-        byId: body.byId ?? req.token.user.id,
-      };
-    });
+    globalAsyncValidatorRegistry.register(
+      'CreateInvoiceRequest', createInvoiceRequestSpec, InvoiceController.asCreateInvoiceParams,
+    );
     globalAsyncValidatorRegistry.register('UpdateInvoiceRequest', updateInvoiceRequestSpec, (req) => ({
       ...req.body,
       invoiceId: parseInt(req.params.id, 10),
@@ -82,6 +74,22 @@ export default class InvoiceController extends BaseController {
       byId: (req.body as UpdateInvoiceRequest).byId ?? req.token.user.id,
     }));
     globalAsyncValidatorRegistry.register('UpdateInvoiceUserRequest', updateInvoiceUserRequestSpec);
+  }
+
+  /**
+   * Completes a {@link CreateInvoiceRequest} with the invoice defaults of the recipient,
+   * and with the requester as creator. The request may not be validated yet.
+   */
+  private static async asCreateInvoiceParams(req: RequestWithToken): Promise<CreateInvoiceParams> {
+    const body = req.body as CreateInvoiceRequest;
+    const defaults = typeof body.forId === 'number'
+      ? await new InvoiceService().getDefaultInvoiceParams(body.forId)
+      : undefined;
+    return {
+      ...defaults,
+      ...body,
+      byId: body.byId ?? req.token.user.id,
+    };
   }
 
   /**
@@ -282,14 +290,7 @@ export default class InvoiceController extends BaseController {
     this.logger.trace('invoice.create', { forId: body.forId, byId: body.byId });
 
     try {
-      const userDefinedDefaults = await new InvoiceService().getDefaultInvoiceParams(body.forId);
-
-      const params: CreateInvoiceParams = {
-        ...userDefinedDefaults,
-        ...body,
-        byId: body.byId ?? req.token.user.id,
-      };
-
+      const params = await InvoiceController.asCreateInvoiceParams(req);
       const invoice = await new InvoiceService().createInvoice(params, req.token.user);
       res.status(201).json(InvoiceService.asInvoiceResponse(invoice));
     } catch (error) {
@@ -337,14 +338,7 @@ export default class InvoiceController extends BaseController {
     }
 
     try {
-      const userDefinedDefaults = await new InvoiceService().getDefaultInvoiceParams(body.forId);
-      const params: CreateInvoiceParams = {
-        ...userDefinedDefaults,
-        ...body,
-        byId: body.byId ?? req.token.user.id,
-        description: body.description ?? '',
-      };
-
+      const params = await InvoiceController.asCreateInvoiceParams(req);
       const invoice = await new InvoiceService().previewInvoice(params);
       const buffer = await new InvoicePdfService().output(invoice, fileType);
       sendPdfOrHtml(res, buffer, `invoice-preview-${params.reference || 'draft'}`, fileType);

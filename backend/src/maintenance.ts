@@ -33,10 +33,8 @@ import { DataSource } from 'typeorm';
 import BalanceService from './service/balance-service';
 import RoleManager from './rbac/role-manager';
 import DefaultRoles from './rbac/default-roles';
-import LdapSyncService from './service/sync/user/ldap-sync-service';
-import { UserSyncService } from './service/sync/user/user-sync-service';
+import UserSyncServiceFactory from './service/sync/user/user-sync-service-factory';
 import UserSyncManager from './service/sync/user/user-sync-manager';
-import GewisDBSyncService from './gewis/service/gewisdb-sync-service';
 import ServerSettingsStore from './server-settings/server-settings-store';
 import UserNotificationPreferenceService from './service/user-notification-preference-service';
 import WrappedService from './service/wrapped-service';
@@ -68,91 +66,68 @@ function validateDevelopmentEnvironment(logger: Logger): void {
 }
 
 /**
+ * Runs one maintenance task and logs when it starts and finishes.
+ * @param logger - The logger of the maintenance script.
+ * @param event - The start of the log messages of the task, like `maintenance.update_balances`.
+ * @param run - The work to do.
+ */
+async function runTask(logger: Logger, event: string, run: () => Promise<unknown>): Promise<void> {
+  logger.info(`${event}.started`);
+  await run();
+  logger.info(`${event}.finished`);
+}
+
+/**
  * Performs all maintenance tasks that are normally handled by cron jobs
  */
 async function performMaintenanceTasks(application: MaintenanceApplication): Promise<void> {
-  const config = Config.get();
-  dinero.defaultCurrency = config.currency.code as Currency;
-  dinero.defaultPrecision = config.currency.precision;
-  application.logger.info('maintenance.monetary_configured');
+  const { logger } = application;
+  const { currency } = Config.get();
+  dinero.defaultCurrency = currency.code as Currency;
+  dinero.defaultPrecision = currency.precision;
+  logger.info('maintenance.monetary_configured');
 
   const store = ServerSettingsStore.getInstance();
   if (!store.initialized) {
     await store.initialize();
-    application.logger.info('maintenance.server_settings_initialized');
+    logger.info('maintenance.server_settings_initialized');
   }
 
   application.roleManager = await new RoleManager().initialize();
-  application.logger.info('maintenance.role_manager_initialized');
+  logger.info('maintenance.role_manager_initialized');
 
-  application.logger.info('maintenance.sync_default_roles.started');
-  await DefaultRoles.synchronize();
-  application.logger.info('maintenance.sync_default_roles.finished');
+  await runTask(logger, 'maintenance.sync_default_roles', () => DefaultRoles.synchronize());
+  await runTask(logger, 'maintenance.update_balances', () => new BalanceService().updateBalances({}));
+  await runTask(logger, 'maintenance.sync_notification_preferences', () => new UserNotificationPreferenceService().syncAllUserNotificationPreferences());
+  await runTask(logger, 'maintenance.update_wrapped', () => new WrappedService().updateWrapped());
 
-  application.logger.info('maintenance.update_balances.started');
-  await new BalanceService().updateBalances({});
-  application.logger.info('maintenance.update_balances.finished');
-
-  application.logger.info('maintenance.sync_notification_preferences.started');
-  await new UserNotificationPreferenceService().syncAllUserNotificationPreferences();
-  application.logger.info('maintenance.sync_notification_preferences.finished');
-  application.logger.info('maintenance.update_wrapped.started');
-  await new WrappedService().updateWrapped({});
-  application.logger.info('maintenance.update_wrapped.finished');
-
-  const syncServices: UserSyncService[] = [];
-
-  if (config.ldap.enabled) {
-    application.logger.info('maintenance.ldap_sync.configuring');
-    const ldapSyncService = new LdapSyncService(application.roleManager);
-    syncServices.push(ldapSyncService);
-    application.logger.info('maintenance.ldap_sync.configured');
-  } else {
-    application.logger.info('maintenance.ldap_sync.disabled', { reason: 'ENABLE_LDAP not set to true' });
-  }
-
-  if (config.gewis.gewisdbApiKey && config.gewis.gewisdbApiUrl) {
-    application.logger.info('maintenance.gewisdb_sync.configuring');
-    const gewisDBSyncService = new GewisDBSyncService();
-    syncServices.push(gewisDBSyncService);
-    application.logger.info('maintenance.gewisdb_sync.configured');
-  } else {
-    application.logger.info('maintenance.gewisdb_sync.disabled', { reason: 'missing API key or URL' });
-  }
-
+  const syncServices = new UserSyncServiceFactory().createSyncServices({ roleManager: application.roleManager });
   if (syncServices.length > 0) {
-    application.logger.info('maintenance.user_sync.started');
+    logger.info('maintenance.user_sync.registering', { services: syncServices.map((s) => s.constructor.name) });
     const syncManager = new UserSyncManager(syncServices);
-    
-    await syncManager.fetch();
-    application.logger.info('maintenance.user_sync.fetched');
-    
-    await syncManager.run();
-    application.logger.info('maintenance.user_sync.finished');
+    await runTask(logger, 'maintenance.user_fetch', () => syncManager.fetch());
+    await runTask(logger, 'maintenance.user_sync', () => syncManager.run());
   } else {
-    application.logger.info('maintenance.user_sync.skipped');
+    logger.info('maintenance.user_sync.skipped');
   }
 
-  application.logger.info('maintenance.tasks_finished');
+  logger.info('maintenance.tasks_finished');
 }
 
 async function runMaintenance(): Promise<void> {
   try {
     const application = new MaintenanceApplication();
     application.logger = getAppLogger('Maintenance');
+    // Before connecting, so the script never touches the database of another environment.
+    validateDevelopmentEnvironment(application.logger);
     application.connection = await Database.initialize();
     application.logger.info('maintenance.started');
 
     console.log = (message: any, ...additional: any[]) => application.logger.debug(message, ...additional);
 
-    validateDevelopmentEnvironment(application.logger);
-    
     await performMaintenanceTasks(application);
-    
     application.logger.info('maintenance.finished');
-    
     await application.stop();
-    
   } catch (error) {
     const logger = log4js.getLogger('Maintenance');
     logger.level = process.env.LOG_LEVEL ?? 'info';

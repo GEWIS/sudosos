@@ -24,7 +24,7 @@
 
 import { UserSyncService } from '../../service/sync/user/user-sync-service';
 import User, { UserType } from '../../entity/user/user';
-import log4js, { Logger } from 'log4js';
+import { getConfiguredLogger } from '../../helpers/logging';
 import MemberUser from '../../entity/user/member-user';
 import { webResponseToUpdate } from '../helpers/gewis-helper';
 import BalanceService from '../../service/balance-service';
@@ -37,7 +37,7 @@ import { EntityManager } from 'typeorm';
 import Notifier, { MembershipExpiryNotificationOptions } from '../../notifications';
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
-import { ExternalServiceError, NotFoundError, OpenDepositsError } from '../../errors';
+import { ExternalServiceError, NotFoundError } from '../../errors';
 import AuditService from '../../service/audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../../entity/audit/audit-log-entry';
 import { runInTransaction } from '../../database/with-manager';
@@ -51,7 +51,7 @@ export default class GewisDBSyncService extends UserSyncService {
 
   private pinger: BasicApi;
 
-  private logger: Logger = log4js.getLogger('GewisDBSyncService');
+  protected logger = getConfiguredLogger('GewisDBSyncService');
 
   constructor(gewisdbApiKey?: string, gewisdbApiUrl?: string, manager?: EntityManager) {
     super(manager);
@@ -60,7 +60,6 @@ export default class GewisDBSyncService extends UserSyncService {
     const token = gewisdbApiKey ?? config.gewis.gewisdbApiKey;
     this.api = new MembersApi(new Configuration({ basePath, accessToken: () => token }));
     this.pinger = new BasicApi(new Configuration({ basePath, accessToken: () => token }));
-    this.configureLogger(this.logger);
   }
 
   async guard(entity: User): Promise<boolean> {
@@ -153,27 +152,13 @@ export default class GewisDBSyncService extends UserSyncService {
       this.logger.trace('gewisdb_sync.down', { id: entity.id, balance: currentBalance.amount.amount, shouldDelete });
       
       if (!isDryRun) {
-        const oldActive = entity.active;
-        let u: User | undefined;
-        let deleted = shouldDelete;
-        try {
-          const resolvedDepositIds = shouldDelete ? await new UserService(this.manager).resolveOpenDeposits(entity.id) : [];
-          u = await this.closeUser(entity, shouldDelete, SystemActor.GEWISDB_SYNC, resolvedDepositIds);
-        } catch (e) {
-          if (!(e instanceof OpenDepositsError) || !shouldDelete) throw e;
-          // An open deposit blocks deletion; deactivate the account so the ex-member
-          // cannot keep spending while the deposit settles.
-          this.logger.warn('gewisdb_sync.down.open_deposits', { id: entity.id, depositIds: e.depositIds });
-          u = await this.closeUser(entity, false, SystemActor.GEWISDB_SYNC);
-          deleted = false;
-        }
+        const wasActive = entity.active;
+        const closed = await this.closeOrDeactivateUser(entity, shouldDelete, SystemActor.GEWISDB_SYNC);
         // The user was removed after this sync loaded them, so there is nobody to notify.
-        if (!u) return;
+        if (!closed) return;
 
-        const isFallingEdge = oldActive !== u.active && u.active === false;
-
-        if (!deleted && isFallingEdge) {
-          this.logger.trace('gewisdb_sync.user_closed', { id: u.id });
+        if (wasActive && !closed.deleted) {
+          this.logger.trace('gewisdb_sync.user_closed', { id: closed.id });
           await afterCommit(this.manager, () => Notifier.getInstance().notify({
             type: NotificationTypes.MembershipExpiryNotification,
             userId: entity.id,
