@@ -323,7 +323,7 @@ export function SellerSettlementsDirectoryContent({
         </CardContent>
       </Card>
 
-      <Card data-testid="seller-settlements-directory-card">
+      <Card className="overflow-hidden" data-testid="seller-settlements-directory-card">
         <CardContent className="p-0">
           {state === 'failed' ? (
             <div className="p-6">
@@ -341,6 +341,7 @@ export function SellerSettlementsDirectoryContent({
             <DirectoryLoadingTable />
           ) : (
             <DataTable
+              className="overflow-visible rounded-none border-0"
               columns={columns}
               data={payouts as SellerPayoutResponse[]}
               dense
@@ -413,13 +414,16 @@ export function SellerSettlementsDirectoryContent({
             {allTabBody}
           </TabsContent>
           <TabsContent className="mt-4" value="ready">
-            <Card data-testid="seller-settlements-ready-card">
-              <CardContent className="grid gap-4 p-4">
-                <p className="text-xs text-muted-foreground">{t('table.readyNote')}</p>
+            <Card className="overflow-hidden" data-testid="seller-settlements-ready-card">
+              <CardContent className="p-0">
+                <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+                  {t('table.readyNote')}
+                </p>
                 {readyLoading ? (
                   <DirectoryLoadingTable />
                 ) : (
                   <DataTable
+                    className="overflow-visible rounded-none border-0"
                     columns={readyColumns}
                     data={readyOrgans as BalanceResponse[]}
                     dense
