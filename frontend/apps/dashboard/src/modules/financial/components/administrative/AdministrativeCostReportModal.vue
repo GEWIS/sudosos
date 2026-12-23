@@ -16,7 +16,7 @@
           <DatePicker
             v-model="fromDate"
             date-format="dd-mm-yy"
-            :max-date="toDate || undefined"
+            :max-date="toDate || yesterday"
             :placeholder="t('common.placeholders.selectFromDate')"
           />
         </div>
@@ -25,6 +25,7 @@
           <DatePicker
             v-model="toDate"
             date-format="dd-mm-yy"
+            :max-date="yesterday"
             :min-date="fromDate || undefined"
             :placeholder="t('common.placeholders.selectToDate')"
           />
@@ -76,7 +77,7 @@
         </Column>
         <Column :header="t('modules.financial.administrative.report.period')">
           <template #body="{ data }">
-            {{ `${formatDateFromString(data.fromDate)} – ${formatDateFromString(data.toDate)}` }}
+            {{ formatReportPeriod(data.fromDate, data.toDate) }}
           </template>
         </Column>
         <Column field="reference" :header="t('modules.financial.administrative.report.reference')" />
@@ -122,7 +123,8 @@ import { useToast } from 'openvue/usetoast';
 import type { AxiosError } from 'axios';
 import apiService from '@/services/ApiService';
 import { handleError } from '@/utils/errorUtils';
-import { formatDateFromString, formatDineroObject } from '@/utils/formatterUtils';
+import { formatDineroObject } from '@/utils/formatterUtils';
+import { formatReportPeriod, toReportPeriod } from '@/utils/reportPeriod';
 
 interface Props {
   visible?: boolean;
@@ -147,6 +149,9 @@ const dialog = ref();
 const canCreate = computed(() => isAllowed('create', ['all'], 'InactiveAdministrativeCost', ['any']));
 const canDelete = computed(() => isAllowed('delete', ['all'], 'InactiveAdministrativeCost', ['any']));
 
+// A report cannot end in the future, so today can only be picked once it is over.
+const yesterday = ref<Date>();
+
 const fromDate = ref<Date | null>(null);
 const toDate = ref<Date | null>(null);
 const reference = ref('');
@@ -162,6 +167,8 @@ const isComplete = computed(
 );
 
 function handleShow() {
+  const now = new Date();
+  yesterday.value = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   addListenerOnDialogueOverlay(dialog.value);
   skip.value = 0;
   void fetchReports();
@@ -192,13 +199,6 @@ function reportNumber(id: number): string {
   return `SDS-IC-${String(id).padStart(4, '0')}`;
 }
 
-function formatDateToYYYYMMDD(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 async function createReport() {
   if (!fromDate.value || !toDate.value || !isComplete.value) return;
 
@@ -206,8 +206,7 @@ async function createReport() {
   try {
     const { data: report } = await apiService.inactiveAdministrativeCosts.createInactiveAdministrativeCostReport({
       createInactiveAdministrativeCostReportRequest: {
-        fromDate: formatDateToYYYYMMDD(fromDate.value),
-        toDate: formatDateToYYYYMMDD(toDate.value),
+        ...toReportPeriod(fromDate.value, toDate.value),
         reference: reference.value.trim(),
       },
     });

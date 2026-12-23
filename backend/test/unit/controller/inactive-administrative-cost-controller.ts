@@ -850,6 +850,23 @@ describe('InactiveAdministrativeCostController', async () => {
       expect(res.status).to.not.equal(200);
     });
 
+    it('should include the whole last day of a period that ends at Dutch midnight', async () => {
+      const cost = await firstCostWithTransfer();
+      // 31 March 2009, 23:30 in Amsterdam.
+      await setTransferCreatedAt(cost.transfer.id, new Date('2009-03-31T21:30:00.000Z'));
+      const compileStub = sandbox.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+
+      const res = await request(ctx.app)
+        .post('/inactive-administrative-costs/reports')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        // Dutch midnight at the start of 1 March and of 1 April, as the dashboard sends them.
+        .send({ fromDate: '2009-02-28T23:00:00.000Z', toDate: '2009-03-31T22:00:00.000Z', reference: 'Last day' });
+
+      expect(res.status).to.equal(201);
+      expect((res.body as InactiveAdministrativeCostReportResponse).count).to.equal(1);
+      expect(compileStub.firstCall.args[0]).to.include('31-3-2009');
+    });
+
     it('should store a report with figures, reference, audit entry and PDF', async () => {
       const fromDate = new Date('2010-01-01T00:00:00.000Z');
       const toDate = new Date('2010-03-01T00:00:00.000Z');

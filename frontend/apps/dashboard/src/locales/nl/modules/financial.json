@@ -259,7 +259,7 @@
           "title": "Administratiekostenrapporten",
           "button": "Rapporten",
           "fromDate": "Vanaf Datum (inclusief)",
-          "toDate": "Tot Datum (exclusief)",
+          "toDate": "Tot Datum (inclusief)",
           "reference": "Referentie",
           "period": "Periode",
           "create": "Rapport aanmaken",

@@ -259,7 +259,7 @@
           "title": "Administrative Cost Reports",
           "button": "Reports",
           "fromDate": "From Date (inclusive)",
-          "toDate": "To Date (exclusive)",
+          "toDate": "To Date (inclusive)",
           "reference": "Reference",
           "period": "Period",
           "create": "Create report",
