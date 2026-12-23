@@ -43,8 +43,8 @@ export interface VatGroupFilterParameters {
 }
 
 /**
- * Return whether a VAT group may be soft-deleted. A group is only deletable once no products
- * reference it, since a referenced group would leave `ProductRevision.vat` dangling.
+ * Returns whether a VAT group may be marked as deleted: true when no non-deleted product's
+ * current revision references it.
  */
 export async function canSetVatGroupToDeleted(vatGroupId: number): Promise<boolean> {
   const [products] = await new ProductService().getProducts({
@@ -53,9 +53,6 @@ export async function canSetVatGroupToDeleted(vatGroupId: number): Promise<boole
   return products.length === 0;
 }
 
-/**
- * Service class for the `vat group` entity.
- */
 export default class VatGroupService extends WithManager {
   public static asBaseVatGroupResponse(vatGroup: VatGroup): BaseVatGroupResponse {
     return {
@@ -76,9 +73,6 @@ export default class VatGroupService extends WithManager {
     };
   }
 
-  /**
-   * The fields of a VAT group recorded in the audit log.
-   */
   private static auditedFields(vatGroup: VatGroup): Record<string, unknown> {
     return {
       name: vatGroup.name,
@@ -87,10 +81,6 @@ export default class VatGroupService extends WithManager {
     };
   }
 
-  /**
-   * Build FindManyOptions for VatGroup queries based on the given filter parameters.
-   * @param params - The filtering parameters.
-   */
   public static getOptions(params: VatGroupFilterParameters = {}): FindManyOptions<VatGroup> {
     const mapping: FilterMapping = {
       vatGroupId: 'id',
@@ -106,11 +96,6 @@ export default class VatGroupService extends WithManager {
     };
   }
 
-  /**
-   * Returns all VAT groups with options.
-   * @param filters - The filtering parameters.
-   * @param pagination - The pagination options.
-   */
   public async getVatGroups(
     filters: VatGroupFilterParameters, pagination: PaginationParameters = {},
   ): Promise<[VatGroup[], number]> {
@@ -128,17 +113,13 @@ export default class VatGroupService extends WithManager {
     return [vatGroups, count];
   }
 
-  /**
-   * Returns a single VAT group.
-   * @param id - The VAT group to return.
-   */
   public async getSingleVatGroup(id: number): Promise<VatGroup | undefined> {
     return this.manager.findOne(VatGroup, { where: { id } });
   }
 
   /**
    * Save a new VAT group to the database, together with the audit entry for it.
-   * @param vatGroupReq - The VAT group to create.
+   * @param vatGroupReq - The name and percentage of the new VAT group.
    * @param actor - The user recorded in the audit log.
    */
   public async createVatGroup(vatGroupReq: VatGroupRequest, actor: User): Promise<VatGroup> {
@@ -161,9 +142,10 @@ export default class VatGroupService extends WithManager {
 
   /**
    * Update a VAT group, together with the audit entry for it.
-   * @param id - The VAT group to update.
-   * @param vatGroupReq - The update to apply.
+   * @param id - The id of the VAT group to update.
+   * @param vatGroupReq - The new values of the mutable fields.
    * @param actor - The user recorded in the audit log.
+   * @returns The updated VAT group, or `undefined` when it does not exist.
    */
   public async updateVatGroup(
     id: number, vatGroupReq: UpdateVatGroupRequest, actor: User,

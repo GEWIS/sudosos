@@ -66,10 +66,9 @@ export interface GetBalanceParameters extends UpdateBalanceParameters {
 
 
 /**
- * Converts the input to a BalanceOrderColumn
- * @param input - The input which should be converted.
- * @returns BalanceOrderColumn - The parsed BalanceOrderColumn.
- * @throws {InvalidInputError} - If the input is not a valid BalanceOrderColumn
+ * Converts the input to a BalanceOrderColumn.
+ * @throws InvalidInputError if the input is not a valid BalanceOrderColumn.
+ * @returns the matching BalanceOrderColumn, or `undefined` if no input is given.
  */
 export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined {
   if (!input) return undefined;
@@ -81,7 +80,7 @@ export function asBalanceOrderColumn(input: any): BalanceOrderColumn | undefined
 
 /**
  * A row count for LIMIT or OFFSET, which some drivers cannot bind as a parameter.
- * @throws {TypeError} when the value is not a non-negative integer
+ * @throws TypeError when the value is not a non-negative integer
  */
 function asSqlCount(value: unknown): number {
   const n = Number(value);
@@ -150,8 +149,7 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Update the balance cache with active values
-   * Insafe Query! Safety leveraged by type safety
+   * Recalculates the cached balances of the given users, or of every user if no ids are given.
    */
   public async updateBalances(params: UpdateBalanceParameters) {
     const isSqlite = Config.get().database.isSqlite;
@@ -214,11 +212,8 @@ export default class BalanceService extends WithManager {
   /**
    * Get balance of users matching the given filters.
    *
-   * See {@link GetBalanceParameters} for the full list of filter fields (user ids, date snapshot,
-   * min/max balance and fine, user types, ordering, `includeDeleted`, `active`).
+   * See {@link GetBalanceParameters} for the full list of filter fields.
    *
-   * @param params - filter fields; see {@link GetBalanceParameters}.
-   * @param pagination - pagination options.
    * @returns the balances and the total count.
    */
   public async getBalances({
@@ -419,16 +414,15 @@ export default class BalanceService extends WithManager {
   }
 
   /**
-   * Get balance for single user
-   * @param id - ID of user
-   * @param date - Date to calculate balance for
+   * Get the balance of a single user at the given date, including deleted users.
+   * @returns the balance, or undefined when the user does not exist.
    */
   public async getBalance(id: number, date?: Date): Promise<BalanceResponse> {
     return (await this.getBalances({ ids: [id], includeDeleted: true, date }))[0][0];
   }
 
   /**
-   * Get the total balance of SudoSOS and
+   * Get the positive and negative balance totals of SudoSOS, overall and per user type.
    * @param date - Date to check the balances for
    * @param includeDeleted - allow balances of deleted users to be returned
    */

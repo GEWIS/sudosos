@@ -99,7 +99,7 @@ export class StripeFactory {
   /**
    * Create a configured Stripe SDK client using the private key from the
    * application config.
-   * @throws {ConfigurationError} when the `STRIPE_PRIVATE_KEY` environment variable is not set.
+   * @throws ConfigurationError when the `STRIPE_PRIVATE_KEY` environment variable is not set.
    */
   public static create(): Stripe {
     const config = Config.get();
@@ -133,25 +133,25 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Topup should be at least 10 euros or the user's negative balance.
+   * A top-up must be at least the configured minimum (`MIN_TOPUP`, default 10 euros)
+   * or equal the user's negative balance.
    * @param balance - The user's current balance, in cents.
    * @param request - The top-up to check, in cents.
    */
   public static validateStripeRequestMinimumAmount(balance: BalanceResponse, request: StripeRequest): boolean {
     const minimumTopup = Config.get().stripe.minTopupAmount;
 
-    //check for negative and zero
     if (request.amount.amount <= 0) {
       return false;
     }
 
-    // Check if top-up is enough
     if (request.amount.amount >= minimumTopup) return true;
     return request.amount.amount === -1 * balance.amount.amount;
   }
 
   /**
-   * Topup should be at most 150 euros minus user's positive balance or user's negative balance.
+   * A top-up may not take the balance, plus reserved open deposits, above the configured
+   * maximum balance (`MAX_BALANCE`, default 150 euros).
    * @param balance - The user's current balance, in cents.
    * @param request - The top-up to check, in cents.
    * @param reserved - Amount of open deposits that may still credit the user, in cents.
@@ -161,7 +161,6 @@ export default class StripeService extends WithManager {
   ): boolean {
     const maximumBalance = Config.get().stripe.maxBalanceAmount;
 
-    // Check if top-up will not exceed max balance
     return maximumBalance >= (balance.amount.amount + reserved + request.amount.amount);
   }
 
@@ -535,10 +534,11 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Create deposit with a payment intent and save it to the database
+   * Creates a deposit with a payment intent and saves both to the database.
    * @param user - User that wants to deposit some money into their account
    * @param amount - The amount to be deposited
    * @param metadata - Optional metadata to attach to the payment intent
+   * @param idempotencyKey - Optional key from the client, unique per user
    * @returns The created deposit entity and the Stripe client secret
    */
   public async createStripeDeposit(
@@ -738,7 +738,7 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Get all Stripe Payment Terminals available in Stripe
+   * Lists the Stripe Terminal readers and maps them to {@link StripePaymentTerminal}.
    */
   public async getTerminals(): Promise<StripePaymentTerminal[]> {
     const terminals = await this.stripe.terminal.readers.list();
@@ -753,9 +753,6 @@ export default class StripeService extends WithManager {
     });
   }
 
-  /**
-   * Get the Stripe Payment Terminal with the given ID
-   */
   public async getSingleTerminal(id: string): Promise<StripePaymentTerminal | undefined> {
     const terminals = await this.getTerminals();
     return terminals.find((t) => t.id === id);

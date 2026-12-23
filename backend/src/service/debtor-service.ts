@@ -285,7 +285,7 @@ export default class DebtorService extends WithManager {
   }
 
   /**
-   * Get a list of all fine handout events in chronological order
+   * Get a list of all fine handout events in reverse chronological order
    */
   public async getFineHandoutEvents(pagination: PaginationParameters = {}): Promise<[FineHandoutEvent[], number]> {
     const { take, skip } = pagination;
@@ -369,11 +369,11 @@ export default class DebtorService extends WithManager {
   }
 
   /**
-   * Return all users that had at most -5 euros balance both now and on the reference date
-   * For all these users, also return their fine based on the reference date.
+   * Return all users that had at most -5 euros balance on every reference date, with their
+   * fine based on the first reference date.
    * @param params - the filter fields (see {@link CalculateFinesParams}): `userTypes`, `active` and `userIds`
    * narrow which users are considered; `referenceDates` lists the dates on which the user must
-   * have a negative balance (the first date determines the size of the fine).
+   * have a balance of at most -5 euros (the first date determines the size of the fine).
    */
   public async calculateFinesOnDate({ userTypes, active, userIds, referenceDates }: CalculateFinesParams): Promise<UserToFineResponse[]> {
     if (referenceDates.length === 0) throw new InvalidInputError('No reference dates given.');
@@ -419,7 +419,6 @@ export default class DebtorService extends WithManager {
     // No handout is ever created after a future date, so the check for a duplicate would always pass.
     if (referenceDate.getTime() > Date.now()) throw new InvalidInputError('The reference date cannot be in the future.');
 
-    // NOTE: executed in single transaction
     // Lock the high VAT setting first, like reports do. Otherwise a report stored during a
     // handout misses fines that are not committed yet but fall in its period.
     // The creator is locked as well. Saving the event locks their row anyway, which can deadlock when it
@@ -448,7 +447,6 @@ export default class DebtorService extends WithManager {
         maxBalance,
       });
 
-      // Create a new fine group to "connect" all these fines
       const fineHandoutEvent = Object.assign(new FineHandoutEvent(), {
         referenceDate,
         createdBy,
@@ -457,7 +455,7 @@ export default class DebtorService extends WithManager {
 
       const notifications: { user: User, notificationOption: UserGotFinedOptions }[] = [];
 
-      // Create and save the fine information. Sequential: the transaction's manager runs one query at a time.
+      // Runs sequentially because the transaction's manager handles one query at a time.
       const fines: Fine[] = [];
       for (const b of balanceRecords) {
         const amount = calculateFine(b.amount);
@@ -652,7 +650,7 @@ export default class DebtorService extends WithManager {
       .reduce((sum, f) => sum.add(f.amount), dinero({ amount: 0 }));
 
     await this.manager.remove(Fine, fine);
-    // remove() clears the primary key, but callers still need to know which fine this was.
+    // TypeORM's `remove` clears the primary key, but callers still need to know which fine this was.
     Object.assign(fine, { id });
     await this.manager.remove(Transfer, transfer);
     const waivedAmount = await this.limitWaiver(userFineGroup, remainingFines);
@@ -825,8 +823,7 @@ export default class DebtorService extends WithManager {
     }
 
     if (target === amount.getAmount()) {
-      // Remove the fine from the user when the total amount is waived.
-      // This must be done manually, because the user can still have a
+      // Must be done manually, because the user can still have a
       // negative balance when the fine is waived.
       await this.manager.update(User, { id: user.id }, { currentFines: null });
     }
@@ -913,7 +910,6 @@ export default class DebtorService extends WithManager {
     let count = 0;
     const waivedGroups = new Set<number>();
 
-    // Get all transfers that have a fine or waived fine
     const transfers = await manager.find(Transfer, {
       relations: { fine: true, waivedFines: true },
       where: [

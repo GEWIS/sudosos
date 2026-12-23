@@ -29,11 +29,6 @@ import AuditService from '../../audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../../../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../../../helpers/lock-users';
 
-/**
- * UserSyncService interface.
- *
- * Specific sync service for users.
- */
 export abstract class UserSyncService extends SyncService<User> {
 
   targets: UserType[];
@@ -47,7 +42,7 @@ export abstract class UserSyncService extends SyncService<User> {
   abstract down(user: User, isDryRun?: boolean): Promise<void>;
 
   /**
-   * Close a user account and record the change, locking the user for the work.
+   * Closes a user account and records the change, locking the user for the work.
    * Open deposits must already have been resolved outside this transaction.
    * @param user - The user to close.
    * @param deleted - Whether to delete the user instead of only deactivating them.

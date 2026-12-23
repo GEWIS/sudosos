@@ -176,7 +176,7 @@ export default class PayoutRequestService extends WithManager {
 
   /**
    * Verify that the status of the payout request with given id can be changed to the given state
-   * @throws {InvalidStateTransitionError} if the payout request cannot move to the given state
+   * @throws InvalidStateTransitionError if the payout request cannot move to the given state
    */
   public async canUpdateStatus(id: number, state: PayoutRequestState) {
     const payoutRequest = await this.getSinglePayoutRequest(id);
@@ -224,7 +224,8 @@ export default class PayoutRequestService extends WithManager {
    * both pass the check.
    * @param id - Database id of the payout request
    * @param state - State to change payout request to
-   * @param actor - Who performs the update, recorded on the new status and in the audit log
+   * @param actor - Who performs the update: a user is recorded on the new status and in the audit log,
+   * a system actor only in the audit log
    * @returns the updated payout request entity
    * @throws NotFoundError when the payout request does not exist.
    * @throws InvalidStateTransitionError when the request cannot move to the given state.
@@ -304,7 +305,8 @@ export default class PayoutRequestService extends WithManager {
    * own audit entry. Call it in the transaction that deletes the user, with the user locked, so
    * no request can be created or approved in the meantime.
    * @param requestedById - The user whose requests to cancel.
-   * @param actor - Who closes the account, recorded on the statuses and in the audit log.
+   * @param actor - Who closes the account: a user is recorded on the statuses and in the audit log,
+   * a system actor only in the audit log.
    */
   public async cancelOpenPayoutRequests(requestedById: number, actor: AuditActor): Promise<void> {
     const [open] = await this.getPayoutRequests({ requestedById, status: [PayoutRequestState.CREATED] });
@@ -336,7 +338,6 @@ export default class PayoutRequestService extends WithManager {
     let stateFilter: FindOptionsWhere<PayoutRequest> = { };
     if (params.status) {
       stateFilter.payoutRequestStatus = {
-        // Get the latest status
         id: Raw((raw) => `${raw} = (${this.stateSubQuery()})`),
         // An empty list matches nothing; `IN ()` is not valid SQL.
         state: params.status.length > 0 ? In(params.status) : Raw(() => '1 = 0'),

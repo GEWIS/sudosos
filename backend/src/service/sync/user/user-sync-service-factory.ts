@@ -30,39 +30,23 @@ import User from '../../../entity/user/user';
 import Config from '../../../config';
 import { ConfigurationError } from '../../../errors';
 
-/**
- * User-specific sync service types.
- */
 export enum UserSyncServiceType {
   LDAP = 'ldap',
   GEWISDB = 'gewisdb',
 }
 
-/**
- * Concrete factory for creating user sync services.
- * Handles the creation of LDAP and GEWISDB sync services for user entities.
- */
 export interface UserSyncServiceFactoryOptions extends SyncServiceFactoryOptions {
   serviceFilter?: UserSyncServiceType | UserSyncServiceType[];
 }
 
 export default class UserSyncServiceFactory extends SyncServiceFactory<User, UserSyncService> {
-  
-  /**
-   * Creates and returns an array of configured user sync services.
-   * 
-   * @param options - Configuration options for the factory
-   * @returns Array of initialized user sync services
-   */
   public createSyncServices(options: UserSyncServiceFactoryOptions): UserSyncService[] {
     const { roleManager, manager, serviceFilter } = options;
     const syncServices: UserSyncService[] = [];
     const availableServices = this.getAvailableServices();
 
-    // Determine which services to create based on filter
     const servicesToCreate = this.determineServicesToCreate(serviceFilter);
 
-    // Create LDAP sync service if enabled and requested
     if (servicesToCreate.includes(UserSyncServiceType.LDAP) && availableServices.ldap) {
       if (!roleManager) {
         throw new ConfigurationError('RoleManager is required for LDAP sync service');
@@ -71,7 +55,6 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
       syncServices.push(ldapSyncService);
     }
 
-    // Create GEWISDB sync service if configured and requested
     if (servicesToCreate.includes(UserSyncServiceType.GEWISDB) && availableServices.gewisdb) {
       const gewisDBSyncService = new GewisDBSyncService(undefined, undefined, manager);
       syncServices.push(gewisDBSyncService);
@@ -81,9 +64,7 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
   }
 
   /**
-   * Gets information about which user sync services are available based on environment configuration.
-   * 
-   * @returns Object describing available services
+   * Returns which user sync services the environment configuration enables.
    */
   public getAvailableServices(): { ldap: boolean; gewisdb: boolean } {
     const config = Config.get();
@@ -94,24 +75,18 @@ export default class UserSyncServiceFactory extends SyncServiceFactory<User, Use
   }
 
   /**
-   * Determines which services should be created based on the filter.
-   * If no filter is provided, all available services are included.
-   * 
-   * @param serviceFilter - Optional filter for which services to create
-   * @returns Array of service types to create
+   * Returns the service types to create, defaulting to all supported types without a filter.
+   * @throws ConfigurationError when the filter names an unsupported service type.
    */
   private determineServicesToCreate(serviceFilter?: UserSyncServiceType | UserSyncServiceType[]): UserSyncServiceType[] {
-    // Convert single service to array for consistent handling
     const filterArray = serviceFilter == null
       ? []
       : Array.isArray(serviceFilter) ? serviceFilter : [serviceFilter];
 
     if (filterArray.length === 0) {
-      // No filter provided, include all available services
       return [UserSyncServiceType.LDAP, UserSyncServiceType.GEWISDB];
     }
     
-    // Validate that all requested services are supported
     const supportedServices: UserSyncServiceType[] = [UserSyncServiceType.LDAP, UserSyncServiceType.GEWISDB];
     const invalidServices = filterArray.filter(service => !supportedServices.includes(service));
     

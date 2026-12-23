@@ -49,7 +49,7 @@ const SYSTEM_ACTOR_NAMES: Record<SystemActor, string> = {
 };
 
 /**
- * A mutation to record.
+ * The mutation passed to {@link AuditService.log}.
  */
 export interface AuditEvent {
   action: AuditAction;
@@ -118,14 +118,14 @@ export default class AuditService extends WithManager {
   }
 
   /**
-   * The fields whose value differs between two snapshots of the same object, each
-   * with its value before and after. Values are compared by their JSON form,
+   * Returns the fields whose value differs between two snapshots of the same object,
+   * each with its value before and after. Values are compared by their JSON form,
    * regardless of key order, so an equal amount or date in a new object counts as
    * unchanged. A field missing from one snapshot counts as null there, and so does
    * an undefined value.
-   * @param before - the object before the mutation.
-   * @param after - the object after the mutation.
-   * @returns the changed fields, or undefined when nothing changed.
+   * @param before - The object before the mutation.
+   * @param after - The object after the mutation.
+   * @returns The changed fields, or undefined when nothing changed.
    */
   public static diff(
     before: Record<string, unknown>, after: Record<string, unknown>,
@@ -147,7 +147,7 @@ export default class AuditService extends WithManager {
   }
 
   /**
-   * Record a mutation.
+   * Records a mutation.
    *
    * When the caller already runs the mutation in a transaction, construct this
    * service with that transaction's manager: the entry then commits with the
@@ -156,9 +156,9 @@ export default class AuditService extends WithManager {
    * The `AUDIT` log line is emitted once the entry is written, which inside a
    * transaction is before it commits. The table is the record; the log line is a
    * pointer to it.
-   * @param actor - the user that performed the mutation, or the part of the system that did
-   * when no user was involved.
-   * @param event - the mutation to record.
+   * @param actor - The user that performed the mutation, or the part of the system
+   * that performed it when no user was involved.
+   * @param event - The mutation to record.
    */
   public async log(actor: AuditActor, event: AuditEvent): Promise<AuditLogEntry> {
     // Append-only table: insert (not save/upsert) so an id can never update an existing row.
@@ -210,9 +210,9 @@ export default class AuditService extends WithManager {
   }
 
   /**
-   * Get the recorded mutations, newest first.
-   * @param filters - the filters to apply.
-   * @param pagination - the pagination to apply.
+   * Gets the recorded mutations, newest first.
+   * @param filters - The filters to apply.
+   * @param pagination - The pagination to apply.
    */
   public async getAuditLogEntries(
     filters: AuditLogFilterParameters = {},

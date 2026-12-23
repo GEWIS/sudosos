@@ -45,7 +45,6 @@ export default class QRService extends WithManager {
   /**
    * Fetches a QR authenticator by session ID, with the point of sale that requested it
    * and that point of sale's user.
-   * @param sessionId - The session identifier.
    * @returns The found QR authenticator, or undefined if it does not
    * exist or its point of sale has been deleted.
    */
@@ -127,10 +126,6 @@ export default class QRService extends WithManager {
     return true;
   }
 
-  /**
-   * Cancels a QR authenticator.
-   * @param qr - The QR authenticator to cancel.
-   */
   async cancel(qr: QRAuthenticator): Promise<void> {
     qr.cancelled = true;
     await this.manager.save(QRAuthenticator, qr);

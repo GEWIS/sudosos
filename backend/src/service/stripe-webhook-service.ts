@@ -54,7 +54,7 @@ export default class StripeWebhookService extends WithManager {
   }
 
   /**
-   * Validate a Stripe webhook event
+   * Constructs the webhook event after verifying its signature.
    * @param body - The raw, unparsed request body, because the signature is calculated over it.
    * @param signature - The signature header that Stripe sent with the event.
    */
@@ -157,7 +157,7 @@ export default class StripeWebhookService extends WithManager {
         });
       }
 
-      // If payment is cancelled, propagate this to appropriate entity if cancellation is done by Stripe (and not SudoSOS)
+      // Cancel an open terminal payment when Stripe cancels its intent; SudoSOS cancels its own directly.
       if (state === StripePaymentIntentState.CANCELLED && StripeWebhookService.terminalPaymentIsOpen(paymentIntent)) {
         await new TerminalPaymentService(manager).cancelTerminalPayment(
           paymentIntent.terminalPayment.id, SystemActor.STRIPE, false,
@@ -326,9 +326,11 @@ export default class StripeWebhookService extends WithManager {
   }
 
   /**
-   * Handle the event by making the appropriate database additions
-   * @param event - Event received from Stripe webhook
-   * @param paymentIntent - Intent loaded with its deposit and transfer in the webhook transaction.
+   * Applies the event to the payment intent: records its new status, settles
+   * a success and updates terminal payments.
+   * @param event - Event received from Stripe webhook.
+   * @param paymentIntent - Intent loaded with its deposit, transfer and
+   * terminal payment in the webhook transaction.
    */
   public async handleWebhookEvent(event: Stripe.Event, paymentIntent: StripePaymentIntent) {
     const stripeId = StripeWebhookService.getPaymentIntentStripeId(event)

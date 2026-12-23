@@ -43,8 +43,6 @@ import { runInTransaction } from '../../../database/with-manager';
 import { ConfigurationError, OpenDepositsError } from '../../../errors';
 
 export default class LdapSyncService extends UserSyncService {
-
-  // We only sync organs, members and integrations.
   targets = [UserType.ORGAN, UserType.MEMBER, UserType.INTEGRATION];
 
   // Is set in the `pre` function.
@@ -83,8 +81,7 @@ export default class LdapSyncService extends UserSyncService {
   }
 
   /**
-   * Sync user based on LDAPAuthenticator.
-   * Only organs are actually updated.
+   * Syncs a user from their LDAPAuthenticator, updating only organs and integrations.
    * @param user - The user to update. A member with an LDAP account counts as synced, but is not changed.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    */
@@ -135,7 +132,7 @@ export default class LdapSyncService extends UserSyncService {
   }
 
   /**
-   * Removes the LDAPAuthenticator for the given user.
+   * Unbinds the user from LDAP: removes the authenticator and closes non-member accounts.
    * @param user - The user to unbind. Members only lose the authenticator; other accounts are closed.
    * @param isDryRun - Whether this is a dry run (no actual changes)
    */
@@ -207,7 +204,7 @@ export default class LdapSyncService extends UserSyncService {
   }
 
   /**
-   * Adds local users to roles based on AD membership.
+   * Replaces the members of each matched role with the members of its AD group.
    * Roles are matched using the CN of the AD group. System default roles are
    * never synced.
    *
@@ -251,7 +248,7 @@ export default class LdapSyncService extends UserSyncService {
   }
 
   /**
-   * Sets `ldapGroup` on every role whose name is a matched AD group CN,
+   * Sets `ldapGroup` on every non-system-default role whose name is a matched AD group CN,
    * and clears it on every other role that still has one.
    * @param dbRoles - All roles in the database.
    * @param matchedGroups - The CNs of the fetched AD groups that match a role name.

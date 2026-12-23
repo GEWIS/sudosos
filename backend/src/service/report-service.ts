@@ -222,7 +222,7 @@ export default abstract class ReportService extends WithManager {
    * @param tillDate - The till date to get the entries for (exclusive)
    */
   public async getCategoryEntries(forId: number, fromDate: Date, tillDate: Date): Promise<ReportCategoryEntry[]> {
-    // withDeleted: sales stay in the report after their category is deleted.
+    // Sales stay in the report after their category is deleted.
     const query = this.manager.createQueryBuilder(ProductCategory, 'productCategory')
       .withDeleted()
       .innerJoin(ProductRevision, 'productRevision', 'productRevision.category = productCategory.id')
@@ -371,10 +371,6 @@ export default abstract class ReportService extends WithManager {
     };
   }
 
-  /**
-   * Gets the report for the given user
-   * @param parameters - The parameters to get the report for
-   */
   abstract getReport(parameters: ReportParameters): Promise<Report>;
 }
 
