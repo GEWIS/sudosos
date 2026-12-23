@@ -16,7 +16,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePayoutPdf } from '../hooks/usePayoutPdf';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
-import { CopyableField } from './CopyableField';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
 import { PayoutDayInput } from './PayoutDayInput';
 import { PayoutUserFilter } from './PayoutUserFilter';
@@ -156,46 +155,6 @@ describe('MemberPayouts components and PDF hook', () => {
     clearTokenInStorage();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-  });
-
-  it('CopyableField writes to clipboard and handles clipboard rejection cleanly', async () => {
-    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
-    const onCopy = vi.fn();
-
-    function Wrapper() {
-      const [copied, setCopied] = useState(false);
-      return (
-        <CopyableField
-          copied={copied}
-          label="IBAN"
-          mono
-          onCopy={() => {
-            setCopied(true);
-            onCopy();
-          }}
-          value="NL22 ABNA 0528195913"
-        />
-      );
-    }
-
-    const container = mount(<Wrapper />);
-    const button = container.querySelector('button')!;
-
-    await act(async () => {
-      button.click();
-    });
-    expect(writeText).toHaveBeenCalledWith('NL22 ABNA 0528195913');
-    expect(onCopy).toHaveBeenCalledTimes(1);
-    expect(button.textContent).toContain('Copied');
-
-    await act(async () => {
-      button.click();
-    });
-    expect(onCopy).toHaveBeenCalledTimes(1);
   });
 
   it('PayoutDayInput commits valid dates, reverts on blur, and clears on empty input', async () => {

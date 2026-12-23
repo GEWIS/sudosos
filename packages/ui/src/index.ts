@@ -52,6 +52,11 @@ export {
 } from './components/Combobox';
 export { DataTable, type ColumnDef, type DataTableProps } from './components/DataTable';
 export {
+  CopyableField,
+  type CopyableFieldLabels,
+  type CopyableFieldProps,
+} from './components/CopyableField';
+export {
   Dialog,
   DialogClose,
   DialogContent,
