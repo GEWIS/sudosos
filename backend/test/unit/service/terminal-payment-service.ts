@@ -22,6 +22,7 @@ import { DataSource } from 'typeorm';
 import sinon from 'sinon';
 import { expect } from 'chai';
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
+import { InvalidStateTransitionError, NotFoundError } from '../../../src/errors';
 import { stubStripeClient } from '../../helpers/stripe-helpers';
 import TerminalPayment, {
   TerminalPaymentState,
@@ -1035,7 +1036,7 @@ describe('TerminalPaymentService', () => {
 
       const promise = new TerminalPaymentService().declineTerminalPayment(ctxTerminalPayment!.id);
 
-      await expect(promise).to.eventually.be.rejectedWith('TerminalPayment has state "created", but expected state "processing"');
+      await expect(promise).to.eventually.be.rejectedWith(InvalidStateTransitionError, 'TerminalPayment has state "created", but expected state "processing"');
       expect(paymentIntentsCancelStub).to.not.have.been.called;
     });
     it('should throw when terminal payment does not exist', async () => {
@@ -1043,7 +1044,7 @@ describe('TerminalPaymentService', () => {
 
       const promise = new TerminalPaymentService().declineTerminalPayment(id);
 
-      await expect(promise).to.eventually.be.rejectedWith(`TerminalPayment with ID "${id}" not found`);
+      await expect(promise).to.eventually.be.rejectedWith(NotFoundError, `TerminalPayment with ID "${id}" not found`);
     });
   });
 

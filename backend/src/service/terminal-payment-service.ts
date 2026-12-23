@@ -410,10 +410,10 @@ export default class TerminalPaymentService extends WithManager {
   public async declineTerminalPayment(id: number): Promise<TerminalPayment> {
     return runInTransaction(this.manager, async (manager) => {
       const tp = await new TerminalPaymentService(manager).getTerminalPayment(id);
-      if (!tp) throw new Error(`TerminalPayment with ID "${id}" not found`);
+      if (!tp) throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
 
       if (tp.getState() !== TerminalPaymentState.PROCESSING) {
-        throw new Error(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}"`);
+        throw new InvalidStateTransitionError(`TerminalPayment has state "${tp.getState()}", but expected state "${TerminalPaymentState.PROCESSING}"`);
       }
 
       const stripeTerminalId = tp.processedByTerminal;
