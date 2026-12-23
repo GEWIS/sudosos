@@ -33,11 +33,12 @@
  */
 
 import { EntityManager } from 'typeorm';
-import log4js from 'log4js';
 import PaymentRequest from '../entity/payment-request/payment-request';
 import PaymentRequestService from './payment-request-service';
 import StripeService from './stripe-service';
 import WithManager from '../database/with-manager';
+import { lockUsers } from '../helpers/lock-users';
+import { getConfiguredLogger } from '../helpers/logging';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import AuditService, { AuditActor } from './audit-service';
@@ -66,7 +67,8 @@ export default class PaymentRequestCheckoutService extends WithManager {
    * @param actor - The user or system part starting the payment, recorded in the audit log.
    * @throws IllegalPaymentRequestTransitionError if the request is not PENDING.
    * @throws InvalidPaymentRequestBeneficiaryError if the beneficiary is no
-   *   longer payable (soft-deleted, type became invalid, etc.).
+   *   longer payable (soft-deleted, type became invalid, etc.), also when that
+   *   happens while Stripe is called.
    * @throws PaymentInProgressError if a payment for the request may still succeed.
    *
    * @returns the open Stripe PaymentIntent's ID and the Stripe `client_secret` the caller
@@ -109,7 +111,10 @@ export default class PaymentRequestCheckoutService extends WithManager {
           // Lock before any read or insert in the transaction: the request may have been closed
           // while Stripe was called, and closing checks open attempts under the same lock.
           const service = new PaymentRequestService(manager);
-          await service.lockPendingRequest(request.id, 'start payment on');
+          // Deleting the beneficiary checks open intents under a lock on the user, so take it too.
+          await lockUsers(manager, [request.for.id]);
+          const current = await service.lockPendingRequest(request.id, 'start payment on');
+          PaymentRequestService.validatePayable(current.for);
           // Another start may have saved an intent while Stripe was called.
           await service.assertNoOpenIntents(request.id, open.map((intent) => intent.id));
         },
@@ -184,7 +189,7 @@ export default class PaymentRequestCheckoutService extends WithManager {
     const open = await new PaymentRequestService(this.manager).getOpenPaymentIntents(requestId);
     if (open.length === 0) return;
     const stripeService = new StripeService(this.manager);
-    const logger = log4js.getLogger('PaymentRequestCheckoutService');
+    const logger = getConfiguredLogger('PaymentRequestCheckoutService');
     // One at a time: a single call cancels nothing when any of its intents is being paid,
     // and one transient Stripe failure must not leave the remaining checkouts open.
     for (const intent of open) {

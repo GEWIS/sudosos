@@ -46,8 +46,8 @@ export abstract class UserSyncService extends SyncService<User> {
   abstract down(user: User, isDryRun?: boolean): Promise<void>;
 
   /**
-   * Closes a user account and records the change. When an open deposit blocks deletion, the
-   * account is only deactivated, so it cannot keep being used while the deposit settles.
+   * Closes a user account and records the change. When an open deposit or payment link blocks
+   * deletion, the account is only deactivated, so it cannot keep being used while that settles.
    * @param user - The user to close.
    * @param shouldDelete - Whether to delete the user instead of only deactivating them.
    * @param actor - The system part that closed the account, recorded in the audit log.
@@ -58,11 +58,11 @@ export abstract class UserSyncService extends SyncService<User> {
   ): Promise<User | undefined> {
     if (!shouldDelete) return this.closeUser(user, false, actor);
     try {
-      const resolvedDepositIds = await new UserService(this.manager).resolveOpenDeposits(user.id);
-      return await this.closeUser(user, true, actor, resolvedDepositIds);
+      const resolvedIntentIds = await new UserService(this.manager).resolveOpenDeposits(user.id);
+      return await this.closeUser(user, true, actor, resolvedIntentIds);
     } catch (e) {
       if (!(e instanceof OpenDepositsError)) throw e;
-      this.logger.warn('user_sync.down.open_deposits', { id: user.id, depositIds: e.depositIds });
+      this.logger.warn('user_sync.down.open_deposits', { id: user.id, paymentIntentIds: e.paymentIntentIds });
       return this.closeUser(user, false, actor);
     }
   }
@@ -73,20 +73,20 @@ export abstract class UserSyncService extends SyncService<User> {
    * @param user - The user to close.
    * @param deleted - Whether to delete the user instead of only deactivating them.
    * @param actor - The system part that closed the account, recorded in the audit log.
-   * @param resolvedDepositIds - Open deposits resolved before this call.
+   * @param resolvedIntentIds - Open payment intents resolved before this call.
    */
   protected async closeUser(
     user: User,
     deleted: boolean,
     actor: SystemActor,
-    resolvedDepositIds: number[] = [],
+    resolvedIntentIds: number[] = [],
   ): Promise<User | undefined> {
     return runInTransactionWithLockedUsers(this.manager, [user.id], async (manager) => {
       const stored = await manager.findOne(User, UserService.getOptions({ id: user.id, allowDeleted: true }));
       if (!stored) return undefined;
 
       const before = { active: stored.active, canGoIntoDebt: stored.canGoIntoDebt };
-      const closed = await new UserService(manager).closeUser(user.id, actor, deleted, resolvedDepositIds);
+      const closed = await new UserService(manager).closeUser(user.id, actor, deleted, resolvedIntentIds);
       if (!closed) return undefined;
 
       const audit = new AuditService(manager);

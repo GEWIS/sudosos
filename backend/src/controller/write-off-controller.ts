@@ -166,7 +166,7 @@ export default class WriteOffController extends BaseController {
    * @return {WriteOffResponse} 201 - The created write off.
    * @return {ValidationResponse|WriteOffErrorResponse} 400 - Validation error, your own account (`CANNOT_WRITE_OFF_SELF`) or a user that is not a member or local user (`INVALID_USER_TYPE`)
    * @return {WriteOffErrorResponse} 404 - User not found
-   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit (`DEPOSIT_PENDING`)
+   * @return {WriteOffErrorResponse|OpenDepositsErrorResponse} 409 - Non-negative balance (`USER_HAS_BALANCE`), no high VAT group in the server settings (`VAT_GROUP_NOT_CONFIGURED`) or open Stripe deposit or payment link (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error.
    */
   public async createWriteOff(req: RequestWithToken, res: Response): Promise<void> {

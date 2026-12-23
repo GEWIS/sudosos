@@ -26,6 +26,7 @@ import log4js, { Logger } from 'log4js';
 import Transfer from '../entity/transactions/transfer';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import { hasPaymentIntentState } from '../helpers/payment-intent-state';
+import { lockUsers } from '../helpers/lock-users';
 import { EntityManager, QueryFailedError } from 'typeorm';
 import Stripe from 'stripe';
 import PaymentRequestAttempt from '../entity/payment-request/payment-request-attempt';
@@ -104,7 +105,7 @@ export default class StripeWebhookService extends WithManager {
         where: { id: paymentIntentId },
         relations: {
           deposit: { transfer: true, to: true },
-          paymentRequestAttempt: { paymentRequest: true },
+          paymentRequestAttempt: { paymentRequest: { for: true } },
           terminalPayment: true,
         },
       });
@@ -304,15 +305,24 @@ export default class StripeWebhookService extends WithManager {
   public async handleWebhookEventByStripeId(
     event: Stripe.Event, stripeId: string,
   ): Promise<StripePaymentIntent | null> {
-    // An intent never moves to another payment request, so this read needs no transaction.
-    const attempt = await this.manager.findOne(PaymentRequestAttempt, { where: { paymentIntent: { stripeId } } });
+    // An intent never moves to another payment request, and a request's beneficiary never changes,
+    // so this read needs no transaction.
+    const attempt = await this.manager.findOne(PaymentRequestAttempt, {
+      where: { paymentIntent: { stripeId } },
+      relations: { paymentRequest: { for: true } },
+    });
 
     try {
       // On SQLite, an overlapping delivery would otherwise commit inside this one's transaction.
       return await runInSerialTransaction(this.manager, async (manager) => {
-        // The request may be closed at the same moment. MariaDB refuses to lock a row that
-        // changed after the transaction's first read, so lock the request before anything else.
-        if (attempt) await new PaymentRequestService(manager).findForUpdate(attempt.paymentRequestUuid);
+        // Lock in canonical order (User -> PaymentRequest -> StripePaymentIntent) before any plain
+        // read: MariaDB refuses to lock a row that changed after the transaction's first read, and
+        // locking User first matches startPayment, cancelPaymentRequest, markFulfilledExternally
+        // and deleteUser.
+        if (attempt) {
+          await lockUsers(manager, [attempt.paymentRequest.for.id]);
+          await new PaymentRequestService(manager).findForUpdate(attempt.paymentRequestUuid);
+        }
         const stripeService = new StripeService(manager);
         // Overlapping deliveries for one intent must not both settle it.
         await stripeService.lockPaymentIntent({ stripeId });

@@ -1073,7 +1073,7 @@ export default class UserController extends BaseController {
    * @return 204 - User successfully deleted
    * @return {UserErrorResponse} 400 - Cannot delete yourself (`CANNOT_DELETE_SELF`)
    * @return {UserErrorResponse} 404 - User not found
-   * @return {OpenDepositsErrorResponse|UserErrorResponse} 409 - Open Stripe deposit (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
+   * @return {OpenDepositsErrorResponse|UserErrorResponse} 409 - Open Stripe deposit or payment link (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {
