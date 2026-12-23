@@ -809,6 +809,36 @@ export const scenario = {
     return runScenario<InspectedPayoutRequestResult>(['inspect-payout-request', '--id', String(id)]);
   },
 
+  arrangeSellerPayout(params: {
+    organId: number;
+    actorUserId?: number;
+    startDate: string;
+    endDate: string;
+    reference: string;
+    reversed?: boolean;
+    skipPdf?: boolean;
+  }) {
+    const args = [
+      'arrange-seller-payout',
+      '--organ-id',
+      String(params.organId),
+      '--start-date',
+      params.startDate,
+      '--end-date',
+      params.endDate,
+      '--reference',
+      params.reference,
+    ];
+    if (params.actorUserId !== undefined) args.push('--actor-user', String(params.actorUserId));
+    if (params.reversed) args.push('--reversed');
+    if (params.skipPdf) args.push('--skip-pdf');
+    return runScenario<ArrangedSellerPayoutResult>(args);
+  },
+
+  inspectSellerPayout(id: number) {
+    return runScenario<InspectedSellerPayoutResult>(['inspect-seller-payout', '--id', String(id)]);
+  },
+
   arrangeTillSales(params: {
     sales: Array<{
       buyerEmail?: string;
@@ -1150,6 +1180,32 @@ export interface InspectedTransferResult {
   links?: Record<string, boolean>;
   balances?: Array<{ userId: number; balanceCents: number }>;
   audits?: Array<{ action: string; actorName: string; changes: unknown }>;
+}
+
+export interface ArrangedSellerPayoutResult {
+  ok: true;
+  payout: {
+    id: number;
+    reference: string;
+    startDate: string;
+    endDate: string;
+    reversedAt: string | null;
+    amount: { amount: number; currency: string; precision: number };
+    requestedBy: { id: number; firstName: string; lastName: string };
+  };
+  pdfId: number | null;
+  organBalanceCents: number;
+}
+
+export interface InspectedSellerPayoutResult {
+  ok: true;
+  exists: boolean;
+  id: number;
+  payout?: ArrangedSellerPayoutResult['payout'];
+  linkedSubTransactionIds?: number[];
+  pdfIds?: number[];
+  auditActions?: string[];
+  organBalanceCents?: number;
 }
 
 export interface LocalLoginResponse {
