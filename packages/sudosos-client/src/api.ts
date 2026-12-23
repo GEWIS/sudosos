@@ -9295,6 +9295,24 @@ export interface UserToInactiveAdministrativeCostResponse {
      * @memberof UserToInactiveAdministrativeCostResponse
      */
     'nickname'?: string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'balance': DineroObject;
+    /**
+     * The date of the user\'s last transfer or transaction (ISO string)
+     * @type {string}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'lastActivityAt': string;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof UserToInactiveAdministrativeCostResponse
+     */
+    'chargeAmount': DineroObject;
 }
 /**
  * 
@@ -16642,7 +16660,7 @@ export const InactiveAdministrativeCostsApiAxiosParamCreator = function (configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -17092,7 +17110,7 @@ export const InactiveAdministrativeCostsApiFp = function(configuration?: Configu
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
          * @param {boolean} [notification] If true, returns the users to warn: inactive for 2 years or more and not warned since. Otherwise returns the users to charge: inactive for 3 years or more, warned at least a year ago and not charged in the last year. Both only contain users with a positive balance.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
@@ -17290,7 +17308,7 @@ export const InactiveAdministrativeCostsApiFactory = function (configuration?: C
         },
         /**
          * 
-         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+         * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
          * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17763,7 +17781,7 @@ export class InactiveAdministrativeCostsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with the configured fee
+     * @summary Find all users who are eligible for notification or creation of inactive administrative cost, with their balance, last activity and the amount a charge would deduct now
      * @param {InactiveAdministrativeCostsApiGetInactiveAdministrativeCostsEligibleUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
