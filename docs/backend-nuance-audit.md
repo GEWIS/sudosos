@@ -9,7 +9,7 @@ Evidence-backed audit of every unauthenticated, pre-ToS, maintenance-bypass, les
   - Pre-auth `BaseController` mounts (bypass `TokenMiddleware`, still run `RestrictionMiddleware` maintenance check):
     - `RootController` (`/v1`): `/ping`, `/open/banners`, `/terms-of-service/latest`.
     - `StripeWebhookController` (`/v1/stripe`, only if `config.stripe.enabled`): `GET /public`, `POST /webhook`.
-    - `PaymentRequestPublicController` (`/v1/payment-requests-public`, only if `config.stripe.enabled`): `GET /:id`, `POST /:id/start`.
+    - `PaymentRequestPublicController` (`/v1/public/payment-requests`, only if `config.stripe.enabled`): `GET /:id`, `POST /:id/start`.
     - `AuthenticationController` (`/v1/authentication`): `GET /public`, `POST /mock`, `POST /LDAP`, `POST /key`, `POST /local`, `PUT /local`, `POST /local/reset`.
     - `GewisAuthenticationController` (`/v1/authentication`): `GET /gewisweb`, `POST /gewisweb`, `POST /GEWIS/LDAP`.
     - `AuthenticationQRController` (`/v1/authentication/qr`): `POST /generate`, `GET /:sessionId/status`, `POST /:sessionId/cancel`.
@@ -24,7 +24,7 @@ Evidence-backed audit of every unauthenticated, pre-ToS, maintenance-bypass, les
 | `GET /v1/open/banners` | None; 503 in maintenance | Used by `apps/pos` (`Point of Sale` role has NO `Banner` permission). Returns ALL banners unfiltered (`root-controller.ts:104`); client must filter `active` and dates. |
 | `GET /v1/terms-of-service/latest` | None; 503 in maintenance | Must be used on `/tos` pre-ToS screen; authenticated `GET /v1/terms-of-service` rejects `NOT_ACCEPTED` users with 403. |
 | `GET /v1/stripe/public` | None (Stripe only); 503 in maintenance | Unauthenticated specifically so `/pay/:id` can load Stripe.js without login. Swagger JSDoc falsely says `string`; actual payload is `{ publicKey, returnUrl }`. |
-| `GET /v1/payment-requests-public/:id` & `POST .../start` | None (Stripe only); 503 in maintenance | Share-link checkout for accounts that do not log in (alumni `active: false` #139, `INVOICE` #197, external payers). Must live outside `wallet` login/ToS guards. Returns trimmed `PublicPaymentRequestResponse`. |
+| `GET /v1/public/payment-requests/:id` & `POST .../start` | None (Stripe only); 503 in maintenance | Share-link checkout for accounts that do not log in (alumni `active: false` #139, `INVOICE` #197, external payers). Must live outside `wallet` login/ToS guards. Returns trimmed `PublicPaymentRequestResponse`. |
 | `POST /v1/authentication/local` & `POST /v1/authentication/GEWIS/LDAP` | None; **maintenance allowed** | Lets admins log in to turn off maintenance. Non-admin local users ALSO succeed here during maintenance, then get 503 everywhere else; UI must check `ping.maintenanceMode` + `overrideMaintenance`. Allows `active: false`. |
 | `POST /v1/authentication/local/reset` & `PUT /v1/authentication/local` | None; 503 in maintenance | Reset-request filters `type: LOCAL_USER` (`authentication-controller.ts:378`), silently returning 204 for `LOCAL_ADMIN`, whereas `PUT` accepts both `LOCAL_USER` and `LOCAL_ADMIN`. |
 | `GET /v1/authentication/gewisweb` & `POST /v1/authentication/gewisweb` | None; 503 in maintenance | `POST` silently re-activates `active: false` members and converts `LOCAL_USER -> MEMBER` (deleting `LocalAuthenticator`, `gewis/gewis.ts:90-110`). |
