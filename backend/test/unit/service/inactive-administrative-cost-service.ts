@@ -211,7 +211,6 @@ describe('InactiveAdministrativeCostService', () => {
 
     await ServerSettingsStore.getInstance().initialize();
 
-    // Create and set up high VAT group for testing
     const highVatGroup = await VatGroup.create({
       percentage: 21,
       deleted: false,
@@ -220,7 +219,6 @@ describe('InactiveAdministrativeCostService', () => {
     }).save();
     await ServerSettingsStore.getInstance().setSetting('highVatGroupId', highVatGroup.id);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
     app.use(express.json());
@@ -233,7 +231,6 @@ describe('InactiveAdministrativeCostService', () => {
 
     const mailer = new Mailer(redis);
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -253,7 +250,6 @@ describe('InactiveAdministrativeCostService', () => {
   });
 
   beforeEach(() => {
-    // Restore the default stub
     rootStubs?.mail.restore();
 
     try {
@@ -265,7 +261,6 @@ describe('InactiveAdministrativeCostService', () => {
     sandbox = sinon.createSandbox();
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
 
@@ -339,11 +334,9 @@ describe('InactiveAdministrativeCostService', () => {
 
       await new InactiveAdministrativeCostService().deleteInactiveAdministrativeCost(createdInactiveAdministrativeCost.id, ctx.users[0]);
 
-      // Verify InactiveAdministrativeCost is deleted
       const deletedCost = await InactiveAdministrativeCost.findOne({ where: { id: createdInactiveAdministrativeCost.id } });
       expect(deletedCost).to.be.null;
 
-      // Verify linked Transfer is deleted
       const deletedTransfer = await Transfer.findOne({ where: { id: transferId } });
       expect(deletedTransfer).to.be.null;
     });
@@ -367,14 +360,12 @@ describe('InactiveAdministrativeCostService', () => {
       await new BalanceService().updateBalances({});
       const afterRefund = (await new BalanceService().getBalance(user.id)).amount.amount;
 
-      // Verify both entities are deleted
       const deletedCost = await InactiveAdministrativeCost.findOne({ where: { id: created.id } });
       expect(deletedCost).to.be.null;
 
       const deletedTransfer = await Transfer.findOne({ where: { id: transferId } });
       expect(deletedTransfer).to.be.null;
 
-      // Verify balance is restored
       expect(afterDeduction).to.be.lessThan(before);
       expect(afterRefund).to.be.closeTo(before, 1);
     });
@@ -460,7 +451,6 @@ describe('InactiveAdministrativeCostService', () => {
         await new TransferService().createTransfer(oldTransferReq);
         await new BalanceService().updateBalances({});
 
-        // Verify user has balance <= 0
         const finalBalance = await new BalanceService().getBalance(user.id);
         expect(finalBalance.amount.amount).to.be.at.most(0);
 
@@ -799,7 +789,6 @@ describe('InactiveAdministrativeCostService', () => {
       const fromDate = new Date(2020, 1, 1);
       const toDate = new Date(2021, 1, 1);
 
-      // Get all costs whose transfer falls in the date range
       const allCosts = await InactiveAdministrativeCost.find({
         relations: { transfer: true },
         where: {
@@ -811,7 +800,6 @@ describe('InactiveAdministrativeCostService', () => {
 
       const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
 
-      // Calculate expected total manually
       let expectedTotal = dinero({ amount: 0, currency: 'EUR', precision: 2 });
       for (const cost of allCosts) {
         expectedTotal = expectedTotal.add(cost.amount);
@@ -827,12 +815,10 @@ describe('InactiveAdministrativeCostService', () => {
 
       const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
 
-      // Verify VAT percentage is retrieved from server settings
       const highVatGroupId = ServerSettingsStore.getInstance().getSetting('highVatGroupId') as number;
       const highVatGroup = await VatGroup.findOne({ where: { id: highVatGroupId } });
       expect(report.vatPercentage).to.equal(highVatGroup.percentage);
 
-      // Verify VAT calculations - total (incl VAT) is the source of truth
       const totalInclVat = report.totalInclVat.getAmount();
       const totalExclVat = report.totalExclVat.getAmount();
       const vatAmount = report.vatAmount.getAmount();
@@ -845,7 +831,6 @@ describe('InactiveAdministrativeCostService', () => {
 
       expect(totalExclVat).to.equal(expectedExclVat);
       expect(vatAmount).to.equal(expectedVatAmount);
-      // Verify amounts always add up correctly (total = base + VAT)
       expect(totalExclVat + vatAmount).to.equal(totalInclVat);
     });
 
@@ -882,10 +867,8 @@ describe('InactiveAdministrativeCostService', () => {
     });
 
     it('should filter costs correctly by date range boundaries', async () => {
-      // Get a cost that exists
       const seededCost = ctx.inactiveAdministrativeCosts[0];
       if (!seededCost) {
-        // Skip if no costs exist
         return;
       }
       const existingCost = await InactiveAdministrativeCost.findOne({
@@ -898,12 +881,10 @@ describe('InactiveAdministrativeCostService', () => {
 
       const costDate = existingCost.transfer.createdAt;
 
-      // Test inclusive start date
       const fromDate = new Date(costDate.getTime() - 1000);
       const toDate = new Date(costDate.getTime() + 1000);
       const report = await new InactiveAdministrativeCostService().getInactiveAdministrativeCostReport(fromDate, toDate);
 
-      // Should include the cost
       expect(report.count).to.be.greaterThan(0);
 
       // Test exclusive end date
@@ -928,7 +909,6 @@ describe('InactiveAdministrativeCostService', () => {
       } catch (error) {
         expect(error.message).to.include('High vat group not found');
       } finally {
-        // Restore original VAT group
         await ServerSettingsStore.getInstance().setSetting('highVatGroupId', originalVatGroupId);
       }
     });

@@ -63,13 +63,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
     categories: ProductCategory[],
   };
 
-  // Initialize context
   beforeAll(async () => {
-    // initialize test database
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -112,14 +109,12 @@ describe('ProductCategoryController', async (): Promise<void> => {
       name: '',
     };
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -132,7 +127,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/product-categories', controller.getRouter());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -151,12 +145,10 @@ describe('ProductCategoryController', async (): Promise<void> => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
 
-  // Unit test cases
   describe('GET /product-categories', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
@@ -180,7 +172,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const categories = res.body.records as ProductCategoryResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
-      // Every productcategory should be returned.
       expect(categories.length).to.equal(Math.min(ctx.categories.length, defaultPagination()));
       expect(pagination.take).to.equal(defaultPagination());
       expect(pagination.skip).to.equal(0);
@@ -196,7 +187,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const categories = res.body.records as ProductCategoryResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
-      // Every productcategory should be returned.
       expect(categories.length).to.equal(Math.min(actualCategories.length, defaultPagination()));
       expect(pagination.take).to.equal(defaultPagination());
       expect(pagination.skip).to.equal(0);
@@ -218,7 +208,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const categories = res.body.records as ProductCategoryResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
-      // Every productcategory should be returned.
       expect(categories.length).to.equal(Math.min(actualCategories.length, defaultPagination()));
       expect(pagination.take).to.equal(defaultPagination());
       expect(pagination.skip).to.equal(0);
@@ -242,13 +231,11 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .get('/product-categories')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // check structured error response
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      // forbidden code
       expect(res.status).to.equal(403);
     });
     it('should adhere to pagination', async () => {
@@ -264,7 +251,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const categories = res.body.records as ProductCategoryResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
-      // Every productcategory should be returned.
       expect(pagination.take).to.equal(take);
       expect(pagination.skip).to.equal(skip);
       expect(pagination.count).to.equal(ctx.categories.length);
@@ -291,7 +277,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
 
       expect((res.body as ProductCategoryResponse).id).to.equal(1);
 
-      // success code
       expect(res.status).to.equal(200);
     });
     it('should return an HTTP 200 and the productcategory with given id if seller', async () => {
@@ -306,13 +291,11 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .get('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.token}`);
 
-      // check structured error response
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      // forbidden code
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 404 if the productcategory with the given id does not exist', async () => {
@@ -325,13 +308,11 @@ describe('ProductCategoryController', async (): Promise<void> => {
         where: { id: productCategoryCount + 1 },
       })).to.be.null;
 
-      // check if productcategory is not returned
       expect(res.body).to.deep.equal({
         code: 'PRODUCT_CATEGORY_NOT_FOUND',
         message: 'Productcategory not found.',
       });
 
-      // expected code
       expect(res.status).to.equal(404);
     });
   });
@@ -361,7 +342,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       });
       expect(databaseEntry).to.exist;
 
-      // Cleanup
       await ProductCategory.remove(databaseEntry);
     });
     it('should record the calling user as actor in the audit log', async () => {
@@ -379,7 +359,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       expect(entry.entityType).to.equal(AuditEntityType.PRODUCT_CATEGORY);
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
 
-      // Cleanup
       await ProductCategory.delete(category.id);
       await AuditLogEntry.delete({ id: entry.id });
     });
@@ -387,7 +366,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       const productCategoryCount = await ProductCategory.count();
       const parent = ctx.categories[0];
 
-      // Sanity check
       const dbParent = await ProductCategory.findOne({ where: { id: parent.id } });
       expect(dbParent).to.not.be.null;
 
@@ -420,7 +398,6 @@ describe('ProductCategoryController', async (): Promise<void> => {
       });
       expect(databaseEntry).to.exist;
 
-      // Cleanup
       await ProductCategory.remove(databaseEntry);
     });
     it('should create a 3-level nested category hierarchy and trim names', async () => {
@@ -525,8 +502,7 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .patch('/product-categories/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validRequest2);
-      // validRequest2 because validRequest is already in the database
-      // and name column must have unique entries.
+      // Category names are unique among categories that are not deleted.
 
       expect(res.status).to.equal(200);
       expect(ctx.specification.validateModel(
@@ -564,15 +540,12 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(body);
 
-      // error code
       expect(res.status).to.equal(404);
 
-      // sanity check
       expect(await ProductCategory.findOne({
         where: { id: productCategoryCount + 1 },
       })).to.be.null;
 
-      // check if productcategory is not returned
       expect(res.body).to.deep.equal({
         code: 'PRODUCT_CATEGORY_NOT_FOUND',
         message: 'Productcategory not found.',
@@ -584,13 +557,11 @@ describe('ProductCategoryController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.token}`)
         .send(ctx.validRequest);
 
-      // check if productcategory is not returned
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      // success code
       expect(res.status).to.equal(403);
     });
     it('should rename, keep name while reparenting, and promote to root while returning parent', async () => {

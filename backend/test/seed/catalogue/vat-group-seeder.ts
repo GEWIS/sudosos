@@ -43,7 +43,7 @@ export default class VatGroupSeeder extends WithManager {
   }
 
   /**
-   * Seed the (default) Dutch VAT groups (2022)
+   * Seeds the default Dutch VAT groups (2022).
    */
   public async seed(): Promise<VatGroup[]> {
     const vatGroup = (data: VatGroupRequest) => Object.assign(new VatGroup(), data) as VatGroup;

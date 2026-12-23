@@ -53,7 +53,6 @@ describe('RoleManager', (): void => {
   };
 
   beforeAll(async () => {
-    // Initialize context
     ctx = {
       connection: await database.initialize(),
       wildcard: new Set(['*']),

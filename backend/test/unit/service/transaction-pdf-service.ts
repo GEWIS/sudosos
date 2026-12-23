@@ -88,10 +88,9 @@ describe('TransactionPdfService', () => {
     });
 
     it('should throw error if transaction missing from relation', async () => {
-      // Create a transaction entity without from relation loaded
       const transactionWithoutFrom = Object.assign(new Transaction(), { id: transaction.id });
       
-      // The service will fetch the transaction, but we can test by stubbing findOne on EntityManager
+      // The service refetches by id, so the missing relation comes from the stubbed findOne.
       const findOneStub = sinon.stub(connection.manager, 'findOne').resolves({
         ...transaction,
         from: null,
@@ -106,10 +105,9 @@ describe('TransactionPdfService', () => {
     });
 
     it('should throw error if transaction missing createdBy relation', async () => {
-      // Create a transaction entity without createdBy relation loaded
       const transactionWithoutCreatedBy = Object.assign(new Transaction(), { id: transaction.id });
       
-      // The service will fetch the transaction, but we can test by stubbing findOne on EntityManager
+      // The service refetches by id, so the missing relation comes from the stubbed findOne.
       const findOneStub = sinon.stub(connection.manager, 'findOne').resolves({
         ...transaction,
         createdBy: null,

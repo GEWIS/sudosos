@@ -66,9 +66,6 @@ export async function createInvoiceWithTransfers(
   return invoice;
 }
 
-/**
- * Attach a paid card-terminal payment to a transaction.
- */
 export async function markTransactionPaidByTerminal(
   transactionId: number,
   createdBy: User,

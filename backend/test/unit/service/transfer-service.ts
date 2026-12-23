@@ -99,12 +99,10 @@ describe('TransferService', async (): Promise<void> => {
     // Sanity check: seeder must produce at least one seller payout
     if (sellerPayouts.length === 0) throw new Error('SellerPayoutSeeder produced no payouts — check seed data');
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
     app.use(express.json());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -410,7 +408,6 @@ describe('TransferService', async (): Promise<void> => {
       expect(records[0].waivedFines).to.not.be.null;
       expect(records[0].waivedFines.id).to.equal(userFineGroup.id);
 
-      // Cleanup
       await Transfer.delete(t.id);
     });
   });

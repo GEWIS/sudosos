@@ -66,7 +66,6 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // Initialize context
     ctx = {
       connection: connection,
       app: express(),
@@ -142,7 +141,6 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       expect(res.body).to.equal(process.env.GEWISWEB_PUBLIC_TOKEN);
 
-      // Cleanup
       process.env.GEWISWEB_PUBLIC_TOKEN = oldPublic;
     });
   });
@@ -372,7 +370,6 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     };
 
     function stubLDAP(searchEntries: any[]) {
-      // Stub LDAP functions
       process.env.LDAP_SERVER_URL = 'ldaps://gewisdc03.gewis.nl:636';
       process.env.LDAP_BASE = 'DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';

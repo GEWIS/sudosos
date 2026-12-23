@@ -188,7 +188,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -207,7 +206,6 @@ describe('TerminalPaymentService', () => {
         tp!.stripePaymentIntent.amount.toObject(),
       );
       expect(response.createdBy.id).to.equal(tp!.createdBy.id);
-      // The temporary transaction should be mapped, no transfer should exist yet
       expect(response.transaction).to.not.be.undefined;
       expect(response.transaction!.id).to.equal(tp!.temporaryTransaction!.id);
       expect(response.transfer).to.be.undefined;
@@ -217,7 +215,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "PAID"',
@@ -234,7 +231,6 @@ describe('TerminalPaymentService', () => {
       // The final transaction should be mapped since there is no temporary one
       expect(response.transaction).to.not.be.undefined;
       expect(response.transaction!.id).to.equal(tp!.finalTransaction!.id);
-      // The transfer should be mapped
       expect(response.transfer).to.not.be.undefined;
       expect(response.transfer!.id).to.equal(tp!.transfer!.id);
     });
@@ -243,7 +239,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.DECLINED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "DECLINED"',
@@ -267,7 +262,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CANCELLED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CANCELLED"',
@@ -310,7 +304,6 @@ describe('TerminalPaymentService', () => {
       });
       expect(res.valid).to.be.true;
       expect(res.context).to.not.be.undefined;
-      // Small sanity check
       const reqProduct = ctx.validTransactionRequest.subTransactions[0].subTransactionRows[0].product;
       expect(res.context!.products.has(`${reqProduct.id}-${reqProduct.revision}`)).to.be.true;
     });
@@ -367,7 +360,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -398,7 +390,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "PAID"',
@@ -445,7 +436,6 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const { valid, context } =
         await service.verifyTerminalPaymentRequest(req);
-      // Sanity checks
       expect(valid).to.be.true;
       expect(context).to.not.be.undefined;
       const terminalPayment = await service.createTerminalPayment(
@@ -462,7 +452,6 @@ describe('TerminalPaymentService', () => {
       expect(terminalPayment.createdBy).to.not.be.null;
       expect(terminalPayment.createdBy.id).to.equal(terminalPayment.temporaryTransaction.createdBy.id);
 
-      // Correctly written to database
       const id = terminalPayment.id;
       const dbTerminalPayment = await ctx.connection
         .getRepository(TerminalPayment)
@@ -484,7 +473,6 @@ describe('TerminalPaymentService', () => {
         amount: terminalPayment.stripePaymentIntent.amount.toObject(),
       });
 
-      // Correctly created Stripe PaymentIntent
       expect(paymentIntentsCreateStub).to.be.calledOnce;
       expect(terminalPayment.stripePaymentIntent.stripeId).to.equal(
         FAKE_PAYMENT_INTENT,
@@ -497,7 +485,6 @@ describe('TerminalPaymentService', () => {
       expect(createParams.payment_method_options?.card_present?.capture_method)
         .to.be.undefined;
 
-      // Cleanup
       await ctx.connection
         .getRepository(TerminalPayment)
         .remove(terminalPayment);
@@ -510,7 +497,6 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const { valid, context } =
         await service.verifyTerminalPaymentRequest(req);
-      // Sanity checks
       expect(valid).to.be.true;
       expect(context).to.not.be.undefined;
       const intentsBefore = await StripePaymentIntent.countBy({ stripeId: FAKE_PAYMENT_INTENT });
@@ -540,7 +526,6 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const { context } = await service.verifyTerminalPaymentRequest(req);
 
-      // Force the transaction service to produce no transaction entity.
       const asTransactionStub = sinon
         .stub(TransactionService.prototype, 'asTransaction')
         .resolves(undefined);
@@ -558,7 +543,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -587,7 +571,6 @@ describe('TerminalPaymentService', () => {
       expect(entry.systemActor).to.be.null;
       expect(entry.changes).to.deep.equal({ stripeTerminalId: FAKE_READER_ID });
 
-      // Cleanup
       await TerminalPayment.save(ctxTerminalPayment);
     });
 
@@ -628,7 +611,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -644,7 +626,6 @@ describe('TerminalPaymentService', () => {
       await expect(promise).to.eventually.be.rejectedWith(
         `Stripe Terminal with ID "${unknownTerminalId}" not found`,
       );
-      // The intent should never have been sent to a reader
       expect(readersProcessIntentStub).to.not.have.been.called;
     });
 
@@ -726,7 +707,6 @@ describe('TerminalPaymentService', () => {
       expect(nrTransfersAfter).to.equal(nrTransfersBefore + 1);
       expect(nrTmpTransactionsAfter).to.equal(nrTmpTransactionsBefore - 1);
 
-      // Verify that temporary and final transaction are the same
       expect(tmpT.createdBy.id).to.equal(finalT.createdBy.id);
       expect(tmpT.from.id).to.equal(finalT.from.id);
       expect(tmpT.pointOfSale.pointOfSaleId).to.equal(
@@ -764,7 +744,6 @@ describe('TerminalPaymentService', () => {
         finalT.subTransactions[0].subTransactionRows[0].product.revision,
       );
 
-      // Verify transfer is correct
       expect(transfer.amountInclVat.getAmount()).to.equal(
         finalT.subTransactions[0].subTransactionRows[0].amount *
           finalT.subTransactions[0].subTransactionRows[0].product.priceInclVat.getAmount(),
@@ -776,7 +755,6 @@ describe('TerminalPaymentService', () => {
         'Terminal Payment for transaction "3"',
       );
 
-      // Cleanup
       res.finalTransaction = null;
       res.transfer = null;
       await ctx.connection.getRepository(TerminalPayment).save(res);
@@ -1007,7 +985,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PROCESSING,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "PROCESSING"',
@@ -1044,7 +1021,6 @@ describe('TerminalPaymentService', () => {
       expect(dbTerminalPayment!.processedByTerminal).to.be.null;
       expect(dbTerminalPayment!.temporaryTransaction!.id).to.equal(tmpTransactionId);
 
-      // Cleanup
       await ctx.connection.getRepository(StripePaymentIntentStatus).remove(status);
       await ctx.connection.getRepository(TerminalPayment).update(ctxTerminalPayment!.id, { processedByTerminal });
     });
@@ -1052,7 +1028,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -1081,7 +1056,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PROCESSING,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -1106,16 +1080,13 @@ describe('TerminalPaymentService', () => {
       expect(entry.systemActor).to.be.null;
       expect(entry.changes).to.be.null;
 
-      // The terminal reader should stop the payment
       expect(readersCancelActionStub).to.be.calledOnceWith(
         ctxTerminalPayment.processedByTerminal,
       );
-      // The Stripe payment intent should have been cancelled
       expect(paymentIntentsCancelStub).to.be.calledOnceWith(
         ctxTerminalPayment!.stripePaymentIntent.stripeId,
       );
 
-      // The returned terminal payment should now be CANCELLED
       expect(result).to.not.be.null;
       expect(result.temporaryTransaction).to.be.null;
       expect(result.getState()).to.equal(
@@ -1123,7 +1094,6 @@ describe('TerminalPaymentService', () => {
       );
       expect(result.stripePaymentIntent.cancelledWithAPI).to.be.true;
 
-      // The change should be persisted and the temporary transaction removed
       const dbTerminalPayment = await service.getTerminalPayment(
         ctxTerminalPayment!.id,
       );
@@ -1159,7 +1129,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.DECLINED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "DECLINED"',
@@ -1177,7 +1146,6 @@ describe('TerminalPaymentService', () => {
       const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
 
-      // Cleanup, as in the test above
       ctxTerminalPayment!.stripePaymentIntent.cancelledWithAPI = false;
       await ctx.connection
         .getRepository(StripePaymentIntent)
@@ -1193,7 +1161,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -1207,11 +1174,9 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const result = await cancel(ctxTerminalPayment!.id, ctx.users[0], false);
 
-      // The Stripe payment intent should NOT have been cancelled
       expect(paymentIntentsCancelStub).to.not.be.called;
       expect(readersCancelActionStub).to.not.be.called;
 
-      // The returned terminal payment should now be CANCELLED
       expect(result).to.not.be.null;
       expect(result.temporaryTransaction).to.be.null;
       expect(result.getState()).to.equal(
@@ -1219,7 +1184,6 @@ describe('TerminalPaymentService', () => {
       );
       expect(result.stripePaymentIntent.cancelledWithAPI).to.equal(ctxTerminalPayment.stripePaymentIntent.cancelledWithAPI);
 
-      // The change should be persisted and the temporary transaction removed
       const dbTerminalPayment = await service.getTerminalPayment(
         ctxTerminalPayment!.id,
       );
@@ -1255,7 +1219,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.CREATED,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "CREATED"',
@@ -1269,14 +1232,11 @@ describe('TerminalPaymentService', () => {
       const service = new TerminalPaymentService();
       const result = await cancel(ctxTerminalPayment!.id, ctx.users[0]);
 
-      // The reader should NOT have been cancelled
       expect(readersCancelActionStub).to.not.be.called;
-      // The Stripe payment intent should have been cancelled
       expect(paymentIntentsCancelStub).to.be.calledOnceWith(
         ctxTerminalPayment!.stripePaymentIntent.stripeId,
       );
 
-      // The returned terminal payment should now be CANCELLED
       expect(result).to.not.be.null;
       expect(result.temporaryTransaction).to.be.null;
       expect(result.getState()).to.equal(
@@ -1284,7 +1244,6 @@ describe('TerminalPaymentService', () => {
       );
       expect(result.stripePaymentIntent.cancelledWithAPI).to.equal(true);
 
-      // The change should be persisted and the temporary transaction removed
       const dbTerminalPayment = await service.getTerminalPayment(
         ctxTerminalPayment!.id,
       );
@@ -1320,7 +1279,6 @@ describe('TerminalPaymentService', () => {
       const ctxTerminalPayment = ctx.terminalPayments.find(
         (t) => t.getState() === TerminalPaymentState.PAID,
       );
-      // Sanity check
       expect(
         ctxTerminalPayment,
         'Precondition failed: could not find terminal payment with state "PAID"',

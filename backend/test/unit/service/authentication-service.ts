@@ -324,26 +324,21 @@ describe('AuthenticationService', (): void => {
     it('should use hashPinPassword for PIN authenticators and hashPassword for others', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
         const service = new AuthenticationService();
-        
-        // Mock both methods
+
         const hashPinPasswordSpy = sinon.spy(service, 'hashPinPassword');
         const hashPasswordSpy = sinon.spy(service, 'hashPassword');
-        
-        // Set PIN authentication - should call hashPinPassword
+
         await service.setUserAuthenticationHash(user, '1234', PinAuthenticator, user);
         expect(hashPinPasswordSpy).to.have.been.calledOnceWith('1234');
         expect(hashPasswordSpy).to.not.have.been.called;
-        
-        // Reset spies
+
         hashPinPasswordSpy.resetHistory();
         hashPasswordSpy.resetHistory();
-        
-        // Set local password authentication - should call hashPassword
+
         await service.setUserAuthenticationHash(user, 'password123', LocalAuthenticator, user);
         expect(hashPasswordSpy).to.have.been.calledOnceWith('password123');
         expect(hashPinPasswordSpy).to.not.have.been.called;
-        
-        // Restore spies
+
         hashPinPasswordSpy.restore();
         hashPasswordSpy.restore();
       });
@@ -454,7 +449,6 @@ describe('AuthenticationService', (): void => {
           expect(result).to.not.be.undefined;
           expect(result?.token).to.be.a('string');
 
-          // Verify posId is in the token
           const decoded = await ctx.tokenHandler.verifyToken(result!.token);
           expect(decoded.posId).to.equal(123);
         });
@@ -477,7 +471,6 @@ describe('AuthenticationService', (): void => {
           expect(result).to.not.be.undefined;
           expect(result?.token).to.be.a('string');
 
-          // Verify posId is in the token
           const decoded = await ctx.tokenHandler.verifyToken(result!.token);
           expect(decoded.posId).to.equal(456);
           // Token with posId is a lesser token
@@ -501,7 +494,6 @@ describe('AuthenticationService', (): void => {
           expect(result).to.not.be.undefined;
           expect(result?.token).to.be.a('string');
 
-          // Verify posId is not in the token
           const decoded = await ctx.tokenHandler.verifyToken(result!.token);
           expect(decoded.posId).to.be.undefined;
         });
@@ -525,26 +517,21 @@ describe('AuthenticationService', (): void => {
           // Bcrypt has a minimum of 4 rounds, so genSalt(1) actually creates 4 rounds
           const newRounds = 4;
 
-          // Create a PIN hash with old rounds (12) manually
           const oldSalt = await bcrypt.genSalt(oldRounds);
           const oldHash = await bcrypt.hash(pin, oldSalt);
 
-          // Verify it was created with old rounds
           expect(extractBcryptRounds(oldHash)).to.equal(oldRounds);
 
-          // Save the PIN authenticator with old hash
           const pinAuthenticator = Object.assign(new PinAuthenticator(), {
             user,
             hash: oldHash,
           });
           await pinAuthenticator.save();
 
-          // Verify the hash is saved with old rounds
           const savedAuth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
           expect(savedAuth).to.not.be.null;
           expect(extractBcryptRounds(savedAuth.hash)).to.equal(oldRounds);
 
-          // Authenticate, this should trigger migration
           const service = new AuthenticationService();
           const context = {
             roleManager: ctx.roleManager,
@@ -555,16 +542,14 @@ describe('AuthenticationService', (): void => {
           expect(result).to.not.be.undefined;
           expect(result?.token).to.be.a('string');
 
-          // Wait a bit for async migration to complete
+          // The migration runs asynchronously, so wait for it to finish.
           await new Promise((resolve) => setTimeout(resolve, 100));
 
-          // Verify the hash was migrated to new rounds
           const migratedAuth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
           expect(migratedAuth).to.not.be.null;
           expect(extractBcryptRounds(migratedAuth.hash)).to.equal(newRounds);
           expect(migratedAuth.hash).to.not.equal(oldHash);
 
-          // Verify the PIN still works with the new hash
           const isValid = await service.compareHash(pin, migratedAuth.hash);
           expect(isValid).to.be.true;
         });
@@ -576,14 +561,11 @@ describe('AuthenticationService', (): void => {
           // Bcrypt has a minimum of 4 rounds, so genSalt(1) actually creates 4 rounds
           const newRounds = 4;
 
-          // Create a PIN hash with new rounds (4) manually
           const newSalt = await bcrypt.genSalt(newRounds);
           const newHash = await bcrypt.hash(pin, newSalt);
 
-          // Verify it was created with new rounds
           expect(extractBcryptRounds(newHash)).to.equal(newRounds);
 
-          // Save the PIN authenticator with new hash
           const pinAuthenticator = Object.assign(new PinAuthenticator(), {
             user,
             hash: newHash,
@@ -592,7 +574,6 @@ describe('AuthenticationService', (): void => {
 
           const originalHash = pinAuthenticator.hash;
 
-          // Authenticate, should not trigger migration
           const service = new AuthenticationService();
           const context = {
             roleManager: ctx.roleManager,
@@ -602,10 +583,9 @@ describe('AuthenticationService', (): void => {
           const result = await service.HashAuthentication(pin, pinAuthenticator, context);
           expect(result).to.not.be.undefined;
 
-          // Wait a bit for any async operations
+          // Give any background write time to land.
           await new Promise((resolve) => setTimeout(resolve, 100));
 
-          // Verify the hash was NOT changed (already at new rounds)
           const unchangedAuth = await PinAuthenticator.findOne({ where: { user: { id: user.id } } });
           expect(unchangedAuth).to.not.be.null;
           expect(extractBcryptRounds(unchangedAuth.hash)).to.equal(newRounds);
@@ -619,11 +599,9 @@ describe('AuthenticationService', (): void => {
           const password = 'password123';
           const oldRounds = 12;
 
-          // Create a local password hash with old rounds manually
           const oldSalt = await bcrypt.genSalt(oldRounds);
           const oldHash = await bcrypt.hash(password, oldSalt);
 
-          // Save the local authenticator with old hash
           const localAuthenticator = Object.assign(new LocalAuthenticator(), {
             user,
             hash: oldHash,
@@ -632,7 +610,6 @@ describe('AuthenticationService', (): void => {
 
           const originalHash = localAuthenticator.hash;
 
-          // Authenticate, should NOT trigger migration (not a PIN)
           const service = new AuthenticationService();
           const context = {
             roleManager: ctx.roleManager,
@@ -642,10 +619,9 @@ describe('AuthenticationService', (): void => {
           const result = await service.HashAuthentication(password, localAuthenticator, context);
           expect(result).to.not.be.undefined;
 
-          // Wait a bit for any async operations
+          // Give any background write time to land.
           await new Promise((resolve) => setTimeout(resolve, 100));
 
-          // Verify the hash was NOT changed (non-PIN authenticators don't migrate)
           const unchangedAuth = await LocalAuthenticator.findOne({ where: { user: { id: user.id } } });
           expect(unchangedAuth).to.not.be.null;
           expect(unchangedAuth.hash).to.equal(originalHash);
@@ -942,13 +918,11 @@ describe('AuthenticationService', (): void => {
         });
 
         expect(memberships).to.have.length(3);
-        // Verify each membership has an index
         memberships.forEach((membership, idx) => {
           expect(membership.index).to.be.a('number');
           expect(membership.index).to.equal(idx); // Should be 0, 1, 2
         });
 
-        // Clean up
         await OrganMembership.delete({ organId: organ.id });
       });
     });
@@ -961,7 +935,6 @@ describe('AuthenticationService', (): void => {
 
         const initialMembers = [users[1], users[2], users[3]];
 
-        // First, create initial memberships
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
           await service.setMemberAuthenticator(initialMembers, organ, SystemActor.LDAP_SYNC);
@@ -976,7 +949,7 @@ describe('AuthenticationService', (): void => {
         const user1Index = initialMemberships.find(m => m.userId === users[1].id).index;
         const user3Index = initialMemberships.find(m => m.userId === users[3].id).index;
 
-        // Now update: remove user[2], keep user[1] and user[3], add user[4]
+        // Remove user[2], keep users[1] and users[3], and add user[4].
         const updatedMembers = [users[1], users[3], users[4]];
 
         await ctx.connection.transaction(async (manager) => {
@@ -990,15 +963,13 @@ describe('AuthenticationService', (): void => {
 
         expect(updatedMemberships).to.have.length(3);
 
-        // Verify user[1] kept their index
         const user1After = updatedMemberships.find(m => m.userId === users[1].id);
         expect(user1After.index).to.equal(user1Index);
 
-        // Verify user[3] kept their index
         const user3After = updatedMemberships.find(m => m.userId === users[3].id);
         expect(user3After.index).to.equal(user3Index);
 
-        // Verify user[4] got a new index (should be the lowest available, which is user[2]'s old index)
+        // User[4] should get the lowest available index, which is user[2]'s old index.
         const user4After = updatedMemberships.find(m => m.userId === users[4].id);
         expect(user4After.index).to.be.a('number');
 
@@ -1013,7 +984,6 @@ describe('AuthenticationService', (): void => {
         organ.type = UserType.ORGAN;
         await organ.save();
 
-        // Create memberships with users[1], users[2], users[3]
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
           await service.setMemberAuthenticator([users[1], users[2], users[3]], organ, SystemActor.LDAP_SYNC);
@@ -1032,7 +1002,7 @@ describe('AuthenticationService', (): void => {
 
         expect(memberships).to.have.length(2);
 
-        // Now add user[4] and user[5] - they should fill gaps starting from 0
+        // Adding users[4] and [5] fills gaps starting from index 0.
         await ctx.connection.transaction(async (manager) => {
           const service = new AuthenticationService(manager);
           await service.setMemberAuthenticator([users[1], users[3], users[4], users[5]], organ, SystemActor.LDAP_SYNC);
@@ -1045,11 +1015,10 @@ describe('AuthenticationService', (): void => {
 
         expect(memberships).to.have.length(4);
 
-        // User[4] should have gotten the lowest available index (the gap left by user[2])
+        // Users[1] and [3] keep 0 and 2, so user[4] fills the gap left by user[2] and user[5] comes last.
         const user4Membership = memberships.find(m => m.userId === users[4].id);
         const user5Membership = memberships.find(m => m.userId === users[5].id);
 
-        // Both should have valid numeric indices
         expect(user4Membership.index).to.be.a('number');
         expect(user5Membership.index).to.be.a('number');
 
@@ -1058,7 +1027,6 @@ describe('AuthenticationService', (): void => {
         const uniqueIndices = new Set(allIndices);
         expect(uniqueIndices.size).to.equal(allIndices.length);
 
-        // Clean up
         await OrganMembership.delete({ organId: organ.id });
       });
     });
@@ -1120,13 +1088,12 @@ describe('AuthenticationService', (): void => {
         });
 
         expect(response).to.not.be.undefined;
-        
-        // Verify the user object was updated locally
+
         expect(user.lastSeen).to.not.be.null;
         expect(user.lastSeen).to.be.instanceOf(Date);
-        
-        // Verify it's saved to database
-        await new Promise(resolve => setTimeout(resolve, 50)); // Wait for background save
+
+        // lastSeen is saved in the background.
+        await new Promise(resolve => setTimeout(resolve, 50));
         const dbUser = await User.findOne({ where: { id: user.id } });
         expect(dbUser?.lastSeen).to.not.be.null;
         expect(dbUser?.lastSeen).to.be.instanceOf(Date);
@@ -1140,7 +1107,6 @@ describe('AuthenticationService', (): void => {
           tokenHandler: ctx.tokenHandler,
         };
 
-        // First login
         await new AuthenticationService().getSaltedToken({
           user,
           context,
@@ -1152,7 +1118,6 @@ describe('AuthenticationService', (): void => {
         // Wait a bit to ensure timestamp difference
         await new Promise(resolve => setTimeout(resolve, 50));
 
-        // Second login
         await new AuthenticationService().getSaltedToken({
           user,
           context,
@@ -1161,9 +1126,9 @@ describe('AuthenticationService', (): void => {
         const secondLastSeen = user.lastSeen;
         expect(secondLastSeen).to.not.be.null;
         expect(secondLastSeen!.getTime()).to.be.greaterThan(firstLastSeen!.getTime());
-        
-        // Verify database was updated
-        await new Promise(resolve => setTimeout(resolve, 50)); // Wait for background save
+
+        // lastSeen is saved in the background.
+        await new Promise(resolve => setTimeout(resolve, 50));
         const dbUser = await User.findOne({ where: { id: user.id } });
         expect(dbUser?.lastSeen).to.not.be.null;
         expect(dbUser?.lastSeen!.getTime()).to.be.greaterThan(firstLastSeen!.getTime());

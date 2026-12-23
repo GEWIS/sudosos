@@ -65,7 +65,6 @@ export async function defaultBefore(): Promise<DefaultContext> {
   return ctx;
 }
 
-//
 export async function finishTestDB(connection: DataSource) {
   await drainBackgroundTasks();
   await truncateAllTables(connection);
@@ -77,7 +76,6 @@ export async function finishTestDB(connection: DataSource) {
   await connection.destroy();
 }
 
-// Cleans up the database accordingly
 export async function defaultAfter(ctx: DefaultContext): Promise<void> {
   await finishTestDB(ctx.connection);
 }

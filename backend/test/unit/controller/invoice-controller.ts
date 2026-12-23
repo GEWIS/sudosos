@@ -119,7 +119,6 @@ describe('InvoiceController', async () => {
 
     await new UserSeeder().seed();
 
-    // create dummy users
     const adminUser = {
       firstName: 'Admin',
       type: UserType.LOCAL_ADMIN,
@@ -180,7 +179,6 @@ describe('InvoiceController', async () => {
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -544,7 +542,6 @@ describe('InvoiceController', async () => {
     it('should create an Invoice and return an HTTP 201 if admin', async () => {
       await inUserContext(await (await UserFactory()).clone(2),
         async (debtor: User, creditor: User) => {
-        // Spent money.
           const transactionRequests: TransactionRequest[] = await createTransactionRequest(
             debtor.id, creditor.id, 2,
           );
@@ -2174,7 +2171,6 @@ describe('InvoiceController', async () => {
       it('should return an HTTP 204 and delete the InvoiceUser', async () => {
         await inUserContext(await (await UserFactory(await INVOICE_USER())).clone(1),
           async (user: User) => {
-            // Create invoice User
             const invoiceUser = Object.assign(new InvoiceUser(), {
               automatic: false,
               city: 'city',

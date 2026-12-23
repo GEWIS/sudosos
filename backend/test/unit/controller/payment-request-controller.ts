@@ -96,14 +96,12 @@ describe('PaymentRequestController', (): void => {
     // so the "own vs all" relation checks are exercisable.
     const paymentRequests = await new PaymentRequestSeeder().seed([localUser], adminUser, 8);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });

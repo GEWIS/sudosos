@@ -76,13 +76,11 @@ describe('AuthenticationController', async (): Promise<void> => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // Initialize ServerSettingsStore for tests
     ServerSettingsStore.deleteInstance();
     await ServerSettingsStore.getInstance().initialize();
 
     await ensureProductionRoles();
 
-    // Initialize context
     ctx = {
       connection: connection,
       app: express(),
@@ -421,7 +419,6 @@ describe('AuthenticationController', async (): Promise<void> => {
       let hashAuthStub: sinon.SinonStub;
 
       beforeEach(() => {
-        // Mock the HashAuthentication method
         hashAuthStub = sinon.stub(AuthenticationService.prototype, 'HashAuthentication')
           .resolves({
             user: ctx.user,
@@ -460,7 +457,6 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/key')
           .send(keyRequest);
 
-        // Verify HashAuthentication was called
         expect(hashAuthStub.calledOnce).to.be.true;
         const callArgs = hashAuthStub.getCall(0).args;
         expect(callArgs[0]).to.equal('1');
@@ -484,12 +480,11 @@ describe('AuthenticationController', async (): Promise<void> => {
           .post('/authentication/key')
           .send(keyRequest);
 
-        // Verify HashAuthentication was called without posId (undefined)
         expect(hashAuthStub.calledOnce).to.be.true;
         const callArgs = hashAuthStub.getCall(0).args;
         expect(callArgs[0]).to.equal('1');
         expect(callArgs[2]).to.deep.include({ roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler });
-        expect(callArgs[3]).to.be.undefined; // posId should be undefined for non-POS users
+        expect(callArgs[3]).to.be.undefined;
       });
     });
   });
@@ -525,7 +520,6 @@ describe('AuthenticationController', async (): Promise<void> => {
     };
 
     function stubLDAP(searchEntries: any[]) {
-      // Stub LDAP functions
       process.env.LDAP_SERVER_URL = 'ldaps://gewisdc03.gewis.nl:636';
       process.env.LDAP_BASE = 'DC=gewiswg,DC=gewis,DC=nl';
       process.env.LDAP_USER_FILTER = '(&(objectClass=user)(objectCategory=person)(memberOf:1.2.840.113556.1.4.1941:=CN=PRIV - SudoSOS Users,OU=Privileges,OU=Groups,DC=gewiswg,DC=gewis,DC=nl)(mail=*)(sAMAccountName=%u))';

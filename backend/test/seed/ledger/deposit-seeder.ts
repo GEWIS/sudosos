@@ -66,8 +66,8 @@ export default class DepositSeeder extends WithManager {
   }
 
   /**
-   * Create mock stripe deposits objects. Note that the stripe IDs are fake, so you cannot use
-   * these entries to make actual API calls to Stripe.
+   * Creates mock Stripe deposit objects. The Stripe IDs are fake, so these entries
+   * cannot be used to make actual API calls to Stripe.
    */
   public async seed(users: User[]): Promise<{
     stripeDeposits: StripeDeposit[],

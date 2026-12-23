@@ -126,7 +126,6 @@ describe('DebtorService', (): void => {
   });
 
   beforeEach(() => {
-    // Restore the default stub
     rootStubs?.mail.restore();
 
     // Reset the mailer, because it was created with an old, expired stub
@@ -316,7 +315,7 @@ describe('DebtorService', (): void => {
       dbUserFineGroup = await UserFineGroup.findOne({ where: { id: userFineGroup.id } });
       expect(dbUserFineGroup).to.be.null;
 
-      // Fix state
+      // Remove the deleted group from the shared context so later tests do not see it.
       ctx.userFineGroups.splice(userFineGroupIndex, 1);
       ctx.fines.filter((f) => f.id !== fine.id);
       ctx.transfers.filter((t) => !t.fine || t.fine.id !== fine.id);
@@ -342,14 +341,14 @@ describe('DebtorService', (): void => {
       dbUserFineGroup = await UserFineGroup.findOne({ where: { id: userFineGroup.id } });
       expect(dbUserFineGroup).to.not.be.null;
 
-      // Fix state
+      // Remove the deleted fine from its group in the shared context so later tests do not see it.
       ctx.userFineGroups[userFineGroupIndex].fines.splice(0, 1);
       ctx.fines.filter((f) => f.id !== fine.id);
       ctx.transfers.filter((t) => !t.fine || t.fine.id !== fine.id);
     });
 
     /**
-     * Covers the use case explained at https://github.com/GEWIS/sudosos-backend/pull/188
+     * Tops up a user to a balance of -1 cent and checks that deleteFine clears currentFines.
      * @param deleteFine - deletes the fine with the given id.
      */
     async function expectCurrentFinesClearedAfterTopUp(deleteFine: (id: number) => Promise<unknown>) {
@@ -405,7 +404,7 @@ describe('DebtorService', (): void => {
       expect(dbBalance.fine).to.be.null;
       expect(dbBalance.fineSince).to.be.null;
 
-      // Fix state
+      // Remove the deleted fine from its group in the shared context so later tests do not see it.
       ctx.userFineGroups[userFineGroupIndex].fines.splice(0, 1);
       ctx.fines.filter((f) => f.id !== fine.id);
       ctx.transfers.filter((t) => !t.fine || t.fine.id !== fine.id);
@@ -451,22 +450,17 @@ describe('DebtorService', (): void => {
       expect(dbEvent).to.not.be.undefined;
       expect(dbEvent!.fines.length).to.equal(handoutEvent.fines.length);
 
-      // Collect transfer ids associated with the created fines
       const transferIds = dbEvent!.fines.map((f) => (f.transfer ? f.transfer.id : null)).filter((id) => id != null) as number[];
       expect(transferIds.length).to.be.greaterThan(0);
 
-      // Call the service to delete the handout event
       await debtorService.deleteFineHandout(eventId, actor);
 
-      // Event should be removed
       const dbEventAfter = await FineHandoutEvent.findOne({ where: { id: eventId } });
       expect(dbEventAfter).to.be.null;
 
-      // All fines that belonged to the event should be removed
       const fines = await Fine.find({ where: { fineHandoutEvent: { id: eventId } } });
       expect(fines.length).to.equal(0);
 
-      // Transfers that were created for those fines should also be removed
       for (const tId of transferIds) {
         const t = await Transfer.findOne({ where: { id: tId } });
         expect(t).to.be.null;
@@ -488,7 +482,6 @@ describe('DebtorService', (): void => {
       });
       const amount = dbUserFineGroupOld.fines.reduce((sum, f) => sum + f.amount.getAmount(), 0);
 
-      // Sanity checks
       expect(dbUserFineGroupOld.waivedTransfers).to.have.lengthOf(0);
       expect(dbUserFineGroupOld.user.currentFines).to.not.be.null;
       expect(dbUserFineGroupOld.user.currentFines.id).to.equal(dbUserFineGroupOld.id);
@@ -504,7 +497,6 @@ describe('DebtorService', (): void => {
       expect(dbUserFineGroupNew.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount);
       expect(dbUserFineGroupNew.user.currentFines).to.be.null;
 
-      // Cleanup
       await Transfer.remove(dbUserFineGroupNew.waivedTransfers);
       await User.save(dbUserFineGroupOld.user);
     });
@@ -520,10 +512,9 @@ describe('DebtorService', (): void => {
       // Do not waive fifty cents
       const amountToWaive = amount - 50;
       const balance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfersInclFines);
-      // Balance is negative and fine amount is positive. Also add 75 cents just
+      // Balance is negative and the waiver positive; add 75 cents so the balance ends positive after waiving.
       const topupToGoOutOfDebt = -1 * (balance.amount.getAmount() + amountToWaive) + 75;
 
-      // Sanity checks
       expect(dbUserFineGroupOld.waivedTransfers).to.have.lengthOf(0);
       expect(dbUserFineGroupOld.user.currentFines).to.not.be.null;
       expect(dbUserFineGroupOld.user.currentFines.id).to.equal(dbUserFineGroupOld.id);
@@ -555,7 +546,6 @@ describe('DebtorService', (): void => {
       expect(newBalance.amount.getAmount()).to.be.greaterThan(0);
       expect(dbUserFineGroupNew.user.currentFines).to.be.null;
 
-      // Cleanup
       await Transfer.remove([...dbUserFineGroupNew.waivedTransfers, topUpTransfer]);
       await User.save(dbUserFineGroupOld.user);
     });
@@ -571,10 +561,9 @@ describe('DebtorService', (): void => {
       // Do not waive fifty cents
       const amountToWaive = amount - 50;
       const balance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfersInclFines);
-      // Balance is negative and fine amount is positive. Also subtract 25 cents so the user will not go out of debt
+      // Balance is negative and the waiver positive; subtract 25 cents so the user stays in debt.
       const topupToGoOutOfDebt = -1 * (balance.amount.getAmount() + amountToWaive) - 25;
 
-      // Sanity checks
       expect(dbUserFineGroupOld.waivedTransfers).to.have.lengthOf(0);
       expect(dbUserFineGroupOld.user.currentFines).to.not.be.null;
       expect(dbUserFineGroupOld.user.currentFines.id).to.equal(dbUserFineGroupOld.id);
@@ -607,7 +596,6 @@ describe('DebtorService', (): void => {
       expect(dbUserFineGroupNew.user.currentFines).to.not.be.null;
       expect(dbUserFineGroupNew.user.currentFines.id).to.equal(dbUserFineGroupNew.id);
 
-      // Cleanup
       await Transfer.remove([...dbUserFineGroupNew.waivedTransfers, topUpTransfer]);
       await User.save(dbUserFineGroupOld.user);
     });
@@ -649,7 +637,6 @@ describe('DebtorService', (): void => {
         relations: { fines: true, waivedTransfers: true, user: { currentFines: true } },
       });
 
-      // Sanity checks
       expect(dbUserFineGroupOld.waivedTransfers).to.have.lengthOf(0);
       expect(dbUserFineGroupOld.user.currentFines).to.not.be.null;
       expect(dbUserFineGroupOld.user.currentFines.id).to.equal(dbUserFineGroupOld.id);
@@ -686,7 +673,6 @@ describe('DebtorService', (): void => {
       expect(balance.fineWaived).to.not.be.null;
       expect(balance.fineWaived.amount).to.equal(200);
 
-      // Cleanup
       await Transfer.remove(dbUserFineGroupNew.waivedTransfers);
       await User.save(dbUserFineGroupOld.user);
     });
@@ -725,7 +711,6 @@ describe('DebtorService', (): void => {
         expect(remainingTransfer.amountInclVat.getAmount()).to.equal(lowAmount);
       }
 
-      // Cleanup
       await Transfer.remove(after.waivedTransfers);
       await User.save(dbUserFineGroupOld.user);
     });
@@ -824,8 +809,7 @@ describe('DebtorService', (): void => {
   }
 
   /**
-   * This function should be tested last, because it requires an empty Fines
-   * table. It therefore destroys the initial state
+   * Must be tested last because it requires an empty Fines table and destroys the initial state.
    */
   describe('handOutFines', async () => {
     beforeAll(async () => {
@@ -933,7 +917,6 @@ describe('DebtorService', (): void => {
 
       await checkCorrectNewBalance(fines);
 
-      // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
     it('should correctly put two fines in same userFineGroup', async () => {
@@ -944,7 +927,6 @@ describe('DebtorService', (): void => {
       });
       const usersWithoutFines = ctx.users.filter((u) => !ctx.userFineGroups.some((g) => g.userId === u.id));
       const user = usersToFine.find((u) => usersWithoutFines.find((u2) => u2.id === u.id));
-      // Sanity checks
       expect(user).to.not.be.undefined;
       let userFineGroups = await UserFineGroup.find({
         where: { userId: user.id },
@@ -981,7 +963,6 @@ describe('DebtorService', (): void => {
       expect(ids).to.include(fineHandoutEvent1.fines[0].id);
       expect(ids).to.include(fineHandoutEvent2.fines[0].id);
 
-      // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent1.id);
       await deleteFineHandoutEvent(fineHandoutEvent2.id);
     });
@@ -991,7 +972,6 @@ describe('DebtorService', (): void => {
       expect(fineHandoutEvent.fines.length).to.equal(0);
       expect(await Fine.count()).to.equal(0);
 
-      // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
     it('should not fine, notify or set User.currentFines when user would get a 0.00 fine', async () => {
@@ -1014,7 +994,6 @@ describe('DebtorService', (): void => {
       } });
       expect(dbUser.currentFines).to.be.null;
 
-      // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
     it('should correctly send email', async () => {
@@ -1042,14 +1021,13 @@ describe('DebtorService', (): void => {
       expect(params.balance.getAmount()).to.equal(balance.amount.amount);
       expect(params.totalFine.getAmount()).to.equal(previousFines + fineAmount);
 
-      // Cleanup
       await deleteFineHandoutEvent(fineHandoutEvent.id);
     });
 
     describe('checks at the moment of the handout', () => {
       const referenceDate = new Date('2021-01-30');
 
-      /** Create a user whose balance changed by the given cents before and after the reference date. */
+      /** Creates a user whose balance changes by the given cents before and after the reference date. */
       async function createUserWithBalance(before: number, after: number): Promise<User> {
         const user = await Object.assign(new User(), {
           firstName: 'FineRound', type: UserType.LOCAL_USER, active: true, ofAge: true, tosRequired: true,
@@ -1289,7 +1267,6 @@ describe('DebtorService', (): void => {
         transfer,
       }).save();
       await transfer.save();
-      // Expect to error
       await expect(debtorService.getFineReport(fromDate, toDate)).to.eventually.rejectedWith('Transfer has both fine and waived fine');
     });
 
@@ -2597,7 +2574,7 @@ describe('DebtorService', (): void => {
     }
 
     /**
-     * Creates a user in debt, hands out the given number of 5 euro fines, and waives part of them.
+     * Creates a user in debt, hands out the given number of 5 euro fines, and waives the given amount.
      */
     async function setup(nrFines: number, waived: number) {
       const user = await User.save({ firstName: 'Waived', type: UserType.LOCAL_USER, active: true } as User);

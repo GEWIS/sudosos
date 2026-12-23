@@ -33,13 +33,6 @@ export interface DevContainers {
 }
 
 export default class ContainerSeeder extends WithManager {
-  /**
-   * Defines container objects based on the parameters passed.
-   *
-   * @param start - The number of containers that already exist.
-   * @param count - The number of containers to generate.
-   * @param user - The user that is owner of the containers.
-   */
   private defineContainers(
     start: number,
     count: number,
@@ -88,10 +81,8 @@ export default class ContainerSeeder extends WithManager {
   }
 
   /**
-   * Creates the minimal set of named containers for dev seeding.
-   *
-   * @param owner - The user that owns the containers.
-   * @param products - Dev products returned by ProductSeeder.init().
+   * Creates the minimal set of named containers for dev seeding, using the
+   * products returned by `ProductSeeder.init()`.
    */
   public async init(owner: User, products: DevProducts): Promise<DevContainers> {
     const [alcoholic, nonAlcoholic] = await this.manager.save(Container, [
@@ -122,12 +113,9 @@ export default class ContainerSeeder extends WithManager {
   }
 
   /**
-   * Seeds a default dataset of container revisions,
-   * based on the supplied user and product dataset.
-   * Every user of type local admin and organ will get containers.
-   *
-   * @param users - The dataset of users to base the container dataset on.
-   * @param productRevisions - The dataset of product revisions to base the container dataset on.
+   * Seeds a default dataset of containers and their revisions, based on the
+   * supplied user and product dataset. Every local admin, organ and member user
+   * gets containers.
    */
   public async seed(
     users: User[],

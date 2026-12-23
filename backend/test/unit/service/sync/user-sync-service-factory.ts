@@ -55,7 +55,6 @@ describe('UserSyncServiceFactory', (): void => {
 
   describe('createSyncServices', (): void => {
     it('should create no services when no environment variables are set', (): void => {
-      // Clear environment variables
       delete process.env.ENABLE_LDAP;
       delete process.env.GEWISDB_API_KEY;
       delete process.env.GEWISDB_API_URL;

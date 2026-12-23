@@ -79,7 +79,7 @@ export default class WriteOffSeeder extends WithManager {
 
     const writeOffs: WriteOff[] = [];
     for (const u of users) {
-      // Correct: use new WriteOff() for prototype chain (pdfable)
+      // Construct via new WriteOff() so the instance keeps its class prototype.
       const writeOff = Object.assign(new WriteOff(), {
         to: u,
         amount: dinero({ amount: 1000 }),

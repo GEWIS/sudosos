@@ -53,12 +53,10 @@ describe('UserNotificationPreferenceService', async (): Promise<void> => {
     const users = await new UserSeeder().seed();
     const userNotificationPreferences = await new UserNotificationSeeder().seed(users);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
     app.use(express.json());
 
-    // initialize context
     ctx = {
       connection,
       app,

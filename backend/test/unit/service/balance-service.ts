@@ -271,7 +271,6 @@ describe('BalanceService', (): void => {
       const balance = await new BalanceService().getBalance(user.id);
       expect(balance.amount.amount).to.equal(totalPriceInclVat.amount * -1);
 
-      // Cleanup
       await Transaction.delete(transaction.id);
       await SubTransaction.delete(subTransaction.id);
       await SubTransactionRow.delete(subTransactionRow.id);
@@ -305,7 +304,6 @@ describe('BalanceService', (): void => {
       const balance = await new BalanceService().getBalance(user.id);
       expect(balance.amount.amount).to.equal(totalPriceInclVat.amount * -1);
 
-      // Cleanup
       await Transaction.delete(transaction.id);
       await SubTransaction.delete(subTransaction.id);
       await SubTransactionRow.delete(subTransactionRow.id);
@@ -339,7 +337,6 @@ describe('BalanceService', (): void => {
       const balance = await new BalanceService().getBalance(user.id);
       expect(balance.amount.amount).to.equal(totalPriceInclVat.amount * -1);
 
-      // Cleanup
       await Transaction.delete(transaction.id);
       await SubTransaction.delete(subTransaction.id);
       await SubTransactionRow.delete(subTransactionRow.id);
@@ -587,11 +584,9 @@ describe('BalanceService', (): void => {
           lastTransfer: true,
         },
       });
-      // Sanity check
       expect(oldBalanceCache).to.not.be.undefined;
 
       const { transaction, amount } = await addTransaction(user, ctx.pointOfSaleRevisions, false);
-      // Sanity check
       const dbTransaction = await Transaction.findOne({ where: { id: transaction.id } });
       expect(dbTransaction).to.not.be.undefined;
 
@@ -844,7 +839,6 @@ describe('BalanceService', (): void => {
       for (let i = 0; i < ctx.users.length; i += 1) {
         const user = ctx.users[i];
         const expectedBalance = calculateBalance(user, ctx.transactions, ctx.subTransactions, ctx.transfers, date);
-        // sanity check
         expect(expectedBalance.amount.getAmount()).to.equal(0);
         const actualBalance = await new BalanceService().getBalance(user.id, date);
         expect(actualBalance.amount.amount).to.equal(0);

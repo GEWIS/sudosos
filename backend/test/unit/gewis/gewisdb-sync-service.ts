@@ -104,7 +104,6 @@ describe('GewisDBSyncService', () => {
   });
 
   beforeEach(async () => {
-    // Restore the default stub
     rootStubs?.mail.restore();
     await serverSettingsStore.setSetting('allowGewisSyncDelete', false);
     try {
@@ -276,7 +275,6 @@ describe('GewisDBSyncService', () => {
           const result = await syncService.sync(memberUser.user, true);
           expect(result).to.be.true;
 
-          // Check that the user was not actually updated in the database
           const dbUser = await MemberUser.findOne({ where: { userId: memberUser.user.id }, relations: {
             user: true,
           } });

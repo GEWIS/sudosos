@@ -18,6 +18,8 @@
  *  @license
  */
 
+/* eslint-disable @typescript-eslint/naming-convention -- Underscore-prefixed names mark deliberately discarded destructured properties. */
+
 import {
   DataSource, IsNull, Not,
 } from 'typeorm';
@@ -61,7 +63,7 @@ import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity
 import AuditService from '../../../src/service/audit-service';
 
 /**
- * Tests if a product response is equal to the request.
+ * Asserts that a product response matches the source request.
  * @param source - The source from which the product was created.
  * @param response - The received product.
  */
@@ -105,13 +107,9 @@ describe('ProductController', async (): Promise<void> => {
 
   const stubs: sinon.SinonStub[] = [];
 
-  // Initialize context
   beforeAll(async () => {
-    // initialize test database
     const connection = await Database.initialize();
     await truncateAllTables(connection);
-
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -179,7 +177,6 @@ describe('ProductController', async (): Promise<void> => {
       ownerId: organ.id,
     };
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
 
@@ -205,7 +202,6 @@ describe('ProductController', async (): Promise<void> => {
       },
     ]);
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -232,7 +228,6 @@ describe('ProductController', async (): Promise<void> => {
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/products', controller.getRouter());
 
-    // initialize context
     ctx = {
       connection,
       app,
@@ -258,7 +253,6 @@ describe('ProductController', async (): Promise<void> => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
   });
@@ -268,7 +262,6 @@ describe('ProductController', async (): Promise<void> => {
     stubs.splice(0, stubs.length);
   });
 
-  // Unit test cases
   describe('GET /products', () => {
     it('should return correct model', async () => {
       const res = await request(ctx.app)
@@ -304,10 +297,8 @@ describe('ProductController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .get('/products')
         .set('Authorization', `Bearer ${ctx.tokenNoRoles}`);
-      // forbidden code
       expect(res.status).to.equal(403);
 
-      // check structured error response
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
@@ -467,7 +458,7 @@ describe('ProductController', async (): Promise<void> => {
     function buildReq(overrides: Partial<CreateProductRequest>): CreateProductRequest {
       const base: CreateProductRequest = { ...ctx.validCreateProductReq, ...overrides };
       if (type === 'patch') {
-        const { ownerId: _o, ...rest } = base; // eslint-disable-line @typescript-eslint/naming-convention
+        const { ownerId: _o, ...rest } = base;
         return rest as CreateProductRequest;
       }
       return base;
@@ -556,7 +547,6 @@ describe('ProductController', async (): Promise<void> => {
 
       const product = res.body as ProductResponse;
 
-      // Cleanup
       await ProductRevision.delete({ productId: product.id, revision: product.revision });
       await Product.delete({ id: product.id });
     });
@@ -569,7 +559,6 @@ describe('ProductController', async (): Promise<void> => {
       const product = res.body as ProductResponse;
       expect(product.name).to.equal('Trimmed product');
 
-      // Cleanup
       await ProductRevision.delete({ productId: product.id, revision: product.revision });
       await Product.delete({ id: product.id });
     });
@@ -594,7 +583,6 @@ describe('ProductController', async (): Promise<void> => {
         ownerId: ctx.validCreateProductReq.ownerId,
       });
 
-      // Cleanup
       await ProductRevision.delete({ productId: product.id, revision: product.revision });
       await Product.delete({ id: product.id });
     });
@@ -686,7 +674,6 @@ describe('ProductController', async (): Promise<void> => {
 
       expect((res.body as ProductResponse).id).to.equal(1);
 
-      // success code
       expect(res.status).to.equal(200);
     });
     it('should return an HTTP 200 and the product with the given id if connected via organ', async () => {
@@ -718,13 +705,11 @@ describe('ProductController', async (): Promise<void> => {
 
       expect(await Product.findOne({ where: { id } })).to.be.null;
 
-      // check if product is not returned
       expect(res.body).to.deep.equal({
         code: 'PRODUCT_NOT_FOUND',
         message: 'Product not found.',
       });
 
-      // success code
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -781,7 +766,7 @@ describe('ProductController', async (): Promise<void> => {
         .send({ ...ctx.validProductReq, featured: true, preferred: true, priceList: true });
       expect(setRes.status).to.equal(200);
 
-      const { featured: _f, preferred: _p, priceList: _l, ...withoutFlags } = ctx.validProductReq; // eslint-disable-line @typescript-eslint/naming-convention
+      const { featured: _f, preferred: _p, priceList: _l, ...withoutFlags } = ctx.validProductReq;
       const res = await request(ctx.app)
         .patch('/products/1')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
@@ -862,13 +847,11 @@ describe('ProductController', async (): Promise<void> => {
         .get(`/products/${id}`)
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'PRODUCT_NOT_FOUND',
         message: 'Product not found.',
       });
 
-      // success code
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 404 if the product with the given id does not exist', async () => {
@@ -878,16 +861,13 @@ describe('ProductController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(ctx.validProductReq);
 
-      // sanity check
       expect(await Product.findOne({ where: { id } })).to.be.null;
 
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'PRODUCT_NOT_FOUND',
         message: 'Product not found.',
       });
 
-      // success code
       expect(res.status).to.equal(404);
     });
     it('should return an HTTP 403 if not admin', async () => {
@@ -896,13 +876,11 @@ describe('ProductController', async (): Promise<void> => {
         .set('Authorization', `Bearer ${ctx.tokenNoRoles}`)
         .send(ctx.validProductReq);
 
-      // check if banner is not returned
       expect(res.body).to.deep.equal({
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
 
-      // success code
       expect(res.status).to.equal(403);
     });
     it('should return an HTTP 400 if VAT group is deleted', async () => {
@@ -1397,7 +1375,6 @@ describe('ProductController', async (): Promise<void> => {
       expect(dbProduct).to.not.be.null;
       expect(dbProduct.deletedAt).to.not.be.null;
 
-      // Cleanup
       await dbProduct.recover();
     });
     it('should record the deletion in the audit log', async () => {
@@ -1418,7 +1395,6 @@ describe('ProductController', async (): Promise<void> => {
       expect(entry.actor.id).to.equal(ctx.adminUser.id);
       expect(entry.changes).to.deep.equal({ revision: currentRevision });
 
-      // Cleanup
       const dbProduct = await Product.findOne({ where: { id: product.id }, withDeleted: true });
       await dbProduct.recover();
     });
@@ -1508,7 +1484,6 @@ describe('ProductController', async (): Promise<void> => {
         .send();
       expect(deleteRes.status).to.equal(204);
 
-      // Cleanup
       await ProductRevision.delete({ productId: product.id });
       await Product.delete({ id: product.id });
     });

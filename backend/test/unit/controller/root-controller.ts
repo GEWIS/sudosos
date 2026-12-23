@@ -67,7 +67,6 @@ describe('RootController', async (): Promise<void> => {
     };
   });
 
-  // close database connection
   afterAll(async () => {
     await finishTestDB(ctx.connection);
     ServerSettingsStore.deleteInstance();
@@ -89,7 +88,6 @@ describe('RootController', async (): Promise<void> => {
       const res = await request(ctx.app)
         .get('/public/banners');
 
-      // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
@@ -112,7 +110,6 @@ describe('RootController', async (): Promise<void> => {
         .get('/public/banners')
         .query({ take, skip });
 
-      // number of banners returned is number of banners in database
       const banners = res.body.records as BannerResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
@@ -145,7 +142,6 @@ describe('RootController', async (): Promise<void> => {
       expect(res.status).to.equal(200);
       expect(res.body).to.deep.equal({ maintenanceMode: true });
 
-      // Cleanup
       await ServerSettingsStore.getInstance().setSetting('maintenanceMode', false);
     });
     it('should return an HTTP 200 without querying the database', async () => {
@@ -165,7 +161,7 @@ describe('RootController', async (): Promise<void> => {
       staticStub.restore();
     });
     it('should return an HTTP 500 if something is wrong', async function () {
-      // This is how to stub live routes...
+      // Stubs the live /ping route handler by replacing it on the nested router's stack.
       let stub;
       ctx.app.router.stack.forEach((s: any) => {
         if (s.name === 'router') {

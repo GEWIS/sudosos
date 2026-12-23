@@ -89,7 +89,6 @@ describe('VatGroupController', () => {
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -151,7 +150,6 @@ describe('VatGroupController', () => {
 
       expect(res.status).to.equal(200);
 
-      // number of VAT groups returned is number of banners in database
       const vatGroups = res.body.records as VatGroup[];
       const pagination = res.body._pagination as PaginationResult;
 

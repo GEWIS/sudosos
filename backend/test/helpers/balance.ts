@@ -70,7 +70,6 @@ export function calculateBalance(user: User, transactions: Transaction[], subTra
   const valueTransfersIncoming = transfersIncoming
     .reduce((prev, curr) => prev + curr.amountInclVat.getAmount(), 0);
 
-  // Calculate the user's personal last transaction/transfer
   let lastTransaction: Transaction;
   const allTransactions = transactionsOutgoing.concat(subTransactionsIncoming.map((s) => s.transaction))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());

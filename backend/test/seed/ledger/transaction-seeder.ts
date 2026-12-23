@@ -33,8 +33,9 @@ export interface DevTransactions {
 
 export default class TransactionSeeder extends WithManager {
   /**
-   * Defines transaction objects subtransactions and rows based on the parameters passed.
-   * A deterministic subset of the containers and products will be used for every transaction.
+   * Creates transactions, subtransactions and rows with deterministic IDs that
+   * continue from the given counters. A deterministic subset of the containers
+   * and products will be used for every transaction.
    *
    * @param start - The number of transactions that already exist.
    * @param startSubTransaction - The number of subtransactions that already exist.
@@ -42,7 +43,7 @@ export default class TransactionSeeder extends WithManager {
    * @param count - The number of transactions to generate.
    * @param pointOfSale - The point of sale for which to generate transactions.
    * @param from - The user that buys stuff from the point of sale.
-   * @param createdBy - The user that has created the transaction for the 'from' user, or null.
+   * @param createdBy - The user that has created the transaction for the 'from' user.
    * @param createdAt - Date of transaction creation
    */
   private defineTransactions(
@@ -108,11 +109,11 @@ export default class TransactionSeeder extends WithManager {
   }
 
   /**
-   * Creates a small set of named transactions for dev seeding.
-   * Alice and Bob each make two purchases from the Bar POS.
+   * Creates two transactions per buyer for dev seeding, each with one row from
+   * every container that has products.
    *
-   * @param buyers - The member users who buy from the POS (alice and bob).
-   * @param posRevision - The POS revision to buy from (barRevision).
+   * @param buyers - The users who buy from the POS.
+   * @param posRevision - The POS revision to buy from.
    */
   public async init(buyers: User[], posRevision: PointOfSaleRevision): Promise<DevTransactions> {
     const transactions: Transaction[] = [];
@@ -198,7 +199,6 @@ export default class TransactionSeeder extends WithManager {
         createdAt,
       );
 
-      // Update the start id counters.
       for (let a = 0; a < trans.length; a += 1) {
         const t = trans[a];
         startSubTransaction += t.subTransactions.length;

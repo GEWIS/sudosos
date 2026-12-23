@@ -97,10 +97,8 @@ describe('POS Token Flow Integration Tests', (): void => {
     // Truncate all tables first (don't use seedDatabase() as we seed manually)
     await truncateAllTables(ctx.connection);
 
-    // Initialize ServerSettingsStore
     await ServerSettingsStore.getInstance().initialize();
 
-    // Create users
     const userFactory = await UserFactory();
     ctx.users = await userFactory.clone(7);
 
@@ -120,7 +118,6 @@ describe('POS Token Flow Integration Tests', (): void => {
     ctx.users[0].tosRequired = true;
     await ctx.users[0].save();
 
-    // Create roles
     const all = { all: new Set<string>(['*']) };
     const own = { own: new Set<string>(['*']) };
     const rbacSeeder = new RbacSeeder();
@@ -142,7 +139,6 @@ describe('POS Token Flow Integration Tests', (): void => {
       assignmentCheck: async (user: User) => [UserType.LOCAL_USER, UserType.MEMBER].includes(user.type),
     }], ctx.users);
 
-    // Create token handler
     ctx.tokenHandler = new TokenHandler({
       algorithm: 'HS256',
       publicKey: 'test',
@@ -151,7 +147,6 @@ describe('POS Token Flow Integration Tests', (): void => {
     });
     ctx.roleManager = await new RoleManager().initialize();
 
-    // Create tokens
     ctx.adminToken = await ctx.tokenHandler.signToken(await rbacSeeder.getToken(ctx.users[0], roles), '39');
     ctx.userToken = await ctx.tokenHandler.signToken(await rbacSeeder.getToken(ctx.users[1], roles), '39');
     ctx.organMemberToken = await ctx.tokenHandler.signToken(await rbacSeeder.getToken(ctx.users[1], roles, [ctx.users[0]]), '1');
@@ -183,7 +178,6 @@ describe('POS Token Flow Integration Tests', (): void => {
     ctx.posUser = pointOfSaleUsers[0];
     ctx.posUserToken = await ctx.tokenHandler.signToken(await rbacSeeder.getToken(ctx.posUser), 'nonce');
 
-    // Calculate total price
     const rowPrice = ctx.productRevision.priceInclVat.multiply(1);
     const subTransPrice = rowPrice;
     const totalPrice = subTransPrice;
@@ -205,7 +199,6 @@ describe('POS Token Flow Integration Tests', (): void => {
       totalPriceInclVat: totalPrice.toObject(),
     };
 
-    // Setup app
     ctx.specification = await Swagger.initialize(ctx.app);
     const transactionController = new TransactionController({
       specification: ctx.specification,
@@ -226,7 +219,6 @@ describe('POS Token Flow Integration Tests', (): void => {
     // Register token middleware for JWT-protected endpoints and other routes
     const tokenMiddleware = new TokenMiddleware({ tokenHandler: ctx.tokenHandler, refreshFactor: 0.5 });
     ctx.app.use(tokenMiddleware.getMiddleware());
-    // Register the JWT-protected authentication controller
     ctx.app.use('/authentication', authSecureController.getRouter());
     ctx.app.use('/transactions', transactionController.getRouter());
   });
@@ -237,16 +229,13 @@ describe('POS Token Flow Integration Tests', (): void => {
 
   describe('Complete POS Token Flow', () => {
     it('should allow PIN authentication with posId and create transaction', async () => {
-      // Set up PIN authenticator
       const pinAuth = new PinAuthenticator();
       pinAuth.user = ctx.users[1];
       pinAuth.hash = await new AuthenticationService().hashPassword('1234');
       await pinAuth.save();
 
-      // Set strict mode
       await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
 
-      // Authenticate with PIN endpoint and posId
       const authRes = await request(ctx.app)
         .post('/authentication/pin')
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
@@ -259,7 +248,6 @@ describe('POS Token Flow Integration Tests', (): void => {
       expect(authRes.status).to.equal(200);
       expect(authRes.body.token).to.be.a('string');
 
-      // Use the token to create a transaction
       const transRes = await request(ctx.app)
         .post('/transactions')
         .set('Authorization', `Bearer ${authRes.body.token}`)
@@ -269,16 +257,13 @@ describe('POS Token Flow Integration Tests', (): void => {
     });
 
     it('should allow NFC authentication with posId and create transaction', async () => {
-      // Set up NFC authenticator
       const nfcAuth = new NfcAuthenticator();
       nfcAuth.user = ctx.users[1];
       nfcAuth.nfcCode = 'test-nfc-code';
       await nfcAuth.save();
 
-      // Set strict mode
       await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
 
-      // Authenticate with NFC endpoint and posId
       const authRes = await request(ctx.app)
         .post('/authentication/nfc')
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
@@ -290,7 +275,6 @@ describe('POS Token Flow Integration Tests', (): void => {
       expect(authRes.status).to.equal(200);
       expect(authRes.body.token).to.be.a('string');
 
-      // Use the token to create a transaction
       const transRes = await request(ctx.app)
         .post('/transactions')
         .set('Authorization', `Bearer ${authRes.body.token}`)
@@ -300,23 +284,21 @@ describe('POS Token Flow Integration Tests', (): void => {
     });
 
     it('should reject transaction when PIN posId does not match', async () => {
-      // Set up PIN authenticator
       const pinAuth = new PinAuthenticator();
       pinAuth.user = ctx.users[1];
       pinAuth.hash = await new AuthenticationService().hashPassword('1234');
       await pinAuth.save();
 
-      // Set strict mode
       await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
 
-      // Authenticate with PIN and wrong posId - should fail at authentication
       const authRes = await request(ctx.app)
         .post('/authentication/pin')
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send({
           userId: ctx.users[1].id,
           pin: '1234',
-          posId: 999, // Wrong POS ID
+          // Wrong POS ID
+          posId: 999,
         });
 
       expect(authRes.status).to.equal(403);
@@ -327,16 +309,13 @@ describe('POS Token Flow Integration Tests', (): void => {
     });
 
     it('should allow transaction in non-strict mode with PIN matching posId', async () => {
-      // Set up PIN authenticator
       const pinAuth = new PinAuthenticator();
       pinAuth.user = ctx.users[1];
       pinAuth.hash = await new AuthenticationService().hashPassword('1234');
       await pinAuth.save();
 
-      // Set non-strict mode
       await ServerSettingsStore.getInstance().setSetting('strictPosToken', false);
 
-      // Authenticate with PIN and matching posId
       const authRes = await request(ctx.app)
         .post('/authentication/pin')
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
@@ -349,7 +328,6 @@ describe('POS Token Flow Integration Tests', (): void => {
       expect(authRes.status).to.equal(200);
       expect(authRes.body.token).to.be.a('string');
 
-      // Use the token to create a transaction - should work
       const transRes = await request(ctx.app)
         .post('/transactions')
         .set('Authorization', `Bearer ${authRes.body.token}`)
@@ -359,23 +337,21 @@ describe('POS Token Flow Integration Tests', (): void => {
     });
 
     it('should reject PIN authentication when posId does not match in non-strict mode', async () => {
-      // Set up PIN authenticator
       const pinAuth = new PinAuthenticator();
       pinAuth.user = ctx.users[1];
       pinAuth.hash = await new AuthenticationService().hashPassword('1234');
       await pinAuth.save();
 
-      // Set non-strict mode
       await ServerSettingsStore.getInstance().setSetting('strictPosToken', false);
 
-      // Authenticate with PIN and wrong posId - should fail at authentication
       const authRes = await request(ctx.app)
         .post('/authentication/pin')
         .set('Authorization', `Bearer ${ctx.posUserToken}`)
         .send({
           userId: ctx.users[1].id,
           pin: '1234',
-          posId: 999, // Wrong POS ID
+          // Wrong POS ID
+          posId: 999,
         });
 
       expect(authRes.status).to.equal(403);
@@ -386,7 +362,6 @@ describe('POS Token Flow Integration Tests', (): void => {
     });
 
     it('should bypass POS verification for non-lesser tokens', async () => {
-      // Set strict mode
       await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
 
       // Use a regular (non-lesser) token - should bypass POS verification
@@ -399,7 +374,6 @@ describe('POS Token Flow Integration Tests', (): void => {
     });
 
     it('should allow transaction with organ member token (non-lesser token)', async () => {
-      // Set strict mode
       await ServerSettingsStore.getInstance().setSetting('strictPosToken', true);
 
       // Use organ member token - should bypass POS verification since it's not a lesser token

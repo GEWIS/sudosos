@@ -164,7 +164,8 @@ describe('UserController', (): void => {
   beforeAll(async () => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
-    ctx = { connection } as any; // on timeout forces connection to close
+    // Expose the connection to afterAll early, so it closes even if this hook times out.
+    ctx = { connection } as any;
     const app = express();
     const database = await seedDatabase(new Date('2020-01-01T00:00:00.000Z'), new Date('2023-12-30T23:59:59.000Z'));
     ServerSettingsStore.deleteInstance();
@@ -235,7 +236,6 @@ describe('UserController', (): void => {
     ctx.adminToken = await signTokenFor(ctx.users[6], tokenHandler, 'admin');
     ctx.organMemberToken = await signTokenFor(ctx.users[7], tokenHandler, 'organ', [ctx.organ]);
 
-    // Create a POS user
     const posUser = await User.save(Object.assign(new User(), {
       firstName: 'POS',
       lastName: 'Terminal',
@@ -426,14 +426,12 @@ describe('UserController', (): void => {
         ofAge: true,
       };
 
-      // Create the user
       const createUserRes = await request(ctx.app)
         .post('/users')
         .set('Authorization', `Bearer ${ctx.adminToken}`)
         .send(user);
       expect(createUserRes.status).to.equal(201);
 
-      // Search for the user
       const searchQuery = 'Één bier';
       const searchRes = await request(ctx.app)
         .get('/users')
@@ -1160,7 +1158,7 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(200);
       expect((res.body as UserResponse).nickname).to.be.null;
 
-      // Cleanup
+      // Restore the original nickname for the later tests.
       await User.update(user.id, { nickname });
     });
     ['firstName', 'lastName', 'email'].forEach((field) => {
@@ -2152,7 +2150,6 @@ describe('UserController', (): void => {
     });
 
     it('should correctly accept ToS if not accepted', async () => {
-      // Sanity check
       let user = await User.findOne({ where: { id: userNotAccepted.id } });
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_ACCEPTED);
 
@@ -2172,7 +2169,6 @@ describe('UserController', (): void => {
       expect(acceptance).to.not.be.null;
     });
     it('should correctly accept ToS if not required', async () => {
-      // Sanity check
       let user = await User.findOne({ where: { id: userNotRequired.id } });
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.NOT_REQUIRED);
 
@@ -2236,7 +2232,6 @@ describe('UserController', (): void => {
     it('should return 409 if ToS version already accepted', async () => {
       const { id } = ctx.users[0];
 
-      // Sanity check
       const user = await User.findOne({ where: { id } });
       expect(await new TermsOfServiceService().getUserTosStatus(user)).to.equal(TermsOfServiceStatus.ACCEPTED);
 
@@ -3391,7 +3386,7 @@ describe('UserController', (): void => {
       expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
       expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
+      // Restore the shared user fixture so later tests see its fines again.
       await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
@@ -3413,7 +3408,7 @@ describe('UserController', (): void => {
       expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
       expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
+      // Restore the shared user fixture so later tests see its fines again.
       await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
@@ -3435,7 +3430,7 @@ describe('UserController', (): void => {
       expect(entry.entityId).to.equal(String(user.currentFines!.id));
       expect(entry.changes).to.deep.equal({ userId: user.id, amount: amount.toObject() });
 
-      // Cleanup
+      // Restore the shared user fixture so later tests see its fines again.
       const dbFineGroup = await UserFineGroup.findOne({ where: { id: user.currentFines!.id }, relations: { waivedTransfers: true } });
       await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
@@ -3457,7 +3452,7 @@ describe('UserController', (): void => {
       expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
       expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
+      // Restore the shared user fixture so later tests see its fines again.
       await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
@@ -3479,7 +3474,7 @@ describe('UserController', (): void => {
       expect(dbFineGroup.waivedTransfers).to.have.lengthOf(1);
       expect(dbFineGroup.waivedTransfers[0].amountInclVat.getAmount()).to.equal(amount.getAmount());
 
-      // Cleanup
+      // Restore the shared user fixture so later tests see its fines again.
       await Transfer.remove(dbFineGroup.waivedTransfers);
       await User.save(user);
     });
@@ -4012,17 +4007,13 @@ describe('UserController', (): void => {
   describe('DELETE /users/{id}/roles/{roleId}', () => {
     it('should return an HTTP 204 and remove the role from user if admin', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-
-        // Create a new role
         const role = await Role.save({ name: 'Test 1', systemDefault: false } as Role);
 
-        // Assign the role to the user
         await AssignedRole.save({
           userId: user.id,
           roleId: role.id,
         });
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.undefined;
 
         const res = await request(ctx.app)
@@ -4030,7 +4021,6 @@ describe('UserController', (): void => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(res.status).to.equal(204);
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
       });
     });
@@ -4081,10 +4071,8 @@ describe('UserController', (): void => {
   describe('POST /users/{id}/roles', () => {
     it('should return an HTTP 204 and add the role to user if admin', async () => {
       await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
-        // Create a new role
         const role = await Role.save({ name: 'Test 2', systemDefault: false } as Role);
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.be.null;
 
         const res = await request(ctx.app)
@@ -4093,7 +4081,6 @@ describe('UserController', (): void => {
           .send({ roleId: role.id });
         expect(res.status).to.equal(204);
 
-        // Sanity check
         expect(await AssignedRole.findOne({ where: { userId: user.id, roleId: role.id } })).to.not.be.null;
       });
     });
@@ -4947,7 +4934,7 @@ describe('UserController', (): void => {
       expect(body.organs.map((o) => o.id)).to.include(ctx.organ.id);
       expect(body.wrapped[0].organs[0].organ.id).to.equal(ctx.organ.id);
 
-      // Step 3: createdTransactions and sales (minimal shape, no buyer or product rows).
+      // createdTransactions and sales have a minimal shape, without buyer or product rows.
       const expectedTotal = ctx.productRevisions[0].priceInclVat.multiply(2).toObject();
       expect(body.createdTransactions).to.have.lengthOf(1);
       expect(Object.keys(body.createdTransactions[0])).to.have.members([
@@ -4965,7 +4952,7 @@ describe('UserController', (): void => {
       expect(body.sales[0].pointOfSale.id).to.equal(ctx.pointOfSaleRevisions[0].pointOfSale.id);
       expect(body.sales[0].totalPriceInclVat).to.deep.equal(expectedTotal);
 
-      // Step 4: auditLog (only subject's entries, without `changes` or `actor`).
+      // auditLog contains only the subject's entries, without `changes` or `actor`.
       expect(body.auditLog).to.have.lengthOf(1);
       expect(Object.keys(body.auditLog[0])).to.have.members([
         'action', 'entityType', 'entityId', 'createdAt',
@@ -4974,7 +4961,7 @@ describe('UserController', (): void => {
       expect(body.auditLog[0].entityType).to.equal(AuditEntityType.PAYMENT_REQUEST);
       expect(body.auditLog[0].entityId).to.equal('audit-entity-1');
 
-      // Step 4+: paymentRequests includes paid, cancelled, pending, and self-created requests for subject.
+      // paymentRequests includes paid, cancelled, pending, and self-created requests for the subject.
       expect(body.paymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
         paymentRequest.id,
         cancelledPr.id,
@@ -5002,7 +4989,7 @@ describe('UserController', (): void => {
       });
       expect(exportedSelfPr?.description).to.equal('Created for self');
 
-      // Step 4: createdPaymentRequests (`for` redacted for person, kept for organ, self excluded).
+      // createdPaymentRequests: `for` is redacted for a person, kept for an organ, and self is excluded.
       expect(body.createdPaymentRequests.map((pr) => pr.uuid)).to.deep.equalInAnyOrder([
         prForCanary.id,
         prForOrgan.id,
@@ -5342,13 +5329,11 @@ describe('UserController', (): void => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // First update settings
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ betaEnabled: true, language: 'nl-NL' });
 
-      // Then get them
       const res = await request(ctx.app)
         .get(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
@@ -5470,13 +5455,11 @@ describe('UserController', (): void => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // Update settings
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ betaEnabled: true, language: 'en-US' });
 
-      // Get settings to verify persistence
       const res = await request(ctx.app)
         .get(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`);
@@ -5490,34 +5473,30 @@ describe('UserController', (): void => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // Set initial values
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ betaEnabled: true, language: 'nl-NL' });
 
-      // Update only one setting
       const res = await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ language: 'en-US' });
 
       expect(res.status).to.equal(200);
-      expect(res.body.betaEnabled).to.equal(true); // Should remain unchanged
-      expect(res.body.language).to.equal('en-US'); // Should be updated
+      expect(res.body.betaEnabled).to.equal(true);
+      expect(res.body.language).to.equal('en-US');
     });
 
     it('should return HTTP 200 and handle null dashboardTheme', async () => {
       const user = ctx.users[0];
       if (!user) return;
 
-      // Set dashboardTheme first
       await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)
         .send({ dashboardTheme: { organId: 1, organName: 'Test' } });
 
-      // Then set it to null
       const res = await request(ctx.app)
         .patch(`/users/${user.id}/settings`)
         .set('Authorization', `Bearer ${ctx.userToken}`)

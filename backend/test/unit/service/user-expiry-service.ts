@@ -39,7 +39,6 @@ describe('UserExpiryService', () => {
   let sandbox: SinonSandbox;
   let notifyFake: SinonSpy;
 
-  // Helper to create a user with the given properties and save it.
   async function createUser(overrides: Partial<User> & { type: UserType }): Promise<User> {
     return User.save({
       firstName: 'Test',
@@ -52,7 +51,6 @@ describe('UserExpiryService', () => {
     } as User);
   }
 
-  // Returns a Date offset by the given number of days from now.
   function daysFromNow(days: number): Date {
     const d = new Date();
     d.setDate(d.getDate() + days);

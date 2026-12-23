@@ -34,7 +34,7 @@ export default class PayoutRequestSeeder extends WithManager {
    *
    * @param member - The MEMBER user who requests the payout.
    * @param amountInCents - The requested amount in cents (defaults to EUR 10.00).
-   * @param approvedBy - The admin who approves the request, or undefined to leave it pending.
+   * @param approvedBy - The admin who approves the request, or undefined to leave it in the CREATED state.
    */
   public async init(member: User, amountInCents = 1000, approvedBy?: User): Promise<PayoutRequest> {
     const amount = dinero({ amount: amountInCents });

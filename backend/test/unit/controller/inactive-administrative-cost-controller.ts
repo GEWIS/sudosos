@@ -95,7 +95,6 @@ describe('InactiveAdministrativeCostController', async () => {
     const begin = new Date(new Date().getFullYear() - 1, 1);
     const end = new Date();
 
-    // create dummy users
     const adminUser = {
       id: 1,
       firstName: 'Admin',
@@ -128,7 +127,6 @@ describe('InactiveAdministrativeCostController', async () => {
     await ensureProductionRoles();
     const roleManager = await new RoleManager().initialize();
 
-    // create bearer tokens
     const tokenHandler = new TokenHandler({
       algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
     });
@@ -143,7 +141,6 @@ describe('InactiveAdministrativeCostController', async () => {
 
     await ServerSettingsStore.getInstance().initialize();
 
-    // Create and set up high VAT group for testing
     const highVatGroup = await VatGroup.create({
       percentage: 21,
       deleted: false,
@@ -187,7 +184,6 @@ describe('InactiveAdministrativeCostController', async () => {
   });
 
   beforeEach(() => {
-    // Restore the default stub
     rootStubs?.mail.restore();
 
     try {
@@ -357,7 +353,6 @@ describe('InactiveAdministrativeCostController', async () => {
       expect(res.body.code).to.equal('INSUFFICIENT_BALANCE');
       expect(await InactiveAdministrativeCost.count()).to.equal(count);
 
-      // Cleanup
       await User.delete(user.id);
     });
     it('should verify that forId is a valid user', async () => {
@@ -374,7 +369,6 @@ describe('InactiveAdministrativeCostController', async () => {
       expect(res.body.errors[0]).to.include(INVALID_USER_ID().value);
     });
     it('should return 400 when verifyValidUserId returns a fail object', async () => {
-      // Stub the validator to simulate a fail
       const lastUserId = ctx.users[ctx.users.length - 1].id;
 
       const res = await request(ctx.app)
@@ -485,7 +479,6 @@ describe('InactiveAdministrativeCostController', async () => {
       expect(await InactiveAdministrativeCost.findOne({ where: { id: created.body.id } })).to.not.be.null;
       expect(await Transfer.findOne({ where: { id: created.body.transfer.id } })).to.not.be.null;
 
-      // Cleanup
       await User.update(user.id, { deleted: false });
       const cleanup = await request(ctx.app)
         .delete(`/inactive-administrative-costs/${created.body.id}`)

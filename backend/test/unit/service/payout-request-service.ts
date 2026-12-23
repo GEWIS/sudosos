@@ -152,7 +152,6 @@ describe('PayoutRequestService', () => {
       expect(records.length).to.equal(actualPayoutRequests.length);
       records.forEach((req) => {
         expect(ids).to.include(req.id);
-        // Get the latest status from the entity's payoutRequestStatus
         const latestStatus = req.payoutRequestStatus
           .sort((a, b) => (a.createdAt.getTime() < b.createdAt.getTime() ? 1 : -1))[0].state;
         expect(status).to.include(latestStatus);

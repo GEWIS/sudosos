@@ -64,7 +64,7 @@ function pointOfSaleSuperset(response: PointOfSaleResponse[], superset: PointOfS
 }
 
 /**
- * Checks if response adheres to creation.
+ * Checks that a creation response carries the fields of the creation request.
  */
 function requestUpdatedResponseEqual(request: CreatePointOfSaleParams,
   response: PointOfSaleWithContainersResponse) {
@@ -260,7 +260,6 @@ describe('PointOfSaleService', async (): Promise<void> => {
         expect(ownerIds).to.include(rev.pointOfSale.owner.id);
       });
 
-      // Cleanup
       await OrganMembership.delete({ user: { id: owner.id } });
     });
   });
@@ -495,7 +494,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
       const deletedPointsOfSale = await PointOfSale.find({ where: { deletedAt: Not(IsNull()) }, withDeleted: true });
       expect(deletedPointsOfSale.length).to.equal(ctx.deletedPointsOfSale.length + 1);
 
-      // Revert state
+      // Restore the point of sale and its user so later tests see the seeded state.
       await dbPointOfSale.recover();
       await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });
@@ -529,7 +528,7 @@ describe('PointOfSaleService', async (): Promise<void> => {
 
       await expect(new PointOfSaleService().deletePointOfSale(pointOfSale.id, ctx.users[0])).to.eventually.be.rejectedWith('Point of sale not found');
 
-      // Revert state
+      // Restore the point of sale and its user so later tests see the seeded state.
       await dbPointOfSale.recover();
       await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });

@@ -120,7 +120,7 @@ export default class InvoiceSeeder extends WithManager {
 
       const { subTransactionRows, cost } = (
         this.defineInvoiceEntries(i + 1, 1, invoiceTransactions));
-      // Edgecase in the seeder
+      // Skip users whose transactions come to a cost of 0.
       if (cost === 0) {
         continue;
       }

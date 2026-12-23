@@ -152,7 +152,6 @@ describe('PointOfSaleController', async () => {
     const bacFeutenRole = await Role.save({ name: 'BAC Feuten', systemDefault: false } as Role);
     const bestuurRole = await Role.save({ name: 'Bestuur', systemDefault: false } as Role);
 
-    // Assign cashier roles to users
     await AssignedRole.save({ roleId: bacFeutenRole.id, userId: feut1.id } as AssignedRole);
     await AssignedRole.save({ roleId: bacFeutenRole.id, userId: feut2.id } as AssignedRole);
     await AssignedRole.save({ roleId: bestuurRole.id, userId: bestuur1.id } as AssignedRole);
@@ -272,7 +271,7 @@ describe('PointOfSaleController', async () => {
         .query({ take, skip })
         .set('Authorization', `Bearer ${ctx.adminToken}`);
 
-      // number of banners returned is number of banners in database
+      // The pagination count is the number of active points of sale in the database.
       const containers = res.body.records as ContainerResponse[];
       const pagination = res.body._pagination as PaginationResult;
 
@@ -696,12 +695,10 @@ describe('PointOfSaleController', async () => {
       expect(pos.ownerMembers.length).to.be.at.least(1);
       expect(pos.ownerMembers).to.be.lengthOf(members.length);
       expect(pos.ownerMembers.map((r) => r.id)).to.deep.equalInAnyOrder(members.map((m) => m.userId));
-      // Verify that owner members have index field
       pos.ownerMembers.forEach((member) => {
         expect(member.index).to.be.a('number');
       });
 
-      // Verify that owner member indices are unique
       const indices = pos.ownerMembers.map((m) => m.index);
       expect(new Set(indices).size).to.equal(indices.length);
 
@@ -1404,7 +1401,6 @@ describe('PointOfSaleController', async () => {
       const body = res.body as PointOfSaleWithContainersResponse;
       expect(body.containers.map((c) => c.id)).to.deep.equal([container.id]);
 
-      // Cleanup
       await PointOfSaleRevision.delete({ pointOfSaleId: body.id });
       await PointOfSale.delete({ id: body.id });
     });
@@ -1850,7 +1846,6 @@ describe('PointOfSaleController', async () => {
       expect(dbPointOfSale).to.not.be.null;
       expect(dbPointOfSale.deletedAt).to.not.be.null;
 
-      // Cleanup
       await dbPointOfSale.recover();
       await User.update(dbPointOfSale.user.id, { deleted: false, active: true });
     });

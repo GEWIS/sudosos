@@ -74,7 +74,6 @@ describe('StripeWebhookController', async (): Promise<void> => {
     const connection = await Database.initialize();
     await truncateAllTables(connection);
 
-    // start app
     const app = express();
     const specification = await Swagger.initialize(app);
     const roleManager = await new RoleManager().initialize();
@@ -147,7 +146,6 @@ describe('StripeWebhookController', async (): Promise<void> => {
         maxBalanceAmount: Config.get().stripe.maxBalanceAmount,
       });
 
-      // Cleanup
       process.env.STRIPE_PUBLIC_KEY = oldPublicKey;
       process.env.STRIPE_RETURN_URL = oldReturnUrl;
     });
@@ -221,8 +219,7 @@ describe('StripeWebhookController', async (): Promise<void> => {
     it('credits a success recorded before its deposit link exactly once on replay', async () => {
       const { stripePaymentIntent: sample, to } = ctx.stripeDeposits[0];
       const stripePaymentIntent = await StripePaymentIntent.save({ stripeId: 'pi_prelink', amount: sample.amount });
-      // Older versions exposed this intent before saving its deposit. Their
-      // 204 response for a standalone intent precedes the asynchronous commit.
+      // A standalone intent records a success before its deposit exists.
       await new StripeWebhookService().createNewPaymentIntentStatus(stripePaymentIntent.id, StripePaymentIntentState.SUCCEEDED);
       const deposit = await StripeDeposit.save({ stripePaymentIntent, to });
       const before = await Transfer.count();
@@ -234,7 +231,7 @@ describe('StripeWebhookController', async (): Promise<void> => {
       expect(settled.stripePaymentIntent.paymentIntentStatuses.map((status) => status.state)).to.deep.equal([StripePaymentIntentState.SUCCEEDED]);
       expect(await Transfer.count()).to.equal(before + 1);
 
-      // Before atomic settlement, a credit could also survive without a link.
+      // A credit can exist without a link to its deposit.
       await StripeDeposit.update(deposit.id, { transfer: null });
       expect((await deliverSuccess(deposit)).status).to.equal(500);
       expect(await Transfer.count()).to.equal(before + 1);

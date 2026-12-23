@@ -48,10 +48,8 @@ describe('POS Relation Helper', () => {
     const { pointsOfSale: seededPOS } = await new PointOfSaleSeeder().seed(users);
     pointsOfSale = seededPOS.filter((p) => p.deletedAt == null);
 
-    // Ensure we have at least one POS
     expect(pointsOfSale.length).to.be.greaterThan(0, 'Test requires at least one POS');
 
-    // Reload POS with owner relation
     for (let i = 0; i < pointsOfSale.length; i++) {
       const loaded = await PointOfSale.findOne({
         where: { id: pointsOfSale[i].id },
@@ -66,11 +64,9 @@ describe('POS Relation Helper', () => {
       }
     }
 
-    // Ensure we have a member user
     memberUser = users.find((u) => u.type === UserType.MEMBER);
     expect(memberUser).to.not.be.undefined;
 
-    // Ensure we have an organ user
     organUser = users.find((u) => u.type === UserType.ORGAN);
     expect(organUser).to.not.be.undefined;
     expect(organUser?.type).to.equal(UserType.ORGAN);
@@ -79,7 +75,6 @@ describe('POS Relation Helper', () => {
     expect(posOwner).to.not.be.undefined;
 
     // Ensure at least one POS has an organ user as owner for organ relation tests
-    // If not, set one POS owner to organ user
     const posWithOrganOwner = pointsOfSale.find((p) => p.owner.type === UserType.ORGAN);
     if (!posWithOrganOwner && organUser) {
       const testPos = pointsOfSale[0];
@@ -89,7 +84,6 @@ describe('POS Relation Helper', () => {
   });
 
   afterEach(() => {
-    // Restore all stubs after each test
     stubs.forEach(stub => stub.restore());
     stubs = [];
   });
