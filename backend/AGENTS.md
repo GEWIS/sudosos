@@ -279,6 +279,10 @@ What stops each rule from being broken. **Prose** means that only you and the re
 | No unhandled promises | ESLint |
 | Ordinary comments have no types, stale `@param` names, empty tags, `@return` or `@inheritdoc` | ESLint |
 | Comments do not only restate the name | ESLint outside controllers and entities, otherwise prose |
+| No `@ts-ignore`, and every `@ts-expect-error` has a description | ESLint |
+| No `eslint-disable` that is no longer needed | ESLint |
+| Comments inside code explain why, without narration or commented-out code | Prose |
+| Every `eslint-disable` gives a reason, and every `TODO` links an issue | Prose |
 | No plain `throw new Error(...)` | Ratchet (`genericErrorThrows`) |
 | User lookups use `UserService.getOptions()` | Ratchet (`rawUserLookups`) |
 | Permission checks and default roles match `PERMISSION_VOCABULARY` | Test (`test/unit/rbac/permission-vocabulary.ts`) |
