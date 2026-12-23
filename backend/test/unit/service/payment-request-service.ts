@@ -182,8 +182,9 @@ describe('PaymentRequestService', async (): Promise<void> => {
       }, 'INVALID_EXPIRES_AT');
     });
 
-    it('rejects a zero or negative amount', async () => {
+    it('rejects an amount below the minimum or a negative amount', async () => {
       const amounts = [
+        DineroTransformer.Instance.from(49),
         DineroTransformer.Instance.from(0),
         DineroTransformer.Instance.from(-100),
       ];
@@ -195,6 +196,17 @@ describe('PaymentRequestService', async (): Promise<void> => {
           expiresAt: futureDate(),
         }, 'INVALID_AMOUNT');
       }
+    });
+
+    it('accepts the minimum amount of 50 cents', async () => {
+      const created = await ctx.service.createPaymentRequest({
+        for: ctx.member,
+        createdBy: ctx.admin,
+        amount: DineroTransformer.Instance.from(50),
+        expiresAt: futureDate(),
+      });
+      expect(created.amount.getAmount()).to.equal(50);
+      expect(created.status).to.equal(PaymentRequestStatus.PENDING);
     });
 
     it('rejects a non-default precision or currency', async () => {
