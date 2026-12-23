@@ -38,7 +38,6 @@ import {
   FindOptionsRelations,
   FindOptionsWhere,
 } from 'typeorm';
-import ContainerRevision from '../entity/container/container-revision';
 import { PaginationParameters } from '../helpers/pagination';
 import User, { WriteOffUserTypes } from '../entity/user/user';
 import NfcAuthenticator from '../entity/authenticator/nfc-authenticator';
@@ -194,7 +193,7 @@ export default class WriteOffService extends WithManager {
       },
     };
 
-    let where: FindOptionsWhere<ContainerRevision> = {
+    const where: FindOptionsWhere<WriteOff> = {
       ...QueryFilter.createFilterWhereClause(filterMapping, params),
       createdAt: QueryFilter.createFilterWhereDate(params.fromDate, params.tillDate),
     };
@@ -205,7 +204,7 @@ export default class WriteOffService extends WithManager {
       relations,
     };
 
-    return { ...options, relations };
+    return options;
   }
 
 }

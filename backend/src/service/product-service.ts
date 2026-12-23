@@ -257,7 +257,7 @@ export default class ProductService extends WithManager {
     });
   }
 
-  private async reviseProduct(update: UpdateProductParams): Promise<ProductRevision> {
+  private async reviseProduct(update: UpdateProductParams): Promise<ProductRevision | undefined> {
     return runInTransaction(this.manager, async (m) => {
       const base = await m.findOne(Product, { where: { id: update.id } });
       if (!base) return undefined;
