@@ -4772,6 +4772,25 @@ export interface PaginatedUserResponse {
 /**
  * 
  * @export
+ * @interface PaginatedUserSearchResponse
+ */
+export interface PaginatedUserSearchResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedUserSearchResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * The users found, most likely buyer first
+     * @type {Array<UserSearchResponse>}
+     * @memberof PaginatedUserSearchResponse
+     */
+    'records': Array<UserSearchResponse>;
+}
+/**
+ * 
+ * @export
  * @interface PaginatedUserToFineResponse
  */
 export interface PaginatedUserToFineResponse {
@@ -9075,7 +9094,8 @@ export const UserErrorResponseCodeEnum = {
     PdfServiceFailed: 'PDF_SERVICE_FAILED',
     RoleEscalation: 'ROLE_ESCALATION',
     RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT',
-    ReportedWaiver: 'REPORTED_WAIVER'
+    ReportedWaiver: 'REPORTED_WAIVER',
+    PosNotFound: 'POS_NOT_FOUND'
 } as const;
 
 export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
@@ -9301,6 +9321,137 @@ export interface UserResponse {
 }
 
 
+/**
+ * 
+ * @export
+ * @interface UserSearchProductResponse
+ */
+export interface UserSearchProductResponse {
+    /**
+     * The name of the product when it was sold
+     * @type {string}
+     * @memberof UserSearchProductResponse
+     */
+    'name': string;
+    /**
+     * How many were sold
+     * @type {number}
+     * @memberof UserSearchProductResponse
+     */
+    'amount': number;
+}
+/**
+ * 
+ * @export
+ * @interface UserSearchResponse
+ */
+export interface UserSearchResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof UserSearchResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof UserSearchResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'nickname'?: string;
+    /**
+     * The external id of the user (e.g., GEWIS member ID)
+     * @type {number}
+     * @memberof UserSearchResponse
+     */
+    'memberId'?: number;
+    /**
+     * Whether the user is 18+
+     * @type {boolean}
+     * @memberof UserSearchResponse
+     */
+    'ofAge': boolean;
+    /**
+     * 
+     * @type {TermsOfServiceStatus}
+     * @memberof UserSearchResponse
+     */
+    'acceptedToS': TermsOfServiceStatus;
+    /**
+     * 
+     * @type {UserSearchTransactionResponse}
+     * @memberof UserSearchResponse
+     */
+    'latestTransaction'?: UserSearchTransactionResponse;
+}
+
+
+/**
+ * 
+ * @export
+ * @interface UserSearchTransactionResponse
+ */
+export interface UserSearchTransactionResponse {
+    /**
+     * The ID of the transaction
+     * @type {number}
+     * @memberof UserSearchTransactionResponse
+     */
+    'id': number;
+    /**
+     * When the purchase was entered
+     * @type {string}
+     * @memberof UserSearchTransactionResponse
+     */
+    'createdAt': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof UserSearchTransactionResponse
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * What was bought
+     * @type {Array<UserSearchProductResponse>}
+     * @memberof UserSearchTransactionResponse
+     */
+    'products': Array<UserSearchProductResponse>;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof UserSearchTransactionResponse
+     */
+    'totalPriceInclVat': DineroObject;
+}
 /**
  * 
  * @export
@@ -31673,6 +31824,60 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+         * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+         * @param {number} [take] How many users the endpoint should return, at most 100
+         * @param {number} [skip] How many users should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchUsers: async (search?: string, pointOfSaleId?: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/users/search`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (search !== undefined) {
+                localVarQueryParameter['search'] = search;
+            }
+
+            if (pointOfSaleId !== undefined) {
+                localVarQueryParameter['pointOfSaleId'] = pointOfSaleId;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Update a user
          * @param {number} id The id of the user
          * @param {UpdateUserRequest} updateUserRequest The user which should be updated
@@ -32510,6 +32715,22 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+         * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+         * @param {number} [take] How many users the endpoint should return, at most 100
+         * @param {number} [skip] How many users should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async searchUsers(search?: string, pointOfSaleId?: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserSearchResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.searchUsers(search, pointOfSaleId, take, skip, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.searchUsers']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Update a user
          * @param {number} id The id of the user
          * @param {UpdateUserRequest} updateUserRequest The user which should be updated
@@ -32963,6 +33184,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         patchUserType(requestParameters: UsersApiPatchUserTypeRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserResponse> {
             return localVarFp.patchUserType(requestParameters.id, requestParameters.patchUserTypeRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @param {UsersApiSearchUsersRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchUsers(requestParameters: UsersApiSearchUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserSearchResponse> {
+            return localVarFp.searchUsers(requestParameters.search, requestParameters.pointOfSaleId, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -34074,6 +34305,41 @@ export interface UsersApiPatchUserTypeRequest {
 }
 
 /**
+ * Request parameters for searchUsers operation in UsersApi.
+ * @export
+ * @interface UsersApiSearchUsersRequest
+ */
+export interface UsersApiSearchUsersRequest {
+    /**
+     * The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+     * @type {string}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly search?: string
+
+    /**
+     * The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+     * @type {number}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly pointOfSaleId?: number
+
+    /**
+     * How many users the endpoint should return, at most 100
+     * @type {number}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly take?: number
+
+    /**
+     * How many users should be skipped (for pagination)
+     * @type {number}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly skip?: number
+}
+
+/**
  * Request parameters for updateUser operation in UsersApi.
  * @export
  * @interface UsersApiUpdateUserRequest
@@ -34631,6 +34897,18 @@ export class UsersApi extends BaseAPI {
      */
     public patchUserType(requestParameters: UsersApiPatchUserTypeRequest, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).patchUserType(requestParameters.id, requestParameters.patchUserTypeRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+     * @param {UsersApiSearchUsersRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public searchUsers(requestParameters: UsersApiSearchUsersRequest = {}, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).searchUsers(requestParameters.search, requestParameters.pointOfSaleId, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
