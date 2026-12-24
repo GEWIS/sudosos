@@ -181,7 +181,7 @@ describe('transactions domain mutation invalidations', () => {
       sellerBalance: getBalanceIdQueryKey({ path: { id: 8 } }),
       otherBalance: getBalanceIdQueryKey({ path: { id: 9 } }),
       allBalances: getAllBalanceQueryKey(),
-      audit: getAllAuditLogEntriesQueryKey({ query: { entityType: 'Transaction', entityId: '12' } }),
+      audit: getAllAuditLogEntriesQueryKey({ query: { entityType: ['Transaction'], entityId: '12' } }),
       invoices: getTransactionInvoicesQueryKey({ path: { id: 12 } }),
     };
     for (const key of Object.values(keys)) client.setQueryData(key, {});
@@ -248,7 +248,7 @@ describe('transactions domain mutation invalidations', () => {
       posTransactions: [{ _id: 'getTransactions' }],
       userBalance: getBalanceIdQueryKey({ path: { id: 7 } }),
       allBalances: getAllBalanceQueryKey(),
-      audit: getAllAuditLogEntriesQueryKey({ query: { entityType: 'Transaction', entityId: '12' } }),
+      audit: getAllAuditLogEntriesQueryKey({ query: { entityType: ['Transaction'], entityId: '12' } }),
     };
     for (const key of Object.values(keys)) client.setQueryData(key, {});
     await invalidateTransactionQueries(client, {
