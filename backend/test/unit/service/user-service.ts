@@ -28,7 +28,8 @@ import { CreateUserRequest } from '../../../src/controller/request/user-request'
 import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from '../../../src/controller/request/filters/user-filters';
 import { decodeFinancialMutationCursor, encodeFinancialMutationCursor } from '../../../src/helpers/financial-mutation-cursor';
 import {
-  ConflictError, InvalidStateTransitionError, NotFoundError, OpenDepositsError, UnknownFinancialMutationCursorError,
+  ConflictError, IllegalPaymentRequestTransitionError, InvalidStateTransitionError, NotFoundError,
+  OpenDepositsError, UnknownFinancialMutationCursorError,
 } from '../../../src/errors';
 import User, { LocalUserTypes, TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
@@ -75,6 +76,7 @@ import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../sr
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import { PaymentRequestStatus } from '../../../src/entity/payment-request/payment-request-status';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import PaymentRequestService from '../../../src/service/payment-request-service';
 import type BalanceResponse from '../../../src/controller/response/balance-response';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
 
@@ -1573,6 +1575,56 @@ describe('UserService', async (): Promise<void> => {
       const cancelled = entries.filter(({ entityId }) => [pending, withIntent, paid, expired].some(({ id }) => id === entityId));
       expect(cancelled.map(({ entityId }) => entityId)).to.have.members([pending.id, withIntent.id]);
       expect(cancelled.every(({ actor }) => actor.id === ctx.users[0].id)).to.be.true;
+    });
+
+    it('should clear canGoIntoDebt even when the closed account still had it set', async () => {
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Legacy',
+        lastName: 'Debt',
+        type: UserType.MEMBER,
+        deleted: true,
+        active: false,
+        canGoIntoDebt: true,
+        tosRequired: false,
+      } as User));
+      try {
+        const reopened = await new UserService().reopenUser(target.id, ctx.users[0]);
+        expect(reopened.canGoIntoDebt).to.be.false;
+        expect((await User.findOneByOrFail({ id: target.id })).canGoIntoDebt).to.be.false;
+      } finally {
+        await User.delete(target.id);
+      }
+    });
+
+    it('should skip a payment link that expires between listing and locking', async () => {
+      const target = await createDeletedMember();
+      const day = 86400000;
+      const expiring = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: target,
+        createdBy: ctx.users[0],
+        amount: DineroTransformer.Instance.from(1000),
+        expiresAt: new Date(Date.now() + day),
+      }));
+      const stillPending = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: target,
+        createdBy: ctx.users[0],
+        amount: DineroTransformer.Instance.from(1000),
+        expiresAt: new Date(Date.now() + day),
+      }));
+
+      const originalCancel = PaymentRequestService.prototype.cancelPaymentRequest;
+      sinon.stub(PaymentRequestService.prototype, 'cancelPaymentRequest').callsFake(function fakeCancel(
+        this: PaymentRequestService, request: PaymentRequest, cancelledBy: User, resolvedIntentIds?: number[],
+      ) {
+        if (request.id === expiring.id) {
+          return Promise.reject(new IllegalPaymentRequestTransitionError('cannot cancel request in state EXPIRED'));
+        }
+        return originalCancel.call(this, request, cancelledBy, resolvedIntentIds);
+      });
+
+      const reopened = await new UserService().reopenUser(target.id, ctx.users[0]);
+      expect(reopened.deleted).to.be.false;
+      expect((await PaymentRequest.findOneByOrFail({ id: stillPending.id })).status).to.equal(PaymentRequestStatus.CANCELLED);
     });
 
     it('should keep the account closed when the audit entry cannot be saved', async () => {
