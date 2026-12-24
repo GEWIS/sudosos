@@ -849,6 +849,7 @@ test.describe('backoffice/debt-and-fines', () => {
     await expect(dialog).toContainText('DfKees Tester');
     await expect(dialog).toContainText('€10,00');
     await driver.confirm('Delete these costs?', 'Delete costs');
+    await expect(dialog).toHaveCount(0);
     await expect(driver.row('administrative-costs-handed-out', 'DfKees')).toHaveCount(0);
 
     const after = await scenario.inspectDebt(email('Kees'));
@@ -1440,12 +1441,14 @@ test.describe('backoffice/debt-and-fines', () => {
       await expect(driver.row('fine-round-fines', name)).not.toContainText('In a report');
       await driver.button(`Delete fine of ${name} Tester`).click();
       await driver.confirm('Delete this fine?', 'Delete fine');
+      await expect(driver.dialog('Delete this fine?')).toHaveCount(0);
       await expect(driver.row('fine-round-fines', name)).toHaveCount(0);
     }
     await cancelReport('administrative-costs', feeReport.report.id);
     await driver.openTab('administrative-costs');
     await driver.button('Delete costs of €10,00 for DfKees Tester').click();
     await driver.confirm('Delete these costs?', 'Delete costs');
+    await expect(driver.dialog('Delete these costs?')).toHaveCount(0);
     await expect(driver.row('administrative-costs-handed-out', 'DfKees')).toHaveCount(0);
 
     expect((await scenario.inspectDebt(email('Anna'))).balanceCents).toBe(
