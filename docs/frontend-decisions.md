@@ -239,10 +239,10 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 ## End-to-end tests (`e2e/`)
 
-- **One worker.** Specs share one backend and some reset its database. `fullyParallel` is on only so `--shard` splits files by test and CI shards stay even (`playwright.config.ts`).
+- **Per-worker isolation.** `pnpm verify` clones a pre-seeded WAL SQLite DB and boots an isolated compiled backend, persistent Scenario HTTP server, stubs, and static/proxy preview servers for each Playwright worker (`VERIFY_WORKERS_JSON` indexed by `TEST_PARALLEL_INDEX`), so `fullyParallel: true` runs specs concurrently across workers without colliding on DB resets or global settings (`playwright.config.ts`, `fixtures/scenario.ts`, `scripts/verify.mjs`).
 - **The smoke test** proves production RBAC is enforced: a `LOCAL_USER` gets 403 on `GET /balances/all`, which `NODE_ENV=development` would allow (`specs/smoke/harness.spec.ts`).
 - **The fine fixture** hands the fine out through `DebtorService`, so the Details text the tests check is the server's own (`backend/cli/scenario/wallet-activity.ts`).
 - **Backoffice proof screenshots mask live values by default.** Backend timestamps, random IDs and ports change every run and would show up as false changes against `next`. Render dates in `<time>`, which also gets a fixed width so a wider time cannot shift a table. Use `data-proof-mask` for other changing text and `data-proof-mask="fixed"` where its width drives a layout. Assert the real values in the spec, because the screenshot hides them (`fixtures/proof.ts`).
 - **Skeleton tests run with reduced motion.** The pulse is an endless animation that the proof screenshot would wait on forever, and reduced motion also proves the pulse stops for members who ask for it (`specs/wallet/activity.spec.ts`).
 - **Side-by-side geometry stories** turn the a11y check off, because several cards on one page repeat the region landmark. Each state's own story keeps the check (`ActivityCard.stories.tsx`).
-- **The Scenario CLI** is compiled once by `pnpm verify`; outside it, each call compiles it (`fixtures/scenario.ts`).
+- **The Scenario CLI** is compiled once and run as a persistent localhost HTTP server (`scenario serve`) per worker by `pnpm verify`, avoiding hundreds of Node and TypeORM cold boots; outside `pnpm verify`, each call still runs the CLI directly (`fixtures/scenario.ts`, `backend/cli/scenario.ts`).

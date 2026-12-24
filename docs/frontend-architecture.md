@@ -130,7 +130,7 @@ The tests run once from the root `vitest.config.mts` (`pnpm test:apps`), which w
 pnpm verify <app>/<slice>
 ```
 
-  - `pnpm verify` compiles the backend once for the Scenario CLI and serves production builds of the apps with `vite preview`, so it runs next to a `pnpm dev:*` server. Specs share one backend and run one at a time. CI splits them over four machines with `pnpm verify --shard=<n>/4`, and the `check-and-verify` job passes only when `pnpm check` and every shard pass.
+  - `pnpm verify` compiles the backend once, seeds a template SQLite database, and boots an isolated compiled backend, persistent Scenario HTTP server, and built app preview servers per Playwright worker, so it runs next to a `pnpm dev:*` server. CI splits specs across six machines (`pnpm verify --shard=<n>/6`, two isolated workers each), runs static checks and three sharded Vitest jobs in parallel, merges coverage, and passes `check-and-verify` only when every job passes.
 
 - **Optional 5-flow legacy smoke oracle (`e2e/smoke-oracle/`):** Only the 5 core money flows (POS purchase, Stripe top-up, invoice creation, fine round, payout request) carry an optional sanity check against frozen `frontend/`.
 
