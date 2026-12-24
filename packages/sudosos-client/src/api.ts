@@ -9055,6 +9055,7 @@ export const UserErrorResponseCodeEnum = {
     SystemDefaultRole: 'SYSTEM_DEFAULT_ROLE',
     NoSavedNfc: 'NO_SAVED_NFC',
     NfcNotFound: 'NFC_NOT_FOUND',
+    NfcAlreadyInUse: 'NFC_ALREADY_IN_USE',
     InvalidUserType: 'INVALID_USER_TYPE',
     EmailAlreadyInUse: 'EMAIL_ALREADY_IN_USE',
     DeleteViaPatchForbidden: 'DELETE_VIA_PATCH_FORBIDDEN',
@@ -31798,7 +31799,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Put a users NFC code
+         * @summary Put a users NFC code. Setting the code the user already has succeeds without a change.
          * @param {number} id The id of the user
          * @param {UpdateNfcRequest} updateNfcRequest    The NFC code to update to
          * @param {*} [options] Override http request option.
@@ -32550,7 +32551,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Put a users NFC code
+         * @summary Put a users NFC code. Setting the code the user already has succeeds without a change.
          * @param {number} id The id of the user
          * @param {UpdateNfcRequest} updateNfcRequest    The NFC code to update to
          * @param {*} [options] Override http request option.
@@ -32995,7 +32996,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Put a users NFC code
+         * @summary Put a users NFC code. Setting the code the user already has succeeds without a change.
          * @param {UsersApiUpdateUserNfcRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -34670,7 +34671,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Put a users NFC code
+     * @summary Put a users NFC code. Setting the code the user already has succeeds without a change.
      * @param {UsersApiUpdateUserNfcRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
