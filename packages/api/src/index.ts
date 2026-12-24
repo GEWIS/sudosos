@@ -713,3 +713,5 @@ export {
   type WriteOffsPeriod,
 } from './domains/debt';
 export type { FineRoundCandidate } from './domains/fine-round.pure';
+export { idleDeadline, TILL_IDLE_MS } from './till/idle.pure';
+export { useIdleTimer } from './till/use-idle-timer';
