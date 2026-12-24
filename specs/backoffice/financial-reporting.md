@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Ledger & Accounting (`ledger`, order 5 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Approved`
+- **Status:** `Implemented` (Stage B, 2026-12-25, PR #747; `S1`-`S8` in `e2e/specs/backoffice/financial-reporting.spec.ts`)
 - **Baseline:** `next` (`4ba1ebfd`). Backend citations are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/balance-controller.ts` (`GET /v1/balances/summary`), `controller/transfer-controller.ts` (`GET /v1/transfers/summary`, `/aggregate`, `/`), `controller/vat-group-controller.ts` (`/v1/vat-groups/**`), `controller/product-controller.ts` (`GET /v1/products?vatGroupId=`).
 - **Domain docs:** `backend/docs/content/general/1-core-concepts.md` (Money and VAT, Balance, Seller payouts, Fine reports, Inactive administrative cost reports), module JSDoc in `entity/transactions/balance.ts`, `entity/transactions/transfer.ts`, `entity/transactions/write-off.ts`, `entity/vat-group.ts`.
@@ -38,7 +38,7 @@ Nobody closes a month in SudoSOS. The overview is read-only and answers two ques
 
 - A seller payout transfer is dated exactly at the end of its window (`service/seller-payout-service.ts:241`), and `backoffice/seller-settlements` ends a month at 00:00 of the next one. The payout over June is dated 1 July 00:00:00.
 - The old overview cut its fiscal years at midnight UTC, which is 02:00 in the Dutch summer, so June's payout fell in June's year. Cutting at Dutch midnight would move it to July.
-- **Rule:** a period runs from just after its first midnight up to and including its last midnight, in Dutch time. June's payout belongs to June. In requests, one instant marks each end: midnight + 1 ms. It is the `fromDate` or `tillDate` of the transfers (`service/transfer-service.ts:508-511`) and the date of the balance (`service/balance-service.ts:115,121`).
+- **Rule:** a period runs from just after its first midnight up to and including its last midnight, in Dutch time. June's payout belongs to June. The transfer query includes `fromDate` and excludes `tillDate`, so both bounds fall 1 ms after midnight (`service/transfer-service.ts:508-511`). Each balance includes its timestamp and uses midnight itself (`service/balance-service.ts:115,121`).
 - The transfers tab must use the same rule, or its list would not add up to the overview.
 
 ### Stripe payouts drift (`N2`)
@@ -58,7 +58,7 @@ Nobody closes a month in SudoSOS. The overview is read-only and answers two ques
 - **Amounts are before Stripe's fees.** SudoSOS does not know the fees; the books record them separately.
 - **The Stripe period is one unbroken stretch.** If Stripe pays one payment earlier than an older one, a small difference stays. SudoSOS does not read payouts from Stripe.
 - **Some Stripe payments never become a transfer, or do so later.** A payment on a closed request is refused (`service/payment-request-service.ts:738-763`), and a failed settlement is retried for days and dated when it succeeds. `backoffice/audit-log` shows both, as `payment_request.settle_refused` and `*.settle_failed`.
-- **Bounds.** The Stripe period runs from 1 ms before the second of its first payment up to the second after its last payment. The 1 ms is needed because SQLite stores no milliseconds and compares text. The corrections use exactly these instants and those of the period, so nothing is counted twice or missed.
+- **Bounds.** The Stripe period runs from 1 ms before the second of its first payment up to the second after its last payment. The 1 ms covers SQLite timestamps stored as text without fractional seconds. Ignore this margin when checking that the last payment is at least as late as the first. The corrections use exactly these instants and those of the period, so nothing is counted twice or missed.
 
 ### VAT on bookkeeping documents (`N3`)
 
@@ -80,14 +80,14 @@ Existing write-off PDFs and all receipts stay as they are (maintainer call, 2026
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] The BAC PM sees the SudoSOS balance at the start and end of a fiscal year, month or own period, with credit, debit and balance per transfer category (`S1: the categories explain the change in balance`)
-- [ ] The BAC PM opens a category that differs and sees the transfers that add up to it (`S2: a category opens the transfers that add up to it`)
-- [ ] The BAC PM gives Stripe payments their own period and sees what the balance post in the books should be (`S3: a Stripe period explains payouts that arrive later`)
-- [ ] The BAC PM sees seller payouts per organ (`S4: seller payouts are split per organ and belong to the month they cover`)
-- [ ] The figures stay the same when an account is closed later (`S5: closing an account does not change last month's balance`)
-- [ ] The BAC PM adds, renames, hides, deletes and restores a VAT group (`S6: the BAC PM manages VAT groups`)
-- [ ] The BAC PM sees when a seller payout was reversed and paid out again (`S7: a reversed seller payout is recognisable`)
-- [ ] People without the permissions see no entry, and maintenance blocks ordinary sessions (`S8: only permitted people see the overview`)
+- [x] The BAC PM sees the SudoSOS balance at the start and end of a fiscal year, month or own period, with credit, debit and balance per transfer category (`S1: the categories explain the change in balance`)
+- [x] The BAC PM opens a category that differs and sees the transfers that add up to it (`S2: a category opens the transfers that add up to it`)
+- [x] The BAC PM gives Stripe payments their own period and sees what the balance post in the books should be (`S3: a Stripe period explains payouts that arrive later`)
+- [x] The BAC PM sees seller payouts per organ (`S4: seller payouts are split per organ and belong to the month they cover`)
+- [x] The figures stay the same when an account is closed later (`S5: closing an account does not change last month's balance`)
+- [x] The BAC PM adds, renames, hides, deletes and restores a VAT group (`S6: the BAC PM manages VAT groups`)
+- [x] The BAC PM sees when a seller payout was reversed and paid out again (`S7: a reversed seller payout is recognisable`)
+- [x] People without the permissions see no entry, and maintenance blocks ordinary sessions (`S8: only permitted people see the overview`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -118,7 +118,7 @@ Existing write-off PDFs and all receipts stay as they are (maintainer call, 2026
 
 Follows `docs/design/DESIGN.md`: full width, no subtext, right-aligned tabular amounts, size-matched skeletons, state in the URL. Sidebar entry `"Financial overview"` / `"Financieel overzicht"` in the `ledger` domain. Tabs `?tab=overview|vat` show only when permitted.
 
-**Period.** A fiscal year picker (1 July to 30 June, `"2025/2026"`, from 2022/2023, default the current one), a month picker, and own dates. All set `?since=` and `?until=`. `?until=` is the last day that counts. A period that has not ended stops now, and the closing line then reads `"Balance now"`.
+**Period.** A fiscal year picker (1 July to 30 June, `"2025/2026"`, from 2022/2023, default the current one), a month picker, and own dates. All set `?since=` and `?until=`. `?until=` is the last day that counts. The start cannot be in the future. A period that has not ended stops now, and the closing line then reads `"Balance now"`.
 
 **Overview table.** Columns: category, credit, debit, balance. This is the order of the old overview, completed with the missing categories. Groups open in place.
 
@@ -147,9 +147,9 @@ Follows `docs/design/DESIGN.md`: full width, no subtext, right-aligned tabular a
 
 **Stripe period.** The Stripe row has a button `"Stripe period"`.
 
-- The dialog has two lists, one around the start and one around the end of the period. Each holds the Stripe payments of 14 days before and after, oldest first, with date, time, category, description and amount, and loads more on request. The user picks the first and the last payment that count. Payments in the same second go together.
+- The dialog has two lists, one around the start and one around the end of the period. Each holds the Stripe payments of 14 days before and after, oldest first, with account, date, time, category, description and amount, and loads more on request. The user picks the first and the last payment that count. Payments in the same second go together.
 - Below the lists: the number of payments and their total. That is the figure to compare with the payouts in the books, before fees.
-- Applying sets `?stripeSince=` and `?stripeUntil=` (instants). `"Same as period"` removes them. Changing the period removes them too.
+- Applying keeps the report dates in the URL and sets `?stripeSince=` and `?stripeUntil=` (instants). `"Same as period"` removes them. Changing the period removes them too.
 - With a Stripe period, the Stripe row shows its own dates, and both balances show three lines: `"SudoSOS balance"`, `"Stripe payments not in this period"` and `"Balance in the bookkeeping"`. The last one is then the largest figure.
 
 **VAT groups tab.** A table with name, rate and status; deleted groups behind a `"Show deleted"` switch (`?deleted=1`). `"New VAT group"` asks for name and rate and says that the rate cannot change later. `"Edit"` changes the name and `"Hidden"`. `"Delete"` first shows how many products use the group, with a link to them, when `get:all:Product` holds. The two refusals explain themselves. `"Restore"` brings a deleted group back.
@@ -173,7 +173,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 | October | The invoice account's purchases are invoiced | €40.00 |
 | October | Frank is fined €5.00, of which €3.00 is waived | |
 | October | Gijs's debt is written off, which closes his account | €7.50 |
-| October | Carla is paid out | €10.00 |
+| October | Carla is paid out in full | €42.75 |
 | October | Hanna gets a manual credit, which is reversed the same day | €5.00 |
 | 31 Oct | Eva tops up; Stripe pays it out in November | €20.00 |
 | 1 Nov 00:00 | Seller payouts over October: `"BAC"` €97.00, `"Cie"` €4.00 | €101.00 |
@@ -182,7 +182,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 - **Actor:** BAC PM.
 - **Precondition (Scenario CLI):** the October fixture.
 - **Action:** Opens the overview, picks fiscal year 2024/2025, then October 2024. Reloads and goes back.
-- **Visible outcome:** October opens at €65.00. Stripe payments €111.00, of which payment requests €55.00, invoices €40.00, fines €3.00 credit and €5.00 debit, write-offs €7.50, seller payouts €101.00, payout requests €10.00, manual transfers €5.00 credit, reversals €5.00 debit; inactive administrative costs €0.00. The total change is €166.50 credit, €121.00 debit, €45.50. The closing balance is €110.50, with the check mark. The fiscal year opens at €0.00 and closes at €110.50. Reload keeps the month and Back returns to the year.
+- **Visible outcome:** October opens at €65.00. Stripe payments €111.00, of which payment requests €55.00, invoices €40.00, fines €3.00 credit and €5.00 debit, write-offs €7.50, seller payouts €101.00, payout requests €42.75, manual transfers €5.00 credit, reversals €5.00 debit; inactive administrative costs €0.00. The total change is €166.50 credit, €153.75 debit, €12.75. The closing balance is €77.75, with the check mark. The fiscal year opens at €0.00 and closes at €77.75. Reload keeps the month and Back returns to the year.
 - **Backend side effect:** None. For October: one `GET /transfers/summary` and two `GET /balances/summary` with `includeDeleted=true`, following the period rule. `verify-balances` passes.
 
 ### S2: A category opens the transfers that add up to it
@@ -198,7 +198,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 - **Actor:** BAC PM.
 - **Precondition (Scenario CLI):** the October fixture.
 - **Action:** On October, opens `"Stripe period"`, picks Bram's €15.00 as the first payment and Dirk's €12.25 as the last, and applies. Reloads. Then chooses `"Same as period"`.
-- **Visible outcome:** The dialog shows 5 payments, €106.00, and Dirk's says that it was fulfilled externally. After applying, Stripe payments read €106.00 and the other rows stay the same. The opening balance reads €65.00, minus €15.00, balance in the bookkeeping €50.00. The closing balance reads €110.50, minus €20.00, balance in the bookkeeping €90.50. The total change is €40.50, with the check mark. Reload keeps the Stripe period; `"Same as period"` restores S1's figures.
+- **Visible outcome:** The dialog shows 5 payments, €106.00, and Dirk's says that it was fulfilled externally. After applying, Stripe payments read €106.00 and the other rows stay the same. The opening balance reads €65.00, minus €15.00, balance in the bookkeeping €50.00. The closing balance reads €77.75, minus €20.00, balance in the bookkeeping €57.75. The total change is €7.75, with the check mark. Reload keeps the Stripe period; `"Same as period"` restores S1's figures.
 - **Backend side effect:** None. The three Stripe categories are requested with the Stripe period and for the stretch before each end.
 
 ### S4: Seller payouts are split per organ and belong to the month they cover
@@ -206,7 +206,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 - **Actor:** BAC PM.
 - **Precondition (Scenario CLI):** the October fixture; organ `"Cie"` is deleted afterwards.
 - **Action:** Opens Seller payouts on October, then picks November.
-- **Visible outcome:** October shows `"BAC"` €97.00 and `"Cie"` €4.00, although `"Cie"` no longer exists. November opens at €110.50 and shows €0.00 for seller payouts.
+- **Visible outcome:** October shows `"BAC"` €97.00 and `"Cie"` €4.00, although `"Cie"` no longer exists. November opens at €77.75 and shows €0.00 for seller payouts.
 - **Backend side effect:** None. `GET /transfers?category=sellerPayout` for the period, all pages.
 
 ### S5: Closing an account does not change last month's balance
@@ -214,8 +214,8 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 - **Actor:** BAC PM.
 - **Precondition (Scenario CLI):** the October fixture; in November Bram is paid out €15.00 and his account is deleted.
 - **Action:** Opens October.
-- **Visible outcome:** October still closes at €110.50 with the check mark.
-- **Backend side effect:** None. Without `includeDeleted` the same request gives €95.50.
+- **Visible outcome:** October still closes at €77.75 with the check mark.
+- **Backend side effect:** None. Without `includeDeleted` the same request gives €62.75.
 
 ### S6: The BAC PM manages VAT groups
 - **Actor:** BAC PM.
@@ -229,7 +229,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 - **Actor:** BAC PM.
 - **Precondition (Scenario CLI):** the October fixture; the `"BAC"` payout of €97.00 is reversed on 5 November and paid out again over October.
 - **Action:** Opens Seller payouts on October, then picks November.
-- **Visible outcome:** October shows €194.00 for `"BAC"`, with the note that €97.00 was reversed on 5 November, and closes at €13.50 with the check mark. November opens at €13.50, shows €97.00 credit under Reversals and closes at €110.50.
+- **Visible outcome:** October shows €194.00 for `"BAC"`, with the note that €97.00 was reversed on 5 November, and closes at -€19.25 with the check mark. November opens at -€19.25, shows €97.00 credit under Reversals and closes at €77.75.
 - **Backend side effect:** None. `verify-balances` passes.
 
 ### S8: Only permitted people see the overview
@@ -256,13 +256,13 @@ Proof screenshots: S1 (light and dark, `1280x800`), S3 (dialog and result), S6 (
 
 - **Generated operations:** `calculateTotalBalances`, `getTransferSummary`, `getTransferAggregate`, `getAllTransfers`, `getAllVatGroups`, `createVatGroup`, `updateVatGroup`, `getAllProducts`.
 - **Domain wrappers (`staleTime: 0`, `retry: false`):**
-  - `domains/financial-overview.ts`: `useFinancialOverview({ since, until, stripeSince, stripeUntil })` reads the clock once and loads the summary and both balances with that one end, so a transfer posted in between cannot cause a false difference. With a Stripe period it adds the aggregate of the three Stripe categories for the Stripe period and for the stretch between each end and the period's end. `useSellerPayoutsByOrgan(period)` pages through the seller payout transfers and groups them by `from`. `useStripePayments(window)` merges the three categories by time.
+  - `domains/financial-overview.ts`: `useFinancialOverview({ fromDate, tillDate, stripe })` reads the clock once per attempt. A running period shares its cutoff with the seller breakdown and transfer links. If the figures disagree, it retries once. With a Stripe period it adds the aggregate of the three Stripe categories for the Stripe period and for the stretch between each end and the period's end. `useSellerPayoutsByOrgan(period)` pages through the seller payout transfers and groups them by `from`. `useStripePayments(window)` merges the three categories by time.
   - `domains/vat-groups.ts`: `useVatGroups` moves here from `domains/catalog.ts`, plus `useCreateVatGroup`, `useUpdateVatGroup` and `useVatGroupProductCount(id)`. Mutations invalidate `getAllVatGroups`, `getSingleVatGroup`, `getAllProducts` and `getAllAuditLogEntries`.
 - **`BE-write-off-document-vat` contract:** a new write-off PDF prints the rate, the amount without VAT, the VAT and the total, split with `splitVat`, and leaves out the sentence that no VAT is due. €7.50 at 21% is €6.20 and €1.30. Existing PDFs are not made again. Backend tests check the HTML, because `pnpm verify` replaces the PDF compiler with a stub.
 - **`packages/api/src/backoffice-access.ts`:** `canOpenFinancialReporting` becomes `(get:all:Balance and get:all:Transfer) or create:all:VatGroup or update:all:VatGroup`, with the row in `specs/backoffice/shell.md` §3.
-- **Pure logic (`hooks/*.pure.ts`, unit-tested):** fiscal years and months; the period rule across both clock changes; table rows and groups; the Stripe corrections for a start and end that lie before and after the period; search params; the VAT form schema (name trimmed 1-255, rate 0-100; the create request also sends `hidden` and `deleted` as `false`).
-- **Shared code (small prep PR):** the category directions (`summary.pure.ts`), `DateRangePicker` and `dateRangeBounds` move from `features/transactions-transfers/` to `apps/backoffice/src/lib/`. `dateRangeBounds` gets the period rule for transfers, and the transfers tab accepts an instant in `?since=` and `?until=`, so a Stripe row can open its own stretch.
-- **Client state:** TanStack Router search params only. No new `@sudosos/ui` primitives; the group rows reuse `DataTable` and `Collapse`.
+- **Pure logic (`hooks/*.pure.ts`, unit-tested):** fiscal years and months; the period rule across both clock changes; table rows and groups; the Stripe corrections for a start and end that lie before and after the period; search params; the VAT form schema (name trimmed 1-255, rate 0-100; the create request sends the chosen `hidden` value and `deleted: false`).
+- **Shared code (small prep PR):** the category directions (`summary.pure.ts`), `DateRangeFields` and `dateRangeBounds` move from `features/transactions-transfers/` to `apps/backoffice/src/lib/`. `dateRangeBounds` gets the period rule for transfers, and the transfers tab accepts an instant in `?since=` and `?until=`, so a Stripe row can open its own stretch.
+- **Client state:** TanStack Router search params only. No new `@sudosos/ui` primitives; the overview unfolds its rows with `Collapse`, the VAT groups use `DataTable`.
 - **Scenario CLI (`backend/cli/scenario/backoffice-financial-reporting.ts`):** `arrange-october` builds the fixture through the owning services (Stripe payments through `StripeWebhookService` with synthetic events), dates the rows with `setCreatedAt` and clears the balance caches. `set-high-vat-group --vat-group-id`. Reuses `arrange-custom-role`, `arrange-organ-member`, `arrange-vat-group`, `arrange-product`, `delete-user`, `set-maintenance` and `verify-balances`.
 
 ## 7. Verification Checklist (Stage B Definition of Done)
@@ -270,10 +270,10 @@ Proof screenshots: S1 (light and dark, `1280x800`), S3 (dialog and result), S6 (
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] `N1`-`N6` answered (2026-12-24). No backend blockers.
 - [ ] Backported to `backend/docs/content/general/`: that the SudoSOS balance is one post in the BAC books, the period rule for seller payouts, and the Stripe drift.
-- [ ] Playwright specs cover `S1`-`S8` with ARIA handles under `NODE_ENV=test`.
-- [ ] Unit tests cover every `*.pure.ts` and the domain wrappers' invalidation.
-- [ ] Each tab has loading, empty, failed and loaded stories, and a test that loading and loaded have the same size.
-- [ ] `pnpm check` and `pnpm verify backoffice/financial-reporting` pass, with proof in `e2e/proof/`.
+- [x] Playwright specs cover `S1`-`S8` with ARIA handles under `NODE_ENV=test`.
+- [x] Unit tests cover every `*.pure.ts` and the domain wrappers' invalidation.
+- [x] Each tab has loading, empty, failed and loaded stories, and a test that loading and loaded have the same size.
+- [x] `pnpm check` and `pnpm verify backoffice/financial-reporting` pass, with proof in `e2e/proof/`.
 - [ ] Project #14 Draft card moved to `In Review`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
