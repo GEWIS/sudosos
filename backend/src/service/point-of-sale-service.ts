@@ -60,6 +60,8 @@ import TillPairingService from './till-pairing-service';
 import { currentRevisionSubQuery, nextRevision } from '../helpers/revisions';
 import { lockRows } from '../helpers/lock-users';
 import JsonWebToken from '../authentication/json-web-token';
+import { applyCashierRoleAuthorization } from '../helpers/pos-authorization';
+import TermsOfServiceService from './terms-of-service-service';
 
 export interface PointOfSaleParameters {
   pointOfSaleId?: number;
@@ -322,24 +324,61 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * Returns a point of sale and its owner's organ memberships, for the associates endpoint.
-   * Memberships of deleted users are left out; the rest are sorted by index.
+   * Returns a point of sale and the users who may ring up a sale for someone else on it:
+   * eligible members of the owning organ, ordered by index, and eligible users authorised
+   * through its cashier roles, for the associates endpoint.
    * @param pointOfSaleId - The point of sale to return.
    */
   public async getPointOfSaleAssociates(
     pointOfSaleId: number,
-  ): Promise<{ pointOfSale: PointOfSale; ownerMembers: OrganMembership[] } | undefined> {
+  ): Promise<{
+    pointOfSale: PointOfSale;
+    ownerMembers: OrganMembership[];
+    cashiers: User[];
+  } | undefined> {
     const pointOfSale = await this.manager.findOne(PointOfSale, {
       where: { id: pointOfSaleId },
       relations: { cashierRoles: true, ...UserService.getRelations<PointOfSale>({ base: 'owner' }) },
     });
     if (!pointOfSale) return undefined;
-    const ownerMembers = await this.manager.find(OrganMembership, {
+
+    const ownerMemberships = await this.manager.find(OrganMembership, {
       where: { organId: pointOfSale.owner.id, user: { deleted: false } },
       relations: UserService.getRelations<OrganMembership>(),
       order: { index: 'ASC' },
     });
-    return { pointOfSale, ownerMembers };
+
+    const cashierCandidates = await applyCashierRoleAuthorization(
+      this.manager.createQueryBuilder(User, 'user')
+        .leftJoinAndSelect('user.pointOfSale', 'pointOfSale')
+        .leftJoinAndSelect('user.memberUser', 'memberUser')
+        .where('user.type != :posType', { posType: UserType.POINT_OF_SALE })
+        .orderBy('user.id', 'DESC'),
+      'user',
+      pointOfSale,
+    ).getMany();
+
+    const eligibleIds = await this.eligibleAssociateUserIds([
+      ...ownerMemberships.map((membership) => membership.user),
+      ...cashierCandidates,
+    ]);
+
+    return {
+      pointOfSale,
+      ownerMembers: ownerMemberships.filter((membership) => eligibleIds.has(membership.userId)),
+      cashiers: cashierCandidates.filter((user) => eligibleIds.has(user.id)),
+    };
+  }
+
+  /**
+   * The ids of the users who may take part in a new sale: active, not deleted, and having
+   * accepted the current terms of service when they are required to.
+   * @param users - The candidate users.
+   */
+  private async eligibleAssociateUserIds(users: User[]): Promise<Set<number>> {
+    const active = users.filter((user) => user.active && !user.deleted);
+    if (active.length === 0) return new Set();
+    return new TermsOfServiceService(this.manager).getUsersAcceptedCurrent(active);
   }
 
   /**

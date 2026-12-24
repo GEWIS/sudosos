@@ -32,6 +32,7 @@ import { PaginationResult } from '../../helpers/pagination';
 
 /**
  * @typedef {allOf|BaseResponse} BaseTransactionResponse
+ * @property {integer} version.required - The stored version, incremented on every correction.
  * @property {BaseUserResponse} from.required - The account from which the transaction
  * is subtracted.
  * @property {BaseUserResponse} createdBy - The user that created the transaction, if not
@@ -41,17 +42,22 @@ import { PaginationResult } from '../../helpers/pagination';
  * @property {DineroObject} value.required - Total sum of subtransactions
  * @property {boolean} paidByTerminal.required - Whether this transaction was paid with a
  * card terminal. Such transactions cannot be edited or deleted.
+ * @property {Array<SubTransactionResponse>} subTransactions - The subtransactions belonging
+ * to this transaction. Only present when `includeProducts` is true.
  */
 export interface BaseTransactionResponse extends BaseResponse {
+  version: number,
   from: BaseUserResponse,
   createdBy?: BaseUserResponse,
   pointOfSale: BasePointOfSaleResponse,
   value: DineroObject,
   paidByTerminal: boolean,
+  subTransactions?: SubTransactionResponse[],
 }
 
 /**
  * @typedef {allOf|BaseResponse} TransactionResponse
+ * @property {integer} version.required - The stored version, incremented on every correction.
  * @property {BaseUserResponse} from.required - The account from which the transaction
  * is subtracted.
  * @property {BaseUserResponse} createdBy - The user that created the transaction, if not
@@ -66,12 +72,34 @@ export interface BaseTransactionResponse extends BaseResponse {
  * card terminal. Such transactions cannot be edited or deleted.
  */
 export interface TransactionResponse extends BaseResponse {
+  version: number,
   from: BaseUserResponse,
   createdBy?: BaseUserResponse,
   subTransactions: SubTransactionResponse[],
   pointOfSale: BasePointOfSaleResponse,
   totalPriceInclVat: DineroObject,
   paidByTerminal: boolean,
+}
+
+/**
+ * Payload of the `transaction:deleted` WebSocket event. Its version is one higher than
+ * the last stored version of the deleted transaction.
+ */
+export interface TransactionDeletedResponse {
+  id: number,
+  version: number,
+  pointOfSale: { id: number },
+  from: { id: number },
+}
+
+/**
+ * Payload of the `transaction:reassigned` WebSocket event, sent only to the previous
+ * buyer's room when a correction moves the transaction to another buyer.
+ */
+export interface TransactionReassignedResponse {
+  id: number,
+  version: number,
+  from: { id: number },
 }
 
 /**

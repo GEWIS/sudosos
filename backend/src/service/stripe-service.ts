@@ -22,7 +22,6 @@
  * @module stripe
  */
 
-import { createHash } from 'crypto';
 import Stripe from 'stripe';
 import { Dinero } from 'dinero.js';
 import User from '../entity/user/user';
@@ -48,11 +47,18 @@ import { AppDataSource } from '../database/app-data-source';
 import BalanceService from './balance-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
-import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViolationError } from '../errors';
+import {
+  ConfigurationError,
+  ConflictError,
+  ExternalServiceError,
+  InvalidStateTransitionError,
+  InvariantViolationError,
+} from '../errors';
 import {
   hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentProcessing,
 } from '../helpers/payment-intent-state';
 import { getConfiguredLogger } from '../helpers/logging';
+import { hashIdempotencyKey } from '../helpers/idempotency-key';
 
 export { STRIPE_API_VERSION };
 
@@ -554,12 +560,6 @@ export default class StripeService extends WithManager {
     return paymentIntent;
   }
 
-  private static hashIdempotencyKey(idempotencyKey: string): string {
-    // Store a fixed lowercase hex digest so MariaDB's case-insensitive collation never
-    // collapses distinct keys like "Abc" and "abc".
-    return createHash('sha256').update(idempotencyKey).digest('hex');
-  }
-
   private static async saveDeposit(
     manager: EntityManager,
     stripePaymentIntent: StripePaymentIntent,
@@ -591,7 +591,7 @@ export default class StripeService extends WithManager {
     user: User, amount: Dinero, metadata?: Record<string, any>, idempotencyKey?: string,
   ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
     // The key is not passed on to Stripe, which replays a saved 500 for the same key for a day.
-    const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
+    const storedKey = idempotencyKey === undefined ? null : hashIdempotencyKey(idempotencyKey);
     // Webhooks must only see a committed wallet intent together with its recipient.
     const { linked, clientSecret } = await this.createStripePaymentIntent(
       user, amount, 'digital', metadata,
@@ -620,7 +620,7 @@ export default class StripeService extends WithManager {
   public async startStripeDeposit(
     user: User, amount: Dinero, idempotencyKey?: string,
   ): Promise<StartStripeDepositResult> {
-    const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
+    const storedKey = idempotencyKey === undefined ? null : hashIdempotencyKey(idempotencyKey);
 
     const result = await StripeService.withDepositLock(user.id, async () => {
       // Check first, so a refused start creates no intent at Stripe.
@@ -781,15 +781,28 @@ export default class StripeService extends WithManager {
    * Terminal reader, freeing it up for a new payment.
    * @param readerId - The Stripe reader ID whose current action should be cancelled.
    * @returns The updated Stripe reader.
+   * @throws InvalidStateTransitionError if the reader is authorising a presented card: Stripe
+   *   answers `terminal_reader_busy` and the action cannot be cancelled until it finishes.
    */
   public async cancelTerminalAction(readerId: string) {
-    const terminal = await this.stripe.terminal.readers.cancelAction(readerId);
-    return terminal;
+    try {
+      return await this.stripe.terminal.readers.cancelAction(readerId);
+    } catch (error) {
+      const stripeError = error as { code?: string };
+      if (stripeError?.code === 'terminal_reader_busy') {
+        throw new InvalidStateTransitionError(
+          'Terminal Payment cannot be cancelled, because the terminal reader is processing a card.',
+        );
+      }
+      throw error;
+    }
   }
 
   /**
    * Cancel a payment intent on Stripe. Note that this will trigger a webhook
    * by Stripe, which should be handled correctly to prevent infinite loops.
+   * Stripe errors propagate unchanged, including `payment_intent_unexpected_state`
+   * with the current intent status, so callers can decide whether refusing is a conflict.
    */
   public async cancelPaymentIntent(paymentIntent: StripePaymentIntent) {
     paymentIntent.cancelledWithAPI = true;
@@ -823,8 +836,9 @@ export default class StripeService extends WithManager {
    * Instruct a Stripe Terminal reader to start collecting payment for the
    * given payment intent.
    * WATCH OUT: when a terminal is already processing a payment, this "new"
-   * payment will silently override the existing payment! Only call this
-   * method when you are sure that the reader is available.
+   * payment will silently override the existing payment. Only call this while
+   * holding the reader's TerminalReaderClaim and after confirming the reader
+   * is available; TerminalPaymentService.startTerminalPayment does both.
    * @param terminalId - The Stripe reader ID that should process the payment.
    * @param paymentIntent - The Stripe ID of the payment intent to collect.
    */

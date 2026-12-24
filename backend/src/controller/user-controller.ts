@@ -52,13 +52,17 @@ import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
 import UpdatePinRequest from './request/update-pin-request';
 import UserService, { AcceptTosResult } from '../service/user-service';
+import UserSearchService from '../service/user-search-service';
+import { getPointOfSaleRelation } from '../service/websocket/pos-relation-helper';
 import { parseGetContainerFilters } from './request/filters/container-filters';
 import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
 import { parseGetProductFilters } from './request/filters/product-filters';
 import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
 import { parseGetTransferFilters } from './request/filters/transfer-filters';
-import { parseGetFinancialMutationsFilters, parseGetUsersFilters } from './request/filters/user-filters';
-import { asFromAndTillDate, asNumber, asReturnFileType } from '../helpers/validators';
+import {
+  parseGetFinancialMutationsFilters, parseGetUsersFilters, parseUserSearchFilters, parseUserSearchPagination,
+} from './request/filters/user-filters';
+import { asFromAndTillDate, asNumber, asReturnFileType, asStrictBoolean } from '../helpers/validators';
 import { createUserRequestSpecFactory } from './request/validators/user-request-spec';
 import userTokenInOrgan from '../helpers/token-helper';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
@@ -179,6 +183,15 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName'],
           ),
           handler: this.findUserNfc.bind(this),
+        },
+      },
+      '/search': {
+        GET: {
+          policy: this.canSearchUsers.bind(this),
+          handler: this.searchUsers.bind(this),
+          // The till searches with its own full token, also when someone who signed in there
+          // charges another person. The lesser token of that person is never needed.
+          restrictions: { lesser: false },
         },
       },
       '/recently-charged': {
@@ -1415,6 +1428,7 @@ export default class UserController extends BaseController {
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
    * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
+   * @param {boolean} includeProducts.query - Include products, containers and sellers for each transaction (defaults to false)
    * @security JWT
    * @return {PaginatedBaseTransactionResponse} 200 - List of transactions.
    * @return {UserErrorResponse} 400 - Validation error
@@ -1428,14 +1442,17 @@ export default class UserController extends BaseController {
     const query = this.parseQueryOrRespond(res, () => ({
       filters: parseGetTransactionsFilters(req),
       pagination: parseRequestPagination(req),
+      includeProducts: asStrictBoolean(req.query.includeProducts, 'includeProducts') ?? false,
     }));
     if (!query) return;
-    const { filters, pagination } = query;
+    const { filters, pagination, includeProducts } = query;
 
     try {
       const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
       if (!user) return;
-      const [transactions, count] = await new TransactionService().getTransactions(filters, pagination, user);
+      const [transactions, count] = await new TransactionService().getTransactions(
+        filters, pagination, user, undefined, { includeProducts },
+      );
       const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
 
       res.status(200).json(toResponse(records, count, pagination));
@@ -2225,6 +2242,80 @@ export default class UserController extends BaseController {
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('user.update_type.failed', e);
+    }
+  }
+
+  /**
+   * Whether the caller may list users and, for a search at a point of sale, also see the purchases
+   * made there. The results show those purchases, both as latest purchase and in their order.
+   */
+  private async canSearchUsers(req: RequestWithToken): Promise<boolean> {
+    const canListUsers = await this.roleManager.can(
+      req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName'],
+    );
+    if (!canListUsers) return false;
+
+    let pointOfSaleId: number | undefined;
+    try {
+      ({ pointOfSaleId } = parseUserSearchFilters(req));
+    } catch {
+      // The handler parses the same query and answers 400.
+      return true;
+    }
+    if (pointOfSaleId === undefined) return true;
+
+    const relation = await getPointOfSaleRelation(req.token.user.id, req.token, pointOfSaleId);
+    return this.roleManager.can(req.token.roles, 'get', relation, 'Transaction', ['*']);
+  }
+
+  /**
+   * GET /users/search
+   * @summary Search for the person who is buying, with the most likely buyer first.
+   * Only returns active users that can buy. Every word in the search has to match the first name,
+   * last name, nickname or member number; accents, case and small typos are ignored. The best
+   * matching names come first, but someone who bought recently and often in the last 90 days can
+   * pass a slightly better match. A complete name always comes first. Without a search, returns the
+   * buyers of the last 90 days at the point of sale, latest first.
+   * @operationId searchUsers
+   * @tags users - Operations of the user controller
+   * @param {string} search.query - The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+   * @param {integer} pointOfSaleId.query - The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+   * @param {integer} take.query - How many users the endpoint should return, at most 100
+   * @param {integer} skip.query - How many users should be skipped (for pagination)
+   * @security JWT
+   * @return {PaginatedUserSearchResponse} 200 - The users found
+   * @return {UserErrorResponse} 400 - Validation error (`INVALID_FILTER`)
+   * @return {UserErrorResponse} 404 - The point of sale does not exist (`POS_NOT_FOUND`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async searchUsers(req: RequestWithToken, res: Response): Promise<void> {
+    this.logger.trace('user.search');
+
+    const query = this.parseQueryOrRespond(res, () => ({
+      filters: parseUserSearchFilters(req),
+      pagination: parseUserSearchPagination(req),
+    }));
+    if (!query) return;
+    const { filters, pagination } = query;
+
+    try {
+      const { pointOfSaleId } = filters;
+      if (pointOfSaleId !== undefined && !(await new PointOfSaleService().getSinglePointOfSale(pointOfSaleId))) {
+        sendError<UserErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
+        return;
+      }
+
+      // The order would otherwise tell a till who buys at other points of sale.
+      const rankByAllPurchases = await this.roleManager.can(req.token.roles, 'get', 'all', 'Transaction', ['*']);
+      const [results, count] = await new UserSearchService().searchUsers(filters, pagination, { rankByAllPurchases });
+      const tosStatuses = await new TermsOfServiceService().getUsersTosStatus(results.map(({ user }) => user));
+      const records = results.map((result) => UserSearchService.asUserSearchResponse(
+        result, tosStatuses.get(result.user.id),
+      ));
+      res.status(200).json(toResponse(records, count, pagination));
+    } catch (e) {
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      this.logger.error('user.search.failed', e);
     }
   }
 

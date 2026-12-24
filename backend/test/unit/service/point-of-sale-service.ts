@@ -24,11 +24,17 @@ import { SwaggerSpecification } from 'swagger-model-validator';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import User, { UserType } from '../../../src/entity/user/user';
+import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
 import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import Container from '../../../src/entity/container/container';
 import ContainerRevision from '../../../src/entity/container/container-revision';
 import ProductRevision from '../../../src/entity/product/product-revision';
 import Product from '../../../src/entity/product/product';
+import Role from '../../../src/entity/rbac/role';
+import RoleUserType from '../../../src/entity/rbac/role-user-type';
+import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import TransactionService from '../../../src/service/transaction-service';
+import { SELLER_ROLE } from '../../../src/rbac/default-roles';
 import { ConflictError, NotFoundError } from '../../../src/errors';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
@@ -56,6 +62,7 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import RbacSeeder, { SeededRole } from '../../seed/rbac-seeder';
 import { ContainerSeeder, PointOfSaleSeeder, ProductSeeder, UserSeeder } from '../../seed';
+import { acceptCurrentTos } from '../../helpers/user-factory';
 
 /**
  * Test if all the point of sale responses are part of the point of sale set array.
@@ -860,6 +867,256 @@ describe('PointOfSaleService', async (): Promise<void> => {
         await till.cleanup();
         await otherTill.cleanup();
       }
+    });
+  });
+  describe('getPointOfSaleAssociates function', () => {
+    let ownerOrgan: User;
+    let otherOrgan: User;
+    let deletedOrgan: User;
+    let posUser: User;
+    let posWithoutRolesUser: User;
+    let pos: PointOfSale;
+    let posWithoutRoles: PointOfSale;
+    let cashierRole: Role;
+    let sellerRole: Role;
+
+    let ownerMemberKept: User;
+    let ownerMemberInactive: User;
+    let ownerMemberDeleted: User;
+    let ownerMemberTosMissing: User;
+    let ownerMemberTosAccepted: User;
+    let ownerCashierBoth: User;
+
+    let cashierAssigned: User;
+    let cashierInactive: User;
+    let cashierDeleted: User;
+    let cashierTosMissing: User;
+    let cashierTosAccepted: User;
+    let cashierNotRequired: User;
+    let typeBoundUser: User;
+    let otherOrganMember: User;
+    let deletedOrganMember: User;
+    let nonCandidate: User;
+
+    const createUser = (firstName: string, options: Partial<User>): Promise<User> => User.save(Object.assign(new User(), {
+      firstName,
+      lastName: 'Associates',
+      active: true,
+      deleted: false,
+      tosRequired: false,
+      ...options,
+    }));
+
+    beforeAll(async () => {
+      ownerOrgan = await createUser('Associates owner organ', { type: UserType.ORGAN });
+      otherOrgan = await createUser('Associates other organ', { type: UserType.ORGAN });
+      deletedOrgan = await createUser('Associates deleted organ', { type: UserType.ORGAN, deleted: true });
+      posUser = await createUser('Associates POS user', { type: UserType.POINT_OF_SALE });
+      posWithoutRolesUser = await createUser('Associates empty POS user', { type: UserType.POINT_OF_SALE });
+
+      ownerMemberKept = await createUser('Associates owner member kept', { type: UserType.MEMBER });
+      ownerMemberInactive = await createUser('Associates owner member inactive', {
+        type: UserType.MEMBER, active: false,
+      });
+      ownerMemberDeleted = await createUser('Associates owner member deleted', {
+        type: UserType.MEMBER, deleted: true,
+      });
+      ownerMemberTosMissing = await createUser('Associates owner member without TOS', {
+        type: UserType.MEMBER, tosRequired: true,
+      });
+      ownerMemberTosAccepted = await createUser('Associates owner member with TOS', {
+        type: UserType.MEMBER, tosRequired: true,
+      });
+      ownerCashierBoth = await createUser('Associates owner member cashier', { type: UserType.MEMBER });
+
+      cashierAssigned = await createUser('Associates assigned cashier', { type: UserType.MEMBER });
+      cashierInactive = await createUser('Associates inactive cashier', {
+        type: UserType.MEMBER, active: false,
+      });
+      cashierDeleted = await createUser('Associates deleted cashier', {
+        type: UserType.MEMBER, deleted: true,
+      });
+      cashierTosMissing = await createUser('Associates cashier without TOS', {
+        type: UserType.MEMBER, tosRequired: true,
+      });
+      cashierTosAccepted = await createUser('Associates cashier with TOS', {
+        type: UserType.MEMBER, tosRequired: true,
+      });
+      cashierNotRequired = await createUser('Associates cashier without TOS requirement', {
+        type: UserType.MEMBER,
+      });
+      typeBoundUser = await createUser('Associates typed cashier', { type: UserType.INTEGRATION });
+      otherOrganMember = await createUser('Associates other organ member', { type: UserType.MEMBER });
+      deletedOrganMember = await createUser('Associates deleted organ member', { type: UserType.MEMBER });
+      nonCandidate = await createUser('Associates unrelated user', { type: UserType.MEMBER });
+
+      cashierRole = await Role.save(Object.assign(new Role(), {
+        name: 'Associates cashier role',
+        systemDefault: false,
+      }));
+      sellerRole = await Role.save(Object.assign(new Role(), {
+        name: SELLER_ROLE,
+        systemDefault: true,
+      }));
+      await RoleUserType.save({ roleId: cashierRole.id, userType: UserType.INTEGRATION } as RoleUserType);
+
+      await AssignedRole.save([
+        ownerCashierBoth,
+        cashierAssigned,
+        cashierInactive,
+        cashierDeleted,
+        cashierTosMissing,
+        cashierTosAccepted,
+        cashierNotRequired,
+        posUser,
+      ].map((user) => Object.assign(new AssignedRole(), { userId: user.id, roleId: cashierRole.id })));
+
+      await OrganMembership.save([
+        { userId: ownerMemberInactive.id, organId: ownerOrgan.id, index: 0 },
+        { userId: ownerMemberDeleted.id, organId: ownerOrgan.id, index: 1 },
+        { userId: ownerMemberTosMissing.id, organId: ownerOrgan.id, index: 2 },
+        { userId: ownerMemberTosAccepted.id, organId: ownerOrgan.id, index: 3 },
+        { userId: ownerMemberKept.id, organId: ownerOrgan.id, index: 5 },
+        { userId: ownerCashierBoth.id, organId: ownerOrgan.id, index: 6 },
+        { userId: otherOrganMember.id, organId: otherOrgan.id, index: 0 },
+        { userId: ownerCashierBoth.id, organId: otherOrgan.id, index: 1 },
+        { userId: deletedOrganMember.id, organId: deletedOrgan.id, index: 0 },
+      ].map((membership) => Object.assign(new OrganMembership(), membership)));
+
+      await acceptCurrentTos(ownerMemberTosAccepted, cashierTosAccepted);
+
+      pos = await PointOfSale.save(Object.assign(new PointOfSale(), {
+        owner: ownerOrgan,
+        user: posUser,
+      }));
+      pos.cashierRoles = [cashierRole, sellerRole];
+      pos = await PointOfSale.save(pos);
+      pos = await PointOfSale.findOneOrFail({
+        where: { id: pos.id },
+        relations: { owner: true, user: true, cashierRoles: true },
+      });
+
+      posWithoutRoles = await PointOfSale.save(Object.assign(new PointOfSale(), {
+        owner: ownerOrgan,
+        user: posWithoutRolesUser,
+      }));
+    });
+
+    afterAll(async () => {
+      const users = [
+        ownerOrgan, otherOrgan, deletedOrgan, posUser, posWithoutRolesUser,
+        ownerMemberKept, ownerMemberInactive, ownerMemberDeleted, ownerMemberTosMissing,
+        ownerMemberTosAccepted, ownerCashierBoth,
+        cashierAssigned, cashierInactive, cashierDeleted, cashierTosMissing,
+        cashierTosAccepted, cashierNotRequired, typeBoundUser, otherOrganMember,
+        deletedOrganMember, nonCandidate,
+      ];
+      await PointOfSale.delete({ id: In([pos.id, posWithoutRoles.id]) });
+      await OrganMembership.delete({ userId: In(users.map((user) => user.id)) });
+      await AssignedRole.delete({ roleId: In([cashierRole.id]) });
+      await RoleUserType.delete({ roleId: cashierRole.id });
+      await TermsOfServiceAcceptance.delete({ userId: In(users.map((user) => user.id)) });
+      await User.delete({ id: In(users.map((user) => user.id)) });
+      await Role.delete({ id: In([cashierRole.id, sellerRole.id]) });
+    });
+
+    it('should return eligible owner members by index and eligible cashiers once', async () => {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(pos.id);
+      expect(associates).to.not.be.undefined;
+      expect(associates.pointOfSale.id).to.equal(pos.id);
+      expect(associates.ownerMembers.map((member) => member.userId)).to.deep.equal([
+        ownerMemberTosAccepted.id,
+        ownerMemberKept.id,
+        ownerCashierBoth.id,
+      ]);
+      expect(associates.ownerMembers.map((member) => member.index)).to.deep.equal([3, 5, 6]);
+
+      const cashierIds = associates.cashiers.map((user) => user.id);
+      expect(cashierIds).to.deep.equalInAnyOrder([
+        cashierAssigned.id,
+        cashierTosAccepted.id,
+        cashierNotRequired.id,
+        typeBoundUser.id,
+        ownerCashierBoth.id,
+        ownerMemberKept.id,
+        ownerMemberTosAccepted.id,
+        otherOrganMember.id,
+      ]);
+      expect(new Set(cashierIds).size).to.equal(cashierIds.length);
+      expect(cashierIds.filter((id) => id === ownerCashierBoth.id)).to.have.length(1);
+      expect(associates.ownerMembers.filter((member) => member.userId === ownerCashierBoth.id)).to.have.length(1);
+    });
+
+    it('should leave out inactive, deleted, terms-blocked and POINT_OF_SALE users', async () => {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(pos.id);
+      const ownerMemberIds = associates.ownerMembers.map((member) => member.userId);
+      const cashierIds = associates.cashiers.map((user) => user.id);
+
+      [ownerMemberInactive, ownerMemberDeleted, ownerMemberTosMissing].forEach((user) => {
+        expect(ownerMemberIds).to.not.include(user.id);
+        expect(cashierIds).to.not.include(user.id);
+      });
+      [
+        cashierInactive, cashierDeleted, cashierTosMissing, deletedOrganMember, posUser, nonCandidate,
+      ].forEach((user) => {
+        expect(cashierIds).to.not.include(user.id);
+      });
+    });
+
+    it('should keep users who need not accept the terms while leaving out required ones who did not accept', async () => {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(pos.id);
+      const ownerMemberIds = associates.ownerMembers.map((member) => member.userId);
+      const cashierIds = associates.cashiers.map((user) => user.id);
+
+      expect(ownerMemberIds).to.include(ownerMemberKept.id);
+      expect(cashierIds).to.include(cashierNotRequired.id);
+      expect(ownerMemberIds).to.not.include(ownerMemberTosMissing.id);
+      expect(cashierIds).to.not.include(cashierTosMissing.id);
+    });
+
+    it('should list a bound user type and a non-deleted organ member when Seller is a cashier role', async () => {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(pos.id);
+      const cashierIds = associates.cashiers.map((user) => user.id);
+
+      expect(cashierIds).to.include(typeBoundUser.id);
+      expect(cashierIds).to.include(otherOrganMember.id);
+      expect(cashierIds).to.not.include(deletedOrganMember.id);
+    });
+
+    it('should return no cashiers when the point of sale has no cashier roles', async () => {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(posWithoutRoles.id);
+      expect(associates).to.not.be.undefined;
+      expect(associates.cashiers).to.deep.equal([]);
+      expect(associates.ownerMembers.map((member) => member.userId)).to.deep.equal([
+        ownerMemberTosAccepted.id,
+        ownerMemberKept.id,
+        ownerCashierBoth.id,
+      ]);
+    });
+
+    it('should agree with isAuthorizedForPos and the new-sale user checks for every candidate', async () => {
+      const associates = await new PointOfSaleService().getPointOfSaleAssociates(pos.id);
+      const ownerMemberIds = new Set(associates.ownerMembers.map((member) => member.userId));
+      const cashierIds = new Set(associates.cashiers.map((user) => user.id));
+      const acceptedRequiredIds = new Set([ownerMemberTosAccepted.id, cashierTosAccepted.id]);
+      const candidates = [
+        ownerMemberKept, ownerMemberInactive, ownerMemberDeleted, ownerMemberTosMissing,
+        ownerMemberTosAccepted, ownerCashierBoth,
+        cashierAssigned, cashierInactive, cashierDeleted, cashierTosMissing,
+        cashierTosAccepted, cashierNotRequired, typeBoundUser, otherOrganMember,
+        deletedOrganMember, nonCandidate,
+      ];
+
+      for (const user of candidates) {
+        const eligible = user.active && !user.deleted
+          && (!user.tosRequired || acceptedRequiredIds.has(user.id));
+        const authorized = await new TransactionService().isAuthorizedForPos(user, pos);
+        const listed = ownerMemberIds.has(user.id) || cashierIds.has(user.id);
+        expect(listed, `${user.firstName} (${user.id})`).to.equal(authorized && eligible);
+      }
+
+      expect(await new TransactionService().isAuthorizedForPos(posUser, pos)).to.be.true;
+      expect(cashierIds).to.not.include(posUser.id);
     });
   });
   describe('point of sale without containers', () => {

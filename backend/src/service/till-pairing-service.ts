@@ -24,7 +24,6 @@
  */
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { QueryFailedError } from 'typeorm';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import TillPairingSession, {
   TILL_PAIRING_MAX_FAILED_ATTEMPTS,
@@ -38,6 +37,7 @@ import PointOfSaleService from './point-of-sale-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import Config from '../config';
 import { lockRows } from '../helpers/lock-users';
+import { isUniqueViolation } from '../helpers/database';
 import { InvariantViolationError } from '../errors';
 import {
   TillPairingPendingResponse,
@@ -133,13 +133,6 @@ export default class TillPairingService extends WithManager {
       || status === TillPairingSessionStatus.APPROVED;
   }
 
-  private static isUniqueViolation(error: unknown): boolean {
-    if (!(error instanceof QueryFailedError)) return false;
-    const { driverError } = error;
-    return typeof driverError === 'object' && driverError !== null && 'code' in driverError
-      && (driverError.code === 'ER_DUP_ENTRY' || driverError.code === 'SQLITE_CONSTRAINT_UNIQUE');
-  }
-
   private static refusalFor(session: TillPairingSession): TillPairingConfirmResult {
     switch (session.status) {
       case TillPairingSessionStatus.APPROVED:
@@ -189,7 +182,7 @@ export default class TillPairingService extends WithManager {
         },
       );
     } catch (error) {
-      if (TillPairingService.isUniqueViolation(error)) return undefined;
+      if (isUniqueViolation(error)) return undefined;
       throw error;
     }
   }

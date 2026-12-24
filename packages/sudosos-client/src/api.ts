@@ -1596,11 +1596,11 @@ export interface BaseTransactionResponse {
      */
     'updatedAt'?: string;
     /**
-     * The version of the entity.
+     * The stored version, incremented on every correction.
      * @type {number}
      * @memberof BaseTransactionResponse
      */
-    'version'?: number;
+    'version': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -1631,6 +1631,12 @@ export interface BaseTransactionResponse {
      * @memberof BaseTransactionResponse
      */
     'paidByTerminal': boolean;
+    /**
+     * The subtransactions belonging to this transaction. Only present when `includeProducts` is true.
+     * @type {Array<SubTransactionResponse>}
+     * @memberof BaseTransactionResponse
+     */
+    'subTransactions'?: Array<SubTransactionResponse>;
 }
 /**
  * 
@@ -2391,6 +2397,12 @@ export interface CreateTerminalPaymentRequest {
      */
     'transaction': TransactionRequest;
 }
+/**
+ * @type CreateTransaction400Response
+ * @export
+ */
+export type CreateTransaction400Response = TransactionErrorResponse | ValidationResponse;
+
 /**
  * 
  * @export
@@ -4772,6 +4784,25 @@ export interface PaginatedUserResponse {
 /**
  * 
  * @export
+ * @interface PaginatedUserSearchResponse
+ */
+export interface PaginatedUserSearchResponse {
+    /**
+     * 
+     * @type {PaginationResult}
+     * @memberof PaginatedUserSearchResponse
+     */
+    '_pagination': PaginationResult;
+    /**
+     * The users found, most likely buyer first
+     * @type {Array<UserSearchResponse>}
+     * @memberof PaginatedUserSearchResponse
+     */
+    'records': Array<UserSearchResponse>;
+}
+/**
+ * 
+ * @export
  * @interface PaginatedUserToFineResponse
  */
 export interface PaginatedUserToFineResponse {
@@ -5345,7 +5376,7 @@ export interface PointOfSaleAssociateResponse {
     'email'?: string;
 }
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles).
+ * API Response describing who is associated with a `point of sale`: the organ that owns it and the users who may ring up a sale for someone else on it.
  * @export
  * @interface PointOfSaleAssociateUsersResponse
  */
@@ -5357,13 +5388,13 @@ export interface PointOfSaleAssociateUsersResponse {
      */
     'owner': PointOfSaleAssociateResponse;
     /**
-     * Members that belong to the owner with stable indices
+     * Active, non-deleted members of the owning organ who accepted the current terms of service when required, with stable indices
      * @type {Array<UserWithIndex>}
      * @memberof PointOfSaleAssociateUsersResponse
      */
     'ownerMembers': Array<UserWithIndex>;
     /**
-     * Users that belong to at least one cashier role of this point of sale
+     * Active, non-deleted users authorised to sell through the POS\'s cashier roles who accepted the current terms of service when required
      * @type {Array<PointOfSaleAssociateResponse>}
      * @memberof PointOfSaleAssociateUsersResponse
      */
@@ -7923,6 +7954,8 @@ export const TransactionErrorResponseCodeEnum = {
     InvalidPosToken: 'INVALID_POS_TOKEN',
     InvalidTransaction: 'INVALID_TRANSACTION',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
+    IdempotencyKeyReused: 'IDEMPOTENCY_KEY_REUSED',
+    TransactionDeleted: 'TRANSACTION_DELETED',
     TransactionNotFound: 'TRANSACTION_NOT_FOUND',
     TransactionUpdateFailed: 'TRANSACTION_UPDATE_FAILED',
     TerminalPaidTransaction: 'TERMINAL_PAID_TRANSACTION',
@@ -7995,11 +8028,11 @@ export interface TransactionResponse {
      */
     'updatedAt'?: string;
     /**
-     * The version of the entity.
+     * The stored version, incremented on every correction.
      * @type {number}
      * @memberof TransactionResponse
      */
-    'version'?: number;
+    'version': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -9075,7 +9108,8 @@ export const UserErrorResponseCodeEnum = {
     PdfServiceFailed: 'PDF_SERVICE_FAILED',
     RoleEscalation: 'ROLE_ESCALATION',
     RoleManagementLockout: 'ROLE_MANAGEMENT_LOCKOUT',
-    ReportedWaiver: 'REPORTED_WAIVER'
+    ReportedWaiver: 'REPORTED_WAIVER',
+    PosNotFound: 'POS_NOT_FOUND'
 } as const;
 
 export type UserErrorResponseCodeEnum = typeof UserErrorResponseCodeEnum[keyof typeof UserErrorResponseCodeEnum];
@@ -9301,6 +9335,137 @@ export interface UserResponse {
 }
 
 
+/**
+ * 
+ * @export
+ * @interface UserSearchProductResponse
+ */
+export interface UserSearchProductResponse {
+    /**
+     * The name of the product when it was sold
+     * @type {string}
+     * @memberof UserSearchProductResponse
+     */
+    'name': string;
+    /**
+     * How many were sold
+     * @type {number}
+     * @memberof UserSearchProductResponse
+     */
+    'amount': number;
+}
+/**
+ * 
+ * @export
+ * @interface UserSearchResponse
+ */
+export interface UserSearchResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof UserSearchResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof UserSearchResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof UserSearchResponse
+     */
+    'nickname'?: string;
+    /**
+     * The external id of the user (e.g., GEWIS member ID)
+     * @type {number}
+     * @memberof UserSearchResponse
+     */
+    'memberId'?: number;
+    /**
+     * Whether the user is 18+
+     * @type {boolean}
+     * @memberof UserSearchResponse
+     */
+    'ofAge': boolean;
+    /**
+     * 
+     * @type {TermsOfServiceStatus}
+     * @memberof UserSearchResponse
+     */
+    'acceptedToS': TermsOfServiceStatus;
+    /**
+     * 
+     * @type {UserSearchTransactionResponse}
+     * @memberof UserSearchResponse
+     */
+    'latestTransaction'?: UserSearchTransactionResponse;
+}
+
+
+/**
+ * 
+ * @export
+ * @interface UserSearchTransactionResponse
+ */
+export interface UserSearchTransactionResponse {
+    /**
+     * The ID of the transaction
+     * @type {number}
+     * @memberof UserSearchTransactionResponse
+     */
+    'id': number;
+    /**
+     * When the purchase was entered
+     * @type {string}
+     * @memberof UserSearchTransactionResponse
+     */
+    'createdAt': string;
+    /**
+     * 
+     * @type {BaseUserResponse}
+     * @memberof UserSearchTransactionResponse
+     */
+    'createdBy': BaseUserResponse;
+    /**
+     * What was bought
+     * @type {Array<UserSearchProductResponse>}
+     * @memberof UserSearchTransactionResponse
+     */
+    'products': Array<UserSearchProductResponse>;
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof UserSearchTransactionResponse
+     */
+    'totalPriceInclVat': DineroObject;
+}
 /**
  * 
  * @export
@@ -21836,8 +22001,8 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary Returns a Point of Sale\'s associate users
-         * @param {number} id The id of the Point of Sale of which to get the associate users.
+         * @summary Returns the users who may sell on a Point of Sale
+         * @param {number} id The id of the Point of Sale of which to get the eligible sellers.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -21958,10 +22123,12 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
          * @param {number} id The id of the Point of Sale of which to get the transactions.
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [fromId] Only return transactions with this buyer
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getTransactions: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getTransactions: async (id: number, take?: number, skip?: number, fromId?: number, includeProducts?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getTransactions', 'id', id)
             const localVarPath = `/points-of-sale/{id}/transactions`
@@ -21987,6 +22154,14 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (fromId !== undefined) {
+                localVarQueryParameter['fromId'] = fromId;
+            }
+
+            if (includeProducts !== undefined) {
+                localVarQueryParameter['includeProducts'] = includeProducts;
             }
 
 
@@ -22167,8 +22342,8 @@ export const PointsOfSaleApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Returns a Point of Sale\'s associate users
-         * @param {number} id The id of the Point of Sale of which to get the associate users.
+         * @summary Returns the users who may sell on a Point of Sale
+         * @param {number} id The id of the Point of Sale of which to get the eligible sellers.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22211,11 +22386,13 @@ export const PointsOfSaleApiFp = function(configuration?: Configuration) {
          * @param {number} id The id of the Point of Sale of which to get the transactions.
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [fromId] Only return transactions with this buyer
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getTransactions(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(id, take, skip, options);
+        async getTransactions(id: number, take?: number, skip?: number, fromId?: number, includeProducts?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(id, take, skip, fromId, includeProducts, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PointsOfSaleApi.getTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -22309,7 +22486,7 @@ export const PointsOfSaleApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary Returns a Point of Sale\'s associate users
+         * @summary Returns the users who may sell on a Point of Sale
          * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -22345,7 +22522,7 @@ export const PointsOfSaleApiFactory = function (configuration?: Configuration, b
          * @throws {RequiredError}
          */
         getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
-            return localVarFp.getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, requestParameters.fromId, requestParameters.includeProducts, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -22503,7 +22680,7 @@ export interface PointsOfSaleApiGetAllPointsOfSaleRequest {
  */
 export interface PointsOfSaleApiGetPointOfSaleAssociatesRequest {
     /**
-     * The id of the Point of Sale of which to get the associate users.
+     * The id of the Point of Sale of which to get the eligible sellers.
      * @type {number}
      * @memberof PointsOfSaleApiGetPointOfSaleAssociates
      */
@@ -22571,6 +22748,20 @@ export interface PointsOfSaleApiGetTransactionsRequest {
      * @memberof PointsOfSaleApiGetTransactions
      */
     readonly skip?: number
+
+    /**
+     * Only return transactions with this buyer
+     * @type {number}
+     * @memberof PointsOfSaleApiGetTransactions
+     */
+    readonly fromId?: number
+
+    /**
+     * Include products, containers and sellers for each transaction (defaults to false)
+     * @type {boolean}
+     * @memberof PointsOfSaleApiGetTransactions
+     */
+    readonly includeProducts?: boolean
 }
 
 /**
@@ -22677,7 +22868,7 @@ export class PointsOfSaleApi extends BaseAPI {
 
     /**
      * 
-     * @summary Returns a Point of Sale\'s associate users
+     * @summary Returns the users who may sell on a Point of Sale
      * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -22720,7 +22911,7 @@ export class PointsOfSaleApi extends BaseAPI {
      * @memberof PointsOfSaleApi
      */
     public getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return PointsOfSaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return PointsOfSaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, requestParameters.fromId, requestParameters.includeProducts, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -27775,10 +27966,11 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
          * 
          * @summary Creates a new transaction
          * @param {TransactionRequest} transactionRequest The transaction which should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createTransaction: async (transactionRequest: TransactionRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        createTransaction: async (transactionRequest: TransactionRequest, idempotencyKey?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'transactionRequest' is not null or undefined
             assertParamExists('createTransaction', 'transactionRequest', transactionRequest)
             const localVarPath = `/transactions`;
@@ -27796,6 +27988,10 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (idempotencyKey != null) {
+                localVarHeaderParameter['Idempotency-Key'] = String(idempotencyKey);
+            }
 
 
     
@@ -28167,11 +28363,12 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Creates a new transaction
          * @param {TransactionRequest} transactionRequest The transaction which should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async createTransaction(transactionRequest: TransactionRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.createTransaction(transactionRequest, options);
+        async createTransaction(transactionRequest: TransactionRequest, idempotencyKey?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createTransaction(transactionRequest, idempotencyKey, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TransactionsApi.createTransaction']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -28299,7 +28496,7 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
          * @throws {RequiredError}
          */
         createTransaction(requestParameters: TransactionsApiCreateTransactionRequest, options?: RawAxiosRequestConfig): AxiosPromise<TransactionResponse> {
-            return localVarFp.createTransaction(requestParameters.transactionRequest, options).then((request) => request(axios, basePath));
+            return localVarFp.createTransaction(requestParameters.transactionRequest, requestParameters.idempotencyKey, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -28386,6 +28583,13 @@ export interface TransactionsApiCreateTransactionRequest {
      * @memberof TransactionsApiCreateTransaction
      */
     readonly transactionRequest: TransactionRequest
+
+    /**
+     * Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
+     * @type {string}
+     * @memberof TransactionsApiCreateTransaction
+     */
+    readonly idempotencyKey?: string
 }
 
 /**
@@ -28600,7 +28804,7 @@ export class TransactionsApi extends BaseAPI {
      * @memberof TransactionsApi
      */
     public createTransaction(requestParameters: TransactionsApiCreateTransactionRequest, options?: RawAxiosRequestConfig) {
-        return TransactionsApiFp(this.configuration).createTransaction(requestParameters.transactionRequest, options).then((request) => request(this.axios, this.basePath));
+        return TransactionsApiFp(this.configuration).createTransaction(requestParameters.transactionRequest, requestParameters.idempotencyKey, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -31357,10 +31561,11 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, includeProducts?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersTransactions', 'id', id)
             const localVarPath = `/users/{id}/transactions`
@@ -31420,6 +31625,10 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
                 for (const [key, value] of Object.entries(transactionId)) {
                     localVarQueryParameter[key] = value;
                 }
+            }
+
+            if (includeProducts !== undefined) {
+                localVarQueryParameter['includeProducts'] = includeProducts;
             }
 
 
@@ -31665,6 +31874,60 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(patchUserTypeRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+         * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+         * @param {number} [take] How many users the endpoint should return, at most 100
+         * @param {number} [skip] How many users should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchUsers: async (search?: string, pointOfSaleId?: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/users/search`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (search !== undefined) {
+                localVarQueryParameter['search'] = search;
+            }
+
+            if (pointOfSaleId !== undefined) {
+                localVarQueryParameter['pointOfSaleId'] = pointOfSaleId;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -32425,11 +32688,12 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersTransactions(id, fromId, createdById, toId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, options);
+        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, includeProducts?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersTransactions(id, fromId, createdById, toId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, includeProducts, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -32506,6 +32770,22 @@ export const UsersApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.patchUserType(id, patchUserTypeRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.patchUserType']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+         * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+         * @param {number} [take] How many users the endpoint should return, at most 100
+         * @param {number} [skip] How many users should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async searchUsers(search?: string, pointOfSaleId?: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserSearchResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.searchUsers(search, pointOfSaleId, take, skip, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.searchUsers']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -32912,7 +33192,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getUsersTransactions(requestParameters: UsersApiGetUsersTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
-            return localVarFp.getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(axios, basePath));
+            return localVarFp.getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, requestParameters.includeProducts, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -32963,6 +33243,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         patchUserType(requestParameters: UsersApiPatchUserTypeRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserResponse> {
             return localVarFp.patchUserType(requestParameters.id, requestParameters.patchUserTypeRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @param {UsersApiSearchUsersRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchUsers(requestParameters: UsersApiSearchUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserSearchResponse> {
+            return localVarFp.searchUsers(requestParameters.search, requestParameters.pointOfSaleId, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -33938,6 +34228,13 @@ export interface UsersApiGetUsersTransactionsRequest {
      * @memberof UsersApiGetUsersTransactions
      */
     readonly transactionId?: GetAllPayoutRequestsRequestedByIdParameter
+
+    /**
+     * Include products, containers and sellers for each transaction (defaults to false)
+     * @type {boolean}
+     * @memberof UsersApiGetUsersTransactions
+     */
+    readonly includeProducts?: boolean
 }
 
 /**
@@ -34071,6 +34368,41 @@ export interface UsersApiPatchUserTypeRequest {
      * @memberof UsersApiPatchUserType
      */
     readonly patchUserTypeRequest: PatchUserTypeRequest
+}
+
+/**
+ * Request parameters for searchUsers operation in UsersApi.
+ * @export
+ * @interface UsersApiSearchUsersRequest
+ */
+export interface UsersApiSearchUsersRequest {
+    /**
+     * The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+     * @type {string}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly search?: string
+
+    /**
+     * The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+     * @type {number}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly pointOfSaleId?: number
+
+    /**
+     * How many users the endpoint should return, at most 100
+     * @type {number}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly take?: number
+
+    /**
+     * How many users should be skipped (for pagination)
+     * @type {number}
+     * @memberof UsersApiSearchUsers
+     */
+    readonly skip?: number
 }
 
 /**
@@ -34570,7 +34902,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getUsersTransactions(requestParameters: UsersApiGetUsersTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, requestParameters.includeProducts, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -34631,6 +34963,18 @@ export class UsersApi extends BaseAPI {
      */
     public patchUserType(requestParameters: UsersApiPatchUserTypeRequest, options?: RawAxiosRequestConfig) {
         return UsersApiFp(this.configuration).patchUserType(requestParameters.id, requestParameters.patchUserTypeRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+     * @param {UsersApiSearchUsersRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public searchUsers(requestParameters: UsersApiSearchUsersRequest = {}, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).searchUsers(requestParameters.search, requestParameters.pointOfSaleId, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

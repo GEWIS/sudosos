@@ -28,7 +28,7 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import PointOfSaleService, { PointOfSaleParameters } from '../service/point-of-sale-service';
 import ContainerService from '../service/container-service';
-import { asNumber } from '../helpers/validators';
+import { asNumber, asStrictBoolean } from '../helpers/validators';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import {
   CreatePointOfSaleParams,
@@ -54,7 +54,7 @@ import ProductService from '../service/product-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { getRequestBody } from '../helpers/request-body';
 import { getConfiguredLogger } from '../helpers/logging';
-import { ConflictError, NotFoundError } from '../errors';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import User from '../entity/user/user';
 
@@ -437,6 +437,8 @@ export default class PointOfSaleController extends BaseController {
    * @param {integer} id.path.required - The id of the Point of Sale of which to get the transactions.
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
+   * @param {integer} fromId.query - Only return transactions with this buyer
+   * @param {boolean} includeProducts.query - Include products, containers and sellers for each transaction (defaults to false)
    * @security JWT
    * @return {PaginatedBaseTransactionResponse} 200 - The requested Point of Sale transactions
    * @return {PointOfSaleErrorResponse} 400 - Validation error
@@ -450,10 +452,17 @@ export default class PointOfSaleController extends BaseController {
 
     let take;
     let skip;
+    let fromId;
+    let includeProducts;
     try {
       const pagination = parseRequestPagination(req);
       take = pagination.take;
       skip = pagination.skip;
+      fromId = asNumber(req.query.fromId);
+      if (fromId !== undefined && !Number.isInteger(fromId)) {
+        throw new InvalidInputError('fromId must be an integer.');
+      }
+      includeProducts = asStrictBoolean(req.query.includeProducts, 'includeProducts') ?? false;
     } catch (e) {
       sendError<PointOfSaleErrorResponse>(res, 400, 'INVALID_FILTER', e.message);
       return;
@@ -466,7 +475,11 @@ export default class PointOfSaleController extends BaseController {
       }
 
       const [transactions, count] = await new TransactionService().getTransactions(
-        { pointOfSaleId }, { take, skip },
+        { pointOfSaleId, ...(fromId !== undefined ? { fromId } : {}) },
+        { take, skip },
+        undefined,
+        undefined,
+        { includeProducts },
       );
       const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
       res.status(200).json(toResponse(records, count, { take, skip }));
@@ -478,12 +491,12 @@ export default class PointOfSaleController extends BaseController {
 
   /**
    * GET /points-of-sale/{id}/associates
-   * @summary Returns a Point of Sale's associate users
+   * @summary Returns the users who may sell on a Point of Sale
    * @operationId getPointOfSaleAssociates
    * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the Point of Sale of which to get the associate users.
+   * @param {integer} id.path.required - The id of the Point of Sale of which to get the eligible sellers.
    * @security JWT
-   * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, owner members and cashiers of the Point of Sale
+   * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, eligible owner members and eligible cashiers of the Point of Sale
    * @return {PointOfSaleErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -499,13 +512,8 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      const { pointOfSale: pos, ownerMembers: organMemberships } = associates;
+      const { pointOfSale: pos, ownerMembers: organMemberships, cashiers } = associates;
       const { owner } = pos;
-
-      // Cashiers have no membership index, unlike owner members.
-      const [cashierUsers] = await new UserService().getUsers({
-        assignedRoleIds: pos.cashierRoles.map((r) => r.id),
-      });
 
       const canSeeEmail = await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email']);
       const asAssociate = (user: User): PointOfSaleAssociateResponse => ({
@@ -516,7 +524,7 @@ export default class PointOfSaleController extends BaseController {
       const response: PointOfSaleAssociateUsersResponse = {
         owner: asAssociate(owner),
         ownerMembers: organMemberships.map((om) => ({ ...asAssociate(om.user), index: om.index })),
-        cashiers: cashierUsers.map(asAssociate),
+        cashiers: cashiers.map(asAssociate),
       };
       res.json(response);
     } catch (error) {

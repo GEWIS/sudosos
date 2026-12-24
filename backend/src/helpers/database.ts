@@ -22,6 +22,7 @@
  * @module helpers
  */
 
+import { QueryFailedError } from 'typeorm';
 import Config from '../config';
 
 export const PERSISTENT_TEST_DATABASES = new Set(['mysql', 'mariadb']);
@@ -55,4 +56,14 @@ export async function withSqliteTransactionLock<T>(work: () => Promise<T>): Prom
   } finally {
     release();
   }
+}
+
+/**
+ * Whether a write failed because it would duplicate a unique index, on MariaDB or SQLite.
+ */
+export function isUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof QueryFailedError)) return false;
+  const { driverError } = error;
+  return typeof driverError === 'object' && driverError !== null && 'code' in driverError
+    && (driverError.code === 'ER_DUP_ENTRY' || driverError.code === 'SQLITE_CONSTRAINT_UNIQUE');
 }
