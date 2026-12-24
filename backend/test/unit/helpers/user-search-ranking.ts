@@ -104,14 +104,21 @@ describe('user search ranking', () => {
       expect(score('alxe', user('Alexander'))).to.equal(0);
     });
 
+    it('should not give the full name bonus to an account without a last name', () => {
+      expect(score('bart', user('Bart'))).to.equal(match.exact);
+      expect(score('anne-marie', user('Anne-Marie'))).to.equal(match.exact);
+    });
+
     it('should match the start of the member number, without typos', () => {
       const target = user('Jan', 'Smit', { memberId: 12345 });
-      expect(score('12345', target)).to.equal(match.exact);
-      expect(score('m12345', target)).to.equal(match.exact);
+      expect(score('12345', target)).to.equal(match.exact + fullNameBonus);
+      expect(score('m12345', target)).to.equal(match.exact + fullNameBonus);
+      expect(score('jan 12345', target)).to.equal(match.exact + fullNameBonus);
       expect(score('123', target)).to.equal(match.prefix);
       expect(score('2345', target)).to.equal(0);
       expect(score('12346', target)).to.equal(0);
       expect(score('12345', user('Jan'))).to.equal(0);
+      expect(score('piet 12345', target)).to.equal(0);
     });
 
     it('should match nothing without words', () => {

@@ -35,8 +35,9 @@ export const USER_SEARCH_WEIGHTS = {
     twoTypos: 20,
   },
   /**
-   * Added when the typed text is the complete name, so "Jan Berg" beats "Jan van den Berg". Higher
-   * than the activity bonus, because a complete name leaves no doubt about who is meant.
+   * Added when the typed text is the complete name or includes an exact member number, so
+   * "Jan Berg" beats "Jan van den Berg" and member 1234 beats regular 12345. Higher than the
+   * activity bonus, because an exact full match leaves no doubt about who is meant.
    */
   fullNameBonus: 45,
   activity: {
@@ -152,9 +153,8 @@ function scoreMemberId(word: string, memberId: number | undefined): number {
   return memberId.toString().startsWith(digits) ? USER_SEARCH_WEIGHTS.match.prefix : 0;
 }
 
-function scoreWord(word: string, names: string[], memberId: number | undefined): number {
+function scoreWord(word: string, names: string[], memberScore: number): number {
   const { exact, prefix, substring } = USER_SEARCH_WEIGHTS.match;
-  const memberScore = scoreMemberId(word, memberId);
   if (memberScore === exact || names.includes(word)) return exact;
   if (memberScore === prefix || names.some((name) => name.startsWith(word))) return prefix;
   if (names.some((name) => name.includes(word))) return substring;
@@ -173,23 +173,28 @@ export function scoreNameMatch(words: string[], user: SearchableUser): number {
   const [first, nickname, last] = [user.firstName, user.nickname, user.lastName]
     .map((name) => toSearchWords(name ?? ''));
 
-  // Compared without spaces, so "janberg" finds "Jan Berg". Only the complete name counts: parts of
-  // it would make "anna" match "Johan Naber".
+  // Compared without spaces, so "janberg" finds "Jan Berg". Only a complete first and last name
+  // counts: parts would make "anna" match "Johan Naber", and a single-word account without a last
+  // name must not outrank regulars who share its first name.
   const typed = words.join('');
-  const isFullName = [[...first, ...last], [...first, ...nickname, ...last]].some((parts) => parts.join('') === typed);
+  const isFullName = first.length > 0 && last.length > 0
+    && [[...first, ...last], [...first, ...nickname, ...last]].some((parts) => parts.join('') === typed);
   if (isFullName) return USER_SEARCH_WEIGHTS.match.exact + USER_SEARCH_WEIGHTS.fullNameBonus;
 
   // A name of several words can also be typed as one: "vandenberg" for "van den Berg".
   const names = [first, nickname, last].flatMap((parts) => (parts.length > 1 ? [...parts, parts.join('')] : parts));
 
   let total = 0;
+  let hasExactMemberId = false;
   for (const word of words) {
-    const score = scoreWord(word, names, user.memberId);
+    const memberScore = scoreMemberId(word, user.memberId);
+    if (memberScore === USER_SEARCH_WEIGHTS.match.exact) hasExactMemberId = true;
+    const score = scoreWord(word, names, memberScore);
     if (score === 0) return 0;
     total += score;
   }
 
-  return total / words.length;
+  return total / words.length + (hasExactMemberId ? USER_SEARCH_WEIGHTS.fullNameBonus : 0);
 }
 
 /**

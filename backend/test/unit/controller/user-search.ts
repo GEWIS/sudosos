@@ -245,6 +245,25 @@ describe('GET /users/search', () => {
       expect(ids(await search({ search: 'quinten' }))).to.deep.equal([regular.id, complete.id]);
     });
 
+    it('should not let an account without a last name outrank a regular', async () => {
+      const mononymous = await createUser('Bart', '', { type: UserType.INVOICE, tosRequired: false });
+      const regular = await createUser('Bart', 'de Vries');
+      for (let i = 0; i < 20; i += 1) await buy(regular, 0);
+
+      expect(ids(await search({ search: 'bart' }))).to.deep.equal([regular.id, mononymous.id]);
+    });
+
+    it('should put an exact member number above a regular with a longer number', async () => {
+      const exact = await createUser('Lid', 'Exact');
+      const regular = await createUser('Lid', 'Stamklant');
+      await manager.save(MemberUser, Object.assign(new MemberUser(), { user: exact, memberId: 5432 }));
+      await manager.save(MemberUser, Object.assign(new MemberUser(), { user: regular, memberId: 54321 }));
+      for (let i = 0; i < 20; i += 1) await buy(regular, 0);
+
+      expect(ids(await search({ search: '5432' }))).to.deep.equal([exact.id, regular.id]);
+      expect(ids(await search({ search: 'm5432' }))).to.deep.equal([exact.id, regular.id]);
+    });
+
     it('should put recent and frequent buyers at the point of sale first', async () => {
       const [never, elsewhere, longAgo, once, regular] = await Promise.all(
         ['A', 'B', 'C', 'D', 'E'].map((lastName) => createUser('Stamgast', lastName)),
