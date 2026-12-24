@@ -1631,6 +1631,12 @@ export interface BaseTransactionResponse {
      * @memberof BaseTransactionResponse
      */
     'paidByTerminal': boolean;
+    /**
+     * The subtransactions belonging to this transaction. Only present when `includeProducts` is true.
+     * @type {Array<SubTransactionResponse>}
+     * @memberof BaseTransactionResponse
+     */
+    'subTransactions'?: Array<SubTransactionResponse>;
 }
 /**
  * 
@@ -22109,10 +22115,12 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
          * @param {number} id The id of the Point of Sale of which to get the transactions.
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [fromId] Only return transactions with this buyer
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getTransactions: async (id: number, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getTransactions: async (id: number, take?: number, skip?: number, fromId?: number, includeProducts?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getTransactions', 'id', id)
             const localVarPath = `/points-of-sale/{id}/transactions`
@@ -22138,6 +22146,14 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
 
             if (skip !== undefined) {
                 localVarQueryParameter['skip'] = skip;
+            }
+
+            if (fromId !== undefined) {
+                localVarQueryParameter['fromId'] = fromId;
+            }
+
+            if (includeProducts !== undefined) {
+                localVarQueryParameter['includeProducts'] = includeProducts;
             }
 
 
@@ -22362,11 +22378,13 @@ export const PointsOfSaleApiFp = function(configuration?: Configuration) {
          * @param {number} id The id of the Point of Sale of which to get the transactions.
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
+         * @param {number} [fromId] Only return transactions with this buyer
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getTransactions(id: number, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(id, take, skip, options);
+        async getTransactions(id: number, take?: number, skip?: number, fromId?: number, includeProducts?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(id, take, skip, fromId, includeProducts, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PointsOfSaleApi.getTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -22496,7 +22514,7 @@ export const PointsOfSaleApiFactory = function (configuration?: Configuration, b
          * @throws {RequiredError}
          */
         getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
-            return localVarFp.getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+            return localVarFp.getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, requestParameters.fromId, requestParameters.includeProducts, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -22722,6 +22740,20 @@ export interface PointsOfSaleApiGetTransactionsRequest {
      * @memberof PointsOfSaleApiGetTransactions
      */
     readonly skip?: number
+
+    /**
+     * Only return transactions with this buyer
+     * @type {number}
+     * @memberof PointsOfSaleApiGetTransactions
+     */
+    readonly fromId?: number
+
+    /**
+     * Include products, containers and sellers for each transaction (defaults to false)
+     * @type {boolean}
+     * @memberof PointsOfSaleApiGetTransactions
+     */
+    readonly includeProducts?: boolean
 }
 
 /**
@@ -22871,7 +22903,7 @@ export class PointsOfSaleApi extends BaseAPI {
      * @memberof PointsOfSaleApi
      */
     public getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return PointsOfSaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+        return PointsOfSaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, requestParameters.fromId, requestParameters.includeProducts, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -31508,10 +31540,11 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getUsersTransactions: async (id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, includeProducts?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('getUsersTransactions', 'id', id)
             const localVarPath = `/users/{id}/transactions`
@@ -31571,6 +31604,10 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
                 for (const [key, value] of Object.entries(transactionId)) {
                     localVarQueryParameter[key] = value;
                 }
+            }
+
+            if (includeProducts !== undefined) {
+                localVarQueryParameter['includeProducts'] = includeProducts;
             }
 
 
@@ -32630,11 +32667,12 @@ export const UsersApiFp = function(configuration?: Configuration) {
          * @param {number} [take] How many transactions the endpoint should return
          * @param {number} [skip] How many transactions should be skipped (for pagination)
          * @param {GetAllPayoutRequestsRequestedByIdParameter} [transactionId] Transaction ID(s) for selected transactions
+         * @param {boolean} [includeProducts] Include products, containers and sellers for each transaction (defaults to false)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersTransactions(id, fromId, createdById, toId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, options);
+        async getUsersTransactions(id: number, fromId?: number, createdById?: number, toId?: number, productId?: number, productRevision?: number, fromDate?: string, tillDate?: string, take?: number, skip?: number, transactionId?: GetAllPayoutRequestsRequestedByIdParameter, includeProducts?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBaseTransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersTransactions(id, fromId, createdById, toId, productId, productRevision, fromDate, tillDate, take, skip, transactionId, includeProducts, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getUsersTransactions']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -33133,7 +33171,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          * @throws {RequiredError}
          */
         getUsersTransactions(requestParameters: UsersApiGetUsersTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
-            return localVarFp.getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(axios, basePath));
+            return localVarFp.getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, requestParameters.includeProducts, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -34169,6 +34207,13 @@ export interface UsersApiGetUsersTransactionsRequest {
      * @memberof UsersApiGetUsersTransactions
      */
     readonly transactionId?: GetAllPayoutRequestsRequestedByIdParameter
+
+    /**
+     * Include products, containers and sellers for each transaction (defaults to false)
+     * @type {boolean}
+     * @memberof UsersApiGetUsersTransactions
+     */
+    readonly includeProducts?: boolean
 }
 
 /**
@@ -34836,7 +34881,7 @@ export class UsersApi extends BaseAPI {
      * @memberof UsersApi
      */
     public getUsersTransactions(requestParameters: UsersApiGetUsersTransactionsRequest, options?: RawAxiosRequestConfig) {
-        return UsersApiFp(this.configuration).getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, options).then((request) => request(this.axios, this.basePath));
+        return UsersApiFp(this.configuration).getUsersTransactions(requestParameters.id, requestParameters.fromId, requestParameters.createdById, requestParameters.toId, requestParameters.productId, requestParameters.productRevision, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, requestParameters.transactionId, requestParameters.includeProducts, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
