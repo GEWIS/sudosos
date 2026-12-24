@@ -2,6 +2,7 @@ import { Button } from '@sudosos/ui';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn, userEvent, within } from 'storybook/test';
+import { parseDebtSearch } from '../../hooks/search.pure';
 import { FEE_REPORT, FINE_REPORT, StoryFrame } from './report-fixtures';
 import { ReportsCard, type ReportsCardProps } from './ReportsCard';
 
@@ -16,7 +17,7 @@ const REPORTS = [
 ];
 
 const onRetry = fn();
-const onSortChange = fn();
+const onSearchChange = fn();
 
 function StabilityHarness(props: ReportsCardProps) {
   const [loaded, setLoaded] = useState(false);
@@ -45,7 +46,7 @@ const meta: Meta<typeof ReportsCard> = {
   decorators: [
     (Story) => (
       <StoryFrame>
-        <div className="mx-auto flex max-w-[90rem] flex-col gap-4 p-6">
+        <div className="mx-auto flex max-w-[90rem] flex-col gap-4 p-6 lg:h-dvh lg:min-h-[45rem]">
           <Story />
         </div>
       </StoryFrame>
@@ -56,13 +57,11 @@ const meta: Meta<typeof ReportsCard> = {
   args: {
     state: 'loaded',
     kind: 'fines',
-    page: 1,
-    sort: undefined,
+    search: parseDebtSearch({ tab: 'reports' }),
     reports: REPORTS,
-    trail: [{ label: 'Fines', to: '/debt-and-fines' }],
+    trail: [{ label: 'Debt & fines', to: '/debt-and-fines' }],
     actions: <Button variant="outline">Make report</Button>,
-    onPageChange: fn(),
-    onSortChange,
+    onSearchChange,
     onRetry,
     onOpenReport: fn(),
   },
@@ -76,8 +75,9 @@ export const Loaded: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('link', { name: 'SDS-FR-0012' })).toBeVisible();
     await expect(canvas.getByText('Cancelled')).toBeVisible();
+    await expect(canvas.getByText('3 reports')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Reference' }));
-    await expect(onSortChange).toHaveBeenCalledWith('reference');
+    await expect(onSearchChange).toHaveBeenCalledWith({ sort: 'reference' });
   },
 };
 

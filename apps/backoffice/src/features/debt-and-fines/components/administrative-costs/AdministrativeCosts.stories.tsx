@@ -22,7 +22,6 @@ import en from '../../locales/en.json';
 import nl from '../../locales/nl.json';
 import type { DebtListState } from '../shared/DebtListCard';
 import { HandedOutCostsCard } from './HandedOutCostsCard';
-import { AdministrativeCostsActions } from './AdministrativeCostsActions';
 
 const i18n = createSudososI18n(authLocales, {
   en: { 'debt-and-fines': en },
@@ -42,38 +41,27 @@ const FEES_WITH_REPORTED = FEES.map((fee) => ({ ...fee, reported: fee.id <= 2 })
 const onRetry = fn();
 const onDelete = fn();
 
-interface TabStoryProps {
+interface HandedOutStoryProps {
   state: DebtListState;
   empty?: boolean;
   readOnly?: boolean;
   reported?: boolean;
 }
 
-function TabStory({ state, empty, readOnly, reported }: TabStoryProps) {
+function HandedOutStory({ state, empty, readOnly, reported }: HandedOutStoryProps) {
   const show = state === 'loaded' && !empty;
   return (
-    <div className="flex flex-col gap-4">
-      {readOnly ? null : (
-        <AdministrativeCostsActions
-          handoutCents={show ? 2000 : 0}
-          handoutCount={show ? 3 : 0}
-          notificationCount={show ? 2 : 0}
-          state={state}
-          trail={[]}
-        />
-      )}
-      <HandedOutCostsCard
-        canDelete={!readOnly}
-        fees={show ? (reported ? FEES_WITH_REPORTED : FEES) : []}
-        linkUsers
-        onDelete={onDelete}
-        onRetry={onRetry}
-        onSearchChange={fn()}
-        search={parseDebtSearch({ tab: 'administrative-costs' })}
-        state={state}
-        trail={[]}
-      />
-    </div>
+    <HandedOutCostsCard
+      canDelete={!readOnly}
+      fees={show ? (reported ? FEES_WITH_REPORTED : FEES) : []}
+      linkUsers
+      onDelete={onDelete}
+      onRetry={onRetry}
+      onSearchChange={fn()}
+      search={parseDebtSearch({ tab: 'handed-out' })}
+      state={state}
+      trail={[]}
+    />
   );
 }
 
@@ -89,7 +77,7 @@ function StabilityHarness() {
       >
         Toggle loaded state
       </button>
-      <TabStory state={state} />
+      <HandedOutStory state={state} />
     </>
   );
 }
@@ -100,12 +88,12 @@ function RoutedStory({ children }: { children: ReactNode }) {
     const root = createRootRoute({ component: Outlet });
     const tab = createRoute({
       getParentRoute: () => root,
-      path: '/debt-and-fines',
+      path: '/administrative-costs',
       component: () => children,
     });
     return createRouter({
       routeTree: root.addChildren([tab]),
-      history: createMemoryHistory({ initialEntries: ['/debt-and-fines'] }),
+      history: createMemoryHistory({ initialEntries: ['/administrative-costs'] }),
     });
   });
   return (
@@ -117,13 +105,13 @@ function RoutedStory({ children }: { children: ReactNode }) {
   );
 }
 
-const meta: Meta<typeof TabStory> = {
+const meta: Meta<typeof HandedOutStory> = {
   title: 'Backoffice/DebtAndFines/AdministrativeCosts',
-  component: TabStory,
+  component: HandedOutStory,
   decorators: [
     (Story) => (
       <RoutedStory>
-        <div className="mx-auto max-w-[90rem] p-6">
+        <div className="mx-auto flex max-w-[90rem] flex-col p-6 lg:h-dvh lg:min-h-[45rem]">
           <Story />
         </div>
       </RoutedStory>
@@ -140,9 +128,8 @@ type Story = StoryObj<typeof meta>;
 export const Loaded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('2 to notify, 3 for the handout (€20,00)')).toBeVisible();
     await userEvent.click(
-      canvas.getByRole('button', { name: 'Delete costs of €10,00 for Member Number 1' }),
+      await canvas.findByRole('button', { name: 'Delete costs of €10,00 for Member Number 1' }),
     );
     await expect(onDelete).toHaveBeenCalled();
   },
@@ -162,10 +149,7 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
-      await canvas.findByText('Nobody needs a notification or a handout now.'),
-    ).toBeVisible();
-    await expect(
-      canvas.getByText('No administrative costs have been handed out yet.'),
+      await canvas.findByText('No administrative costs have been handed out yet.'),
     ).toBeVisible();
   },
 };
@@ -186,10 +170,14 @@ export const Reported: Story = {
   args: { reported: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByRole('button', { name: 'Delete costs of €10,00 for Member Number 1' }),
-    ).toBeDisabled();
-    await expect(canvas.getByText(/Cancel that report first\./)).toBeVisible();
+    const remove = await canvas.findByRole('button', {
+      name: 'Delete costs of €10,00 for Member Number 1',
+    });
+    await expect(remove).toBeDisabled();
+    await expect(remove).toHaveAccessibleDescription(
+      'This is in a stored report. Cancel that report first.',
+    );
+    await expect(canvas.getAllByText('In a report')).toHaveLength(2);
   },
 };
 
@@ -201,10 +189,11 @@ export const LoadingToLoadedStability: Story = {
       await canvas.findByTestId('administrative-costs-handed-out-loading'),
     ).toBeVisible();
     const boxes = () =>
-      ['actions', 'handed-out'].map((name) => {
-        const { left, top, width, height } = canvas
-          .getByTestId(`administrative-costs-${name}`)
-          .getBoundingClientRect();
+      [
+        canvas.getByTestId('administrative-costs-handed-out'),
+        canvas.getAllByRole('row')[1]!,
+      ].map((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
         return [left, top, width, height].map(Math.round);
       });
     const before = boxes();

@@ -237,40 +237,75 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('the Debt & fines page', () => {
-  it.each<[Grant, string]>([
-    ['get:Balance', 'Fines'],
-    ['get:Fine', 'Fines'],
-    ['get:WriteOff', 'Write-offs'],
-    ['get:InactiveAdministrativeCost', 'Administrative costs'],
-  ])('opens on the only tab that %s allows', async (grant, tab) => {
-    await open('/debt-and-fines?tab=unknown', [grant]);
-    await until(() => expect(tabNames()).toEqual([tab]));
+describe('the three screens', () => {
+  it.each<[Grant, string, string[]]>([
+    ['get:Balance', '/debt-and-fines', ['Active debtors']],
+    ['get:Fine', '/debt-and-fines', ['Fine rounds', 'Reports']],
+    ['get:WriteOff', '/write-offs', ['Past write-offs']],
+    ['get:InactiveAdministrativeCost', '/administrative-costs', ['Handed out', 'Reports']],
+  ])('gives %s only its own link and tabs', async (grant, path, tabs) => {
+    const allowed = grant.split(':');
+    const can = (action: string, _relation: string, entity: string) =>
+      action === allowed[0] && entity === allowed[1];
+    expect(
+      navItems.filter(({ isAllowed }) => isAllowed({ can } as never)).map(({ to }) => to),
+    ).toEqual([path]);
+    await open(`${path}?tab=unknown`, [grant]);
+    await until(() => expect(tabNames()).toEqual(tabs));
   });
 
-  it('explains missing access and hides the link in the menu', async () => {
-    await open('/debt-and-fines', ['create:Fine']);
-    await until(() => expect(document.body.textContent).toContain('No access to debt & fines'));
+  it.each([
+    ['/debt-and-fines', 'No access to Debt & fines'],
+    ['/write-offs', 'No access to Write-offs'],
+    ['/administrative-costs', 'No access to Administrative costs'],
+  ])('explains missing access to %s', async (path, text) => {
+    await open(path, ['create:Fine', 'notify:Fine']);
+    await until(() => expect(document.body.textContent).toContain(text));
     expect(tabNames()).toEqual([]);
-    expect(navItems[0]!.isAllowed({ can: () => false } as never)).toBe(false);
-    expect(navItems[0]!.isAllowed({ can: () => true } as never)).toBe(true);
   });
 
-  it('drops the filters of the old tab and keeps the page size', async () => {
-    const { search } = await open('/debt-and-fines?tab=fines&hasFine=true&name=anna&pageSize=50');
+  it('drops the sort and filters of the old tab and keeps the page size', async () => {
+    const { search } = await open(
+      '/debt-and-fines?tab=debtors&hasFine=true&name=anna&sort=name&pageSize=50',
+    );
     await until(() => expect(firstRow('active-debtors')).toContain('Anna Berg'));
-    await openTab('Write-offs');
-    await until(() => expect(firstRow('write-offs-list')).toContain('Gert Berg'));
-    expect(search()).toEqual({ tab: 'write-offs', pageSize: '50' });
+    await openTab('Fine rounds');
+    await until(() => expect(firstRow('fine-rounds')).toContain('Ada Berg'));
+    expect(search()).toEqual({ tab: 'rounds', pageSize: '50' });
+  });
+
+  it.each<[string, string, Grant]>([
+    ['/debt-and-fines?tab=reports', '/debt-and-fines/fine-rounds/new', 'notify:Fine'],
+    [
+      '/administrative-costs?tab=reports',
+      '/administrative-costs/new',
+      'notify:InactiveAdministrativeCost',
+    ],
+  ])('offers to start from any tab of %s, only with every grant', async (path, target, missing) => {
+    const all: Grant[] = [
+      ...TREASURER,
+      'create:InactiveAdministrativeCost',
+      'notify:InactiveAdministrativeCost',
+    ];
+    const start = () => document.querySelector(`header a[href="${target}"]`);
+    await open(path, all);
+    await until(() => expect(start()).not.toBeNull());
+    await act(async () => root!.unmount());
+    await open(
+      path,
+      all.filter((grant) => grant !== missing),
+    );
+    await until(() => expect(tabNames()).toContain('Reports'));
+    expect(start()).toBeNull();
   });
 
   it.each([
     ['/debt-and-fines/fine-rounds/new', 'Start fine round'],
-    ['/debt-and-fines/administrative-costs/new', 'Start administrative costs'],
+    ['/administrative-costs/new', 'Start administrative costs'],
     ['/debt-and-fines/fine-rounds/99', 'Fine round not found'],
-    ['/debt-and-fines/write-offs/99', 'Write-off not found'],
-    ['/debt-and-fines/reports/fines/99', 'Report not found'],
-    ['/debt-and-fines/reports/administrative-costs/99', 'Report not found'],
+    ['/write-offs/99', 'Write-off not found'],
+    ['/debt-and-fines/reports/99', 'Report not found'],
+    ['/administrative-costs/reports/99', 'Report not found'],
   ])('serves %s', async (path, text) => {
     await open(path, [
       ...TREASURER,
@@ -282,11 +317,10 @@ describe('the Debt & fines page', () => {
 });
 
 describe('sorting', () => {
-  it.each<[string, string, string, [column: string, first: string, param: string][]]>([
+  it.each<[string, string, [column: string, first: string, param: string][]]>([
     [
-      'fines',
+      '/debt-and-fines?tab=debtors',
       'active-debtors',
-      'sort',
       [
         ['Account type', 'Bram', 'type'],
         ['Unpaid fines', 'Anna', '-unpaidFines'],
@@ -297,9 +331,8 @@ describe('sorting', () => {
       ],
     ],
     [
-      'fines',
+      '/debt-and-fines?tab=rounds',
       'fine-rounds',
-      'roundsSort',
       [
         ['Fines', 'Ada', '-count'],
         ['Total', 'Tess', '-total'],
@@ -308,9 +341,8 @@ describe('sorting', () => {
       ],
     ],
     [
-      'fines',
+      '/debt-and-fines?tab=reports',
       'debt-reports',
-      'reportsSort',
       [
         ['Total incl. VAT', 'March', '-total'],
         ['Period', 'April', '-period'],
@@ -321,18 +353,16 @@ describe('sorting', () => {
       ],
     ],
     [
-      'write-offs',
+      '/write-offs?tab=inactive',
       'inactive-debtors',
-      'inactiveSort',
       [
         ['Name', 'Cas', 'name'],
         ['Name', 'Dora', '-name'],
       ],
     ],
     [
-      'write-offs',
+      '/write-offs?tab=history',
       'write-offs-list',
-      'sort',
       [
         ['Amount', 'Cas', '-amount'],
         ['Date', 'Gert', '-date'],
@@ -341,9 +371,8 @@ describe('sorting', () => {
       ],
     ],
     [
-      'administrative-costs',
+      '/administrative-costs?tab=handed-out',
       'administrative-costs-handed-out',
-      'sort',
       [
         ['Amount', 'Kees', '-amount'],
         ['Person', 'Jet', 'person'],
@@ -351,12 +380,12 @@ describe('sorting', () => {
         ['Handed out on', 'Jet', '-handedOutOn'],
       ],
     ],
-  ])('sorts %s: %s and keeps it in the URL', async (tab, testId, key, steps) => {
-    const { search } = await open(`/debt-and-fines?tab=${tab}`);
+  ])('sorts %s and keeps it in the URL', async (path, testId, steps) => {
+    const { search } = await open(path);
     await until(() => expect(firstRow(testId)).toContain('€'));
     for (const [column, first, param] of steps) {
       await press(list(testId).querySelector('thead')!, column);
-      await until(() => expect(search()[key], column).toBe(param));
+      await until(() => expect(search().sort, column).toBe(param));
       expect(firstRow(testId), column).toContain(first);
     }
   });
@@ -367,40 +396,40 @@ describe('paging and filters', () => {
     Array.from({ length: count }, (_, index) => ({ ...row, id: index + 1 }));
 
   it.each<[string, string, string, ListPath, object[]]>([
-    ['fines', 'fine-rounds', 'roundsPage', '/fines/handouts', many(ROUNDS[0]!, 6)],
-    ['fines', 'debt-reports', 'reportsPage', '/fines/reports', many(REPORTS[0]!, 6)],
+    ['/debt-and-fines', 'rounds', 'fine-rounds', '/fines/handouts', many(ROUNDS[0]!, 21)],
+    ['/debt-and-fines', 'reports', 'debt-reports', '/fines/reports', many(REPORTS[0]!, 21)],
     [
-      'write-offs',
+      '/write-offs',
+      'inactive',
       'inactive-debtors',
-      'inactivePage',
       '/balances/all?active=false',
-      many(INACTIVE[0]!, 11),
+      many(INACTIVE[0]!, 21),
     ],
-    ['write-offs', 'write-offs-list', 'page', '/write-offs', many(WRITE_OFFS[0]!, 21)],
+    ['/write-offs', 'history', 'write-offs-list', '/write-offs', many(WRITE_OFFS[0]!, 21)],
     [
-      'administrative-costs',
+      '/administrative-costs',
+      'handed-out',
       'administrative-costs-handed-out',
-      'page',
       '/inactive-administrative-costs',
       many(COSTS[0]!, 21),
     ],
-  ])('pages %s: %s through the URL', async (tab, testId, key, path, rows) => {
+  ])('pages %s: %s through the URL', async (screen, tab, testId, path, rows) => {
     startServer({ [path]: rows });
-    const { search } = await open(`/debt-and-fines?tab=${tab}`);
+    const { search } = await open(`${screen}?tab=${tab}`);
     await until(() => expect(list(testId).textContent).toContain('Page 1 of 2'));
     await press(list(testId), 'Next');
     await until(() => expect(list(testId).textContent).toContain('Page 2 of 2'));
-    expect(search()).toEqual({ tab, [key]: '2' });
+    expect(search()).toEqual({ tab, page: '2' });
     expect(list(testId).querySelectorAll('tbody tr')).toHaveLength(1);
     await press(list(testId), 'Previous');
     await until(() => expect(search()).toEqual({ tab }));
   });
 
   it.each([
-    ['write-offs', 'write-offs-list', 'name=cas&from=2026-01-01&till=2026-04-01'],
-    ['administrative-costs', 'administrative-costs-handed-out', 'name=jet'],
-  ])('clears the filters of %s', async (tab, testId, filters) => {
-    const { search } = await open(`/debt-and-fines?tab=${tab}&${filters}`);
+    ['/write-offs', 'history', 'write-offs-list', 'name=cas&from=2026-01-01&till=2026-04-01'],
+    ['/administrative-costs', 'handed-out', 'administrative-costs-handed-out', 'name=jet'],
+  ])('clears the filters of %s: %s', async (screen, tab, testId, filters) => {
+    const { search } = await open(`${screen}?tab=${tab}&${filters}`);
     await until(() => expect(list(testId).querySelectorAll('tbody tr')).toHaveLength(1));
     await press(list(testId), 'Clear filters');
     await until(() => expect(list(testId).querySelectorAll('tbody tr')).toHaveLength(2));
@@ -413,13 +442,13 @@ describe('the filters of the active debtors', () => {
     ['Has unpaid fines', 'hasFine'],
     ['Hide debts under €5', 'hideSmall'],
   ])('keeps "%s" in the URL', async (label, key) => {
-    const { search } = await open('/debt-and-fines?tab=fines&page=2');
+    const { search } = await open('/debt-and-fines?tab=debtors&page=2');
     await until(() => expect(firstRow('active-debtors')).toContain('Anna Berg'));
     const { htmlFor } = [...document.querySelectorAll('label')].find(
       ({ textContent }) => textContent === label,
     )!;
     await act(async () => document.getElementById(htmlFor)!.click());
-    await until(() => expect(search()).toEqual({ tab: 'fines', [key]: 'true' }));
+    await until(() => expect(search()).toEqual({ tab: 'debtors', [key]: 'true' }));
     await until(() => expect(firstRow('active-debtors')).toContain('Anna Berg'));
   });
 });
@@ -427,7 +456,7 @@ describe('the filters of the active debtors', () => {
 describe('sorting the people of a round', () => {
   it('sorts the administrative costs wizard and keeps the people when going back', async () => {
     failing = true;
-    await open('/debt-and-fines/administrative-costs/new', [
+    await open('/administrative-costs/new', [
       ...TREASURER,
       'create:InactiveAdministrativeCost',
       'notify:InactiveAdministrativeCost',
@@ -472,16 +501,16 @@ describe('sorting the people of a round', () => {
 
 describe('loading again after a failure', () => {
   it.each([
-    ['fines', 'active-debtors', 'Anna'],
-    ['fines', 'fine-rounds', 'Ada'],
-    ['fines', 'debt-reports', 'April'],
-    ['write-offs', 'inactive-debtors', 'Cas'],
-    ['write-offs', 'write-offs-list', 'Gert'],
-    ['administrative-costs', 'administrative-costs-handed-out', 'Jet'],
-    ['administrative-costs', 'debt-reports', 'April'],
-  ])('recovers %s: %s', async (tab, testId, first) => {
+    ['/debt-and-fines?tab=debtors', 'active-debtors', 'Anna'],
+    ['/debt-and-fines?tab=rounds', 'fine-rounds', 'Ada'],
+    ['/debt-and-fines?tab=reports', 'debt-reports', 'April'],
+    ['/write-offs?tab=inactive', 'inactive-debtors', 'Cas'],
+    ['/write-offs?tab=history', 'write-offs-list', 'Gert'],
+    ['/administrative-costs?tab=handed-out', 'administrative-costs-handed-out', 'Jet'],
+    ['/administrative-costs?tab=reports', 'debt-reports', 'April'],
+  ])('recovers %s', async (path, testId, first) => {
     failing = true;
-    await open(`/debt-and-fines?tab=${tab}`);
+    await open(path);
     await until(() => expect(list(testId).textContent).toContain('Could not load'));
     failing = false;
     await press(list(testId), 'Try again');
@@ -491,12 +520,12 @@ describe('loading again after a failure', () => {
 
 describe('opening a row', () => {
   it.each([
-    ['fines', 'fine-rounds', '/debt-and-fines/fine-rounds/2'],
-    ['fines', 'debt-reports', '/debt-and-fines/reports/fines/13'],
-    ['write-offs', 'write-offs-list', '/debt-and-fines/write-offs/8'],
-    ['administrative-costs', 'debt-reports', '/debt-and-fines/reports/administrative-costs/13'],
-  ])('goes from %s: %s to %s', async (tab, testId, target) => {
-    const { path } = await open(`/debt-and-fines?tab=${tab}`);
+    ['/debt-and-fines?tab=rounds', 'fine-rounds', '/debt-and-fines/fine-rounds/2'],
+    ['/debt-and-fines?tab=reports', 'debt-reports', '/debt-and-fines/reports/13'],
+    ['/write-offs?tab=history', 'write-offs-list', '/write-offs/8'],
+    ['/administrative-costs?tab=reports', 'debt-reports', '/administrative-costs/reports/13'],
+  ])('goes from %s: %s to %s', async (from, testId, target) => {
+    const { path } = await open(from);
     await until(() => expect(firstRow(testId)).toContain('€'));
     await act(async () =>
       list(testId).querySelector<HTMLElement>('tbody tr td:last-child')!.click(),

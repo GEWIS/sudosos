@@ -2,12 +2,12 @@ import { cn, PageHeader, Stepper } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../../layouts/BackofficeBreadcrumb';
-import type { DebtTab } from '../../hooks/access.pure';
+import type { BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
 
 export interface WizardFrameProps<TStep extends string> {
   testId: string;
   title: string;
-  parent: { label: string; tab: DebtTab };
+  parent: BreadcrumbCrumb;
   steps: readonly { id: TStep; label: string }[];
   step: TStep;
   fit: boolean;
@@ -35,10 +35,7 @@ export function WizardFrame<TStep extends string>({
       data-viewport-fit={fit ? '' : undefined}
     >
       <div className="grid shrink-0 gap-2">
-        <BackofficeBreadcrumb
-          current={title}
-          fallback={{ label: parent.label, to: '/debt-and-fines', search: { tab: parent.tab } }}
-        />
+        <BackofficeBreadcrumb current={title} fallback={parent} />
         <PageHeader title={title} />
       </div>
       <Stepper

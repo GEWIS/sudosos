@@ -86,7 +86,7 @@ export function FineRoundStoryFrame({ children }: { children: ReactNode }) {
     const paths = [
       '/debt-and-fines',
       '/debt-and-fines/fine-rounds/new',
-      '/debt-and-fines/administrative-costs/new',
+      '/administrative-costs/new',
       '/debt-and-fines/fine-rounds/$handoutId',
       '/users/$userId',
     ];

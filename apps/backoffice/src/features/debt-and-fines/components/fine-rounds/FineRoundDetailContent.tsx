@@ -26,6 +26,7 @@ import {
   moneyLocale,
   type DebtErrorKey,
 } from '../../hooks/debt.pure';
+import { useScreenCrumb } from '../../hooks/useScreenCrumb';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { Amount } from '../shared/Amount';
 import { DebtListCard } from '../shared/DebtListCard';
@@ -66,16 +67,11 @@ export type FineRoundDetailContentProps =
 
 type DeleteTarget = { type: 'round' } | { type: 'fine'; fine: FineResponse };
 
-function useListCrumb(): BreadcrumbCrumb {
-  const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines.fineRounds' });
-  return { label: t('title'), to: '/debt-and-fines', search: { tab: 'fines' } };
-}
-
 function UnavailableRound(
   props: Extract<FineRoundDetailContentProps, { state: 'notFound' | 'noAccess' | 'failed' }>,
 ) {
   const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
-  const fallback = useListCrumb();
+  const fallback = useScreenCrumb('debt-and-fines', 'rounds');
   return (
     <div className="grid gap-4">
       <BackofficeBreadcrumb current={t('fineRounds.detail.fallbackTitle')} fallback={fallback} />
@@ -94,7 +90,7 @@ function UnavailableRound(
             <EmptyState
               action={
                 <Button asChild variant="outline">
-                  <Link search={{ tab: 'fines' } as never} to="/debt-and-fines">
+                  <Link search={fallback.search as never} to={fallback.to}>
                     {t('fineRounds.detail.backToList')}
                   </Link>
                 </Button>
@@ -124,7 +120,7 @@ function RoundPage(
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
   const [target, setTarget] = useState<DeleteTarget | null>(null);
   const reasonId = useId();
-  const fallback = useListCrumb();
+  const fallback = useScreenCrumb('debt-and-fines', 'rounds');
   const locale = moneyLocale(i18n.language);
   const { canDelete } = props;
   const ready = props.state === 'ready' ? props : null;
@@ -235,7 +231,7 @@ function RoundPage(
           {round?.reported ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
               <ReportedMark />
-              {canDelete ? <ReportedReason id={reasonId} reportsTab="fines" /> : null}
+              {canDelete ? <ReportedReason id={reasonId} /> : null}
             </div>
           ) : null}
         </CardContent>

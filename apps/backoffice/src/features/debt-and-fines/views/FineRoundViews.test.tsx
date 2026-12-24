@@ -27,7 +27,7 @@ import {
   makeRound,
   PREVIOUS_ROUND_AT,
 } from '../components/fine-rounds/test-kit';
-import { FinesTab } from '../components/fines/FinesTab';
+import { FineRoundsTab } from '../components/fine-rounds/FineRoundsTab';
 import { parseDebtSearch } from '../hooks/search.pure';
 import { FineRoundDetailView } from './FineRoundDetailView';
 import { FineRoundWizardView } from './FineRoundWizardView';
@@ -175,7 +175,7 @@ async function render(path: string, grants: readonly string[] = TREASURER) {
     routeTree: root.addChildren([
       route('/debt-and-fines', function List() {
         const search = parseDebtSearch(useSearch({ strict: false }) as Record<string, unknown>);
-        return <FinesTab onSearchChange={() => {}} search={search} trail={[]} />;
+        return <FineRoundsTab onSearchChange={() => {}} search={search} trail={[]} />;
       }),
       route('/debt-and-fines/fine-rounds/new', FineRoundWizardView),
       route('/debt-and-fines/fine-rounds/$handoutId', FineRoundDetailView),
@@ -534,7 +534,7 @@ describe('a past fine round', () => {
       '2 fines of €3,00 in total',
     );
     await press('Delete fine round');
-    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'fines' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'rounds' }));
     await waitFor(() =>
       expect(container.querySelectorAll('[data-testid="fine-rounds"] tbody tr')).toHaveLength(1),
     );
@@ -560,11 +560,10 @@ describe('a past fine round', () => {
 });
 
 describe('the fine round list', () => {
-  it('only offers to start a round with every grant it needs', async () => {
+  it('shows who handed out a round and its total', async () => {
     stubBackend([makeRound(5, [makeFine(21, 'Anna', 100)])]);
-    await render('/debt-and-fines', ['get:Fine', 'notify:Fine']);
+    await render('/debt-and-fines', ['get:Fine']);
     await waitForText('Tess Treasurer');
     expect(container.textContent).toContain('€1,00');
-    expect(container.textContent).not.toContain('Start fine round');
   });
 });

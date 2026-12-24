@@ -190,7 +190,10 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourceWriteOff'),
       value: (
-        <a className="text-accent-text underline-offset-4 hover:underline" href="/backoffice/debt-and-fines">
+        <a
+          className="text-accent-text underline-offset-4 hover:underline"
+          href={`/backoffice/write-offs/${transfer.writeOff.id}`}
+        >
           #{transfer.writeOff.id}
         </a>
       ),
@@ -200,7 +203,10 @@ function SourceDetails({ transfer }: { transfer: TransferResponse }) {
     rows.push({
       label: t('transferDetail.sourceInactiveCost'),
       value: (
-        <a className="text-accent-text underline-offset-4 hover:underline" href="/backoffice/debt-and-fines">
+        <a
+          className="text-accent-text underline-offset-4 hover:underline"
+          href="/backoffice/administrative-costs"
+        >
           #{transfer.inactiveAdministrativeCost.id}
         </a>
       ),

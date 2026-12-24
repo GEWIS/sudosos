@@ -29,19 +29,15 @@ import {
   type FineRoundDatesErrors,
   type FineRoundPlan,
 } from '../hooks/fine-round.pure';
+import { useScreenCrumb } from '../hooks/useScreenCrumb';
 
 const NOBODY: ReadonlySet<number> = new Set();
 const NO_DATES: FineRoundDates = { previousDate: '', measurementDate: null, userTypes: [] };
 
 function FineRoundWizard() {
-  const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines.fineRounds' });
   const { can } = useSession();
   const navigate = useNavigate();
-  const trail = useBackofficeBreadcrumbTrail({
-    label: t('title'),
-    to: '/debt-and-fines',
-    search: { tab: 'fines' },
-  });
+  const trail = useBackofficeBreadcrumbTrail(useScreenCrumb('debt-and-fines', 'rounds'));
 
   const [step, setStep] = useState<FineRoundStep>('dates');
   const [draft, setDraft] = useState(UNTOUCHED_DATES);

@@ -7,20 +7,21 @@ import type { DebtTabProps } from '../shared/tab-props';
 import { ReportButton } from './ReportButton';
 import { ReportsCard } from './ReportsCard';
 
-export interface ReportsSectionProps extends DebtTabProps {
+export interface ReportsTabProps extends DebtTabProps {
   kind: DebtReportKind;
 }
 
-export function ReportsSection({ kind, search, trail, onSearchChange }: ReportsSectionProps) {
+export function ReportsTab({ kind, ...tab }: ReportsTabProps) {
   const navigate = useNavigate();
   const list = useDebtReports(kind);
   return (
     <ReportsCard
+      {...tab}
       actions={
         <ReportButton
           kind={kind}
           lastEnd={list.data ? lastReportEnd(list.data) : undefined}
-          trail={trail}
+          trail={tab.trail}
         />
       }
       kind={kind}
@@ -28,19 +29,12 @@ export function ReportsSection({ kind, search, trail, onSearchChange }: ReportsS
         void navigate({
           to: REPORT_ROUTE[kind],
           params: { reportId: String(reportId) },
-          state: breadcrumbLinkState(trail),
+          state: breadcrumbLinkState(tab.trail),
         })
       }
-      onPageChange={(reportsPage) => onSearchChange({ reportsPage, page: search.page })}
       onRetry={() => void list.refetch()}
-      onSortChange={(reportsSort) =>
-        onSearchChange({ reportsSort, reportsPage: 1, page: search.page })
-      }
-      page={search.reportsPage}
       reports={list.data ?? []}
-      sort={search.reportsSort}
       state={listState(list)}
-      trail={trail}
     />
   );
 }

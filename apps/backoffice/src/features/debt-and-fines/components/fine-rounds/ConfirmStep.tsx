@@ -77,7 +77,7 @@ export function ConfirmStep({
             <Link
               className="font-medium text-accent-text underline underline-offset-4"
               ignoreBlocker
-              search={{ tab: 'fines' } as never}
+              search={{ tab: 'rounds' } as never}
               to="/debt-and-fines"
             >
               {t('fineRounds.confirm.checkRounds')}

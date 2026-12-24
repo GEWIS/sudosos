@@ -2,25 +2,19 @@ import type { BalanceResponse } from '@sudosos/api';
 import { Button, formatMoney } from '@sudosos/ui';
 import { FileX2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
 import { formatUserName, moneyLocale, sumCents } from '../../hooks/debt.pure';
 import { useDebtorColumns } from '../debtors/useDebtorColumns';
 import { DebtListCard, type DebtColumn, type DebtListState } from '../shared/DebtListCard';
+import type { DebtTabProps } from '../shared/tab-props';
 
-const INACTIVE_DEBTORS_PAGE_SIZE = 10;
 const COLUMN_IDS = ['name', 'type', 'lastPurchase', 'unpaidFines', 'balance'];
 
-export interface InactiveDebtorsCardProps {
+export interface InactiveDebtorsCardProps extends DebtTabProps {
   state: DebtListState;
   debtors: readonly BalanceResponse[];
-  page: number;
-  sort: string | undefined;
-  onSortChange: (sort: string) => void;
   ownUserId: number | undefined;
   canOpenUser: boolean;
   canWriteOff: boolean;
-  trail: readonly BreadcrumbCrumb[];
-  onPageChange: (page: number) => void;
   onRetry: () => void;
   onWriteOff: (debtor: BalanceResponse) => void;
 }
@@ -28,14 +22,12 @@ export interface InactiveDebtorsCardProps {
 export function InactiveDebtorsCard({
   state,
   debtors,
-  page,
-  sort,
-  onSortChange,
+  search,
+  onSearchChange,
   ownUserId,
   canOpenUser,
   canWriteOff,
   trail,
-  onPageChange,
   onRetry,
   onWriteOff,
 }: InactiveDebtorsCardProps) {
@@ -70,15 +62,11 @@ export function InactiveDebtorsCard({
       emptyMessage={t('writeOffs.inactive.empty')}
       errorMessage={t('debtors.loadError')}
       explanation={canWriteOff ? t('writeOffs.inactive.explanation') : undefined}
-      fill={false}
-      onSortChange={onSortChange}
-      paging={{ page, pageSize: INACTIVE_DEBTORS_PAGE_SIZE, onPageChange }}
       onRetry={onRetry}
       rowContent={canWriteOff ? 'control' : 'text'}
       rows={debtors}
-      skeletonRows={3}
-      sort={sort}
       state={state}
+      tab={{ search, onSearchChange }}
       summary={t('debtors.summary', {
         count: debtors.length,
         amount: formatMoney(

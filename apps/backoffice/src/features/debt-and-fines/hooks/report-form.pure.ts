@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { amsterdamLocalToIso, isoToAmsterdamLocal, type DebtErrorKey } from './debt.pure';
 
 export const REPORT_ROUTE = {
-  fines: '/debt-and-fines/reports/fines/$reportId',
-  administrativeCosts: '/debt-and-fines/reports/administrative-costs/$reportId',
+  fines: '/debt-and-fines/reports/$reportId',
+  administrativeCosts: '/administrative-costs/reports/$reportId',
 } as const satisfies Record<DebtReportKind, string>;
 
 export interface ReportPeriodDraft {

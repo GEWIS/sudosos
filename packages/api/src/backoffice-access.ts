@@ -68,12 +68,15 @@ export function canOpenPaymentRequests(can: CanCheck): boolean {
 }
 
 export function canOpenDebtAndFines(can: CanCheck): boolean {
-  return (
-    can('get', 'all', 'Balance', '*') ||
-    can('get', 'all', 'Fine', '*') ||
-    can('get', 'all', 'WriteOff', '*') ||
-    can('get', 'all', 'InactiveAdministrativeCost', '*')
-  );
+  return can('get', 'all', 'Balance', '*') || can('get', 'all', 'Fine', '*');
+}
+
+export function canOpenWriteOffs(can: CanCheck): boolean {
+  return can('get', 'all', 'WriteOff', '*');
+}
+
+export function canOpenAdministrativeCosts(can: CanCheck): boolean {
+  return can('get', 'all', 'InactiveAdministrativeCost', '*');
 }
 
 export function canOpenMemberPayouts(can: CanCheck): boolean {
@@ -137,6 +140,8 @@ const BACKOFFICE_CAPABILITY_CHECKS = [
   canOpenInvoices,
   canOpenPaymentRequests,
   canOpenDebtAndFines,
+  canOpenWriteOffs,
+  canOpenAdministrativeCosts,
   canOpenMemberPayouts,
   canOpenSellerSettlements,
   canOpenTransactionsTransfers,

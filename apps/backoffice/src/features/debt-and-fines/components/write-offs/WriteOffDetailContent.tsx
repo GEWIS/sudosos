@@ -27,6 +27,7 @@ import {
   moneyLocale,
   type DebtErrorKey,
 } from '../../hooks/debt.pure';
+import { useScreenCrumb } from '../../hooks/useScreenCrumb';
 import { formatWriteOffNumber } from './write-off.pure';
 
 export type WriteOffDetailContentProps =
@@ -53,11 +54,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
-  const fallback: BreadcrumbCrumb = {
-    label: t('tabs.write-offs'),
-    to: '/debt-and-fines',
-    search: { tab: 'write-offs' },
-  };
+  const fallback = useScreenCrumb('write-offs', 'history');
 
   if (props.state === 'notFound' || props.state === 'noAccess') {
     const title = t(`writeOffs.detail.${props.state}.title`);
@@ -69,7 +66,7 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
             <EmptyState
               action={
                 <Button asChild variant="outline">
-                  <Link search={fallback.search as never} to="/debt-and-fines">
+                  <Link search={fallback.search as never} to={fallback.to}>
                     {t('writeOffs.detail.backToList')}
                   </Link>
                 </Button>
@@ -97,7 +94,7 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
         state={breadcrumbLinkState(
           extendBreadcrumbTrail(trail, {
             label: title,
-            to: '/debt-and-fines/write-offs/$writeOffId',
+            to: '/write-offs/$writeOffId',
             params: { writeOffId: String(writeOff.id) },
           }),
         )}

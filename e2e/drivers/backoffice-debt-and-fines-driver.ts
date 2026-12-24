@@ -2,7 +2,16 @@ import { expect, type Download, type Locator, type Page, type Request } from '@p
 import { loginMockViaApi } from '../fixtures/scenario';
 import { BackofficeDriver } from './backoffice-driver';
 
-export type DebtTabName = 'Fines' | 'Write-offs' | 'Administrative costs';
+const TAB_PATHS = {
+  'Active debtors': 'debt-and-fines?tab=debtors',
+  'Fine rounds': 'debt-and-fines?tab=rounds',
+  'Fine reports': 'debt-and-fines?tab=reports',
+  'Inactive debtors': 'write-offs?tab=inactive',
+  'Past write-offs': 'write-offs?tab=history',
+  'Handed out costs': 'administrative-costs?tab=handed-out',
+  'Cost reports': 'administrative-costs?tab=reports',
+} as const;
+export type DebtTabName = keyof typeof TAB_PATHS;
 
 export interface DebtApiRequest {
   method: string;
@@ -27,11 +36,20 @@ export class BackofficeDebtAndFinesDriver extends BackofficeDriver {
     return auth.token;
   }
 
-  public async openTab(tab: string, search = ''): Promise<void> {
-    await this.open(`/backoffice/debt-and-fines?tab=${tab}${search}`);
+  public async openTab(name: DebtTabName, search = ''): Promise<void> {
+    await this.open(`/backoffice/${TAB_PATHS[name]}${search}`);
   }
 
-  public tab(name: DebtTabName): Locator {
+  public async expectFitsWindow(testId: string): Promise<void> {
+    await expect(this.card(`${testId}-pagination`)).toBeInViewport({ ratio: 1 });
+    expect(
+      await this.debtPage.evaluate(
+        () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+      ),
+    ).toBe(0);
+  }
+
+  public tab(name: string): Locator {
     return this.debtPage.getByRole('tab', { name, exact: true });
   }
 

@@ -16,24 +16,20 @@ describe('debt search params', () => {
   it('survives a round trip for every tab', () => {
     for (const params of [
       {
-        tab: 'fines',
+        tab: 'debtors',
         type: 'MEMBER',
         hasFine: 'true',
         hideSmall: 'true',
-        roundsPage: '3',
-        roundsSort: 'total',
-        reportsPage: '2',
+        name: 'anna',
+        sort: 'name',
         page: '2',
         pageSize: '5',
       },
-      {
-        tab: 'write-offs',
-        name: 'anna',
-        from: '2026-01-01',
-        till: '2026-02-01',
-        inactivePage: '2',
-      },
-      { tab: 'administrative-costs', name: 'anna', sort: '-amount', reportsSort: '-total' },
+      { tab: 'rounds', sort: 'total', page: '3' },
+      { tab: 'reports', sort: '-total', page: '2' },
+      { tab: 'inactive', sort: 'name', page: '2' },
+      { tab: 'history', name: 'anna', from: '2026-01-01', till: '2026-02-01' },
+      { tab: 'handed-out', name: 'anna', sort: '-amount' },
     ]) {
       expect(toDebtSearchParams(parseDebtSearch(params))).toEqual(params);
     }
@@ -43,13 +39,13 @@ describe('debt search params', () => {
     expect(
       toDebtSearchParams(
         parseDebtSearch({
-          tab: 'fines',
+          tab: 'rounds',
           from: '2026-01-01',
-          inactivePage: '2',
+          name: 'anna',
           page: '1',
         }),
       ),
-    ).toEqual({ tab: 'fines' });
+    ).toEqual({ tab: 'rounds' });
     expect(
       toDebtSearchParams(
         parseDebtSearch({
@@ -69,19 +65,26 @@ describe('debt search params', () => {
   });
 
   it('falls back to the first tab the user may read', () => {
-    const check = checker('get:InactiveAdministrativeCost');
-    const search = resolveDebtSearch({ tab: 'fines' }, availableDebtTabs(check));
-    expect(search.tab).toBe('administrative-costs');
+    const tabs = availableDebtTabs('debt-and-fines', checker('get:Fine'));
+    expect(resolveDebtSearch({ tab: 'debtors' }, tabs).tab).toBe('rounds');
+    expect(resolveDebtSearch({ tab: 'inactive' }, tabs).tab).toBe('rounds');
     expect(resolveDebtSearch({}, []).tab).toBeUndefined();
   });
 });
 
 describe('debt access', () => {
   it('opens each tab on its own read grant', () => {
-    expect(availableDebtTabs(checker('get:Balance'))).toEqual(['fines']);
-    expect(availableDebtTabs(checker('get:WriteOff'))).toEqual(['write-offs']);
-    expect(availableDebtTabs(checker('get:Fine'))).toEqual(['fines']);
-    expect(availableDebtTabs(checker('create:Fine', 'notify:Fine'))).toEqual([]);
+    const balances = checker('get:Balance');
+    expect(availableDebtTabs('debt-and-fines', balances)).toEqual(['debtors']);
+    expect(availableDebtTabs('write-offs', balances)).toEqual([]);
+    expect(availableDebtTabs('write-offs', checker('get:WriteOff'))).toEqual(['history']);
+    expect(availableDebtTabs('write-offs', checker('get:WriteOff', 'get:Balance'))).toEqual([
+      'inactive',
+      'history',
+    ]);
+    expect(
+      availableDebtTabs('debt-and-fines', checker('create:Fine', 'notify:Fine')),
+    ).toEqual([]);
   });
 
   it('needs both create and notify to start a round', () => {

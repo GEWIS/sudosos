@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useScreenCrumb } from '../../hooks/useScreenCrumb';
 import { WizardFrame } from '../shared/WizardFrame';
 
 export const COSTS_STEPS = ['notification', 'handout', 'confirm'] as const;
@@ -19,12 +20,13 @@ export function CostsWizardFrame({
   children,
 }: CostsWizardFrameProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
+  const parent = useScreenCrumb('administrative-costs', 'handed-out');
   return (
     <WizardFrame
       fit={step !== 'confirm'}
       locked={locked}
       onStepSelect={onStepSelect}
-      parent={{ label: t('tabs.administrative-costs'), tab: 'administrative-costs' }}
+      parent={parent}
       step={step}
       steps={COSTS_STEPS.map((id) => ({ id, label: t(`administrativeCosts.wizard.steps.${id}`) }))}
       testId="administrative-costs-wizard"

@@ -27,7 +27,7 @@ import { parseDebtSearch } from '../../hooks/search.pure';
 import en from '../../locales/en.json';
 import nl from '../../locales/nl.json';
 import { AdministrativeCostsWizardView } from '../../views/AdministrativeCostsWizardView';
-import { AdministrativeCostsTab } from './AdministrativeCostsTab';
+import { HandedOutTab } from './HandedOutTab';
 
 const i18n = createSudososI18n(authLocales, {
   en: { 'debt-and-fines': en },
@@ -74,7 +74,6 @@ interface Server {
   onHandout: (userIds: number[]) => Response;
   onDelete: (id: number) => Response;
   failNotificationList: boolean;
-  feeQueries: URLSearchParams[];
 }
 
 function startServer(overrides: Partial<Server> = {}): Server {
@@ -86,7 +85,6 @@ function startServer(overrides: Partial<Server> = {}): Server {
     onHandout: () => Response.json([], { status: 201 }),
     onDelete: () => new Response(null, { status: 204 }),
     failNotificationList: false,
-    feeQueries: [],
     ...overrides,
   };
   vi.stubGlobal(
@@ -111,14 +109,10 @@ function startServer(overrides: Partial<Server> = {}): Server {
       if (url.pathname.endsWith('/inactive-administrative-costs/handout')) {
         return server.onHandout(((await request.json()) as { userIds: number[] }).userIds);
       }
-      if (url.pathname.endsWith('/reports')) {
-        return Response.json({ _pagination: { take, skip, count: 0 }, records: [] });
-      }
       if (request.method === 'DELETE') {
         return server.onDelete(Number(url.pathname.split('/').at(-1)));
       }
       if (url.pathname.endsWith('/inactive-administrative-costs')) {
-        server.feeQueries.push(url.searchParams);
         return Response.json({
           _pagination: { take, skip, count: server.fees.length },
           records: server.fees.slice(skip, skip + take),
@@ -166,7 +160,7 @@ const TREASURER = ['get', 'create', 'notify', 'delete'];
 
 let activeRoot: Root | null = null;
 
-const WIZARD_PATH = '/debt-and-fines/administrative-costs/new';
+const WIZARD_PATH = '/administrative-costs/new';
 
 async function renderAt(
   path: string,
@@ -178,11 +172,11 @@ async function renderAt(
   const root = createRootRoute({ component: Outlet });
   const tab = createRoute({
     getParentRoute: () => root,
-    path: '/debt-and-fines',
+    path: '/administrative-costs',
     component: () => (
-      <AdministrativeCostsTab
+      <HandedOutTab
         onSearchChange={() => {}}
-        search={parseDebtSearch({ tab: 'administrative-costs', ...rawSearch })}
+        search={parseDebtSearch({ tab: 'handed-out', ...rawSearch })}
         trail={[]}
       />
     ),
@@ -215,7 +209,7 @@ async function renderAt(
 }
 
 const renderTab = (actions?: string[], rawSearch?: Record<string, unknown>) =>
-  renderAt('/debt-and-fines', actions, rawSearch);
+  renderAt('/administrative-costs', actions, rawSearch);
 
 const renderWizard = (actions?: string[]) => renderAt(WIZARD_PATH, actions);
 
@@ -236,7 +230,7 @@ async function waitForAct(check: () => void) {
   });
 }
 
-const card = (name: 'actions' | 'notification' | 'handout' | 'confirm' | 'done' | 'handed-out') =>
+const card = (name: 'notification' | 'handout' | 'confirm' | 'done' | 'handed-out') =>
   document.querySelector<HTMLElement>(`[data-testid="administrative-costs-${name}"]`)!;
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
@@ -448,27 +442,7 @@ describe('AdministrativeCostsWizardView', () => {
   });
 });
 
-describe('AdministrativeCostsTab', () => {
-  it('shows an error and retries when waiting accounts fail to load', async () => {
-    const server = startServer({ failNotificationList: true });
-    await renderTab();
-    await waitForAct(() =>
-      expect(card('actions').textContent).toContain('Could not load waiting accounts.'),
-    );
-    server.failNotificationList = false;
-    await click(card('actions'), 'Try again');
-    await waitForAct(() =>
-      expect(card('actions').textContent).toContain('2 to notify, 3 for the handout (€20,00)'),
-    );
-  });
-
-  it('says how many people are waiting and links to the wizard', async () => {
-    startServer();
-    await renderTab();
-    expect(card('actions').textContent).toContain('2 to notify, 3 for the handout (€20,00)');
-    expect(card('actions').querySelector('a')!.getAttribute('href')).toBe(WIZARD_PATH);
-  });
-
+describe('HandedOutTab', () => {
   it('deletes costs after naming the person and amount, and removes the row', async () => {
     const server = startServer({
       fees: [fee(1, JET, 400), fee(2, KEES, 1000)],
@@ -529,9 +503,6 @@ describe('AdministrativeCostsTab', () => {
     await renderTab(['get']);
 
     expect(rowOf(card('handed-out'), 'Jet Jansen')).toBeDefined();
-    expect(document.body.textContent).toContain('No administrative cost reports stored yet.');
-    expect(document.querySelector(`a[href="${WIZARD_PATH}"]`)).toBeNull();
-    expect(button(document, 'Make report')).toBeUndefined();
     expect(button(document, 'Delete costs of €4,00 for Jet Jansen')).toBeUndefined();
     expect(document.querySelector('[role="checkbox"]')).toBeNull();
     expect(document.querySelector('[role="combobox"][aria-label="Person"]')).toBeNull();
