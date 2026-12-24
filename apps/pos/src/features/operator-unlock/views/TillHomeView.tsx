@@ -1,5 +1,10 @@
-import { useTill } from '@sudosos/api';
-import { useState, type ComponentType } from 'react';
+import {
+  useTill,
+  type PointOfSaleWithContainersResponse,
+  type TillPerson,
+} from '@sudosos/api';
+import { useViewTransitionValue, type ViewTransitionType } from '@sudosos/ui';
+import { useMemo, useState, type ComponentType } from 'react';
 import { Coverable } from '../../../layouts/covered';
 import { FeatureWorkspace, type TillWorkspaceProps } from '../../../layouts/workspace';
 import { TillLinkCard } from '../components/LinkCardDialog';
@@ -7,6 +12,24 @@ import { LockedView } from './LockedView';
 import { TillSettings } from './TillSettings';
 
 type ActiveDialog = 'settings' | 'link-card' | null;
+
+interface TillViewSnapshot {
+  isLocked: boolean;
+  pointOfSale: PointOfSaleWithContainersResponse | null;
+  person: TillPerson | null;
+  visitId: string | null;
+  keepsOrder: boolean;
+}
+
+function classifyTillTransition(
+  prev: TillViewSnapshot,
+  next: TillViewSnapshot,
+): ViewTransitionType | null {
+  if (prev.pointOfSale === null || next.pointOfSale === null) return null;
+  if (prev.isLocked && !next.isLocked) return 'till-unlock';
+  if (!prev.isLocked && next.isLocked) return 'till-lock';
+  return null;
+}
 
 function ActiveTill({
   Workspace,
@@ -52,21 +75,28 @@ export function TillHomeView({
   Workspace?: ComponentType<TillWorkspaceProps>;
 }) {
   const { pointOfSale, person, visitId, leave, work } = useTill();
-  if (pointOfSale === null) return null;
-  const { id, useAuthentication: selfService } = pointOfSale;
   const isLocked = person === null;
-  const keepsOrder = !selfService && work !== 'none';
+  const keepsOrder = pointOfSale !== null && !pointOfSale.useAuthentication && work !== 'none';
+  const live = useMemo<TillViewSnapshot>(
+    () => ({ isLocked, pointOfSale, person, visitId, keepsOrder }),
+    [isLocked, pointOfSale, person, visitId, keepsOrder],
+  );
+  const view = useViewTransitionValue(live, classifyTillTransition);
+  const active = view.isLocked === isLocked ? live : view;
+
+  if (active.pointOfSale === null) return null;
+  const { id, useAuthentication: selfService } = active.pointOfSale;
   return (
     <>
-      {isLocked ? <LockedView /> : null}
-      {!isLocked || keepsOrder ? (
-        <Coverable covered={isLocked}>
+      {active.isLocked ? <LockedView /> : null}
+      {!active.isLocked || active.keepsOrder ? (
+        <Coverable covered={active.isLocked}>
           <ActiveTill
             Workspace={Workspace}
-            key={selfService ? `self-service:${id}:${visitId}` : `staffed:${id}`}
+            key={selfService ? `self-service:${id}:${active.visitId}` : `staffed:${id}`}
             leave={leave}
-            person={person}
-            pointOfSale={pointOfSale}
+            person={active.person}
+            pointOfSale={active.pointOfSale}
           />
         </Coverable>
       ) : null}

@@ -131,7 +131,7 @@ describe('the list of buyers', () => {
     click(buyer());
     expect(document.activeElement).toBe(field());
     expect(api.search).toHaveBeenLastCalledWith(7, '');
-    click(button('Close'));
+    click(button('Back'));
     expect(picker()).toBeNull();
     expect(document.activeElement).toBe(buyer());
   });
@@ -140,7 +140,13 @@ describe('the list of buyers', () => {
     show();
     click(buyer());
     const [row] = rows();
-    for (const text of ['Elias de Wit', 'Eli', '13', '2 min ago', '3x Cola Zero', 'by Alice Jansen']) {
+    for (const text of [
+      'Elias "Eli" de Wit',
+      '13',
+      '2 min ago',
+      '3x Cola Zero',
+      'by Alice Jansen',
+    ]) {
       expect(row!.textContent).toContain(text);
     }
   });
@@ -150,7 +156,7 @@ describe('the list of buyers', () => {
     click(buyer());
     answer([elias, foundBuyer(21, 'Robin', 'Smit', { minutesAgo: 0, now: NOW, ofAge: false }), tess]);
     show();
-    expect(names()).toEqual(['Elias de Wit', 'Robin Smit', 'Tess Vos']);
+    expect(names()).toEqual(['Elias "Eli" de Wit', 'Robin Smit', 'Tess Vos']);
     expect(rows()[1]!.textContent).toContain('now');
   });
 
@@ -176,7 +182,7 @@ describe('the list of buyers', () => {
 
   it('shows no money, also not of the buyer who is picked', () => {
     show();
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     click(buyer());
     expect(rows()).toHaveLength(3);
     expect(picker()!.textContent).not.toMatch(/€|20[.,]00/);
@@ -188,6 +194,41 @@ describe('the list of buyers', () => {
     answer([]);
     type('xyz');
     expect(picker()!.textContent).toContain('Nobody found for “xyz”');
+  });
+
+  it('delays the loading skeletons visually and keeps the results list mounted when recent buyers arrive', () => {
+    answer(undefined, { searched: undefined });
+    show();
+    click(buyer());
+
+    const resultsBefore = host.querySelector('[data-testid="buyer-results"]')!;
+    const status = resultsBefore.querySelector('[role="status"]')!;
+    expect(status.className).toContain('delay-150');
+    expect(status.className).toContain('starting:opacity-0');
+    expect(resultsBefore.querySelectorAll('[data-testid="buyer-skeleton"]')).toHaveLength(8);
+
+    answer([elias, robin, tess], { searched: '' });
+    show();
+
+    const resultsAfterLoad = host.querySelector('[data-testid="buyer-results"]')!;
+    expect(resultsAfterLoad).toBe(resultsBefore);
+    expect(rows()).toHaveLength(3);
+
+    answer([elias], { searched: 'eli' });
+    type('eli');
+
+    const resultsAfterSearch = host.querySelector('[data-testid="buyer-results"]')!;
+    expect(resultsAfterSearch).not.toBe(resultsBefore);
+  });
+
+  it('formats nicknames when first or last name is empty', () => {
+    answer([
+      foundBuyer(25, '', 'Jansen', { nickname: 'Jan' }),
+      foundBuyer(26, 'Mila', '', { nickname: 'Mi' }),
+    ]);
+    show();
+    click(buyer());
+    expect(names()).toEqual(['"Jan" Jansen', 'Mila "Mi"']);
   });
 
   it('offers another try after a failed search', () => {
@@ -209,9 +250,10 @@ describe('under 18', () => {
     expect(rows().map((row) => marks(row).length)).toEqual([0, 1, 0]);
     expect(marks(rows()[1]!)[0]!.textContent).toBe('-18');
     click(rows()[1]!);
-    expect(buyer().textContent).toBe('Robin Smit');
+    expect(buyer().textContent).toBe('Robin Smit-18');
+    expect(marks(buyer())).toHaveLength(1);
     expect(marks(host)).toHaveLength(1);
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     expect(marks(host)).toHaveLength(0);
   });
 
@@ -227,19 +269,19 @@ describe('picking', () => {
   it('shows the name and the balance after this sale', () => {
     show();
     click(cola());
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     expect(picker()).toBeNull();
     expect(buyer().textContent).toBe('Elias de Wit');
     expect(api.buyer).toHaveBeenLastCalledWith(20);
     expect(total()).toContain('€18.90');
   });
 
-  it.each(['Close', 'Escape'])('%s keeps the order and the buyer', (way) => {
+  it.each(['Back', 'Escape'])('%s keeps the order and the buyer', (way) => {
     show();
     click(cola());
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     click(buyer());
-    if (way === 'Close') click(button('Close'));
+    if (way === 'Back') click(button('Back'));
     else press('Escape');
     expect(picker()).toBeNull();
     expect(buyer().textContent).toBe('Elias de Wit');
@@ -248,29 +290,45 @@ describe('picking', () => {
 
   it('goes back to no one', () => {
     show();
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     click(buyer());
-    click(button('Select no one'));
+    click(button('Clear buyer'));
     expect(picker()).toBeNull();
     expect(buyer().textContent).toBe('No one');
   });
 
-  it('releases the lock for another buyer, and not for the same one', () => {
+  it('keeps the locked fallback when picking another buyer or clearing to no one, and returns on lock tap', () => {
     show();
-    const lock = () => button('Keep this buyer after the sale').getAttribute('aria-pressed');
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     click(button('Keep this buyer after the sale'));
-    pick('Elias de Wit');
-    expect(lock()).toBe('true');
+    pick('Elias "Eli" de Wit');
+    expect(button('Keep this buyer after the sale').getAttribute('aria-pressed')).toBe('true');
+
     pick('Robin Smit');
-    expect(lock()).toBe('false');
+    expect(buyer().textContent).toContain('Robin Smit');
+    expect(buyer().textContent).toContain('Returns to Elias de Wit');
+    expect(button('Return to locked buyer Elias de Wit').getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+
+    click(buyer());
+    click(button('Clear buyer'));
+    expect(buyer().textContent).toContain('No one');
+    expect(buyer().textContent).toContain('Returns to Elias de Wit');
+
+    click(button('Return to locked buyer Elias de Wit'));
+    expect(buyer().textContent).toBe('Elias de Wit');
+    expect(button('Keep this buyer after the sale').getAttribute('aria-pressed')).toBe('true');
+
+    click(button('Keep this buyer after the sale'));
+    expect(button('Keep this buyer after the sale').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('keeps an order that is too expensive, and says how much is missing', () => {
     show();
     for (let tap = 0; tap < 4; tap += 1) click(cola());
     api.buyer.mockReturnValue({ balanceCents: 260, canGoIntoDebt: false, failed: false });
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     expect(count()).toBe('4');
     expect(total()).toContain('€1.80 is missing');
     expect(cola().getAttribute('aria-disabled')).toBe('true');
@@ -283,7 +341,7 @@ describe('picking', () => {
   it('keeps selling when the balance cannot be loaded, and says so', () => {
     api.buyer.mockReturnValue({ failed: true });
     show();
-    pick('Elias de Wit');
+    pick('Elias "Eli" de Wit');
     click(cola());
     expect(count()).toBe('1');
     expect(total()).toContain('Balance unknown');
@@ -298,7 +356,7 @@ describe('Enter in the search field', () => {
     type('robin');
     press('Enter');
     expect(picker()).toBeNull();
-    expect(buyer().textContent).toBe('Robin Smit');
+    expect(buyer().textContent).toContain('Robin Smit');
   });
 
   it('does nothing while the results belong to an older text', () => {
@@ -359,10 +417,18 @@ it('closes when the checkout is covered, and stays closed after that', () => {
 
 it('leaves the product search as it was', () => {
   show();
-  click(button('Search products'));
+  const productSearch = host.querySelector<HTMLInputElement>('input[aria-label="Product name"]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+    productSearch,
+    'col',
+  );
+  act(() => {
+    productSearch.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   click(buyer());
-  click(button('Close'));
-  expect(button('Close search')).toBeDefined();
+  click(button('Back'));
+  expect(productSearch.value).toBe('col');
+  expect(button('Close search').getAttribute('aria-hidden')).toBeNull();
 });
 
 describe('fast taps after picking a buyer', () => {

@@ -228,9 +228,9 @@ export class CheckoutDriver extends UnlockDriver {
   public async pickBuyer(person: CheckoutPerson, search = String(person.memberNumber)): Promise<void> {
     await this.openPicker();
     await this.searchBuyer(search);
-    await this.buyerRows().filter({ hasText: person.name }).click();
+    await this.buyerRows().filter({ hasText: String(person.memberNumber) }).click();
     await expect(this.picker()).toHaveCount(0);
-    await expect(this.buyer()).toHaveText(person.name);
+    await expect(this.buyer()).toContainText(person.name);
   }
 
   public async order(...products: CheckoutProduct[]): Promise<void> {

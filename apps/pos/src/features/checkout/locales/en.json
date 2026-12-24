@@ -6,6 +6,7 @@
     "empty": "No products match your search."
   },
   "products": {
+    "all": "All",
     "label": "Products",
     "categories": "Categories",
     "promo": "Promo",
@@ -18,10 +19,13 @@
     "for": "Current order for",
     "noOne": "No one",
     "lock": "Keep this buyer after the sale",
+    "returnsTo": "Returns to {{buyer}}",
+    "returnToLocked": "Return to locked buyer {{buyer}}",
     "label": "Current order",
     "remove": "Remove one {{product}}",
     "add": "Add one {{product}}",
     "total": "Total",
+    "balance": "Balance",
     "afterPurchase": "After purchase",
     "balanceLoading": "Loading balance",
     "balanceFailed": "Balance unknown",
@@ -29,8 +33,10 @@
   },
   "buyers": {
     "label": "Choose a buyer",
+    "back": "Back",
     "close": "Close",
     "search": "Name or number",
+    "clear": "Clear buyer",
     "noOne": "Select no one",
     "recent": "Latest buyers",
     "results": "Search results",
@@ -45,6 +51,7 @@
   },
   "cashiers": {
     "label": "Who is selling?",
+    "back": "Back",
     "close": "Close",
     "others": "Other cashiers",
     "loading": "Loading names",

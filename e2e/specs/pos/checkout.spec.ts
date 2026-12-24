@@ -65,6 +65,8 @@ test.describe('pos/checkout', () => {
     const { till, driver, api } = await openSelfServiceTill(page, 'mila');
     const { cola } = till.products;
     const { mila } = till.buyers;
+    await expect(driver.buyer()).toHaveText('Mila');
+    await expect(page.getByRole('button', { name: 'Link card' })).toBeVisible();
     await expect(page.getByTestId('flight-layer')).toHaveCSS('pointer-events', 'none');
 
     await driver.order(cola, cola);
@@ -235,22 +237,23 @@ test.describe('pos/checkout', () => {
 
   test('S7: the cashier sees that a round was already entered', async ({ page }, testInfo) => {
     const { till, driver, api } = await openTillWithEarlierSales(page);
-    const { elias, robin, mila, tess, zoe } = till.buyers;
+    const { robin, mila, tess, zoe } = till.buyers;
     const salesBefore = await api.all();
     for (let tap = 0; tap < 3; tap += 1) await driver.tile('Cola Zero').click();
 
     await driver.openPicker();
-    const newestFirst = [elias, robin, mila, tess, zoe].map(({ name }) => name);
+    const eliasDisplayName = 'Elias "Eli" de Wit';
+    const newestFirst = [eliasDisplayName, robin.name, mila.name, tess.name, zoe.name];
     expect(newestFirst).not.toEqual([...newestFirst].sort());
     await expect(driver.buyerNames()).toHaveText(newestFirst);
     const first = driver.buyerRows().first();
-    await expect(first).toContainText(elias.name);
+    await expect(first).toContainText(eliasDisplayName);
     await expect(first).toContainText(/[23] min ago/);
     await expect(first).toContainText('3x Cola Zero');
     await expect(first).toContainText(`by ${till.cashiers.alice.name}`);
     await driver.saveProof(`checkout-s7-latest-buyers-${testInfo.project.name}`);
 
-    await driver.picker().getByRole('button', { name: 'Close' }).click();
+    await driver.picker().getByRole('button', { name: 'Back' }).click();
     await expect(driver.picker()).toHaveCount(0);
     await expect(driver.buyer()).toHaveText('No one');
     await expect(driver.lines()).toHaveCount(1);
@@ -379,14 +382,15 @@ test.describe('pos/checkout', () => {
 
     await driver.openPicker();
     await driver.searchBuyer(String(elias.memberNumber));
-    await expect(driver.buyerRows().filter({ hasText: elias.name })).toBeVisible();
-    await expect(driver.buyerRows().filter({ hasText: elias.name }).getByLabel('Under 18')).toHaveCount(0);
+    const eliasRow = driver.buyerRows().filter({ hasText: String(elias.memberNumber) });
+    await expect(eliasRow).toBeVisible();
+    await expect(eliasRow.getByLabel('Under 18')).toHaveCount(0);
     await driver.picker().getByRole('textbox').fill('');
     await driver.searchBuyer(String(robin.memberNumber));
     const row = driver.buyerRows().filter({ hasText: robin.name });
     await expect(row.getByLabel('Under 18')).toHaveText('-18');
     await row.click();
-    await expect(driver.buyer()).toHaveText(robin.name);
+    await expect(driver.buyer()).toContainText(robin.name);
     await expect(mark).toHaveCount(1);
     expect(await driver.lines().first().boundingBox()).toEqual(lineBefore);
 
@@ -520,7 +524,7 @@ test.describe('pos/checkout', () => {
       await driver.openPicker();
       await driver.searchBuyer('robin');
       await page.keyboard.press('Enter');
-      await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+      await expect(driver.buyer()).toContainText(till.buyers.robin.name);
       await expect(driver.picker()).toHaveCount(0);
     });
 
@@ -534,7 +538,7 @@ test.describe('pos/checkout', () => {
       }
       await page.keyboard.up('Enter');
       await expect(driver.picker()).toHaveCount(0);
-      await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+      await expect(driver.buyer()).toContainText(till.buyers.robin.name);
     });
 
     test('holding Enter on a row picks once and does not open the picker again', async ({ page }) => {
@@ -546,7 +550,7 @@ test.describe('pos/checkout', () => {
         await expect(driver.picker()).toHaveCount(0);
       }
       await page.keyboard.up('Enter');
-      await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+      await expect(driver.buyer()).toContainText(till.buyers.robin.name);
     });
 
     test('Enter in an empty search field picks nobody', async ({ page }) => {
@@ -588,7 +592,7 @@ test.describe('pos/checkout', () => {
           await page.touchscreen.tap(x, y);
           await page.touchscreen.tap(x, y);
         }
-        await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+        await expect(driver.buyer()).toContainText(till.buyers.robin.name);
         await expect(driver.picker()).toHaveCount(0);
         await expect(driver.lines()).toHaveCount(0);
 

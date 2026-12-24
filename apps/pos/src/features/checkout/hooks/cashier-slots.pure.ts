@@ -10,11 +10,24 @@ const byName = new Intl.Collator('nl', { sensitivity: 'base', numeric: true });
 export interface CashierPlace {
   id: number;
   name: string;
+  firstName: string;
+  lastName: string;
+  nickname?: string;
   slot: number | null;
 }
 
-function placeOf({ id, firstName, lastName }: BaseUserResponse, slot: number | null): CashierPlace {
-  return { id, name: `${firstName} ${lastName}`.trim(), slot };
+function placeOf(
+  { id, firstName, lastName, nickname }: BaseUserResponse,
+  slot: number | null,
+): CashierPlace {
+  return {
+    id,
+    name: `${firstName} ${lastName}`.trim(),
+    firstName,
+    lastName,
+    nickname: nickname || undefined,
+    slot,
+  };
 }
 
 export function cashierPlaces(associates: PointOfSaleAssociateUsersResponse): CashierPlace[] {

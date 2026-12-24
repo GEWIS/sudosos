@@ -1,6 +1,7 @@
 import { Button } from '@sudosos/ui';
 import { LogOut } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useIsCovered } from '../../../layouts/covered';
 import { cartTotalCents } from '../hooks/cart.pure';
 import type { Checkout } from '../hooks/useCheckout';
 import { CheckoutButton } from './CheckoutButton';
@@ -15,6 +16,7 @@ export interface OrderRailProps {
     | 'pointOfSale'
     | 'order'
     | 'buyer'
+    | 'lockedBuyerName'
     | 'sale'
     | 'panel'
     | 'left'
@@ -26,6 +28,7 @@ export interface OrderRailProps {
   >;
   onPickBuyer?: () => void;
   onLockBuyer?: () => void;
+  onLinkCard?: () => void;
   onCheckout?: () => void;
   onSignOut?: () => void;
 }
@@ -34,21 +37,44 @@ export function OrderRail({
   checkout,
   onPickBuyer,
   onLockBuyer,
+  onLinkCard,
   onCheckout,
   onSignOut,
 }: OrderRailProps) {
   const { t } = useTranslation();
-  const { pointOfSale, order, buyer, sale, panel, left, missingCents, mayChangeOrder, isSaleRunning } =
-    checkout;
+  const covered = useIsCovered();
+  const {
+    pointOfSale,
+    order,
+    buyer,
+    lockedBuyerName,
+    sale,
+    panel,
+    left,
+    missingCents,
+    mayChangeOrder,
+    isSaleRunning,
+  } = checkout;
   const selfService = pointOfSale.useAuthentication;
   const countdown = sale.at === 'countdown' ? sale.left : null;
   const recording = selfService && sale.at === 'recording';
   const checkoutDisabled =
     order.lines.length === 0 || missingCents > 0 || isSaleRunning || (selfService && sale.at === 'recorded');
   return (
-    <aside className="absolute top-[67px] right-[47px] bottom-[116px] flex w-[350px] flex-col">
-      <OrderHeader buyer={buyer} onLockBuyer={onLockBuyer} onPickBuyer={onPickBuyer} />
-      <div className="mt-4 mb-3 flex min-h-0 flex-1 flex-col" data-testid="order-panel">
+    <aside
+      className="flex h-full min-h-0 flex-col border-l border-border bg-muted px-5 py-5 [@media(min-height:900px)]:px-[22px] [@media(min-height:900px)]:py-6"
+      data-sudosos-till-rail={covered ? undefined : ''}
+    >
+      <OrderHeader
+        buyer={buyer}
+        disabled={isSaleRunning}
+        lockedBuyerName={lockedBuyerName}
+        onLinkCard={onLinkCard}
+        onLockBuyer={onLockBuyer}
+        onPickBuyer={onPickBuyer}
+        selfService={selfService}
+      />
+      <div className="my-2 flex min-h-0 flex-1 flex-col" data-testid="order-panel">
         {panel.shows === 'order' ? (
           <OrderLines
             disabled={!mayChangeOrder}
@@ -70,7 +96,7 @@ export function OrderRail({
         missingCents={missingCents}
         totalCents={cartTotalCents(order.lines)}
       />
-      <div className="mt-3 flex h-16 justify-between">
+      <div className="mt-3 flex h-[68px] shrink-0 gap-2.5">
         {onCheckout ? (
           <CheckoutButton
             countdown={countdown}
@@ -83,12 +109,13 @@ export function OrderRail({
         {onSignOut ? (
           <Button
             aria-label={t('checkout.signOut')}
-            className="ml-auto size-16 touch-manipulation p-0"
+            className="flex h-[68px] w-[72px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border border-border bg-card p-0 text-foreground transition-[transform,background-color] duration-100 hover:bg-background active:scale-95 motion-reduce:active:scale-100"
             disabled={isSaleRunning}
             onClick={onSignOut}
-            variant="secondary"
+            variant="outline"
           >
-            <LogOut aria-hidden="true" className="size-7" />
+            <LogOut aria-hidden="true" className="size-[22px]" />
+            <span className="text-[10.5px] leading-none font-bold">{t('checkout.signOut')}</span>
           </Button>
         ) : null}
       </div>

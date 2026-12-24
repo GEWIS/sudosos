@@ -3,7 +3,10 @@ import type { UserSearchResponse } from '@sudosos/api';
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const RECENT_MINUTES = 10;
+const WARM_MINUTES = 60;
 const HOURS_PAST_MIDNIGHT = 12;
+
+export type RecencyTier = 'hot' | 'warm' | 'today' | 'old';
 
 export function fullName({
   firstName,
@@ -30,6 +33,14 @@ function daysSince(createdAt: string, now: number): number {
 
 export function isRecent(createdAt: string, now: number): boolean {
   return minutesSince(createdAt, now) < RECENT_MINUTES;
+}
+
+export function recencyTier(createdAt: string, now: number): RecencyTier {
+  const minutes = minutesSince(createdAt, now);
+  if (minutes < RECENT_MINUTES) return 'hot';
+  if (minutes < WARM_MINUTES) return 'warm';
+  if (daysSince(createdAt, now) < 1) return 'today';
+  return 'old';
 }
 
 export function saleAge(createdAt: string, now: number, language: string): string {

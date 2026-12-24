@@ -36,27 +36,27 @@ function SaleRow({
       }
       data-testid="sale"
     >
-      <div className="w-[350px] border-b border-border py-2">
-        <p className="flex items-baseline gap-2 text-base">
+      <div className="rounded-[10px] border border-border bg-card px-3 py-2.5">
+        <p className="flex items-baseline gap-2 text-sm">
           <time className="shrink-0 tabular-nums text-muted-foreground" dateTime={sale.createdAt}>
             {saleTime(sale.createdAt, today, i18n.language)}
           </time>{' '}
-          {shows === 'till-sales' ? <span className="truncate font-semibold">{buyerName}</span> : null}{' '}
+          {shows === 'till-sales' ? (
+            <span className="min-w-0 truncate font-semibold text-foreground">{buyerName}</span>
+          ) : null}{' '}
           <Money
             cents={sale.totalCents}
-            className="ml-auto shrink-0 font-semibold"
+            className="ml-auto shrink-0 font-bold tabular-nums text-foreground"
             locale={i18n.language}
           />
         </p>
-        <p className="text-sm wrap-anywhere">
-          {sale.products
-            .map((product) => t('checkout.sales.product', { ...product }))
-            .join(', ')}{' '}
-          {cashier ? (
-            <span className="text-muted-foreground">
-              {t('checkout.sales.by', { cashier: cashier.name })}
-            </span>
-          ) : null}
+        <p className="mt-0.5 text-[13px] leading-[18px] wrap-anywhere text-muted-foreground">
+          <span className="text-foreground">
+            {sale.products
+              .map((product) => t('checkout.sales.product', { ...product }))
+              .join(', ')}
+          </span>{' '}
+          {cashier ? <span>{t('checkout.sales.by', { cashier: cashier.name })}</span> : null}
         </p>
       </div>
     </li>
@@ -76,13 +76,13 @@ function SaleList({ sales, ...row }: SaleListProps) {
   const newCount = seenIds === null ? 0 : newOnTop(sales, seenIds);
 
   if (sales.length === 0) {
-    return <p className="pt-3 text-base text-muted-foreground">{t('checkout.sales.none')}</p>;
+    return <p className="pt-2 text-sm text-muted-foreground">{t('checkout.sales.none')}</p>;
   }
   return (
     <div className="relative min-h-0 flex-1">
       <ul
         aria-label={t(shows === 'buyer-sales' ? 'checkout.sales.buyer' : 'checkout.sales.till')}
-        className="-mr-[15px] h-full overflow-x-hidden overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="flex h-full flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         data-testid="sales"
         onScroll={({ currentTarget }) => {
           if (currentTarget.scrollTop <= 0) setSeenIds(null);
@@ -112,16 +112,16 @@ function SaleList({ sales, ...row }: SaleListProps) {
 function LoadingSales() {
   const { t } = useTranslation();
   return (
-    <div className="flex-1 overflow-hidden" role="status">
+    <div className="flex flex-1 flex-col gap-2 overflow-hidden" role="status">
       <span className="sr-only">{t('checkout.sales.loading')}</span>
       {Array.from({ length: SKELETON_ROWS }, (_, index) => (
         <div
-          className="flex h-[61px] flex-col justify-between border-b border-border py-2"
+          className="flex flex-col gap-0.5 rounded-[10px] border border-border bg-card px-3 py-2.5"
           data-testid="sale-skeleton"
           key={index}
         >
           <Skeleton className="h-5 w-full" />
-          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-[18px] w-2/3" />
         </div>
       ))}
     </div>
@@ -140,11 +140,11 @@ export function SalesHistory({
   const today = useToday();
   return (
     <section className="flex min-h-0 flex-1 flex-col" data-testid="sales-history">
-      <div className="flex h-7 shrink-0 items-start justify-between gap-2">
-        <h2 className="text-base font-semibold">
+      <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
+        <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase">
           {t(shows === 'buyer-sales' ? 'checkout.sales.buyer' : 'checkout.sales.till')}
         </h2>
-        <p className="text-sm leading-6 font-medium text-warning" role="status">
+        <p className="text-xs leading-5 font-semibold text-warning" role="status">
           {sales && !live
             ? t('checkout.sales.notLive', {
                 time: saleTime(new Date(updatedAt).toISOString(), today, i18n.language),
@@ -155,7 +155,7 @@ export function SalesHistory({
       {sales ? (
         <SaleList guestId={guestId} sales={sales} shows={shows} today={today} />
       ) : failed ? (
-        <p className="pt-3 text-base text-muted-foreground">{t('checkout.sales.failed')}</p>
+        <p className="pt-2 text-sm text-muted-foreground">{t('checkout.sales.failed')}</p>
       ) : (
         <LoadingSales />
       )}

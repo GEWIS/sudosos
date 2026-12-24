@@ -1,6 +1,6 @@
 import type { SaleRefusal } from '@sudosos/api';
 import { Button, formatMoney } from '@sudosos/ui';
-import { CircleCheck, CircleX, LoaderCircle } from 'lucide-react';
+import { CircleX, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,7 +9,7 @@ const focus = (button: HTMLButtonElement | null) => button?.focus();
 function Notice({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <div
-      className="absolute top-[67px] right-[419px] bottom-[116px] left-[59px] flex flex-col items-center justify-center gap-6 overflow-y-auto px-8 text-center"
+      className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-12 pb-8 text-center"
       data-testid="sale-notice"
     >
       {icon}
@@ -63,7 +63,14 @@ export function RefusedNotice({
   const text = useRefusalText(refusal);
   const needsSignIn = reason === 'sign-in' || reason === 'terms';
   return (
-    <Notice icon={<CircleX aria-hidden="true" className="size-16 shrink-0 text-destructive" />}>
+    <Notice
+      icon={
+        <CircleX
+          aria-hidden="true"
+          className="size-16 shrink-0 text-destructive motion-safe:animate-[sudosos-refusal-shake_340ms_ease-out_both]"
+        />
+      }
+    >
       <p className="max-w-xl text-2xl leading-9 font-semibold text-balance" role="alert">
         {text}
       </p>
@@ -140,6 +147,28 @@ export function CheckingNotice({
   );
 }
 
+export function SuccessMark() {
+  return (
+    <span aria-hidden="true" className="relative grid size-20 shrink-0 place-items-center">
+      <span className="pointer-events-none absolute inset-0 rounded-full bg-success/20 motion-safe:animate-[sudosos-success-halo_640ms_cubic-bezier(0.22,1,0.36,1)_both] motion-reduce:hidden" />
+      <span className="relative grid size-20 place-items-center rounded-full border-2 border-success bg-success/10 text-success motion-safe:animate-[sudosos-success-pop_420ms_var(--ease-spring)_both]">
+        <svg className="size-11" viewBox="0 0 64 64">
+          <path
+            className="motion-safe:animate-[sudosos-success-draw_320ms_cubic-bezier(0.22,1,0.36,1)_140ms_both]"
+            d="M18 33.5L28 43.5L47 22.5"
+            fill="none"
+            stroke="currentColor"
+            strokeDasharray="56"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="4.5"
+          />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
 export interface RecordedNoticeProps {
   buyer: string;
   totalCents: number;
@@ -150,13 +179,13 @@ export function RecordedNotice({ buyer, totalCents, newBalanceCents }: RecordedN
   const { t, i18n } = useTranslation();
   const amount = formatMoney(totalCents, i18n.language);
   return (
-    <Notice icon={<CircleCheck aria-hidden="true" className="size-16 shrink-0 text-success" />}>
-      <div className="flex max-w-xl flex-col gap-3 text-balance" role="status">
-        <p className="text-2xl leading-9 font-semibold">
+    <Notice icon={<SuccessMark />}>
+      <div className="flex max-w-xl flex-col items-center gap-3 text-balance" role="status">
+        <p className="text-2xl leading-9 font-semibold motion-safe:animate-[sudosos-notice-rise_300ms_var(--ease-spring)_110ms_both]">
           {t('checkout.sale.recorded', { buyer, amount })}
         </p>
         {newBalanceCents !== null ? (
-          <p className="text-xl text-muted-foreground tabular-nums">
+          <p className="rounded-full border border-success/30 bg-success/5 px-4 py-1.5 text-lg font-bold text-success tabular-nums motion-safe:animate-[sudosos-notice-pill-in_300ms_var(--ease-spring)_60ms_both]">
             {t('checkout.sale.newBalance', {
               balance: formatMoney(newBalanceCents, i18n.language),
             })}

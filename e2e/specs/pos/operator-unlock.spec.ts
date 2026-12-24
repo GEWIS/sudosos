@@ -604,14 +604,18 @@ test.describe('pos/operator-unlock', () => {
     await driver.tap('123582468');
     await driver.expectSignedIn(anna.fullName);
 
+    const refusalPromise = page.waitForResponse(
+      (res) => res.url().endsWith(`/api/v1/points-of-sale/${bar.id}`) && res.status() === 401,
+    );
+    const pairingPromise = driver.nextPairing();
     await scenario.unpairPos(bar.id);
     const [refusal, pairing] = await Promise.all([
-      page.waitForResponse((res) => res.url().endsWith(`/api/v1/points-of-sale/${bar.id}`)),
-      driver.nextPairing(),
+      refusalPromise.then(async (res) => ({ status: res.status(), body: await res.json() })),
+      pairingPromise,
       page.clock.fastForward(61_000),
     ]);
-    expect(refusal.status()).toBe(401);
-    expect(await refusal.json()).toMatchObject({ code: 'INVALID_TOKEN' });
+    expect(refusal.status).toBe(401);
+    expect(refusal.body).toMatchObject({ code: 'INVALID_TOKEN' });
     await driver.expectCode(pairing);
     expect(await driver.storedToken()).toBeNull();
   });

@@ -63,7 +63,17 @@ describe('visibleProducts', () => {
 });
 
 describe('categoriesOf', () => {
-  it('names every category of the till once, by name', () => {
+  it('names every category of the till once, by name and id', () => {
     expect(categoriesOf(till)).toEqual([{ id: 1, name: 'Drinks' }, snacks]);
+    const duplicateName = pointOfSale([
+      container(1, 900, [
+        product(1, 'A', 100, { category: { id: 5, name: 'Snacks' } }),
+        product(2, 'B', 100, { category: { id: 2, name: 'Snacks' } }),
+      ]),
+    ]);
+    expect(categoriesOf(duplicateName)).toEqual([
+      { id: 2, name: 'Snacks' },
+      { id: 5, name: 'Snacks' },
+    ]);
   });
 });

@@ -5,12 +5,25 @@ import type { KeypadKey } from '../hooks/keypad.pure';
 
 const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', '0', 'back'] as const;
 
-export function Keypad({ busy, onPress }: { busy: boolean; onPress: (key: KeypadKey) => void }) {
+export function Keypad({
+  busy,
+  onPress,
+  compact = false,
+}: {
+  busy: boolean;
+  onPress: (key: KeypadKey) => void;
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <div
       aria-label={t('operator-unlock.pad.keys')}
-      className="grid grid-cols-[repeat(3,95px)] grid-rows-[repeat(4,95px)] gap-3"
+      className={
+        compact
+          ? 'grid w-full grid-cols-3 gap-2.5'
+          : 'grid grid-cols-[repeat(3,95px)] grid-rows-[repeat(4,95px)] gap-3'
+      }
+      data-testid="keypad"
       role="group"
     >
       {keys.map((key) => {
@@ -20,9 +33,15 @@ export function Keypad({ busy, onPress }: { busy: boolean; onPress: (key: Keypad
             aria-disabled={busy}
             aria-label={key === 'back' ? t('operator-unlock.pad.backspace') : undefined}
             className={cn(
-              'size-[95px] touch-manipulation p-0 text-5xl font-bold shadow-sm select-none active:scale-100 aria-disabled:opacity-60 aria-disabled:delay-200',
+              'touch-manipulation p-0 font-bold shadow-sm select-none aria-disabled:opacity-60 aria-disabled:delay-200',
+              compact
+                ? 'h-[60px] w-full rounded-xl text-2xl active:scale-[0.98] motion-reduce:active:scale-100'
+                : 'size-[95px] text-5xl active:scale-100',
               !digit &&
-                'border-3 border-primary text-accent-text hover:bg-primary-soft active:bg-primary-soft',
+                cn(
+                  'border-primary text-accent-text hover:bg-primary-soft active:bg-primary-soft',
+                  compact ? 'border-2' : 'border-3',
+                ),
             )}
             data-key={key}
             key={key}
@@ -30,7 +49,11 @@ export function Keypad({ busy, onPress }: { busy: boolean; onPress: (key: Keypad
             onPointerDown={(event) => event.preventDefault()}
             variant={digit ? 'primary' : 'outline'}
           >
-            {key === 'back' ? <Delete aria-hidden="true" className="size-12" /> : key}
+            {key === 'back' ? (
+              <Delete aria-hidden="true" className={compact ? 'size-6' : 'size-12'} />
+            ) : (
+              key
+            )}
           </Button>
         );
       })}

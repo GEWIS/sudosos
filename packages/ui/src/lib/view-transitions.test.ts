@@ -7,7 +7,10 @@ import {
   normalizeTransitionPath,
   prefersReducedMotion,
   resolveDomTabTransition,
+  silenceActiveViewTransition,
   supportsViewTransitionTypes,
+  type TillTransitionType,
+  type ViewTransitionType,
 } from './view-transitions';
 
 function stubViewTransitionSupport(supported: boolean) {
@@ -274,6 +277,23 @@ describe('view-transitions utilities', () => {
       } finally {
         restore();
       }
+    });
+
+    it('includes till transition types in ViewTransitionType and silences active transitions safely', () => {
+      const tillTypes: readonly TillTransitionType[] = ['till-unlock', 'till-lock'];
+      const viewTypes: readonly ViewTransitionType[] = tillTypes;
+      expect(viewTypes).toEqual(['till-unlock', 'till-lock']);
+
+      expect(() => silenceActiveViewTransition()).not.toThrow();
+      Object.defineProperty(document, 'activeViewTransition', {
+        configurable: true,
+        value: {
+          updateCallbackDone: Promise.reject(new Error('aborted')),
+          ready: Promise.reject(new Error('aborted')),
+          finished: Promise.reject(new Error('aborted')),
+        },
+      });
+      expect(() => silenceActiveViewTransition()).not.toThrow();
     });
   });
 });

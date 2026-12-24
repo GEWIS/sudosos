@@ -28,7 +28,7 @@ export function TillMessage(props: TillMessageProps) {
   const message = useMessage(props);
   return (
     <div
-      className="pointer-events-none absolute right-[418px] bottom-[132px] left-[72px] flex justify-center"
+      className="pointer-events-none absolute inset-x-6 bottom-5 z-20 flex justify-center [@media(min-height:900px)]:inset-x-[26px]"
       role="status"
     >
       {message ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fullName, isRecent, saleAge } from './buyers.pure';
+import { fullName, isRecent, recencyTier, saleAge } from './buyers.pure';
 
 const now = new Date(2026, 11, 24, 21, 30).getTime();
 const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -41,6 +41,28 @@ it('counts a sale of the last ten minutes as recent', () => {
     true,
     false,
   ]);
+});
+
+describe('recencyTier', () => {
+  it.each([
+    [-1, 'hot'],
+    [0, 'hot'],
+    [9.9, 'hot'],
+    [10, 'warm'],
+    [59.9, 'warm'],
+    [60, 'today'],
+    [12 * 60, 'today'],
+    [DAY, 'old'],
+    [7 * DAY, 'old'],
+  ])('classifies %s minutes ago as %s', (minutes, tier) => {
+    expect(recencyTier(ago(minutes), now)).toBe(tier);
+  });
+
+  it('classifies a sale from before midnight as old once an hour has passed', () => {
+    const night = new Date(2026, 11, 25, 0, 45).getTime();
+    const evening = new Date(2026, 11, 24, 23, 30).toISOString();
+    expect(recencyTier(evening, night)).toBe('old');
+  });
 });
 
 it('names someone without a last name', () => {

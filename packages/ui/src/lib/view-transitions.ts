@@ -1,6 +1,7 @@
 export type PageTransitionType = 'page-peer' | 'page-push' | 'page-pop';
 export type TabTransitionType = 'tab-next' | 'tab-prev';
-export type ViewTransitionType = PageTransitionType | TabTransitionType;
+export type TillTransitionType = 'till-unlock' | 'till-lock';
+export type ViewTransitionType = PageTransitionType | TabTransitionType | TillTransitionType;
 
 export interface PageTransitionOptions {
   basepath?: string;
@@ -155,7 +156,7 @@ export function resolveDomTabTransition(
   return null;
 }
 
-function silenceActiveViewTransition(): void {
+export function silenceActiveViewTransition(): void {
   if (typeof document === 'undefined') return;
   const active = (document as DocumentWithActiveViewTransition).activeViewTransition;
   if (!active) return;

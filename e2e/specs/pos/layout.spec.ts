@@ -16,6 +16,17 @@ const EXPECTED_KEYS = KEY_ORDER.map((key, index) => ({
   height: 95,
 }));
 
+const CARD_BOX: Box = { x: 28, y: 24, width: 1224, height: 976 };
+const RAIL_BOX: Box = { x: 859, y: 25, width: 392, height: 974 };
+const SETTINGS_BOX: Box = { x: 791, y: 51, width: 44, height: 44 };
+const SEARCH_BOX: Box = { x: 55, y: 51, width: 214, height: 48 };
+const LOCK_BOX: Box = { x: 882, y: 49, width: 50, height: 50 };
+const STAFFED_BUYER_BOX: Box = { x: 942, y: 49, width: 287, height: 50 };
+const STAFFED_CHECKOUT_BOX: Box = { x: 882, y: 907, width: 347, height: 68 };
+const SELF_CHECKOUT_BOX: Box = { x: 882, y: 907, width: 265, height: 68 };
+const SIGN_OUT_BOX: Box = { x: 1157, y: 907, width: 72, height: 68 };
+const TILE_COLUMNS = [55, 213, 370, 528, 685];
+
 function expectClose(actual: number, expected: number, label: string) {
   expect(Math.abs(actual - expected), `${label}: got ${actual}, expected ${expected}`).toBeLessThanOrEqual(
     TOLERANCE,
@@ -33,15 +44,6 @@ async function boxOf(locator: Locator, label: string): Promise<Box> {
   const box = await locator.boundingBox();
   if (!box) throw new Error(`Missing bounding box for ${label}`);
   return box;
-}
-
-async function expectCentered(locator: Locator, expectedCenter: { x: number; y: number }, label: string) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error(`Missing bounding box for ${label}`);
-  expectClose(box.x + box.width / 2, expectedCenter.x, `${label}.cx`);
-  expectClose(box.y + box.height / 2, expectedCenter.y, `${label}.cy`);
-  expect(box.width, `${label}.width`).toBeGreaterThanOrEqual(44);
-  expect(box.height, `${label}.height`).toBeGreaterThanOrEqual(44);
 }
 
 function expectKeysMatchContract(actual: Array<Box & { key: string }>) {
@@ -106,8 +108,8 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
 
     const words =
       language === 'en'
-        ? { search: 'Search products', categories: 'Categories' }
-        : { search: 'Producten zoeken', categories: 'Categorieën' };
+        ? { searchLabel: 'Product name', categories: 'Categories', all: 'All', total: 'Total' }
+        : { searchLabel: 'Productnaam', categories: 'Categorieën', all: 'Alle', total: 'Totaal' };
 
     test(`locked keypad, banner strip, and self-service signed-in controls keep their boxes (${language})`, async ({
       page,
@@ -147,20 +149,34 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
       await driver.tap('2468');
       await expect(page.getByRole('button', { name: labels.signOut })).toBeVisible();
 
-      const signOutBox = await page.getByRole('button', { name: labels.signOut }).boundingBox();
-      if (!signOutBox) throw new Error('Missing bounding box for sign out');
-      expectBox(signOutBox, { x: 1169, y: 844, width: 64, height: 64 }, 'sign-out');
-
-      await expectCentered(
-        page.getByRole('button', { name: labels.settings }),
-        { x: 44, y: 977 },
+      expectBox(await boxOf(page.locator('main'), 'card'), CARD_BOX, 'card');
+      expectBox(await boxOf(page.locator('aside'), 'rail'), RAIL_BOX, 'rail');
+      expectBox(
+        await boxOf(page.getByRole('button', { name: labels.signOut }), 'sign-out'),
+        SIGN_OUT_BOX,
+        'sign-out',
+      );
+      expectBox(
+        await boxOf(page.getByRole('button', { name: labels.settings }), 'settings'),
+        SETTINGS_BOX,
         'settings',
       );
-      await expectCentered(
+
+      const linkCardBox = await boxOf(
         page.getByRole('button', { name: labels.linkCard }),
-        { x: 132, y: 977 },
         'link-card',
       );
+      expectClose(linkCardBox.x, 882, 'link-card.x');
+      expectClose(linkCardBox.y, 49, 'link-card.y');
+      expectClose(linkCardBox.height, 50, 'link-card.height');
+      expect(linkCardBox.width, 'link-card.width').toBeGreaterThanOrEqual(44);
+
+      await expect(page.getByTestId('buyer')).toHaveText('Anna');
+      const buyerBox = await boxOf(page.getByTestId('buyer'), 'self-buyer');
+      expectClose(buyerBox.x, linkCardBox.x + linkCardBox.width + 10, 'self-buyer.x');
+      expectClose(buyerBox.x + buyerBox.width, 1229, 'self-buyer.right');
+      expectClose(buyerBox.y, 49, 'self-buyer.y');
+      expectClose(buyerBox.height, 50, 'self-buyer.height');
     });
 
     test(`staffed till locked keypad and open Settings button keep their boxes (${language})`, async ({
@@ -180,9 +196,10 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
       await expect(page.getByRole('button', { name: labels.signOut })).toHaveCount(0);
       await expect(page.getByRole('button', { name: labels.linkCard })).toHaveCount(0);
 
-      await expectCentered(
-        page.getByRole('button', { name: labels.settings }),
-        { x: 44, y: 977 },
+      expectBox(await boxOf(page.locator('main'), 'staffed-card'), CARD_BOX, 'staffed-card');
+      expectBox(
+        await boxOf(page.getByRole('button', { name: labels.settings }), 'staffed-settings'),
+        SETTINGS_BOX,
         'staffed-settings',
       );
     });
@@ -193,79 +210,89 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
       await checkout.openAs(borrel.pos.id, borrel.cashiers.alice);
       await checkout.tile('Cola').click();
 
-      const { close, noOne, lock } =
+      const { back, clear, lock } =
         language === 'en'
           ? {
-              close: 'Close',
-              noOne: 'Select no one',
+              back: 'Back',
+              clear: 'Clear buyer',
               lock: 'Keep this buyer after the sale',
             }
-          : { close: 'Sluiten', noOne: 'Kies niemand', lock: 'Houd deze koper na de verkoop' };
+          : { back: 'Terug', clear: 'Koper wissen', lock: 'Houd deze koper na de verkoop' };
 
-      const expectHeader = async (label: string) => {
+      const expectHeader = async (label: string, hasBuyer: boolean) => {
         const buyer = await boxOf(checkout.buyer(), label);
-        expectClose(buyer.x + buyer.width, 1233, `${label}.right`);
-        expectClose(buyer.y, 67, `${label}.y`);
-        expectClose(buyer.height, 50, `${label}.height`);
-        expect(buyer.x, `${label}.x`).toBeGreaterThanOrEqual(955);
+        if (hasBuyer) {
+          expectBox(buyer, STAFFED_BUYER_BOX, label);
+        } else {
+          expectClose(buyer.x + buyer.width, 1229, `${label}.right`);
+          expectClose(buyer.y, 49, `${label}.y`);
+          expectClose(buyer.height, 50, `${label}.height`);
+          expect(buyer.x, `${label}.x`).toBeGreaterThanOrEqual(942);
+        }
         const line = await boxOf(checkout.lines().first(), 'line');
-        expectClose(line.y + line.height / 2, 167, `${label}: line.cy`);
+        expectBox(line, { x: 882, y: 122, width: 347, height: 68 }, `${label}: line`);
       };
       const expectLock = async (label: string) =>
-        expectBox(
-          await boxOf(page.getByRole('button', { name: lock }), label),
-          { x: 883, y: 66, width: 60, height: 52 },
-          label,
-        );
+        expectBox(await boxOf(page.getByRole('button', { name: lock }), label), LOCK_BOX, label);
 
-      await expectHeader('no buyer');
+      await expectHeader('no buyer', false);
       await checkout.openPicker();
       const picker = checkout.picker();
-      const expectPickerControls = async () => {
+      const measurePickerControls = async () => {
+        const backBox = await boxOf(picker.getByRole('button', { name: back }), 'back');
+        expectClose(backBox.x, 55, 'back.x');
+        expectClose(backBox.y, 51, 'back.y');
+        expectClose(backBox.height, 48, 'back.height');
+        expect(backBox.width, 'back.width').toBeGreaterThanOrEqual(44);
+
+        const searchBox = await boxOf(picker.getByRole('textbox'), 'search');
         expectBox(
-          await boxOf(picker.getByRole('button', { name: close }), 'close'),
-          { x: 67, y: 75, width: 56, height: 48 },
-          'close',
-        );
-        expectBox(
-          await boxOf(picker.getByRole('textbox'), 'search'),
-          { x: 139, y: 75, width: 195, height: 48 },
+          searchBox,
+          { x: backBox.x + backBox.width + 12, y: 51, width: 280, height: 48 },
           'search',
         );
-        expectBox(
-          await boxOf(picker.getByRole('button', { name: noOne }), 'no-one'),
-          { x: 350, y: 75, width: 145, height: 48 },
-          'no-one',
-        );
+
+        const clearBox = await boxOf(picker.getByRole('button', { name: clear }), 'clear');
+        expectClose(clearBox.x, searchBox.x + searchBox.width + 12, 'clear.x');
+        expectClose(clearBox.y, 51, 'clear.y');
+        expectClose(clearBox.height, 48, 'clear.height');
+        expect(clearBox.width, 'clear.width').toBeGreaterThanOrEqual(44);
+        expect(clearBox.x + clearBox.width, 'clear.right').toBeLessThanOrEqual(SETTINGS_BOX.x - 12);
+
+        return { backBox, searchBox, clearBox };
       };
-      await expectPickerControls();
+      const controlsBefore = await measurePickerControls();
       await checkout.searchBuyer('zoe');
       await expect(checkout.buyerRows()).toHaveCount(4);
-      await expectPickerControls();
+      const controlsAfter = await measurePickerControls();
+      expectBox(controlsAfter.backBox, controlsBefore.backBox, 'back-stable');
+      expectBox(controlsAfter.searchBox, controlsBefore.searchBox, 'search-stable');
+      expectBox(controlsAfter.clearBox, controlsBefore.clearBox, 'clear-stable');
+
+      let firstRowHeight: number | null = null;
       for (const [index, row] of (await checkout.buyerRows().all()).entries()) {
-        expectBox(
-          await boxOf(row, `row-${index}`),
-          { x: 67, y: 143 + 64 * index, width: 786, height: 52 },
-          `row-${index}`,
-        );
+        const rowBox = await boxOf(row, `row-${index}`);
+        expectBox(rowBox, { x: 55, y: 141 + 82 * index, width: 774, height: 72 }, `row-${index}`);
+        firstRowHeight ??= rowBox.height;
+        expectClose(rowBox.height, firstRowHeight, `row-${index}-consistent-height`);
       }
-      await picker.getByRole('button', { name: close }).click();
+      await picker.getByRole('button', { name: back }).click();
 
       const { elias, robin, wilhelmina } = borrel.buyers;
       expect(wilhelmina.name).toHaveLength(40);
       for (const person of [elias, robin, wilhelmina]) {
         await checkout.pickBuyer(person);
-        await expectHeader(person.name);
+        await expectHeader(person.name, true);
         await expectLock(`lock for ${person.name}`);
         expectBox(
           await boxOf(checkout.checkoutButton(), 'checkout'),
-          { x: 883, y: 844, width: 262, height: 64 },
+          STAFFED_CHECKOUT_BOX,
           'checkout',
         );
       }
       await page.getByRole('button', { name: lock }).click();
       await expect(page.getByRole('button', { name: lock })).toHaveAttribute('aria-pressed', 'true');
-      await expectHeader('locked');
+      await expectHeader('locked', true);
       await expectLock('locked');
     });
 
@@ -282,63 +309,107 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
         );
 
         const expectFixedControls = async () => {
-          await expectCentered(
-            page.getByRole('button', { name: words.search }),
-            { x: 95, y: 99 },
-            'search',
+          expectBox(await boxOf(page.locator('main'), 'card'), CARD_BOX, 'card');
+          expectBox(await boxOf(page.locator('aside'), 'rail'), RAIL_BOX, 'rail');
+
+          const searchInput = page.getByRole('textbox', { name: words.searchLabel });
+          await expect(searchInput).toBeVisible();
+          expectBox(
+            await boxOf(searchInput.locator('..'), 'search-box'),
+            SEARCH_BOX,
+            'search-box',
           );
-          const categories = page.getByRole('group', { name: words.categories }).getByRole('button');
-          await expect(categories).toHaveCount(3);
-          let nextX = 139;
+
+          const categoryGroup = page.getByRole('group', { name: words.categories });
+          const groupBox = await boxOf(categoryGroup, 'categories-group');
+          expectClose(groupBox.x, 281, 'categories-group.x');
+          expectClose(groupBox.y, 51, 'categories-group.y');
+          expectClose(groupBox.height, 48, 'categories-group.height');
+          expect(groupBox.x + groupBox.width, 'categories-group.right').toBeLessThanOrEqual(
+            SETTINGS_BOX.x - 12,
+          );
+
+          const categories = categoryGroup.getByRole('button');
+          await expect(categories).toHaveCount(4);
+          await expect(categories.first()).toHaveText(words.all);
+          let nextX = 286;
           for (const category of await categories.all()) {
             const box = await boxOf(category, 'category');
-            expectBox(box, { x: nextX, y: 75, width: box.width, height: 48 }, 'category');
-            nextX = box.x + box.width + 16;
+            expectBox(box, { x: nextX, y: 56, width: box.width, height: 40 }, 'category');
+            nextX = box.x + box.width + 4;
           }
+
+          expectBox(
+            await boxOf(page.getByRole('button', { name: labels.settings }), 'settings'),
+            SETTINGS_BOX,
+            'settings',
+          );
+
           const tiles = await checkout.tiles().all();
           expect(tiles).toHaveLength(7);
           for (const [index, tile] of tiles.entries()) {
             expectBox(
               await boxOf(tile, `tile-${index}`),
               {
-                x: [80, 234, 388, 543, 697][index % 5]!,
-                y: 151 + 216 * Math.floor(index / 5),
-                width: 145,
-                height: 200,
+                x: TILE_COLUMNS[index % 5]!,
+                y: 115 + 218 * Math.floor(index / 5),
+                width: 144,
+                height: 204,
               },
               `tile-${index}`,
             );
           }
+
           const buyer = await boxOf(page.getByTestId('buyer'), 'buyer');
-          expectClose(buyer.x + buyer.width, 1233, 'buyer.right');
-          expectClose(buyer.y, 67, 'buyer.y');
+          expectClose(buyer.x + buyer.width, 1229, 'buyer.right');
+          expectClose(buyer.y, 49, 'buyer.y');
           expectClose(buyer.height, 50, 'buyer.height');
-          expect(buyer.x).toBeGreaterThanOrEqual(955);
-          const total = await boxOf(page.getByTestId('order-total'), 'total');
-          expectClose(total.x, 883, 'rail.left');
-          expectClose(total.x + total.width, 1233, 'rail.right');
-          expectClose(total.y + total.height, 832, 'total.bottom');
-          await expectCentered(
-            page.getByRole('button', { name: labels.settings }),
-            { x: 44, y: 977 },
-            'settings',
+
+          const totalEl = page.getByTestId('order-total');
+          const total = await boxOf(totalEl, 'total');
+          expectClose(total.x, 882, 'rail.left');
+          expectClose(total.x + total.width, 1229, 'rail.right');
+          expectClose(total.y + total.height, 895, 'total.bottom');
+
+          const totalRow = totalEl.locator('> div').first();
+          const totalLabelBox = await boxOf(
+            totalRow.getByText(words.total, { exact: true }),
+            'total-label',
           );
+          const totalAmountBox = await boxOf(totalRow.locator('> *').last(), 'total-amount');
+          expectClose(
+            totalLabelBox.y + totalLabelBox.height / 2,
+            totalAmountBox.y + totalAmountBox.height / 2,
+            'total-vertically-centered',
+          );
+
           if (mode === 'staffed') {
+            expect(buyer.x, 'staffed-buyer.x').toBeGreaterThanOrEqual(942);
             expectBox(
               await boxOf(checkout.checkoutButton(), 'checkout'),
-              { x: 883, y: 844, width: 262, height: 64 },
+              STAFFED_CHECKOUT_BOX,
               'checkout',
             );
           } else {
+            await expect(page.getByTestId('buyer')).toHaveText('Mila');
+            const linkCardBox = await boxOf(
+              page.getByRole('button', { name: labels.linkCard }),
+              'link-card',
+            );
+            expectClose(linkCardBox.x, 882, 'link-card.x');
+            expectClose(linkCardBox.y, 49, 'link-card.y');
+            expectClose(linkCardBox.height, 50, 'link-card.height');
+            expectClose(buyer.x, linkCardBox.x + linkCardBox.width + 10, 'self-buyer.x');
+
+            expectBox(
+              await boxOf(checkout.checkoutButton(), 'self-checkout'),
+              SELF_CHECKOUT_BOX,
+              'self-checkout',
+            );
             expectBox(
               await boxOf(page.getByRole('button', { name: labels.signOut }), 'sign-out'),
-              { x: 1169, y: 844, width: 64, height: 64 },
+              SIGN_OUT_BOX,
               'sign-out',
-            );
-            await expectCentered(
-              page.getByRole('button', { name: labels.linkCard }),
-              { x: 132, y: 977 },
-              'link-card',
             );
           }
         };
@@ -349,12 +420,13 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
         await expect(checkout.lines()).toHaveCount(2);
         await expectFixedControls();
         for (const [index, line] of (await checkout.lines().all()).entries()) {
-          const middle = 167 + 68 * index;
-          const lineBox = await boxOf(line, 'line');
-          expectClose(lineBox.y + lineBox.height / 2, middle, `line-${index}.cy`);
+          const top = 122 + 68 * index;
+          const middle = top + 34;
+          const lineBox = await boxOf(line, `line-${index}`);
+          expectBox(lineBox, { x: 882, y: top, width: 347, height: 68 }, `line-${index}`);
           const [minus, plus] = await line.getByRole('button').all();
           for (const [button, x] of [
-            [minus!, 1055],
+            [minus!, 1059],
             [plus!, 1129],
           ] as const) {
             expectBox(
@@ -367,6 +439,25 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
       });
     }
   }
+
+  test('checkout expands fullscreen edge-to-edge on the 1333 x 800 tablet', async ({ page }) => {
+    await page.setViewportSize({ width: 1333, height: 800 });
+    const checkout = new CheckoutDriver(page);
+    await checkout.openAs(borrel.pos.id, borrel.cashiers.alice);
+
+    expectBox(
+      await boxOf(page.locator('main'), 'tablet-card'),
+      { x: 0, y: 0, width: 1333, height: 800 },
+      'tablet-card',
+    );
+    expectBox(
+      await boxOf(page.locator('aside'), 'tablet-rail'),
+      { x: 941, y: 0, width: 392, height: 800 },
+      'tablet-rail',
+    );
+    const firstTile = await boxOf(checkout.tiles().first(), 'tablet-tile-0');
+    expectClose(firstTile.height, 184, 'tablet-tile-0.height');
+  });
 });
 
 test.describe('pos/layout of the cashier picker', () => {
@@ -403,26 +494,42 @@ test.describe('pos/layout of the cashier picker', () => {
       const slots = upTo(count).filter((index) => !isLeft.has(index));
       const names = checkout.cashierPicker().getByTestId('cashier');
       await expect(names).toHaveCount(slots.length);
+
+      const gridBox = await boxOf(
+        checkout.cashierPicker().getByTestId('cashier-names').locator('> div').first(),
+        'cashier-grid',
+      );
+      expectClose(gridBox.x, 55, 'cashier-grid.x');
+      expectClose(gridBox.y, 115, 'cashier-grid.y');
+      const tileWidth = (gridBox.width - 28) / 3;
+      expectClose(tileWidth, 249, 'cashier-tile.width');
+
       for (const slot of slots) {
         const name = slot === count - 1 ? bob.name : `Member Number ${slot}`;
         expectBox(
           await boxOf(checkout.cashier(name), name),
           {
-            x: 67 + 273.5 * (slot % 3),
-            y: 147 + 96 * Math.floor(slot / 3),
-            width: 257,
-            height: 80,
+            x: gridBox.x + (tileWidth + 14) * (slot % 3),
+            y: 115 + 90 * Math.floor(slot / 3),
+            width: tileWidth,
+            height: 76,
           },
           name,
         );
       }
-      const close = checkout
+
+      const back = checkout
         .cashierPicker()
-        .getByRole('button', { name: language === 'en' ? 'Close' : 'Sluiten' });
-      expectBox(await boxOf(close, 'close'), { x: 67, y: 75, width: 56, height: 48 }, 'close');
+        .getByRole('button', { name: language === 'en' ? 'Back' : 'Terug' });
+      const backBox = await boxOf(back, 'back');
+      expectClose(backBox.x, 55, 'back.x');
+      expectClose(backBox.y, 51, 'back.y');
+      expectClose(backBox.height, 48, 'back.height');
+      expect(backBox.width, 'back.width').toBeGreaterThanOrEqual(44);
+
       expectBox(
         await boxOf(checkout.checkoutButton(), 'checkout'),
-        { x: 883, y: 844, width: 262, height: 64 },
+        STAFFED_CHECKOUT_BOX,
         'checkout',
       );
       expect(await boxOf(checkout.lines().first(), 'line')).toEqual(line);

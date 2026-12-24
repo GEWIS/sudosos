@@ -13,12 +13,23 @@ function places(associates: Partial<PointOfSaleAssociateUsersResponse>) {
 describe('cashierPlaces', () => {
   it('shows a member who is also a cashier once, at the member place', () => {
     expect(places({ ownerMembers: [{ ...alice, index: 3 }], cashiers: [alice] })).toEqual([
-      { id: 1, name: 'Alice Jansen', slot: 3 },
+      { id: 1, name: 'Alice Jansen', firstName: 'Alice', lastName: 'Jansen', nickname: undefined, slot: 3 },
     ]);
   });
 
   it('leaves out the owner, also when it holds a cashier role', () => {
-    expect(places({ cashiers: [owner, bob] })).toEqual([{ id: 2, name: 'Bob de Vries', slot: null }]);
+    expect(places({ cashiers: [owner, bob] })).toEqual([
+      { id: 2, name: 'Bob de Vries', firstName: 'Bob', lastName: 'de Vries', nickname: undefined, slot: null },
+    ]);
+  });
+
+  it('preserves non-empty nicknames and drops empty ones', () => {
+    const nicked = { ...alice, nickname: 'Al', index: 0 };
+    const blank = { ...bob, nickname: '' };
+    expect(places({ ownerMembers: [nicked], cashiers: [blank] })).toEqual([
+      { id: 1, name: 'Alice Jansen', firstName: 'Alice', lastName: 'Jansen', nickname: 'Al', slot: 0 },
+      { id: 2, name: 'Bob de Vries', firstName: 'Bob', lastName: 'de Vries', nickname: undefined, slot: null },
+    ]);
   });
 
   it('keeps empty slots empty, also slot 0', () => {
@@ -32,17 +43,19 @@ describe('cashierPlaces', () => {
     ]);
   });
 
-  it('puts cashiers without a slot after the members, by name', () => {
+  it('puts cashiers without a slot after the members, by name and id', () => {
     const cashiers = [
       { id: 11, firstName: 'Zoë', lastName: 'Bos' },
       { id: 12, firstName: 'Émile', lastName: 'Bos' },
+      { id: 15, firstName: 'Frank', lastName: 'Bos' },
       { id: 13, firstName: 'Frank', lastName: 'Bos' },
     ];
     expect(places({ ownerMembers: [{ ...bob, index: 0 }], cashiers })).toEqual([
-      { id: 2, name: 'Bob de Vries', slot: 0 },
-      { id: 12, name: 'Émile Bos', slot: null },
-      { id: 13, name: 'Frank Bos', slot: null },
-      { id: 11, name: 'Zoë Bos', slot: null },
+      { id: 2, name: 'Bob de Vries', firstName: 'Bob', lastName: 'de Vries', nickname: undefined, slot: 0 },
+      { id: 12, name: 'Émile Bos', firstName: 'Émile', lastName: 'Bos', nickname: undefined, slot: null },
+      { id: 13, name: 'Frank Bos', firstName: 'Frank', lastName: 'Bos', nickname: undefined, slot: null },
+      { id: 15, name: 'Frank Bos', firstName: 'Frank', lastName: 'Bos', nickname: undefined, slot: null },
+      { id: 11, name: 'Zoë Bos', firstName: 'Zoë', lastName: 'Bos', nickname: undefined, slot: null },
     ]);
   });
 });

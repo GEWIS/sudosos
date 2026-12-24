@@ -10,7 +10,7 @@ import {
   DialogTitle,
   Skeleton,
 } from '@sudosos/ui';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, Nfc } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Unlock } from '../hooks/useUnlock';
 import { RefusalNotice } from './RefusalNotice';
@@ -193,7 +193,7 @@ export function SettingsSignInDialog({ open, onOpenChange, unlock }: SettingsSig
       <Dialog onOpenChange={onOpenChange} open={open}>
         <DialogContent
           aria-describedby={undefined}
-          className="w-[1060px] max-w-[calc(100vw-2rem)] justify-items-center gap-4 rounded-xl p-8 outline-none"
+          className="w-[420px] max-w-[calc(100vw-2rem)] gap-5 rounded-[20px] p-6 shadow-2xl outline-none"
           closeLabel={t('operator-unlock.settings.close')}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -201,12 +201,16 @@ export function SettingsSignInDialog({ open, onOpenChange, unlock }: SettingsSig
           }}
           tabIndex={-1}
         >
-          <DialogHeader className="w-full">
-            <DialogTitle className="text-center text-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold tracking-tight">
               {t('operator-unlock.settings.signInTitle')}
             </DialogTitle>
           </DialogHeader>
-          <UnlockPad selfService={false} unlock={unlock} />
+          <UnlockPad compact selfService={false} unlock={unlock} />
+          <p className="flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
+            <Nfc aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
+            {t('operator-unlock.tapCard')}
+          </p>
         </DialogContent>
       </Dialog>
       {unlock.refusal === null ? null : (

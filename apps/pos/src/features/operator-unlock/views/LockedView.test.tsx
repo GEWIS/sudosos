@@ -12,6 +12,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Coverable } from '../../../layouts/covered';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { LockedView } from './LockedView';
@@ -317,6 +318,12 @@ describe('keys that are no typing', () => {
     expect(field('number').getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('ignores non-keypad keys', async () => {
+    await tap('1');
+    await type('x', 'Escape', 'Tab');
+    expect(numberShown()).toBe('1');
+  });
+
   it('still reads a card that sends them', async () => {
     await type('n', 'f', 'c', '0');
     await typeWith({ repeat: true }, '0');
@@ -598,5 +605,23 @@ describe('a parting message after a self-service sale', () => {
     );
     await click(button('Close'));
     expect(hooks.clearParting).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits view-transition markers on the lock pad when covered', () => {
+    hooks.posSession.mockReturnValue({
+      state: 'paired',
+      pointOfSale: { id: 5, name: 'Bar 5', useAuthentication: true },
+    } as PosSession);
+    act(() => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <Coverable covered>
+            <LockedView />
+          </Coverable>
+        </I18nextProvider>,
+      );
+    });
+    expect(host.querySelector('[data-sudosos-till-lock-pad]')).toBeNull();
+    expect(host.querySelector('[data-sudosos-till-card]')).toBeNull();
   });
 });

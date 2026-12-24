@@ -103,7 +103,7 @@ What shaped the rest:
 
 ### Animation
 
-- On a self-service till the product image flies from its tile to its order line in at most 300 ms. The line and the total change at the tap, not when the image lands.
+- On a self-service till the product image flies from its tile to its order line in about 500 ms. The line and the total change at the tap, not when the image lands.
 - Several flights may overlap. A flight never catches a tap.
 - There is no flight on a staffed till, nor with reduced motion.
 
@@ -149,7 +149,7 @@ A cashier usually taps the products first, so the order covers the history. The 
 
 ### Lock button
 
-On a staffed till with a buyer, the lock button keeps that buyer after a sale instead of going back to "no one". It is for one person paying for a whole table. Picking another buyer or "Select no one" unlocks it.
+On a staffed till, locking a buyer sets them as the till's fallback buyer after every sale instead of going back to "no one" (for example, an invoice account sponsoring a borrel, or one person paying for a whole table). Switching to another buyer or clearing to "no one" keeps that locked fallback and shows a subtle indicator in the order header; after the sale finishes, the till returns to the locked buyer. Tapping the lock button while on another buyer or "no one" returns straight to the locked buyer, and tapping it while on the locked buyer unlocks it.
 
 ### Checkout, self-service
 

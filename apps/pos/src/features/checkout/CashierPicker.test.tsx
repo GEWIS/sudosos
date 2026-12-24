@@ -48,6 +48,10 @@ function show(props: Partial<CashierPickerProps> = {}) {
 
 const names = () =>
   [...host.querySelectorAll('[data-testid="cashier"]')].map((each) => each.textContent);
+const cashier = (name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>('[data-testid="cashier"]')].find(
+    (each) => each.firstElementChild!.textContent === name,
+  )!;
 const button = (name: string) =>
   [...host.querySelectorAll('button')].find(
     (each) => (each.getAttribute('aria-label') ?? each.textContent) === name,
@@ -81,12 +85,69 @@ describe('CashierPicker', () => {
     expect(host.querySelector('h3')).toBeNull();
   });
 
+  it('shows nicknames in First "Nickname" Last order, also when first or last name is empty', () => {
+    show({
+      places: cashierPlaces({
+        owner: { id: 900, firstName: 'Borrelcommissie', lastName: '' },
+        ownerMembers: [
+          { id: 40, firstName: 'Elias', lastName: 'de Wit', nickname: 'Eli', index: 0 },
+          { id: 41, firstName: 'Bob', lastName: 'Smit', index: 1 },
+          { id: 44, firstName: '', lastName: 'Jansen', nickname: 'Jan', index: 2 },
+        ],
+        cashiers: [
+          { id: 42, firstName: 'Cleo', lastName: 'Vos', nickname: 'Cee' },
+          { id: 45, firstName: 'Mila', lastName: '', nickname: 'Mi' },
+        ],
+      }),
+    });
+    expect(names()).toEqual([
+      'Elias "Eli" de Wit',
+      'Bob Smit',
+      '"Jan" Jansen',
+      'Cleo "Cee" Vos',
+      'Mila "Mi"',
+    ]);
+    act(() => button('Elias "Eli" de Wit').click());
+    expect(actions.onPick).toHaveBeenCalledExactlyOnceWith(40);
+  });
+
+  it('shows loading skeletons while names are loading', () => {
+    show({ places: undefined, failed: false });
+    expect(host.querySelector('[role="status"]')!.textContent).toBe('Loading names');
+    expect(host.querySelectorAll('[data-testid="cashier-skeleton"]')).toHaveLength(9);
+  });
+
+  it('shows only other cashiers when no owner members have slots', () => {
+    show({
+      places: cashierPlaces(
+        associates(
+          [],
+          [
+            [43, 'Zeno', 'Bos'],
+            [42, 'Cleo', 'Vos'],
+          ],
+        ),
+      ),
+    });
+    expect(host.querySelector('h3')!.textContent).toBe('Other cashiers');
+    expect(names()).toEqual(['Cleo Vos', 'Zeno Bos']);
+  });
+
+  it('shows a refusal banner with Sign in when a cashier is refused', () => {
+    show({ refusedFor: 'Bob Smit' });
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Bob Smit');
+    expect(host.querySelector('h2')).toBeNull();
+    act(() => button('Sign in').click());
+    expect(actions.onSignIn).toHaveBeenCalledTimes(1);
+  });
+
   it('shows which name was tapped while the sale is recorded', () => {
     show({ recordingAs: 41 });
     expect(host.querySelector('[role="status"]')!.textContent).toBe('Recording the sale');
-    expect(button('Bob Smit').getAttribute('aria-busy')).toBe('true');
-    expect(button('Alice Jansen').getAttribute('aria-disabled')).toBe('true');
-    expect(button('Close').disabled).toBe(true);
+    expect(cashier('Bob Smit').getAttribute('aria-busy')).toBe('true');
+    expect(cashier('Bob Smit').textContent).toContain('Recording the sale');
+    expect(cashier('Alice Jansen').getAttribute('aria-disabled')).toBe('true');
+    expect(button('Back').disabled).toBe(true);
   });
 
   it.each([
@@ -97,7 +158,7 @@ describe('CashierPicker', () => {
     expect(host.querySelector('[role="alert"]')!.textContent).toBe(message);
     act(() => button('Try again').click());
     expect(actions.reload).toHaveBeenCalledTimes(1);
-    expect(button('Close').disabled).toBe(false);
+    expect(button('Back').disabled).toBe(false);
   });
 
   it('keeps the names when loading them again fails', () => {
@@ -105,11 +166,15 @@ describe('CashierPicker', () => {
     expect(names()).toHaveLength(4);
   });
 
-  it('has the focus on Close, and closes with Escape', () => {
+  it('has the focus on Back, closes with Escape, and ignores other keys', () => {
     show();
-    expect(document.activeElement).toBe(button('Close'));
+    expect(document.activeElement).toBe(button('Back'));
     act(() => {
-      button('Close').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      button('Back').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(actions.onClose).not.toHaveBeenCalled();
+    act(() => {
+      button('Back').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(actions.onClose).toHaveBeenCalledTimes(1);
   });

@@ -167,7 +167,7 @@ describe('product flight', () => {
     expect(total()).toContain('€2.20');
     expect(flights()).toHaveLength(2);
 
-    await wait(300);
+    await wait(550);
     expect(flights()).toHaveLength(0);
   });
 
@@ -290,4 +290,15 @@ describe('self-service countdown and sale', () => {
       expect(leave).toHaveBeenCalledExactlyOnceWith(reason);
     },
   );
+
+  it('shows no refusal screen when a self-service sale is refused as not-cashier', async () => {
+    show();
+    click(tile('Cola'));
+    press('Checkout');
+    await wait(3_000);
+    await answer(refusedFor('not-cashier'));
+    expect(sounds).toEqual(['sale-failed.wav']);
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+  });
 });

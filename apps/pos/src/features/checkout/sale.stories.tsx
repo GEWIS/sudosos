@@ -12,7 +12,7 @@ import {
   type CheckingNoticeProps,
   type RefusedNoticeProps,
 } from './components/SaleNotice';
-import { cashierPlaces, slotBox } from './hooks/cashier-slots.pure';
+import { cashierPlaces } from './hooks/cashier-slots.pure';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
 
@@ -37,7 +37,7 @@ const upTo = (count: number) => Array.from({ length: count }, (_, index) => inde
 function screen(content: ReactNode, language: SupportedLocale = 'en') {
   return (
     <I18nextProvider i18n={languages[language]}>
-      <main className="relative h-dvh bg-card">{content}</main>
+      <main className="relative flex h-dvh flex-col bg-card p-6">{content}</main>
     </I18nextProvider>
   );
 }
@@ -70,10 +70,21 @@ type Story = StoryObj;
 
 function expectInSlots(canvasElement: HTMLElement, slots: number[]) {
   const buttons = within(canvasElement).getAllByTestId('cashier');
+  const grid = buttons[0]!.parentElement!;
+  const gridBox = grid.getBoundingClientRect();
+  const gap = 14;
+  const tileHeight = 76;
+  const columnWidth = (gridBox.width - gap * 2) / 3;
   for (const [order, slot] of slots.entries()) {
-    const { x, y, width, height } = buttons[order]!.getBoundingClientRect();
-    const expected = slotBox(slot);
-    expect([Math.round(x - expected.x), y - expected.y, width, height]).toEqual([0, 0, 257, 80]);
+    const button = buttons[order]!;
+    expect(Number(button.dataset.slot)).toBe(slot);
+    const { x, y, width, height } = button.getBoundingClientRect();
+    const expectedX = gridBox.x + (slot % 3) * (columnWidth + gap);
+    const expectedY = gridBox.y + Math.floor(slot / 3) * (tileHeight + gap);
+    expect(Math.abs(x - expectedX)).toBeLessThanOrEqual(2);
+    expect(Math.abs(y - expectedY)).toBeLessThanOrEqual(2);
+    expect(Math.abs(width - columnWidth)).toBeLessThanOrEqual(2);
+    expect(Math.round(height)).toBe(tileHeight);
   }
 }
 
@@ -144,10 +155,19 @@ export const LoadingAndLoadedKeepTheSamePlaces: Story = {
   render: () => picker({ places: undefined }),
   play: ({ canvasElement }) => {
     const skeletons = within(canvasElement).getAllByTestId('cashier-skeleton');
+    expect(skeletons).toHaveLength(9);
+    const gridBox = skeletons[0]!.parentElement!.getBoundingClientRect();
+    const gap = 14;
+    const tileHeight = 76;
+    const columnWidth = (gridBox.width - gap * 2) / 3;
     for (const [index, skeleton] of skeletons.entries()) {
       const { x, y, width, height } = skeleton.getBoundingClientRect();
-      const expected = slotBox(index);
-      expect([Math.round(x - expected.x), y - expected.y, width, height]).toEqual([0, 0, 257, 80]);
+      const expectedX = gridBox.x + (index % 3) * (columnWidth + gap);
+      const expectedY = gridBox.y + Math.floor(index / 3) * (tileHeight + gap);
+      expect(Math.abs(x - expectedX)).toBeLessThanOrEqual(2);
+      expect(Math.abs(y - expectedY)).toBeLessThanOrEqual(2);
+      expect(Math.abs(width - columnWidth)).toBeLessThanOrEqual(2);
+      expect(Math.round(height)).toBe(tileHeight);
     }
   },
 };
