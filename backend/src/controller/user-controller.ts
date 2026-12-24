@@ -439,6 +439,7 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', UserController.getRelation(req), 'PayoutRequest', ['*'],
           ),
           handler: this.getUsersPayoutRequests.bind(this),
+          restrictions: { ownBeforeTOS: UserController.getRelation },
         },
       },
       '/:id(\\d+)/financial-mutations': {
@@ -1240,7 +1241,7 @@ export default class UserController extends BaseController {
    * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
    * @security JWT
    * @return 204 - ToS accepted
-   * @return {AcceptTosErrorResponse} 409 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
+   * @return {AcceptTosErrorResponse} 409 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), this version was already accepted (`ALREADY_ACCEPTED`), or a payout request of the user that closes their account waits for a decision (`PAYOUT_REQUEST_OPEN`)
    * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -1277,6 +1278,10 @@ export default class UserController extends BaseController {
           return;
       }
     } catch (error) {
+      if (error instanceof OpenPayoutRequestError) {
+        sendError<AcceptTosErrorResponse>(res, 409, 'PAYOUT_REQUEST_OPEN', 'Cancel the payout request that closes your account first.');
+        return;
+      }
       this.logger.error('user.accept_tos.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -1777,7 +1782,7 @@ export default class UserController extends BaseController {
   /**
    * GET /users/{id}/payout-requests
    * @summary Get the payout requests of the given user, the most recent status change first.
-   *   Regular users can hit this for their own id; admins can hit it for any user.
+   *   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
    * @operationId getUsersPayoutRequests
    * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user who requested the payouts.

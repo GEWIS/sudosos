@@ -23,7 +23,7 @@ import { DataSource } from 'typeorm';
 import { expect } from 'chai';
 import { request } from '../../helpers/request';
 
-import RestrictionMiddleware from '../../../src/middleware/restriction-middleware';
+import RestrictionMiddleware, { TokenRestrictions } from '../../../src/middleware/restriction-middleware';
 import Database from '../../../src/database/database';
 import { UserFactory } from '../../helpers/user-factory';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
@@ -46,6 +46,7 @@ describe('RestrictionMiddleware', (): void => {
     lesser?: boolean,
     own?: boolean,
     acceptTOS?: boolean,
+    ownBeforeTOS?: TokenRestrictions['ownBeforeTOS'],
     availableDuringMaintenance?: boolean,
   };
 
@@ -99,6 +100,7 @@ describe('RestrictionMiddleware', (): void => {
       lesser: ctx.lesser,
       own: ctx.own,
       acceptedTOS: ctx.acceptTOS,
+      ownBeforeTOS: ctx.ownBeforeTOS,
       availableDuringMaintenance: ctx.availableDuringMaintenance,
     }));
 
@@ -116,6 +118,7 @@ describe('RestrictionMiddleware', (): void => {
     ctx.lesser = undefined;
     ctx.own = undefined;
     ctx.acceptTOS = undefined;
+    ctx.ownBeforeTOS = undefined;
   });
 
   afterAll(async () => {
@@ -354,6 +357,38 @@ describe('RestrictionMiddleware', (): void => {
         code: 'TOS_NOT_ACCEPTED',
         message: 'You have not yet accepted the Terms of Service. Please do this first.',
       });
+    });
+  });
+  describe('Own records before accepting the TOS', () => {
+    const get = async (user: User, acceptedToS: TermsOfServiceStatus, posId?: number) => {
+      const token = await ctx.tokenHandler.signToken({ user, roles: [], acceptedToS, posId }, '39');
+      return request(ctx.app).get('/').set('Authorization', `Bearer ${token}`);
+    };
+
+    it('should only allow relation own for a user who has not accepted the TOS', async () => {
+      for (const [relation, status] of [['own', 200], ['organ', 403], ['all', 403]] as const) {
+        ctx.ownBeforeTOS = async () => relation;
+        const res = await get(ctx.userNotAccepted, TermsOfServiceStatus.NOT_ACCEPTED);
+        expect(res.status, relation).to.equal(status);
+        if (status === 403) expect(res.body.code).to.equal('TOS_NOT_ACCEPTED');
+      }
+    });
+    it('should not look up the relation for anyone else', async () => {
+      const relation = sinon.stub().returns('all');
+      ctx.ownBeforeTOS = relation;
+      expect((await get(ctx.userAccepted, TermsOfServiceStatus.ACCEPTED)).status).to.equal(200);
+      expect((await get(ctx.userNotRequired, TermsOfServiceStatus.NOT_REQUIRED)).status).to.equal(200);
+      expect(relation).to.not.have.been.called;
+    });
+    it('should still reject lesser tokens', async () => {
+      ctx.ownBeforeTOS = () => 'own';
+      const res = await get(ctx.userNotAccepted, TermsOfServiceStatus.NOT_ACCEPTED, 123);
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
+    });
+    it('should reject when the relation cannot be looked up', async () => {
+      ctx.ownBeforeTOS = async () => { throw new Error('Mock database error.'); };
+      expect((await get(ctx.userNotAccepted, TermsOfServiceStatus.NOT_ACCEPTED)).status).to.equal(500);
     });
   });
   describe('Not accepted TOS endpoints', async () => {

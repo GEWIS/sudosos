@@ -745,6 +745,8 @@ export default class UserService extends WithManager {
    * @param userId - ID of the user to accept the ToS for.
    * @param params - The accepted version, which must be the current one, and the consent to extensive data processing.
    * @returns The result of processing the request
+   * @throws OpenPayoutRequestError when a payout request of the user that closes their account waits
+   * for a decision. A request without `closeAccount` does not matter.
    */
   public async acceptToS(userId: number, params: AcceptTosRequest): Promise<AcceptTosResult> {
     const currentVersion = await TermsOfServiceService.getCurrentVersion();
@@ -758,6 +760,9 @@ export default class UserService extends WithManager {
         where: { userId, versionNumber: params.version },
       });
       if (existing) return AcceptTosResult.ALREADY_ACCEPTED;
+      if (await new PayoutRequestService(manager).hasOpenPayoutRequest(userId, true)) {
+        throw new OpenPayoutRequestError(userId);
+      }
 
       await manager.save(TermsOfServiceAcceptance, {
         userId,

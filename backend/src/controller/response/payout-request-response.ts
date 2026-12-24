@@ -34,12 +34,14 @@ import { PaginationResult } from '../../helpers/pagination';
  * @property {BaseUserResponse} approvedBy - The user that potentially approved the payout request
  * @property {DineroObject} amount.required - The current balance of the requester while the request waits for a decision, which can be negative. Afterwards the amount that was paid out, or the balance when the request was denied or cancelled.
  * @property {string} status - enum:CREATED,APPROVED,DENIED,CANCELLED - The current status of the payout request
+ * @property {boolean} closeAccount.required - Whether approving the request also closes the account of the requester
  */
 export interface BasePayoutRequestResponse extends BaseResponse {
   requestedBy: BaseUserResponse,
   approvedBy?: BaseUserResponse,
   amount: DineroObject,
   status?: PayoutRequestState,
+  closeAccount: boolean,
 }
 
 /**

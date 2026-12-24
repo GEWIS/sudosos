@@ -26,7 +26,7 @@ import { ConflictError } from './conflict-error';
 
 /**
  * Thrown when a user who already has a payout request waiting for a decision would get another one,
- * or would become active.
+ * would become active, or would accept the terms of service although the request closes the account.
  */
 export class OpenPayoutRequestError extends ConflictError {
   public constructor(userId: number) {

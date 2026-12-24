@@ -25,7 +25,7 @@ import { expect } from 'chai';
 import { request } from '../../helpers/request';
 
 import PayoutRequestController from '../../../src/controller/payout-request-controller';
-import User, { UserType } from '../../../src/entity/user/user';
+import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import Database from '../../../src/database/database';
 import PayoutRequestRequest from '../../../src/controller/request/payout-request-request';
@@ -45,7 +45,9 @@ import { truncateAllTables } from '../../helpers/database-helpers';
 import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
 import BalanceService from '../../../src/service/balance-service';
 import PayoutRequestService from '../../../src/service/payout-request-service';
-import { ensureProductionRoles, inUserContext, signTokenFor, UserFactory } from '../../helpers/user-factory';
+import {
+  acceptCurrentTos, ensureProductionRoles, inUserContext, signTokenFor, tokenFor, UserFactory,
+} from '../../helpers/user-factory';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import sinon from 'sinon';
 import fs from 'fs';
@@ -1086,6 +1088,187 @@ describe('PayoutRequestController', () => {
           expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
         }
       });
+    });
+  });
+
+  describe('before the terms of service are accepted', () => {
+    const tokenHandler = new TokenHandler({
+      algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
+    });
+
+    /** Sign a token that says that the user has not accepted the terms, whatever the database says. */
+    const notAccepted = async (user: User, posId?: number) => tokenHandler.signToken({
+      ...await tokenFor(user, undefined, posId), acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED,
+    }, 'not accepted');
+
+    const newUser = async (balance: number, type = UserType.MEMBER) => {
+      const user = await User.save({
+        firstName: 'Declines', lastName: 'Tos', type, active: true, tosRequired: true,
+      } as User);
+      await generateBalance(balance, user.id);
+      return user;
+    };
+
+    const call = (token: string, method: 'get' | 'post', path: string, body?: object) => request(ctx.app)[method](`/payout-requests${path}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+    const closing = (user: User) => ({ ...getValidPayoutRequest(user.id), closeAccount: true });
+
+    const amount = { amount: 1250, precision: 2, currency: 'EUR' };
+
+    it('should let a user create, read and cancel their own request, and nothing else', async () => {
+      const user = await newUser(1250);
+      const token = await notAccepted(user);
+
+      const created = await call(token, 'post', '', closing(user));
+      expect(created.status).to.equal(201);
+      expect(ctx.specification.validateModel('PayoutRequestResponse', created.body, false, true).valid).to.be.true;
+      expect(created.body.closeAccount).to.be.true;
+      const { id } = created.body as PayoutRequestResponse;
+
+      const read = await call(token, 'get', `/${id}`);
+      expect(read.status).to.equal(200);
+      expect(read.body.closeAccount).to.be.true;
+
+      for (const res of [
+        await call(token, 'get', ''),
+        await call(token, 'get', `?requestedById=${user.id}`),
+        await call(token, 'get', `/${id}/pdf/download`),
+        await call(token, 'post', `/${id}/approve`, { amount }),
+        await call(token, 'post', `/${id}/deny`),
+      ]) {
+        expect(res.status).to.equal(403);
+        expect(res.body.code).to.equal('TOS_NOT_ACCEPTED');
+      }
+
+      const cancelled = await call(token, 'post', `/${id}/cancel`);
+      expect(cancelled.status).to.equal(200);
+      expect(cancelled.body.status).to.equal(PayoutRequestState.CANCELLED);
+      const { active, deleted } = await User.findOneByOrFail({ id: user.id });
+      expect({ active, deleted }).to.deep.equal({ active: true, deleted: false });
+    });
+
+    it('should refuse everything for someone else with the all grant, also for an unknown id', async () => {
+      const other = await newUser(1250);
+      const withoutRequest = await newUser(1250);
+      const { id } = await new PayoutRequestService().createPayoutRequest(closing(other), other);
+      const token = await notAccepted(ctx.adminUser);
+      const unknown = id + 1000;
+
+      for (const res of [
+        await call(token, 'post', '', getValidPayoutRequest(withoutRequest.id)),
+        await call(token, 'post', '', getValidPayoutRequest(999999)),
+        await call(token, 'post', '', {}),
+        await call(token, 'get', `/${id}`),
+        await call(token, 'get', `/${unknown}`),
+        await call(token, 'post', `/${id}/cancel`),
+        await call(token, 'post', `/${unknown}/cancel`),
+        await call(token, 'get', ''),
+        await call(token, 'get', `/${id}/pdf/download`),
+        await call(token, 'post', `/${id}/approve`, { amount }),
+        await call(token, 'post', `/${id}/deny`),
+      ]) {
+        expect(res.status).to.equal(403);
+        expect(res.body).to.deep.equal({
+          code: 'TOS_NOT_ACCEPTED',
+          message: 'You have not yet accepted the Terms of Service. Please do this first.',
+        });
+      }
+      expect(await PayoutRequest.countBy({ requestedBy: { id: withoutRequest.id } })).to.equal(0);
+      const { payoutRequestStatus } = await new PayoutRequestService().getSinglePayoutRequest(id);
+      expect(payoutRequestStatus.map(({ state }) => state)).to.deep.equal([PayoutRequestState.CREATED]);
+    });
+
+    it('should refuse a login at a till', async () => {
+      const user = await newUser(1250);
+      const res = await call(await notAccepted(user, 1), 'post', '', closing(user));
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
+    });
+
+    it('should return 400 CLOSE_ACCOUNT_NOT_ALLOWED for someone else, and after accepting with an outdated token', async () => {
+      const user = await newUser(1250);
+      const byTreasurer = await call(ctx.adminToken, 'post', '', closing(user));
+      await acceptCurrentTos(user);
+      const outdated = await call(await notAccepted(user), 'post', '', closing(user));
+
+      for (const res of [byTreasurer, outdated]) {
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('CLOSE_ACCOUNT_NOT_ALLOWED');
+        expect(ctx.specification.validateModel('PayoutRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      }
+      expect(await PayoutRequest.countBy({ requestedBy: { id: user.id } })).to.equal(0);
+      expect((await User.findOneByOrFail({ id: user.id })).active).to.be.true;
+    });
+
+    it('should return 400 VALIDATION_ERROR when closeAccount is not a boolean', async () => {
+      const user = await newUser(1250);
+      for (const closeAccount of ['true', 1]) {
+        const res = await call(await notAccepted(user), 'post', '', { ...closing(user), closeAccount });
+        expect(res.status).to.equal(400);
+        expect(res.body.code).to.equal('VALIDATION_ERROR');
+      }
+    });
+
+    it('should refuse a balance of zero or less, and a local admin, and leave the account active', async () => {
+      for (const [balance, type, status, code] of [
+        [0, UserType.MEMBER, 409, 'INSUFFICIENT_BALANCE'],
+        [-833, UserType.MEMBER, 409, 'INSUFFICIENT_BALANCE'],
+        [1000, UserType.LOCAL_ADMIN, 400, 'INVALID_USER_TYPE'],
+      ] as const) {
+        const user = await newUser(balance, type);
+        const res = await call(await notAccepted(user), 'post', '', closing(user));
+        expect(res.status, `${type} with ${balance}`).to.equal(status);
+        expect(res.body.code).to.equal(code);
+        expect((await User.findOneByOrFail({ id: user.id })).active).to.be.true;
+      }
+    });
+
+    it('should return 409 DEPOSIT_PENDING when approving while a top-up is processing', async () => {
+      const user = await newUser(1250);
+      const { id } = await new PayoutRequestService().createPayoutRequest(closing(user), user);
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: 'pi_closing_processing', amount: DineroTransformer.Instance.from(1000),
+      } as StripePaymentIntent);
+      await StripeDeposit.save({ stripePaymentIntent, to: user } as StripeDeposit);
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+      try {
+        const res = await approve(id, 1250);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('DEPOSIT_PENDING');
+      } finally {
+        stripe.factory.restore();
+      }
+    });
+
+    it('should refuse the token of the closed account, and keep the request and its PDF for the treasurer', async () => {
+      const user = await newUser(1250);
+      const token = await notAccepted(user);
+      const { id } = (await call(token, 'post', '', closing(user))).body as PayoutRequestResponse;
+
+      const approved = await approve(id, 1250);
+      expect(approved.status).to.equal(200);
+      expect(ctx.specification.validateModel('PayoutRequestResponse', approved.body, false, true).valid).to.be.true;
+      expect(approved.body).to.include({ status: PayoutRequestState.APPROVED, closeAccount: true });
+      expect(approved.body.requestedBy.id).to.equal(user.id);
+
+      const read = await call(token, 'get', `/${id}`);
+      expect(read.status).to.equal(401);
+      expect(read.body.code).to.equal('INVALID_TOKEN');
+
+      expect((await call(ctx.adminToken, 'get', `/${id}`)).body.status).to.equal(PayoutRequestState.APPROVED);
+      fs.mkdirSync(PAYOUT_REQUEST_PDF_LOCATION, { recursive: true });
+      const compile = sinon.stub(PdfCompiler, 'compile').resolves(Buffer.from('PDF content'));
+      try {
+        expect((await call(ctx.adminToken, 'get', `/${id}/pdf/download`)).status).to.equal(200);
+      } finally {
+        compile.restore();
+        const pdfs = await PayoutRequestPdf.find();
+        pdfs.forEach((pdf) => fs.rmSync(pdf.location, { force: true }));
+        await PayoutRequestPdf.remove(pdfs);
+      }
     });
   });
 

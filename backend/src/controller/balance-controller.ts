@@ -61,6 +61,7 @@ export default class BalanceController extends BaseController {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', 'own', 'Balance', ['*']),
           handler: this.getOwnBalance.bind(this),
+          restrictions: { acceptedTOS: false },
         },
       },
       '/all': {
@@ -89,7 +90,7 @@ export default class BalanceController extends BaseController {
 
   /**
    * GET /balances
-   * @summary Get balance of the current user
+   * @summary Get balance of the current user, also before they accept the terms of service
    * @operationId getBalances
    * @tags balance - Operations of the balance controller
    * @security JWT

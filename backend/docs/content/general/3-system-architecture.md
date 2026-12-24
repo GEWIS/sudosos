@@ -148,7 +148,8 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - payout requests: create, status update (`PayoutRequestService`, including the open
   requests that are cancelled when their requester is deleted). The create entry holds the
   balance at that moment, and a final status also records the amount when the balance changed since.
-  When a request makes its requester inactive or active again, that is a separate `user.update` entry
+  When a request makes its requester inactive or active again, that is a separate `user.update` entry.
+  Approving a request with `closeAccount` closes the account, which is a separate `user.delete` entry
 - write-offs: create (`WriteOffService`, including closing the user; the transaction
   starts after open Stripe deposits are resolved)
 - transactions: update, delete (`TransactionService`)
@@ -248,7 +249,7 @@ A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role
 
 `TokenMiddleware` refuses the tokens of deleted users and of deactivated `LOCAL_ADMIN` users. `POST /points-of-sale/:id/unpair` keeps the point of sale and its revisions, but increments its `tokenVersion`, removes the API key of its `POINT_OF_SALE` user, cancels its QR sessions that are pending or can still be claimed, and closes its approved till pairing sessions. Tokens of the till and lesser tokens scoped to it carry the version they were signed with, so they are refused with `401 INVALID_TOKEN`; tokens of other points of sale and ordinary user tokens are unaffected. Tokens signed before token versions were added lack the claim and count as version 0, so they keep working until the first unpair. WebSocket connections perform the same check, so a connected till stops receiving room events and QR confirmations. There is no logout endpoint, and a password reset or the deactivation of any other user leaves issued tokens valid.
 
-**Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403` on every route except `POST /users/accept-tos`, `GET /users/:id/tos` and `GET /authentication/refresh-token`. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refresh-token` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
+**Terms of Service.** Until a user accepts the current version, `RestrictionMiddleware` returns `403 TOS_NOT_ACCEPTED` on every route with a login, except `POST /users/accept-tos`, `GET /users/:id/tos`, `GET /balances`, `GET /authentication/refresh-token`, `PUT /server-settings/maintenance-mode` and the routes that let them ask for their money back: `POST /payout-requests`, `GET /payout-requests/:id`, `POST /payout-requests/:id/cancel` and `GET /users/:id/payout-requests`. Those last four set `restrictions.ownBeforeTOS`, so they only open for the user's own records, also when a role grants `all`; a record that does not exist gets the same answer as someone else's. `restrictions.acceptedTOS: false` skips the check for everyone. `acceptTos` returns `204` without a new token, so clients must call `/authentication/refresh-token` afterwards. The old token keeps `acceptedToS: NOT_ACCEPTED`.
 
 **Maintenance.** Maintenance mode is read from the database on every request (`ServerSettingsStore.getSettingFromDatabase`). Authenticated routes return `503` unless the token has `overrideMaintenance`. Routes mounted before `TokenMiddleware` have no token, so they ignore `overrideMaintenance`: in maintenance only `POST /authentication/local` and `POST /authentication/gewis/ldap` still answer there. A login in maintenance succeeds, but a token without `overrideMaintenance` cannot be used.
 
