@@ -20,7 +20,6 @@ import { SudososApiProvider } from '../session';
 import { hasSameSessionClaims } from '../token';
 import {
   allProductCategoriesOptions,
-  allVatGroupsOptions,
   CATALOG_LOOKUP_PAGE_SIZE,
   CATALOG_PAGE_SIZE,
   catalogOrgansOptions,
@@ -57,8 +56,8 @@ import {
   useUpdateProduct,
   useUpdateProductCategory,
   useUploadProductImage,
-  useVatGroups,
 } from './catalog';
+import { allVatGroupsOptions, useVatGroups } from './vat-groups';
 
 function makeJwt(payload: Record<string, unknown>): string {
   const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
