@@ -108,6 +108,7 @@ export enum TerminalPaymentState {
  * should be created when payment is successful
  * @property {User.model} createdBy.required - The user who created this
  * terminal payment
+ * @property {User.model} from - The account the payment is booked on
  * @property {string} processedByTerminal - The ID of the Stripe terminal
  * currently processing this payment, if any
  */
@@ -133,22 +134,31 @@ export default class TerminalPayment extends BaseEntity {
   @JoinColumn()
   public createdBy: User;
 
+  /**
+   * The account the payment is booked on: the buyer of its transaction when it was created, so the
+   * dedicated account of the point of sale. Stored here because a cancelled payment no longer has a
+   * transaction to read it from. Missing on payments that were cancelled before it was stored.
+   */
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn()
+  public from?: User | null;
+
   @Column({ type: 'varchar', nullable: true })
   public processedByTerminal?: string | null;
 
   /**
    * Whether the given user is connected to this TerminalPayment, either as its
-   * creator or as the buyer or creator of its transaction. Callers use this to
-   * decide between the `own` and `all` RBAC relations.
+   * creator, as the account it is booked on, or as the buyer or creator of its
+   * final transaction. Callers use this to decide between the `own` and `all`
+   * RBAC relations. The answer stays the same when the payment is cancelled.
    *
-   * Requires `createdBy`, `temporaryTransaction` and `finalTransaction` (with
-   * their `from` and `createdBy`) to be loaded.
+   * Requires `createdBy`, `from` and `finalTransaction` (with its `from` and
+   * `createdBy`) to be loaded.
    * @param userId - ID of the user to check.
    */
   public isRelatedToUser(userId: number): boolean {
     return this.createdBy?.id === userId
-      || this.temporaryTransaction?.from.id === userId
-      || this.temporaryTransaction?.createdBy.id === userId
+      || this.from?.id === userId
       || this.finalTransaction?.from.id === userId
       || this.finalTransaction?.createdBy.id === userId;
   }
