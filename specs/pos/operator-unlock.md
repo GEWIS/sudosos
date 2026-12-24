@@ -103,7 +103,7 @@ A self-service till is locked whenever nobody is signed in. A staffed till shows
 - An unknown card says "This card is not linked. Sign in with your PIN, then link it with the card button." On a staffed till, the last part is "then link it at a till where you sign in yourself."
 - **Linking is only possible on a self-service till** (maintainer, 2026-12-24). There the person signed in as themselves. On a staffed till someone else could be signed in, and the card would go to the wrong account.
 - **Linking** says first: "Tap your new card. A card you linked before stops working." The backend replaces the old card without asking (`authentication-service.ts:400-425`), and the till cannot see whether there is one, because `GET /users/:id/authenticators` refuses lesser tokens.
-- A card that is already in use says "This card is already in use." That also covers someone's own card until `BE-nfc-duplicate-code` ships.
+- A card of someone else says "This card is already in use." (`409 NFC_ALREADY_IN_USE`). Linking the card you already have succeeds and changes nothing.
 - While someone is signed in, a card does nothing, except in the "Link card" dialog.
 
 ### Signed in
@@ -286,8 +286,8 @@ This slice needs no backend change.
 
 | ID | Tier | Defect & Evidence | Action |
 |---|---|---|---|
-| `BE-member-pin-unknown-user` | Hardening | `POST /authentication/member/pin` answers `USER_NOT_FOUND` with the member number for an unknown number, and `INVALID_CREDENTIALS` for a wrong PIN (`member-authentication-secure-controller.ts:107-112`). A till token can list who has an account. | Answer `INVALID_CREDENTIALS` for both. The till already shows one text. |
-| `BE-nfc-duplicate-code` | Hardening | A card that is already in use gives a `400` without a code, and a person's own card counts as a duplicate (`authentication-service.ts:498-500`, `update-nfc-request-spec.ts`). | Accept the person's own card, and answer a distinct code for someone else's. |
-| `BE-nfc-deleted-user` | Hardening | Deletion by a user sync keeps the card (`user-sync-service.ts:80-121`), unlike `deleteUser` (`user-service.ts:527`). The card then cannot sign in and cannot be linked to anyone. | Delete the card in `UserService.closeUser` when the account is deleted. |
+| `BE-member-pin-unknown-user` | Hardening | `POST /authentication/member/pin` answers `USER_NOT_FOUND` with the member number for an unknown number, and `INVALID_CREDENTIALS` for a wrong PIN (`member-authentication-secure-controller.ts:107-112`). A till token can list who has an account. | Fixed in PR #719: `INVALID_CREDENTIALS` for both. The till already shows one text. |
+| `BE-nfc-duplicate-code` | Hardening | A card that is already in use gives a `400` without a code, and a person's own card counts as a duplicate (`authentication-service.ts:498-500`, `update-nfc-request-spec.ts`). | Fixed in PR #719: the person's own card is accepted, and someone else's answers `409 NFC_ALREADY_IN_USE`. |
+| `BE-nfc-deleted-user` | Hardening | Deletion by a user sync keeps the card (`user-sync-service.ts:80-121`), unlike `deleteUser` (`user-service.ts:527`). The card then cannot sign in and cannot be linked to anyone. | Fixed in PR #719: `UserService.closeUser` deletes the card when the account is deleted. |
 | `BE-06` | Hardening | No limit on PIN guesses. | Existing row; planned after v2. |
 | `BE-session-revocation` | Hardening | Locking forgets a person's token but cannot end it on the server, where it lasts up to an hour. | Existing row. |

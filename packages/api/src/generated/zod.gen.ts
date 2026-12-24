@@ -359,6 +359,14 @@ export const zQrCodeResponse = z.object({
 });
 
 /**
+ * The response while the point of sale waits for the confirmation.
+ */
+export const zQrPendingResponse = z.object({
+    status: z.enum(['PENDING']),
+    expiresAt: z.string()
+});
+
+/**
  * The point of sale that requested a QR session, shown to the user before confirming.
  */
 export const zQrPointOfSaleResponse = z.object({
@@ -978,6 +986,7 @@ export const zUserErrorResponse = z.object({
         'SYSTEM_DEFAULT_ROLE',
         'NO_SAVED_NFC',
         'NFC_NOT_FOUND',
+        'NFC_ALREADY_IN_USE',
         'INVALID_USER_TYPE',
         'EMAIL_ALREADY_IN_USE',
         'DELETE_VIA_PATCH_FORBIDDEN',
@@ -2677,6 +2686,15 @@ export const zGetQrStatusPath = z.object({
  * The session status
  */
 export const zGetQrStatusResponse = zQrStatusResponse;
+
+export const zClaimQrCodePath = z.object({
+    sessionId: z.string()
+});
+
+export const zClaimQrCodeResponse = z.union([
+    zAuthenticationResponse,
+    zQrPendingResponse
+]);
 
 export const zCancelQrCodePath = z.object({
     sessionId: z.string()
