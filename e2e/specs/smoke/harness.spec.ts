@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { AppShellDriver } from '../../drivers/app-drivers';
 import { getVerifyEnv, loginLocalViaApi, scenario } from '../../fixtures/scenario';
@@ -73,7 +72,7 @@ test.describe('Wave 0 verification harness smoke', () => {
   });
 
   test('serves uploaded banner images through the app static proxy', async ({ request }) => {
-    const dataDir = fileURLToPath(new URL('../../../backend/data/banners', import.meta.url));
+    const dataDir = path.join(getVerifyEnv().dataDir, 'banners');
     const fileName = `verify-${randomUUID()}.png`;
     const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     fs.mkdirSync(dataDir, { recursive: true });

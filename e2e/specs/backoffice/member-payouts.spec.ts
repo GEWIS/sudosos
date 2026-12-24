@@ -543,6 +543,7 @@ test.describe('backoffice/member-payouts', () => {
     await driver.cancelButton().click();
     await page.getByRole('button', { name: 'Confirm cancellation', exact: true }).click();
     await expect(driver.cancelButton()).toHaveCount(0);
+    await expect(page.getByText('by MpS6 Treasurer')).toBeVisible();
 
     const inspectedOwn = await scenario.inspectPayoutRequest(ownReq.payoutRequest.id);
     expect(inspectedOwn.payoutRequest?.status).toBe('CANCELLED');
@@ -846,6 +847,7 @@ test.describe('backoffice/member-payouts', () => {
       await driver.denyButton().click();
       await page.getByRole('button', { name: 'Confirm denial', exact: true }).click();
       await expect(driver.denyButton()).toHaveCount(0);
+      await expect(page.getByText('by MpS10Admin Override')).toBeVisible();
 
       const inspected = await scenario.inspectPayoutRequest(req.payoutRequest.id);
       expect(inspected.payoutRequest?.status).toBe('DENIED');

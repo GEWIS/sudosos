@@ -13,7 +13,7 @@ import {
 } from '../../drivers/balance-driver';
 import { getWithToken } from '../../drivers/session-drivers';
 import { PROOF_TIME } from '../../fixtures/proof';
-import { loginLocalViaApi, runScenario, scenario } from '../../fixtures/scenario';
+import { getVerifyEnv, loginLocalViaApi, runScenario, scenario } from '../../fixtures/scenario';
 import { test } from '../../fixtures/wallet';
 
 test('S1: a returning member tops up €20 on a phone without consenting again', async ({ wallet: w, page }) => {
@@ -371,7 +371,7 @@ test('S11: without Stripe settings the wallet works but top-up is unavailable', 
     const url = route
       .request()
       .url()
-      .replace(/^.*\/api\/v1/, process.env.VERIFY_NO_STRIPE ?? '');
+      .replace(/^.*\/api\/v1/, getVerifyEnv().noStripeUrl);
     await route.fulfill({ response: await route.fetch({ url }) });
   });
   const id = await w.login();

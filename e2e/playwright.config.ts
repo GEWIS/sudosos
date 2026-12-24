@@ -11,10 +11,12 @@ const posProfiles = [
   { name: 'pos-tablet', viewport: { width: 1333, height: 800 } },
 ];
 
+const workers = Math.max(1, Number(process.env.VERIFY_WORKERS) || 1);
+
 export default defineConfig({
   testDir: path.join(dirname, 'specs'),
   fullyParallel: true,
-  workers: 1,
+  workers,
   retries: 0,
   timeout: process.env.CI ? 60_000 : 30_000,
   outputDir: path.join(proofDir, 'artifacts'),

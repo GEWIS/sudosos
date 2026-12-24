@@ -3,24 +3,30 @@
  * Isolated runtime verification CLI (`pnpm verify`) per deslop-repo Mode 4.
  *
  * Lifecycle:
- *   1. Isolate: temp SQLite DB + temp RSA JWT key + dedicated ports (never touches dev DB).
- *   2. Launch:  compile the backend once for the Scenario CLI, reset + dev-seed, build
- *               apps/{wallet,pos,backoffice} and serve them with `vite preview`, boot backend.
- *   3. Doctor:  confirm backend `/v1/ping`, dev-seed local and admin mock auth, and HTTP 200 on every app.
- *   4. Drive:   run Playwright behavioral specs against live apps & backend.
- *   5. Evidence: write report + screenshots into `e2e/proof/<runId>/`.
- *   6. Cleanup: kill only processes started by this run and delete scratch DB; preserve proof.
+ *   1. Build:    compile the backend once (`tsconfig.verify.json`) and build
+ *                apps/{wallet,pos,backoffice} in parallel.
+ *   2. Seed:     seed one temp SQLite template DB via the Scenario CLI, then clone it
+ *                per Playwright worker (never touches dev DB or `backend/data/`).
+ *   3. Launch:   per worker, start an isolated compiled backend, persistent Scenario
+ *                HTTP server, local stubs (GEWISDB, SMTP, static files), and `vite preview`
+ *                servers for all three apps.
+ *   4. Doctor:   confirm backend `/v1/ping`, dev-seed local and admin mock auth, and HTTP 200 on every app.
+ *   5. Drive:    run Playwright behavioral specs across isolated workers.
+ *   6. Evidence: write report + screenshots into `e2e/proof/<runId>/`.
+ *   7. Cleanup:  kill only processes started by this run and delete scratch dirs; preserve proof.
  *
  * Usage:
  *   pnpm verify                      # run all Playwright specs in e2e/specs/
  *   pnpm verify smoke/harness        # run one slice or spec path
  *   pnpm verify doctor               # launch + health/auth/seed check only, then clean up
- *   pnpm verify --shard=1/4          # flags go straight to `playwright test` (CI runs four shards)
+ *   pnpm verify --shard=1/4          # flags go straight to `playwright test`
+ *   pnpm verify --workers=2          # override the per-machine isolated worker count
  *
  * The apps run as production builds, so a `pnpm dev:wallet` server can stay up meanwhile.
  */
 
 import { spawn, execFile } from 'node:child_process';
+import { startAppPreviewServer } from './verify-app-server.mjs';
 import { startStaticFileServer } from './verify-static-server.mjs';
 import { startGewisdbStub } from './verify-gewisdb-stub.mjs';
 import { startPdfStub } from './verify-pdf-stub.mjs';
@@ -38,12 +44,33 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const backendDir = path.join(repoRoot, 'backend');
 const e2eDir = path.join(repoRoot, 'e2e');
-const tsNodeBin = path.join(backendDir, 'node_modules', '.bin', 'ts-node');
 const tscBin = path.join(backendDir, 'node_modules', '.bin', 'tsc');
-// Compiled once per run: `ts-node` spends about two seconds compiling the backend on every
-// Scenario call, and the specs make hundreds of them.
+const tsNodeBin = path.join(backendDir, 'node_modules', '.bin', 'ts-node');
+// Compiled once per run for both the backend processes and the persistent Scenario server.
+const backendIndexJs = path.join(backendDir, 'out', 'verify', 'src', 'index.js');
 const scenarioJs = path.join(backendDir, 'out', 'verify', 'cli', 'scenario.js');
+const stripeFixtureCjs = path.join(e2eDir, 'fixtures', 'stripe.cjs');
 const playwrightBin = path.join(e2eDir, 'node_modules', '.bin', 'playwright');
+
+export function resolveWorkerCount({ doctorOnly, pwArgs, env = process.env, cpuCount = os.cpus().length }) {
+  if (doctorOnly) return 1;
+
+  for (let i = 0; i < pwArgs.length; i += 1) {
+    const arg = pwArgs[i];
+    const eqMatch = /^(?:--workers|-j)=(\d+)$/.exec(arg);
+    if (eqMatch) return Math.max(1, Number(eqMatch[1]));
+    if ((arg === '--workers' || arg === '-j') && i + 1 < pwArgs.length) {
+      const next = Number(pwArgs[i + 1]);
+      if (Number.isInteger(next) && next >= 1) return next;
+    }
+  }
+
+  const fromEnv = Number(env.VERIFY_WORKERS);
+  if (Number.isInteger(fromEnv) && fromEnv >= 1) return fromEnv;
+
+  if (env.CI) return 2;
+  return Math.min(4, Math.max(1, Math.floor(cpuCount / 2)));
+}
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -73,7 +100,7 @@ async function waitForHttp(url, label, timeoutMs = 45_000) {
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(`Timed out waiting for ${label} at ${url} (last: ${lastError})`);
 }
@@ -122,59 +149,20 @@ async function runDoctor({ backendUrl, walletUrl, posUrl, backofficeUrl }) {
   }
 }
 
-async function main() {
-  const rawArgs = process.argv.slice(2);
-  const doctorOnly = rawArgs[0] === 'doctor';
-  const pwArgsIn = doctorOnly ? [] : rawArgs;
-  const targetArgs = pwArgsIn.filter((arg) => !arg.startsWith('-'));
-
-  const runId = new Date().toISOString().replace(/[:.]/g, '-');
-  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-verify-'));
-  const dbPath = path.join(scratchDir, 'verify.sqlite');
-  const jwtKeyPath = path.join(scratchDir, 'jwt.key');
-  const proofDir = path.join(e2eDir, 'proof', runId);
-  fs.mkdirSync(path.join(proofDir, 'screenshots'), { recursive: true });
-
-  const { privateKey } = generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-    privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
-    publicKeyEncoding: { type: 'spki', format: 'pem' },
-  });
-  fs.writeFileSync(jwtKeyPath, privateKey, { mode: 0o600 });
-
-  const [backendPort, wsPort, walletPort, posPort, backofficePort, redisPort] = await Promise.all([
-    getFreePort(),
-    getFreePort(),
-    getFreePort(),
-    getFreePort(),
-    getFreePort(),
-    getFreePort(),
-  ]);
-
-  const gewisdbStub = await startGewisdbStub();
-  const pdfStub = await startPdfStub();
-  const smtpStub = await startSmtpStub();
-  const invoicePdfDir = path.join(backendDir, 'data', 'invoices');
-  const preExistingInvoicePdfs = new Set(
-    fs.existsSync(invoicePdfDir) ? fs.readdirSync(invoicePdfDir) : [],
-  );
-  const payoutPdfDir = path.join(backendDir, 'data', 'payout_requests');
-  const preExistingPayoutPdfs = new Set(
-    fs.existsSync(payoutPdfDir) ? fs.readdirSync(payoutPdfDir) : [],
-  );
-  const sellerPayoutPdfDir = path.join(backendDir, 'data', 'seller_payouts');
-  const preExistingSellerPayoutPdfs = new Set(
-    fs.existsSync(sellerPayoutPdfDir) ? fs.readdirSync(sellerPayoutPdfDir) : [],
-  );
-  const backendOrigin = `http://127.0.0.1:${backendPort}`;
-  const backendUrl = `${backendOrigin}/v1`;
-  const walletUrl = `http://127.0.0.1:${walletPort}`;
-  const posUrl = `http://127.0.0.1:${posPort}`;
-  const backofficeOrigin = `http://127.0.0.1:${backofficePort}`;
-  const backofficeDirectUrl = `${backofficeOrigin}/backoffice/`;
-  const backofficeUrl = `${walletUrl}/backoffice/`;
-
-  const backendEnv = {
+function buildBackendEnv({
+  backendPort,
+  wsPort,
+  walletUrl,
+  dbPath,
+  jwtKeyPath,
+  gewiswebJwtSecret,
+  gewisdbUrl,
+  pdfUrl,
+  redisPort,
+  smtpPort,
+  stripeProcessingFile,
+}) {
+  return {
     ...process.env,
     TZ: 'Europe/Amsterdam',
     LC_ALL: 'en_US.UTF-8',
@@ -191,7 +179,10 @@ async function main() {
     JWT_KEY_PATH: jwtKeyPath,
     FILE_STORAGE_METHOD: 'disk',
     NAME: 'sudosos-verify',
-    CURRENCY_CODE: 'EUR', CURRENCY_PRECISION: '2', MIN_TOPUP: '1000', MAX_BALANCE: '15000',
+    CURRENCY_CODE: 'EUR',
+    CURRENCY_PRECISION: '2',
+    MIN_TOPUP: '1000',
+    MAX_BALANCE: '15000',
     RESET_TOKEN_COOLDOWN_SECONDS: '0',
     STRIPE_PUBLIC_KEY: process.env.STRIPE_PUBLIC_KEY ?? 'pk_test_sudosos_verify',
     STRIPE_PRIVATE_KEY: process.env.STRIPE_PRIVATE_KEY ?? 'sk_test_sudosos_verify',
@@ -199,38 +190,111 @@ async function main() {
     STRIPE_RETURN_URL: process.env.STRIPE_RETURN_URL ?? walletUrl,
     // Test-only GEWIS Web app: specs sign their own HS512 tokens with this secret.
     GEWISWEB_PUBLIC_TOKEN: 'sudosos-verify',
-    GEWISWEB_JWT_SECRET: randomBytes(32).toString('hex'),
+    GEWISWEB_JWT_SECRET: gewiswebJwtSecret,
     ENABLE_LDAP: 'false',
     GEWISDB_API_KEY: 'sudosos-verify-gewisdb',
-    GEWISDB_API_URL: gewisdbStub.url,
-    HTML_PDF_GEN_URL: pdfStub.url,
+    GEWISDB_API_URL: gewisdbUrl,
+    HTML_PDF_GEN_URL: pdfUrl,
     // Nothing listens on the Redis port, so the backend sends mail straight to the SMTP stub.
     REDIS_PORT: String(redisPort),
     SMTP_HOST: '127.0.0.1',
-    SMTP_PORT: String(smtpStub.port),
+    SMTP_PORT: String(smtpPort),
     SMTP_FROM: 'sudosos-verify@example.test',
     SMTP_TLS: 'false',
     SMTP_USERNAME: '',
     SMTP_PASSWORD: '',
-    VERIFY_STRIPE_PROCESSING_FILE: path.join(scratchDir, 'stripe-processing'),
+    VERIFY_STRIPE_PROCESSING_FILE: stripeProcessingFile,
     LOG_LEVEL: 'error',
   };
+}
 
+function startScenarioServer({ label, cwd, env, logFile, onExit, track }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [scenarioJs, 'serve'], {
+      cwd,
+      env,
+      stdio: ['ignore', 'pipe', logFile],
+    });
+    track(child);
+
+    let buffer = '';
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error(`Timed out waiting for ${label} to start`));
+      }
+    }, 45_000);
+
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      if (settled) return;
+      const nl = buffer.indexOf('\n');
+      if (nl === -1) return;
+      const line = buffer.slice(0, nl).trim();
+      try {
+        const parsed = JSON.parse(line);
+        if (typeof parsed.port === 'number') {
+          settled = true;
+          clearTimeout(timeout);
+          resolve(`http://127.0.0.1:${parsed.port}`);
+        }
+      } catch {
+        // Ignore any non-JSON preamble before the ready line.
+        buffer = buffer.slice(nl + 1);
+      }
+    });
+
+    child.on('exit', (code, signal) => {
+      onExit(code, signal);
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        reject(new Error(`${label} exited before ready (code ${code}, signal ${signal})`));
+      }
+    });
+  });
+}
+
+async function main() {
+  const rawArgs = process.argv.slice(2);
+  const doctorOnly = rawArgs[0] === 'doctor';
+  const pwArgsIn = doctorOnly ? [] : rawArgs;
+  const targetArgs = pwArgsIn.filter((arg) => !arg.startsWith('-'));
+  const workerCount = resolveWorkerCount({ doctorOnly, pwArgs: pwArgsIn });
+
+  const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomBytes(3).toString('hex')}`;
+  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-verify-'));
+  const jwtKeyPath = path.join(scratchDir, 'jwt.key');
+  const gewiswebJwtSecret = randomBytes(32).toString('hex');
+  const proofDir = path.join(e2eDir, 'proof', runId);
+  fs.mkdirSync(path.join(proofDir, 'screenshots'), { recursive: true });
+
+  const { privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  fs.writeFileSync(jwtKeyPath, privateKey, { mode: 0o600 });
+
+  const pdfStub = await startPdfStub();
   const spawned = [];
-  let staticFileServer;
+  const closers = [() => pdfStub.close()];
   let cleaningUp = false;
   const logFile = fs.openSync(path.join(proofDir, 'services.log'), 'a');
+
+  function onChildExit(label, code, signal) {
+    if (!cleaningUp && code !== null && code !== 0 && signal !== 'SIGTERM' && signal !== 'SIGKILL') {
+      process.stderr.write(`[verify] ${label} exited unexpectedly (code ${code})\n`);
+    }
+  }
 
   function startChild(label, command, args, options) {
     const child = spawn(command, args, {
       ...options,
       stdio: ['ignore', logFile, logFile],
     });
-    child.on('exit', (code, signal) => {
-      if (!cleaningUp && code !== null && code !== 0 && signal !== 'SIGTERM' && signal !== 'SIGKILL') {
-        process.stderr.write(`[verify] ${label} exited unexpectedly (code ${code})\n`);
-      }
-    });
+    child.on('exit', (code, signal) => onChildExit(label, code, signal));
     spawned.push(child);
     return child;
   }
@@ -248,46 +312,20 @@ async function main() {
         child.kill('SIGKILL');
       }
     }
-    await staticFileServer?.close();
-    staticFileServer = undefined;
-    await gewisdbStub.close();
-    await pdfStub.close();
-    await smtpStub.close();
-    if (fs.existsSync(invoicePdfDir)) {
-      for (const entry of fs.readdirSync(invoicePdfDir)) {
-        if (!preExistingInvoicePdfs.has(entry)) {
-          fs.rmSync(path.join(invoicePdfDir, entry), { force: true });
-        }
-      }
-    }
-    if (fs.existsSync(payoutPdfDir)) {
-      for (const entry of fs.readdirSync(payoutPdfDir)) {
-        if (!preExistingPayoutPdfs.has(entry)) {
-          fs.rmSync(path.join(payoutPdfDir, entry), { force: true });
-        }
-      }
-    }
-    if (fs.existsSync(sellerPayoutPdfDir)) {
-      for (const entry of fs.readdirSync(sellerPayoutPdfDir)) {
-        if (!preExistingSellerPayoutPdfs.has(entry)) {
-          fs.rmSync(path.join(sellerPayoutPdfDir, entry), { force: true });
-        }
-      }
-    }
+    await Promise.allSettled(closers.map((close) => close()));
     fs.closeSync(logFile);
     fs.rmSync(scratchDir, { recursive: true, force: true });
   }
 
   let exitCode = 0;
   try {
-    process.stdout.write('[verify] compiling the backend for the Scenario CLI and building the apps...\n');
-    const appPorts = { wallet: walletPort, pos: posPort, backoffice: backofficePort };
-    const apps = Object.entries(appPorts).map(([name, port]) => ({
+    process.stdout.write('[verify] compiling the backend and building the apps...\n');
+    const appDefs = ['wallet', 'pos', 'backoffice'].map((name) => ({
       name,
-      port,
       dir: path.join(repoRoot, 'apps', name),
-      outDir: path.join(scratchDir, name),
+      outDir: path.join(scratchDir, 'dist', name),
     }));
+
     // Let every build exit before cleanup can remove its output directory.
     const builds = await Promise.allSettled([
       execFileAsync(tscBin, ['-p', 'tsconfig.verify.json'], { cwd: backendDir }).then(() => {
@@ -295,7 +333,9 @@ async function main() {
         const link = path.join(backendDir, 'out', 'verify', 'static');
         if (!fs.existsSync(link)) fs.symlinkSync(path.join('..', '..', 'static'), link);
       }),
-      ...apps.map(({ name, dir, outDir }) => {
+      // Compiled backend imports `out/swagger.json` instead of scanning `.ts` sources on boot.
+      execFileAsync(tsNodeBin, ['-T', 'src/start/swagger.ts'], { cwd: backendDir }),
+      ...appDefs.map(({ name, dir, outDir }) => {
         const buildEnv =
           name === 'wallet'
             ? {
@@ -316,7 +356,7 @@ async function main() {
               : process.env;
         return execFileAsync(
           path.join(dir, 'node_modules', '.bin', 'vite'),
-          ['build', '--outDir', outDir, '--logLevel', 'error'],
+          ['build', '--bypass-lock', '--outDir', outDir, '--logLevel', 'error'],
           { cwd: dir, env: buildEnv },
         );
       }),
@@ -324,74 +364,227 @@ async function main() {
     const failedBuild = builds.find((build) => build.status === 'rejected');
     if (failedBuild) throw failedBuild.reason;
 
-    process.stdout.write(`[verify] seeding isolated SQLite DB (${dbPath})...\n`);
+    const seedDir = path.join(scratchDir, 'seed');
+    fs.mkdirSync(seedDir, { recursive: true });
+    const seedDbPath = path.join(seedDir, 'verify.sqlite');
+    process.stdout.write(`[verify] seeding template SQLite DB (${seedDbPath})...\n`);
+    const seedEnv = buildBackendEnv({
+      backendPort: 3100,
+      wsPort: 3101,
+      walletUrl: 'http://127.0.0.1:5373',
+      dbPath: seedDbPath,
+      jwtKeyPath,
+      gewiswebJwtSecret,
+      gewisdbUrl: 'http://127.0.0.1:1',
+      pdfUrl: pdfStub.url,
+      redisPort: 1,
+      smtpPort: 1,
+      stripeProcessingFile: path.join(seedDir, 'stripe-processing'),
+    });
     await execFileAsync(process.execPath, [scenarioJs, 'reset'], {
-      cwd: backendDir,
-      env: backendEnv,
+      cwd: seedDir,
+      env: { ...seedEnv, SCENARIO_CHECKPOINT_WAL: '1' },
     });
 
-    staticFileServer = await startStaticFileServer(path.join(backendDir, 'data'));
+    const needNoStripe =
+      !doctorOnly &&
+      (!targetArgs.length ||
+        targetArgs.some((arg) => arg.includes('balance-and-topup') || arg.includes('payment-requests')));
 
-    process.stdout.write(`[verify] launching backend (${backendUrl}) and apps...\n`);
-    startChild('backend', tsNodeBin, ['-T', '-r', path.join(e2eDir, 'fixtures/stripe.cjs'), 'src/index.ts'], {
-      cwd: backendDir,
-      env: backendEnv,
-    });
+    process.stdout.write(
+      `[verify] launching ${workerCount} isolated worker environment${workerCount === 1 ? '' : 's'}...\n`,
+    );
 
-    // S11 exercises actual route registration without Stripe settings, not a mocked 404.
-    if (!doctorOnly && (!targetArgs.length || targetArgs.some(arg => arg.includes('balance-and-topup') || arg.includes('payment-requests')))) {
-      const port = await getFreePort();
-      const noStripe = `http://127.0.0.1:${port}/v1`;
-      await waitForHttp(`${backendUrl}/ping`, 'backend');
-      startChild('unconfigured backend', tsNodeBin, ['-T', 'src/index.ts'], {
-        cwd: backendDir,
-        env: { ...backendEnv, HTTP_PORT: String(port), WEBSOCKET_PORT: String(await getFreePort()),
-          STRIPE_PUBLIC_KEY: '', STRIPE_PRIVATE_KEY: '', STRIPE_WEBHOOK_SECRET: '', STRIPE_RETURN_URL: '' },
-      });
-      await waitForHttp(`${noStripe}/ping`, 'unconfigured backend');
-      backendEnv.VERIFY_NO_STRIPE = noStripe;
-    }
+    const workerEnvs = await Promise.all(
+      Array.from({ length: workerCount }, async (_, index) => {
+        const tag = `w${index}`;
+        const workerDir = path.join(scratchDir, `worker-${index}`);
+        const dataDir = path.join(workerDir, 'data');
+        fs.mkdirSync(dataDir, { recursive: true });
+        // Compiled backend imports `out/swagger.json` relative to `cwd`.
+        fs.symlinkSync(path.join(backendDir, 'out'), path.join(workerDir, 'out'));
 
-    for (const { name, dir, outDir, port } of apps) {
-      const viteBin = path.join(dir, 'node_modules', '.bin', 'vite');
-      startChild(name, viteBin, ['preview', '--outDir', outDir, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-        cwd: dir,
-        env: {
-          ...process.env,
-          VITE_API_TARGET: backendOrigin,
-          VITE_STATIC_TARGET: staticFileServer.url,
-          ...(name === 'wallet' ? { VITE_BACKOFFICE_TARGET: backofficeOrigin } : {}),
-        },
-      });
-    }
+        const dbPath = path.join(workerDir, 'verify.sqlite');
+        fs.copyFileSync(seedDbPath, dbPath);
+        const stripeProcessingFile = path.join(workerDir, 'stripe-processing');
 
-    await Promise.all([
-      waitForHttp(`${backendUrl}/ping`, 'backend'),
-      waitForHttp(walletUrl, 'wallet'),
-      waitForHttp(posUrl, 'pos'),
-      waitForHttp(backofficeDirectUrl, 'backoffice'),
-      waitForHttp(backofficeUrl, 'backoffice (proxied via wallet)'),
-    ]);
+        const [
+          gewisdbStub,
+          smtpStub,
+          staticFileServer,
+          backendPort,
+          wsPort,
+          redisPort,
+          noStripePort,
+          noStripeWsPort,
+        ] = await Promise.all([
+          startGewisdbStub(),
+          startSmtpStub(),
+          startStaticFileServer(dataDir),
+          getFreePort(),
+          getFreePort(),
+          getFreePort(),
+          needNoStripe ? getFreePort() : Promise.resolve(0),
+          needNoStripe ? getFreePort() : Promise.resolve(0),
+        ]);
 
+        const backendOrigin = `http://127.0.0.1:${backendPort}`;
+        const backendUrl = `${backendOrigin}/v1`;
+        const noStripeUrl = needNoStripe ? `http://127.0.0.1:${noStripePort}/v1` : '';
+
+        const backofficeServer = await startAppPreviewServer({
+          distDir: path.join(scratchDir, 'dist', 'backoffice'),
+          basePath: '/backoffice/',
+          apiTarget: backendOrigin,
+          staticTarget: staticFileServer.url,
+        });
+        const [walletServer, posServer] = await Promise.all([
+          startAppPreviewServer({
+            distDir: path.join(scratchDir, 'dist', 'wallet'),
+            basePath: '/',
+            apiTarget: backendOrigin,
+            staticTarget: staticFileServer.url,
+            backofficeTarget: backofficeServer.origin,
+          }),
+          startAppPreviewServer({
+            distDir: path.join(scratchDir, 'dist', 'pos'),
+            basePath: '/',
+            apiTarget: backendOrigin,
+            staticTarget: staticFileServer.url,
+          }),
+        ]);
+        closers.push(
+          () => gewisdbStub.close(),
+          () => smtpStub.close(),
+          () => staticFileServer.close(),
+          () => walletServer.close(),
+          () => posServer.close(),
+          () => backofficeServer.close(),
+        );
+
+        const walletUrl = walletServer.origin;
+        const posUrl = posServer.origin;
+        const backofficeDirectUrl = `${backofficeServer.origin}/backoffice/`;
+        const backofficeUrl = `${walletUrl}/backoffice/`;
+
+        const workerBackendEnv = buildBackendEnv({
+          backendPort,
+          wsPort,
+          walletUrl,
+          dbPath,
+          jwtKeyPath,
+          gewiswebJwtSecret,
+          gewisdbUrl: gewisdbStub.url,
+          pdfUrl: pdfStub.url,
+          redisPort,
+          smtpPort: smtpStub.port,
+          stripeProcessingFile,
+        });
+
+        startChild(
+          `backend-${tag}`,
+          process.execPath,
+          ['-r', stripeFixtureCjs, backendIndexJs],
+          { cwd: workerDir, env: workerBackendEnv },
+        );
+
+        const scenarioReady = startScenarioServer({
+          label: `scenario-${tag}`,
+          cwd: workerDir,
+          env: workerBackendEnv,
+          logFile,
+          onExit: (code, signal) => onChildExit(`scenario-${tag}`, code, signal),
+          track: (child) => spawned.push(child),
+        });
+
+        if (needNoStripe) {
+          startChild(
+            `unconfigured-backend-${tag}`,
+            process.execPath,
+            [backendIndexJs],
+            {
+              cwd: workerDir,
+              env: {
+                ...workerBackendEnv,
+                HTTP_PORT: String(noStripePort),
+                WEBSOCKET_PORT: String(noStripeWsPort),
+                STRIPE_PUBLIC_KEY: '',
+                STRIPE_PRIVATE_KEY: '',
+                STRIPE_WEBHOOK_SECRET: '',
+                STRIPE_RETURN_URL: '',
+              },
+            },
+          );
+        }
+
+        const readiness = [
+          waitForHttp(`${backendUrl}/ping`, `backend-${tag}`),
+          waitForHttp(walletUrl, `wallet-${tag}`),
+          waitForHttp(posUrl, `pos-${tag}`),
+          waitForHttp(backofficeDirectUrl, `backoffice-${tag}`),
+          waitForHttp(backofficeUrl, `backoffice-${tag} (proxied via wallet)`),
+        ];
+        if (needNoStripe) {
+          readiness.push(waitForHttp(`${noStripeUrl}/ping`, `unconfigured-backend-${tag}`));
+        }
+        const [scenarioUrl] = await Promise.all([scenarioReady, ...readiness]);
+
+        return {
+          backendUrl,
+          walletUrl,
+          posUrl,
+          backofficeUrl,
+          gewisdbStubUrl: gewisdbStub.url,
+          mailUrl: smtpStub.url,
+          noStripeUrl,
+          stripeProcessingFile,
+          scenarioUrl,
+          dataDir,
+          proofDir,
+        };
+      }),
+    );
+
+    const primary = workerEnvs[0];
     process.stdout.write('[verify] running doctor checks (ping, local + admin mock auth, app readiness)...\n');
-    await runDoctor({ backendUrl, walletUrl, posUrl, backofficeUrl });
+    await runDoctor(primary);
     process.stdout.write('[verify] doctor OK\n');
 
     if (!doctorOnly) {
       const pwArgs = ['test', ...pwArgsIn];
-      process.stdout.write(`[verify] running Playwright (${pwArgs.join(' ')})...\n`);
+      process.stdout.write(`[verify] running Playwright (${pwArgs.join(' ')}, workers=${workerCount})...\n`);
       exitCode = await new Promise((resolve) => {
         const pw = spawn(playwrightBin, pwArgs, {
           cwd: e2eDir,
           stdio: 'inherit',
           env: {
-            ...backendEnv,
-            VERIFY_BACKEND_URL: backendUrl,
-            VERIFY_WALLET_URL: walletUrl,
-            VERIFY_POS_URL: posUrl,
-            VERIFY_BACKOFFICE_URL: backofficeUrl,
-            VERIFY_GEWISDB_STUB_URL: gewisdbStub.url,
-            VERIFY_MAIL_URL: smtpStub.url,
+            ...process.env,
+            TZ: 'Europe/Amsterdam',
+            LC_ALL: 'en_US.UTF-8',
+            NODE_ENV: 'test',
+            NODE_NO_WARNINGS: '1',
+            NAME: 'sudosos-verify',
+            CURRENCY_CODE: 'EUR',
+            CURRENCY_PRECISION: '2',
+            MIN_TOPUP: '1000',
+            MAX_BALANCE: '15000',
+            GEWISWEB_PUBLIC_TOKEN: 'sudosos-verify',
+            GEWISWEB_JWT_SECRET: gewiswebJwtSecret,
+            STRIPE_PUBLIC_KEY: process.env.STRIPE_PUBLIC_KEY ?? 'pk_test_sudosos_verify',
+            STRIPE_PRIVATE_KEY: process.env.STRIPE_PRIVATE_KEY ?? 'sk_test_sudosos_verify',
+            STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_sudosos_verify',
+            VERIFY_WORKERS: String(workerCount),
+            VERIFY_WORKERS_JSON: JSON.stringify(workerEnvs),
+            VERIFY_BACKEND_URL: primary.backendUrl,
+            VERIFY_WALLET_URL: primary.walletUrl,
+            VERIFY_POS_URL: primary.posUrl,
+            VERIFY_BACKOFFICE_URL: primary.backofficeUrl,
+            VERIFY_GEWISDB_STUB_URL: primary.gewisdbStubUrl,
+            VERIFY_MAIL_URL: primary.mailUrl,
+            VERIFY_NO_STRIPE: primary.noStripeUrl,
+            VERIFY_STRIPE_PROCESSING_FILE: primary.stripeProcessingFile,
+            VERIFY_SCENARIO_URL: primary.scenarioUrl,
+            VERIFY_DATA_DIR: primary.dataDir,
             VERIFY_PROOF_DIR: proofDir,
             VERIFY_SCENARIO_JS: scenarioJs,
           },
@@ -410,4 +603,6 @@ async function main() {
   process.exit(exitCode);
 }
 
-main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main();
+}

@@ -434,6 +434,7 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
     await driver.confirmReconcileButton().click();
 
     await expect(driver.main().getByText('Sales drift detected')).toHaveCount(0);
+    await expect(driver.main().getByText('€15,00').first()).toBeVisible();
 
     const inspected = await scenario.inspectSellerPayout(payout.payout.id);
     expect(inspected.payout?.amount.amount).toBe(1500);

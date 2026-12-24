@@ -114,6 +114,7 @@ export class BalanceDriver extends WalletSessionDriver {
     await this.amount().fill(value);
   }
   async refresh() {
+    await this.tab.waitForLoadState('networkidle');
     const balances = this.tab.waitForRequest('**/balances');
     await this.tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
     return balances;
