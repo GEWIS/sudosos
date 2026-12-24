@@ -182,6 +182,9 @@ import {
 import {
   TillPairingSession1798900000008,
 } from '../migrations/1798900000008-till-pairing-session';
+import {
+  RemoveDeletedUserNfcCards1798900000009,
+} from '../migrations/1798900000009-remove-deleted-user-nfc-cards';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -273,6 +276,7 @@ function getDataSourceOptions(): DataSourceOptions {
       StripeSettlementFailedAt1798900000006,
       PointOfSaleTokenVersion1798900000007,
       TillPairingSession1798900000008,
+      RemoveDeletedUserNfcCards1798900000009,
     ],
     extra: {
       authPlugins: {
