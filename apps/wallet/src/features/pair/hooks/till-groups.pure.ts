@@ -10,8 +10,20 @@ export interface TillGroup {
   tills: PairableTill[];
 }
 
+export const TILL_SEARCH_THRESHOLD = 6;
+
 const byName = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+export function filterTills(tills: readonly PairableTill[], query: string): PairableTill[] {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return [...tills];
+  return tills.filter(
+    (till) =>
+      till.name.toLocaleLowerCase().includes(needle) ||
+      till.owner.firstName.toLocaleLowerCase().includes(needle),
+  );
+}
 
 export function groupTillsByOwner(tills: readonly PairableTill[]): TillGroup[] {
   const groups = new Map<number, TillGroup>();

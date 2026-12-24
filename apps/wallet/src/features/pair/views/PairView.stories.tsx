@@ -31,6 +31,16 @@ const manyTills: PairableTill[] = [
   },
   { id: 10, name: 'Donaudampfschifffahrtsgesellschaftskapitaensbar', useAuthentication: false, owner: { id: 3, firstName: 'GEPWNAGE' } },
 ];
+const longListOfTills: PairableTill[] = [
+  borrel,
+  lunch,
+  { id: 11, name: 'Bar 2', useAuthentication: false, owner: { id: 1, firstName: 'Borrelcommissie' } },
+  { id: 12, name: 'Terrace', useAuthentication: false, owner: { id: 1, firstName: 'Borrelcommissie' } },
+  { id: 13, name: 'GEWIS Kiosk', useAuthentication: true, owner: { id: 4, firstName: 'GEWIS' } },
+  { id: 14, name: 'Fridge', useAuthentication: true, owner: { id: 4, firstName: 'GEWIS' } },
+  { id: 15, name: 'Coffee corner', useAuthentication: true, owner: { id: 5, firstName: 'Koffiecommissie' } },
+  { id: 16, name: 'LAN bar', useAuthentication: false, owner: { id: 3, firstName: 'GEPWNAGE' } },
+];
 
 const meta: Meta<typeof PairPage> = {
   title: 'Wallet/Pair/PairPage',
@@ -119,6 +129,34 @@ export const ManyOwners: Story = {
     await userEvent.keyboard('{ArrowDown}');
     await expect(canvas.getByRole('radio', { name: 'Borrel' })).toBeChecked();
     await expect(radios[0]).not.toBeChecked();
+    await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(
+      canvasElement.ownerDocument.documentElement.clientWidth,
+    );
+  },
+};
+
+export const LongList: Story = {
+  name: 'Long list of tills offers search and keeps selection across filtering',
+  args: { state: 'ready', tills: longListOfTills, onSubmit },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const search = canvas.getByRole('searchbox', { name: 'Search tills' });
+    await expect(canvas.getAllByRole('radio')).toHaveLength(longListOfTills.length);
+
+    await userEvent.click(canvas.getByRole('radio', { name: 'Borrel' }));
+    await expect(canvas.getByRole('radio', { name: 'Borrel' })).toBeChecked();
+
+    await userEvent.type(search, 'koffie');
+    await expect(canvas.getAllByRole('radio')).toHaveLength(1);
+    await expect(canvas.getByRole('radio', { name: 'Coffee corner' })).toBeVisible();
+
+    await userEvent.clear(search);
+    await userEvent.type(search, 'zzz');
+    await expect(canvas.getByText('No tills match "zzz".')).toBeVisible();
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear search' }));
+    await expect(canvas.getAllByRole('radio')).toHaveLength(longListOfTills.length);
+    await expect(canvas.getByRole('radio', { name: 'Borrel' })).toBeChecked();
     await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(
       canvasElement.ownerDocument.documentElement.clientWidth,
     );

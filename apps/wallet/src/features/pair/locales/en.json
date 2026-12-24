@@ -9,9 +9,17 @@
   },
   "till": "Till",
   "tillRequired": "Choose a till.",
+  "searchLabel": "Search tills",
+  "searchPlaceholder": "Search till or committee...",
+  "clearSearch": "Clear search",
+  "noMatches": "No tills match \"{{query}}\".",
   "mode": {
     "members": "Members sign in themselves",
     "cashier": "A cashier rings up"
+  },
+  "modeShort": {
+    "members": "Self-service",
+    "cashier": "Cashier"
   },
   "warning": "Only enter a code from a till in front of you.",
   "code": "Code on the till",
