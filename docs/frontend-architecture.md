@@ -165,7 +165,7 @@ First cutover target. Covers everything a member or external account holder does
 | Slice | Domain & user jobs | Backend controllers |
 |---|---|---|
 | `pos/till-pairing` | Pair a kiosk to a POS from a signed-in phone and keep it paired (`usePosSession`). See [specs/pos/till-pairing.md](../specs/pos/till-pairing.md). | `authentication`, `point-of-sale` |
-| `pos/operator-unlock` | Unlock till via PIN keypad or NFC card, switch or unpair the till, deactivated account feedback, maintenance/offline overlays. See [specs/pos/operator-unlock.md](../specs/pos/operator-unlock.md). | `authentication`, `server-settings`, `banner` |
+| `pos/operator-unlock` | Unlock till via PIN keypad or NFC card, rotating active banners on the full-size locked till, switch or unpair the till, link a card, deactivated/ToS feedback, maintenance/offline overlays. See [specs/pos/operator-unlock.md](../specs/pos/operator-unlock.md). | `authentication`, `server-settings`, `banner`, `root` |
 | `pos/checkout` | Products, order and checkout for self-service and staffed tills, ranked buyer picker, cashier picker, live sales history over WebSockets, "-18" mark, debt checks, guest card payments, sounds and banners. See [specs/pos/checkout.md](../specs/pos/checkout.md). | `point-of-sale`, `container`, `product`, `user`, `balance`, `transaction`, `terminal-payment`, `banner` |
 
 ### Wave 3: `apps/backoffice` (`organ` + `all` scope at `/backoffice`, port 5275, 13 parallel slices)
