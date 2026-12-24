@@ -74,9 +74,43 @@ jobs:
               - '.github/actions/setup-apps/**'
               - 'backend/tsconfig.verify.json'
 
-  check:
+  check-static:
     needs: changes
     if: needs.changes.outputs.apps == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-apps
+        with:
+          playwright: 'false'
+      - name: Scripts, ledger, typecheck, and lint
+        run: pnpm check:static
+
+  test-apps:
+    needs: changes
+    if: needs.changes.outputs.apps == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-apps
+      - name: Unit and Storybook tests with coverage (shard ${{ matrix.shard }} of 3)
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/3 --reporter=blob --coverage --coverage.reporter=text-summary
+      - name: Upload Vitest blob and coverage shard
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-blob-${{ github.run_id }}-${{ matrix.shard }}
+          path: .vitest/blob/
+          if-no-files-found: ignore
+          retention-days: 1
+
+  coverage:
+    needs: [changes, test-apps]
+    if: needs.changes.outputs.apps == 'true' && needs.test-apps.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -84,8 +118,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-apps
-      - name: Typecheck, lint, unit, and Storybook tests with coverage
-        run: pnpm check
+        with:
+          playwright: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-blob-${{ github.run_id }}-*
+          merge-multiple: true
+          path: .vitest/blob
+      - name: Merge Vitest reports and coverage
+        run: pnpm exec vitest --merge-reports --coverage
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4
@@ -110,7 +151,7 @@ jobs:
           ALLOW_COVERAGE_DROP: ${{ contains(github.event.pull_request.labels.*.name, 'allow-coverage-drop') }}
         run: pnpm coverage:ratchet
 
-  # The specs share one backend per run, so they run one at a time; four machines split them.
+  # Each shard boots isolated per-worker backends + persistent Scenario servers; six machines split them.
   # `pnpm verify` also builds the apps.
   verify:
     needs: changes
@@ -119,12 +160,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-apps
-      - name: Verify smoke and app slices (shard ${{ matrix.shard }} of 4)
-        run: pnpm verify --shard=${{ matrix.shard }}/4
+      - name: Verify smoke and app slices (shard ${{ matrix.shard }} of 6)
+        run: pnpm verify --shard=${{ matrix.shard }}/6
       - name: Upload verification proof artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -134,23 +175,25 @@ jobs:
           if-no-files-found: ignore
 
   # The required check on next. It always reports: passed when no app files changed, otherwise
-  # only when check and every verify shard passed.
+  # only when static checks, all test shards, coverage ratchet, and every verify shard passed.
   check-and-verify:
-    needs: [changes, check, verify]
+    needs: [changes, check-static, test-apps, coverage, verify]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require check and all verify shards
+      - name: Require static checks, tests, coverage, and all verify shards
         env:
           CHANGES: ${{ needs.changes.result }}
           APPS: ${{ needs.changes.outputs.apps }}
-          CHECK: ${{ needs.check.result }}
+          STATIC: ${{ needs.check-static.result }}
+          TESTS: ${{ needs.test-apps.result }}
+          COVERAGE: ${{ needs.coverage.result }}
           VERIFY: ${{ needs.verify.result }}
         run: |
-          echo "changes=$CHANGES apps=$APPS check=$CHECK verify=$VERIFY"
+          echo "changes=$CHANGES apps=$APPS static=$STATIC tests=$TESTS coverage=$COVERAGE verify=$VERIFY"
           [ "$CHANGES" = success ] || exit 1
           [ "$APPS" = true ] || exit 0
-          [ "$CHECK" = success ] && [ "$VERIFY" = success ]
+          [ "$STATIC" = success ] && [ "$TESTS" = success ] && [ "$COVERAGE" = success ] && [ "$VERIFY" = success ]
 
   # Only updates ci-proof/next when all verify shards succeed on next, and runs
   # without dependency installs so the write token is isolated.
@@ -265,9 +308,9 @@ jobs:
 
   # Separate job for the same reason as publish-proof. The baseline is the newest `next` push run.
   publish-coverage:
-    needs: check
+    needs: coverage
     if: >-
-      !cancelled() && needs.check.result != 'skipped' && github.event_name == 'pull_request' &&
+      !cancelled() && needs.coverage.result != 'skipped' && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
