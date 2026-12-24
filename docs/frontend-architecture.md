@@ -158,7 +158,7 @@ First cutover target. Covers everything a member or external account holder does
 | `wallet/activity` | Full personal ledger (own purchases & transfers, URL search-param pagination/filters, entry detail) on the shared `@sudosos/ledger` package. | `user` (`/financialmutations`), `transaction` (`own`), `transfer` (`own`) |
 | `wallet/payouts` | Request or cancel own balance payout to a bank account. | `payout-request` (`own`) |
 | `wallet/profile` | Profile info, PIN & password changes, card unlink, email preferences, data-processing consent, colour theme. See [specs/wallet/profile.md](../specs/wallet/profile.md). | `user` (`own`), `user-notification-preference` |
-| `wallet/wrapped` | Feature-flagged SudoSOS Wrapped. | `user` (`/wrapped`), `server-settings` |
+| `wallet/wrapped` | SudoSOS Wrapped: a yearly look back told as a deck of cards, compared with the year before, with a picture to share. Shown only while `wrappedEnabled` is on. See [specs/wallet/wrapped.md](../specs/wallet/wrapped.md). | `user` (`/wrapped`), `server-settings` |
 
 ### Wave 2: `apps/pos` (`POINT_OF_SALE` scope, port 5274, 3 slices)
 

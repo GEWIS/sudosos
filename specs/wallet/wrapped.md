@@ -3,9 +3,9 @@
 - **App:** `wallet`
 - **Domain:** `Wallet`
 - **Wave:** `1`
-- **Status:** `Implemented`
+- **Status:** `Implemented` (Stage B, 2026-12-24, PR #736; `S1`-`S10` in `e2e/specs/wallet/wrapped.spec.ts`)
 - **Backend controllers:** `backend/src/controller/user-controller.ts` (`GET` and `POST /v1/users/:id/wrapped`), `backend/src/controller/server-settings-controller.ts` (`GET /v1/server-settings/wrapped-enabled`)
-- **Domain docs:** module JSDoc of `backend/src/entity/wrapped.ts:22-71`; `backend/docs/content/general/` only mentions Wrapped in passing
+- **Domain docs:** `backend/docs/content/general/1-core-concepts.md` ("Wrapped"); module JSDoc of `backend/src/entity/wrapped.ts:22-71`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`; fresh-context Nuance Auditor run, findings folded in
 - **Related work:** `specs/backoffice/operations/server-settings.md` owns the switch that turns Wrapped on. `specs/wallet/profile.md` owns the consent switch (`S8`).
 
@@ -32,17 +32,17 @@ The wallet goes live after Wrapped 2026 has closed, so this slice first runs for
 |---|---|---|
 | **Auth surface** | `Authenticated (own)`. The page lives in the wallet's `authenticated` route tree. Tokens from a PIN, NFC or EAN sign-in at a till are refused, because the endpoints do not opt in to them. | `backend/src/controller/user-controller.ts:437-446`; `backend/src/middleware/restriction-middleware.ts` (`rejectRestrictedToken`) |
 | **RBAC permissions** | `get:own:Wrapped:*` for the announcement and `update:own:Wrapped:*` for the page. The default `User` role holds both. Reading the switch needs no permission. | `backend/src/rbac/default-roles.ts:99-102`; `server-settings-controller.ts:77-81` |
-| **Allowed `UserType`s** | The backend checks no type, only `active`, not `deleted` and `extensiveDataProcessing`. In practice `MEMBER`, `LOCAL_USER` and `LOCAL_ADMIN`: only they can give consent themselves. An administrator can also set it on another account, so the wallet follows the response, not the type. | `backend/src/service/wrapped-service.ts:126`; `default-roles.ts:159-172,209-211`; `apps/wallet/src/features/profile/hooks/profile-sections.pure.ts:32,48` |
-| **`active: false` behavior** | No Wrapped is made: `POST` answers `404 WRAPPED_NOT_FOUND`. Someone who became inactive after theirs was made can open it until the next December or 1 January run removes it. After 1 January nothing removes it. `GET` still returns earlier years. | `wrapped-service.ts:159-178,243-258` |
+| **Allowed `UserType`s** | The backend checks no type, only `active`, not `deleted` and `extensiveDataProcessing`. In practice `MEMBER`, `LOCAL_USER` and `LOCAL_ADMIN`: only they can give consent themselves. An administrator can also set it on another account, so the wallet follows the response, not the type. | `backend/src/service/wrapped-service.ts:130`; `default-roles.ts:159-172,209-211`; `apps/wallet/src/features/profile/hooks/profile-sections.pure.ts:32,48` |
+| **`active: false` behavior** | No Wrapped is made: `POST` answers `404 WRAPPED_NOT_FOUND`. Someone who became inactive after theirs was made can open it until the next December or 1 January run removes it. After 1 January nothing removes it. `GET` still returns earlier years. | `wrapped-service.ts:163-192,261-281` |
 | **`acceptedToS: NOT_ACCEPTED`** | Blocked with `403 TOS_NOT_ACCEPTED`. The pre-ToS screens must not request the switch or the Wrapped. | `restriction-middleware.ts`; `docs/backend-nuance-audit.md` §3 |
 | **`deleted: true` behavior** | Rejected with `401`. | `backend/src/middleware/token-middleware.ts` (`isUserDeleted`) |
 | **Maintenance mode (`503`)** | Blocked. The authenticated layout already replaces the page with the maintenance notice. | `restriction-middleware.ts` (`rejectDuringMaintenance`); `apps/wallet/src/layouts/AuthenticatedLayout.tsx` |
-| **Client-enforced-only rules** | `wrappedEnabled` only tells frontends whether to show Wrapped. Both Wrapped endpoints ignore it, so while it is off the wallet must hide Wrapped and send neither request. | `backend/src/entity/wrapped.ts:60-66`; `user-controller.ts:1928-1980` |
+| **Client-enforced-only rules** | `wrappedEnabled` only tells frontends whether to show Wrapped. Both Wrapped endpoints ignore it, so while it is off the wallet must hide Wrapped and send neither request. | `backend/src/entity/wrapped.ts:61-68`; `user-controller.ts:1928-1980` |
 
 ### When a Wrapped is made
 
 1. **In advance.** Every night at 01:45 in December, and once more on 1 January at 06:15, the backend makes or refreshes the Wrapped of every active account that allows data use (`backend/src/cron.ts:124-126`). Most people have one before they open the page.
-2. **On the spot.** When a member opens `/wrapped`, the wallet sends `POST /users/:id/wrapped`. It returns the Wrapped of the current year if there is one. Otherwise it makes one, if the account is active and data use is allowed (`wrapped-service.ts:159-178`). The next nightly run refreshes it like any other.
+2. **On the spot.** When a member opens `/wrapped`, the wallet sends `POST /users/:id/wrapped`. It returns the Wrapped of the current year if there is one. Otherwise it makes one, if the account is active and data use is allowed (`wrapped-service.ts:163-192`). The next nightly run refreshes it like any other.
 
 Only opening the page may make one. The home, the menu and link preloading never send the `POST`.
 
@@ -52,15 +52,15 @@ A Wrapped is a snapshot. Purchases after `syncedTo` are missing until the next n
 
 ### What the numbers mean
 
-- **Year.** The calendar year, in January the year before, or `WRAPPED_YEAR` when set (`wrapped-service.ts:137-139`). Take every year in the UI from a response, never from the clock.
-- **Day.** A Wrapped day runs from 06:00 to 06:00, so a purchase at 02:00 counts for the evening before. The hours in `hourHistogram` are normal clock hours (`wrapped-service.ts:290-292,415-430`).
+- **Year.** The calendar year, in January the year before, or `WRAPPED_YEAR` when set (`wrapped-service.ts:141-143`). Take every year in the UI from a response, never from the clock.
+- **Day.** A Wrapped day runs from 06:00 to 06:00, so a purchase at 02:00 counts for the evening before. The hours in `hourHistogram` are normal clock hours (`wrapped-service.ts:325-328,451-467`).
 - **Daytime** is 06:00 to 16:30. A purchase at 03:00 is not daytime.
-- **Year before.** Always the full year (`wrapped-service.ts:329-331,415-421`). Until the run of 1 January the current year is still incomplete. The cards compare the two anyway (`N7`). The response itself only holds the purchases and spending of the year before. Everything else comes from the stored Wrapped of that year (`GET /users/:id/wrapped?year=`), so it needs a Wrapped of that year (`N9`).
-- **Percentiles.** 10 means the top 10%, among everyone with at least one purchase that year who allows data use. Without purchases the value is 100 (`wrapped-service.ts:349,360,435-445`).
+- **Year before.** Always the full year (`wrapped-service.ts:365-367,451-458`). Until the run of 1 January the current year is still incomplete. The cards compare the two anyway (`N7`). The response itself only holds the purchases and spending of the year before. Everything else comes from the stored Wrapped of that year (`GET /users/:id/wrapped?year=`), so it needs a Wrapped of that year (`N9`).
+- **Percentiles.** 10 means the top 10%, among everyone with at least one purchase that year who allows data use. Without purchases the value is 100 (`wrapped-service.ts:385,396,472-482`).
 - **Ranks.** `topProducts[].rank` starts at 1. The two `ordinal…` ranks of an organ start at 0.
-- **Organs.** An organ counts when someone rang up sales for others at one of its points of sale without authentication. Membership plays no part, but the organ must still be active. Ranks and `sellerCount` only include active sellers who allow data use (`wrapped-service.ts:599-641`). The same goes for the buyers behind a product rank. People with equal sales share a rank, and the next one skips places: 0, 0, 2.
-- **Top-ups** are Stripe deposits only. **Fines** are the fines handed out, also when they were waived later (`wrapped-service.ts:562-578`).
-- **Consent.** Withdrawing consent deletes the Wrapped of every year at once (`wrapped-service.ts:183-186`; `backend/src/service/user-service.ts:642-644`).
+- **Organs.** An organ counts when someone rang up sales for others at one of its points of sale without authentication. Membership plays no part, but the organ must still be active. Ranks and `sellerCount` only include active sellers who allow data use (`wrapped-service.ts:651-729`). The same goes for the buyers behind a product rank. People with equal sales share a rank, and the next one skips places: 0, 0, 2.
+- **Top-ups** are Stripe deposits only. **Fines** are the fines handed out, also when they were waived later (`wrapped-service.ts:609-625`).
+- **Consent.** Withdrawing consent deletes the Wrapped of every year at once (`wrapped-service.ts:197-200`; `backend/src/service/user-service.ts:642-644`).
 
 ## 3. Scope & Non-Goals
 
@@ -200,29 +200,29 @@ Unless stated otherwise, Wrapped is switched on for 2027, the member is active, 
 
 | ID | Nuance / edge case (with `file:line`) | Proposed behavior | Maintainer call |
 |---|---|---|---|
-| `N1` | The December runs make a Wrapped for every active account that allows data use. Someone who allows it later has none until the next run (`backend/src/cron.ts:124-126`; `wrapped-service.ts:159-178`). | Opening `/wrapped` makes it on the spot, without a button. This is what `POST` already does, so the backend does not change. | Set by RubenLWF, 2026-12-24 |
+| `N1` | The December runs make a Wrapped for every active account that allows data use. Someone who allows it later has none until the next run (`backend/src/cron.ts:124-126`; `wrapped-service.ts:163-192`). | Opening `/wrapped` makes it on the spot, without a button. This is what `POST` already does, so the backend does not change. | Set by RubenLWF, 2026-12-24 |
 | `N2` | Rows from before PR #232 got defaults for every new statistic: €0 spent, no products, no hours (`backend/src/migrations/1794863989728-…`, `1794864319826-…`). | They stay (`BE-wrapped-legacy-rows`). The current Wrapped always has every statistic. As the year before, such a row is not used to compare (`N9`). | Set by RubenLWF, 2026-12-24 |
 | `N3` | Archetypes and their order. A Monster is recognised by product id 295, which is production data: the same id can be another product in a test database. | The table in section 3. The id is one named constant in `hooks/wrapped.pure.ts`. | Rules and order set by RubenLWF, 2026-12-24 |
 | `N4` | What a shared picture may show. | First name, total spent, favourite product, favourite day, number of purchases and archetype, with the year. "Favourite day" is the favourite day of the week, not the busiest date. | Set by RubenLWF, 2026-12-24 |
 | `N5` | The design charter asks for brief motion that never bounces (`docs/design/DESIGN.md`, "Make state changes clear"). | A completely new look, with Wrapped as a named exception. | Accepted (RubenLWF, 2026-12-24) |
-| `N6` | `GET` returns the most recent row of any year (`wrapped-service.ts:144-151`), and nothing tells the home which year is current. A member who was reactivated by signing in (`backend/src/gewis/gewis.ts:110-114`) could read "Your 2026 Wrapped is here" and then open 2027. | The announcement names no year. | Accepted (RubenLWF, 2026-12-24) |
-| `N7` | The year before is complete, the current year is not until 1 January (`wrapped-service.ts:329-331,415-421`). | Compare them anyway, also in December. | Set by RubenLWF, 2026-12-24 |
-| `N8` | An organ has two ranks, by sales and by turnover, and they can disagree (`backend/test/unit/service/wrapped-service.ts:514-515`). Sellers who do not allow data use are not counted, so "1st of 3" can leave people out. | Use the rank by sales. Never show the last place. The wording stays "1st of 3", without saying who is counted. | Set by RubenLWF, 2026-12-24 |
-| `N9` | The response compares only purchases and spending. Other statistics need the stored Wrapped of the year before, and someone who did not allow data use then has none (`wrapped-service.ts:144-151`). | Compare every card. Read the Wrapped of the year before with `GET`, and leave out what it cannot tell. A row from before PR #232 (`hourHistogram` is empty) counts as none. | Asked by RubenLWF, 2026-12-24 |
+| `N6` | `GET` returns the most recent row of any year (`wrapped-service.ts:148-155`), and nothing tells the home which year is current. A member who was reactivated by signing in (`backend/src/gewis/gewis.ts:110-114`) could read "Your 2026 Wrapped is here" and then open 2027. | The announcement names no year. | Accepted (RubenLWF, 2026-12-24) |
+| `N7` | The year before is complete, the current year is not until 1 January (`wrapped-service.ts:365-367,451-458`). | Compare them anyway, also in December. | Set by RubenLWF, 2026-12-24 |
+| `N8` | An organ has two ranks, by sales and by turnover, and they can disagree (`backend/test/unit/service/wrapped-service.ts:651-652`). Sellers who do not allow data use are not counted, so "1st of 3" can leave people out. | Use the rank by sales. Never show the last place. The wording stays "1st of 3", without saying who is counted. | Set by RubenLWF, 2026-12-24 |
+| `N9` | The response compares only purchases and spending. Other statistics need the stored Wrapped of the year before, and someone who did not allow data use then has none (`wrapped-service.ts:148-155`). | Compare every card. Read the Wrapped of the year before with `GET`, and leave out what it cannot tell. A row from before PR #232 (`hourHistogram` is empty) counts as none. | Asked by RubenLWF, 2026-12-24 |
 | `N10` | Total spending shared a card with the categories. | The total gets its own card, the categories the next one. | Asked by RubenLWF, 2026-12-24 |
 
 ## 6. API & Data Contract
 
 - **Generated operations:** `getWrapped`, `updateWrapped` (the `POST`), `getWrappedEnabled`.
-- **Domain wrapper (new `packages/api/src/domains/wrapped.ts`):**
+- **Domain wrapper (`packages/api/src/domains/wrapped.ts`):**
   - `useMyWrapped(id, { enabled })`, for the page, is a query around the `POST`, which is safe to repeat: it returns the existing Wrapped. It does not refetch on focus. Only `/wrapped` uses it, and no loader or preload does. The page does not use `GET` for the current Wrapped: that returns the most recent year, which can be last year's for an account that was just reactivated.
   - `useWrappedPreview(id, { enabled })`, for the home, is the `GET`. It never makes a Wrapped. The page's result replaces it in the cache.
   - `useWrappedOfYear(id, year, { enabled })`, for the comparisons on the page, is the `GET` with a year. It is asked once and never retried, so a failure only costs the comparisons.
   - In all three, `404 WRAPPED_NOT_FOUND` becomes `null`. Every other error stays an error.
-  - Both wait until the switch is known to be on.
+  - None of them is asked before the switch is known to be on.
   - Server errors are retried as usual (`packages/api/src/query-client.ts:5-10`). That also covers two tabs making the first Wrapped at the same moment, where one can fail on the duplicate row.
   - `useWrappedEnabled()` already exists in `domains/server-settings.ts`. While it is loading or failed, the home and the menu show nothing.
-  - `setConsentOptions` in `domains/profile.ts` also has to drop both Wrapped queries, or a withdrawn Wrapped stays on screen (`S8`).
+  - `setConsentOptions` in `domains/profile.ts` also drops every Wrapped query of the account, or a withdrawn Wrapped stays on screen (`S8`).
 - **Which page state:**
 
 | Switch | `POST` | Page |
@@ -260,8 +260,8 @@ Unless stated otherwise, Wrapped is switched on for 2027, the member is active, 
 ## 7. Verification Checklist (Stage B Definition of Done)
 
 - [x] Fresh-context Nuance Auditor (`docs/nuance-auditor-prompt.md`) ran on Stage A spec; all `N*` questions resolved and merged on `next`.
-- [x] Making one Wrapped on the spot is timed on a synthetic database of production size. It reads the purchases of everyone for that year to rank one person (`wrapped-service.ts:314-328,395-401,604-641`), and the member waits for it. Measured on MariaDB 11 with 5,000 accounts and 1.4 million product rows over five years: about 2.1 s in a year of 200,000 purchases, 0.4 to 0.9 s in one of 50,000, and 2 ms once it exists.
-- [ ] Production runs with `TZ=Europe/Amsterdam`. Days and hours use the server's time zone (`wrapped-service.ts:290-291,415-430`), and the repository only sets it for the dev container and `scripts/verify.mjs`.
+- [x] Making one Wrapped on the spot is timed on a synthetic database of production size. It reads the purchases of everyone for that year to rank one person (`wrapped-service.ts:356-367,432-437,651-677`), and the member waits for it. Measured on MariaDB 11 with 5,000 accounts and 1.4 million product rows over five years: about 2.1 s in a year of 200,000 purchases, 0.4 to 0.9 s in one of 50,000, and 2 ms once it exists.
+- [ ] Production runs with `TZ=Europe/Amsterdam`. Days and hours use the server's time zone (`wrapped-service.ts:325-328,451-467`), and the repository only sets it for the dev container and `scripts/verify.mjs`.
 - [x] `backend/docs/content/general/1-core-concepts.md` explains Wrapped: who gets one, when it is made and refreshed, when to switch it on and off, and what withdrawing consent deletes.
 - [x] `backend/cli/scenario/wallet-wrapped.ts` can arrange dated purchases and bar sales, run the nightly computation and inspect someone's Wrapped. `set-wrapped-enabled` already exists.
 - [x] `scripts/verify.mjs` sets `WRAPPED_YEAR`, so the scenarios give the same result in every month.
@@ -274,7 +274,7 @@ Unless stated otherwise, Wrapped is switched on for 2027, the member is active, 
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
-No blockers.
+No blockers. For the fixed defects, the line numbers are from before the fix.
 
 | ID | Tier (`Blocker` / `Hardening`) | Defect & Evidence (`file:line`) | Action (`develop` PR or tracked card) |
 |---|---|---|---|
