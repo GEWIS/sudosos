@@ -175,6 +175,9 @@ import { InactiveCostReports1798900000005 } from '../migrations/1798900000005-in
 import {
   StripeSettlementFailedAt1798900000006,
 } from '../migrations/1798900000006-stripe-settlement-failed-at';
+import {
+  PointOfSaleTokenVersion1798900000007,
+} from '../migrations/1798900000007-point-of-sale-token-version';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -264,6 +267,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PayoutRequestStatusChangedBy1798900000004,
       InactiveCostReports1798900000005,
       StripeSettlementFailedAt1798900000006,
+      PointOfSaleTokenVersion1798900000007,
     ],
     extra: {
       authPlugins: {

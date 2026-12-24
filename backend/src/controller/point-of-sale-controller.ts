@@ -22,7 +22,6 @@
  * @module catalogue/point-of-sale
  */
 
-import log4js, { Logger } from 'log4js';
 import { Response } from 'express';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
@@ -54,16 +53,16 @@ import UserService from '../service/user-service';
 import ProductService from '../service/product-service';
 import { InternalServerErrorResponse, PointOfSaleErrorResponse, sendError } from './response/error-response';
 import { getRequestBody } from '../helpers/request-body';
+import { getConfiguredLogger } from '../helpers/logging';
 import { ConflictError, NotFoundError } from '../errors';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
 import User from '../entity/user/user';
 
 export default class PointOfSaleController extends BaseController {
-  private logger: Logger = log4js.getLogger('PointOfSaleController');
+  private logger = getConfiguredLogger('PointOfSaleController');
 
   public constructor(options: BaseControllerOptions) {
     super(options);
-    this.configureLogger(this.logger);
     globalAsyncValidatorRegistry.register(
       'CreatePointOfSaleRequest',
       createPointOfSaleRequestSpecFactory,
@@ -109,6 +108,12 @@ export default class PointOfSaleController extends BaseController {
         DELETE: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'delete', await PointOfSaleController.mutateRelation(req), 'PointOfSale', ['*']),
           handler: this.deletePointOfSale.bind(this),
+        },
+      },
+      '/:id(\\d+)/unpair': {
+        POST: {
+          policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PointOfSaleController.mutateRelation(req), 'PointOfSale', ['*']),
+          handler: this.unpairPointOfSale.bind(this),
         },
       },
       '/:id(\\d+)/:revision(\\d+)': {
@@ -547,6 +552,37 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
       this.logger.error('point_of_sale.delete.failed', { id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * POST /points-of-sale/{id}/unpair
+   * @summary End all tokens of the point of sale and remove its API key, without deleting it.
+   * @operationId unpairPointOfSale
+   * @tags pointsOfSale - Operations of the point of sale controller
+   * @param {integer} id.path.required - The id of the point of sale which should be unpaired
+   * @security JWT
+   * @return 204 - Success
+   * @return {PointOfSaleErrorResponse} 404 - Not found error
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async unpairPointOfSale(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('point_of_sale.unpair', { id });
+
+    try {
+      const pointOfSaleId = parseInt(id, 10);
+
+      await new PointOfSaleService().unpairPointOfSale(pointOfSaleId, req.token.user);
+      res.status(204).send();
+      return;
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<PointOfSaleErrorResponse>(res, 404, 'POS_NOT_FOUND', 'Point of sale not found.');
+        return;
+      }
+      this.logger.error('point_of_sale.unpair.failed', { id }, error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

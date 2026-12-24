@@ -168,6 +168,35 @@ describe('AuthenticationSecureController', () => {
         false,
         true,
       ).valid).to.be.true;
+
+      const refreshed = await ctx.tokenHandler.verifyToken(res.body.token);
+      expect(refreshed.posId).to.equal(pos.id);
+      expect(refreshed.posTokenVersion).to.equal(0);
+    });
+
+    it('should keep the presented token version when refreshing a legacy token', async () => {
+      const pos = ctx.pointsOfSale[0];
+      const legacyToken = await signTokenFor(pos.user, ctx.tokenHandler, 'legacy', [], pos.id);
+      const mockToken: AuthenticationResult = {
+        user: pos.user,
+        roles: [],
+        organs: [],
+        token: 'mock-jwt-token',
+        acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+      };
+      const getSaltedTokenStub = sinon.stub(AuthenticationService.prototype, 'getSaltedToken').resolves(mockToken);
+      try {
+        const res = await request(ctx.app)
+          .get('/authentication/refresh-token')
+          .set('Authorization', `Bearer ${legacyToken}`);
+
+        expect(res.status).to.equal(200);
+        const params = getSaltedTokenStub.getCall(0).args[0];
+        expect(params.posId).to.equal(pos.id);
+        expect(params.posTokenVersion).to.equal(0);
+      } finally {
+        getSaltedTokenStub.restore();
+      }
     });
 
     it('should return a token with jwtExpiryPointOfSale for POINT_OF_SALE user without posId', async () => {
@@ -189,6 +218,7 @@ describe('AuthenticationSecureController', () => {
 
       const refreshedToken = await ctx.tokenHandler.verifyToken(res.body.token);
       expect(refreshedToken.exp - refreshedToken.iat).to.equal(jwtExpiryPointOfSale);
+      expect(refreshedToken.posTokenVersion).to.equal(0);
     });
   });
 

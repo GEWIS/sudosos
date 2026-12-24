@@ -28,6 +28,7 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
 import { UserType } from '../../../src/entity/user/user';
 import QRService from '../../../src/service/qr-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import UserService from '../../../src/service/user-service';
 import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import type { Redis } from 'ioredis';
@@ -807,6 +808,38 @@ describe('WebSocketService', () => {
   });
 
   describe('authentication handling', () => {
+    it('should reject authentication on connect for a token whose point of sale was unpaired', async () => {
+      verifyTokenStub.resolves({ user: { id: 42, type: UserType.POINT_OF_SALE }, roles: [], posTokenVersion: 0 } as any);
+      const isRevokedStub = sinon.stub(PointOfSaleService.prototype, 'isTokenRevoked').resolves(true);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 42 } as any);
+      webSocketService.registerRoom({
+        pattern: 'unpaired_connect:{id}:events',
+        policy: async () => true,
+      });
+      const authClient = io(getUrl(), {
+        auth: { token: 'revoked-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          authClient.once('connect', () => resolve());
+          authClient.once('connect_error', reject);
+        });
+        expect(findUserStub.called).to.be.false;
+
+        const error = new Promise<any>((resolve) => authClient.once('error', resolve));
+        authClient.emit('subscribe', 'unpaired_connect:42:events');
+        expect((await error)?.message).to.equal('Authentication required for this room.');
+        expect(await WebSocketService.io.in('unpaired_connect:42:events').fetchSockets()).to.have.length(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        isRevokedStub.restore();
+      }
+    });
+
     it('should allow connection without token', asPromise((done) => {
       const unauthenticatedClient = io(getUrl(), {
         query: {},
@@ -1220,6 +1253,7 @@ describe('WebSocketService', () => {
         exp: inAnHour + 2,
       } as any);
       const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 5, firstName: 'Fresh' } as any);
+      const isRevokedStub = sinon.stub(PointOfSaleService.prototype, 'isTokenRevoked').resolves(false);
       getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
       getUserOrgansStub.resolves([]);
 
@@ -1292,6 +1326,80 @@ describe('WebSocketService', () => {
         if (clientA.connected) clientA.disconnect();
         if (clientB.connected) clientB.disconnect();
         findUserStub.restore();
+        isRevokedStub.restore();
+      }
+    });
+
+    it('should stop room events and QR confirmations for a socket whose till was unpaired', async () => {
+      const inAnHour = Math.floor(Date.now() / 1000) + 3600;
+      let revoked = false;
+      verifyTokenStub.resolves({
+        user: { id: 3, type: UserType.POINT_OF_SALE }, roles: [], posTokenVersion: 0, exp: inAnHour,
+      } as any);
+      const isRevokedStub = sinon.stub(PointOfSaleService.prototype, 'isTokenRevoked').callsFake(async () => revoked);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({
+        id: 3, type: UserType.POINT_OF_SALE, active: true,
+      } as any);
+      const qrStub = sinon.stub(QRService.prototype, 'get').resolves({
+        sessionId: 'unpaired-session',
+        status: QRAuthenticatorStatus.PENDING,
+        pointOfSale: { id: 7, user: { id: 3 } },
+      } as any);
+
+      webSocketService.registerRoom({
+        pattern: 'unpaired_test:{id}:events',
+        policy: async () => true,
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('unpaired_test:event', {
+        resolver: () => [{ roomName: 'unpaired_test:1:events', entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: 'till-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let roomEvents = 0;
+      let qrEvents = 0;
+      authClient.on('unpaired_test:event', () => { roomEvents += 1; });
+      authClient.on('qr-confirmed', () => { qrEvents += 1; });
+      const socketsIn = async (room: string) => (await WebSocketService.io.in(room).fetchSockets()).length;
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          authClient.once('connect', () => resolve());
+          authClient.once('connect_error', reject);
+        });
+        authClient.emit('subscribe', 'unpaired_test:1:events');
+        authClient.emit('subscribe-qr-session', 'unpaired-session');
+        await vi.waitFor(async () => {
+          expect(await socketsIn('unpaired_test:1:events')).to.equal(1);
+          expect(await socketsIn('qr-session-unpaired-session')).to.equal(1);
+        }, { timeout: 5000 });
+
+        await webSocketService.emit('unpaired_test:event', { n: 1 });
+        await webSocketService.emitQRConfirmed({ sessionId: 'unpaired-session' } as any, { user: { id: 9 } } as any);
+        await vi.waitFor(() => {
+          expect(roomEvents).to.equal(1);
+          expect(qrEvents).to.equal(1);
+        }, { timeout: 5000 });
+
+        revoked = true;
+        await webSocketService.emit('unpaired_test:event', { n: 2 });
+        await webSocketService.emitQRConfirmed({ sessionId: 'unpaired-session' } as any, { user: { id: 9 } } as any);
+        await new Promise((r) => setTimeout(r, 100));
+        expect(roomEvents).to.equal(1);
+        expect(qrEvents).to.equal(1);
+        expect(await socketsIn('unpaired_test:1:events')).to.equal(0);
+        expect(await socketsIn('qr-session-unpaired-session')).to.equal(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        qrStub.restore();
+        findUserStub.restore();
+        isRevokedStub.restore();
       }
     });
 

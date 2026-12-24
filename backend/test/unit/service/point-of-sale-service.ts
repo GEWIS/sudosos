@@ -49,7 +49,9 @@ import ProductOrdering from '../../../src/entity/point-of-sale/product-ordering'
 import QRAuthenticator, { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import QRService from '../../../src/service/qr-service';
 import AuditService from '../../../src/service/audit-service';
-import { SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
+import JsonWebToken from '../../../src/authentication/json-web-token';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import RbacSeeder, { SeededRole } from '../../seed/rbac-seeder';
@@ -674,6 +676,189 @@ describe('PointOfSaleService', async (): Promise<void> => {
         logStub.restore();
         await ctx.connection.getRepository(ProductOrdering).delete({ posId: pointOfSale.id });
         await QRAuthenticator.delete({ sessionId: session.sessionId });
+      }
+    });
+    it('should increment the token version and revoke lesser tokens for the deleted point of sale', async () => {
+      const service = new PointOfSaleService();
+      const revision = await service.createPointOfSale({
+        ...ctx.validPOSParams, name: 'Delete revoke POS', containers: [], cashierRoleIds: [],
+      }, ctx.users[0]);
+      const pointOfSale = await service.getSinglePointOfSaleWithUser(revision.pointOfSaleId);
+      const otherRevision = await service.createPointOfSale({
+        ...ctx.validPOSParams, name: 'Delete kept POS', containers: [], cashierRoleIds: [],
+      }, ctx.users[0]);
+      const otherPointOfSale = await service.getSinglePointOfSaleWithUser(otherRevision.pointOfSaleId);
+
+      const lesserToken = {
+        user: ctx.users[0], roles: [], posId: pointOfSale.id, posTokenVersion: 0,
+      } as JsonWebToken;
+      const otherLesserToken = {
+        user: ctx.users[0], roles: [], posId: otherPointOfSale.id, posTokenVersion: 0,
+      } as JsonWebToken;
+
+      try {
+        expect(await service.isTokenRevoked(lesserToken)).to.be.false;
+        expect(await service.isTokenRevoked(otherLesserToken)).to.be.false;
+
+        await service.deletePointOfSale(pointOfSale.id, ctx.users[0]);
+
+        const stored = await PointOfSale.findOne({
+          where: { id: pointOfSale.id },
+          select: { id: true, tokenVersion: true },
+          withDeleted: true,
+        });
+        expect(stored.tokenVersion).to.equal(1);
+        expect(await service.isTokenRevoked(lesserToken)).to.be.true;
+        expect(await service.isTokenRevoked(otherLesserToken)).to.be.false;
+      } finally {
+        for (const pos of [pointOfSale, otherPointOfSale]) {
+          await PointOfSaleRevision.delete({ pointOfSaleId: pos.id });
+          await PointOfSale.delete({ id: pos.id });
+          await User.delete({ id: pos.user.id });
+        }
+      }
+    });
+  });
+  describe('unpairPointOfSale function', () => {
+    async function createTill(name: string) {
+      const revision = await new PointOfSaleService().createPointOfSale({
+        ...ctx.validPOSParams, name, containers: [], cashierRoleIds: [],
+      }, ctx.users[0]);
+      const pointOfSale = await new PointOfSaleService().getSinglePointOfSaleWithUser(revision.pointOfSaleId);
+      return {
+        pointOfSale,
+        cleanup: async () => {
+          await KeyAuthenticator.delete({ userId: pointOfSale.user.id });
+          await ctx.connection.getRepository(ProductOrdering).delete({ posId: pointOfSale.id });
+          await PointOfSaleRevision.delete({ pointOfSaleId: pointOfSale.id });
+          await PointOfSale.delete({ id: pointOfSale.id });
+          await User.delete({ id: pointOfSale.user.id });
+        },
+      };
+    }
+
+    it('should increment the token version, remove the API key, cancel QR sessions and record the unpair', async () => {
+      const till = await createTill('Unpair POS');
+      const session = await new QRService().create(till.pointOfSale);
+      await new AuthenticationService().setUserAuthenticationHash(
+        till.pointOfSale.user, 'api key', KeyAuthenticator, ctx.users[0],
+      );
+      try {
+        await new PointOfSaleService().unpairPointOfSale(till.pointOfSale.id, ctx.users[0]);
+
+        const dbPointOfSale = await PointOfSale.findOne({ where: { id: till.pointOfSale.id }, withDeleted: true });
+        expect(dbPointOfSale).to.not.be.null;
+        expect(dbPointOfSale.deletedAt).to.be.null;
+        const versioned = await PointOfSale.findOne({
+          where: { id: till.pointOfSale.id }, select: { id: true, tokenVersion: true },
+        });
+        expect(versioned.tokenVersion).to.equal(1);
+        expect(await KeyAuthenticator.exists({ where: { userId: till.pointOfSale.user.id } })).to.be.false;
+        const updatedSession = await QRAuthenticator.findOne({ where: { sessionId: session.sessionId } });
+        expect(updatedSession.status).to.equal(QRAuthenticatorStatus.CANCELLED);
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            action: AuditAction.POINT_OF_SALE_UNPAIR,
+            entityType: AuditEntityType.POINT_OF_SALE,
+            entityId: String(till.pointOfSale.id),
+          },
+        });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(ctx.users[0].id);
+
+        // Unpairing again keeps working and increases the version again.
+        await new PointOfSaleService().unpairPointOfSale(till.pointOfSale.id, ctx.users[0]);
+        const twice = await PointOfSale.findOne({
+          where: { id: till.pointOfSale.id }, select: { id: true, tokenVersion: true },
+        });
+        expect(twice.tokenVersion).to.equal(2);
+      } finally {
+        await QRAuthenticator.delete({ sessionId: session.sessionId });
+        await till.cleanup();
+      }
+    });
+
+    it('should handle two unpairs at the same time', async () => {
+      const till = await createTill('Parallel POS');
+      try {
+        await Promise.all([1, 2].map(() => new PointOfSaleService().unpairPointOfSale(till.pointOfSale.id, ctx.users[0])));
+
+        const stored = await PointOfSale.findOne({
+          where: { id: till.pointOfSale.id }, select: { id: true, tokenVersion: true },
+        });
+        expect(stored.tokenVersion).to.equal(2);
+      } finally {
+        await till.cleanup();
+      }
+    });
+
+    it('should throw NotFoundError for a missing or soft-deleted point of sale', async () => {
+      const missingId = (await PointOfSale.count({ withDeleted: true })) + 100;
+      const softDeletedId = ctx.deletedPointsOfSale[0].id;
+
+      await expect(new PointOfSaleService().unpairPointOfSale(missingId, ctx.users[0]))
+        .to.eventually.be.rejectedWith(NotFoundError);
+      await expect(new PointOfSaleService().unpairPointOfSale(softDeletedId, ctx.users[0]))
+        .to.eventually.be.rejectedWith(NotFoundError);
+    });
+
+    it('should not restore the old token version when a point of sale loaded before the unpair is saved', async () => {
+      const till = await createTill('Stale POS');
+      try {
+        const stale = await PointOfSale.findOne({ where: { id: till.pointOfSale.id } });
+        expect(stale.tokenVersion).to.be.undefined;
+
+        await new PointOfSaleService().unpairPointOfSale(till.pointOfSale.id, ctx.users[0]);
+        stale.currentRevision = stale.currentRevision + 1;
+        await ctx.connection.manager.save(PointOfSale, stale);
+
+        const reloaded = await PointOfSale.findOne({
+          where: { id: till.pointOfSale.id }, select: { id: true, tokenVersion: true },
+        });
+        expect(reloaded.tokenVersion).to.equal(1);
+      } finally {
+        await till.cleanup();
+      }
+    });
+
+    it('should revoke only tokens of the unpaired point of sale', async () => {
+      const till = await createTill('Revoke POS');
+      const otherTill = await createTill('Other POS');
+      const service = new PointOfSaleService();
+      const token = (user: User, extra: Partial<JsonWebToken> = {}): JsonWebToken => ({
+        user, roles: [], ...extra,
+      } as JsonWebToken);
+      try {
+        const tillToken = token(till.pointOfSale.user);
+        const lesserToken = token(ctx.users[0], { posId: till.pointOfSale.id });
+        const otherTillToken = token(otherTill.pointOfSale.user);
+        const otherLesserToken = token(ctx.users[0], { posId: otherTill.pointOfSale.id });
+        const ordinaryToken = token(ctx.users[0]);
+
+        expect(await service.isTokenRevoked(tillToken)).to.be.false;
+        expect(await service.isTokenRevoked(lesserToken)).to.be.false;
+        expect(await service.isTokenRevoked(otherTillToken)).to.be.false;
+        expect(await service.isTokenRevoked(otherLesserToken)).to.be.false;
+        expect(await service.isTokenRevoked(ordinaryToken)).to.be.false;
+        expect(await service.isTokenRevoked(token(ctx.users[0], { posId: 999999 }))).to.be.false;
+
+        await service.unpairPointOfSale(till.pointOfSale.id, ctx.users[0]);
+
+        expect(await service.isTokenRevoked(tillToken)).to.be.true;
+        expect(await service.isTokenRevoked(lesserToken)).to.be.true;
+        expect(await service.isTokenRevoked(token(till.pointOfSale.user, { posTokenVersion: 1 }))).to.be.false;
+        expect(await service.isTokenRevoked(otherTillToken)).to.be.false;
+        expect(await service.isTokenRevoked(otherLesserToken)).to.be.false;
+        expect(await service.isTokenRevoked(ordinaryToken)).to.be.false;
+
+        // Soft-deleting the point of sale after unpairing must not revive its tokens.
+        await ctx.connection.manager.softDelete(PointOfSale, till.pointOfSale.id);
+        expect(await service.isTokenRevoked(tillToken)).to.be.true;
+        expect(await service.isTokenRevoked(lesserToken)).to.be.true;
+      } finally {
+        await till.cleanup();
+        await otherTill.cleanup();
       }
     });
   });

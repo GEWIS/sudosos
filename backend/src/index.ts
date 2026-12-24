@@ -229,7 +229,7 @@ function setupAuthentication(application: Application, options: BaseControllerOp
         roleNames, 'override', 'all', 'Maintenance', ['*'],
       );
       return new AuthenticationService().makeJsonWebToken(
-        user, roles, organs, overrideMaintenance, token.posId,
+        user, roles, organs, overrideMaintenance, token.posId, token.posTokenVersion ?? 0,
       );
     },
   });
