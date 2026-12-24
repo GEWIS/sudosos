@@ -43,7 +43,7 @@ The number and PIN fields above the keypad may slide when the PIN step starts. T
 | Checkout | 883, 844, 262 x 64 |
 | Bottom-right action (sign out or card) | 1169, 844, 64 x 64 |
 | Settings | centered on 44, 977 |
-| Card icon next to Settings | centered on 132, 977 |
+| Card icon next to Settings (self-service till only) | centered on 132, 977 |
 
 - **The order header has one height.** In the old POS a long buyer name or the lock button pushed the order lines down by 30 or 52 px. Here the buyer button grows to the left from its fixed right edge and shortens a name that still does not fit. The old POS had no fixed place for the lock button. Here it always sits at 883, 66, 60 x 52, and takes the place of the "Current order for" label while it is shown. The buyer button never grows past x 955.
 - **The product grid and the order lines scroll in their own area.** The total and the bottom buttons never scroll away.
@@ -87,7 +87,9 @@ tile   = 257 x 80
 | Member buys one product | Product, Checkout. A 3-second countdown runs in the Checkout button before the sale is recorded. |
 | Cashier charges a member | Product, buyer button, type a name, result, Checkout, own name. Picking the name records the sale at once, without a countdown, and resets the till to "no one". |
 
-**Still to confirm on the old POS:** what a tap during the countdown does, and when an idle till locks. `pos/checkout` and `pos/operator-unlock` settle these before Stage B.
+**An idle till locks after 30 seconds** without any activity, such as tapping or scrolling (maintainer, 2026-12-24).
+
+**Still to confirm on the old POS:** what a tap during the countdown does. `pos/checkout` settles this before Stage B.
 
 ## Tests
 

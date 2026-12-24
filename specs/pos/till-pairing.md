@@ -16,7 +16,7 @@
 A till is a shared screen that must keep working for months without anyone signing in to it. Pairing gives that browser the token of one point of sale. Everything else in the POS builds on that token: unlocking by PIN, card or QR, the product grid and card payments.
 
 - **Three different tokens, never mixed.** The *till token* belongs to the point of sale's own `POINT_OF_SALE` account and lives in `pos_jwt_token`. A *buyer or cashier token* is a lesser token from PIN, NFC, EAN or QR sign-in, bound to the till by `posId`. An *operator token* is a full session of the person who sets up the till. An operator token must never reach the till.
-- **QR sign-in is not pairing.** `POST /authentication/qr/generate` answers `403 NOT_POINT_OF_SALE` unless a till token is sent (`authentication-qr-controller.ts:97-103`), and only that till may subscribe to the result (`websocket-service.ts:483-502`). It signs a *member* in at a till that is already paired, so it belongs to `pos/operator-unlock`.
+- **QR sign-in is not pairing.** `POST /authentication/qr/generate` answers `403 NOT_POINT_OF_SALE` unless a till token is sent (`authentication-qr-controller.ts:97-103`), and only that till may subscribe to the result (`websocket-service.ts:483-502`). It signs a *member* in at a till that is already paired, and `pos/operator-unlock` leaves it out of the new till.
 - **Two ways to get a till token exist.** `GET /authentication/points-of-sale/:id` exchanges an authorised person's token for the till token (`authentication-secure-controller.ts:89-95`). `POST /authentication/key` accepts the till account's API key (`authentication-controller.ts:406-442`). Neither lets an unpaired till ask someone else to pair it.
 - **How tills are paired today.** The till opens the POS with its API key in the page URL, gets its till token, and can then show QR codes for members to sign in (maintainer, 2026-12-24, from memory; the legacy report found the same route in the code). A till that opens that URL again pairs itself again, so it recovers without help even though the old POS erases its token after any startup failure. The cost is a permanent secret in the address and browser history.
 - **The token lasts as long as the server setting `jwtExpiryPointOfSale` says**, 14 days by default (`setting-defaults.ts:31`). `Set-Authorization` only renews it in the last 30 minutes (`token-middleware.ts:163-164`, `refreshFactor` 0.5 at `index.ts:190`, of the default one hour), so a till cannot rely on that. `GET /authentication/refresh-token` always gives a till a full new lifetime (`authentication-secure-controller.ts:137-160`).
@@ -53,7 +53,7 @@ A till is a shared screen that must keep working for months without anyone signi
   - A temporary paired screen with the till's name, owner and mode. `pos/operator-unlock` replaces it with the keypad.
 - **Out of scope**
   - Switching a paired till to another point of sale, and unpairing it by hand. Both need someone signed in at the till, so they move to `pos/operator-unlock`, behind the settings button.
-  - PIN, NFC, EAN and QR member sign-in (`pos/operator-unlock`).
+  - Member sign-in (`pos/operator-unlock`).
   - API key pairing and key management (`backoffice/points-of-sale` `N3`).
   - The "Unpair all devices" button. It belongs to `backoffice/points-of-sale` and is **required before the new POS goes live** (`N3`). This slice already handles its effect: the till gets `401 INVALID_TOKEN` and shows a new code, as in `S8`.
 

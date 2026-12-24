@@ -165,7 +165,7 @@ First cutover target. Covers everything a member or external account holder does
 | Slice | Domain & user jobs | Backend controllers |
 |---|---|---|
 | `pos/till-pairing` | Pair a kiosk to a POS from a signed-in phone and keep it paired (`usePosSession`). See [specs/pos/till-pairing.md](../specs/pos/till-pairing.md). | `authentication`, `point-of-sale` |
-| `pos/operator-unlock` | Unlock till via PIN keypad, NFC, QR, or EAN scanner (with keyboard mode), switch or unpair the till, deactivated account feedback, maintenance/offline overlays. | `authentication`, `authentication-qr`, `server-settings`, `banner` |
+| `pos/operator-unlock` | Unlock till via PIN keypad or NFC card, switch or unpair the till, deactivated account feedback, maintenance/offline overlays. See [specs/pos/operator-unlock.md](../specs/pos/operator-unlock.md). | `authentication`, `server-settings`, `banner` |
 | `pos/checkout` | Product/container grid, pure `useCart()`, buyer search/NFC, age & debt checks, submit & validate `Transaction`, Stripe Terminal Payment FSM (`useTerminalPayment`), recent till transactions, banners, inactivity lock. | `point-of-sale`, `container`, `product`, `user`, `balance`, `transaction`, `terminal-payment`, `banner` |
 
 ### Wave 3: `apps/backoffice` (`organ` + `all` scope at `/backoffice`, port 5275, 12 parallel slices)
