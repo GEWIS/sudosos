@@ -180,10 +180,21 @@ export const SessionEnded: Story = {
 };
 
 export const Approved: Story = {
-  args: { state: 'approved', till: 'Borrel' },
+  args: { state: 'approved', till: { name: 'Bar', selfService: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('status')).toHaveTextContent('Borrel is approved. Check that the till shows it.');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Bar is approved. Check that the till shows it.');
+    await expect(canvas.queryByRole('textbox')).toBeNull();
+  },
+};
+
+export const ApprovedStaffed: Story = {
+  args: { state: 'approved', till: { name: 'Borrel', selfService: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Borrel is approved. Now sign in on the till to open it.',
+    );
     await expect(canvas.queryByRole('textbox')).toBeNull();
   },
 };

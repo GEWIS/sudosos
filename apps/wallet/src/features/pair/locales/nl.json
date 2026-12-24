@@ -20,6 +20,7 @@
   "submit": "Kassa koppelen",
   "submitting": "Koppelen…",
   "approved": "{{till}} is goedgekeurd. Controleer of de kassa dit laat zien.",
+  "approvedStaffed": "{{till}} is goedgekeurd. Log nu in op de kassa om hem te openen.",
   "failure": {
     "wrongCode": "Die code klopt niet. Controleer de code op de kassa.",
     "sessionEnded": "Deze code werkt niet meer. Gebruik de nieuwe code op de kassa.",

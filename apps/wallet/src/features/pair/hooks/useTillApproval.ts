@@ -4,6 +4,11 @@ import { endsLinkedSession } from './pair-failure.pure';
 import type { PairFormValues } from './pair-form.pure';
 import type { PairableTill } from './till-groups.pure';
 
+export interface ApprovedTill {
+  name: string;
+  selfService: boolean;
+}
+
 export interface TillApprovalOptions {
   linkedSessionId: string | undefined;
   tills: readonly PairableTill[];
@@ -13,7 +18,7 @@ export interface TillApprovalOptions {
 export function useTillApproval({ linkedSessionId, tills, onTillGone }: TillApprovalOptions) {
   const { mutateAsync } = usePairTill();
   const [sessionId, setSessionId] = useState(linkedSessionId);
-  const [approvedTill, setApprovedTill] = useState<string | null>(null);
+  const [approvedTill, setApprovedTill] = useState<ApprovedTill | null>(null);
 
   const approve = async ({ tillId, code }: PairFormValues): Promise<TillPairingFailure | null> => {
     try {
@@ -24,7 +29,8 @@ export function useTillApproval({ linkedSessionId, tills, onTillGone }: TillAppr
       if (failure === 'till-not-found') onTillGone();
       return failure;
     }
-    setApprovedTill(tills.find((till) => till.id === tillId)?.name ?? '');
+    const till = tills.find((entry) => entry.id === tillId);
+    setApprovedTill({ name: till?.name ?? '', selfService: till?.useAuthentication ?? true });
     return null;
   };
 

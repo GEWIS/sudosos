@@ -20,6 +20,7 @@
   "submit": "Pair till",
   "submitting": "Pairing…",
   "approved": "{{till}} is approved. Check that the till shows it.",
+  "approvedStaffed": "{{till}} is approved. Now sign in on the till to open it.",
   "failure": {
     "wrongCode": "That code is wrong. Check the code on the till.",
     "sessionEnded": "This code no longer works. Use the new code on the till.",
