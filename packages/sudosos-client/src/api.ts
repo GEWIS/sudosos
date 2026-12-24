@@ -2398,6 +2398,12 @@ export interface CreateTerminalPaymentRequest {
     'transaction': TransactionRequest;
 }
 /**
+ * @type CreateTransaction400Response
+ * @export
+ */
+export type CreateTransaction400Response = TransactionErrorResponse | ValidationResponse;
+
+/**
  * 
  * @export
  * @interface CreateUserRequest
@@ -7948,6 +7954,8 @@ export const TransactionErrorResponseCodeEnum = {
     InvalidPosToken: 'INVALID_POS_TOKEN',
     InvalidTransaction: 'INVALID_TRANSACTION',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
+    IdempotencyKeyReused: 'IDEMPOTENCY_KEY_REUSED',
+    TransactionDeleted: 'TRANSACTION_DELETED',
     TransactionNotFound: 'TRANSACTION_NOT_FOUND',
     TransactionUpdateFailed: 'TRANSACTION_UPDATE_FAILED',
     TerminalPaidTransaction: 'TERMINAL_PAID_TRANSACTION',
@@ -27958,10 +27966,11 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
          * 
          * @summary Creates a new transaction
          * @param {TransactionRequest} transactionRequest The transaction which should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createTransaction: async (transactionRequest: TransactionRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        createTransaction: async (transactionRequest: TransactionRequest, idempotencyKey?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'transactionRequest' is not null or undefined
             assertParamExists('createTransaction', 'transactionRequest', transactionRequest)
             const localVarPath = `/transactions`;
@@ -27979,6 +27988,10 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (idempotencyKey != null) {
+                localVarHeaderParameter['Idempotency-Key'] = String(idempotencyKey);
+            }
 
 
     
@@ -28350,11 +28363,12 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Creates a new transaction
          * @param {TransactionRequest} transactionRequest The transaction which should be created
+         * @param {string} [idempotencyKey] Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async createTransaction(transactionRequest: TransactionRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TransactionResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.createTransaction(transactionRequest, options);
+        async createTransaction(transactionRequest: TransactionRequest, idempotencyKey?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TransactionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createTransaction(transactionRequest, idempotencyKey, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['TransactionsApi.createTransaction']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -28482,7 +28496,7 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
          * @throws {RequiredError}
          */
         createTransaction(requestParameters: TransactionsApiCreateTransactionRequest, options?: RawAxiosRequestConfig): AxiosPromise<TransactionResponse> {
-            return localVarFp.createTransaction(requestParameters.transactionRequest, options).then((request) => request(axios, basePath));
+            return localVarFp.createTransaction(requestParameters.transactionRequest, requestParameters.idempotencyKey, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -28569,6 +28583,13 @@ export interface TransactionsApiCreateTransactionRequest {
      * @memberof TransactionsApiCreateTransaction
      */
     readonly transactionRequest: TransactionRequest
+
+    /**
+     * Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
+     * @type {string}
+     * @memberof TransactionsApiCreateTransaction
+     */
+    readonly idempotencyKey?: string
 }
 
 /**
@@ -28783,7 +28804,7 @@ export class TransactionsApi extends BaseAPI {
      * @memberof TransactionsApi
      */
     public createTransaction(requestParameters: TransactionsApiCreateTransactionRequest, options?: RawAxiosRequestConfig) {
-        return TransactionsApiFp(this.configuration).createTransaction(requestParameters.transactionRequest, options).then((request) => request(this.axios, this.basePath));
+        return TransactionsApiFp(this.configuration).createTransaction(requestParameters.transactionRequest, requestParameters.idempotencyKey, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
