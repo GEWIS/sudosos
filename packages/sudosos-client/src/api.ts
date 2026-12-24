@@ -357,7 +357,8 @@ export const AuthErrorResponseCodeEnum = {
     UserNotFound: 'USER_NOT_FOUND',
     PosNotFound: 'POS_NOT_FOUND',
     NotPointOfSale: 'NOT_POINT_OF_SALE',
-    PosMismatch: 'POS_MISMATCH'
+    PosMismatch: 'POS_MISMATCH',
+    TooManyRequests: 'TOO_MANY_REQUESTS'
 } as const;
 
 export type AuthErrorResponseCodeEnum = typeof AuthErrorResponseCodeEnum[keyof typeof AuthErrorResponseCodeEnum];
