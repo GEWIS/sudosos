@@ -1,0 +1,147 @@
+{
+  "nav": "Financieel overzicht",
+  "title": "Financieel overzicht",
+  "tabs": { "overview": "Overzicht", "vat": "Btw-groepen" },
+  "noAccess": {
+    "title": "Geen toegang tot het financieel overzicht",
+    "description": "Vraag een beheerder als je deze cijfers nodig hebt."
+  },
+  "actions": {
+    "retry": "Opnieuw proberen",
+    "cancel": "Annuleren",
+    "apply": "Toepassen",
+    "save": "Opslaan",
+    "saving": "Opslaan..."
+  },
+  "filters": {
+    "fiscalYear": "Boekjaar",
+    "month": "Maand",
+    "wholeYear": "Heel het jaar",
+    "ownDates": "Eigen datums",
+    "since": "Vanaf",
+    "until": "Tot en met",
+    "futureStart": "De begindatum mag niet in de toekomst liggen.",
+    "periodReversed": "Vanaf mag niet na Tot en met liggen."
+  },
+  "period": {
+    "fiscalYear": "Boekjaar {{year}}",
+    "range": "{{since}} – {{until}}"
+  },
+  "table": {
+    "label": "Saldo en overboekingen, {{period}}",
+    "category": "Categorie",
+    "credit": "Credit",
+    "debit": "Debet",
+    "balance": "Saldo",
+    "opening": "Beginsaldo",
+    "closing": "Eindsaldo",
+    "closingNow": "Saldo nu",
+    "startOf": "Begin van {{day}}",
+    "endOf": "Einde van {{day}}",
+    "sudososBalance": "SudoSOS-saldo",
+    "stripeCorrection": "Stripe-betalingen buiten deze periode",
+    "booksBalance": "Saldo in de boekhouding",
+    "totalChange": "Totale mutatie",
+    "expand": "Toon {{name}} in detail",
+    "loadError": "Het overzicht kon niet worden geladen.",
+    "explained": "De categorieën verklaren de mutatie",
+    "checking": "De cijfers worden nagekeken",
+    "unexplained": "De categorieën verklaren {{amount}} van de mutatie niet."
+  },
+  "rows": {
+    "stripe": "Stripe-betalingen",
+    "sellerPayouts": "Verkopersuitbetalingen",
+    "invoices": "Facturen",
+    "fines": "Boetes",
+    "inactiveCosts": "Administratiekosten inactiviteit",
+    "writeOffs": "Afschrijvingen",
+    "payoutRequests": "Uitbetalingsverzoeken",
+    "manual": "Handmatige overboekingen",
+    "reversals": "Terugboekingen"
+  },
+  "categories": {
+    "deposit": "Opwaarderingen",
+    "terminalPayment": "Pinbetalingen",
+    "paymentRequest": "Betaalverzoeken",
+    "invoice": "Facturen",
+    "creditInvoice": "Creditfacturen",
+    "fine": "Boetes",
+    "waivedFines": "Kwijtgescholden boetes",
+    "manualCreation": "Bijgeschreven",
+    "manualDeletion": "Afgeschreven",
+    "reversalCreation": "Teruggegeven aan accounts",
+    "reversalDeletion": "Teruggenomen van accounts"
+  },
+  "sellerPayouts": {
+    "empty": "Geen verkopersuitbetalingen in deze periode",
+    "loadError": "De verkopersuitbetalingen konden niet worden geladen.",
+    "reversed": "{{amount}} teruggeboekt op {{day}}"
+  },
+  "stripePeriod": {
+    "button": "Stripe-periode",
+    "title": "Stripe-periode",
+    "description": "Kies de eerste en de laatste betaling die voor deze periode in de boekhouding staan. Betalingen in dezelfde seconde tellen samen mee.",
+    "first": "Eerste betaling",
+    "last": "Laatste betaling",
+    "loadError": "De Stripe-betalingen konden niet worden geladen.",
+    "empty": "Geen Stripe-betalingen rond {{day}}",
+    "showMore": "Toon meer dagen",
+    "startsHere": "Hier begint de periode",
+    "endsHere": "Hier eindigt de periode",
+    "total_one": "{{count}} betaling",
+    "total_other": "{{count}} betalingen",
+    "beforeFees": "vóór Stripe-kosten",
+    "reversed": "De laatste betaling ligt voor de eerste.",
+    "sameAsPeriod": "Zelfde als periode"
+  },
+  "vat": {
+    "title": "Btw-groepen",
+    "new": "Nieuwe btw-groep",
+    "showDeleted": "Toon verwijderde",
+    "loadError": "De btw-groepen konden niet worden geladen.",
+    "emptyTitle": "Geen btw-groepen",
+    "emptyDescription": "Producten hebben een btw-groep nodig voordat ze verkocht kunnen worden.",
+    "columns": { "name": "Naam", "rate": "Tarief", "status": "Status", "actions": "Acties" },
+    "status": { "active": "Te kiezen voor producten", "hidden": "Verborgen", "deleted": "Verwijderd" },
+    "rate": "{{rate}}%",
+    "edit": "Bewerken",
+    "editGroup": "{{name}} bewerken",
+    "delete": "Verwijderen",
+    "deleteGroup": "{{name}} verwijderen",
+    "restore": "Herstellen",
+    "restoreGroup": "{{name}} herstellen",
+    "form": {
+      "createTitle": "Nieuwe btw-groep",
+      "editTitle": "Btw-groep bewerken",
+      "name": "Naam",
+      "rate": "Tarief (%)",
+      "rateFixed": "Het tarief kan later niet meer veranderen. Een nieuw tarief is een nieuwe groep.",
+      "hidden": "Verborgen",
+      "hiddenHint": "Nieuwe producten kunnen een verborgen groep niet kiezen. Producten die hem hebben, houden hem.",
+      "create": "Btw-groep aanmaken"
+    },
+    "validation": {
+      "nameRequired": "Vul een naam in.",
+      "nameTooLong": "Gebruik maximaal 255 tekens.",
+      "rateInvalid": "Vul een tarief van 0 tot 100 in, met maximaal twee decimalen."
+    },
+    "errors": {
+      "inUse": "Producten gebruiken deze btw-groep nog, dus je kunt hem niet verwijderen.",
+      "configured": "Afschrijvingen en rapporten gebruiken deze btw-groep, dus je kunt hem niet verwijderen.",
+      "notFound": "Deze btw-groep bestaat niet meer.",
+      "invalid": "De server accepteerde deze naam of dit tarief niet.",
+      "generic": "Er ging iets mis. Er is niets gewijzigd."
+    },
+    "deleteDialog": {
+      "title": "{{name}} verwijderen?",
+      "description": "Producten kunnen hem dan niet meer kiezen. Je kunt hem later herstellen.",
+      "checking": "Kijken welke producten hem gebruiken...",
+      "countFailed": "Kon niet controleren welke producten deze btw-groep gebruiken.",
+      "inUse_one": "{{count}} product gebruikt deze groep. Geef het eerst een andere btw-groep.",
+      "inUse_other": "{{count}} producten gebruiken deze groep. Geef ze eerst een andere btw-groep.",
+      "showProducts": "Toon producten",
+      "confirm": "Btw-groep verwijderen",
+      "deleting": "Verwijderen..."
+    }
+  }
+}
