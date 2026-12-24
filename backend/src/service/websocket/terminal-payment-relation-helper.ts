@@ -57,7 +57,7 @@ export async function getTerminalPaymentRelation(
     where: { id: terminalPaymentId },
     relations: {
       createdBy: true,
-      temporaryTransaction: { from: true, createdBy: true },
+      from: true,
       finalTransaction: { from: true, createdBy: true },
     },
   });

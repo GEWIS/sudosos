@@ -163,6 +163,7 @@ export default class TerminalPaymentSeeder extends WithManager {
       stripePaymentIntent,
       temporaryTransaction: tmpTransaction,
       createdBy: user,
+      from,
     } as TerminalPayment);
 
     return { terminalPayment };
@@ -251,6 +252,7 @@ export default class TerminalPaymentSeeder extends WithManager {
         stripePaymentIntent,
         temporaryTransaction: tmpTransaction,
         createdBy: user,
+        from: user,
         processedByTerminal: i % 2 === 1 ? 'test_terminal_id' : null,
       }));
 
@@ -302,6 +304,7 @@ export default class TerminalPaymentSeeder extends WithManager {
         stripePaymentIntent,
         temporaryTransaction: declined ? tmpTransaction : null,
         createdBy: user,
+        from: user,
       }));
 
       stripePaymentIntents.push(stripePaymentIntent);
@@ -350,6 +353,7 @@ export default class TerminalPaymentSeeder extends WithManager {
         finalTransaction: transaction,
         transfer,
         createdBy: transaction.createdBy,
+        from: transaction.from,
       }));
 
       stripePaymentIntents.push(stripePaymentIntent);

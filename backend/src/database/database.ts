@@ -193,6 +193,9 @@ import {
 import {
   TerminalReaderClaim1798900000013,
 } from '../migrations/1798900000013-terminal-reader-claim';
+import {
+  TerminalPaymentFrom1798900000014,
+} from '../migrations/1798900000014-terminal-payment-from';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -287,6 +290,7 @@ function getDataSourceOptions(): DataSourceOptions {
       RemoveDeletedUserNfcCards1798900000009,
       TransactionIdempotencyKey1798900000012,
       TerminalReaderClaim1798900000013,
+      TerminalPaymentFrom1798900000014,
     ],
     extra: {
       authPlugins: {

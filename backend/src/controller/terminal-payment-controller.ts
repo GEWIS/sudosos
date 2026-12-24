@@ -376,7 +376,7 @@ export default class TerminalPaymentController extends BaseController {
 
   /**
    * Determines which credentials are needed to get a terminal payment:
-   *   - `own` if the user created it, or is the buyer or creator of its transaction
+   *   - `own` if the user created it, it is booked on them, or they are the buyer or creator of its final transaction
    *   - `all` otherwise, and when the terminal payment does not exist
    * @param req - Request with terminalPayment ID as param
    * @returns whether terminalPayment is connected to user token
