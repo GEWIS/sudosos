@@ -21,6 +21,7 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { io } from 'socket.io-client';
+import type { Socket as ClientSocket } from 'socket.io-client';
 import WebSocketService from '../../../src/service/websocket-service';
 import Config from '../../../src/config';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
@@ -34,6 +35,7 @@ import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-auth
 import type { Redis } from 'ioredis';
 import type { AddressInfo } from 'net';
 import { loopbackHost } from '../../helpers/network-helpers';
+import type { RoomRemovedEvent, SubscriptionResult } from '../../../src/service/websocket/subscription';
 
 // Bridges socket.io's callback-style flow (e.g. `clientSocket.on('event', () => done())`)
 // into Promises. Vitest hooks/tests must return a Promise — it doesn't support
@@ -66,6 +68,35 @@ describe('WebSocketService', () => {
     const address = WebSocketService.server.address() as AddressInfo;
     return `http://${loopbackHost(address)}:${address.port}`;
   };
+
+  const connectClient = async (token?: string): Promise<ClientSocket> => {
+    const options: { auth?: { token: string }; reconnection: boolean; timeout: number; forceNew: boolean } = {
+      reconnection: false, timeout: 5000, forceNew: true,
+    };
+    if (token !== undefined) options.auth = { token };
+    const client = io(getUrl(), options);
+    await new Promise<void>((resolve, reject) => {
+      client.once('connect', () => resolve());
+      client.once('connect_error', (error: Error) => reject(error));
+    });
+    return client;
+  };
+
+  const subscribeWithAck = (client: ClientSocket, room: unknown): Promise<SubscriptionResult> => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Subscribing did not acknowledge')), 2000);
+    client.emit('subscribe', room, (result: SubscriptionResult) => {
+      clearTimeout(timeout);
+      resolve(result);
+    });
+  });
+
+  const subscribeQRSessionWithAck = (client: ClientSocket, sessionId: unknown): Promise<SubscriptionResult> => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('QR session subscribing did not acknowledge')), 2000);
+    client.emit('subscribe-qr-session', sessionId, (result: SubscriptionResult) => {
+      clearTimeout(timeout);
+      resolve(result);
+    });
+  });
 
   beforeAll(asPromise((done) => {
     process.env = {
@@ -185,6 +216,40 @@ describe('WebSocketService', () => {
   });
 
   describe('client room subscription', () => {
+    it('should acknowledge a system subscription and deliver an event sent right after', async () => {
+      serverSettingsMock.getSettingFromDatabase.withArgs('maintenanceMode').resolves(false);
+      const client = await connectClient();
+      try {
+        const receivedTrue = new Promise<boolean>((resolve) => {
+          client.on('maintenance-mode', (status: boolean) => {
+            if (status === true) resolve(status);
+          });
+        });
+
+        const result = await subscribeWithAck(client, 'system');
+        expect(result).to.deep.equal({ ok: true, room: 'system' });
+
+        WebSocketService.emitMaintenanceMode(true);
+        expect(await receivedTrue).to.be.true;
+      } finally {
+        if (client.connected) client.disconnect();
+      }
+    });
+
+    it('should ignore a non-function acknowledgement argument', async () => {
+      const client = await connectClient();
+      try {
+        client.emit('subscribe', 'system', { not: 'a function' });
+        await vi.waitFor(async () => {
+          const sockets = await WebSocketService.io.in('system').fetchSockets();
+          expect(sockets.map((socket) => socket.id)).to.include(client.id);
+        });
+        expect(client.connected).to.be.true;
+      } finally {
+        if (client.connected) client.disconnect();
+      }
+    });
+
     it('should allow clients to subscribe to system room', asPromise((done) => {
       serverSettingsMock.getSettingFromDatabase.withArgs('maintenanceMode').resolves(false);
       
@@ -417,70 +482,65 @@ describe('WebSocketService', () => {
   });
 
   describe('room authorization', () => {
-    it('should reject subscription to unregistered room', asPromise((done) => {
-      let errorReceived = false;
-      
-      clientSocket.once('error', (error: any) => {
-        if (error.message === 'Room not found or not registered.') {
-          errorReceived = true;
-          done();
-        }
+    it('should reject subscription to unregistered room', async () => {
+      const result = await subscribeWithAck(clientSocket, 'invalid:room:pattern');
+      expect(result).to.deep.equal({
+        ok: false,
+        room: 'invalid:room:pattern',
+        code: 'ROOM_NOT_FOUND',
+        message: 'Room not found or not registered.',
       });
+      expect(await WebSocketService.io.in('invalid:room:pattern').fetchSockets()).to.have.length(0);
+    });
 
-      clientSocket.emit('subscribe', 'invalid:room:pattern');
-      
-      // Timeout fallback in case error event doesn't fire
-      setTimeout(() => {
-        if (!errorReceived) {
-          done(new Error('Expected error event was not received'));
-        }
-      }, 1000);
-    }));
-
-    it('should require authentication for registered rooms', asPromise((done) => {
-      const unauthenticatedClient = io(getUrl(), {
-        query: {}, // No token
+    it('should reject a non-string room', async () => {
+      const result = await subscribeWithAck(clientSocket, 42);
+      expect(result).to.deep.equal({
+        ok: false,
+        room: null,
+        code: 'INVALID_ROOM',
+        message: 'Room must be a string.',
       });
+    });
 
-      unauthenticatedClient.on('connect', () => {
-        unauthenticatedClient.on('error', (error: any) => {
-          if (error.message === 'Authentication required for this room.') {
-            unauthenticatedClient.disconnect();
-            done();
-          }
+    it('should require authentication for registered rooms', async () => {
+      const unauthenticatedClient = await connectClient();
+      try {
+        const result = await subscribeWithAck(unauthenticatedClient, 'pos:1:transactions');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'pos:1:transactions',
+          code: 'UNAUTHENTICATED',
+          message: 'Authentication required for this room.',
         });
+        expect(await WebSocketService.io.in('pos:1:transactions').fetchSockets()).to.have.length(0);
+      } finally {
+        if (unauthenticatedClient.connected) unauthenticatedClient.disconnect();
+      }
+    });
 
-        unauthenticatedClient.emit('subscribe', 'pos:1:transactions');
-      });
-    }));
-
-    it('should reject subscription when policy check fails', asPromise((done) => {
+    it('should reject subscription when policy check fails', async () => {
       webSocketService.registerRoom({
         pattern: 'test:{id}:denied',
         policy: async () => false,
       });
-
-      // This test requires authentication, so we'll test the error path
-      // by trying to subscribe without proper auth setup
-      const testClient = io(getUrl(), {
-        query: {},
-        reconnection: false,
-        timeout: 5000,
-        forceNew: true,
-      });
-
-      testClient.on('connect', () => {
-        testClient.on('error', (error: any) => {
-          if (error.message === 'Authentication required for this room.' ||
-              error.message === 'Unauthorized to subscribe to this room.') {
-            testClient.disconnect();
-            done();
-          }
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
+      const testClient = await connectClient('test-token');
+      try {
+        const result = await subscribeWithAck(testClient, 'test:123:denied');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'test:123:denied',
+          code: 'FORBIDDEN',
+          message: 'Unauthorized to subscribe to this room.',
         });
-
-        testClient.emit('subscribe', 'test:123:denied');
-      });
-    }));
+        expect(await WebSocketService.io.in('test:123:denied').fetchSockets()).to.have.length(0);
+      } finally {
+        if (testClient.connected) testClient.disconnect();
+        findUserStub.restore();
+      }
+    });
   });
 
   describe('QR session handling', () => {
@@ -511,13 +571,13 @@ describe('WebSocketService', () => {
       getInstanceStub = sinon.stub(ServerSettingsStore, 'getInstance').returns(serverSettingsMock);
     });
 
-    it('should deliver the confirmation to the point of sale that started the session', async () => {
+    it('should acknowledge the QR session subscription and deliver a confirmation sent right after', async () => {
       sinon.stub(QRService.prototype, 'get').resolves(pendingSession('session-pos'));
       const posClient = await connectAs(posUserId);
       try {
         const received = new Promise<any>((resolve) => posClient.once('qr-confirmed', resolve));
-        posClient.emit('subscribe-qr-session', 'session-pos');
-        await new Promise((r) => setTimeout(r, 100));
+        const result = await subscribeQRSessionWithAck(posClient, 'session-pos');
+        expect(result).to.deep.equal({ ok: true, room: 'qr-session-session-pos' });
 
         await webSocketService.emitQRConfirmed({ sessionId: 'session-pos' } as any, { user: { id: 1 } } as any);
         const data = await received;
@@ -528,21 +588,40 @@ describe('WebSocketService', () => {
       }
     });
 
-    it('should reject an unauthenticated subscription', asPromise((done) => {
+    it('should acknowledge INVALID_ROOM for a non-string session id', async () => {
+      const getStub = sinon.stub(QRService.prototype, 'get');
+      const client = await connectAs(posUserId);
+      try {
+        const result = await subscribeQRSessionWithAck(client, 123);
+        expect(result).to.deep.equal({
+          ok: false,
+          room: null,
+          code: 'INVALID_ROOM',
+          message: 'QR session id must be a string.',
+        });
+        expect(getStub.called).to.be.false;
+      } finally {
+        client.disconnect();
+      }
+    });
+
+    it('should reject an unauthenticated subscription', async () => {
       const getStub = sinon.stub(QRService.prototype, 'get').resolves(pendingSession('session-anon'));
       let leaked = false;
       clientSocket.on('qr-confirmed', () => { leaked = true; });
-      clientSocket.once('error', (e: any) => {
-        expect(e.message).to.equal('QR session subscription requires an authenticated point of sale.');
-        expect(getStub.called).to.be.false;
-        void webSocketService.emitQRConfirmed({ sessionId: 'session-anon' } as any, { user: { id: 1 } } as any);
-        setTimeout(() => {
-          expect(leaked).to.be.false;
-          done();
-        }, 100);
+      const result = await subscribeQRSessionWithAck(clientSocket, 'session-anon');
+      expect(result).to.deep.equal({
+        ok: false,
+        room: 'qr-session-session-anon',
+        code: 'UNAUTHENTICATED',
+        message: 'QR session subscription requires an authenticated point of sale.',
       });
-      clientSocket.emit('subscribe-qr-session', 'session-anon');
-    }));
+      expect(getStub.called).to.be.false;
+
+      await webSocketService.emitQRConfirmed({ sessionId: 'session-anon' } as any, { user: { id: 1 } } as any);
+      await new Promise((r) => setTimeout(r, 100));
+      expect(leaked).to.be.false;
+    });
 
     it.each([
       ['another user', 7, QRAuthenticatorStatus.PENDING],
@@ -553,9 +632,13 @@ describe('WebSocketService', () => {
       try {
         let leaked = false;
         client.on('qr-confirmed', () => { leaked = true; });
-        const error = new Promise<any>((resolve) => client.once('error', resolve));
-        client.emit('subscribe-qr-session', 'session-other');
-        expect((await error).message).to.equal('QR session not found.');
+        const result = await subscribeQRSessionWithAck(client, 'session-other');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'qr-session-session-other',
+          code: 'ROOM_NOT_FOUND',
+          message: 'QR session not found.',
+        });
 
         void webSocketService.emitQRConfirmed({ sessionId: 'session-other' } as any, { user: { id: 1 } } as any);
         await new Promise((r) => setTimeout(r, 100));
@@ -565,14 +648,25 @@ describe('WebSocketService', () => {
       }
     });
 
-    it('should report an error when looking up the session fails', async () => {
+    it('should acknowledge INTERNAL_ERROR and log when looking up the session fails', async () => {
       sinon.stub(QRService.prototype, 'get').rejects(new Error('Connection lost'));
+      const errorSpy = sinon.spy(webSocketService.logger, 'error');
+      const unhandledRejection = sinon.stub();
+      process.on('unhandledRejection', unhandledRejection);
       const client = await connectAs(posUserId);
       try {
-        const error = new Promise<any>((resolve) => client.once('error', resolve));
-        client.emit('subscribe-qr-session', 'session-failing');
-        expect((await error).message).to.equal('Failed to subscribe to the QR session.');
+        const result = await subscribeQRSessionWithAck(client, 'session-failing');
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'qr-session-session-failing',
+          code: 'INTERNAL_ERROR',
+          message: 'Failed to subscribe to the QR session.',
+        });
+        expect(errorSpy.calledWith('websocket.qr_session_subscribe.failed')).to.be.true;
+        expect(unhandledRejection).to.not.have.been.called;
       } finally {
+        process.off('unhandledRejection', unhandledRejection);
         client.disconnect();
       }
     });
@@ -581,9 +675,13 @@ describe('WebSocketService', () => {
       sinon.stub(QRService.prototype, 'get').resolves(null);
       const client = await connectAs(posUserId);
       try {
-        const error = new Promise<any>((resolve) => client.once('error', resolve));
-        client.emit('subscribe-qr-session', 'session-unknown');
-        expect((await error).message).to.equal('QR session not found.');
+        const result = await subscribeQRSessionWithAck(client, 'session-unknown');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'qr-session-session-unknown',
+          code: 'ROOM_NOT_FOUND',
+          message: 'QR session not found.',
+        });
       } finally {
         client.disconnect();
       }
@@ -816,27 +914,46 @@ describe('WebSocketService', () => {
         pattern: 'unpaired_connect:{id}:events',
         policy: async () => true,
       });
-      const authClient = io(getUrl(), {
-        auth: { token: 'revoked-token' },
-        reconnection: false,
-        timeout: 5000,
-        forceNew: true,
-      });
+      const authClient = await connectClient('revoked-token');
       try {
-        await new Promise<void>((resolve, reject) => {
-          authClient.once('connect', () => resolve());
-          authClient.once('connect_error', reject);
-        });
         expect(findUserStub.called).to.be.false;
 
-        const error = new Promise<any>((resolve) => authClient.once('error', resolve));
-        authClient.emit('subscribe', 'unpaired_connect:42:events');
-        expect((await error)?.message).to.equal('Authentication required for this room.');
+        const result = await subscribeWithAck(authClient, 'unpaired_connect:42:events');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'unpaired_connect:42:events',
+          code: 'UNAUTHENTICATED',
+          message: 'Authentication required for this room.',
+        });
         expect(await WebSocketService.io.in('unpaired_connect:42:events').fetchSockets()).to.have.length(0);
       } finally {
         if (authClient.connected) authClient.disconnect();
         findUserStub.restore();
         isRevokedStub.restore();
+      }
+    });
+
+    it('should acknowledge UNAUTHENTICATED for a bad token at connect', async () => {
+      verifyTokenStub.rejects(new Error('invalid token'));
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser');
+      webSocketService.registerRoom({
+        pattern: 'bad_token:{id}:events',
+        policy: async () => true,
+      });
+      const authClient = await connectClient('bad-token');
+      try {
+        const result = await subscribeWithAck(authClient, 'bad_token:1:events');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'bad_token:1:events',
+          code: 'UNAUTHENTICATED',
+          message: 'Authentication required for this room.',
+        });
+        expect(findUserStub.called).to.be.false;
+        expect(await WebSocketService.io.in('bad_token:1:events').fetchSockets()).to.have.length(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
       }
     });
 
@@ -863,10 +980,8 @@ describe('WebSocketService', () => {
   describe('authenticated subscribe', () => {
     const tokenString = 'test-token';
 
-    it('should allow authenticated client to subscribe when policy passes', asPromise((done) => {
-      const token = { user: { id: 1 }, roles: [] } as any;
-      verifyTokenStub.resolves(token);
-
+    it('should allow authenticated client to subscribe when policy passes', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] });
       const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
 
       webSocketService.registerRoom({
@@ -874,36 +989,93 @@ describe('WebSocketService', () => {
         policy: async (context) => context.user.id === context.parsedRoom?.entityId,
       });
 
-      const authClient = io(getUrl(), {
-        auth: { token: tokenString },
-        reconnection: false,
-        timeout: 5000,
-        forceNew: true,
-      });
+      const authClient = await connectClient(tokenString);
+      try {
+        const received = new Promise<any>((resolve) => authClient.once('auth_test:event', resolve));
+        const result = await subscribeWithAck(authClient, 'auth_test:1:events');
+        expect(result).to.deep.equal({ ok: true, room: 'auth_test:1:events' });
 
-      const cleanup = (err?: Error) => {
+        WebSocketService.io.to('auth_test:1:events').emit('auth_test:event', { ok: true });
+        expect(await received).to.deep.equal({ ok: true });
+      } finally {
         if (authClient.connected) authClient.disconnect();
         findUserStub.restore();
-        done(err);
-      };
+      }
+    });
 
-      authClient.once('connect', () => {
-        authClient.once('error', (e: any) => cleanup(new Error(`Unexpected error: ${e?.message ?? String(e)}`)));
-        authClient.once('auth_test:event', () => cleanup());
+    it('should acknowledge a pos room subscription and deliver an event sent right after', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: ['Watcher'] });
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
+      const posStub = sinon.stub(PointOfSaleService.prototype, 'getSinglePointOfSaleWithUser')
+        .resolves({ owner: { id: 1 } } as any);
 
-        authClient.emit('subscribe', 'auth_test:1:events');
-        setTimeout(() => {
-          WebSocketService.io.to('auth_test:1:events').emit('auth_test:event', { ok: true });
-        }, 50);
+      const authClient = await connectClient(tokenString);
+      try {
+        const received = new Promise<any>((resolve) => authClient.once('transaction:created', resolve));
+        const result = await subscribeWithAck(authClient, 'pos:456:transactions');
+        expect(result).to.deep.equal({ ok: true, room: 'pos:456:transactions' });
+
+        await webSocketService.emitTransactionCreated({ id: 99, pointOfSale: { id: 456 } } as any);
+        expect((await received).id).to.equal(99);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        posStub.restore();
+      }
+    });
+
+    it('should join a room without an acknowledgement callback', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] });
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
+
+      webSocketService.registerRoom({
+        pattern: 'no_ack:{id}:events',
+        policy: async () => true,
       });
 
-      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
-    }));
+      const authClient = await connectClient(tokenString);
+      try {
+        authClient.emit('subscribe', 'no_ack:1:events');
+        await vi.waitFor(async () => {
+          expect(await WebSocketService.io.in('no_ack:1:events').fetchSockets()).to.have.length(1);
+        });
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+      }
+    });
 
-    it('should reject authenticated client subscribe when policy fails', asPromise((done) => {
-      const token = { user: { id: 1 }, roles: [] } as any;
-      verifyTokenStub.resolves(token);
+    it('should acknowledge UNAUTHENTICATED when the token expires after connecting', async () => {
+      const inAnHour = Math.floor(Date.now() / 1000) + 3600;
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [], exp: inAnHour });
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
 
+      webSocketService.registerRoom({
+        pattern: 'expired_subscribe:{id}:events',
+        policy: async () => true,
+      });
+
+      const authClient = await connectClient(tokenString);
+      try {
+        const [socket] = await WebSocketService.io.in(authClient.id).fetchSockets();
+        socket.data.token.exp = Math.floor(Date.now() / 1000) - 1;
+
+        const result = await subscribeWithAck(authClient, 'expired_subscribe:1:events');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'expired_subscribe:1:events',
+          code: 'UNAUTHENTICATED',
+          message: 'Authentication required for this room.',
+        });
+        expect(await WebSocketService.io.in('expired_subscribe:1:events').fetchSockets()).to.have.length(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+      }
+    });
+
+    it('should reject authenticated client subscribe when policy fails', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] });
       const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
 
       webSocketService.registerRoom({
@@ -911,38 +1083,28 @@ describe('WebSocketService', () => {
         policy: async () => false,
       });
 
-      const authClient = io(getUrl(), {
-        auth: { token: tokenString },
-        reconnection: false,
-        timeout: 5000,
-        forceNew: true,
-      });
-
-      const cleanup = (err?: Error) => {
+      const authClient = await connectClient(tokenString);
+      try {
+        const result = await subscribeWithAck(authClient, 'auth_test:1:denied');
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'auth_test:1:denied',
+          code: 'FORBIDDEN',
+          message: 'Unauthorized to subscribe to this room.',
+        });
+        expect(await WebSocketService.io.in('auth_test:1:denied').fetchSockets()).to.have.length(0);
+      } finally {
         if (authClient.connected) authClient.disconnect();
         findUserStub.restore();
-        done(err);
-      };
+      }
+    });
 
-      authClient.once('connect', () => {
-        authClient.once('error', (error: any) => {
-          try {
-            expect(error?.message).to.equal('Unauthorized to subscribe to this room.');
-            cleanup();
-          } catch (e: any) {
-            cleanup(e);
-          }
-        });
-
-        authClient.emit('subscribe', 'auth_test:1:denied');
-      });
-
-      authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
-    }));
-
-    it('should emit an error and not join the room when the subscribe policy throws', async () => {
-      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] } as any);
+    it('should acknowledge INTERNAL_ERROR and log when the subscribe policy throws', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [] });
       const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
+      const errorSpy = sinon.spy(webSocketService.logger, 'error');
+      const unhandledRejection = sinon.stub();
+      process.on('unhandledRejection', unhandledRejection);
 
       webSocketService.registerRoom({
         pattern: 'auth_test:{id}:throws',
@@ -951,26 +1113,24 @@ describe('WebSocketService', () => {
         },
       });
 
-      const authClient = io(getUrl(), {
-        auth: { token: tokenString },
-        reconnection: false,
-        timeout: 5000,
-        forceNew: true,
-      });
-
+      const authClient = await connectClient(tokenString);
       try {
-        await new Promise<void>((resolve, reject) => {
-          authClient.once('connect', () => resolve());
-          authClient.once('connect_error', reject);
+        const result = await subscribeWithAck(authClient, 'auth_test:1:throws');
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(result).to.deep.equal({
+          ok: false,
+          room: 'auth_test:1:throws',
+          code: 'INTERNAL_ERROR',
+          message: 'Failed to check room authorization.',
         });
-
-        const error = new Promise<any>((resolve) => authClient.once('error', resolve));
-        authClient.emit('subscribe', 'auth_test:1:throws');
-
-        expect((await error)?.message).to.equal('Failed to check room authorization.');
+        expect(errorSpy.calledWith('websocket.subscribe.policy_failed')).to.be.true;
+        expect(unhandledRejection).to.not.have.been.called;
         const sockets = await WebSocketService.io.in('auth_test:1:throws').fetchSockets();
         expect(sockets).to.have.length(0);
       } finally {
+        process.off('unhandledRejection', unhandledRejection);
+        errorSpy.restore();
         if (authClient.connected) authClient.disconnect();
         findUserStub.restore();
       }
@@ -980,7 +1140,7 @@ describe('WebSocketService', () => {
       ['deleted user', 20, null],
       ['inactive local admin', 21, { id: 21, type: UserType.LOCAL_ADMIN, active: false }],
     ])('should reject authentication on connect for %s', async (_label, userId, foundUser) => {
-      verifyTokenStub.resolves({ user: { id: userId }, roles: [] } as any);
+      verifyTokenStub.resolves({ user: { id: userId }, roles: [] });
       const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves(foundUser as any);
 
       webSocketService.registerRoom({
@@ -988,26 +1148,19 @@ describe('WebSocketService', () => {
         policy: async () => true,
       });
 
-      const authClient = io(getUrl(), {
-        auth: { token: tokenString },
-        reconnection: false,
-        timeout: 5000,
-        forceNew: true,
-      });
-
+      const authClient = await connectClient(tokenString);
       try {
-        await new Promise<void>((resolve, reject) => {
-          authClient.once('connect', () => resolve());
-          authClient.once('connect_error', reject);
-        });
-
         expect(findUserStub.calledOnce).to.be.true;
         expect(findUserStub.firstCall.args[0]).to.equal(userId);
         expect(findUserStub.firstCall.args[1]).to.deep.equal({ allowPos: true });
 
-        const error = new Promise<any>((resolve) => authClient.once('error', resolve));
-        authClient.emit('subscribe', `auth_connect:${userId}:events`);
-        expect((await error)?.message).to.equal('Authentication required for this room.');
+        const result = await subscribeWithAck(authClient, `auth_connect:${userId}:events`);
+        expect(result).to.deep.equal({
+          ok: false,
+          room: `auth_connect:${userId}:events`,
+          code: 'UNAUTHENTICATED',
+          message: 'Authentication required for this room.',
+        });
 
         const sockets = await WebSocketService.io.in(`auth_connect:${userId}:events`).fetchSockets();
         expect(sockets).to.have.length(0);
@@ -1042,7 +1195,9 @@ describe('WebSocketService', () => {
         forceNew: true,
       });
       let received = 0;
+      const removed: RoomRemovedEvent[] = [];
       authClient.on('revoke_test:event', () => { received += 1; });
+      authClient.on('room:removed', (payload: RoomRemovedEvent) => { removed.push(payload); });
 
       const cleanup = (err?: Error) => {
         if (authClient.connected) authClient.disconnect();
@@ -1058,15 +1213,21 @@ describe('WebSocketService', () => {
             await webSocketService.emit('revoke_test:event', { n: 1 });
             await new Promise((r) => setTimeout(r, 100));
             expect(received).to.equal(1);
+            expect(removed).to.have.length(0);
 
             // The role is removed; the token the socket connected with still names it.
             getRolesStub.resolves([]);
             await webSocketService.emit('revoke_test:event', { n: 2 });
             await new Promise((r) => setTimeout(r, 100));
             expect(received).to.equal(1);
+            expect(removed).to.deep.equal([{ room: 'revoke_test:1:events', code: 'FORBIDDEN' }]);
 
             const sockets = await WebSocketService.io.in('revoke_test:1:events').fetchSockets();
             expect(sockets).to.have.length(0);
+
+            await webSocketService.emit('revoke_test:event', { n: 3 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(removed).to.have.length(1);
             cleanup();
           } catch (e: any) {
             cleanup(e);
@@ -1100,7 +1261,9 @@ describe('WebSocketService', () => {
         forceNew: true,
       });
       let received = 0;
+      const removed: RoomRemovedEvent[] = [];
       authClient.on('expiry_test:event', () => { received += 1; });
+      authClient.on('room:removed', (payload: RoomRemovedEvent) => { removed.push(payload); });
 
       const cleanup = (err?: Error) => {
         if (authClient.connected) authClient.disconnect();
@@ -1116,6 +1279,7 @@ describe('WebSocketService', () => {
             await webSocketService.emit('expiry_test:event', { n: 1 });
             await new Promise((r) => setTimeout(r, 100));
             expect(received).to.equal(1);
+            expect(removed).to.have.length(0);
 
             // The socket keeps its connection, but the token it connected with is now past its expiry.
             const [socket] = await WebSocketService.io.in('expiry_test:1:events').fetchSockets();
@@ -1123,7 +1287,12 @@ describe('WebSocketService', () => {
             await webSocketService.emit('expiry_test:event', { n: 2 });
             await new Promise((r) => setTimeout(r, 100));
             expect(received).to.equal(1);
+            expect(removed).to.deep.equal([{ room: 'expiry_test:1:events', code: 'UNAUTHENTICATED' }]);
             expect(await WebSocketService.io.in('expiry_test:1:events').fetchSockets()).to.have.length(0);
+
+            await webSocketService.emit('expiry_test:event', { n: 3 });
+            await new Promise((r) => setTimeout(r, 100));
+            expect(removed).to.have.length(1);
             cleanup();
           } catch (e: any) {
             cleanup(e);
@@ -1196,7 +1365,9 @@ describe('WebSocketService', () => {
         forceNew: true,
       });
       let received = 0;
+      const removed: RoomRemovedEvent[] = [];
       authClient.on('organ_revoke:event', () => { received += 1; });
+      authClient.on('room:removed', (payload: RoomRemovedEvent) => { removed.push(payload); });
 
       const cleanup = (err?: Error) => {
         if (authClient.connected) authClient.disconnect();
@@ -1219,6 +1390,7 @@ describe('WebSocketService', () => {
             await webSocketService.emit('organ_revoke:event', { n: 2 });
             await new Promise((r) => setTimeout(r, 100));
             expect(received).to.equal(1);
+            expect(removed).to.have.length(0);
             expect(await WebSocketService.io.in('organ_revoke:42:events').fetchSockets()).to.have.length(1);
 
             // Removing the organ membership revokes the room even though the original JWT still lists organ 42.
@@ -1227,6 +1399,7 @@ describe('WebSocketService', () => {
             await webSocketService.emit('organ_revoke:event', { n: 3 });
             await new Promise((r) => setTimeout(r, 100));
             expect(received).to.equal(1);
+            expect(removed).to.deep.equal([{ room: 'organ_revoke:42:events', code: 'FORBIDDEN' }]);
             expect(await WebSocketService.io.in('organ_revoke:42:events').fetchSockets()).to.have.length(0);
             cleanup();
           } catch (e: any) {
@@ -1278,17 +1451,6 @@ describe('WebSocketService', () => {
       eventRegistry.register('multi_socket:event', {
         resolver: () => [{ roomName: 'multi_socket:1:events', entityId: 1 }],
         guard: async () => true,
-      });
-
-      const connectClient = (tokenValue: string) => new Promise<any>((resolve, reject) => {
-        const client = io(getUrl(), {
-          auth: { token: tokenValue },
-          reconnection: false,
-          timeout: 5000,
-          forceNew: true,
-        });
-        client.once('connect', () => resolve(client));
-        client.once('connect_error', reject);
       });
 
       const clientA = await connectClient('token-pos-1');
@@ -1364,8 +1526,10 @@ describe('WebSocketService', () => {
       });
       let roomEvents = 0;
       let qrEvents = 0;
+      const removed: RoomRemovedEvent[] = [];
       authClient.on('unpaired_test:event', () => { roomEvents += 1; });
       authClient.on('qr-confirmed', () => { qrEvents += 1; });
+      authClient.on('room:removed', (payload: RoomRemovedEvent) => { removed.push(payload); });
       const socketsIn = async (room: string) => (await WebSocketService.io.in(room).fetchSockets()).length;
 
       try {
@@ -1390,9 +1554,18 @@ describe('WebSocketService', () => {
         revoked = true;
         await webSocketService.emit('unpaired_test:event', { n: 2 });
         await webSocketService.emitQRConfirmed({ sessionId: 'unpaired-session' } as any, { user: { id: 9 } } as any);
+        await vi.waitFor(() => {
+          expect(removed).to.have.deep.members([
+            { room: 'unpaired_test:1:events', code: 'UNAUTHENTICATED' },
+            { room: 'qr-session-unpaired-session', code: 'UNAUTHENTICATED' },
+          ]);
+          expect(removed).to.have.length(2);
+        }, { timeout: 5000 });
+        await webSocketService.emitQRConfirmed({ sessionId: 'unpaired-session' } as any, { user: { id: 9 } } as any);
         await new Promise((r) => setTimeout(r, 100));
         expect(roomEvents).to.equal(1);
         expect(qrEvents).to.equal(1);
+        expect(removed).to.have.length(2);
         expect(await socketsIn('unpaired_test:1:events')).to.equal(0);
         expect(await socketsIn('qr-session-unpaired-session')).to.equal(0);
       } finally {
@@ -1438,7 +1611,9 @@ describe('WebSocketService', () => {
         forceNew: true,
       });
       let received = 0;
+      const removed: RoomRemovedEvent[] = [];
       authClient.on(eventName, () => { received += 1; });
+      authClient.on('room:removed', (payload: RoomRemovedEvent) => { removed.push(payload); });
 
       try {
         await new Promise<void>((resolve, reject) => {
@@ -1458,6 +1633,7 @@ describe('WebSocketService', () => {
         await new Promise((r) => setTimeout(r, 100));
 
         expect(received).to.equal(1);
+        expect(removed).to.deep.equal([{ room: roomName, code: 'UNAUTHENTICATED' }]);
         expect(await WebSocketService.io.in(roomName).fetchSockets()).to.have.length(0);
       } finally {
         if (authClient.connected) authClient.disconnect();
@@ -1467,29 +1643,45 @@ describe('WebSocketService', () => {
   });
 
   describe('unsubscribe handling', () => {
-    it('should handle unsubscribe from room', asPromise((done) => {
-      clientSocket.emit('subscribe', 'system');
+    it('should handle unsubscribe from room without sending room:removed', async () => {
+      const removed: RoomRemovedEvent[] = [];
+      clientSocket.on('room:removed', (payload: RoomRemovedEvent) => { removed.push(payload); });
 
-      setTimeout(() => {
-        clientSocket.emit('unsubscribe', 'system');
+      const result = await subscribeWithAck(clientSocket, 'system');
+      expect(result).to.deep.equal({ ok: true, room: 'system' });
 
-        setTimeout(() => {
-          done();
-        }, 100);
-      }, 100);
-    }));
+      clientSocket.emit('unsubscribe', 'system');
+      await new Promise((r) => setTimeout(r, 100));
+      expect(removed).to.deep.equal([]);
+      expect(await WebSocketService.io.in('system').fetchSockets()).to.have.length(0);
+    });
 
-    it('should handle unsubscribe from QR session', asPromise((done) => {
-      clientSocket.emit('subscribe-qr-session', 'test-session-123');
+    it('should handle unsubscribe from QR session without sending room:removed', async () => {
+      verifyTokenStub.resolves({ user: { id: 42 }, roles: [] });
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 42 } as any);
+      const qrStub = sinon.stub(QRService.prototype, 'get').resolves({
+        sessionId: 'test-session-123',
+        status: QRAuthenticatorStatus.PENDING,
+        pointOfSale: { id: 3, user: { id: 42 } },
+      } as any);
+      const qrClient = await connectClient('test-token');
+      const removed: RoomRemovedEvent[] = [];
+      qrClient.on('room:removed', (payload: RoomRemovedEvent) => { removed.push(payload); });
 
-      setTimeout(() => {
-        clientSocket.emit('unsubscribe-qr-session', 'test-session-123');
+      try {
+        const result = await subscribeQRSessionWithAck(qrClient, 'test-session-123');
+        expect(result).to.deep.equal({ ok: true, room: 'qr-session-test-session-123' });
 
-        setTimeout(() => {
-          done();
-        }, 100);
-      }, 100);
-    }));
+        qrClient.emit('unsubscribe-qr-session', 'test-session-123');
+        await new Promise((r) => setTimeout(r, 100));
+        expect(removed).to.deep.equal([]);
+        expect(await WebSocketService.io.in('qr-session-test-session-123').fetchSockets()).to.have.length(0);
+      } finally {
+        if (qrClient.connected) qrClient.disconnect();
+        findUserStub.restore();
+        qrStub.restore();
+      }
+    });
   });
 
 

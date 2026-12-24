@@ -21,6 +21,7 @@
 import { Logger } from 'log4js';
 import { createServer } from 'http';
 import { Server, Socket } from 'socket.io';
+import type { DefaultEventsMap, RemoteSocket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import ServerSettingsStore from '../server-settings/server-settings-store';
@@ -38,6 +39,7 @@ import { parseRoom } from './websocket/room-parser';
 import { RoomPolicyRegistry, RoomRegistration } from './websocket/room-policy';
 import { InPosGuard, ForUserGuard, ForTerminalPaymentGuard } from './websocket/event-guards';
 import { EventRegistry, ResolvedRoom } from './websocket/event-registry';
+import { RoomRemovalCode, RoomRemovedEvent, SubscriptionResult } from './websocket/subscription';
 import { getPointOfSaleRelation } from './websocket/pos-relation-helper';
 import { getTerminalPaymentRelation } from './websocket/terminal-payment-relation-helper';
 import RoleManager from '../rbac/role-manager';
@@ -356,21 +358,16 @@ export default class WebSocketService {
   }
 
   private setupConnectionHandlers(client: Socket): void {
-    client.on('subscribe', async (room: unknown) => {
-      await this.handleSubscribe(client, room);
+    client.on('subscribe', (room: unknown, ack?: unknown) => {
+      void this.handleSubscribe(client, room, ack);
     });
 
     client.on('unsubscribe', (room: string) => {
       this.handleUnsubscribe(client, room);
     });
 
-    client.on('subscribe-qr-session', async (sessionId: unknown) => {
-      try {
-        await this.handleQRSessionSubscribe(client, sessionId);
-      } catch (error) {
-        this.logger.error('websocket.qr_session_subscribe.failed', { clientId: client.id }, error);
-        client.emit('error', { message: 'Failed to subscribe to the QR session.' });
-      }
+    client.on('subscribe-qr-session', (sessionId: unknown, ack?: unknown) => {
+      void this.handleQRSessionSubscribe(client, sessionId, ack);
     });
 
     client.on('unsubscribe-qr-session', (sessionId: string) => {
@@ -378,53 +375,78 @@ export default class WebSocketService {
     });
   }
 
-  private async handleSubscribe(client: Socket, room: unknown): Promise<void> {
-    if (typeof room !== 'string') {
-      client.emit('error', { message: 'Room must be a string.' });
-      return;
+  private acknowledgeSubscription(ack: unknown, result: SubscriptionResult): void {
+    if (typeof ack === 'function') {
+      // `ack` comes from the client; only the socket.io callback function shape is safe to call.
+      (ack as (result: SubscriptionResult) => void)(result);
     }
+  }
 
-    // The system room is public and does not require authentication.
-    if (room === SYSTEM_ROOM) {
+  private async handleSubscribe(client: Socket, room: unknown, ack?: unknown): Promise<void> {
+    try {
+      if (typeof room !== 'string') {
+        this.acknowledgeSubscription(ack, {
+          ok: false, room: null, code: 'INVALID_ROOM', message: 'Room must be a string.',
+        });
+        return;
+      }
+
+      // The system room is public and does not require authentication.
+      if (room === SYSTEM_ROOM) {
+        this.logger.trace('websocket.room_join', { clientId: client.id, room });
+        await client.join(room);
+        this.acknowledgeSubscription(ack, { ok: true, room });
+        await this.handleSystemRoomSubscription();
+        return;
+      }
+
+      const registration = this.roomPolicyRegistry.findRegistration(room);
+
+      if (!registration) {
+        this.logger.warn('websocket.room_subscription_rejected', { clientId: client.id, room, reason: 'unregistered' });
+        this.acknowledgeSubscription(ack, {
+          ok: false, room, code: 'ROOM_NOT_FOUND', message: 'Room not found or not registered.',
+        });
+        return;
+      }
+
+      const socketData = client.data as Partial<SocketData>;
+      let refusal: RoomRemovalCode | undefined;
+      try {
+        refusal = await this.getRoomRefusal(socketData, room, registration);
+      } catch (error) {
+        this.logger.error('websocket.subscribe.policy_failed', { clientId: client.id, userId: socketData.user?.id, room }, error);
+        this.acknowledgeSubscription(ack, {
+          ok: false, room, code: 'INTERNAL_ERROR', message: 'Failed to check room authorization.',
+        });
+        return;
+      }
+
+      if (refusal !== undefined) {
+        const reason = refusal === 'UNAUTHENTICATED' ? 'unauthenticated' : 'policy';
+        if (socketData.user) {
+          this.logger.warn('websocket.room_subscription_rejected', {
+            clientId: client.id, userId: socketData.user.id, room, reason,
+          });
+        } else {
+          this.logger.warn('websocket.room_subscription_rejected', { clientId: client.id, room, reason });
+        }
+        this.acknowledgeSubscription(ack, refusal === 'UNAUTHENTICATED'
+          ? { ok: false, room, code: 'UNAUTHENTICATED', message: 'Authentication required for this room.' }
+          : { ok: false, room, code: 'FORBIDDEN', message: 'Unauthorized to subscribe to this room.' });
+        return;
+      }
+
       this.logger.trace('websocket.room_join', { clientId: client.id, room });
       await client.join(room);
-      await this.handleSystemRoomSubscription();
-      return;
-    }
-
-    const registration = this.roomPolicyRegistry.findRegistration(room);
-    
-    if (!registration) {
-      this.logger.warn('websocket.room_subscription_rejected', { clientId: client.id, room, reason: 'unregistered' });
-      client.emit('error', { message: 'Room not found or not registered.' });
-      return;
-    }
-
-    const { user, token } = client.data as Partial<SocketData>;
-    if (!user || !token) {
-      this.logger.warn('websocket.room_subscription_rejected', { clientId: client.id, room, reason: 'unauthenticated' });
-      client.emit('error', { message: 'Authentication required for this room.' });
-      return;
-    }
-
-    let authorized: boolean;
-    try {
-      authorized = await this.isAuthorizedForRoom({ user, token }, room, registration);
+      this.acknowledgeSubscription(ack, { ok: true, room });
     } catch (error) {
-      this.logger.error('websocket.subscribe.policy_failed', { clientId: client.id, userId: user.id, room }, error);
-      client.emit('error', { message: 'Failed to check room authorization.' });
-      return;
-    }
-    if (!authorized) {
-      this.logger.warn('websocket.room_subscription_rejected', {
-        clientId: client.id, userId: user.id, room, reason: 'policy',
+      const roomName = typeof room === 'string' ? room : null;
+      this.logger.error('websocket.subscribe.failed', { clientId: client.id, room: roomName }, error);
+      this.acknowledgeSubscription(ack, {
+        ok: false, room: roomName, code: 'INTERNAL_ERROR', message: 'Failed to subscribe to the room.',
       });
-      client.emit('error', { message: 'Unauthorized to subscribe to this room.' });
-      return;
     }
-
-    this.logger.trace('websocket.room_join', { clientId: client.id, room });
-    void client.join(room);
   }
 
   /**
@@ -449,28 +471,62 @@ export default class WebSocketService {
    * and only while the session is pending, because the room receives the confirming
    * user's token.
    */
-  private async handleQRSessionSubscribe(client: Socket, sessionId: unknown): Promise<void> {
-    this.logger.trace('websocket.qr_session_subscribe', { clientId: client.id });
-    const socketData = client.data as Partial<SocketData>;
-    if (typeof sessionId !== 'string' || !socketData.user) {
-      client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
-      return;
-    }
+  private async handleQRSessionSubscribe(client: Socket, sessionId: unknown, ack?: unknown): Promise<void> {
+    let room: string | null = null;
+    try {
+      this.logger.trace('websocket.qr_session_subscribe', { clientId: client.id });
+      if (typeof sessionId !== 'string') {
+        this.acknowledgeSubscription(ack, {
+          ok: false, room: null, code: 'INVALID_ROOM', message: 'QR session id must be a string.',
+        });
+        return;
+      }
+      room = `qr-session-${sessionId}`;
 
-    if (!(await this.isSocketAuthValid(socketData))) {
-      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id, reason: 'expired_or_revoked' });
-      client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
-      return;
-    }
+      const socketData = client.data as Partial<SocketData>;
+      if (!socketData.user) {
+        this.acknowledgeSubscription(ack, {
+          ok: false,
+          room,
+          code: 'UNAUTHENTICATED',
+          message: 'QR session subscription requires an authenticated point of sale.',
+        });
+        return;
+      }
 
-    const qr = await new QRService().get(sessionId);
-    if (!qr || qr.status !== QRAuthenticatorStatus.PENDING || qr.pointOfSale.user.id !== socketData.user.id) {
-      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id });
-      client.emit('error', { message: 'QR session not found.' });
-      return;
-    }
+      if (!(await this.isSocketAuthValid(socketData))) {
+        this.logger.warn('websocket.qr_session_subscribe_rejected', {
+          clientId: client.id, userId: socketData.user.id, reason: 'expired_or_revoked',
+        });
+        this.acknowledgeSubscription(ack, {
+          ok: false,
+          room,
+          code: 'UNAUTHENTICATED',
+          message: 'QR session subscription requires an authenticated point of sale.',
+        });
+        return;
+      }
 
-    await client.join(`qr-session-${sessionId}`);
+      const qr = await new QRService().get(sessionId);
+      if (!qr || qr.status !== QRAuthenticatorStatus.PENDING || qr.pointOfSale.user.id !== socketData.user.id) {
+        this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id });
+        this.acknowledgeSubscription(ack, {
+          ok: false, room, code: 'ROOM_NOT_FOUND', message: 'QR session not found.',
+        });
+        return;
+      }
+
+      await client.join(room);
+      this.acknowledgeSubscription(ack, { ok: true, room });
+    } catch (error) {
+      this.logger.error('websocket.qr_session_subscribe.failed', { clientId: client.id }, error);
+      this.acknowledgeSubscription(ack, {
+        ok: false,
+        room,
+        code: 'INTERNAL_ERROR',
+        message: 'Failed to subscribe to the QR session.',
+      });
+    }
   }
 
   private handleQRSessionUnsubscribe(client: Socket, sessionId: string): void {
@@ -492,8 +548,7 @@ export default class WebSocketService {
       if (await this.isSocketAuthValid(socket.data as Partial<SocketData>)) {
         socket.emit('qr-confirmed', { sessionId: qr.sessionId, token });
       } else {
-        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: socket.data?.user?.id, room });
-        void socket.leave(room);
+        this.removeFromRoom(socket, room, 'UNAUTHENTICATED');
       }
     }));
   }
@@ -580,20 +635,25 @@ export default class WebSocketService {
   }
 
   /**
-   * Checks a room's policy for a socket against the socket user's current roles.
-   * @param socketData - the data of an authenticated socket.
+   * Returns why the socket may not subscribe to the room, or undefined when its login
+   * is valid and the room policy allows it. A missing, expired or revoked login, or a user
+   * that is no longer allowed, is unauthenticated; a policy refusal is forbidden.
+   * @param socketData - the data of the socket, which is empty after a refused login.
    * @param room - the room name.
    * @param registration - the pattern and policy that match the room.
    * @param freshAuths - the fresh user auth per user id that is already loaded; a missing one is added.
+   * @throws When loading the current user or running the policy fails.
    */
-  private async isAuthorizedForRoom(
-    { user, token }: SocketData,
+  private async getRoomRefusal(
+    socketData: Partial<SocketData>,
     room: string,
     registration: RoomRegistration,
     freshAuths = new Map<number, Promise<FreshUserAuth | null>>(),
-  ): Promise<boolean> {
-    if (WebSocketService.isTokenExpired(token)) return false;
-    if (await new PointOfSaleService().isTokenRevoked(token)) return false;
+  ): Promise<RoomRemovalCode | undefined> {
+    const { user, token } = socketData;
+    if (!user || !token) return 'UNAUTHENTICATED';
+    if (WebSocketService.isTokenExpired(token)) return 'UNAUTHENTICATED';
+    if (await new PointOfSaleService().isTokenRevoked(token)) return 'UNAUTHENTICATED';
 
     let loading = freshAuths.get(user.id);
     if (!loading) {
@@ -601,15 +661,35 @@ export default class WebSocketService {
       freshAuths.set(user.id, loading);
     }
     const auth = await loading;
-    if (!auth) return false;
+    if (!auth) return 'UNAUTHENTICATED';
 
-    return registration.policy({
+    const allowed = await registration.policy({
       user: auth.user,
       // The other claims, such as posId and exp, belong to the socket's own login.
       token: { ...token, ...auth },
       room,
       parsedRoom: parseRoom(room) || undefined,
     });
+    return allowed ? undefined : 'FORBIDDEN';
+  }
+
+  /**
+   * Removes a socket from a room and tells it why, as its own login may still be
+   * valid while the room policy refuses it. Only touches the RemoteSocket API.
+   * @param socket - the socket to remove.
+   * @param room - the room to leave.
+   * @param code - whether the login is no longer valid or the policy refuses the room.
+   */
+  private removeFromRoom(
+    socket: RemoteSocket<DefaultEventsMap, unknown>,
+    room: string,
+    code: RoomRemovalCode,
+  ): void {
+    const userId = (socket.data as Partial<SocketData> | undefined)?.user?.id;
+    this.logger.info('websocket.room_revoked', { clientId: socket.id, userId, room });
+    socket.leave(room);
+    const event: RoomRemovedEvent = { room, code };
+    socket.emit('room:removed', event);
   }
 
   /**
@@ -634,21 +714,18 @@ export default class WebSocketService {
 
     const sockets = await this.io.in(room).fetchSockets();
     await Promise.all(sockets.map(async (socket) => {
-      const { user, token } = socket.data as Partial<SocketData>;
-      let authorized: boolean;
+      let refusal: RoomRemovalCode | undefined;
       try {
-        authorized = !!user && !!token
-          && await this.isAuthorizedForRoom({ user, token }, room, registration, freshAuths);
+        refusal = await this.getRoomRefusal(socket.data as Partial<SocketData>, room, registration, freshAuths);
       } catch (error) {
         this.logger.error('websocket.emit.policy_failed', { room, clientId: socket.id }, error);
         return;
       }
 
-      if (authorized) {
+      if (refusal === undefined) {
         socket.emit(eventType, eventData);
       } else {
-        this.logger.info('websocket.room_revoked', { clientId: socket.id, userId: user?.id, room });
-        void socket.leave(room);
+        this.removeFromRoom(socket, room, refusal);
       }
     }));
   }
