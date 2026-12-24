@@ -47,12 +47,14 @@ export function TransferDetailView() {
   return (
     <>
       <BackofficeBreadcrumb
+        current={state === 'loaded' ? t('transferDetail.heading', { id: transferId }) : undefined}
         currentKey={currentCrumbKey}
         fallback={{
           label: t('title'),
           to: '/transactions-transfers',
           search: { tab: 'transfers' },
         }}
+        isLoading={state === 'loading'}
       />
       <TransferDetailContent
         auditEntries={auditQuery.data?.records ?? []}

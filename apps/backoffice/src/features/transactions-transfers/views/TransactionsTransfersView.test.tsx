@@ -212,6 +212,10 @@ describe('transactions-transfers views', () => {
     return router;
   }
 
+  function breadcrumbText() {
+    return container.querySelector('nav[aria-label="Breadcrumb"]')?.textContent;
+  }
+
   it('narrow Transaction-only role sees only transaction filters and disables other lookups', async () => {
     mocks.useSession.mockReturnValue({
       organs: [],
@@ -259,7 +263,8 @@ describe('transactions-transfers views', () => {
       can: canFromRules([{ action: 'get', relation: 'organ', resource: 'Transaction' }]),
     });
     await renderAt('/transactions-transfers/transactions/101');
-    expect(container.textContent).toContain('Transaction #101');
+    expect(container.querySelector('h1')?.textContent).toBe('Transaction #101');
+    expect(breadcrumbText()).toBe('Transactions & transfersTransaction #101');
     expect(container.textContent).toContain('Cola');
     expect(container.textContent).toContain('Crisps');
     expect(container.textContent).not.toContain('Correct');
@@ -328,6 +333,7 @@ describe('transactions-transfers views', () => {
     mocks.useTransfer.mockReturnValue(failed(new ApiError(404, 'Missing')));
     await renderAt('/transactions-transfers/transfers/201');
     expect(container.textContent).toContain('Not found or not permitted');
+    expect(breadcrumbText()).toBe('Transactions & transfers');
     expect(mocks.useTransfer).toHaveBeenCalledWith(201, true);
   });
 
@@ -642,6 +648,7 @@ describe('transactions-transfers views', () => {
     const deleteMutate = vi.fn().mockResolvedValue(undefined);
     mocks.useDeleteTransfer.mockReturnValue({ mutateAsync: deleteMutate, isPending: false });
     await renderAt('/transactions-transfers/transfers/201');
+    expect(breadcrumbText()).toBe('Transactions & transfersTransfer #201');
     expect(container.textContent).toContain('Payment request');
     expect(container.textContent).toContain('Payout request');
     expect(container.textContent).toContain('Seller payout');
