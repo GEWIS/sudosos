@@ -678,6 +678,19 @@ describe('InactiveAdministrativeCostService', () => {
         expect(mailOptions.text).to.include(dinero({ amount: expectedBalance }).toFormat());
       });
     });
+    it('should tell a charged user with an inactive account to ask for a payout', async () => {
+      const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
+      const user = await createChargeableUser(administrativeCostValue * 3);
+
+      await inUserContext([user], async () => {
+        await User.update(user.id, { active: false });
+        await new InactiveAdministrativeCostService().handOutInactiveAdministrativeCost({ userIds: [user.id] }, ctx.users[0]);
+
+        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        expect(mailOptions.to).to.eq(user.email);
+        expect(mailOptions.text).to.include('Ask the Treasurer of the BAr Committee');
+      });
+    });
     it('should notify with the amount that was actually deducted, capped to the user\'s balance', async () => {
       const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
       const lowBalance = Math.floor(administrativeCostValue / 2);
@@ -804,6 +817,19 @@ describe('InactiveAdministrativeCostService', () => {
         expect(mailOptions.html).to.include(dinero({ amount: administrativeCostValue }).toFormat());
         expect(mailOptions.html).to.include(dinero({ amount: startBalance }).toFormat());
         expect(mailOptions.text).to.include(dinero({ amount: startBalance }).toFormat());
+      });
+    });
+    it('should tell a warned user with an inactive account to ask for a payout', async () => {
+      const administrativeCostValue = ServerSettingsStore.getInstance().getSetting('administrativeCostValue') as number;
+      const user = await createUserInactiveFor(NOTIFY_INACTIVE_MONTHS, administrativeCostValue * 3);
+
+      await inUserContext([user], async () => {
+        await User.update(user.id, { active: false });
+        await new InactiveAdministrativeCostService().sendInactiveNotification({ userIds: [user.id] });
+
+        const mailOptions = rootStubs.queueAdd.lastCall.args[1];
+        expect(mailOptions.to).to.eq(user.email);
+        expect(mailOptions.text).to.include('ask the Treasurer of the BAr Committee');
       });
     });
     it('should notify with the amount that will actually be deducted, capped to the user\'s balance', async () => {

@@ -66,10 +66,10 @@ export type PolicyErrorResponse = ErrorResponse<'INSUFFICIENT_PERMISSIONS'>;
 
 /**
  * @typedef {object} AcceptTosErrorResponse
- * @property {string} code.required - enum:NOT_CURRENT_VERSION,ALREADY_ACCEPTED - Reason the ToS acceptance was rejected
+ * @property {string} code.required - enum:NOT_CURRENT_VERSION,ALREADY_ACCEPTED,PAYOUT_REQUEST_OPEN - Reason the ToS acceptance was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type AcceptTosErrorResponse = ErrorResponse<'NOT_CURRENT_VERSION' | 'ALREADY_ACCEPTED'>;
+export type AcceptTosErrorResponse = ErrorResponse<'NOT_CURRENT_VERSION' | 'ALREADY_ACCEPTED' | 'PAYOUT_REQUEST_OPEN'>;
 
 /**
  * @typedef {object} QRErrorResponse
@@ -120,6 +120,13 @@ export type UpdateLocalErrorResponse = ErrorResponse<'CURRENT_PASSWORD_REQUIRED'
  * @property {string} message.required - Human-readable error message
  */
 export type OpenDepositsErrorResponse = ErrorResponse<'DEPOSIT_PENDING'>;
+
+/**
+ * @typedef {object} UserInactiveErrorResponse
+ * @property {string} code.required - enum:USER_INACTIVE - A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time, and no payment can start while a payout request waits
+ * @property {string} message.required - Human-readable error message
+ */
+export type UserInactiveErrorResponse = ErrorResponse<'USER_INACTIVE'>;
 
 /**
  * @typedef {object} IdempotencyKeyErrorResponse
@@ -279,7 +286,7 @@ export type InvoiceErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PaymentRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_AMOUNT,DESCRIPTION_TOO_LONG,INVALID_BENEFICIARY,USER_DELETED,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED,REASON_TOO_LONG - Reason the payment request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,PAYMENT_REQUEST_NOT_FOUND,BENEFICIARY_NOT_FOUND,INVALID_EXPIRES_AT,INVALID_AMOUNT,DESCRIPTION_TOO_LONG,INVALID_BENEFICIARY,USER_DELETED,USER_INACTIVE,INVALID_STATE_TRANSITION,PAYMENT_IN_PROGRESS,REASON_REQUIRED,REASON_TOO_LONG - Reason the payment request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PaymentRequestErrorResponse = ErrorResponse<
@@ -291,6 +298,7 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 | 'DESCRIPTION_TOO_LONG'
 | 'INVALID_BENEFICIARY'
 | 'USER_DELETED'
+| 'USER_INACTIVE'
 | 'INVALID_STATE_TRANSITION'
 | 'PAYMENT_IN_PROGRESS'
 | 'REASON_REQUIRED'
@@ -299,7 +307,7 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PayoutRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,PAYOUT_REQUEST_NOT_APPROVED,USER_NOT_FOUND,INVALID_USER_TYPE,USER_DELETED,INSUFFICIENT_BALANCE,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,PAYOUT_REQUEST_NOT_APPROVED,USER_NOT_FOUND,INVALID_USER_TYPE,CLOSE_ACCOUNT_NOT_ALLOWED,USER_DELETED,OPEN_REQUEST_EXISTS,INSUFFICIENT_BALANCE,DEPOSIT_PENDING,AMOUNT_CHANGED,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PayoutRequestErrorResponse = ErrorResponse<
@@ -309,8 +317,12 @@ export type PayoutRequestErrorResponse = ErrorResponse<
 | 'PAYOUT_REQUEST_NOT_APPROVED'
 | 'USER_NOT_FOUND'
 | 'INVALID_USER_TYPE'
+| 'CLOSE_ACCOUNT_NOT_ALLOWED'
 | 'USER_DELETED'
+| 'OPEN_REQUEST_EXISTS'
 | 'INSUFFICIENT_BALANCE'
+| 'DEPOSIT_PENDING'
+| 'AMOUNT_CHANGED'
 | 'FORBIDDEN_STATE_CHANGE'
 | 'INVALID_STATE_TRANSITION'
 | 'PDF_SERVICE_FAILED'
@@ -477,7 +489,7 @@ export type UserNotificationPreferenceErrorResponse = ErrorResponse<
  * `VALIDATION_ERROR` comes from request body validation and is a
  * `ValidationResponse`, which also carries `valid` and `errors`.
  * @typedef {object} UserErrorResponse
- * @property {string} code.required - enum:VALIDATION_ERROR,INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,SYSTEM_DEFAULT_ROLE,NO_SAVED_NFC,NFC_NOT_FOUND,NFC_ALREADY_IN_USE,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT,REPORTED_WAIVER,POS_NOT_FOUND - Reason the user operation was rejected
+ * @property {string} code.required - enum:VALIDATION_ERROR,INVALID_FILTER,UNKNOWN_USER_TYPE,USER_NOT_FOUND,ROLE_NOT_FOUND,SYSTEM_DEFAULT_ROLE,NO_SAVED_NFC,NFC_NOT_FOUND,NFC_ALREADY_IN_USE,INVALID_USER_TYPE,EMAIL_ALREADY_IN_USE,DELETE_VIA_PATCH_FORBIDDEN,INVALID_FIELD,INVALID_EXPIRY_DATE,CANNOT_DELETE_SELF,NON_ZERO_BALANCE,PAYOUT_REQUEST_OPEN,USER_NOT_DELETED,NO_FINES,INVALID_WAIVE_AMOUNT,WRAPPED_NOT_FOUND,INVALID_THEME_CHOICE,INVALID_THEME,INVALID_USER_TYPE_CHANGE,USER_ALREADY_HAS_TYPE,MISSING_EMAIL,MISSING_MEMBER_ID,PDF_SERVICE_FAILED,ROLE_ESCALATION,ROLE_MANAGEMENT_LOCKOUT,REPORTED_WAIVER,POS_NOT_FOUND - Reason the user operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type UserErrorResponse = ErrorResponse<
@@ -497,6 +509,8 @@ export type UserErrorResponse = ErrorResponse<
 | 'INVALID_EXPIRY_DATE'
 | 'CANNOT_DELETE_SELF'
 | 'NON_ZERO_BALANCE'
+| 'PAYOUT_REQUEST_OPEN'
+| 'USER_NOT_DELETED'
 | 'NO_FINES'
 | 'INVALID_WAIVE_AMOUNT'
 | 'WRAPPED_NOT_FOUND'

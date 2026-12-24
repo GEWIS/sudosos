@@ -39,12 +39,13 @@ import UserService from './user-service';
 import { EntityManager, FindOptionsRelations, IsNull } from 'typeorm';
 import BalanceResponse from '../controller/response/balance-response';
 import { StripeRequest } from '../controller/request/stripe-request';
-import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
+import StripePaymentIntent, { STRIPE_MIN_AMOUNT } from '../entity/stripe/stripe-payment-intent';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import Config from '../config';
 import { STRIPE_API_VERSION } from './stripe-api-version';
 import { AppDataSource } from '../database/app-data-source';
 import BalanceService from './balance-service';
+import PaymentStartService from './payment-start-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import {
@@ -53,10 +54,12 @@ import {
   ExternalServiceError,
   InvalidStateTransitionError,
   InvariantViolationError,
+  UserInactiveError,
 } from '../errors';
 import {
-  hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentProcessing,
+  hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentPayable, isPaymentIntentProcessing,
 } from '../helpers/payment-intent-state';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import { getConfiguredLogger } from '../helpers/logging';
 import { hashIdempotencyKey } from '../helpers/idempotency-key';
 
@@ -65,6 +68,8 @@ export { STRIPE_API_VERSION };
 /**
  * How long an unpaid deposit keeps holding room under the balance cap. A Stripe payment intent
  * never expires, so without a limit an abandoned checkout would block top-ups near the cap forever.
+ * It blocks other payments of an inactive account just as long, see
+ * {@link PaymentStartService.assertMayStart}.
  */
 export const DEPOSIT_RESERVATION_WINDOW_MS = 60 * 60 * 1000;
 
@@ -84,6 +89,12 @@ export type StartStripeDepositResult =
  * Why a start must not create a new deposit: it is refused, or it repeats an earlier start.
  */
 type DepositStartStop = { error: StartStripeDepositError } | { replay: StripeDeposit };
+
+/**
+ * Outcome of checking a start: why it must not create a new deposit, if so, and the abandoned
+ * checkouts to cancel at Stripe before the payer can pay.
+ */
+type DepositStartCheck = { stop?: DepositStartStop, abandoned: StripePaymentIntent[] };
 
 /**
  * A normalised view of a Stripe Terminal reader, as used internally by
@@ -128,7 +139,7 @@ export class StripeFactory {
 }
 
 export default class StripeService extends WithManager {
-  /** Tail of the queue of deposit starts per user, so two tabs cannot both pass the cap. */
+  /** Tail of the queue of deposit starts per user, see {@link withDepositLock}. */
   private static depositLocks = new Map<number, Promise<void>>();
 
   private stripe: Stripe;
@@ -146,16 +157,14 @@ export default class StripeService extends WithManager {
 
   /**
    * A top-up must be at least the configured minimum (`MIN_TOPUP`, default 10 euros)
-   * or equal the user's negative balance.
+   * or equal the user's negative balance, and never less than {@link STRIPE_MIN_AMOUNT}.
    * @param balance - The user's current balance, in cents.
    * @param request - The top-up to check, in cents.
    */
   public static validateStripeRequestMinimumAmount(balance: BalanceResponse, request: StripeRequest): boolean {
     const minimumTopup = Config.get().stripe.minTopupAmount;
 
-    if (request.amount.amount <= 0) {
-      return false;
-    }
+    if (request.amount.amount < STRIPE_MIN_AMOUNT) return false;
 
     if (request.amount.amount >= minimumTopup) return true;
     return request.amount.amount === -1 * balance.amount.amount;
@@ -309,6 +318,18 @@ export default class StripeService extends WithManager {
       }
     }
     return payable;
+  }
+
+  /**
+   * Cancel the checkouts that {@link PaymentStartService.assertMayStart} found abandoned, so the
+   * payer cannot also pay one of those.
+   *
+   * This talks to Stripe, so call it outside a transaction.
+   * @throws UserInactiveError if one of them is being paid or was paid after all.
+   */
+  public async cancelAbandonedIntents(abandoned: StripePaymentIntent[]): Promise<void> {
+    const payable = await this.cancelOpenPaymentIntents(abandoned);
+    if (payable.length > 0) throw new UserInactiveError();
   }
 
   /**
@@ -612,10 +633,12 @@ export default class StripeService extends WithManager {
    * new intent is cancelled at Stripe.
    *
    * With an idempotency key, a repeat returns the deposit and client secret of the first start
-   * without checking the limits again. A repeat with another amount is refused.
+   * without checking the limits again. A repeat with another amount is refused. While the first
+   * deposit can still be paid, {@link PaymentStartService.assertMayStart} also holds for a repeat.
    * @param user - User that wants to deposit some money into their account
    * @param amount - The amount to be deposited
    * @param idempotencyKey - Optional key from the client, unique per user
+   * @throws UserInactiveError when no payment of the amount may start for the user now.
    */
   public async startStripeDeposit(
     user: User, amount: Dinero, idempotencyKey?: string,
@@ -624,8 +647,11 @@ export default class StripeService extends WithManager {
 
     const result = await StripeService.withDepositLock(user.id, async () => {
       // Check first, so a refused start creates no intent at Stripe.
-      const stop = await this.runWithRowLocks((service) => service.checkDepositStart(user, amount, storedKey));
-      return stop ?? this.createCheckedDeposit(user, amount, storedKey);
+      const { stop, abandoned } = await this.runWithLockedUser(
+        user.id, (service) => service.checkDepositStart(user, amount, storedKey),
+      );
+      await this.cancelAbandonedIntents(abandoned);
+      return stop ?? this.createCheckedDeposit(user, amount, storedKey, abandoned.map((intent) => intent.id));
     });
     if (!('replay' in result)) return result;
 
@@ -638,24 +664,28 @@ export default class StripeService extends WithManager {
   /**
    * Create the payment intent at Stripe, then check the start again and save the deposit. The
    * intent is cancelled at Stripe when no deposit is saved for it.
+   * @param user - The recipient of the deposit.
+   * @param amount - The amount to be deposited.
+   * @param storedKey - The hashed idempotency key, or null without one.
+   * @param resolvedIntentIds - Abandoned checkouts that the first check found and that were
+   *   cancelled at Stripe.
    */
   private async createCheckedDeposit(
-    user: User, amount: Dinero, storedKey: string | null,
+    user: User, amount: Dinero, storedKey: string | null, resolvedIntentIds: number[],
   ): Promise<StartStripeDepositResult | DepositStartStop> {
     const paymentIntent = await this.requestPaymentIntent(user, amount, 'digital');
 
     let result: StartStripeDepositResult | DepositStartStop;
     try {
-      result = await this.runWithRowLocks(async (service) => {
+      result = await this.runWithLockedUser(user.id, async (service) => {
         // Check again: another process may have started a deposit while Stripe was called.
-        const stop = await service.checkDepositStart(user, amount, storedKey);
+        const { stop } = await service.checkDepositStart(user, amount, storedKey, resolvedIntentIds);
         if (stop) return stop;
         // Webhooks must only see a committed wallet intent together with its recipient.
-        // On SQLite the checks run outside a transaction, so open one just for the saves.
-        const deposit = await runInTransaction(service.manager, async (manager) => {
-          const stripePaymentIntent = await StripeService.savePaymentIntent(manager, paymentIntent.id, amount);
-          return StripeService.saveDeposit(manager, stripePaymentIntent, user, amount, storedKey);
-        });
+        const stripePaymentIntent = await StripeService.savePaymentIntent(service.manager, paymentIntent.id, amount);
+        const deposit = await StripeService.saveDeposit(
+          service.manager, stripePaymentIntent, user, amount, storedKey,
+        );
         return { deposit, clientSecret: paymentIntent.client_secret };
       });
     } catch (error) {
@@ -667,56 +697,71 @@ export default class StripeService extends WithManager {
   }
 
   /**
-   * Run the work in a transaction, so the row locks it takes are held until it is done.
-   * SQLite has no row locks, so there it runs without one.
+   * Run the work in a transaction that locks the user, so other payment starts for the user, also
+   * those of other processes, wait until it is done.
+   * @param userId - The user to lock.
    * @param work - The work to run, with the service to use for it.
    */
-  private runWithRowLocks<T>(work: (service: StripeService) => Promise<T>): Promise<T> {
-    if (Config.get().database.isSqlite) return work(this);
-    return runInTransaction(this.manager, (manager) => work(new StripeService(manager, this.stripe)));
+  private runWithLockedUser<T>(userId: number, work: (service: StripeService) => Promise<T>): Promise<T> {
+    return runInTransactionWithLockedUsers(
+      this.manager, [userId], (manager) => work(new StripeService(manager, this.stripe)),
+    );
   }
 
   /**
-   * Check whether the user may start a deposit, with a lock on the user where the database has
-   * row locks. Call it through {@link runWithRowLocks}.
-   * @returns Why the start must not create a new deposit, or undefined when it may.
+   * Check whether the user may start a deposit. Call it through {@link runWithLockedUser}.
+   * @param user - The recipient of the deposit.
+   * @param amount - The amount to be deposited.
+   * @param storedKey - The hashed idempotency key, or null without one.
+   * @param resolvedIntentIds - When saving the deposit, the abandoned checkouts that were
+   *   cancelled at Stripe. Any other one refuses the start.
+   * @throws UserInactiveError when no payment of the amount may start for the user now.
    */
   private async checkDepositStart(
-    user: User, amount: Dinero, storedKey: string | null,
-  ): Promise<DepositStartStop | undefined> {
-    if (!Config.get().database.isSqlite) {
-      // Serialise deposit starts for this user across processes.
-      const lockedUser = await this.manager.createQueryBuilder(User, 'u').setLock('pessimistic_write')
-        .where('u.id = :id', { id: user.id }).getOne();
-      if (!lockedUser || lockedUser.deleted) {
-        throw new ConflictError('Cannot start deposit for deleted user.');
-      }
+    user: User, amount: Dinero, storedKey: string | null, resolvedIntentIds?: number[],
+  ): Promise<DepositStartCheck> {
+    if (!await this.manager.exists(User, UserService.getOptions({ id: user.id, allowPos: true }))) {
+      throw new ConflictError('Cannot start deposit for deleted user.');
     }
 
+    const paymentStart = new PaymentStartService(this.manager);
     if (storedKey !== null) {
       const existing = await this.manager.findOne(StripeDeposit, {
         where: { to: { id: user.id }, idempotencyKey: storedKey },
+        relations: { stripePaymentIntent: { paymentIntentStatuses: true } },
       });
       if (existing) {
-        if (!existing.stripePaymentIntent.amount.equalsTo(amount)) return { error: 'IDEMPOTENCY_KEY_REUSED' };
-        return { replay: existing };
+        const { stripePaymentIntent } = existing;
+        if (!stripePaymentIntent.amount.equalsTo(amount)) {
+          return { stop: { error: 'IDEMPOTENCY_KEY_REUSED' }, abandoned: [] };
+        }
+        // A repeat of a paid or cancelled deposit gives the payer nothing to pay.
+        const abandoned = isPaymentIntentPayable(stripePaymentIntent)
+          ? await paymentStart.assertMayStart(user.id, amount, [stripePaymentIntent.id], resolvedIntentIds)
+          : [];
+        return { stop: { replay: existing }, abandoned };
       }
     }
 
+    const abandoned = await paymentStart.assertMayStart(user.id, amount, [], resolvedIntentIds);
+
     const request: StripeRequest = { amount: amount.toObject() };
     const balance = await new BalanceService(this.manager).getBalance(user.id);
-    if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) return { error: 'AMOUNT_TOO_LOW' };
+    if (!StripeService.validateStripeRequestMinimumAmount(balance, request)) {
+      return { stop: { error: 'AMOUNT_TOO_LOW' }, abandoned: [] };
+    }
 
     const reserved = await this.getReservedDepositAmount(user.id);
     if (!StripeService.validateStripeRequestMaximumAmount(balance, request, reserved)) {
-      return { error: 'AMOUNT_TOO_HIGH' };
+      return { stop: { error: 'AMOUNT_TOO_HIGH' }, abandoned: [] };
     }
-    return undefined;
+    return { abandoned };
   }
 
   /**
-   * Run the given work after any earlier deposit start for the same user in this process.
-   * SQLite has no row locks, and a single process serves it.
+   * Run the given work after any earlier deposit start for the same user in this process. The lock
+   * on the user is not held while Stripe is called, so without this a double tap would create two
+   * payment intents at Stripe before one of them is refused.
    */
   private static async withDepositLock<T>(userId: number, work: () => Promise<T>): Promise<T> {
     const previous = StripeService.depositLocks.get(userId) ?? Promise.resolve();

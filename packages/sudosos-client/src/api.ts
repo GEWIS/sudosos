@@ -45,7 +45,8 @@ export interface AcceptTosErrorResponse {
 
 export const AcceptTosErrorResponseCodeEnum = {
     NotCurrentVersion: 'NOT_CURRENT_VERSION',
-    AlreadyAccepted: 'ALREADY_ACCEPTED'
+    AlreadyAccepted: 'ALREADY_ACCEPTED',
+    PayoutRequestOpen: 'PAYOUT_REQUEST_OPEN'
 } as const;
 
 export type AcceptTosErrorResponseCodeEnum = typeof AcceptTosErrorResponseCodeEnum[keyof typeof AcceptTosErrorResponseCodeEnum];
@@ -100,6 +101,19 @@ export interface AddRoleRequest {
      * @memberof AddRoleRequest
      */
     'roleId': number;
+}
+/**
+ * 
+ * @export
+ * @interface ApprovePayoutRequestRequest
+ */
+export interface ApprovePayoutRequestRequest {
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof ApprovePayoutRequestRequest
+     */
+    'amount': DineroObject;
 }
 /**
  * 
@@ -269,6 +283,7 @@ export const AuditLogEntryResponseActionEnum = {
     UserUpdate: 'user.update',
     UserUpdateType: 'user.update_type',
     UserDelete: 'user.delete',
+    UserReopen: 'user.reopen',
     UserSetAuthenticator: 'user.set_authenticator',
     UserDeleteAuthenticator: 'user.delete_authenticator',
     UserRequestPasswordReset: 'user.request_password_reset',
@@ -1363,6 +1378,12 @@ export interface BasePayoutRequestResponse {
      * @memberof BasePayoutRequestResponse
      */
     'status'?: BasePayoutRequestResponseStatusEnum;
+    /**
+     * Whether approving the request also closes the account of the requester
+     * @type {boolean}
+     * @memberof BasePayoutRequestResponse
+     */
+    'closeAccount': boolean;
 }
 
 export const BasePayoutRequestResponseStatusEnum = {
@@ -2630,6 +2651,12 @@ export type DeleteUser409Response = OpenDepositsErrorResponse | UserErrorRespons
 export type Deposit400Response = StripeDepositLimitResponse | ValidationResponse;
 
 /**
+ * @type Deposit409Response
+ * @export
+ */
+export type Deposit409Response = IdempotencyKeyErrorResponse | UserInactiveErrorResponse;
+
+/**
  * 
  * @export
  * @interface DineroObject
@@ -2763,6 +2790,7 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     UserUpdate: 'user.update',
     UserUpdateType: 'user.update_type',
     UserDelete: 'user.delete',
+    UserReopen: 'user.reopen',
     UserSetAuthenticator: 'user.set_authenticator',
     UserDeleteAuthenticator: 'user.delete_authenticator',
     UserRequestPasswordReset: 'user.request_password_reset',
@@ -5015,6 +5043,7 @@ export const PaymentRequestErrorResponseCodeEnum = {
     DescriptionTooLong: 'DESCRIPTION_TOO_LONG',
     InvalidBeneficiary: 'INVALID_BENEFICIARY',
     UserDeleted: 'USER_DELETED',
+    UserInactive: 'USER_INACTIVE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
     PaymentInProgress: 'PAYMENT_IN_PROGRESS',
     ReasonRequired: 'REASON_REQUIRED',
@@ -5075,8 +5104,12 @@ export const PayoutRequestErrorResponseCodeEnum = {
     PayoutRequestNotApproved: 'PAYOUT_REQUEST_NOT_APPROVED',
     UserNotFound: 'USER_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
+    CloseAccountNotAllowed: 'CLOSE_ACCOUNT_NOT_ALLOWED',
     UserDeleted: 'USER_DELETED',
+    OpenRequestExists: 'OPEN_REQUEST_EXISTS',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
+    DepositPending: 'DEPOSIT_PENDING',
+    AmountChanged: 'AMOUNT_CHANGED',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
@@ -5090,12 +5123,6 @@ export type PayoutRequestErrorResponseCodeEnum = typeof PayoutRequestErrorRespon
  * @interface PayoutRequestRequest
  */
 export interface PayoutRequestRequest {
-    /**
-     * 
-     * @type {DineroObject}
-     * @memberof PayoutRequestRequest
-     */
-    'amount': DineroObject;
     /**
      * The IBAN of the bank account to transfer the money to
      * @type {string}
@@ -5114,6 +5141,12 @@ export interface PayoutRequestRequest {
      * @memberof PayoutRequestRequest
      */
     'forId': number;
+    /**
+     * Whether approving the request also closes the account. Only for your own account, and only while you have not accepted the current terms of service.
+     * @type {boolean}
+     * @memberof PayoutRequestRequest
+     */
+    'closeAccount'?: boolean;
 }
 /**
  * 
@@ -5169,6 +5202,12 @@ export interface PayoutRequestResponse {
      * @memberof PayoutRequestResponse
      */
     'status'?: PayoutRequestResponseStatusEnum;
+    /**
+     * Whether approving the request also closes the account of the requester
+     * @type {boolean}
+     * @memberof PayoutRequestResponse
+     */
+    'closeAccount': boolean;
     /**
      * Statuses of this payout response over time
      * @type {Array<PayoutRequestStatusResponse>}
@@ -9096,6 +9135,8 @@ export const UserErrorResponseCodeEnum = {
     InvalidExpiryDate: 'INVALID_EXPIRY_DATE',
     CannotDeleteSelf: 'CANNOT_DELETE_SELF',
     NonZeroBalance: 'NON_ZERO_BALANCE',
+    PayoutRequestOpen: 'PAYOUT_REQUEST_OPEN',
+    UserNotDeleted: 'USER_NOT_DELETED',
     NoFines: 'NO_FINES',
     InvalidWaiveAmount: 'INVALID_WAIVE_AMOUNT',
     WrappedNotFound: 'WRAPPED_NOT_FOUND',
@@ -9127,6 +9168,32 @@ export interface UserFineGroupResponse {
      */
     'fines': Array<FineResponse>;
 }
+/**
+ * 
+ * @export
+ * @interface UserInactiveErrorResponse
+ */
+export interface UserInactiveErrorResponse {
+    /**
+     * A payment of this amount to the account cannot start now: an inactive account can only pay off its exact debt, one payment at a time, and no payment can start while a payout request waits
+     * @type {string}
+     * @memberof UserInactiveErrorResponse
+     */
+    'code': UserInactiveErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof UserInactiveErrorResponse
+     */
+    'message': string;
+}
+
+export const UserInactiveErrorResponseCodeEnum = {
+    UserInactive: 'USER_INACTIVE'
+} as const;
+
+export type UserInactiveErrorResponseCodeEnum = typeof UserInactiveErrorResponseCodeEnum[keyof typeof UserInactiveErrorResponseCodeEnum];
+
 /**
  * 
  * @export
@@ -10604,7 +10671,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation (OR relation; repeat the parameter for several)
-     * @type {Array<'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
+     * @type {Array<'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.reopen' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: Array<GetAllAuditLogEntriesActionEnum>
@@ -10747,6 +10814,7 @@ export const GetAllAuditLogEntriesActionEnum = {
     UserUpdate: 'user.update',
     UserUpdateType: 'user.update_type',
     UserDelete: 'user.delete',
+    UserReopen: 'user.reopen',
     UserSetAuthenticator: 'user.set_authenticator',
     UserDeleteAuthenticator: 'user.delete_authenticator',
     UserRequestPasswordReset: 'user.request_password_reset',
@@ -13089,7 +13157,7 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Get balance of the current user
+         * @summary Get balance of the current user, also before they accept the terms of service
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13185,7 +13253,7 @@ export const BalanceApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get balance of the current user
+         * @summary Get balance of the current user, also before they accept the terms of service
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13237,7 +13305,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @summary Get balance of the current user
+         * @summary Get balance of the current user, also before they accept the terms of service
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13425,7 +13493,7 @@ export class BalanceApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get balance of the current user
+     * @summary Get balance of the current user, also before they accept the terms of service
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof BalanceApi
@@ -21025,14 +21093,17 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
     return {
         /**
          * 
-         * @summary Approve a payout request
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
          * @param {number} id The ID of the payout request object that should be approved
+         * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        approvePayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        approvePayoutRequest: async (id: number, approvePayoutRequestRequest: ApprovePayoutRequestRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('approvePayoutRequest', 'id', id)
+            // verify required parameter 'approvePayoutRequestRequest' is not null or undefined
+            assertParamExists('approvePayoutRequest', 'approvePayoutRequestRequest', approvePayoutRequestRequest)
             const localVarPath = `/payout-requests/{id}/approve`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
@@ -21052,9 +21123,12 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
 
 
     
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(approvePayoutRequestRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -21063,7 +21137,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Cancel a payout request
+         * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
          * @param {number} id The ID of the payout request object that should be cancelled
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21101,7 +21175,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Create a new payout request
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21141,7 +21215,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Deny a payout request
+         * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
          * @param {number} id The ID of the payout request object that should be denied
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21290,7 +21364,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Get a single payout request
+         * @summary Get a single payout request. Your own is available before you accept the terms of service.
          * @param {number} id The ID of the payout request object that should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21338,20 +21412,21 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Approve a payout request
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
          * @param {number} id The ID of the payout request object that should be approved
+         * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async approvePayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.approvePayoutRequest(id, options);
+        async approvePayoutRequest(id: number, approvePayoutRequestRequest: ApprovePayoutRequestRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.approvePayoutRequest(id, approvePayoutRequestRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.approvePayoutRequest']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
          * 
-         * @summary Cancel a payout request
+         * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
          * @param {number} id The ID of the payout request object that should be cancelled
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21364,7 +21439,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new payout request
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21377,7 +21452,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Deny a payout request
+         * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
          * @param {number} id The ID of the payout request object that should be denied
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21422,7 +21497,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get a single payout request
+         * @summary Get a single payout request. Your own is available before you accept the terms of service.
          * @param {number} id The ID of the payout request object that should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21445,17 +21520,17 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
     return {
         /**
          * 
-         * @summary Approve a payout request
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
          * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
-            return localVarFp.approvePayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
+            return localVarFp.approvePayoutRequest(requestParameters.id, requestParameters.approvePayoutRequestRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
-         * @summary Cancel a payout request
+         * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
          * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21465,7 +21540,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Create a new payout request
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
          * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21475,7 +21550,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Deny a payout request
+         * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
          * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21505,7 +21580,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Get a single payout request
+         * @summary Get a single payout request. Your own is available before you accept the terms of service.
          * @param {PayoutRequestsApiGetSinglePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21528,6 +21603,13 @@ export interface PayoutRequestsApiApprovePayoutRequestRequest {
      * @memberof PayoutRequestsApiApprovePayoutRequest
      */
     readonly id: number
+
+    /**
+     * The amount that the approver saw
+     * @type {ApprovePayoutRequestRequest}
+     * @memberof PayoutRequestsApiApprovePayoutRequest
+     */
+    readonly approvePayoutRequestRequest: ApprovePayoutRequestRequest
 }
 
 /**
@@ -21665,19 +21747,19 @@ export interface PayoutRequestsApiGetSinglePayoutRequestRequest {
 export class PayoutRequestsApi extends BaseAPI {
     /**
      * 
-     * @summary Approve a payout request
+     * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
      * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof PayoutRequestsApi
      */
     public approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).approvePayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+        return PayoutRequestsApiFp(this.configuration).approvePayoutRequest(requestParameters.id, requestParameters.approvePayoutRequestRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
-     * @summary Cancel a payout request
+     * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
      * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21689,7 +21771,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new payout request
+     * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
      * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21701,7 +21783,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Deny a payout request
+     * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
      * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21737,7 +21819,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get a single payout request
+     * @summary Get a single payout request. Your own is available before you accept the terms of service.
      * @param {PayoutRequestsApiGetSinglePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -31132,6 +31214,59 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
+         * @param {number} id The id of the user who requested the payouts.
+         * @param {Array<GetUsersPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
+         * @param {number} [take] How many payout requests the endpoint should return
+         * @param {number} [skip] How many payout requests should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUsersPayoutRequests: async (id: number, status?: Array<GetUsersPayoutRequestsStatusEnum>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getUsersPayoutRequests', 'id', id)
+            const localVarPath = `/users/{id}/payout-requests`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (status) {
+                localVarQueryParameter['status'] = status;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns the user\'s Points of Sale
          * @param {number} id The id of the user
          * @param {number} [take] How many points of sale the endpoint should return
@@ -31882,6 +32017,44 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reopenUser: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('reopenUser', 'id', id)
+            const localVarPath = `/users/{id}/reopen`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
          * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
          * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
@@ -32558,6 +32731,22 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
+         * @param {number} id The id of the user who requested the payouts.
+         * @param {Array<GetUsersPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
+         * @param {number} [take] How many payout requests the endpoint should return
+         * @param {number} [skip] How many payout requests should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getUsersPayoutRequests(id: number, status?: Array<GetUsersPayoutRequestsStatusEnum>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersPayoutRequests(id, status, take, skip, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getUsersPayoutRequests']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns the user\'s Points of Sale
          * @param {number} id The id of the user
          * @param {number} [take] How many points of sale the endpoint should return
@@ -32770,6 +32959,19 @@ export const UsersApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.patchUserType(id, patchUserTypeRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.patchUserType']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+         * @param {number} id The id of the user
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async reopenUser(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<UserResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.reopenUser(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.reopenUser']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -33116,6 +33318,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
+         * @param {UsersApiGetUsersPayoutRequestsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUsersPayoutRequests(requestParameters: UsersApiGetUsersPayoutRequestsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBasePayoutRequestResponse> {
+            return localVarFp.getUsersPayoutRequests(requestParameters.id, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Returns the user\'s Points of Sale
          * @param {UsersApiGetUsersPointsOfSaleRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -33243,6 +33455,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         patchUserType(requestParameters: UsersApiPatchUserTypeRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserResponse> {
             return localVarFp.patchUserType(requestParameters.id, requestParameters.patchUserTypeRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+         * @param {UsersApiReopenUserRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        reopenUser(requestParameters: UsersApiReopenUserRequest, options?: RawAxiosRequestConfig): AxiosPromise<UserResponse> {
+            return localVarFp.reopenUser(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -33860,6 +34082,41 @@ export interface UsersApiGetUsersPaymentRequestsRequest {
 }
 
 /**
+ * Request parameters for getUsersPayoutRequests operation in UsersApi.
+ * @export
+ * @interface UsersApiGetUsersPayoutRequestsRequest
+ */
+export interface UsersApiGetUsersPayoutRequestsRequest {
+    /**
+     * The id of the user who requested the payouts.
+     * @type {number}
+     * @memberof UsersApiGetUsersPayoutRequests
+     */
+    readonly id: number
+
+    /**
+     * Current status of the payout requests (OR relation)
+     * @type {Array<'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED'>}
+     * @memberof UsersApiGetUsersPayoutRequests
+     */
+    readonly status?: Array<GetUsersPayoutRequestsStatusEnum>
+
+    /**
+     * How many payout requests the endpoint should return
+     * @type {number}
+     * @memberof UsersApiGetUsersPayoutRequests
+     */
+    readonly take?: number
+
+    /**
+     * How many payout requests should be skipped (for pagination)
+     * @type {number}
+     * @memberof UsersApiGetUsersPayoutRequests
+     */
+    readonly skip?: number
+}
+
+/**
  * Request parameters for getUsersPointsOfSale operation in UsersApi.
  * @export
  * @interface UsersApiGetUsersPointsOfSaleRequest
@@ -34371,6 +34628,20 @@ export interface UsersApiPatchUserTypeRequest {
 }
 
 /**
+ * Request parameters for reopenUser operation in UsersApi.
+ * @export
+ * @interface UsersApiReopenUserRequest
+ */
+export interface UsersApiReopenUserRequest {
+    /**
+     * The id of the user
+     * @type {number}
+     * @memberof UsersApiReopenUser
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for searchUsers operation in UsersApi.
  * @export
  * @interface UsersApiSearchUsersRequest
@@ -34811,6 +35082,18 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
+     * @param {UsersApiGetUsersPayoutRequestsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getUsersPayoutRequests(requestParameters: UsersApiGetUsersPayoutRequestsRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getUsersPayoutRequests(requestParameters.id, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns the user\'s Points of Sale
      * @param {UsersApiGetUsersPointsOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -34967,6 +35250,18 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+     * @param {UsersApiReopenUserRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public reopenUser(requestParameters: UsersApiReopenUserRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).reopenUser(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
      * @param {UsersApiSearchUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -35108,6 +35403,16 @@ export const GetUsersPaymentRequestsStatusEnum = {
     Cancelled: 'CANCELLED'
 } as const;
 export type GetUsersPaymentRequestsStatusEnum = typeof GetUsersPaymentRequestsStatusEnum[keyof typeof GetUsersPaymentRequestsStatusEnum];
+/**
+ * @export
+ */
+export const GetUsersPayoutRequestsStatusEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+export type GetUsersPayoutRequestsStatusEnum = typeof GetUsersPayoutRequestsStatusEnum[keyof typeof GetUsersPayoutRequestsStatusEnum];
 /**
  * @export
  */

@@ -1,5 +1,6 @@
 import {
   type BasePayoutRequestResponse,
+  type DineroObject,
   type PaginatedBasePayoutRequestResponse,
   type PayoutRequestRequest,
   type PayoutRequestResponse,
@@ -66,8 +67,8 @@ export const usePayoutStore = defineStore('payout', {
         return res.data;
       });
     },
-    async approvePayout(id: number): Promise<PayoutRequestResponse> {
-      return apiService.payouts.approvePayoutRequest({ id }).then((res) => {
+    async approvePayout(id: number, amount: DineroObject): Promise<PayoutRequestResponse> {
+      return apiService.payouts.approvePayoutRequest({ id, approvePayoutRequestRequest: { amount } }).then((res) => {
         this.payouts[id] = res.data;
         this.pending--;
         this.updatedAt = Date.now();

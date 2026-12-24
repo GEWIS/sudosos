@@ -31,6 +31,13 @@ import { runInTransactionWithLockedUsers } from '../../../helpers/lock-users';
 import { getConfiguredLogger } from '../../../helpers/logging';
 import { OpenDepositsError } from '../../../errors';
 
+/** An account that a sync closed. */
+interface ClosedUser {
+  user: User;
+  /** Whether the account was active until then, read with the user locked. */
+  wasActive: boolean;
+}
+
 export abstract class UserSyncService extends SyncService<User> {
 
   targets: UserType[];
@@ -55,7 +62,7 @@ export abstract class UserSyncService extends SyncService<User> {
    */
   protected async closeOrDeactivateUser(
     user: User, shouldDelete: boolean, actor: SystemActor,
-  ): Promise<User | undefined> {
+  ): Promise<ClosedUser | undefined> {
     if (!shouldDelete) return this.closeUser(user, false, actor);
     try {
       const resolvedIntentIds = await new UserService(this.manager).resolveOpenDeposits(user.id);
@@ -74,13 +81,14 @@ export abstract class UserSyncService extends SyncService<User> {
    * @param deleted - Whether to delete the user instead of only deactivating them.
    * @param actor - The system part that closed the account, recorded in the audit log.
    * @param resolvedIntentIds - Open payment intents resolved before this call.
+   * @returns The closed user, or undefined when they no longer exist.
    */
   protected async closeUser(
     user: User,
     deleted: boolean,
     actor: SystemActor,
     resolvedIntentIds: number[] = [],
-  ): Promise<User | undefined> {
+  ): Promise<ClosedUser | undefined> {
     return runInTransactionWithLockedUsers(this.manager, [user.id], async (manager) => {
       const stored = await manager.findOne(User, UserService.getOptions({ id: user.id, allowDeleted: true }));
       if (!stored) return undefined;
@@ -111,7 +119,7 @@ export abstract class UserSyncService extends SyncService<User> {
           });
         }
       }
-      return closed;
+      return { user: closed, wasActive: before.active };
     });
   }
 }

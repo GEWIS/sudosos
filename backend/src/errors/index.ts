@@ -22,6 +22,7 @@
  * @module internal/errors
  */
 
+export { CloseAccountNotAllowedError } from './close-account-not-allowed-error';
 export { ConfigurationError } from './configuration-error';
 export { ConflictError } from './conflict-error';
 export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';
@@ -43,7 +44,9 @@ export { NoNotificationChannelError } from './no-notification-channel-error';
 export { NotFoundError } from './not-found-error';
 export { NotImplementedError } from './not-implemented-error';
 export { OpenDepositsError } from './open-deposits-error';
+export { OpenPayoutRequestError } from './open-payout-request-error';
 export { PaymentInProgressError } from './payment-in-progress-error';
+export { PayoutAmountChangedError } from './payout-amount-changed-error';
 export { PdfError } from './pdf-error';
 export { ReportedRecordError } from './reported-record-error';
 export { ReportedWaiverError } from './reported-waiver-error';
@@ -62,5 +65,6 @@ export { SellerPayoutNotAllowedError } from './seller-payout-not-allowed-error';
 export { TransactionDeletedError } from './transaction-deleted-error';
 export { TransferNotReversibleError } from './transfer-not-reversible-error';
 export { UnknownFinancialMutationCursorError } from './unknown-financial-mutation-cursor-error';
+export { UserInactiveError } from './user-inactive-error';
 export { VatGroupNotDeletableError } from './vat-group-not-deletable-error';
 export { WriteOffNotAllowedError } from './write-off-not-allowed-error';

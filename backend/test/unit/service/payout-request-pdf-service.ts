@@ -155,7 +155,7 @@ describe('PayoutRequestPdfService', async () => {
           compileStub.resetHistory();
 
           const approved = await new PayoutRequestService().updateStatus(
-            payoutRequest.id, PayoutRequestState.APPROVED, approver,
+            payoutRequest.id, PayoutRequestState.APPROVED, approver, payoutRequest.amount.toObject(),
           );
 
           const after = await pdfService.getOrCreate(approved);

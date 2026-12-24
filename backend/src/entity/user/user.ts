@@ -51,16 +51,41 @@
  * - `UserService.closeUser` clears `active` and `canGoIntoDebt`, and soft-deletes the user if the
  *   balance is zero and no Stripe deposit to them can still be paid. Unpaid deposits are
  *   cancelled first, and deleting cancels the open payout requests. `DELETE /users/{id}`, the
- *   GEWISDB sync and write-offs use it.
+ *   GEWISDB sync, write-offs and approving a payout request with `closeAccount` use it.
  * - `PointOfSaleService.deletePointOfSale` soft-deletes the `POINT_OF_SALE` account together with
  *   its point of sale.
  * - The LDAP sync deactivates organs and other AD-only accounts, such as integration accounts,
  *   once they are removed from AD, and soft-deletes them once their balance is zero and no Stripe
  *   deposit to them can still be paid.
  *
+ * ### Reopening an account
+ * An administrator can reopen a closed account with `POST /users/{id}/reopen`
+ * (`UserService.reopenUser`), except for the `POINT_OF_SALE` account of a deleted point of sale.
+ * - The account comes back inactive and with `canGoIntoDebt` off. Signing in through GEWIS Web or
+ *   the nightly GEWISDB sync activates a current member. The nightly LDAP sync activates an organ
+ *   or integration account that still has its LDAP authenticator. An administrator has to activate
+ *   any other account.
+ * - Assigned roles and every way to sign in except the NFC card work again, because
+ *   `UserService.closeUser` leaves them alone. The LDAP role sync drops the roles it manages from
+ *   deleted users, until its next run after the reopening.
+ * - Payout requests that closing cancelled stay cancelled. Reopening also cancels the payment
+ *   links that could still be paid: an account only closes at a zero balance, so they are outdated.
+ * - A {@link write-offs!WriteOff | WriteOff} stays, so the account returns without the old debt.
+ * - `LdapSyncService.down` removes the LDAP authenticator and the organ members before it closes an
+ *   account. The LDAP sync skips an account without that authenticator, so a reopened organ stays
+ *   without members. If its AD group returns, the sync creates a new organ next to it.
+ *
+ * ### Payout requests
+ * An account is inactive while its {@link payout-requests!PayoutRequest | PayoutRequest} waits for a
+ * decision. Nothing makes it active before that: `UserService.updateAndActivate`, which GEWIS Web
+ * sign-ins and the GEWISDB and LDAP sync use, only updates the other fields, and
+ * `UserService.patchUser` refuses `active: true`. Code that saves a user it loaded earlier would
+ * undo this, so update only the columns that change, or lock the user and load them again.
+ *
  * ### Terms of service
  * Users of a type in {@link TOSRequired} must accept the terms of service
- * (`POST /users/accept-tos`) before they can use most endpoints.
+ * (`POST /users/accept-tos`) before they can use most endpoints. Someone who does not agree can
+ * request a payout that also closes their account, see {@link payout-requests!PayoutRequest | PayoutRequest}.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/users).
  *
@@ -154,18 +179,21 @@ export const WriteOffUserTypes: UserType[] = [
 ];
 
 /**
- * All users that can request a payout of their balance. Organs are paid out through seller
- * payouts, invoice accounts are settled with invoices, and point of sale and integration users
- * are system accounts that never hold money.
+ * All users that can request a payout of their balance. A request makes the account inactive, and
+ * an inactive local admin cannot log in, so they would lock themselves out. Organs are paid out
+ * through seller payouts, invoice accounts are settled with invoices, and point of sale and
+ * integration users are system accounts that never hold money.
  */
 export const PayoutRequestUserTypes: UserType[] = [
-  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
+  UserType.MEMBER, UserType.LOCAL_USER,
 ];
 
 /**
- * **Inactive** (`active: false`): the user can only log in and top up their balance.
- * Intended for e.g. alumni who have graduated but still have an outstanding debt. An inactive
- * local admin cannot log in at all.
+ * **Inactive** (`active: false`): the user can log in, but cannot buy, sell or add money. They can
+ * only pay off their exact debt, by top-up or payment link, one payment at a time. Intended for
+ * e.g. alumni who have graduated but still have an outstanding debt. A user is also inactive while
+ * their payout request waits for a decision, and then no payment can start. An inactive local
+ * admin cannot log in at all.
  *
  * **Soft-deleted** (`deleted: true`): the account is archived but the database record
  * is preserved for transaction history. A user can only be soft-deleted once their
@@ -205,8 +233,8 @@ export default class User extends BaseEntity {
   public nickname: string;
 
   /**
-   * Whether this user is active. Inactive users are rejected in new transactions, and
-   * inactive local admins cannot log in.
+   * Whether this user is active. Inactive users are rejected in new transactions and can only
+   * pay off their exact debt, and inactive local admins cannot log in.
    */
   @Column({
     default: false,

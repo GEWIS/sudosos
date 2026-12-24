@@ -1205,6 +1205,23 @@ describe('AuthenticationService', (): void => {
         expect(dbUser?.lastSeen!.getTime()).to.be.greaterThan(firstLastSeen!.getTime());
       });
     });
+
+    it('should not undo a change made after the user was loaded', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        expect(user.active).to.be.true;
+        await User.update(user.id, { active: false });
+
+        await new AuthenticationService().getSaltedToken({
+          user, context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
+        });
+
+        // lastSeen is saved in the background.
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const dbUser = await User.findOneByOrFail({ id: user.id });
+        expect(dbUser.lastSeen).to.not.be.null;
+        expect(dbUser.active).to.be.false;
+      });
+    });
   });
 
   describe('getSaltedToken', () => {

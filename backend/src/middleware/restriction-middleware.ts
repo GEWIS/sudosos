@@ -55,8 +55,18 @@ export interface TokenRestrictions {
 
   /**
    * Whether the TOS should be accepted to access this endpoint. True by default.
+   * `false` opens the whole endpoint, so use `ownBeforeTOS` when a role can grant more than
+   * the caller's own records.
    */
   acceptedTOS: boolean;
+
+  /**
+   * Opens this endpoint to callers who have not accepted the TOS, but only for their own records,
+   * whatever their roles grant. Give it the same relation as the policy of the route: any other
+   * relation than `own` is refused, so a record that does not exist looks like someone else's.
+   * It runs before the body validation, and only for callers who have not accepted the TOS.
+   */
+  ownBeforeTOS: (req: RequestWithToken) => string | Promise<string>;
 
   /**
    * Whether this endpoint should remain accessible when maintenance mode is enabled.
@@ -100,7 +110,7 @@ export default class RestrictionMiddleware {
     if (!restrictions.availableDuringMaintenance && await this.rejectDuringMaintenance(req, res)) return;
 
     // Without a token no token middleware ran before this point, so there is nothing to restrict.
-    if (req.token && this.rejectRestrictedToken(req, res, req.token, restrictions)) return;
+    if (req.token && await this.rejectRestrictedToken(req, res, req.token, restrictions)) return;
 
     next();
   }
@@ -137,12 +147,12 @@ export default class RestrictionMiddleware {
    * @param restrictions - the restrictions of this endpoint.
    * @returns whether a response was sent.
    */
-  private rejectRestrictedToken(
+  private async rejectRestrictedToken(
     req: RequestWithToken,
     res: Response,
     token: NonNullable<RequestWithToken['token']>,
-    { lesser, own, acceptedTOS }: Partial<TokenRestrictions>,
-  ): boolean {
+    { lesser, own, acceptedTOS, ownBeforeTOS }: Partial<TokenRestrictions>,
+  ): Promise<boolean> {
     // Default-deny: a token that carries a posId ("lesser" token, minted by PIN/NFC/EAN
     // login at a point of sale) is only accepted on endpoints that explicitly opt in via
     // `restrictions: { lesser: true }`. Endpoints without a lesser opt-in reject such
@@ -165,7 +175,8 @@ export default class RestrictionMiddleware {
       return true;
     }
 
-    if (acceptedTOS !== false && token.acceptedToS === TermsOfServiceStatus.NOT_ACCEPTED) {
+    if (acceptedTOS !== false && token.acceptedToS === TermsOfServiceStatus.NOT_ACCEPTED
+      && await ownBeforeTOS?.(req) !== 'own') {
       sendError<RestrictionErrorResponse>(
         res, 403, 'TOS_NOT_ACCEPTED',
         'You have not yet accepted the Terms of Service. Please do this first.',

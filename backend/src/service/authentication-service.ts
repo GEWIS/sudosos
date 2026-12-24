@@ -947,8 +947,8 @@ export default class AuthenticationService extends WithManager {
 
     user.lastSeen = new Date();
 
-    // Save in background without awaiting
-    this.manager.save(User, user).catch((error) => {
+    // Save in background without awaiting. Only this column, because `user` can be outdated by now.
+    this.manager.update(User, user.id, { lastSeen: user.lastSeen }).catch((error) => {
       // Log error but don't block
       getConfiguredLogger('AuthenticationService').error('authentication.save_last_seen.failed', error);
     });

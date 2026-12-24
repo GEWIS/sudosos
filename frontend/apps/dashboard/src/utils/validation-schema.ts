@@ -100,21 +100,6 @@ export const userTypes: Ref<Array<{ name: string; value: string }>> = ref([
 ]);
 
 export const createPayoutSchema = yup.object({
-  amount: yup
-    .number()
-    .required()
-    .default(0)
-    .test('is-less-than-balance', function (value) {
-      const { balance } = this.parent;
-      if (value && balance != null && value > balance) {
-        return this.createError({
-          message: t('modules.financial.forms.payout.amountTooHigh', {
-            balance: formatPrice({ amount: balance * 100, currency: 'EUR', precision: 2 }),
-          }),
-        });
-      }
-      return true;
-    }),
   balance: yup
     .number()
     .required()

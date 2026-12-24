@@ -47,6 +47,7 @@ import TransactionService from '../service/transaction-service';
 import ContainerService from '../service/container-service';
 import TransferService from '../service/transfer-service';
 import PaymentRequestService from '../service/payment-request-service';
+import PayoutRequestService from '../service/payout-request-service';
 import AuthenticationService from '../service/authentication-service';
 import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
@@ -56,6 +57,7 @@ import UserSearchService from '../service/user-search-service';
 import { getPointOfSaleRelation } from '../service/websocket/pos-relation-helper';
 import { parseGetContainerFilters } from './request/filters/container-filters';
 import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
+import { parsePayoutRequestStatuses } from './request/filters/payout-request-filters';
 import { parseGetProductFilters } from './request/filters/product-filters';
 import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
 import { parseGetTransferFilters } from './request/filters/transfer-filters';
@@ -94,7 +96,10 @@ import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
-import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError } from '../errors';
+import {
+  ConflictError, InvalidInputError, InvalidStateTransitionError, isRbacAssignmentError, NotFoundError, OpenDepositsError,
+  OpenPayoutRequestError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError,
+} from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
@@ -288,6 +293,13 @@ export default class UserController extends BaseController {
           handler: this.updateUser.bind(this),
         },
       },
+      '/:id(\\d+)/reopen': {
+        POST: {
+          // Always `all`: a token issued before an organ was closed still lists that organ.
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'User', ['*']),
+          handler: this.reopenUser.bind(this),
+        },
+      },
       '/:id(\\d+)/export': {
         GET: {
           policy: async (req) => this.roleManager.can(
@@ -419,6 +431,15 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', UserController.getRelation(req), 'PaymentRequest', ['*'],
           ),
           handler: this.getUsersPaymentRequests.bind(this),
+        },
+      },
+      '/:id(\\d+)/payout-requests': {
+        GET: {
+          policy: async (req) => this.roleManager.can(
+            req.token.roles, 'get', UserController.getRelation(req), 'PayoutRequest', ['*'],
+          ),
+          handler: this.getUsersPayoutRequests.bind(this),
+          restrictions: { ownBeforeTOS: UserController.getRelation },
         },
       },
       '/:id(\\d+)/financial-mutations': {
@@ -1022,7 +1043,7 @@ export default class UserController extends BaseController {
    * @return {UserResponse} 200 - New user
    * @return {UserErrorResponse} 400 - Bad request
    * @return {UserErrorResponse} 404 - User not found
-   * @return {UserErrorResponse} 409 - Email already in use by another local account
+   * @return {UserErrorResponse} 409 - Email already in use by another local account (`EMAIL_ALREADY_IN_USE`), or `active: true` while a payout request of the user waits for a decision (`PAYOUT_REQUEST_OPEN`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
@@ -1082,6 +1103,10 @@ export default class UserController extends BaseController {
       await this.hideForbiddenEmails(req, UserController.getRelation(req), [response]);
       res.status(200).json(response);
     } catch (error) {
+      if (error instanceof OpenPayoutRequestError) {
+        sendError<UserErrorResponse>(res, 409, 'PAYOUT_REQUEST_OPEN', 'Cannot make a user active while their payout request is open.');
+        return;
+      }
       this.logger.error('user.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -1131,6 +1156,50 @@ export default class UserController extends BaseController {
   }
 
   /**
+   * POST /users/{id}/reopen
+   * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+   * @operationId reopenUser
+   * @tags users - Operations of the user controller
+   * @param {integer} id.path.required - The id of the user
+   * @security JWT
+   * @return {UserResponse} 200 - The reopened user
+   * @return {UserErrorResponse} 400 - The user belongs to a point of sale (`INVALID_USER_TYPE`)
+   * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {UserErrorResponse} 409 - The user is not deleted (`USER_NOT_DELETED`), or another local account uses the email address (`EMAIL_ALREADY_IN_USE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async reopenUser(req: RequestWithToken, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    this.logger.trace('user.reopen', { id });
+
+    try {
+      const user = await new UserService().reopenUser(id, req.token.user);
+      const response = UserService.asUserResponse(user, true, await new TermsOfServiceService().getUserTosStatus(user));
+      await this.hideForbiddenEmails(req, 'all', [response]);
+      res.status(200).json(response);
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
+        return;
+      }
+      if (error instanceof InvalidInputError) {
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', error.message);
+        return;
+      }
+      if (error instanceof InvalidStateTransitionError) {
+        sendError<UserErrorResponse>(res, 409, 'USER_NOT_DELETED', 'The user is not deleted.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<UserErrorResponse>(res, 409, 'EMAIL_ALREADY_IN_USE', error.message);
+        return;
+      }
+      this.logger.error('user.reopen.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
    * GET /users/nfc/{nfcCode}
    * @summary Get a user using the nfc code
    * @operationId findUserNfc
@@ -1172,7 +1241,7 @@ export default class UserController extends BaseController {
    * @param {AcceptTosRequest} request.body.required - "Tosrequest body"
    * @security JWT
    * @return 204 - ToS accepted
-   * @return {AcceptTosErrorResponse} 409 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), or this version was already accepted (`ALREADY_ACCEPTED`)
+   * @return {AcceptTosErrorResponse} 409 - Given version is not the current TOS version (`NOT_CURRENT_VERSION`), this version was already accepted (`ALREADY_ACCEPTED`), or a payout request of the user that closes their account waits for a decision (`PAYOUT_REQUEST_OPEN`)
    * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
@@ -1209,6 +1278,10 @@ export default class UserController extends BaseController {
           return;
       }
     } catch (error) {
+      if (error instanceof OpenPayoutRequestError) {
+        sendError<AcceptTosErrorResponse>(res, 409, 'PAYOUT_REQUEST_OPEN', 'Cancel the payout request that closes your account first.');
+        return;
+      }
       this.logger.error('user.accept_tos.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -1702,6 +1775,49 @@ export default class UserController extends BaseController {
       res.json(toResponse(records, count, pagination));
     } catch (e) {
       this.logger.error('user.get_payment_requests.failed', e);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /users/{id}/payout-requests
+   * @summary Get the payout requests of the given user, the most recent status change first.
+   *   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
+   * @operationId getUsersPayoutRequests
+   * @tags users - Operations of the user controller
+   * @param {integer} id.path.required - The id of the user who requested the payouts.
+   * @param {Array<string>} status.query - enum:CREATED,APPROVED,DENIED,CANCELLED - Current status of the payout requests (OR relation)
+   * @param {integer} take.query - How many payout requests the endpoint should return
+   * @param {integer} skip.query - How many payout requests should be skipped (for pagination)
+   * @security JWT
+   * @return {PaginatedBasePayoutRequestResponse} 200 - Payout requests of the user
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - Unknown user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getUsersPayoutRequests(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('user.get_payout_requests', { id });
+
+    const query = this.parseQueryOrRespond(res, () => ({
+      status: parsePayoutRequestStatuses(req),
+      pagination: parseRequestPagination(req),
+    }));
+    if (!query) return;
+    const { status, pagination } = query;
+
+    try {
+      // Include deleted users so admins can audit closed accounts.
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
+      if (!user) return;
+
+      const [rows, count] = await new PayoutRequestService().getPayoutRequests(
+        { requestedById: user.id, status }, pagination,
+      );
+      const records = rows.map((r) => PayoutRequestService.asBasePayoutRequestResponse(r));
+      res.json(toResponse(records, count, pagination));
+    } catch (e) {
+      this.logger.error('user.get_payout_requests.failed', e);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

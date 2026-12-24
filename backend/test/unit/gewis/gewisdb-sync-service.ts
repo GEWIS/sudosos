@@ -33,6 +33,8 @@ import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import UserService from '../../../src/service/user-service';
 import Redis from 'ioredis';
+import PayoutRequestService from '../../../src/service/payout-request-service';
+import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 
 async function createMemberUser(user: User, memberId: number): Promise<MemberUser> {
@@ -338,6 +340,56 @@ describe('GewisDBSyncService', () => {
         });
     }); 
 
+    describe('with a waiting payout request', () => {
+      const requestPayout = (user: User) => new PayoutRequestService().createPayoutRequest({
+        forId: user.id, bankAccountName: 'Payout Sync', bankAccountNumber: 'NL22ABNA0528195913',
+      }, user);
+      const respondWith = (update: MemberAllAttributes) => membersApiStub.membersLidnrGet
+        .resolves({ data: { data: update } } as any);
+      const syncEntries = (id: number) => AuditLogEntry.countBy({
+        entityType: AuditEntityType.USER, entityId: String(id), systemActor: SystemActor.GEWISDB_SYNC,
+      });
+
+      it('should write nothing when only `active` differs, and update the other fields', async () => {
+        const user = await (await (await UserFactory()).addBalance(500)).get();
+        const memberUser = await createMemberUser(user, 990001);
+        const { id } = await requestPayout(user);
+        const before = await User.findOneBy({ id: user.id });
+        const update = toWebResponse(memberUser);
+        respondWith(update);
+
+        expect(await syncService.sync(before)).to.be.true;
+        const unchanged = await User.findOneBy({ id: user.id });
+        expect(unchanged).to.deep.include({ active: false, version: before.version, updatedAt: before.updatedAt });
+        expect(await syncEntries(user.id)).to.equal(0);
+
+        respondWith({ ...update, given_name: 'Renamed' });
+        await syncService.sync(unchanged);
+        expect(await User.findOneBy({ id: user.id })).to.deep.include({ active: false, firstName: 'Renamed' });
+        expect(await syncEntries(user.id)).to.equal(1);
+
+        await new PayoutRequestService().updateStatus(id, PayoutRequestState.APPROVED, user, {
+          amount: 500, currency: 'EUR', precision: 2,
+        });
+        await syncService.sync(unchanged);
+        expect((await User.findOneBy({ id: user.id })).active).to.be.true;
+      });
+
+      it('should not undo a request that is made after the user was loaded', async () => {
+        const user = await (await (await UserFactory()).addBalance(500)).get();
+        const memberUser = await createMemberUser(user, 990002);
+        const update = { ...toWebResponse(memberUser), given_name: 'Renamed' };
+        membersApiStub.membersLidnrGet.callsFake(async () => {
+          await requestPayout(user);
+          return { data: { data: update } } as any;
+        });
+
+        await syncService.sync(user);
+
+        expect(await User.findOneBy({ id: user.id })).to.deep.include({ active: false, firstName: 'Renamed' });
+      });
+    });
+
     describe('down', () => {
       it('should correctly delete the user', async () => {
         await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
@@ -439,6 +491,26 @@ describe('GewisDBSyncService', () => {
             expect(rootStubs.queueAdd.callCount).to.be.equal(1);
           },
         );
+      });
+      [true, false].forEach((active) => {
+        it(`should ${active ? '' : 'not '}notify a user who became ${active ? 'active' : 'inactive'} after the sync loaded them`, async () => {
+          await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+          await inUserContext(
+            await (await UserFactory()).clone(1),
+            async (user: User) => {
+              await createMemberUser(user, user.id);
+              await generateBalance(100, user.id);
+              await User.update(user.id, { active: !active });
+              const loaded = await User.findOneByOrFail({ id: user.id });
+              await User.update(user.id, { active });
+
+              await syncService.down(loaded);
+
+              expect((await User.findOneByOrFail({ id: user.id })).active).to.be.false;
+              expect(rootStubs.queueAdd.callCount).to.equal(active ? 1 : 0);
+            },
+          );
+        });
       });
       it('should not fail or notify when the user was removed during the sync', async () => {
         await serverSettingsStore.setSetting('allowGewisSyncDelete', true);

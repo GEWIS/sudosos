@@ -23,6 +23,8 @@ import {
   InactiveAdministrativeCostNotificationOptions,
   MembershipExpiryNotificationOptions,
   PaymentRequestCreatedOptions,
+  PayoutRequestApprovedOptions,
+  PayoutRequestDeniedOptions,
   TransactionNotificationOptions,
   UserDebtNotificationOptions,
   UserDebtReminderOptions,
@@ -54,6 +56,8 @@ import UserTypeUpdatedWithReset from '../../mailer/messages/user-type-updated-wi
 import UserNearExpiration from '../../mailer/messages/user-near-expiration';
 import UserAccountExpired from '../../mailer/messages/user-account-expired';
 import PaymentRequestCreated from '../../mailer/messages/payment-request-created';
+import PayoutRequestApproved from '../../mailer/messages/payout-request-approved';
+import PayoutRequestDenied from '../../mailer/messages/payout-request-denied';
 
 export const ChangedPinTemplate = new EmailTemplate(
   (params: ChangedPinOptions) => new ChangedPin(params),
@@ -77,6 +81,14 @@ export const PasswordResetTemplate = new EmailTemplate(
 
 export const PaymentRequestCreatedTemplate = new EmailTemplate(
   (params: PaymentRequestCreatedOptions) => new PaymentRequestCreated(params),
+);
+
+export const PayoutRequestApprovedTemplate = new EmailTemplate(
+  (params: PayoutRequestApprovedOptions) => new PayoutRequestApproved(params),
+);
+
+export const PayoutRequestDeniedTemplate = new EmailTemplate(
+  (params: PayoutRequestDeniedOptions) => new PayoutRequestDenied(params),
 );
 
 export const UserDebtNotificationTemplate = new EmailTemplate(

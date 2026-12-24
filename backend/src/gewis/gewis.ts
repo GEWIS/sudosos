@@ -92,7 +92,8 @@ export default class Gewis extends WithManager {
 
   /**
    * Finds the member user belonging to a GEWIS Web token, or creates it if it does not exist yet.
-   * Existing users are updated with the token data and re-activated.
+   * Existing users are updated with the token data and re-activated, but not re-activated while a
+   * payout request of theirs waits for a decision.
    * @param token - The verified GEWIS Web token.
    * @returns the member user, or undefined if the user is deleted.
    */
@@ -101,17 +102,16 @@ export default class Gewis extends WithManager {
       where: { memberId: Number(token.sub) },
       relations: UserService.getRelations<MemberUser>(),
     });
-    // Reject before updateUser below re-activates the account
-    if (memberUser?.user.deleted) return undefined;
 
     if (!memberUser) {
       this.logger.info('authentication.gewisweb_user_created');
       memberUser = await this.createUserFromWeb(token);
     } else {
-      const update = webResponseToUpdate(token);
-      memberUser.user = await new UserService(this.manager).updateUser(
-        memberUser.user.id, { ...update, active: true }, memberUser.user,
+      const user = await new UserService(this.manager).updateAndActivate(
+        memberUser.user.id, webResponseToUpdate(token), memberUser.user,
       );
+      if (!user) return undefined;
+      memberUser.user = user;
     }
 
     // If a LOCAL_USER authenticates through GEWIS, implicitly convert the account back to a MEMBER account

@@ -112,7 +112,10 @@
         "details": "Uitbetalingsdetails #{payoutId}",
         "approvedBy": "Goedgekeurd door {approvedBy}",
         "approve": "Goedkeuren",
-        "deny": "Afwijzen"
+        "deny": "Afwijzen",
+        "closesAccount": "Deze gebruiker gaat niet akkoord met de gebruiksvoorwaarden. Goedkeuren sluit ook het account.",
+        "amountChanged": "Het bedrag is veranderd",
+        "amountChangedDetail": "Het saldo van deze gebruiker is veranderd terwijl het verzoek openstond. Er is niets uitbetaald. Controleer het nieuwe bedrag en keur het opnieuw goed."
       },
       "write-offs": {
         "title": "Afschrijvingen",
@@ -134,8 +137,7 @@
           "for": "Voor",
           "currentBalance": "Gebruiker heeft een huidig saldo van {balance}",
           "bankAccountNumber": "Bankrekeningnummer",
-          "bankAccountName": "Naam bankrekening",
-          "amountTooHigh": "Het bedrag is hoger dan het saldo van de gebruiker"
+          "bankAccountName": "Naam bankrekening"
         },
         "invoice": {
           "reference": "Referentie",

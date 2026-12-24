@@ -29,28 +29,28 @@ import QueryFilter from '../../../helpers/query-filter';
 import { PayoutRequestState } from '../../../entity/transactions/payout/payout-request-status';
 import { PayoutRequestFilters } from '../../../service/payout-request-service';
 
-export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequestFilters {
-  const statuses = Object.values(PayoutRequestState);
-  let parsedStatus;
-  if (req.query.status != null) {
-    if (!Array.isArray(req.query.status)) {
-      parsedStatus = [req.query.status];
-    } else {
-      parsedStatus = req.query.status;
-    }
-    parsedStatus.forEach((status) => {
-      if (!statuses.includes(status as PayoutRequestState)) throw new InvalidInputError('status is not of type PayoutRequestState');
-    });
-    parsedStatus = parsedStatus as PayoutRequestState[];
-  } else {
-    parsedStatus = undefined;
-  }
+/**
+ * Parses the `status` query parameter, which may be repeated.
+ * @returns `undefined` if no status is given.
+ * @throws InvalidInputError when a value is not a payout request state.
+ */
+export function parsePayoutRequestStatuses(req: RequestWithToken): PayoutRequestState[] | undefined {
+  if (req.query.status == null) return undefined;
 
+  const states = Object.values(PayoutRequestState);
+  const parsedStatus = [req.query.status].flat() as PayoutRequestState[];
+  parsedStatus.forEach((status) => {
+    if (!states.includes(status)) throw new InvalidInputError('status is not of type PayoutRequestState');
+  });
+  return parsedStatus;
+}
+
+export function parseGetPayoutRequestsFilters(req: RequestWithToken): PayoutRequestFilters {
   return {
     requestedById: QueryFilter.extractUndefinedNumberOrArray(req.query.requestedById),
     approvedById: QueryFilter.extractUndefinedNumberOrArray(req.query.approvedById),
     fromDate: asDate(req.query.fromDate),
     tillDate: asDate(req.query.tillDate),
-    status: parsedStatus,
+    status: parsePayoutRequestStatuses(req),
   };
 }

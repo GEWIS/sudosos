@@ -215,6 +215,22 @@ describe('PaymentRequestPublicController', (): void => {
       }
     });
 
+    it('should return 409 USER_INACTIVE when the beneficiary is inactive and does not owe the amount', async () => {
+      const beneficiary = await User.save({ firstName: 'Alumnus', type: UserType.MEMBER, active: false } as User);
+      const stale = await Object.assign(new PaymentRequest(), {
+        for: beneficiary,
+        createdBy: ctx.adminUser,
+        amount: DineroTransformer.Instance.from(900),
+        expiresAt: new Date(Date.now() + 86400000),
+      }).save();
+
+      const res = await request(ctx.app).post(`/public/payment-requests/${stale.id}/start`);
+
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_INACTIVE');
+      expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+    });
+
     // The service rejects non-PENDING requests before any Stripe call, so these
     // 409 cases do not depend on Stripe credentials being present.
     it('should return 409 when request is CANCELLED', async () => {

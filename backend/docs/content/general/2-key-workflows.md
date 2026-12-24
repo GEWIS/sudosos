@@ -124,7 +124,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - Member tops up their balance via Stripe.
 
 **API surface**
-- `POST /stripe/deposits` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment. The balance cap still applies.
+- `POST /stripe/deposits` requires `amount` in safe integer minor units, with the server currency and precision. A 400 includes `code` (`AMOUNT_TOO_LOW` or `AMOUNT_TOO_HIGH`) and `message`. The minimum allows exact debt repayment, except for a debt under €0.50, which Stripe cannot charge. The balance cap still applies. A 409 `USER_INACTIVE` means that the account may not start this payment now (see the checks below).
 - `GET /stripe/deposits/{depositId}` uses the deposit `id` from creation. It requires `get:own:Transfer:*` and returns 404 for unknown or other recipients' deposits, including for admins.
 - Only `POSTED` returns a `transferId`: success must agree with a linked credit from outside SudoSOS to the recipient for the exact amount. Missing or conflicting evidence stays `PENDING`. Explicit processing, failure and cancellation return `PROCESSING`, `FAILED` and `CANCELLED`. A failure only ends one attempt: Stripe can still complete or cancel the same payment intent, for example when the member tries another card, and that outcome replaces `FAILED`. A success after a failure is credited.
 - `POST /stripe/webhook` (Stripe notifies the backend about payment intent updates)
@@ -137,6 +137,8 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 
 **Critical checks**
 - webhook event authenticity (signature verification)
+- inactive accounts: an inactive account can only pay off its exact debt, by top-up or payment link, and never adds money. `PaymentStartService.assertMayStart` checks this with the user locked, before the payment intent is created and again when it is saved. It answers 409 `USER_INACTIVE` for any other amount, at a balance of €0.00 or more, and while another deposit or payment-link intent of the account is open. Repeating a start with the same `Idempotency-Key`, or resuming the same payment link, does not count as another payment. An unpaid checkout of more than an hour old does not count either: it is cancelled at Stripe before the next payment starts
+- waiting payout requests: no deposit or payment link can start for an account with a payout request in state `CREATED`, active or not (409 `USER_INACTIVE`). Repeating or resuming a start that can still be paid is refused too
 - event routing: only accept events intended for this service
 - idempotency: the same Stripe event may be delivered multiple times
 - a success that cannot be booked: the credit and the `SUCCEEDED` status roll back together, the webhook answers 500 and Stripe delivers the event again. `StripePaymentIntent.settlementFailedAt` holds the first failure until a delivery books the payment, and the audit log gets one `stripe_deposit.settle_failed`, `terminal_payment.settle_failed` or `payment_request.settle_failed` with the Stripe id. A success after a stored cancellation is recorded the same way, but it answers 204 and is never booked, so it needs a manual refund in Stripe
@@ -201,6 +203,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 **Critical checks**
 - amount is fixed at creation — a corrected amount means cancelling and creating a fresh request
 - the amount must be at least 0.50 euro, the smallest charge Stripe accepts, and in the system currency and precision (`400 INVALID_AMOUNT`)
+- a request for an inactive user must be for their exact debt, when it is created and each time its payment starts. A link that no longer matches the debt answers `409 USER_INACTIVE`, and so does every link while a payout request of the beneficiary waits. The deposit checks above have the full rule. Marking a request fulfilled does not start a payment, so it is not limited
 - a request of a deleted user cannot be marked fulfilled (`409 USER_DELETED`), because that would credit a closed account
 - the email is mandatory, so notification preferences cannot turn it off. It links to `/pay/{id}` on the frontend. A beneficiary without an email address, or a failed email, does not undo the request: the response then has `emailSent: false` and the creator shares the link
 - `startPayment` rejects non-`PENDING` requests. Starting again returns the checkout that is still open, on any device, so a request has one payable intent; while a payment is processing it answers `409 PAYMENT_IN_PROGRESS`.
@@ -216,31 +219,61 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 ## Payout request (withdraw balance)
 
 **Trigger + actor**
-- Member requests a payout of part of their balance; admin approves and processes it.
+- Member requests a payout of their full balance; admin approves and processes it. Nobody chooses an amount.
 
 **API surface**
 - `POST /payout-requests` (create request)
-- `POST /payout-requests/:id/approve` (treasurer approves the request)
+- `POST /payout-requests/:id/approve` (treasurer approves the request, with the `amount` they saw)
 - `POST /payout-requests/:id/deny` (treasurer denies the request)
 - `POST /payout-requests/:id/cancel` (requester cancels their own request)
-- `GET /payout-requests` and `GET /payout-requests/:id` (read)
+- `GET /payout-requests` (admin only: list all)
+- `GET /users/:id/payout-requests` (admin for any user, others only for themselves with an `own` grant)
+- `GET /payout-requests/:id` (read a single request; admin sees all, user sees own)
 - `GET /payout-requests/:id/pdf/download` (download the PDF of an approved request)
+
+The default `User` role grants `get`, `create` and `update` on `PayoutRequest` with relation `own`. With these, members can create, read and cancel their own request and download its PDF. The full list, approving, denying and creating a request for someone else need relation `all`. A login at a point of sale cannot use any of these endpoints. Organs and invoice accounts have the `User` role too, but their own request is refused (see the checks below).
 
 **Entities touched**
 - `PayoutRequest` and `PayoutRequestStatus` records
 - payout transfers (user → void) that move money out of the user account
+- `User.active` of the requester
+- unpaid `StripeDeposit` and payment request intents of the requester, which are cancelled at Stripe
+
+**Someone who does not accept the terms**
+- Someone who has not accepted the current terms of service can still get their money back. For themselves, they can use `POST /payout-requests`, `GET /users/:id/payout-requests`, `GET /payout-requests/:id`, `POST /payout-requests/:id/cancel` and `GET /balances`. Anything for or of someone else answers 403 `TOS_NOT_ACCEPTED`, also with an `all` grant and also for an id that does not exist. The PDF, the full list, approving and denying stay closed.
+- With `closeAccount: true` in `POST /payout-requests`, approving the request also closes the account. This is only for your own account and only while you have not accepted the current terms, otherwise 400 `CLOSE_ACCOUNT_NOT_ALLOWED`. The service reads this from the database, because a token can be out of date.
+- While a request with `closeAccount` waits, `POST /users/accept-tos` answers 409 `PAYOUT_REQUEST_OPEN`. Cancel the request first. A request without `closeAccount` does not block it.
+- Approving a request with `closeAccount` first checks the request and the amount, then cancels unpaid deposits and payment links at Stripe, outside the transaction. If one is processing or paid but not credited yet, the answer is 409 `DEPOSIT_PENDING` and nothing changes. The transaction locks the user, checks again, saves `APPROVED`, makes the transfer, closes the account with `UserService.closeUser` and writes a `user.delete` audit entry. Closing the account before `APPROVED` is saved would cancel the request itself.
+- After that the requester cannot sign in anymore and their tokens are refused. The approved request, its PDF and the data export of the user stay available to administrators.
+- Denying or cancelling closes nothing and restores the account like any other request.
+
+**The account while a request waits**
+- Creating a request makes the requester inactive in the same transaction, so they cannot buy. Only `active` changes; `canGoIntoDebt` and the NFC card stay as they are. `PayoutRequest.requesterWasActive` stores whether the account was active.
+- Nothing makes the account active before the request is handled. A GEWIS Web sign-in, the GEWISDB sync and the LDAP sync still update the other fields (`UserService.updateAndActivate`). `PATCH /users/:id` with `active: true` answers 409 `PAYOUT_REQUEST_OPEN`.
+- Denying or cancelling makes the account active again, but only if it was active before the request. If the membership ended or the account expired in the meantime, the nightly job makes it inactive again and sends its usual email.
+- After an approval the account stays inactive, unless the request also closed it. A current member becomes active at the next GEWIS Web sign-in or GEWISDB sync. A local user stays inactive until an administrator changes that.
 
 **Critical checks**
-- the amount is positive and in the system currency and precision
 - the bank account number is a valid IBAN from any country supported by `validator`'s `isIBAN`, including its check digits
 - the bank account name is not blank and at most 255 characters
-- the requester is a member, local user or local admin; organs are paid out through seller payouts and invoice accounts are settled with invoices
-- user has sufficient balance at request time and at approval time
+- creating a request checks in this order: `USER_NOT_FOUND`, `INVALID_USER_TYPE`, `CLOSE_ACCOUNT_NOT_ALLOWED`, `OPEN_REQUEST_EXISTS`, `INSUFFICIENT_BALANCE`, `DEPOSIT_PENDING`
+- the requester is a member or local user, otherwise 400 `INVALID_USER_TYPE`. An inactive local admin cannot sign in, so a request would lock them out. Organs are paid out through seller payouts and invoice accounts are settled with invoices.
+- no open top-ups: unpaid deposits and payment links of the requester are cancelled at Stripe. If one is processing or paid but not credited yet, the answer is 409 `DEPOSIT_PENDING` and the account stays active. A cancellation cannot be undone, so the order is: check the user type, the waiting request and the balance; cancel at Stripe, outside the transaction; lock the user and check everything again, also for a payment that started in between.
+- a new request is refused while one is waiting for a decision, whoever creates it; a second one answers 409 `OPEN_REQUEST_EXISTS`. After an approval, denial or cancellation a new one is allowed.
+- the balance is above zero at request time and at approval time, otherwise 409 `INSUFFICIENT_BALANCE`
+- an approval pays out the exact balance at that moment, read with the user locked, so the balance is zero afterwards. If it is not the `amount` that the treasurer sent, the answer is 409 `AMOUNT_CHANGED` and nothing changes. The order of the checks is: `INVALID_STATE_TRANSITION`, `USER_DELETED`, `INSUFFICIENT_BALANCE`, `AMOUNT_CHANGED`, and for a request with `closeAccount` then `DEPOSIT_PENDING`.
+- `amount` in every response is the current balance while the request waits, also when that is zero or negative. Approving, denying or cancelling stores the balance of that moment, and later changes of the balance no longer count.
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request
 - only an `APPROVED` request has a PDF, because the PDF states that the money was paid out; any other state answers `409`
-- account closure: `UserService.closeUser` cancels the open requests of a user it deletes, in the same transaction. Approving a request of a deleted user answers 409 `USER_DELETED`, also when a late deposit credited the account. Denying it is still possible.
+- account closure: `UserService.closeUser` cancels the open requests of a user it deletes, in the same transaction, and the account stays inactive. Approving a request of a deleted user answers 409 `USER_DELETED`, also when a late deposit credited the account. Denying it is still possible.
 - every status in `GET /payout-requests/:id` names who set it in `changedBy`. It is absent when a sync deleted the requester, or for older statuses that are not in the audit log.
+
+**Emails**
+- The requester gets a `PayoutRequestApproved` or `PayoutRequestDenied` email, also when their account is inactive. Both are mandatory, so notification preferences cannot turn them off. Creating or cancelling a request sends no email.
+- The approval email says that the treasurer makes the bank transfer by hand. SudoSOS does not know whether that transfer was made, so the email never says that the money was sent. When the approval closed the account, the email says that too.
+- The denial email gives the address in `FINANCIAL_RESPONSIBLE` for questions. Without that setting it names the treasurer without an address.
+- The email is sent after the commit. A failed email, or a requester without an email address, does not undo the approval or denial.
 
 ## Fine round (debt warnings and fines)
 
@@ -293,6 +326,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - **Charge:** `GET /inactive-administrative-costs/eligible-users` lists users without activity for 3 years or more that were warned at least a year ago and not charged in the last year. `POST /inactive-administrative-costs/handout` charges and emails them.
 - After the first charge, the user is charged every year until the balance is 0 EUR, without a new warning.
 - New activity starts the cycle over: the user is warned again before the next charge.
+- Both emails say how to avoid the costs. An active user can buy something or top up. An inactive account can do neither, so its email says to ask the treasurer for a payout.
 
 **Entities touched**
 - `InactiveAdministrativeCost`, `User`

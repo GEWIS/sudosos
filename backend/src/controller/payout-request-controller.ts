@@ -32,9 +32,11 @@ import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import PayoutRequestService from '../service/payout-request-service';
 import { parseGetPayoutRequestsFilters } from './request/filters/payout-request-filters';
 import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
-import PayoutRequestRequest from './request/payout-request-request';
+import PayoutRequestRequest, { ApprovePayoutRequestRequest } from './request/payout-request-request';
+import { DineroObject } from './response/dinero-object';
 import {
-  ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError, PdfError,
+  CloseAccountNotAllowedError, ConflictError, InsufficientBalanceError, InvalidInputError,
+  InvalidStateTransitionError, NotFoundError, OpenDepositsError, OpenPayoutRequestError, PayoutAmountChangedError, PdfError,
 } from '../errors';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { payoutRequestRequestSpec } from './request/validators/payout-request-request-spec';
@@ -70,12 +72,14 @@ export default class PayoutRequestController extends BaseController {
           body: { modelName: 'PayoutRequestRequest' },
           policy: async (req) => this.roleManager.can(req.token.roles, 'create', PayoutRequestController.postRelation(req), 'PayoutRequest', ['*']),
           handler: this.createPayoutRequest.bind(this),
+          restrictions: { ownBeforeTOS: PayoutRequestController.postRelation },
         },
       },
       '/:id(\\d+)': {
         GET: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'get', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
           handler: this.returnSinglePayoutRequest.bind(this),
+          restrictions: { ownBeforeTOS: PayoutRequestController.getRelation },
         },
       },
       '/:id(\\d+)/pdf/download': {
@@ -86,6 +90,7 @@ export default class PayoutRequestController extends BaseController {
       },
       '/:id(\\d+)/approve': {
         POST: {
+          // No body model: its validation would answer VALIDATION_ERROR instead of INVALID_AMOUNT.
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', 'all', 'PayoutRequest', ['*']),
           handler: this.approvePayoutRequest.bind(this),
         },
@@ -100,6 +105,7 @@ export default class PayoutRequestController extends BaseController {
         POST: {
           policy: async (req) => this.roleManager.can(req.token.roles, 'update', await PayoutRequestController.getRelation(req), 'PayoutRequest', ['*']),
           handler: this.cancelPayoutRequest.bind(this),
+          restrictions: { ownBeforeTOS: PayoutRequestController.getRelation },
         },
       },
     };
@@ -164,7 +170,7 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * GET /payout-requests/{id}
-   * @summary Get a single payout request
+   * @summary Get a single payout request. Your own is available before you accept the terms of service.
    * @operationId getSinglePayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {integer} id.path.required - The ID of the payout request object that should be returned
@@ -197,28 +203,20 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * POST /payout-requests
-   * @summary Create a new payout request
+   * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
    * @operationId createPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {PayoutRequestRequest} request.body.required - New payout request
    * @security JWT
    * @return {PayoutRequestResponse} 201 - The created payout request.
-   * @return {ValidationResponse|PayoutRequestErrorResponse} 400 - Validation error, amount not positive or not in the system currency and precision (`INVALID_AMOUNT`), or user type cannot request payouts (`INVALID_USER_TYPE`)
+   * @return {ValidationResponse|PayoutRequestErrorResponse} 400 - Validation error, user type cannot request payouts (`INVALID_USER_TYPE`), or `closeAccount` for someone else or for a user who does not have to accept the current terms of service anymore (`CLOSE_ACCOUNT_NOT_ALLOWED`)
    * @return {PayoutRequestErrorResponse} 404 - User does not exist (`USER_NOT_FOUND`)
-   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
+   * @return {PayoutRequestErrorResponse} 409 - The user already has a request waiting for a decision (`OPEN_REQUEST_EXISTS`), their balance is zero or less (`INSUFFICIENT_BALANCE`), or a top-up or payment link to them is still being processed (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as PayoutRequestRequest;
     this.logger.trace('payout_request.create', { forId: body.forId });
-
-    if (!body.amount || !Number.isInteger(body.amount.amount) || body.amount.amount <= 0
-      || body.amount.precision !== dinero.defaultPrecision
-      || body.amount.currency !== dinero.defaultCurrency) {
-      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_AMOUNT',
-        `Amount must be a positive integer in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`);
-      return;
-    }
 
     try {
       const payoutRequest = await new PayoutRequestService().createPayoutRequest(body, req.token.user);
@@ -228,12 +226,24 @@ export default class PayoutRequestController extends BaseController {
         sendError<PayoutRequestErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
         return;
       }
+      if (e instanceof CloseAccountNotAllowedError) {
+        sendError<PayoutRequestErrorResponse>(res, 400, 'CLOSE_ACCOUNT_NOT_ALLOWED', 'You can only close your own account, and only before you accept the current Terms of Service.');
+        return;
+      }
       if (e instanceof InvalidInputError) {
         sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_USER_TYPE', e.message);
         return;
       }
+      if (e instanceof OpenPayoutRequestError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'OPEN_REQUEST_EXISTS', 'This user already has an open payout request.');
+        return;
+      }
       if (e instanceof InsufficientBalanceError) {
         sendError<PayoutRequestErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        return;
+      }
+      if (e instanceof OpenDepositsError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'DEPOSIT_PENDING', e.message);
         return;
       }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
@@ -243,23 +253,35 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * POST /payout-requests/{id}/approve
-   * @summary Approve a payout request
+   * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
    * @operationId approvePayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {integer} id.path.required - The ID of the payout request object that should be approved
+   * @param {ApprovePayoutRequestRequest} request.body.required - The amount that the approver saw
    * @security JWT
    * @return {PayoutRequestResponse} 200 - The updated payout request
+   * @return {PayoutRequestErrorResponse} 400 - The amount is missing or not an integer in the system currency and precision (`INVALID_AMOUNT`)
    * @return {PayoutRequestErrorResponse} 404 - Nonexistent payout request id
-   * @return {PayoutRequestErrorResponse} 409 - Insufficient balance, deleted requester or invalid state transition (`INSUFFICIENT_BALANCE`, `USER_DELETED`, `INVALID_STATE_TRANSITION`)
+   * @return {PayoutRequestErrorResponse} 409 - Checked in this order: the request is already handled (`INVALID_STATE_TRANSITION`), the requester is deleted (`USER_DELETED`), their balance is zero or less (`INSUFFICIENT_BALANCE`), their balance is not the given amount (`AMOUNT_CHANGED`), or the request closes the account and a top-up or payment link to it is still being processed (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async approvePayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
-    await this.transitionPayoutRequest(req, res, PayoutRequestState.APPROVED, 'approve');
+    const { amount } = getRequestBody<ApprovePayoutRequestRequest>(req);
+    // An amount of zero or less is valid here: the approver can have seen that balance.
+    if (!Number.isInteger(amount?.amount)
+      || amount.precision !== dinero.defaultPrecision
+      || amount.currency !== dinero.defaultCurrency) {
+      sendError<PayoutRequestErrorResponse>(res, 400, 'INVALID_AMOUNT',
+        `Amount must be an integer in ${dinero.defaultCurrency} with precision ${dinero.defaultPrecision}.`);
+      return;
+    }
+
+    await this.transitionPayoutRequest(req, res, PayoutRequestState.APPROVED, 'approve', amount);
   }
 
   /**
    * POST /payout-requests/{id}/deny
-   * @summary Deny a payout request
+   * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
    * @operationId denyPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {integer} id.path.required - The ID of the payout request object that should be denied
@@ -275,7 +297,7 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * POST /payout-requests/{id}/cancel
-   * @summary Cancel a payout request
+   * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
    * @operationId cancelPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {integer} id.path.required - The ID of the payout request object that should be cancelled
@@ -291,7 +313,7 @@ export default class PayoutRequestController extends BaseController {
   }
 
   private async transitionPayoutRequest(
-    req: RequestWithToken, res: Response, state: PayoutRequestState, action: string,
+    req: RequestWithToken, res: Response, state: PayoutRequestState, action: string, seenAmount?: DineroObject,
   ): Promise<void> {
     const parameters = req.params;
     const id = parseInt(parameters.id, 10);
@@ -307,7 +329,7 @@ export default class PayoutRequestController extends BaseController {
         }
       }
 
-      const updatedPayoutRequest = await service.updateStatus(id, state, req.token.user);
+      const updatedPayoutRequest = await service.updateStatus(id, state, req.token.user, seenAmount);
       res.status(200).json(PayoutRequestService.asPayoutRequestResponse(updatedPayoutRequest));
     } catch (e) {
       if (e instanceof InsufficientBalanceError) {
@@ -316,6 +338,14 @@ export default class PayoutRequestController extends BaseController {
       }
       if (e instanceof InvalidStateTransitionError) {
         sendError<PayoutRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
+        return;
+      }
+      if (e instanceof PayoutAmountChangedError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'AMOUNT_CHANGED', 'The balance of the user is not the given amount anymore.');
+        return;
+      }
+      if (e instanceof OpenDepositsError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'DEPOSIT_PENDING', e.message);
         return;
       }
       if (e instanceof ConflictError) {

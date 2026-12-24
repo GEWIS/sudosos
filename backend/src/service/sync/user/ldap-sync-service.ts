@@ -97,34 +97,13 @@ export default class LdapSyncService extends UserSyncService {
     if (user.type === UserType.MEMBER) return true;
 
     if (!isDryRun) {
-      const before = {
-        firstName: user.firstName,
-        lastName: user.lastName,
-        canGoIntoDebt: user.canGoIntoDebt,
-        tosRequired: user.tosRequired,
-        active: user.active,
-      };
-      const after = {
-        firstName: ldapUser.displayName ?? user.firstName,
+      this.logger.trace('ldap_sync.update_user', { id: user.id });
+      await new UserService(this.manager).updateAndActivate(user.id, {
+        firstName: ldapUser.displayName ?? undefined,
         lastName: '',
         canGoIntoDebt: false,
         tosRequired: false,
-        active: true,
-      };
-      const changes = UserService.diffForAudit(before, after);
-      if (changes) {
-        this.logger.trace('ldap_sync.update_user', { id: user.id });
-        await runInTransaction(this.manager, async (manager) => {
-          Object.assign(user, after);
-          await manager.save(user);
-          await new AuditService(manager).log(SystemActor.LDAP_SYNC, {
-            action: AuditAction.USER_UPDATE,
-            entityType: AuditEntityType.USER,
-            entityId: user.id,
-            changes,
-          });
-        });
-      }
+      }, SystemActor.LDAP_SYNC);
     }
 
     return true;

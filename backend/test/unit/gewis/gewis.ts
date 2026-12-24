@@ -33,7 +33,9 @@ import userIsAsExpected from '../../helpers/authentication-helpers';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import MemberUser from '../../../src/entity/user/member-user';
 import Gewis from '../../../src/gewis/gewis';
-import { finishTestDB, restoreLDAPEnv, storeLDAPEnv } from '../../helpers/test-helpers';
+import generateBalance, { finishTestDB, restoreLDAPEnv, storeLDAPEnv } from '../../helpers/test-helpers';
+import PayoutRequestService from '../../../src/service/payout-request-service';
+import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
 import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
 import UserController from '../../../src/controller/user-controller';
@@ -389,6 +391,41 @@ describe('GEWIS Helper functions', async (): Promise<void> => {
           entityId: String(first.user.id),
         },
       })).to.equal(1);
+    });
+
+    const token = (sub: string, given_name: string) => ({
+      sub, given_name, family_name: 'Payout', email: 'web-payout@gewis.nl', is_18_plus: true, nonce: 'nonce',
+    } as GewiswebToken);
+    const requestPayout = async (user: User) => new PayoutRequestService().createPayoutRequest({
+      forId: user.id, bankAccountName: 'Web Payout', bankAccountNumber: 'NL22ABNA0528195913',
+    }, user);
+
+    it('should not make the account active while a payout request waits', async () => {
+      const { user } = await new Gewis().findOrCreateUserFromWeb(token('8902', 'Before'));
+      await generateBalance(500, user.id);
+      const { id } = await requestPayout(user);
+
+      const waiting = await new Gewis().findOrCreateUserFromWeb(token('8902', 'After'));
+      expect(waiting.user).to.deep.include({ firstName: 'After', active: false });
+      expect(await User.findOneBy({ id: user.id })).to.deep.include({ firstName: 'After', active: false });
+
+      await new PayoutRequestService().updateStatus(id, PayoutRequestState.APPROVED, ctx.users[0], {
+        amount: 500, currency: 'EUR', precision: 2,
+      });
+      expect((await User.findOneBy({ id: user.id })).active).to.be.false;
+      expect((await new Gewis().findOrCreateUserFromWeb(token('8902', 'After'))).user.active).to.be.true;
+      expect((await User.findOneBy({ id: user.id })).active).to.be.true;
+    });
+
+    it('should turn a local user into a member again without making them active while a payout request waits', async () => {
+      const { user } = await new Gewis().findOrCreateUserFromWeb(token('8903', 'Local'));
+      await generateBalance(500, user.id);
+      await User.update(user.id, { type: UserType.LOCAL_USER });
+      await requestPayout(user);
+
+      await new Gewis().findOrCreateUserFromWeb(token('8903', 'Local'));
+
+      expect(await User.findOneBy({ id: user.id })).to.deep.include({ type: UserType.MEMBER, active: false });
     });
   });
 });
