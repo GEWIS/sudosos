@@ -122,7 +122,7 @@ it.each([
     claims: { posId: 7 },
     visible: false,
   },
-])('gates the back office menu item for $label', async ({
+])('gates the backoffice menu item for $label', async ({
   type,
   permissions,
   hydrated,
@@ -136,7 +136,7 @@ it.each([
   const link = document.querySelector('a[href="/backoffice"]');
   expect(link !== null).toBe(visible);
   if (visible) {
-    expect(link?.textContent).toContain('Back office');
+    expect(link?.textContent).toContain('Backoffice');
     expect(link?.getAttribute('data-router-link')).toBeNull();
   }
 });

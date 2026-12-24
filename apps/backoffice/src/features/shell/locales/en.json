@@ -31,11 +31,11 @@
     "emptyBody": "Backoffice tools will appear here as sections are added."
   },
   "states": {
-    "loading": "Loading back office",
+    "loading": "Loading backoffice",
     "accessUnknownTitle": "Access unknown",
     "accessUnknownBody": "We could not check your permissions. Check your connection and try again.",
     "noAccessTitle": "No backoffice access",
-    "noAccessBody": "Your account does not have permission to open the SudoSOS back office."
+    "noAccessBody": "Your account does not have permission to open the SudoSOS backoffice."
   },
   "notFound": {
     "title": "Page not found",

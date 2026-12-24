@@ -52,7 +52,7 @@ test.describe('backoffice/shell', () => {
     }
   });
 
-  test('S1: A signed-in admin opens the back office from the wallet and returns to the wallet', async ({
+  test('S1: A signed-in admin opens the backoffice from the wallet and returns to the wallet', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -73,10 +73,10 @@ test.describe('backoffice/shell', () => {
     expect(walletToken).not.toBeNull();
 
     await wallet.accountMenu().click();
-    await expect(wallet.menuItem('Back office')).toBeVisible();
+    await expect(wallet.menuItem('Backoffice')).toBeVisible();
 
     const bootTraffic = backoffice.recordApiTraffic();
-    await wallet.menuItem('Back office').click();
+    await wallet.menuItem('Backoffice').click();
 
     await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
     expect(backoffice.pathname()).toMatch(/^\/backoffice\/?$/);
@@ -161,7 +161,7 @@ test.describe('backoffice/shell', () => {
     ).toHaveLength(1);
   });
 
-  test('S2: An ordinary member has no back office entry and sees a no-access screen on /backoffice', async ({
+  test('S2: An ordinary member has no backoffice entry and sees a no-access screen on /backoffice', async ({
     page,
   }) => {
     const user = await scenario.arrangeUser({
@@ -179,7 +179,7 @@ test.describe('backoffice/shell', () => {
 
     await wallet.accountMenu().click();
     await expect(wallet.menuItem('Sign out')).toBeVisible();
-    await expect(wallet.menuItem('Back office')).toHaveCount(0);
+    await expect(wallet.menuItem('Backoffice')).toHaveCount(0);
 
     const traffic = backoffice.recordApiTraffic();
     await backoffice.open('/backoffice');
@@ -202,7 +202,7 @@ test.describe('backoffice/shell', () => {
     await expect(wallet.signedInAs('Owen Ordinary')).toBeVisible();
   });
 
-  test('S3: A committee member sees back office access and only their active organs', async ({
+  test('S3: A committee member sees backoffice access and only their active organs', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -225,7 +225,7 @@ test.describe('backoffice/shell', () => {
     await expect(wallet.heading('Your balance')).toBeVisible();
 
     await wallet.accountMenu().click();
-    await expect(wallet.menuItem('Back office')).toBeVisible();
+    await expect(wallet.menuItem('Backoffice')).toBeVisible();
 
     const traffic = backoffice.recordApiTraffic();
     const refreshResponsePromise = page.waitForResponse(
@@ -234,7 +234,7 @@ test.describe('backoffice/shell', () => {
         res.request().method() === 'GET' &&
         res.status() === 200,
     );
-    await wallet.menuItem('Back office').click();
+    await wallet.menuItem('Backoffice').click();
 
     const refreshResponse = await refreshResponsePromise;
     const refreshPayload = (await refreshResponse.json()) as {
@@ -291,10 +291,10 @@ test.describe('backoffice/shell', () => {
     await expect(wallet.heading('Your balance')).toBeVisible();
 
     await wallet.accountMenu().click();
-    await expect(wallet.menuItem('Back office')).toBeVisible();
+    await expect(wallet.menuItem('Backoffice')).toBeVisible();
 
     const traffic = backoffice.recordApiTraffic();
-    await wallet.menuItem('Back office').click();
+    await wallet.menuItem('Backoffice').click();
 
     await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
     await expect(backoffice.sidebarNav()).toBeVisible();
@@ -438,7 +438,7 @@ test.describe('backoffice/shell', () => {
     expect(backoffice.pathname()).toBe('/backoffice/login');
   });
 
-  test('S6: A user with only a zero-permission DB role gets no back office access', async ({
+  test('S6: A user with only a zero-permission DB role gets no backoffice access', async ({
     page,
   }) => {
     const user = await scenario.arrangeUser({
@@ -462,7 +462,7 @@ test.describe('backoffice/shell', () => {
 
     await wallet.accountMenu().click();
     await expect(wallet.menuItem('Sign out')).toBeVisible();
-    await expect(wallet.menuItem('Back office')).toHaveCount(0);
+    await expect(wallet.menuItem('Backoffice')).toHaveCount(0);
 
     await backoffice.open('/backoffice');
     await expect(backoffice.heading('No backoffice access', { level: 1 })).toBeVisible();
@@ -717,8 +717,8 @@ test.describe('backoffice/shell', () => {
     await expect(wallet.heading('Your balance')).toBeVisible();
 
     await wallet.accountMenu().click();
-    await expect(wallet.menuItem('Back office')).toBeVisible();
-    await wallet.menuItem('Back office').click();
+    await expect(wallet.menuItem('Backoffice')).toBeVisible();
+    await wallet.menuItem('Backoffice').click();
 
     await expect(backoffice.heading('Backoffice', { level: 1 })).toBeVisible();
     await expect(backoffice.sidebarNav()).toBeVisible();
@@ -924,7 +924,7 @@ test.describe('backoffice/shell', () => {
       await expect(backofficeA.heading('No backoffice access', { level: 1 })).toHaveCount(0);
 
       await walletB.accountMenu().click();
-      await expect(walletB.menuItem('Back office')).toBeVisible();
+      await expect(walletB.menuItem('Backoffice')).toBeVisible();
     } finally {
       await pageB.close();
     }
