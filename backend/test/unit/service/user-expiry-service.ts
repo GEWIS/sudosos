@@ -22,7 +22,10 @@ import { DataSource } from 'typeorm';
 import { expect } from 'chai';
 import sinon, { SinonSandbox, SinonSpy } from 'sinon';
 import Database from '../../../src/database/database';
-import { finishTestDB } from '../../helpers/test-helpers';
+import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
+import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
+import { PayoutRequestState } from '../../../src/entity/transactions/payout/payout-request-status';
+import PayoutRequestService from '../../../src/service/payout-request-service';
 import User, { LocalUserTypes, UserType } from '../../../src/entity/user/user';
 import UserExpiryService from '../../../src/service/user-expiry-service';
 import Notifier from '../../../src/notifications';
@@ -49,6 +52,13 @@ describe('UserExpiryService', () => {
       email: 'test@example.com',
       ...overrides,
     } as User);
+  }
+
+  async function requestPayout(user: User): Promise<PayoutRequest> {
+    await generateBalance(500, user.id);
+    return new PayoutRequestService().createPayoutRequest({
+      forId: user.id, bankAccountName: 'Test User', bankAccountNumber: 'NL22ABNA0528195913',
+    }, user);
   }
 
   function daysFromNow(days: number): Date {
@@ -186,6 +196,36 @@ describe('UserExpiryService', () => {
       expect(stored.active).to.be.true;
       expect(notifyFake.callCount).to.equal(0);
     });
+
+    it('should skip a user whose account is extended while the others are handled', async () => {
+      const users = await Promise.all([1, 2].map(() => createUser({ type: UserType.LOCAL_USER, expiryDate: daysFromNow(-1) })));
+      const expiryDate = daysFromNow(100);
+      sandbox.restore();
+      const notify = sandbox.stub().callsFake(async ({ userId }: { userId: number }) => {
+        await User.update(users.find((u) => u.id !== userId).id, { expiryDate });
+      });
+      sandbox.stub(Notifier, 'getInstance').returns({ notify } as any);
+
+      const result = await new UserExpiryService().deactivateExpiredUsers();
+
+      expect(result).to.have.lengthOf(1);
+      const extended = await User.findOneByOrFail({ id: users.find((u) => u.id !== result[0].id).id });
+      expect(extended.active).to.be.true;
+      expect(extended.expiryDate.getTime()).to.be.greaterThan(Date.now());
+    });
+
+    it('should deactivate and notify an expired user once their payout request is cancelled', async () => {
+      const user = await createUser({ type: UserType.LOCAL_USER, expiryDate: daysFromNow(-1) });
+      const { id } = await requestPayout(user);
+
+      expect(await new UserExpiryService().deactivateExpiredUsers()).to.be.empty;
+      expect(notifyFake.callCount).to.equal(0);
+
+      await new PayoutRequestService().updateStatus(id, PayoutRequestState.CANCELLED, user);
+      expect((await User.findOneByOrFail({ id: user.id })).active).to.be.true;
+      expect((await new UserExpiryService().deactivateExpiredUsers()).map((u) => u.id)).to.deep.equal([user.id]);
+      expect(notifyFake.callCount).to.equal(1);
+    });
   });
 
   describe('notifyNearExpirationUsers', () => {
@@ -279,6 +319,49 @@ describe('UserExpiryService', () => {
 
       expect(result).to.be.empty;
       expect(notifyFake.callCount).to.equal(0);
+    });
+
+    /**
+     * Notify two users, and change the second one while the first one is emailed.
+     * @returns the second user as stored afterwards, and the expiry date in the email to them, if any
+     */
+    async function changeDuringNotify(change: (user: User) => Promise<unknown>) {
+      const users = await Promise.all([1, 2].map(() => createUser({ type: UserType.LOCAL_USER, expiryDate: daysFromNow(15) })));
+      sandbox.restore();
+      let second: User;
+      const notify = sandbox.stub();
+      notify.onFirstCall().callsFake(async ({ userId }: { userId: number }) => {
+        second = users.find((u) => u.id !== userId);
+        await change(second);
+      });
+      sandbox.stub(Notifier, 'getInstance').returns({ notify } as any);
+
+      const result = await new UserExpiryService().notifyNearExpirationUsers();
+
+      expect(result).to.have.lengthOf(notify.callCount);
+      const emailed: Date | undefined = notify.args.map(([options]) => options)
+        .find(({ userId }) => userId === second.id)?.params.expiryDate;
+      return { stored: await User.findOneByOrFail({ id: second.id }), emailed };
+    }
+
+    it('should skip a user who becomes inactive while another is emailed', async () => {
+      const { stored, emailed } = await changeDuringNotify(requestPayout);
+      expect(emailed).to.be.undefined;
+      expect(stored).to.deep.include({ active: false, expiryNotificationSent: false });
+    });
+
+    it('should skip a user whose account is extended while another is emailed', async () => {
+      const { stored, emailed } = await changeDuringNotify(({ id }) => User.update(id, { expiryDate: daysFromNow(100) }));
+      expect(emailed).to.be.undefined;
+      expect(stored.expiryNotificationSent).to.be.false;
+      expect(stored.expiryDate.getTime()).to.be.greaterThan(daysFromNow(99).getTime());
+    });
+
+    it('should email the stored expiry date when it changes while another is emailed', async () => {
+      const { stored, emailed } = await changeDuringNotify(({ id }) => User.update(id, { expiryDate: daysFromNow(20) }));
+      expect(emailed).to.deep.equal(stored.expiryDate);
+      expect(emailed.getTime()).to.be.greaterThan(daysFromNow(19).getTime());
+      expect(stored.expiryNotificationSent).to.be.true;
     });
 
     it('should only notify users not yet notified when a mix exists', async () => {

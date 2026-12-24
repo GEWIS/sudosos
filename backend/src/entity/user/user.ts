@@ -75,6 +75,13 @@
  *   account. The LDAP sync skips an account without that authenticator, so a reopened organ stays
  *   without members. If its AD group returns, the sync creates a new organ next to it.
  *
+ * ### Payout requests
+ * An account is inactive while its {@link payout-requests!PayoutRequest | PayoutRequest} waits for a
+ * decision. Nothing makes it active before that: `UserService.updateAndActivate`, which GEWIS Web
+ * sign-ins and the GEWISDB and LDAP sync use, only updates the other fields, and
+ * `UserService.patchUser` refuses `active: true`. Code that saves a user it loaded earlier would
+ * undo this, so update only the columns that change, or lock the user and load them again.
+ *
  * ### Terms of service
  * Users of a type in {@link TOSRequired} must accept the terms of service
  * (`POST /users/accept-tos`) before they can use most endpoints.
@@ -171,19 +178,21 @@ export const WriteOffUserTypes: UserType[] = [
 ];
 
 /**
- * All users that can request a payout of their balance. Organs are paid out through seller
- * payouts, invoice accounts are settled with invoices, and point of sale and integration users
- * are system accounts that never hold money.
+ * All users that can request a payout of their balance. A request makes the account inactive, and
+ * an inactive local admin cannot log in, so they would lock themselves out. Organs are paid out
+ * through seller payouts, invoice accounts are settled with invoices, and point of sale and
+ * integration users are system accounts that never hold money.
  */
 export const PayoutRequestUserTypes: UserType[] = [
-  UserType.MEMBER, UserType.LOCAL_USER, UserType.LOCAL_ADMIN,
+  UserType.MEMBER, UserType.LOCAL_USER,
 ];
 
 /**
  * **Inactive** (`active: false`): the user can log in, but cannot buy, sell or add money. They can
  * only pay off their exact debt, by top-up or payment link, one payment at a time. Intended for
- * e.g. alumni who have graduated but still have an outstanding debt. An inactive local admin
- * cannot log in at all.
+ * e.g. alumni who have graduated but still have an outstanding debt. A user is also inactive while
+ * their payout request waits for a decision, and then no payment can start. An inactive local
+ * admin cannot log in at all.
  *
  * **Soft-deleted** (`deleted: true`): the account is archived but the database record
  * is preserved for transaction history. A user can only be soft-deleted once their

@@ -1346,6 +1346,36 @@ describe('UserController', (): void => {
       expect(res.status).to.equal(404);
     });
 
+    it('should return HTTP 409 when making a user active while their payout request waits', async () => {
+      const target = await User.save(Object.assign(new User(), {
+        firstName: 'Payout', lastName: 'Patch', type: UserType.LOCAL_USER, active: true, tosRequired: false,
+      } as User));
+      await generateBalance(500, target.id);
+      const { id } = await new PayoutRequestService().createPayoutRequest({
+        forId: target.id, bankAccountName: 'Payout Patch', bankAccountNumber: 'NL22ABNA0528195913',
+      }, target);
+      const patch = (body: object) => request(ctx.app)
+        .patch(`/users/${target.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send(body);
+
+      const refused = await patch({ firstName: 'Refused', active: true });
+      expect(refused.status).to.equal(409);
+      expect(refused.body.code).to.equal('PAYOUT_REQUEST_OPEN');
+      expect(ctx.specification.validateModel('UserErrorResponse', refused.body, false, true).valid).to.be.true;
+
+      const renamed = await patch({ lastName: 'Renamed', active: false });
+      expect(renamed.status).to.equal(200);
+      expect(renamed.body).to.deep.include({ firstName: 'Payout', lastName: 'Renamed', active: false });
+
+      await new PayoutRequestService().updateStatus(id, PayoutRequestState.APPROVED, ctx.users[6], {
+        amount: 500, currency: 'EUR', precision: 2,
+      });
+      const activated = await patch({ active: true });
+      expect(activated.status).to.equal(200);
+      expect(activated.body.active).to.be.true;
+    });
+
     it('should record updates to another user with the admin as actor and skip unchanged updates', async () => {
       const target = await User.save(Object.assign(new User(), {
         firstName: 'Audit Before',

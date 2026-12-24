@@ -31,6 +31,22 @@
  * The stored `amount` of a waiting request is only the balance when it was made, so read
  * requests through {@link PayoutRequestService}, which replaces it with the current balance.
  *
+ * ### Inactive while it waits
+ * Creating a request makes the account of the requester inactive in the same transaction, and
+ * nothing makes it active before the request is handled (see {@link users!User | User}). Only
+ * `active` changes, so `canGoIntoDebt` and the NFC card stay as they are. `requesterWasActive`
+ * stores what the account was:
+ *
+ * - Denying or cancelling makes the account active again if it was active before. When the
+ *   membership ended or the account expired in the meantime, the nightly job makes it inactive
+ *   again.
+ * - Approving leaves the account inactive. A current member becomes active at the next GEWIS Web
+ *   sign-in or GEWISDB sync, and a local user when an administrator does it.
+ * - Deleting the account cancels the request, and the account stays inactive.
+ *
+ * Money that is still on its way would be left behind, so a request first cancels the unpaid
+ * top-ups and payment links of the requester at Stripe, and is refused while one is processing.
+ *
  * ### Two-phase commit
  * Creating a payout request does not move money. `POST /payout-requests` saves a
  * {@link PayoutRequest} with status {@link PayoutRequestState.CREATED | CREATED}; the
@@ -112,6 +128,13 @@ export default class PayoutRequest extends BasePayout {
 
   @Column()
   public bankAccountName: string;
+
+  /**
+   * Whether the request made the account of the requester inactive, so that denying or cancelling
+   * it makes the account active again.
+   */
+  @Column({ default: false })
+  public requesterWasActive: boolean;
 
   /** Every stored version of the PDF. */
   @OneToMany(() => PayoutRequestPdf, (pdf) => pdf.payoutRequest)

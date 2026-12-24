@@ -24,8 +24,6 @@
 
 import { Dinero } from 'dinero.js';
 import WithManager from '../database/with-manager';
-import PayoutRequest from '../entity/transactions/payout/payout-request';
-import { PayoutRequestState } from '../entity/transactions/payout/payout-request-status';
 import StripePaymentIntent from '../entity/stripe/stripe-payment-intent';
 import User from '../entity/user/user';
 import { UserInactiveError } from '../errors';
@@ -64,10 +62,7 @@ export default class PaymentStartService extends WithManager {
   public async assertMayStart(
     userId: number, amount: Dinero, ownIntentIds: number[] = [], resolvedIntentIds?: number[],
   ): Promise<StripePaymentIntent[]> {
-    const hasOpenPayoutRequest = await this.manager.exists(PayoutRequest, PayoutRequestService.getOptions({
-      requestedById: userId, status: [PayoutRequestState.CREATED],
-    }));
-    if (hasOpenPayoutRequest) throw new UserInactiveError();
+    if (await new PayoutRequestService(this.manager).hasOpenPayoutRequest(userId)) throw new UserInactiveError();
 
     const user = await this.manager.findOne(User, UserService.getOptions({
       id: userId, allowDeleted: true, allowPos: true,
