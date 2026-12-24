@@ -174,7 +174,9 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - VAT groups: create, update (`VatGroupService`)
 - banners: create, update, delete, image upload (`BannerService`)
 - points of sale: create, update, delete (`PointOfSaleService`; revisions propagated
-  from a container or product change write no entry of their own)
+  from a container or product change write no entry of their own), and exchanging a session
+  for a till token (`point_of_sale.pair` with `changes.method: 'token_exchange'`). When the
+  session came from a sign-in at a till, `changes.authenticatedAtPointOfSaleId` names it
 - settings of a user (`UserSettingsStore`), an organ (`OrganSettingsStore`) and the server
   (`ServerSettingsStore.updateSetting`)
 - notification preferences (`UserNotificationPreferenceService`)
