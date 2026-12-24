@@ -1,11 +1,11 @@
-import type { PointOfSaleWithContainersResponse, TillPerson } from '@sudosos/api';
+import type { PointOfSaleWithContainersResponse, TillParting, TillPerson } from '@sudosos/api';
 import type { ComponentType } from 'react';
 
 export interface TillWorkspaceProps {
   pointOfSale: PointOfSaleWithContainersResponse;
   person: TillPerson | null;
   requestSignIn: () => void;
-  leave: () => void;
+  leave: (parting?: TillParting) => void;
   openSettings: () => void;
   openLinkCard: () => void;
 }

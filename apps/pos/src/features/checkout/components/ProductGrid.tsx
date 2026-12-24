@@ -11,16 +11,19 @@ export interface ProductGridProps {
   failed?: boolean;
   isSearching: boolean;
   left: number | null;
-  onAdd: (tile: Tile) => void;
+  disabled?: boolean;
+  onAdd: (tile: Tile, element?: HTMLElement) => void;
 }
 
 function ProductTile({
   tile,
   isTooExpensive,
+  disabled,
   onAdd,
 }: {
   tile: Tile;
   isTooExpensive: boolean;
+  disabled: boolean;
   onAdd: ProductGridProps['onAdd'];
 }) {
   const { t, i18n } = useTranslation();
@@ -28,11 +31,12 @@ function ProductTile({
     <button
       aria-disabled={isTooExpensive}
       className={cn(
-        'relative flex h-[200px] w-[145px] cursor-pointer touch-manipulation flex-col items-center rounded-lg border border-border bg-card px-2 pt-3 pb-2 text-center shadow-sm select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-muted',
+        'relative flex h-[200px] w-[145px] cursor-pointer touch-manipulation flex-col items-center rounded-lg border border-border bg-card px-2 pt-3 pb-2 text-center shadow-sm select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-muted disabled:cursor-not-allowed disabled:opacity-60',
         isTooExpensive && 'bg-muted shadow-none',
       )}
       data-product={tile.name}
-      onClick={() => onAdd(tile)}
+      disabled={disabled}
+      onClick={(event) => onAdd(tile, event.currentTarget)}
       type="button"
     >
       <ProductImage
@@ -72,7 +76,7 @@ function Message({ children }: { children: ReactNode }) {
   return <p className="pt-20 text-center text-xl text-muted-foreground">{children}</p>;
 }
 
-function Content({ tiles, failed, isSearching, left, onAdd }: ProductGridProps) {
+function Content({ tiles, failed, isSearching, left, disabled = false, onAdd }: ProductGridProps) {
   const { t } = useTranslation();
   if (failed) return <Message>{t('checkout.products.failed')}</Message>;
   if (!tiles) {
@@ -94,6 +98,7 @@ function Content({ tiles, failed, isSearching, left, onAdd }: ProductGridProps) 
     <Tiles>
       {tiles.map((tile) => (
         <ProductTile
+          disabled={disabled}
           isTooExpensive={left !== null && tile.priceCents > left}
           key={`${tile.containerId}:${tile.productId}`}
           onAdd={onAdd}

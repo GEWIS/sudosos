@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emitInvalidToken } from '../auth-events';
 import { getSinglePointOfSaleQueryKey } from '../generated/@tanstack/react-query.gen';
 import type { AuthenticationResponse } from '../generated/types.gen';
 import {
@@ -707,6 +708,48 @@ describe('the person at a till', () => {
     expect(requestsTo(RENEWAL)[0]!.signal.aborted).toBe(true);
     await advance(60 * MINUTE);
     expect(renewalTokens()).toHaveLength(1);
+  });
+
+  it('keeps a parting message until cleared or the next person signs in', async () => {
+    await start('self-service');
+    await enter();
+    act(() => till.leave('unconfirmed'));
+    expect(till.person).toBeNull();
+    expect(till.parting).toBe('unconfirmed');
+    act(() => till.clearParting());
+    expect(till.parting).toBeNull();
+    await enter();
+    act(() => till.leave('terms'));
+    expect(till.parting).toBe('terms');
+    await enter();
+    expect(till.parting).toBeNull();
+  });
+
+  it('sets an unconfirmed parting message when a self-service token is rejected during a sale', async () => {
+    await start('self-service');
+    const person = await enter();
+    act(() => setWork('sale'));
+    act(() => emitInvalidToken(person.token));
+    expect(till.person).toBeNull();
+    expect(till.parting).toBe('unconfirmed');
+  });
+
+  it('sets no parting message when a self-service token is rejected outside a sale', async () => {
+    await start('self-service');
+    const person = await enter();
+    act(() => setWork('order'));
+    act(() => emitInvalidToken(person.token));
+    expect(till.person).toBeNull();
+    expect(till.parting).toBeNull();
+  });
+
+  it('sets no parting message when a staffed token is rejected during a sale', async () => {
+    await start('staffed');
+    const cashier = await enter();
+    act(() => setWork('sale'));
+    act(() => emitInvalidToken(cashier.token));
+    expect(till.person).toBeNull();
+    expect(till.parting).toBeNull();
   });
 });
 

@@ -144,6 +144,7 @@ export {
 } from './components/Tabs';
 export { cn } from './lib/cn';
 export { useCountdown, useLatest, useRepeat } from './lib/use-countdown';
+export { useFlight } from './lib/use-flight';
 export { useMediaQuery } from './lib/use-media-query';
 export { useRotationTimer } from './lib/use-rotation-timer';
 export { useSound } from './lib/use-sound';

@@ -15,6 +15,7 @@ import { useSession } from '../session';
 import { useTillPerson } from './use-till-person';
 
 export type TillWork = 'none' | 'order' | 'sale';
+export type TillParting = 'unconfirmed' | 'terms' | 'maintenance' | 'sign-in';
 
 export interface TillContextValue {
   posSession: PosSession;
@@ -23,8 +24,10 @@ export interface TillContextValue {
   person: TillPerson | null;
   visitId: string | null;
   enter: (person: TillPerson) => void;
-  leave: () => void;
+  leave: (parting?: TillParting) => void;
   work: TillWork;
+  parting: TillParting | null;
+  clearParting: () => void;
 }
 
 const TillContext = createContext<TillContextValue | null>(null);
@@ -50,19 +53,73 @@ export function TillProvider({ children }: { children: ReactNode }): ReactElemen
   const { token } = useSession();
   const { posSession, unpair } = usePosSession();
   const [work, setWork] = useState<TillWork>('none');
+  const [parting, setParting] = useState<TillParting | null>(null);
   const tillId = pointOfSaleIdOf(token);
   const pointOfSale = useLastPointOfSale(posSession, tillId, work);
   const selfService = pointOfSale?.useAuthentication;
-  const { person, visitId, enter, leave } = useTillPerson({
-    lifetime: selfService === false ? 'renewed' : 'idle',
-    idleLockWaits: work === 'sale',
+  const workRef = useRef(work);
+  const selfServiceRef = useRef(selfService);
+
+  useLayoutEffect(() => {
+    workRef.current = work;
+    selfServiceRef.current = selfService;
   });
 
-  useLayoutEffect(() => leave, [tillId, selfService, leave]);
+  const {
+    person,
+    visitId,
+    enter: enterPerson,
+    leave: leavePerson,
+  } = useTillPerson({
+    lifetime: selfService === false ? 'renewed' : 'idle',
+    idleLockWaits: work === 'sale',
+    onInvalidated: () => {
+      if (selfServiceRef.current === true && workRef.current === 'sale') {
+        setParting('unconfirmed');
+      }
+    },
+  });
+
+  const enter = useCallback(
+    (nextPerson: TillPerson) => {
+      setParting(null);
+      enterPerson(nextPerson);
+    },
+    [enterPerson],
+  );
+
+  const leave = useCallback(
+    (nextParting?: TillParting) => {
+      if (nextParting) setParting(nextParting);
+      leavePerson();
+    },
+    [leavePerson],
+  );
+
+  const clearParting = useCallback(() => setParting(null), []);
+
+  useLayoutEffect(
+    () => () => {
+      setParting(null);
+      leavePerson();
+    },
+    [tillId, selfService, leavePerson],
+  );
 
   return (
     <TillContext.Provider
-      value={{ posSession, pointOfSale, unpair, person, visitId, enter, leave, work }}
+      value={{
+        posSession,
+        pointOfSale,
+        unpair,
+        person,
+        visitId,
+        enter,
+        leave,
+        work,
+        parting,
+        clearParting,
+      }}
     >
       <SetWorkContext.Provider value={setWork}>{children}</SetWorkContext.Provider>
     </TillContext.Provider>

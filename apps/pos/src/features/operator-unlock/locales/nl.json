@@ -23,6 +23,13 @@
     "not-a-cashier": "Je kunt op deze kassa geen verkopen aanslaan.",
     "close": "Sluiten"
   },
+  "parting": {
+    "unconfirmed": "We konden je aankoop niet bevestigen. Kijk op de website voordat je het opnieuw probeert.",
+    "terms": "Accepteer eerst de algemene voorwaarden op de website. Log daarna hier opnieuw in.",
+    "maintenance": "SudoSOS is in onderhoud. Probeer het later opnieuw.",
+    "sign-in": "Log opnieuw in om deze verkoop op te slaan.",
+    "close": "Sluiten"
+  },
   "settings": {
     "title": "Instellingen",
     "signInTitle": "Log in voor instellingen",

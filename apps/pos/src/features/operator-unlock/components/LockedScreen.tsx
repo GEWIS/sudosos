@@ -1,19 +1,29 @@
+import type { TillParting } from '@sudosos/api';
 import { Nfc } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TillFrame } from '../../../layouts/TillFrame';
 import type { Unlock } from '../hooks/useUnlock';
-import { RefusalNotice } from './RefusalNotice';
+import { PartingNotice, RefusalNotice } from './RefusalNotice';
 import { UnlockPad } from './UnlockPad';
 
 export interface LockedScreenProps {
   tillName: string;
   selfService: boolean;
   unlock: Unlock;
+  parting?: TillParting | null;
+  onCloseParting?: () => void;
   banner?: ReactNode;
 }
 
-export function LockedScreen({ tillName, selfService, unlock, banner }: LockedScreenProps) {
+export function LockedScreen({
+  tillName,
+  selfService,
+  unlock,
+  parting = null,
+  onCloseParting,
+  banner,
+}: LockedScreenProps) {
   const { t } = useTranslation();
   return (
     <TillFrame>
@@ -31,6 +41,9 @@ export function LockedScreen({ tillName, selfService, unlock, banner }: LockedSc
       {unlock.refusal === null ? null : (
         <RefusalNotice onClose={unlock.closeRefusal} refusal={unlock.refusal} />
       )}
+      {unlock.refusal === null && parting !== null && onCloseParting ? (
+        <PartingNotice onClose={onCloseParting} parting={parting} />
+      ) : null}
     </TillFrame>
   );
 }

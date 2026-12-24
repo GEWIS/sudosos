@@ -4,6 +4,7 @@ import {
   type PointOfSaleAssociateUsersResponse,
   type PosSession,
   type TillCredentials,
+  type TillParting,
   type TillPerson,
 } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
@@ -18,6 +19,8 @@ import { LockedView } from './LockedView';
 const hooks = vi.hoisted(() => ({
   posSession: vi.fn<() => unknown>(),
   enter: vi.fn<(person: unknown) => void>(),
+  parting: vi.fn<() => TillParting | null>(),
+  clearParting: vi.fn<() => void>(),
   signIn: vi.fn<(posId: number, credentials: unknown) => Promise<unknown>>(),
   associates: vi.fn<(posId: number) => Promise<unknown>>(),
 }));
@@ -30,6 +33,8 @@ vi.mock('@sudosos/api', async (original) => ({
       posSession,
       pointOfSale: posSession.state === 'paired' ? posSession.pointOfSale : null,
       enter: hooks.enter,
+      parting: hooks.parting() ?? null,
+      clearParting: hooks.clearParting,
       person: null,
     };
   },
@@ -581,5 +586,17 @@ describe('a staffed till', () => {
     await tap('123452468');
     expect(page()).toContain('No connection. Try again.');
     expect(hooks.enter).not.toHaveBeenCalled();
+  });
+});
+
+describe('a parting message after a self-service sale', () => {
+  it('shows why the till locked and closes on Close', async () => {
+    hooks.parting.mockReturnValue('unconfirmed');
+    show();
+    expect(page()).toContain(
+      'We could not confirm your purchase. Look on the website before you try again.',
+    );
+    await click(button('Close'));
+    expect(hooks.clearParting).toHaveBeenCalledTimes(1);
   });
 });

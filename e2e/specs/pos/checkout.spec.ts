@@ -35,6 +35,20 @@ async function openTill(page: Page, options: Parameters<typeof scenario.arrangeC
   return { till, driver, api: new SalesApi(till) };
 }
 
+async function openSelfServiceTill(
+  page: Page,
+  who: 'mila' | 'nora',
+  options: Omit<Parameters<typeof scenario.arrangeCheckout>[0], 'selfService'> = {},
+) {
+  await scenario.reset();
+  const till = await scenario.arrangeCheckout({ ...options, selfService: true });
+  const driver = new CheckoutDriver(page);
+  await driver.countSounds();
+  await driver.openAs(till.pos.id, till.buyers[who]);
+  await expect(page.getByTestId('order-total')).toContainText('€');
+  return { till, driver, api: new SalesApi(till) };
+}
+
 async function openTillWithEarlierSales(page: Page) {
   await scenario.reset();
   const till = await scenario.arrangeCheckout({ earlierSales: true });
@@ -46,6 +60,54 @@ async function openTillWithEarlierSales(page: Page) {
 
 test.describe('pos/checkout', () => {
   test.describe.configure({ timeout: 90_000 });
+
+  test('S1: a member buys products and the till locks behind them', async ({ page }, testInfo) => {
+    const { till, driver, api } = await openSelfServiceTill(page, 'mila');
+    const { cola } = till.products;
+    const { mila } = till.buyers;
+    await expect(page.getByTestId('flight-layer')).toHaveCSS('pointer-events', 'none');
+
+    await driver.order(cola, cola);
+    await expect(page.getByTestId('order-total')).toContainText('€2.20');
+    await expect(page.getByTestId('order-total')).toContainText('€7.80');
+
+    await driver.checkoutButton().click();
+    await expect(driver.checkoutButton()).toHaveText('Cancel (3)');
+    await driver.saveProof(`checkout-s1-countdown-${testInfo.project.name}`);
+
+    await expect(page.getByText(`Sale recorded: ${mila.name}, €2.20`)).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByText('New balance: €7.80')).toBeVisible();
+    await driver.saveProof(`checkout-s1-recorded-${testInfo.project.name}`);
+    await driver.expectLocked();
+
+    expect(await driver.sounds()).toEqual([RECORDED]);
+    const sales = await api.all();
+    expect(
+      sales.map(({ value, from, createdBy }) => [value.amount, from.id, createdBy.id]),
+    ).toEqual([[220, mila.id, mila.id]]);
+    expect(await api.balanceCents(mila)).toBe(780);
+  });
+
+  test('S2: stopping the countdown records nothing', async ({ page }) => {
+    const { till, driver, api } = await openSelfServiceTill(page, 'mila');
+    const { cola, appleJuice } = till.products;
+    await driver.order(cola, cola);
+    await driver.checkoutButton().click();
+    await expect(driver.checkoutButton()).toHaveText('Cancel (2)');
+    await driver.checkoutButton().click();
+
+    await expect(driver.checkoutButton()).toHaveText('Checkout');
+    await expect(driver.lines()).toHaveCount(1);
+    await expect(driver.lines().getByTestId('line-count')).toHaveText('2');
+    await driver.order(appleJuice);
+    await expect(driver.lines()).toHaveCount(2);
+
+    await page.waitForTimeout(5_000);
+    expect(driver.sent()).toHaveLength(0);
+    expect(await api.all()).toHaveLength(0);
+  });
 
   test("S3: a cashier's tap records the sale at once, and only once", async ({ page }, testInfo) => {
     const { till, driver, api } = await openTill(page);
@@ -405,6 +467,33 @@ test.describe('pos/checkout', () => {
   });
 
   test.describe('S16: someone who may not go into debt cannot add what they cannot pay', () => {
+    test('a member on a self-service till cannot add more than they have left', async ({
+      page,
+    }) => {
+      const { till, driver, api } = await openSelfServiceTill(page, 'nora', { lowBalance: true });
+      const { cola, appleJuice } = till.products;
+      await driver.order(cola, cola);
+      await expect(page.getByTestId('order-total')).toContainText('€2.20');
+      await expect(driver.tile('Cola')).toHaveAttribute('aria-disabled', 'true');
+      await expect(driver.tile('Apple Juice')).toHaveAttribute('aria-disabled', 'true');
+
+      const box = await driver.tile(appleJuice.name).boundingBox();
+      if (!box) throw new Error('Missing Apple Juice tile');
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.getByText('€0.40 left, Apple Juice costs €1.55')).toBeVisible();
+      await expect(driver.lines()).toHaveCount(1);
+      await expect(driver.lines().getByTestId('line-count')).toHaveText('2');
+
+      await driver.removeLine(cola);
+      await expect(driver.tile('Cola')).toHaveAttribute('aria-disabled', 'false');
+      await expect(driver.tile('Apple Juice')).toHaveAttribute('aria-disabled', 'true');
+      await driver.order(cola);
+      await expect(driver.lines().getByTestId('line-count')).toHaveText('2');
+
+      expect(driver.sent()).toHaveLength(0);
+      expect(await api.all()).toHaveLength(0);
+    });
+
     test('a cashier enters the order before picking them', async ({ page }) => {
       const { till, driver, api } = await openTill(page, { lowBalance: true });
       const { cola } = till.products;

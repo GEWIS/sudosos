@@ -2,9 +2,9 @@ import { formatMoney } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { Checkout } from '../hooks/useCheckout';
 
-export type TillMessageProps = Pick<Checkout, 'tooExpensive' | 'sale' | 'stopped'>;
+export type TillMessageProps = Pick<Checkout, 'pointOfSale' | 'tooExpensive' | 'sale' | 'stopped'>;
 
-function useMessage({ tooExpensive, sale, stopped }: TillMessageProps): string | null {
+function useMessage({ pointOfSale, tooExpensive, sale, stopped }: TillMessageProps): string | null {
   const { t, i18n } = useTranslation();
   const money = (cents: number) => formatMoney(cents, i18n.language);
   if (tooExpensive) {
@@ -14,7 +14,7 @@ function useMessage({ tooExpensive, sale, stopped }: TillMessageProps): string |
       price: money(tooExpensive.priceCents),
     });
   }
-  if (sale.at === 'recorded') {
+  if (!pointOfSale.useAuthentication && sale.at === 'recorded') {
     const { buyer, totalCents } = sale.sale;
     return t('checkout.sale.recorded', { buyer: buyer.name, amount: money(totalCents) });
   }

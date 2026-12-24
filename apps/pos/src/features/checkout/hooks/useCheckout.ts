@@ -6,7 +6,7 @@ import {
   type PosSale,
   type TillPerson,
 } from '@sudosos/api';
-import { useLatest, useRotationTimer } from '@sudosos/ui';
+import { useCountdown, useLatest, useRotationTimer } from '@sudosos/ui';
 import { useState } from 'react';
 import type { TillWorkspaceProps } from '../../../layouts/workspace';
 import { fullName } from './buyers.pure';
@@ -20,6 +20,8 @@ import { useDraft } from './useDraft';
 import { useSale } from './useSale';
 
 const MESSAGE_MS = 5_000;
+const SELF_SERVICE_CONFIRM_MS = 2_000;
+const COUNTDOWN_SECONDS = 3;
 
 export interface Buyer {
   id: number;
@@ -58,7 +60,8 @@ function orderingAfter(sale: SaleState): SaleState {
 export function useCheckout({
   pointOfSale: current,
   person,
-}: Pick<TillWorkspaceProps, 'pointOfSale' | 'person'>) {
+  leave,
+}: Pick<TillWorkspaceProps, 'pointOfSale' | 'person' | 'leave'>) {
   const selfService = current.useAuthentication;
   const { work } = useTill();
   const [picked, setPicked] = useState<PickedBuyer | null>(null);
@@ -105,16 +108,17 @@ export function useCheckout({
   const close = () => send({ type: 'close' });
   const readBuyer = useLatest({ picked, buyerId, reloadBuyer });
 
-  const { startSale, stopChecking } = useSale({
+  const { newBalanceCents, startSale, stopChecking } = useSale({
     drafts,
     posId: current.id,
+    selfService,
     person,
     buyer,
     addSale: tillSales.add,
-    reloadBuyer: (onlyForId) => {
+    reloadBuyer: (onlyForId, onBalance) => {
       const currentBuyer = readBuyer();
       if (onlyForId === undefined || currentBuyer.buyerId === onlyForId) {
-        currentBuyer.reloadBuyer();
+        currentBuyer.reloadBuyer(onBalance);
       }
     },
     releaseBuyer: () => {
@@ -122,13 +126,25 @@ export function useCheckout({
       setPicked((latest) => (latest?.locked ? latest : null));
       return kept;
     },
+    onLeave: leave,
+  });
+
+  useCountdown({
+    running: selfService && sale.at === 'countdown',
+    from: COUNTDOWN_SECONDS,
+    onTick: () => send({ type: 'tick' }),
+    onZero: () => {
+      if (person) startSale(person.user.id);
+    },
   });
 
   useRotationTimer(
-    sale.at === 'recorded' ? MESSAGE_MS : null,
-    close,
+    sale.at === 'recorded' ? (selfService ? SELF_SERVICE_CONFIRM_MS : MESSAGE_MS) : null,
+    selfService ? () => leave() : close,
     sale.at === 'recorded' ? sale.sale.id : undefined,
   );
+
+  const canEditOrder = mayChangeOrder(sale) && !(selfService && sale.at === 'recorded');
 
   return {
     pointOfSale,
@@ -144,20 +160,23 @@ export function useCheckout({
     missingCents,
     tooExpensive,
     isSaleRunning: work === 'sale' || isRunning(sale),
-    mayChangeOrder: mayChangeOrder(sale),
+    mayChangeOrder: canEditOrder,
     cashierId: attempt?.request.createdBy ?? null,
     cashierName,
+    newBalanceCents,
     removed,
     stopped,
 
-    add: ({ containerId, productId }: Pick<CartLine, 'containerId' | 'productId'>) => {
+    add: ({ containerId, productId }: Pick<CartLine, 'containerId' | 'productId'>): boolean => {
       const latest = latestDraft();
-      if (!mayChangeOrder(latest.sale)) return;
+      if (!mayChangeOrder(latest.sale) || (selfService && latest.sale.at === 'recorded')) {
+        return false;
+      }
       const next = addProduct(latest.order, current, containerId, productId);
       const line = next.lines.find(
         (each) => each.containerId === containerId && each.productId === productId,
       );
-      if (next === latest.order || !line) return;
+      if (next === latest.order || !line) return false;
       const leftCents = leftAfter(latest.order);
       if (leftCents !== null && line.unitPriceInclVatCents > leftCents) {
         setTooExpensive((previous) => ({
@@ -166,14 +185,15 @@ export function useCheckout({
           priceCents: line.unitPriceInclVatCents,
           leftCents: Math.max(leftCents, 0),
         }));
-        return;
+        return false;
       }
       change({ ...latest, order: next, sale: orderingAfter(latest.sale), stopped: null });
+      return true;
     },
 
     remove: (line: Pick<CartLine, 'containerId' | 'productId' | 'productRevision'>) => {
       const latest = latestDraft();
-      if (!mayChangeOrder(latest.sale)) return;
+      if (!mayChangeOrder(latest.sale) || (selfService && latest.sale.at === 'recorded')) return;
       const lines = decrementCartLine(latest.order.lines, line);
       change(
         lines.length === 0

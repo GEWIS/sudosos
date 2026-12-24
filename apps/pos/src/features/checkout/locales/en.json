@@ -68,6 +68,7 @@
   },
   "sale": {
     "recorded": "Sale recorded: {{buyer}}, {{amount}}",
+    "newBalance": "New balance: {{balance}}",
     "insufficientBalance": "{{buyer}} does not have enough balance.",
     "notCashier": "This sale was not allowed for {{cashier}} or for who opened the till.",
     "terms": "Accept the terms of service on the website first. Then sign in here again.",
@@ -88,6 +89,7 @@
     "stopped": "Look in the recent sales first. Was {{buyer}}, {{amount}} saved?"
   },
   "checkout": "Checkout",
+  "countdown": "Cancel ({{seconds}})",
   "chargeSomeone": "Charge someone",
   "signOut": "Sign out",
   "settings": "Settings",
