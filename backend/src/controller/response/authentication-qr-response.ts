@@ -37,6 +37,17 @@ export interface QRCodeResponse {
 }
 
 /**
+ * The response while the point of sale waits for the confirmation.
+ * @typedef {object} QRPendingResponse
+ * @property {string} status.required - enum:PENDING - The session is still waiting for confirmation
+ * @property {string} expiresAt.required - When the session expires
+ */
+export interface QRPendingResponse {
+  status: QRAuthenticatorStatus.PENDING;
+  expiresAt: string;
+}
+
+/**
  * The point of sale that requested a QR session, shown to the user before confirming.
  * @typedef {object} QRPointOfSaleResponse
  * @property {integer} id.required - The ID of the point of sale

@@ -23,7 +23,7 @@
  * Mounted after the token middleware: every endpoint needs a token.
  *
  * ## Internal Implementation Notes
- * - Only a point of sale (a non-lesser `POINT_OF_SALE` token) can generate or cancel a session,
+ * - Only a point of sale (a non-lesser `POINT_OF_SALE` token) can generate, claim or cancel a session,
  *   and a session is bound to the point of sale that generated it.
  * - The status endpoint is read by the wallet before confirming, so it names the point of sale.
  * - Confirmation lives in AuthenticationSecureController (`/authentication/qr/{sessionId}/confirm`).
@@ -40,6 +40,8 @@ import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import TokenHandler from '../authentication/token-handler';
 import QRService from '../service/qr-service';
+import AuthenticationService from '../service/authentication-service';
+import UserService from '../service/user-service';
 import { QRStatusResponse } from './response/authentication-qr-response';
 import {
   InternalServerErrorResponse,
@@ -70,6 +72,12 @@ export default class AuthenticationQRController extends BaseController {
         GET: {
           policy: async () => true,
           handler: this.getQRStatus.bind(this),
+        },
+      },
+      '/:sessionId/claim': {
+        POST: {
+          policy: async () => true,
+          handler: this.claimQRCode.bind(this),
         },
       },
       '/:sessionId/cancel': {
@@ -145,6 +153,80 @@ export default class AuthenticationQRController extends BaseController {
       res.json(response);
     } catch (error) {
       this.logger.error('authentication.qr_get_status.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * POST /authentication/qr/{sessionId}/claim
+   * @summary Claim the token of a confirmed QR session. Only the point of sale that started the session
+   * can claim it, until a minute after the confirmation. It may repeat the claim in that time.
+   * @operationId claimQRCode
+   * @tags authenticate - Operations of the authentication controller
+   * @param {string} sessionId.path.required - The session ID
+   * @security JWT
+   * @return {AuthenticationResponse} 200 - A lesser token of the confirming user, scoped to the point of sale
+   * @return {QRPendingResponse} 202 - The session is still waiting for confirmation
+   * @return {QRErrorResponse} 403 - Not a point of sale (`NOT_POINT_OF_SALE`), or the session belongs to another one (`SESSION_OWNER_MISMATCH`)
+   * @return {QRErrorResponse} 404 - Session or confirming user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
+   * @return {QRErrorResponse} 409 - Session was cancelled (`SESSION_NOT_PENDING`)
+   * @return {QRErrorResponse} 410 - Session expired, or was confirmed more than a minute ago (`SESSION_EXPIRED`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
+   */
+  public async claimQRCode(req: RequestWithToken, res: Response): Promise<void> {
+    const { sessionId } = req.params;
+    this.logger.trace('authentication.qr_claim');
+
+    try {
+      const service = new QRService();
+      const pointOfSale = await service.getPointOfSaleOfUser(req.token.user.id);
+      if (!pointOfSale) {
+        sendError<QRErrorResponse>(res, 403, 'NOT_POINT_OF_SALE', 'Only a point of sale can claim a QR session.');
+        return;
+      }
+
+      const result = await service.claim(sessionId, pointOfSale);
+      switch (result.status) {
+        case 'PENDING':
+          res.status(202).json(QRService.asQRPendingResponse(result.qr));
+          return;
+        case 'CONFIRMED': {
+          const user = await new UserService().getSingleUser(result.qr.user.id);
+          if (!user) {
+            sendError<QRErrorResponse>(res, 404, 'USER_NOT_FOUND', 'User not found.');
+            return;
+          }
+
+          const authResult = await new AuthenticationService().getSaltedToken({
+            user,
+            context: {
+              roleManager: this.roleManager,
+              tokenHandler: this.tokenHandler,
+            },
+            posId: pointOfSale.id,
+            // The version of the till's own token, not the current one: an unpair since then must end this token too.
+            posTokenVersion: req.token.posTokenVersion ?? 0,
+          });
+          res.json(AuthenticationService.asAuthenticationResponse(authResult));
+          return;
+        }
+        case 'SESSION_NOT_FOUND':
+          sendError<QRErrorResponse>(res, 404, 'SESSION_NOT_FOUND', 'Session not found.');
+          return;
+        case 'SESSION_OWNER_MISMATCH':
+          sendError<QRErrorResponse>(
+            res, 403, 'SESSION_OWNER_MISMATCH', 'Only the point of sale that started this session can claim it.',
+          );
+          return;
+        case 'SESSION_NOT_PENDING':
+          sendError<QRErrorResponse>(res, 409, 'SESSION_NOT_PENDING', 'Session was cancelled.');
+          return;
+        case 'SESSION_EXPIRED':
+          sendError<QRErrorResponse>(res, 410, 'SESSION_EXPIRED', 'Session has expired.');
+          return;
+      }
+    } catch (error) {
+      this.logger.error('authentication.qr_claim.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

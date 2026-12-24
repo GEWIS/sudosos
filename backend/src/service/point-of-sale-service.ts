@@ -486,8 +486,9 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Ends all tokens of a point of sale without deleting it: increments its token version,
-   * removes the API key of its user, cancels its pending QR login sessions and closes its
-   * approved till pairing sessions. Writes the audit entry in the same transaction.
+   * removes the API key of its user, cancels its QR login sessions that are pending or can still
+   * be claimed, and closes its approved till pairing sessions. Writes the audit entry in the same
+   * transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param pointOfSaleId - The point of sale to unpair.
@@ -505,7 +506,7 @@ export default class PointOfSaleService extends WithManager {
       }
       await m.increment(PointOfSale, { id: pointOfSaleId }, 'tokenVersion', 1);
       await new AuthenticationService(m).deleteKeyAuthenticator(pointOfSale.user.id, actor);
-      await new QRService(m).cancelPendingSessions(pointOfSaleId);
+      await new QRService(m).cancelOpenSessions(pointOfSaleId);
       await new TillPairingService(m).closeSessions(pointOfSaleId);
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_UNPAIR,
@@ -543,7 +544,7 @@ export default class PointOfSaleService extends WithManager {
       const { user } = pointOfSale;
       await m.update(User, user.id, { deleted: true, active: false, canGoIntoDebt: false });
       await new AuthenticationService(m).deleteKeyAuthenticator(user.id, actor);
-      await new QRService(m).cancelPendingSessions(pointOfSaleId);
+      await new QRService(m).cancelOpenSessions(pointOfSaleId);
       await m.delete(ProductOrdering, { posId: pointOfSaleId });
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_DELETE,
