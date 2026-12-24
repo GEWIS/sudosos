@@ -7,7 +7,6 @@ import {
 } from '@tanstack/react-query';
 import {
   deleteTransactionMutation,
-  getAllAuditLogEntriesOptions,
   getAllProductsOptions,
   getAllSellerPayoutsOptions,
   getAllTransactionsOptions,
@@ -24,8 +23,6 @@ import {
 } from '../generated/@tanstack/react-query.gen';
 import { deleteTransaction, getTransactionPdf, updateTransaction } from '../generated/sdk.gen';
 import type {
-  AuditLogEntryResponse,
-  GetAllAuditLogEntriesData,
   GetAllTransactionsData,
   ProductResponse,
   SellerPayoutResponse,
@@ -123,14 +120,14 @@ export function usePointOfSaleRevision(id: number, revision: number, enabled = t
   return useQuery({ ...pointOfSaleRevisionOptions(id, revision), enabled });
 }
 
-export function accountLookupOptions(search = '') {
+export function accountLookupOptions(search = '', deleted = false) {
   return {
     ...getAllUsersOptions({
       query: {
         take: TRANSACTION_LOOKUP_PAGE_SIZE,
         skip: 0,
         search: search.trim() || undefined,
-        deleted: false,
+        deleted,
       },
     }),
     staleTime: 0,
@@ -138,8 +135,8 @@ export function accountLookupOptions(search = '') {
   };
 }
 
-export function useAccountLookup(search = '', enabled = true) {
-  return useQuery({ ...accountLookupOptions(search), enabled });
+export function useAccountLookup(search = '', enabled = true, deleted = false) {
+  return useQuery({ ...accountLookupOptions(search, deleted), enabled });
 }
 
 export function pointOfSaleLookupOptions() {
@@ -249,26 +246,6 @@ export function useSellerPayoutWarnings(
     const activePayouts = (queries[index]?.data?.records ?? []).filter((payout) => !payout.reversedAt);
     return activePayouts.length > 0 ? [{ sellerId, payouts: activePayouts }] : [];
   });
-}
-
-type AuditEntityType = NonNullable<NonNullable<GetAllAuditLogEntriesData['query']>['entityType']>[number];
-
-export function auditLogEntriesOptions(entityType: AuditEntityType, entityId: number) {
-  return {
-    ...getAllAuditLogEntriesOptions({
-      query: { entityType: [entityType], entityId: String(entityId), take: 50, skip: 0 },
-    }),
-    staleTime: 0,
-    retry: false,
-  };
-}
-
-export function useAuditLogEntries(
-  entityType: AuditEntityType,
-  entityId: number,
-  enabled = true,
-) {
-  return useQuery({ ...auditLogEntriesOptions(entityType, entityId), enabled });
 }
 
 export async function fetchTransactionPdf(id: number): Promise<Blob> {
@@ -390,4 +367,4 @@ export function useDeleteTransaction() {
   });
 }
 
-export type { AuditLogEntryResponse, ProductResponse, SellerPayoutResponse, TransactionResponse, UserResponse };
+export type { ProductResponse, SellerPayoutResponse, TransactionResponse, UserResponse };
