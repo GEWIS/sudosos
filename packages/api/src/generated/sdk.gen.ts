@@ -2280,8 +2280,9 @@ export const searchUsers = <ThrowOnError extends boolean = false>(options?: Opti
 
 /**
  * Get users recently charged by the caller via an authenticated point of sale.
- * Returns distinct buyers ordered by most recent transaction first, intended for
- * quick suggestions in the authenticated POS flow.
+ * Returns distinct active buyers other than the caller, ordered by most recent transaction
+ * first, intended for quick suggestions in the authenticated POS flow. The latest
+ * transaction of a buyer is never included.
  */
 export const getRecentlyChargedUsers = <ThrowOnError extends boolean = false>(options?: Options<GetRecentlyChargedUsersData, ThrowOnError>): RequestResult<GetRecentlyChargedUsersResponses, GetRecentlyChargedUsersErrors, ThrowOnError> => (options?.client ?? client).get<GetRecentlyChargedUsersResponses, GetRecentlyChargedUsersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
