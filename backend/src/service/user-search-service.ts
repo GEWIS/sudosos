@@ -29,7 +29,7 @@ import Transaction from '../entity/transactions/transaction';
 import { PaginationParameters } from '../helpers/pagination';
 import { toMySQLString, utcToDate } from '../helpers/timestamps';
 import {
-  activityWindowStart, PurchaseActivity, scoreActivity, scoreNameMatch, toSearchWords,
+  activityWindowStart, PurchaseActivity, scoreActivity, scoreNameMatch, toSearchWords, USER_SEARCH_WEIGHTS,
 } from '../helpers/user-search-ranking';
 import {
   UserSearchProductResponse, UserSearchResponse, UserSearchTransactionResponse,
@@ -88,9 +88,9 @@ export default class UserSearchService extends WithManager {
 
   /**
    * Searches the active users that can buy something.
-   * With a search text, users are ordered by how well their name matches, then by how recently and
-   * often they bought something. Without one, the recent buyers at the point of sale are returned,
-   * latest purchase first.
+   * With a search text, users are ordered by how well their name matches combined with how recently
+   * and often they bought something. Without one, the recent buyers at the point of sale are
+   * returned, latest purchase first.
    * @param params - What to search for.
    * @param pagination - The page of results to return.
    * @param options - Which purchases the ranking may use.
@@ -132,14 +132,15 @@ export default class UserSearchService extends WithManager {
     buyers: User[], search: string, activity: Map<number, PurchaseActivity>, now: Date,
   ): User[] {
     const words = toSearchWords(search);
+    const { maxBonus } = USER_SEARCH_WEIGHTS.activity;
     return buyers
       .map((user) => ({
         user,
         match: scoreNameMatch(words, { ...user, memberId: user.memberUser?.memberId }),
-        activity: scoreActivity(activity.get(user.id), now),
+        bonus: maxBonus * scoreActivity(activity.get(user.id), now),
       }))
       .filter(({ match }) => match > 0)
-      .sort((a, b) => b.match - a.match || b.activity - a.activity || b.user.id - a.user.id)
+      .sort((a, b) => (b.match + b.bonus) - (a.match + a.bonus) || b.user.id - a.user.id)
       .map(({ user }) => user);
   }
 

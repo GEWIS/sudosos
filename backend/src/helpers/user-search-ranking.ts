@@ -23,8 +23,7 @@
  */
 
 /**
- * Everything that decides the order of `GET /users/search`. The name score always goes first; the
- * activity score only orders users whose names match equally well.
+ * Everything that decides the order of `GET /users/search`: the name score plus the activity bonus.
  */
 export const USER_SEARCH_WEIGHTS = {
   /** Score of one typed word. The name score is the average over the typed words. */
@@ -35,9 +34,17 @@ export const USER_SEARCH_WEIGHTS = {
     oneTypo: 25,
     twoTypos: 20,
   },
-  /** Added when the typed text is the complete name, so "Jan Berg" beats "Jan van den Berg". */
-  fullNameBonus: 10,
+  /**
+   * Added when the typed text is the complete name, so "Jan Berg" beats "Jan van den Berg". Higher
+   * than the activity bonus, because a complete name leaves no doubt about who is meant.
+   */
+  fullNameBonus: 45,
   activity: {
+    /**
+     * Highest bonus for buying recently and often. For one typed word, a regular can make up one
+     * step in match quality, such as exact over prefix, but not two.
+     */
+    maxBonus: 40,
     /** Purchases before this many days ago are ignored. */
     windowDays: 90,
     recency: 0.5,
@@ -165,6 +172,13 @@ export function scoreNameMatch(words: string[], user: SearchableUser): number {
 
   const [first, nickname, last] = [user.firstName, user.nickname, user.lastName]
     .map((name) => toSearchWords(name ?? ''));
+
+  // Compared without spaces, so "janberg" finds "Jan Berg". Only the complete name counts: parts of
+  // it would make "anna" match "Johan Naber".
+  const typed = words.join('');
+  const isFullName = [[...first, ...last], [...first, ...nickname, ...last]].some((parts) => parts.join('') === typed);
+  if (isFullName) return USER_SEARCH_WEIGHTS.match.exact + USER_SEARCH_WEIGHTS.fullNameBonus;
+
   // A name of several words can also be typed as one: "vandenberg" for "van den Berg".
   const names = [first, nickname, last].flatMap((parts) => (parts.length > 1 ? [...parts, parts.join('')] : parts));
 
@@ -175,9 +189,7 @@ export function scoreNameMatch(words: string[], user: SearchableUser): number {
     total += score;
   }
 
-  const typed = words.join('');
-  const isFullName = [[...first, ...last], [...first, ...nickname, ...last]].some((parts) => parts.join('') === typed);
-  return total / words.length + (isFullName ? USER_SEARCH_WEIGHTS.fullNameBonus : 0);
+  return total / words.length;
 }
 
 /**

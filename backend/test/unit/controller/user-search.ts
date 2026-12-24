@@ -154,7 +154,7 @@ describe('GET /users/search', () => {
   });
 
   describe('matching', () => {
-    it('should order by match quality before purchases', async () => {
+    it('should keep a better match above someone who bought once', async () => {
       const typo = await createUser('Roderik', 'Matchtest');
       const substring = await createUser('Brodrikus', 'Matchtest');
       const prefix = await createUser('Rodrikus', 'Matchtest');
@@ -223,6 +223,28 @@ describe('GET /users/search', () => {
   });
 
   describe('ranking by purchases', () => {
+    it('should put a regular above a slightly better match only', async () => {
+      const exact = await createUser('Floor', 'Zonderaankoop');
+      const prefix = await createUser('Floortje', 'Stamklant');
+      const substring = await createUser('Defloor', 'Stamklant');
+      for (let i = 0; i < 20; i += 1) {
+        await buy(prefix, 1);
+        await buy(substring, 1);
+      }
+
+      expect(ids(await search({ search: 'floor' }))).to.deep.equal([prefix.id, exact.id, substring.id]);
+    });
+
+    it('should put a complete name above a regular, also typed without spaces', async () => {
+      const complete = await createUser('Quinten', 'Heuvel');
+      const regular = await createUser('Quinten', 'van den Heuvel');
+      for (let i = 0; i < 20; i += 1) await buy(regular, 0);
+
+      expect(ids(await search({ search: 'quinten heuvel' }))).to.deep.equal([complete.id, regular.id]);
+      expect(ids(await search({ search: 'quintenheuvel' }))).to.deep.equal([complete.id]);
+      expect(ids(await search({ search: 'quinten' }))).to.deep.equal([regular.id, complete.id]);
+    });
+
     it('should put recent and frequent buyers at the point of sale first', async () => {
       const [never, elsewhere, longAgo, once, regular] = await Promise.all(
         ['A', 'B', 'C', 'D', 'E'].map((lastName) => createUser('Stamgast', lastName)),
