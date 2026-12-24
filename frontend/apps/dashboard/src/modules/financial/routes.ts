@@ -98,7 +98,7 @@ export function financialRoutes(): RouteRecordRaw[] {
           name: 'payouts',
           meta: {
             requiresAuth: true,
-            isAllowed: () => isAllowed('get', ['own', 'organ'], 'SellerPayout', ['any']),
+            isAllowed: () => isAllowed('get', ['all'], 'PayoutRequest', ['any']),
             title: 'common.titles.payouts',
           },
         },
