@@ -1,8 +1,10 @@
 import { useTill, type PointOfSaleResponse, type TillPerson } from '@sudosos/api';
 import { useState } from 'react';
+import { TillLinkCard } from '../components/LinkCardDialog';
 import { OpenTillScreen } from '../components/OpenTillScreen';
 import { SignedInScreen } from '../components/SignedInScreen';
 import { LockedView } from './LockedView';
+import { TillSettings } from './TillSettings';
 
 type ActiveDialog = 'settings' | 'link-card' | null;
 
@@ -19,24 +21,38 @@ function ActiveTill({
   person: TillPerson;
   leave: () => void;
 }) {
-  const [, setDialog] = useState<ActiveDialog>(null);
+  const [dialog, setDialog] = useState<ActiveDialog>(null);
+  const closeDialog = (open: boolean) => {
+    if (!open) setDialog(null);
+  };
 
   if (!pointOfSale.useAuthentication) {
     return (
-      <OpenTillScreen
-        onOpenSettings={() => setDialog('settings')}
-        tillName={pointOfSale.name}
-      />
+      <>
+        <OpenTillScreen
+          onOpenSettings={() => setDialog('settings')}
+          tillName={pointOfSale.name}
+        />
+        <TillSettings onOpenChange={closeDialog} open={dialog === 'settings'} />
+      </>
     );
   }
 
   return (
-    <SignedInScreen
-      name={fullName(person.user)}
-      onLinkCard={() => setDialog('link-card')}
-      onOpenSettings={() => setDialog('settings')}
-      onSignOut={leave}
-    />
+    <>
+      <SignedInScreen
+        name={fullName(person.user)}
+        onLinkCard={() => setDialog('link-card')}
+        onOpenSettings={() => setDialog('settings')}
+        onSignOut={leave}
+      />
+      <TillSettings onOpenChange={closeDialog} open={dialog === 'settings'} />
+      <TillLinkCard
+        onOpenChange={closeDialog}
+        open={dialog === 'link-card'}
+        person={person}
+      />
+    </>
   );
 }
 
