@@ -10,6 +10,8 @@
     "creating": "Creating...",
     "save": "Save changes",
     "saving": "Saving...",
+    "unpair": "Unpair all devices",
+    "unpairing": "Unpairing...",
     "delete": "Delete point of sale",
     "deleting": "Deleting...",
     "remove": "Remove {{name}}",
@@ -131,6 +133,14 @@
     "gepwnage-yellow": "GEPWNAGE yellow",
     "grolsch-green": "Grolsch green",
     "ivv-navy": "IVV navy"
+  },
+  "unpair": {
+    "title": "Paired devices",
+    "hint": "Is a device lost or stolen? Unpair them all.",
+    "done": "All devices are unpaired.",
+    "confirmTitle": "Unpair all devices from {{name}}?",
+    "confirmBody": "Every device on this point of sale is signed out right away, and so is every member signed in on one. The API key of this point of sale stops working. The point of sale itself stays. Each device must be paired again before you can use it.",
+    "confirmAction": "Unpair all"
   },
   "delete": {
     "confirmTitle": "Delete {{name}}?",
