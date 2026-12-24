@@ -20,6 +20,7 @@
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
+    "qrcode.react": "catalog:",
     "radix-ui": "catalog:",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
