@@ -46,6 +46,7 @@ import { truncateAllTables } from '../../../helpers/database-helpers';
 import { finishTestDB } from '../../../helpers/test-helpers';
 import { RbacSeeder } from '../../../seed';
 import Config from '../../../../src/config';
+import { resetAuthenticationLimits } from '../../../../src/helpers/authentication-limits';
 
 describe('GewisAuthenticationController', async (): Promise<void> => {
   let ctx: {
@@ -61,6 +62,10 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
     memberUser2: MemberUser,
     secret: string,
   };
+
+  beforeEach(() => {
+    resetAuthenticationLimits();
+  });
 
   beforeAll(async () => {
     const connection = await Database.initialize();

@@ -57,6 +57,14 @@ function getInteger(
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
+function getPositiveInteger(
+  name: string,
+  fallback: number,
+): number {
+  const parsed = getInteger(name, fallback);
+  return parsed >= 1 ? parsed : fallback;
+}
+
 function getBoolean(name: string, fallback: boolean = false): boolean {
   const rawValue = getOptionalString(name);
   if (rawValue == null) return fallback;
@@ -88,6 +96,7 @@ export default class Config {
     apiHost: string;
     apiBasePath: string;
     frontendUrl: string;
+    trustProxyHops: number | undefined;
   };
 
   public readonly auth: {
@@ -98,6 +107,7 @@ export default class Config {
     resetTokenCooldownSeconds: number;
     maxActiveResetTokens: number;
     qrAuthenticatorExpiresInMs: number;
+    attemptsPerAddress: number;
   };
 
   public readonly currency: {
@@ -209,7 +219,14 @@ export default class Config {
       apiHost: getOptionalString('API_HOST') ?? 'localhost:3000',
       apiBasePath: getOptionalString('API_BASEPATH') ?? '/api/v1',
       frontendUrl: getOptionalString('URL') ?? 'http://localhost:5173',
+      trustProxyHops: getInteger('TRUST_PROXY_HOPS', undefined),
     };
+
+    if (this.app.isProduction && this.app.trustProxyHops == null) {
+      const logger = log4js.getLogger('Config');
+      logger.level = this.app.logLevel;
+      logger.warn('config.trust_proxy_hops_missing');
+    }
 
     this.auth = {
       jwtKeyPath: getOptionalString('JWT_KEY_PATH') ?? 'config/jwt.key',
@@ -219,6 +236,7 @@ export default class Config {
       resetTokenCooldownSeconds: getInteger('RESET_TOKEN_COOLDOWN_SECONDS', 60),
       maxActiveResetTokens: getInteger('MAX_ACTIVE_RESET_TOKENS', 5),
       qrAuthenticatorExpiresInMs: getInteger('QR_AUTHENTICATOR_EXPIRES_IN', 5 * 60 * 1000),
+      attemptsPerAddress: getPositiveInteger('AUTH_ATTEMPTS_PER_ADDRESS', 100),
     };
 
     this.currency = {

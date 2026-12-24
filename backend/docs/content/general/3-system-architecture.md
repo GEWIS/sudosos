@@ -46,6 +46,7 @@ Both `RequestValidatorMiddleware` and `AsyncValidatorMiddleware` return `{ valid
 | 404 | The resource does not exist. |
 | 409 | The request is fine but the current state blocks it. |
 | 410 | A QR session expired. |
+| 429 | Too many calls in a short time. `Retry-After` says how many seconds to wait. |
 | 502 | An external service failed. |
 | 503 | Maintenance mode or a disabled service. |
 
@@ -73,6 +74,17 @@ else. Both formats annotate every line with the `requestId` of the request that
 produced it, and with the `actorId` once the token middleware has accepted a token.
 Code that runs outside a request, such as a cron task, has no such context, so
 anything it needs to record it must pass explicitly.
+
+## Authentication limits
+
+Authentication endpoints check limits before verifying the secret and answer `429` once a limit is exceeded. A refusal sets `Retry-After` in whole seconds and is logged without the address or account name.
+
+- Password, key, LDAP and reset-token attempts share a per-address cap of 100 per 15 minutes (`AUTH_ATTEMPTS_PER_ADDRESS`) and a per-account-and-address cap of 10 per 15 minutes. A successful sign-in resets the account count and refunds the address count, and a locked account does not burn the address count.
+- PIN attempts share 5 per 15 minutes per target user across all tills, and a successful sign-in resets them.
+- Failed NFC and EAN scans share 30 per minute per point of sale; valid scans are not counted.
+- Password reset requests allow 10 per 15 minutes per address; the per-user cooldown and active-token cap in `AuthenticationService` still apply.
+
+Counts live in the process memory: each API process enforces its own limits and a restart clears them. In production, `TRUST_PROXY_HOPS` must be set to the number of trusted proxies in front of the API (the ingress is one). Without it, the client address is unknown: the per-address limits are skipped, and the account limit counts attempts from everywhere, so anyone can block an account for 15 minutes.
 
 ## Audit log
 

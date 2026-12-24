@@ -49,6 +49,7 @@ import ContainerRevision from '../../src/entity/container/container-revision';
 import Product from '../../src/entity/product/product';
 import ProductRevision from '../../src/entity/product/product-revision';
 import { ProductSeeder, ContainerSeeder, PointOfSaleSeeder, VatGroupSeeder, ProductCategorySeeder } from '../seed';
+import { resetAuthenticationLimits } from '../../src/helpers/authentication-limits';
 
 describe('POS Token Flow Integration Tests', (): void => {
   let ctx: {
@@ -71,6 +72,10 @@ describe('POS Token Flow Integration Tests', (): void => {
     posUser: User,
     posUserToken: string,
   };
+
+  beforeEach(() => {
+    resetAuthenticationLimits();
+  });
 
   beforeAll(async (): Promise<void> => {
     ctx = {

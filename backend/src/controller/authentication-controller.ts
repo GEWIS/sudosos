@@ -23,7 +23,6 @@
  */
 
 import { Request, Response } from 'express';
-import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import AuthenticationMockRequest from './request/authentication-mock-request';
@@ -32,6 +31,7 @@ import AuthenticationService, { AuthenticationContext } from '../service/authent
 import AuthenticationLDAPRequest from './request/authentication-ldap-request';
 import RoleManager from '../rbac/role-manager';
 import { getRequestBody } from '../helpers/request-body';
+import { getConfiguredLogger } from '../helpers/logging';
 import AuthenticationLocalRequest from './request/authentication-local-request';
 import ResetLocalRequest from './request/reset-local-request';
 import AuthenticationResetTokenRequest from './request/authentication-reset-token-request';
@@ -45,6 +45,13 @@ import { AuthProvidersResponse } from './response/authentication-response';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { authenticationResetTokenRequestSpecFactory } from './request/validators/authentication-reset-token-request-spec';
 import {
+  clearCredentialAttempt,
+  clearPinAttempts,
+  enforceCredentialAttempt,
+  enforcePinAttempt,
+  enforceResetRequestAttempt,
+} from '../helpers/authentication-limits';
+import {
   AuthErrorResponse,
   InternalServerErrorResponse,
   sendError,
@@ -54,7 +61,7 @@ import {
  * The authentication controller is responsible for verifying user authentications and handing out json web tokens.
  */
 export default class AuthenticationController extends BaseController {
-  private logger: Logger = log4js.getLogger('AuthenticationController');
+  private logger = getConfiguredLogger('AuthenticationController');
 
   protected tokenHandler: TokenHandler;
 
@@ -63,7 +70,6 @@ export default class AuthenticationController extends BaseController {
     tokenHandler: TokenHandler,
   ) {
     super(options);
-    this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
     globalAsyncValidatorRegistry.register(
       'AuthenticationResetTokenRequest',
@@ -179,6 +185,9 @@ export default class AuthenticationController extends BaseController {
   public static PINLoginConstructor(roleManager: RoleManager, tokenHandler: TokenHandler,
     pin: string, userId: number, posId?: number) {
     return async (req: Request, res: Response) => {
+      const logger = getConfiguredLogger('AuthenticationController');
+      if (!enforcePinAttempt(userId, res, logger, 'authentication.pin_login.limited')) return;
+
       const user = await new UserService().getSingleUser(userId);
 
       if (!user) {
@@ -204,6 +213,7 @@ export default class AuthenticationController extends BaseController {
         return;
       }
 
+      clearPinAttempts(userId);
       res.json(AuthenticationService.asAuthenticationResponse(result));
     };
   }
@@ -233,6 +243,7 @@ export default class AuthenticationController extends BaseController {
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    * @return {AuthErrorResponse} 503 - LDAP authentication is disabled (`LDAP_DISABLED`).
    */
@@ -246,6 +257,10 @@ export default class AuthenticationController extends BaseController {
 
     try {
       const body = req.body as AuthenticationLDAPRequest;
+      if (!enforceCredentialAttempt(
+        req, res, this.logger, 'authentication.ldap_login.limited', 'ldap', body.accountName,
+      )) return;
+
       const result = await new AuthenticationService().ldapLogin(
         body.accountName, body.password,
         { roleManager: this.roleManager, tokenHandler: this.tokenHandler },
@@ -254,6 +269,7 @@ export default class AuthenticationController extends BaseController {
         sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
+      clearCredentialAttempt(req, 'ldap', body.accountName);
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.ldap_login.failed', error);
@@ -270,11 +286,16 @@ export default class AuthenticationController extends BaseController {
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    */
   public async LocalLogin(req: Request, res: Response): Promise<void> {
     const body = req.body as AuthenticationLocalRequest;
     this.logger.trace('authentication.local_login');
+
+    if (!enforceCredentialAttempt(
+      req, res, this.logger, 'authentication.local_login.limited', 'local', body.accountMail,
+    )) return;
 
     try {
       const authService = new AuthenticationService();
@@ -304,6 +325,7 @@ export default class AuthenticationController extends BaseController {
         return;
       }
 
+      clearCredentialAttempt(req, 'local', body.accountMail);
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.local_login.failed', error);
@@ -320,11 +342,16 @@ export default class AuthenticationController extends BaseController {
    * @return 204 - Successfully reset
    * @return {ValidationResponse} 400 - Validation error.
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_RESET_TOKEN`, `RESET_TOKEN_EXPIRED`).
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    */
   public async resetLocalUsingToken(req: Request, res: Response): Promise<void> {
     const body = req.body as AuthenticationResetTokenRequest;
     this.logger.trace('authentication.reset_local');
+
+    if (!enforceCredentialAttempt(
+      req, res, this.logger, 'authentication.reset_local.limited', 'reset-token', body.accountMail,
+    )) return;
 
     try {
       const service = new AuthenticationService();
@@ -340,6 +367,7 @@ export default class AuthenticationController extends BaseController {
       }
 
       await service.resetLocalUsingToken(resetToken, body.password);
+      clearCredentialAttempt(req, 'reset-token', body.accountMail);
       res.status(204).send();
       return;
     } catch (error) {
@@ -356,11 +384,15 @@ export default class AuthenticationController extends BaseController {
    * @param {ResetLocalRequest} request.body.required - The reset info.
    * @return 204 - Creation success
    * @return {ValidationResponse} 400 - Validation error
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createResetToken(req: Request, res: Response): Promise<void> {
     const body = req.body as ResetLocalRequest;
     this.logger.trace('authentication.request_reset');
+    if (!enforceResetRequestAttempt(
+      req, res, this.logger, 'authentication.request_reset.limited',
+    )) return;
     try {
       const user = await new AuthenticationService().getLocalUserForReset(body.accountMail);
       // If the user does not exist we simply return a success code as to not leak info.
@@ -401,11 +433,16 @@ export default class AuthenticationController extends BaseController {
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    */
   public async keyLogin(req: Request, res: Response): Promise<void> {
     const body = req.body as AuthenticationKeyRequest;
     this.logger.trace('authentication.key_login', { userId: body.userId });
+
+    if (!enforceCredentialAttempt(
+      req, res, this.logger, 'authentication.key_login.limited', 'key', body.userId,
+    )) return;
 
     try {
       const user = await new UserService().getSingleUser(body.userId, { allowPos: true });
@@ -434,6 +471,7 @@ export default class AuthenticationController extends BaseController {
         return;
       }
 
+      clearCredentialAttempt(req, 'key', body.userId);
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.key_login.failed', error);

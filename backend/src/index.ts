@@ -149,11 +149,13 @@ async function createTokenHandler(): Promise<TokenHandler> {
  * Creates the Express app, with the middleware that every request passes before any route.
  * @param application - The application to create the app and its API specification for.
  */
-async function setupExpress(application: Application): Promise<void> {
-  const { isDevelopment } = Config.get().app;
+export async function setupExpress(application: Application): Promise<void> {
+  const { isDevelopment, trustProxyHops } = Config.get().app;
   const app = express();
   application.app = app;
 
+  // Before any middleware, so req.ip reflects the configured proxy chain from the first handler.
+  if (trustProxyHops != null) app.set('trust proxy', trustProxyHops);
   // Keep Express 4's extended query parsing for repeated and bracketed array parameters.
   app.set('query parser', 'extended');
   // Registered first, so that requests rejected by later middleware are correlatable too.

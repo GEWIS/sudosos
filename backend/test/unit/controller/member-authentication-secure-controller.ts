@@ -43,6 +43,7 @@ import { PointOfSaleSeeder } from '../../seed';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { resetAuthenticationLimits } from '../../../src/helpers/authentication-limits';
 
 describe('MemberAuthenticationSecureController', async (): Promise<void> => {
   let ctx: {
@@ -59,6 +60,10 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
     posUserToken: string,
     memberUserToken: string,
   };
+
+  beforeEach(() => {
+    resetAuthenticationLimits();
+  });
 
   beforeAll(async () => {
     const connection = await Database.initialize();

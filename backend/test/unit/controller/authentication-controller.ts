@@ -56,6 +56,7 @@ import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 import ResetToken from '../../../src/entity/authenticator/reset-token';
 import Notifier from '../../../src/notifications';
 import Config from '../../../src/config';
+import { resetAuthenticationLimits } from '../../../src/helpers/authentication-limits';
 
 describe('AuthenticationController', async (): Promise<void> => {
   let ctx: {
@@ -71,6 +72,10 @@ describe('AuthenticationController', async (): Promise<void> => {
     posUser: User,
     request: AuthenticationMockRequest,
   };
+
+  beforeEach(() => {
+    resetAuthenticationLimits();
+  });
 
   beforeAll(async () => {
     const connection = await Database.initialize();

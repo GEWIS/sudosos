@@ -23,7 +23,6 @@
  */
 
 import { Response } from 'express';
-import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -35,6 +34,7 @@ import { ISettings } from '../entity/server-setting';
 import { QRAuthenticatorStatus } from '../entity/authenticator/qr-authenticator';
 import WebSocketService from '../service/websocket-service';
 import QRService from '../service/qr-service';
+import { enforceScanAttempt, recordFailedScanAttempt } from '../helpers/authentication-limits';
 import AuthenticationPinRequest from './request/authentication-pin-request';
 import AuthenticationNfcRequest from './request/authentication-nfc-request';
 import AuthenticationEanRequest from './request/authentication-ean-request';
@@ -42,6 +42,7 @@ import { UserType } from '../entity/user/user';
 import AuthenticationController from './authentication-controller';
 import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
 import UserService from '../service/user-service';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   AuthErrorResponse,
   InternalServerErrorResponse,
@@ -64,13 +65,12 @@ import {
  * @promote
  */
 export default class AuthenticationSecureController extends BaseController {
-  private logger: Logger = log4js.getLogger('AuthenticationSecureController');
+  private logger = getConfiguredLogger('AuthenticationSecureController');
 
   protected tokenHandler: TokenHandler;
 
   public constructor(options: BaseControllerOptions, tokenHandler: TokenHandler) {
     super(options);
-    this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
   }
 
@@ -281,6 +281,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async pinLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -319,6 +320,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async nfcLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -338,8 +340,13 @@ export default class AuthenticationSecureController extends BaseController {
         return;
       }
 
+      if (!enforceScanAttempt(
+        pointOfSale.id, res, this.logger, 'authentication.nfc_login.limited',
+      )) return;
+
       const authenticator = await new AuthenticationService().getNfcAuthenticator(body.nfcCode);
       if (authenticator == null || authenticator.user == null) {
+        recordFailedScanAttempt(pointOfSale.id);
         sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
@@ -374,6 +381,7 @@ export default class AuthenticationSecureController extends BaseController {
    * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`)
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async eanLogin(req: RequestWithToken, res: Response): Promise<void> {
@@ -393,8 +401,13 @@ export default class AuthenticationSecureController extends BaseController {
         return;
       }
 
+      if (!enforceScanAttempt(
+        pointOfSale.id, res, this.logger, 'authentication.ean_login.limited',
+      )) return;
+
       const authenticator = await new AuthenticationService().getEanAuthenticator(body.eanCode);
       if (authenticator == null || authenticator.user == null) {
+        recordFailedScanAttempt(pointOfSale.id);
         sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
