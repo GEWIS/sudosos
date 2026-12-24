@@ -16,6 +16,7 @@ import {
   ASSOCIATES,
   openedDialog,
   POINT_OF_SALE,
+  PosShellStoryFrame,
   PosStoryFrame,
   RECEIPT,
   ROLES,
@@ -128,11 +129,16 @@ const meta: Meta<typeof PointOfSaleDetailContent> = {
   title: 'Backoffice/PointsOfSale/Detail',
   component: PointOfSaleDetailContent,
   decorators: [
-    (Story) => (
-      <PosStoryFrame>
-        <Story />
-      </PosStoryFrame>
-    ),
+    (Story, context) =>
+      context.parameters.shellFrame ? (
+        <PosShellStoryFrame maintenanceActive={Boolean(context.parameters.maintenanceActive)}>
+          <Story />
+        </PosShellStoryFrame>
+      ) : (
+        <PosStoryFrame>
+          <Story />
+        </PosStoryFrame>
+      ),
   ],
   globals: { viewport: { value: 'desktop' } },
   args: {
@@ -397,6 +403,47 @@ export const TransactionsEmpty: Story = {
 
 export const TransactionsLoading: Story = {
   args: transactions({ state: 'loading', transactions: [], totalCount: 0 }),
+};
+
+const FULL_PAGE = transactions({
+  transactions: Array.from({ length: 20 }, (_, index) => ({ ...TRANSACTIONS[1]!, id: index + 1 })),
+  totalCount: 45,
+});
+
+async function expectRowsScrollInsideShell(canvas: ReturnType<typeof within>) {
+  await expect(await canvas.findAllByRole('link', { name: 'Bo Buyer' })).toHaveLength(20);
+  const doc = document.documentElement;
+  await expect(doc.scrollHeight).toBe(doc.clientHeight);
+  await expect(doc.scrollWidth).toBe(doc.clientWidth);
+  const rows = canvas.getByTestId('pos-transactions-rows');
+  await expect(rows.scrollHeight).toBeGreaterThan(rows.clientHeight);
+  const next = canvas.getByRole('button', { name: 'Next' }).getBoundingClientRect();
+  await expect(next.bottom).toBeLessThanOrEqual(doc.clientHeight);
+}
+
+export const TransactionsShellFit: Story = {
+  parameters: { layout: 'fullscreen', shellFrame: true },
+  args: FULL_PAGE,
+  play: ({ canvas }) => expectRowsScrollInsideShell(canvas),
+};
+
+export const TransactionsShellFitWithMaintenanceBanner: Story = {
+  parameters: { layout: 'fullscreen', shellFrame: true, maintenanceActive: true },
+  args: FULL_PAGE,
+  play: ({ canvas }) => expectRowsScrollInsideShell(canvas),
+};
+
+export const TransactionsOnPhoneScrollThePage: Story = {
+  globals: { viewport: { value: 'phone' } },
+  parameters: { layout: 'fullscreen', shellFrame: true },
+  args: FULL_PAGE,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findAllByRole('link', { name: 'Bo Buyer' })).toHaveLength(20);
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBeGreaterThan(doc.clientHeight);
+    const rows = canvas.getByTestId('pos-transactions-rows');
+    await expect(rows.scrollHeight).toBe(rows.clientHeight);
+  },
 };
 
 export const TransactionOpened: Story = {

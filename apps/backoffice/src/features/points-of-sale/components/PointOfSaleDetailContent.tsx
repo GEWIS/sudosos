@@ -6,6 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
   EmptyState,
   Skeleton,
   Tabs,
@@ -129,6 +130,7 @@ export function PointOfSaleDetailContent({
   const currentKey = target ? crumbKey(target) : undefined;
   const trail = useBackofficeBreadcrumbTrail(root, currentKey);
   const activeTab = tabs.includes(search.tab) ? search.tab : 'overview';
+  const fit = state === 'loaded' && activeTab === 'transactions';
   const nextTrail =
     pointOfSale && target
       ? extendBreadcrumbTrail(trail, {
@@ -139,7 +141,11 @@ export function PointOfSaleDetailContent({
       : trail;
 
   return (
-    <div className="flex flex-col gap-3" data-testid="pos-detail">
+    <div
+      className={cn('flex flex-col gap-3', fit && 'lg:min-h-0 lg:flex-1')}
+      data-testid="pos-detail"
+      data-viewport-fit={fit ? '' : undefined}
+    >
       <BackofficeBreadcrumb
         current={pointOfSale?.name}
         currentKey={currentKey}
@@ -162,8 +168,8 @@ export function PointOfSaleDetailContent({
           title={t('points-of-sale.detail.notFoundTitle')}
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className={cn('flex flex-col gap-4', fit && 'lg:min-h-0 lg:flex-1')}>
+          <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
             <h1 className={TITLE}>{pointOfSale.name}</h1>
             <Badge variant="neutral">
               {pointOfSale.useAuthentication
@@ -187,6 +193,7 @@ export function PointOfSaleDetailContent({
             </span>
           </header>
           <Tabs
+            className={cn(fit && 'lg:min-h-0 lg:flex-1')}
             onValueChange={(value) => {
               const next = tabs.find((entry) => entry === value);
               if (next) onTabChange(next);
@@ -194,7 +201,7 @@ export function PointOfSaleDetailContent({
             value={activeTab}
             variant="underline"
           >
-            <TabsList>
+            <TabsList className="shrink-0">
               {tabs.map((entry) => (
                 <TabsTrigger key={entry} value={entry}>
                   {t(`points-of-sale.detail.tabs.${entry}`)}
@@ -202,7 +209,11 @@ export function PointOfSaleDetailContent({
               ))}
             </TabsList>
             {tabs.map((entry) => (
-              <TabsContent key={entry} value={entry}>
+              <TabsContent
+                className={cn(entry === 'transactions' && 'flex flex-col lg:min-h-0 lg:flex-1')}
+                key={entry}
+                value={entry}
+              >
                 {renderTab(entry, nextTrail)}
               </TabsContent>
             ))}

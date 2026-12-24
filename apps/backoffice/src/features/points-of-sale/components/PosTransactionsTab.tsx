@@ -29,6 +29,7 @@ export interface PosTransactionsTabProps {
 }
 
 const SKELETON_ROWS = Array.from({ length: 5 }, (_, id) => ({ id }));
+const TABLE = 'overflow-visible rounded-none border-0';
 
 export function PosTransactionsTab({
   state,
@@ -120,36 +121,45 @@ export function PosTransactionsTab({
   ];
 
   return (
-    <Card className="overflow-hidden" data-testid="pos-transactions">
-      {state === 'error' ? (
-        <div className="p-6">
-          <LoadFailed onRetry={onRetry} title={t('points-of-sale.transactions.errorTitle')} />
-        </div>
-      ) : state === 'loading' ? (
-        <div aria-busy="true">
+    <Card
+      className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+      data-testid="pos-transactions"
+    >
+      <div
+        aria-busy={state === 'loading' || undefined}
+        className="relative min-h-0 overflow-auto lg:flex-1"
+        data-testid="pos-transactions-rows"
+      >
+        {state === 'error' ? (
+          <div className="p-6">
+            <LoadFailed onRetry={onRetry} title={t('points-of-sale.transactions.errorTitle')} />
+          </div>
+        ) : state === 'loading' ? (
           <DataTable
-            className="rounded-none border-0"
+            className={TABLE}
             columns={skeletonColumns}
             data={SKELETON_ROWS}
             dense
+            stickyHeader
           />
-        </div>
-      ) : transactions.length === 0 ? (
-        <div className="p-6">
-          <EmptyState
-            description={t('points-of-sale.transactions.emptyDescription')}
-            title={t('points-of-sale.transactions.emptyTitle')}
+        ) : transactions.length === 0 ? (
+          <div className="flex h-full min-h-56 items-center justify-center p-6">
+            <EmptyState
+              description={t('points-of-sale.transactions.emptyDescription')}
+              title={t('points-of-sale.transactions.emptyTitle')}
+            />
+          </div>
+        ) : (
+          <DataTable
+            className={TABLE}
+            columns={columns}
+            data={[...transactions]}
+            dense
+            onRowClick={(transaction) => onOpen(transaction.id)}
+            stickyHeader
           />
-        </div>
-      ) : (
-        <DataTable
-          className="rounded-none border-0"
-          columns={columns}
-          data={[...transactions]}
-          dense
-          onRowClick={(transaction) => onOpen(transaction.id)}
-        />
-      )}
+        )}
+      </div>
       {state !== 'error' && (state === 'loading' || totalCount > 0) ? (
         <TablePagination
           loaded={state === 'loaded'}
