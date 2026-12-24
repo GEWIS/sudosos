@@ -24,6 +24,7 @@ import { Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { DateRangePicker } from '../../../lib/DateRangePicker';
 import { formatDateTime, searchRecord, userFullName } from '../hooks/format.pure';
 import {
   hasActiveTransactionFilters,
@@ -31,7 +32,6 @@ import {
   type TransactionsTransfersSearch,
 } from '../hooks/searchParams.pure';
 import { AccountPicker } from './AccountPicker';
-import { DateRangePicker } from './DateRangePicker';
 import { BUYER_ACCOUNT_TYPES, TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 
 export type TransactionsListState = 'loading' | 'error' | 'loaded';
@@ -257,6 +257,7 @@ export function TransactionsTabContent({
               <DateRangePicker
                 className="sm:col-span-2"
                 id={`${id}-period`}
+                keyPrefix="transactions-transfers.filters"
                 onChange={({ since, until }) => onSearchChange({ since, until, page: 1 })}
                 since={search.since}
                 until={search.until}

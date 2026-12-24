@@ -106,6 +106,7 @@
     "emptyTitle": "No transfers found",
     "emptyDescription": "No transfers match the current filters.",
     "totalVolume": "Total volume",
+    "exactPeriod": "Exactly {{since}} – {{until}}",
     "selectedVolume": "Selected volume",
     "selectAll": "Select all transfers on this page",
     "selectTransfer": "Select transfer #{{id}}",

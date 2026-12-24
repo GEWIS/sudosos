@@ -5,6 +5,10 @@ export function formatDateTime(iso: string | undefined, locale: string): string 
   return date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+export function formatExactTime(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
+}
+
 export function formatDateOnly(iso: string | undefined, locale: string): string {
   if (!iso) return '';
   const date = new Date(iso);

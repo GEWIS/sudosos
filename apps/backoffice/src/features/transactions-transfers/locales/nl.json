@@ -106,6 +106,7 @@
     "emptyTitle": "Geen overboekingen gevonden",
     "emptyDescription": "Er zijn geen overboekingen die overeenkomen met de huidige filters.",
     "totalVolume": "Totaal volume",
+    "exactPeriod": "Precies {{since}} – {{until}}",
     "selectedVolume": "Geselecteerd volume",
     "selectAll": "Selecteer alle overboekingen op deze pagina",
     "selectTransfer": "Selecteer overboeking #{{id}}",

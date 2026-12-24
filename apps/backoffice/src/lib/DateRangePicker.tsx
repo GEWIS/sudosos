@@ -11,10 +11,12 @@ import {
   normalizeDateRange,
   shiftMonthKey,
   weekdayLabels,
-} from '../hooks/dateRange.pure';
+} from './date-range.pure';
+import { periodEdgeDay } from './period.pure';
 
 export interface DateRangePickerProps {
   id: string;
+  keyPrefix: string;
   since?: string;
   until?: string;
   className?: string;
@@ -23,8 +25,17 @@ export interface DateRangePickerProps {
 
 type DateField = 'from' | 'until';
 
-export function DateRangePicker({ id, since, until, className, onChange }: DateRangePickerProps) {
-  const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
+export function DateRangePicker({
+  id,
+  keyPrefix,
+  since: sinceEdge,
+  until: untilEdge,
+  className,
+  onChange,
+}: DateRangePickerProps) {
+  const { t, i18n } = useTranslation(undefined, { keyPrefix });
+  const since = periodEdgeDay(sinceEdge);
+  const until = periodEdgeDay(untilEdge);
   const [open, setOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(() => monthKeyOfIso(since ?? until) ?? currentMonthKey());
   const [pendingStart, setPendingStart] = useState<string | undefined>(since && !until ? since : undefined);
@@ -89,20 +100,20 @@ export function DateRangePicker({ id, since, until, className, onChange }: DateR
   }
 
   const helperText = pendingStart
-    ? t('filters.periodSelectEnd', { start: formatIsoDateForDisplay(pendingStart) })
+    ? t('periodSelectEnd', { start: formatIsoDateForDisplay(pendingStart) })
     : since && until
-      ? t('filters.periodSelected', {
+      ? t('periodSelected', {
           since: formatIsoDateForDisplay(since),
           until: formatIsoDateForDisplay(until),
         })
-      : t('filters.periodSelectStart');
+      : t('periodSelectStart');
 
   return (
     <div className={cn('relative', className)} onBlur={handleBlur}>
       <div className="flex items-end gap-1.5">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Label className="whitespace-nowrap text-xs" htmlFor={fromId}>
-            {t('filters.since')}
+            {t('since')}
           </Label>
           <Input
             className="cursor-pointer"
@@ -118,7 +129,7 @@ export function DateRangePicker({ id, since, until, className, onChange }: DateR
           aria-controls={open ? popupId : undefined}
           aria-expanded={open}
           aria-haspopup="dialog"
-          aria-label={t('filters.openDatePicker')}
+          aria-label={t('openDatePicker')}
           className="size-10 shrink-0 px-0"
           onClick={togglePicker}
           onKeyDown={handleEscapeKey}
@@ -129,7 +140,7 @@ export function DateRangePicker({ id, since, until, className, onChange }: DateR
         </Button>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Label className="whitespace-nowrap text-xs" htmlFor={untilId}>
-            {t('filters.until')}
+            {t('until')}
           </Label>
           <Input
             className="cursor-pointer"
@@ -145,7 +156,7 @@ export function DateRangePicker({ id, since, until, className, onChange }: DateR
       {open ? (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape closes the date popup from any focused day or month button inside it.
         <div
-          aria-label={t('filters.periodDialogTitle')}
+          aria-label={t('periodDialogTitle')}
           className="absolute top-full left-1/2 z-50 mt-2 w-[19rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-lg"
           data-testid="date-range-popover"
           id={popupId}
@@ -156,7 +167,7 @@ export function DateRangePicker({ id, since, until, className, onChange }: DateR
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Button
-                aria-label={t('filters.previousMonth')}
+                aria-label={t('previousMonth')}
                 onClick={() => setViewMonth((month) => shiftMonthKey(month, -1))}
                 size="sm"
                 variant="ghost"
@@ -167,7 +178,7 @@ export function DateRangePicker({ id, since, until, className, onChange }: DateR
                 {monthLabel(viewMonth, i18n.language)}
               </h2>
               <Button
-                aria-label={t('filters.nextMonth')}
+                aria-label={t('nextMonth')}
                 onClick={() => setViewMonth((month) => shiftMonthKey(month, 1))}
                 size="sm"
                 variant="ghost"
@@ -227,7 +238,7 @@ export function DateRangePicker({ id, since, until, className, onChange }: DateR
                   type="button"
                   variant="link"
                 >
-                  {t('filters.clearDate')}
+                  {t('clearDate')}
                 </Button>
               </div>
             ) : null}

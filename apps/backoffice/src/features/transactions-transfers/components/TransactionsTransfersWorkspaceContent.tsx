@@ -2,6 +2,8 @@ import { Button, EmptyState, PageHeader, Tabs, TabsContent, TabsList, TabsTrigge
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
+import type { BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
 import type { TransactionsTransfersTab } from '../hooks/searchParams.pure';
 
 export interface TransactionsTransfersWorkspaceContentProps {
@@ -10,6 +12,7 @@ export interface TransactionsTransfersWorkspaceContentProps {
   canCreateTransfer: boolean;
   transactionsContent: ReactNode;
   transfersContent: ReactNode;
+  trail?: readonly BreadcrumbCrumb[];
   onTabChange: (tab: TransactionsTransfersTab) => void;
   onOpenNewTransfer: () => void;
 }
@@ -20,6 +23,7 @@ export function TransactionsTransfersWorkspaceContent({
   canCreateTransfer,
   transactionsContent,
   transfersContent,
+  trail = [],
   onTabChange,
   onOpenNewTransfer,
 }: TransactionsTransfersWorkspaceContentProps) {
@@ -38,6 +42,7 @@ export function TransactionsTransfersWorkspaceContent({
       data-testid="transactions-transfers-workspace"
       data-viewport-fit={activeTab !== null ? '' : undefined}
     >
+      {trail[0] ? <BackofficeBreadcrumb fallback={trail[0]} /> : null}
       <PageHeader actions={headerAction} className="shrink-0" title={t('title')} />
 
       {activeTab === null ? (

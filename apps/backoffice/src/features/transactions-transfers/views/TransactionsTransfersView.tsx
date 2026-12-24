@@ -9,10 +9,14 @@ import {
   useTransferSummary,
   type CanCheck,
 } from '@sudosos/api';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { useLocation, useNavigate, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import {
+  breadcrumbLinkState,
+  extendBreadcrumbTrail,
+  readBreadcrumbTrail,
+} from '../../../layouts/breadcrumb.pure';
 import { TransfersTabContent } from '../components/TransfersTabContent';
 import { TransactionsTabContent } from '../components/TransactionsTabContent';
 import { TransactionsTransfersWorkspaceContent } from '../components/TransactionsTransfersWorkspaceContent';
@@ -57,6 +61,7 @@ export function TransactionsTransfersView() {
   const navigate = useNavigate();
   const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
   const search = parseTransactionsTransfersSearch(rawSearch);
+  const trail = readBreadcrumbTrail(useLocation({ select: (location) => location.state }));
   const [clearVersion, setClearVersion] = useState(0);
   const [newTransferOpen, setNewTransferOpen] = useState(false);
 
@@ -96,6 +101,7 @@ export function TransactionsTransfersView() {
     void navigate({
       to: '/transactions-transfers',
       search: searchRecord(toTransactionsTransfersSearchParams(next)),
+      state: breadcrumbLinkState(trail),
       replace,
     });
   }
@@ -142,13 +148,13 @@ export function TransactionsTransfersView() {
     void navigate({
       to: '/transactions-transfers/transfers/$transferId',
       params: { transferId: String(id) },
-      state: breadcrumbLinkState([
-        {
+      state: breadcrumbLinkState(
+        extendBreadcrumbTrail(trail, {
           label: t('title'),
           to: '/transactions-transfers',
           search: searchRecord(toTransactionsTransfersSearchParams({ ...search, tab: 'transfers' })),
-        },
-      ]),
+        }),
+      ),
     });
   }
 
@@ -172,6 +178,7 @@ export function TransactionsTransfersView() {
       canCreateTransfer={canCreateTransfer}
       onOpenNewTransfer={() => setNewTransferOpen(true)}
       onTabChange={handleTabChange}
+      trail={trail}
       transactionsContent={
         <TransactionsTabContent
           canListPos={canListPointsOfSale}
@@ -213,6 +220,7 @@ export function TransactionsTransfersView() {
           summary={summaryQuery.data}
           summaryState={listState(summaryQuery)}
           totalCount={transfersQuery.data?._pagination.count ?? 0}
+          trail={trail}
           transfers={transfersQuery.data?.records ?? []}
         />
       }

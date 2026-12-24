@@ -8,6 +8,7 @@ export {
 export {
   activeOrgans,
   canOpenAccessControl,
+  canOpenAuditLog,
   canOpenBackoffice,
   canOpenCatalog,
   canOpenDebtAndFines,
@@ -19,6 +20,7 @@ export {
   canOpenOperations,
   canOpenPaymentRequests,
   canPreviewUserSync,
+  canReadFinancialOverview,
   canOpenPointsOfSale,
   canOpenSellerSettlements,
   canOpenServerSettings,
@@ -561,6 +563,12 @@ export {
   type TransfersListParams,
   type TransferSummaryParams,
 } from './domains/transfers';
+export {
+  CREDITED_TRANSFER_CATEGORIES,
+  DEBITED_TRANSFER_CATEGORIES,
+  type TransferCategory,
+  type TransferCategoryDefinition,
+} from './transfer-categories';
 export {
   useSellerPayoutWarnings,
   type SellerPayoutWarning,

@@ -4,14 +4,21 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import en from '../locales/en.json';
-import nl from '../locales/nl.json';
 import { DateRangePicker, type DateRangePickerProps } from './DateRangePicker';
 
-const i18n = createSudososI18n({
-  en: { 'transactions-transfers': en },
-  nl: { 'transactions-transfers': nl },
-});
+const filters = {
+  since: 'From',
+  until: 'Until',
+  openDatePicker: 'Open date picker',
+  clearDate: 'Clear dates',
+  periodDialogTitle: 'Select period',
+  periodSelectStart: 'Choose a start and end date.',
+  periodSelectEnd: 'Start {{start}}. Choose an end date.',
+  periodSelected: 'Selected: {{since}} – {{until}}',
+  previousMonth: 'Previous month',
+  nextMonth: 'Next month',
+};
+const i18n = createSudososI18n({ en: { period: filters }, nl: { period: filters } });
 
 let host: HTMLDivElement;
 let root: Root;
@@ -33,6 +40,7 @@ async function render(props: Partial<DateRangePickerProps> = {}) {
   const onChange = vi.fn();
   const merged: DateRangePickerProps = {
     id: 'period',
+    keyPrefix: 'period',
     onChange,
     ...props,
   };
@@ -140,6 +148,12 @@ describe('DateRangePicker', () => {
     expect(onChange).not.toHaveBeenCalled();
     await act(async () => day('2026-11-15').click());
     expect(onChange).toHaveBeenCalledWith({ since: '2026-11-02', until: '2026-11-15' });
+  });
+
+  it('shows an exact instant as its Dutch day', async () => {
+    await render({ since: '2026-09-30T22:30:00.000Z', until: '2026-10-22T10:00:01.000Z' });
+    expect(field('From').value).toBe('01/10/2026');
+    expect(field('Until').value).toBe('22/10/2026');
   });
 
   it('shows a selected range, normalizes reverse selection, and clears both fields', async () => {

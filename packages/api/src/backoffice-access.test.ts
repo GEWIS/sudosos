@@ -5,6 +5,7 @@ import {
   canManageMaintenance,
   canManageWrapped,
   canOpenAccessControl,
+  canOpenAuditLog,
   canOpenBackoffice,
   canOpenCatalog,
   canOpenDebtAndFines,
@@ -233,7 +234,7 @@ describe('DefaultRoles backoffice access matrix', () => {
     ).toBe(false);
   });
 
-  it('grants LOCAL_ADMIN (Super admin) access to backoffice and all 12 slices', () => {
+  it('grants LOCAL_ADMIN (Super admin) access to backoffice and all 13 slices', () => {
     const check = checkerFor([...USER_ROLE, ...SUPER_ADMIN_PERMISSIONS]);
     expect(
       canOpenBackoffice({ user: { id: 1, type: 'LOCAL_ADMIN' }, token: fullToken, can: check }),
@@ -256,11 +257,12 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canOpenSellerSettlements(check)).toBe(true);
     expect(canOpenTransactionsTransfers(check)).toBe(true);
     expect(canOpenFinancialReporting(check)).toBe(true);
+    expect(canOpenAuditLog(check)).toBe(true);
     expect(canOpenOperations(check)).toBe(true);
     expect(canPreviewUserSync(check)).toBe(true);
   });
 
-  it('grants Seller (organ member) the 6 organ-eligible slices and excludes admin-only slices', () => {
+  it('grants Seller (organ member) the 5 organ-eligible slices and excludes admin-only slices', () => {
     const check = checkerFor([...USER_ROLE, ...BUYER_ROLE, ...AUTHORIZED_BUYER_ROLE, ...SELLER_ROLE]);
     expect(canOpenBackoffice({ user: { id: 5, type: 'MEMBER' }, token: fullToken, can: check })).toBe(
       true,
@@ -275,7 +277,8 @@ describe('DefaultRoles backoffice access matrix', () => {
     expect(canOpenMemberPayouts(check)).toBe(false);
     expect(canOpenSellerSettlements(check)).toBe(true);
     expect(canOpenTransactionsTransfers(check)).toBe(true);
-    expect(canOpenFinancialReporting(check)).toBe(true);
+    expect(canOpenFinancialReporting(check)).toBe(false);
+    expect(canOpenAuditLog(check)).toBe(false);
     expect(canOpenOperations(check)).toBe(false);
     expect(canPreviewUserSync(check)).toBe(false);
   });
@@ -530,27 +533,35 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates FinancialReporting on Balance organ/all, VatGroup writes, or AuditLog reads, never get:all:VatGroup', () => {
-    const validGrants: PermissionEntry[] = [
-      { action: 'get', relation: 'organ', resource: 'Balance', attributes: ['*'] },
-      { action: 'get', relation: 'all', resource: 'Balance', attributes: ['*'] },
-      { action: 'create', relation: 'all', resource: 'VatGroup', attributes: ['*'] },
-      { action: 'update', relation: 'all', resource: 'VatGroup', attributes: ['*'] },
-      { action: 'get', relation: 'all', resource: 'AuditLog', attributes: ['*'] },
+  it('gates FinancialReporting on reading all balances and transfers together, or VatGroup writes', () => {
+    const balance: PermissionEntry = { action: 'get', relation: 'all', resource: 'Balance', attributes: ['*'] };
+    const transfer: PermissionEntry = { action: 'get', relation: 'all', resource: 'Transfer', attributes: ['*'] };
+    const validGrants: PermissionEntry[][] = [
+      [balance, transfer],
+      [{ action: 'create', relation: 'all', resource: 'VatGroup', attributes: ['*'] }],
+      [{ action: 'update', relation: 'all', resource: 'VatGroup', attributes: ['*'] }],
     ];
-    for (const grant of validGrants) {
-      const check = checkerFor([grant]);
+    for (const grants of validGrants) {
+      const check = checkerFor(grants);
       expect(canOpenFinancialReporting(check)).toBe(true);
       expect(hasAnyBackofficeCapability(check)).toBe(true);
     }
-    expect(
-      canOpenFinancialReporting(
-        checkerFor([
-          { action: 'get', relation: 'all', resource: 'VatGroup', attributes: ['*'] },
-          { action: 'get', relation: 'own', resource: 'Balance', attributes: ['*'] },
-        ]),
-      ),
-    ).toBe(false);
+    const refusedGrants: PermissionEntry[][] = [
+      [balance],
+      [transfer],
+      [{ ...balance, relation: 'organ' }, transfer],
+      [{ action: 'get', relation: 'all', resource: 'VatGroup', attributes: ['*'] }],
+    ];
+    for (const grants of refusedGrants) {
+      expect(canOpenFinancialReporting(checkerFor(grants))).toBe(false);
+    }
+  });
+
+  it('gates AuditLog on reading all audit log entries', () => {
+    const check = checkerFor([{ action: 'get', relation: 'all', resource: 'AuditLog', attributes: ['*'] }]);
+    expect(canOpenAuditLog(check)).toBe(true);
+    expect(canOpenFinancialReporting(check)).toBe(false);
+    expect(hasAnyBackofficeCapability(check)).toBe(true);
   });
 
   it('gates Operations on Banner reads, Maintenance updates, ServerSettings wrappedEnabled updates, or preview User updates', () => {

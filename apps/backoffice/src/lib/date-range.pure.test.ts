@@ -9,9 +9,9 @@ import {
   normalizeDateRange,
   shiftMonthKey,
   weekdayLabels,
-} from './dateRange.pure';
+} from './date-range.pure';
 
-describe('dateRange.pure', () => {
+describe('date-range.pure', () => {
   it('formats and derives ISO dates and months', () => {
     expect(formatIsoDateForDisplay('2026-11-02')).toBe('02/11/2026');
     expect(formatIsoDateForDisplay('2026-02-30')).toBe('');

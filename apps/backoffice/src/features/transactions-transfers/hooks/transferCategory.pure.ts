@@ -1,22 +1,6 @@
-import type { TransferResponse } from '@sudosos/api';
+import type { TransferCategory, TransferResponse } from '@sudosos/api';
 
-export type TransferCategoryKey =
-  | 'deposit'
-  | 'payoutRequest'
-  | 'sellerPayout'
-  | 'invoice'
-  | 'creditInvoice'
-  | 'fine'
-  | 'waivedFines'
-  | 'writeOff'
-  | 'inactiveAdministrativeCost'
-  | 'terminalPayment'
-  | 'paymentRequest'
-  | 'manualCreation'
-  | 'manualDeletion'
-  | 'reversalCreation'
-  | 'reversalDeletion'
-  | 'betweenAccounts';
+export type TransferCategoryKey = TransferCategory | 'betweenAccounts';
 
 export function transferCategory(transfer: TransferResponse): TransferCategoryKey {
   if (transfer.paymentRequest) return 'paymentRequest';
