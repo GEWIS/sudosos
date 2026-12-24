@@ -33,6 +33,7 @@ import TransactionService, {
   PaidOutTransactionError,
   TransactionVerificationFailureReason,
 } from '../service/transaction-service';
+import Transaction from '../entity/transactions/transaction';
 import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { TransactionRequest } from './request/transaction-request';
@@ -97,7 +98,7 @@ export default class TransactionController extends BaseController {
       },
       '/:id(\\d+)': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await TransactionController.getRelation(req), 'Transaction', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await TransactionController.getReadRelation(req), 'Transaction', ['*']),
           handler: this.getTransaction.bind(this),
           restrictions: { lesser: true },
         },
@@ -547,6 +548,28 @@ export default class TransactionController extends BaseController {
     const transaction = id === undefined ? undefined
       : await new TransactionService().getSingleTransaction(id, { includePointOfSaleOwner: true });
     if (!transaction) return 'all';
+    return TransactionController.relationTo(req, transaction);
+  }
+
+  /**
+   * Determines the relation for reading a single transaction. Returns `'own'` for the account
+   * of the sale's point of sale, and otherwise the same relation as {@link getRelation}.
+   * @param req - Request with the transaction id as param.
+   * @returns The relation to the transaction: `'organ'`, `'own'` or `'all'`.
+   */
+  static async getReadRelation(req: RequestWithToken): Promise<string> {
+    const id = asNumber(req.params.id);
+    const transaction = id === undefined ? undefined
+      : await new TransactionService().getSingleTransaction(id, {
+        includePointOfSaleOwner: true,
+        includePointOfSaleUser: true,
+      });
+    if (!transaction) return 'all';
+    if (transaction.pointOfSale?.pointOfSale?.user?.id === req.token.user.id) return 'own';
+    return TransactionController.relationTo(req, transaction);
+  }
+
+  private static relationTo(req: RequestWithToken, transaction: Transaction): string {
     const subTransactions = transaction.subTransactions ?? [];
     const posOwnerId = transaction.pointOfSale?.pointOfSale?.owner?.id;
     if (userTokenInOrgan(req, transaction.from.id)

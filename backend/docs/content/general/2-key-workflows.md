@@ -13,6 +13,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - `POST /transactions` (create)
 - `POST /transactions/validate` (validate without creating; used by some clients)
 - `GET /transactions` and `GET /transactions/:id` (read)
+- `GET /points-of-sale/:id/transactions` and `GET /users/:id/transactions` list sales without products by default; `includeProducts=true` adds the same `subTransactions` as `GET /transactions/:id`. The point of sale list also takes `fromId` to filter on buyer.
 
 **Entities touched**
 - `Transaction`, `SubTransaction`, `SubTransactionRow`
@@ -27,6 +28,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - the buyer is not a `POINT_OF_SALE` account, which has no balance. Only a terminal payment books a sale on one. Creating, validating and correcting a transaction answer `400 INVALID_TRANSACTION`
 - POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
 - POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
+- `GET /transactions/:id` allows a point of sale's own `POINT_OF_SALE` account to read a sale of that point of sale; `PUT` and `DELETE` still require the normal relation
 - unpairing a point of sale (`POST /points-of-sale/:id/unpair`) keeps the point of sale, removes the API key of its `POINT_OF_SALE` user, cancels QR sessions that are pending or can still be claimed, and closes approved till pairing sessions. Its till token and lesser tokens scoped to it are refused with `401 INVALID_TOKEN`, also over WebSocket; tokens of other points of sale and ordinary user tokens keep working
 
 **POS checkout policy**

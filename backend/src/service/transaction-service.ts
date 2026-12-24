@@ -151,6 +151,18 @@ export interface TransactionOptions {
   fromId?: number;
   includeInvoice?: boolean;
   includePointOfSaleOwner?: boolean;
+  includePointOfSaleUser?: boolean;
+}
+
+/**
+ * Extra data to load for a page of transactions returned by {@link TransactionService.getTransactions}.
+ */
+export interface TransactionListOptions {
+  /**
+   * Load each transaction's sub transactions with their sellers, containers and product rows.
+   * Off by default, because it costs extra queries and joins.
+   */
+  includeProducts?: boolean;
 }
 
 /**
@@ -917,10 +929,57 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Sorts a transaction's sub transactions and their rows by id, because the database returns
+   * them in no fixed order.
+   * @param transaction - The transaction, with its sub transactions and their rows loaded
+   */
+  public static sortSubTransactions(transaction: Transaction): void {
+    transaction.subTransactions.sort((a, b) => a.id - b.id);
+    transaction.subTransactions.forEach((subTransaction) => {
+      subTransaction.subTransactionRows.sort((a, b) => a.id - b.id);
+    });
+  }
+
+  /**
+   * Loads the sub transactions of transactions on one page, including soft-deleted products
+   * and containers.
+   * @param transactionIds - The transactions whose sub transactions to load
+   */
+  private async loadSubTransactions(transactionIds: number[]): Promise<Map<number, SubTransaction[]>> {
+    if (transactionIds.length === 0) return new Map();
+
+    const subTransactions = await this.manager.createQueryBuilder(SubTransaction, 'subTransaction')
+      .withDeleted()
+      .innerJoinAndSelect('subTransaction.transaction', 'transaction')
+      .leftJoinAndSelect('subTransaction.to', 'to')
+      .leftJoinAndSelect('subTransaction.container', 'containerRev')
+      .leftJoinAndSelect('containerRev.container', 'container')
+      .leftJoinAndSelect('subTransaction.subTransactionRows', 'subTransactionRow')
+      .leftJoinAndSelect('subTransactionRow.product', 'productRev')
+      .leftJoinAndSelect('productRev.product', 'product')
+      .leftJoinAndSelect('productRev.vat', 'vat')
+      .where('transaction.id IN (:...ids)', { ids: transactionIds })
+      .getMany();
+
+    const byTransaction = new Map<number, SubTransaction[]>();
+    subTransactions.forEach((subTransaction) => {
+      const transactionId = subTransaction.transaction.id;
+      const list = byTransaction.get(transactionId);
+      if (list) list.push(subTransaction);
+      else byTransaction.set(transactionId, [subTransaction]);
+    });
+    return byTransaction;
+  }
+
+  /**
    * Loads the transactions of a page, in the order of its rows.
    * @param rows - The rows of the page query
+   * @param includeProducts - Whether to attach each transaction's sub transactions
    */
-  private async loadTransactions(rows: RawTransactionPageRow[]): Promise<TransactionWithValue[]> {
+  private async loadTransactions(
+    rows: RawTransactionPageRow[],
+    includeProducts = false,
+  ): Promise<TransactionWithValue[]> {
     if (rows.length === 0) return [];
 
     const transactions = await this.manager.createQueryBuilder(Transaction, 'transaction')
@@ -932,11 +991,18 @@ export default class TransactionService extends WithManager {
       .where('transaction.id IN (:...ids)', { ids: rows.map((row) => row.transaction_id) })
       .getMany();
     const byId = new Map(transactions.map((transaction) => [transaction.id, transaction]));
+    const subTransactions = includeProducts
+      ? await this.loadSubTransactions(transactions.map((transaction) => transaction.id))
+      : undefined;
 
     return rows.flatMap((row) => {
       const transaction = byId.get(row.transaction_id);
       // Deleted since the page query ran.
       if (!transaction) return [];
+      if (subTransactions) {
+        transaction.subTransactions = subTransactions.get(transaction.id) ?? [];
+        TransactionService.sortSubTransactions(transaction);
+      }
       return [Object.assign(transaction, {
         value: DineroTransformer.Instance.from(row.value || 0),
         paidByTerminal: row.terminalPaymentId != null,
@@ -963,6 +1029,11 @@ export default class TransactionService extends WithManager {
       },
       value: transaction.value.toObject(),
       paidByTerminal: transaction.paidByTerminal,
+      ...(transaction.subTransactions !== undefined ? {
+        subTransactions: transaction.subTransactions.map(
+          (subTransaction) => TransactionService.asSubTransactionResponse(subTransaction),
+        ) as SubTransactionResponse[],
+      } : {}),
     };
   }
 
@@ -996,6 +1067,7 @@ export default class TransactionService extends WithManager {
     pagination: PaginationParameters,
     user: User,
     after?: FinancialMutationCursor,
+    options: TransactionListOptions = {},
   ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
@@ -1030,7 +1102,7 @@ export default class TransactionService extends WithManager {
     );
     const [{ total }] = await this.manager.query(countSql, all.values);
 
-    return [await this.loadTransactions(rows), Number(total)];
+    return [await this.loadTransactions(rows, options.includeProducts), Number(total)];
   }
 
   /**
@@ -1039,16 +1111,17 @@ export default class TransactionService extends WithManager {
    * @param pagination - Page to return; the count covers all pages.
    * @param user - A user that is involved in all transactions
    * @param after - Only return transactions that sort after this cursor; the count ignores it
-   * @returns the transactions without sub transactions, and the total count
+   * @param options - Extra data to load for the page
+   * @returns the transactions and the total count
    */
   public async getTransactions(
     params: TransactionFilterParameters, pagination: PaginationParameters = {}, user?: User,
-    after?: FinancialMutationCursor,
+    after?: FinancialMutationCursor, options: TransactionListOptions = {},
   ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
     if (user) {
-      return this.getUsersTransactionQuery(params, pagination, user, after);
+      return this.getUsersTransactionQuery(params, pagination, user, after, options);
     }
 
     const builder = this.buildGetTransactionsQuery(params);
@@ -1060,7 +1133,7 @@ export default class TransactionService extends WithManager {
       builder.getCount(),
     ]);
 
-    return [await this.loadTransactions(rows), count];
+    return [await this.loadTransactions(rows, options.includeProducts), count];
   }
 
   /**
@@ -1152,7 +1225,12 @@ export default class TransactionService extends WithManager {
       },
 
       pointOfSale: {
-        pointOfSale: params.includePointOfSaleOwner ? { owner: true } : true,
+        pointOfSale: params.includePointOfSaleOwner || params.includePointOfSaleUser
+          ? {
+            ...(params.includePointOfSaleOwner ? { owner: true } : {}),
+            ...(params.includePointOfSaleUser ? { user: true } : {}),
+          }
+          : true,
       },
     };
 
@@ -1166,14 +1244,16 @@ export default class TransactionService extends WithManager {
    * @returns the transaction, or `undefined` when it does not exist
    */
   public async getSingleTransaction(
-    id: number, options?: Pick<TransactionOptions, 'includeInvoice' | 'includePointOfSaleOwner'>,
+    id: number,
+    options?: Pick<TransactionOptions, 'includeInvoice' | 'includePointOfSaleOwner' | 'includePointOfSaleUser'>,
   ): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
       ...TransactionService.getOptions({ id, ...options }),
       withDeleted: true,
     });
-
-    return transaction ?? undefined;
+    if (!transaction) return undefined;
+    TransactionService.sortSubTransactions(transaction);
+    return transaction;
   }
 
   private static assertNotInvoiced(transaction: Transaction): void {

@@ -41,6 +41,8 @@ import { PaginationResult } from '../../helpers/pagination';
  * @property {DineroObject} value.required - Total sum of subtransactions
  * @property {boolean} paidByTerminal.required - Whether this transaction was paid with a
  * card terminal. Such transactions cannot be edited or deleted.
+ * @property {Array<SubTransactionResponse>} subTransactions - The subtransactions belonging
+ * to this transaction. Only present when `includeProducts` is true.
  */
 export interface BaseTransactionResponse extends BaseResponse {
   from: BaseUserResponse,
@@ -48,6 +50,7 @@ export interface BaseTransactionResponse extends BaseResponse {
   pointOfSale: BasePointOfSaleResponse,
   value: DineroObject,
   paidByTerminal: boolean,
+  subTransactions?: SubTransactionResponse[],
 }
 
 /**
