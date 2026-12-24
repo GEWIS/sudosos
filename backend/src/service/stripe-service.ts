@@ -25,7 +25,6 @@
 import { createHash } from 'crypto';
 import Stripe from 'stripe';
 import { Dinero } from 'dinero.js';
-import log4js, { Logger } from 'log4js';
 import User from '../entity/user/user';
 import StripeDeposit from '../entity/stripe/stripe-deposit';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
@@ -53,6 +52,7 @@ import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViola
 import {
   hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentProcessing,
 } from '../helpers/payment-intent-state';
+import { getConfiguredLogger } from '../helpers/logging';
 
 export { STRIPE_API_VERSION };
 
@@ -127,7 +127,7 @@ export default class StripeService extends WithManager {
 
   private stripe: Stripe;
 
-  private logger: Logger;
+  private logger = getConfiguredLogger('StripeService');
 
   /**
    * @param manager - Entity manager to use, e.g. the manager of a running transaction.
@@ -136,8 +136,6 @@ export default class StripeService extends WithManager {
   constructor(manager?: EntityManager, stripe?: Stripe) {
     super(manager);
     this.stripe = stripe ?? StripeFactory.create();
-    this.logger = log4js.getLogger('StripeService');
-    this.configureLogger(this.logger);
   }
 
   /**

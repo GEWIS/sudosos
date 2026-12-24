@@ -24,7 +24,6 @@
 
 import { Response } from 'express';
 import validator from 'validator';
-import log4js, { Logger } from 'log4js';
 import Notifier, { ChangedPinOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
 import BaseController, { BaseControllerOptions } from './base-controller';
@@ -41,6 +40,7 @@ import {
   parseRequestPagination, toCursorResponse, toResponse,
 } from '../helpers/pagination';
 import { decodeFinancialMutationCursor } from '../helpers/financial-mutation-cursor';
+import { getConfiguredLogger } from '../helpers/logging';
 import ProductService from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService from '../service/transaction-service';
@@ -125,11 +125,10 @@ function findExpiryDateProblem(expiryDate: Date): string | undefined {
 }
 
 export default class UserController extends BaseController {
-  private logger: Logger = log4js.getLogger('UserController');
+  private logger = getConfiguredLogger('UserController');
 
   public constructor(options: BaseControllerOptions) {
     super(options);
-    this.configureLogger(this.logger);
     globalAsyncValidatorRegistry.register('CreateUserRequest', createUserRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdatePinRequest', updatePinRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdateNfcRequest', updateNfcRequestSpecFactory);
