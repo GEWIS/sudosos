@@ -901,7 +901,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
           expect(openIntents).to.be.empty;
           if (startResult.status === 'rejected') {
             expect(startResult.reason).to.be.instanceOf(InvalidPaymentRequestBeneficiaryError);
-            expect(paymentIntentsCancelStub.calledOnce).to.equal(true);
+            expect(paymentIntentsCancelStub.callCount).to.equal(paymentIntentsCreateStub.callCount);
           } else {
             expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(startResult.value.intentId);
           }
@@ -945,7 +945,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
         expect(openIntents).to.be.empty;
         if (startResult.status === 'rejected') {
           expect(startResult.reason).to.be.instanceOf(IllegalPaymentRequestTransitionError);
-          expect(paymentIntentsCancelStub.calledOnce).to.equal(true);
+          expect(paymentIntentsCancelStub.callCount).to.equal(paymentIntentsCreateStub.callCount);
         } else {
           expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(startResult.value.intentId);
         }
