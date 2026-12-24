@@ -1,4 +1,4 @@
-import type { BasePayoutRequestResponse } from '@sudosos/api';
+import { formatPayoutReference, type BasePayoutRequestResponse } from '@sudosos/api';
 import {
   Alert,
   Button,
@@ -20,7 +20,6 @@ import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../layouts/brea
 import { PaginationFooter } from '../../../lib/PaginationFooter';
 import {
   formatDate,
-  formatPayoutReference,
   formatUserName,
   hasActivePayoutFilters,
   PAYOUT_PAGE_SIZES,

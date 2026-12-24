@@ -41,7 +41,8 @@ const PENDING_PAYOUT: PayoutRequestResponse = {
   amount: { amount: 2500, currency: 'EUR', precision: 2 },
   status: 'CREATED',
   bankAccountName: 'B. van den Berg',
-  bankAccountNumber: 'NL22 ABNA 0528195913',
+  bankAccountNumber: 'NL22ABNA0528195913',
+  closeAccount: false,
   statuses: [
     {
       id: 1,
@@ -106,7 +107,7 @@ const DELETED_REQUESTER: UserResponse = {
   deleted: true,
 };
 
-const onAction = fn(async () => true);
+const onAction = fn(async () => null);
 const onDownloadPdf = fn(async () => undefined);
 const onRetry = fn();
 
@@ -118,10 +119,7 @@ const BASE_READY: MemberPayoutDetailReadyProps = {
   canUpdateOwn: false,
   isOwnRequest: false,
   canReadUser: true,
-  canReadBalance: true,
   requesterAccount: INACTIVE_REQUESTER,
-  liveBalanceState: 'loaded',
-  liveBalanceCents: 4250,
   busyAction: null,
   actionError: null,
   pdf: { download: onDownloadPdf, pending: false, error: null },
@@ -214,17 +212,61 @@ export const Pending: Story = {
   },
 };
 
-export const InsufficientBalance: Story = {
+export const NothingToPayOut: Story = {
   args: {
     props: {
       ...BASE_READY,
-      liveBalanceCents: 1000,
+      payout: { ...PENDING_PAYOUT, amount: { amount: -833, currency: 'EUR', precision: 2 } },
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('button', { name: 'Approve payout' })).toBeDisabled();
+    await expect(
+      await canvas.findByText(/This account has no positive balance to pay out/),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Approve payout' })).not.toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Deny payout' })).toBeEnabled();
+  },
+};
+
+export const ClosesAccount: Story = {
+  args: {
+    props: {
+      ...BASE_READY,
+      payout: { ...PENDING_PAYOUT, closeAccount: true },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Approve payout' }));
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await expect(dialog.getByText('This also closes the account.')).toBeInTheDocument();
+  },
+};
+
+function AmountChangedHarness() {
+  const [amountCents, setAmountCents] = useState(2500);
+  return (
+    <MemberPayoutDetailContent
+      {...BASE_READY}
+      onAction={async () => {
+        setAmountCents(1500);
+        return 'amountChanged';
+      }}
+      payout={{ ...PENDING_PAYOUT, amount: { ...PENDING_PAYOUT.amount, amount: amountCents } }}
+    />
+  );
+}
+
+export const AmountChanged: Story = {
+  render: () => <AmountChangedHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Approve payout' }));
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Confirm approval' }));
+    await expect(await dialog.findByText(/The balance changed/)).toBeInTheDocument();
+    await expect(dialog.getByRole('button', { name: 'Confirm approval' })).toBeEnabled();
   },
 };
 

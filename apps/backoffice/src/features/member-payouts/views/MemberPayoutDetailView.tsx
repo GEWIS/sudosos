@@ -1,13 +1,15 @@
 import {
   ApiError,
   canOpenMemberPayouts,
+  payoutErrorKey,
   useApprovePayoutRequest,
   useCancelPayoutRequest,
   useDenyPayoutRequest,
+  usePayoutPdf,
   usePayoutRequest,
   useSession,
   useUser,
-  useUserBalance,
+  type PayoutErrorKey,
 } from '@sudosos/api';
 import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -16,13 +18,7 @@ import { useBackofficeBreadcrumbTrail } from '../../../layouts/BackofficeBreadcr
 import { crumbKey } from '../../../layouts/breadcrumb.pure';
 import type { PayoutConfirmAction } from '../components/ConfirmPayoutActionDialog';
 import { MemberPayoutDetailContent } from '../components/MemberPayoutDetailContent';
-import {
-  detailSecondaryAccess,
-  parsePayoutId,
-  payoutErrorKey,
-  type PayoutErrorKey,
-} from '../hooks/member-payouts.pure';
-import { usePayoutPdf } from '../hooks/usePayoutPdf';
+import { canReadRequester, parsePayoutId } from '../hooks/member-payouts.pure';
 
 export function MemberPayoutDetailView() {
   const { t } = useTranslation(undefined, { keyPrefix: 'member-payouts' });
@@ -43,15 +39,11 @@ export function MemberPayoutDetailView() {
 
   const detail = usePayoutRequest(payoutId ?? 0, canRead && payoutId !== null);
   const requestedById = detail.data?.requestedBy.id;
-  const secondary = detailSecondaryAccess(can, user?.id, requestedById);
+  const canReadUser = canReadRequester(can, user?.id, requestedById);
 
   const requesterQuery = useUser(
     requestedById ?? 0,
-    canRead && detail.data !== undefined && secondary.canReadUser,
-  );
-  const balanceQuery = useUserBalance(
-    requestedById ?? 0,
-    canRead && detail.data !== undefined && secondary.canReadBalance,
+    canRead && detail.data !== undefined && canReadUser,
   );
 
   const approveMutation = useApprovePayoutRequest(payoutId ?? 0);
@@ -90,30 +82,28 @@ export function MemberPayoutDetailView() {
     return <MemberPayoutDetailContent state="loading" trail={trail} />;
   }
 
-  const liveBalanceState = !secondary.canReadBalance
-    ? 'hidden'
-    : balanceQuery.data
-      ? 'loaded'
-      : balanceQuery.isError
-        ? 'error'
-        : 'loading';
+  const payout = detail.data;
 
-  async function handleAction(action: PayoutConfirmAction): Promise<boolean> {
-    if (payoutId === null) return false;
+  async function handleAction(action: PayoutConfirmAction): Promise<PayoutErrorKey | null> {
+    if (payoutId === null) return null;
     setBusyAction(action);
     setActionError(null);
     try {
       if (action === 'approve') {
-        await approveMutation.mutateAsync({ path: { id: payoutId } });
+        await approveMutation.mutateAsync({
+          path: { id: payoutId },
+          body: { amount: payout.amount },
+        });
       } else if (action === 'deny') {
         await denyMutation.mutateAsync({ path: { id: payoutId } });
       } else {
         await cancelMutation.mutateAsync({ path: { id: payoutId } });
       }
-      return true;
+      return null;
     } catch (caught) {
-      setActionError(payoutErrorKey(caught));
-      return false;
+      const error = payoutErrorKey(caught);
+      setActionError(error);
+      return error;
     } finally {
       setBusyAction(null);
     }
@@ -123,15 +113,12 @@ export function MemberPayoutDetailView() {
     <MemberPayoutDetailContent
       actionError={actionError}
       busyAction={busyAction}
-      canReadBalance={secondary.canReadBalance}
-      canReadUser={secondary.canReadUser}
+      canReadUser={canReadUser}
       canUpdateAll={canUpdateAll}
       canUpdateOwn={canUpdateOwn}
-      isOwnRequest={user?.id !== undefined && user.id === detail.data.requestedBy.id}
-      liveBalanceCents={balanceQuery.data?.amount.amount}
-      liveBalanceState={liveBalanceState}
+      isOwnRequest={user?.id !== undefined && user.id === payout.requestedBy.id}
       onAction={handleAction}
-      payout={detail.data}
+      payout={payout}
       pdf={pdf}
       requesterAccount={requesterQuery.data}
       state="ready"

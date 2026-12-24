@@ -103,7 +103,8 @@ const SAMPLE_DETAIL: PayoutRequestResponse = {
   amount: { amount: 2500, currency: 'EUR', precision: 2 },
   status: 'CREATED',
   bankAccountName: 'B. Berg',
-  bankAccountNumber: 'NL22 ABNA 0528195913',
+  bankAccountNumber: 'NL22ABNA0528195913',
+  closeAccount: false,
   statuses: [
     {
       id: 1,
@@ -208,6 +209,7 @@ describe('MemberPayoutsDirectoryView', () => {
               requestedBy: { id: 7, firstName: 'Bram', lastName: 'Berg' },
               amount: { amount: 2500, currency: 'EUR', precision: 2 },
               status: 'CREATED',
+              closeAccount: false,
             },
           ],
         });
@@ -241,7 +243,7 @@ describe('MemberPayoutsDirectoryView', () => {
 });
 
 describe('MemberPayoutDetailView', () => {
-  it('skips secondary User and Balance queries for a read-only PayoutRequest role', async () => {
+  it('does not read the account of the requester for a read-only PayoutRequest role', async () => {
     const paths: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -306,12 +308,6 @@ describe('MemberPayoutDetailView', () => {
             deleted: false,
           });
         }
-        if (url.pathname.endsWith('/balances/7')) {
-          return Response.json({
-            id: 7,
-            amount: { amount: approved ? 1750 : 4250, currency: 'EUR', precision: 2 },
-          });
-        }
         return Response.json({}, { status: 404 });
       }),
     );
@@ -337,6 +333,69 @@ describe('MemberPayoutDetailView', () => {
     await vi.waitFor(() => {
       expect(findButton(container, 'Download PDF')).toBeDefined();
     });
+  });
+
+  it('shows a changed balance and only approves the new amount after a second confirmation', async () => {
+    let balance = 4250;
+    let status: PayoutRequestResponse['status'] = 'CREATED';
+    const approvals: unknown[] = [];
+    const current = () => ({
+      ...SAMPLE_DETAIL,
+      status,
+      closeAccount: true,
+      amount: { amount: balance, currency: 'EUR', precision: 2 },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url);
+        if (url.pathname.endsWith('/approve')) {
+          const body = (await request.json()) as { amount: { amount: number } };
+          approvals.push(body);
+          if (body.amount.amount !== balance) {
+            return Response.json({ code: 'AMOUNT_CHANGED' }, { status: 409 });
+          }
+          status = 'APPROVED';
+          return Response.json(current());
+        }
+        if (url.pathname.endsWith('/payout-requests/12')) return Response.json(current());
+        return Response.json({}, { status: 404 });
+      }),
+    );
+    const container = await renderRouted('/member-payouts/12', makeSession(1, FULL_TREASURER_PERMS));
+    await vi.waitFor(() => {
+      expect(findButton(container, 'Approve payout')).toBeDefined();
+    });
+    expect(container.textContent).toContain('Approving this request also closes the account.');
+    await act(async () => {
+      findButton(container, 'Approve payout')!.click();
+    });
+    const dialog = () => document.querySelector('[role="dialog"]');
+    expect(dialog()?.textContent).toContain('This also closes the account.');
+    expect(dialog()?.textContent).not.toContain('The balance changed.');
+
+    balance = 3250;
+    await act(async () => {
+      findButton(document.body, 'Confirm approval')!.click();
+    });
+    await vi.waitFor(() => {
+      expect(dialog()?.textContent).toContain('The balance changed.');
+      expect(dialog()?.textContent).toMatch(/32[.,]50/);
+      expect(findButton(document.body, 'Confirm approval')?.disabled).toBe(false);
+    });
+    expect(approvals).toHaveLength(1);
+
+    await act(async () => {
+      findButton(document.body, 'Confirm approval')!.click();
+    });
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull();
+      expect(findButton(container, 'Download PDF')).toBeDefined();
+    });
+    expect(approvals).toEqual([
+      { amount: { amount: 4250, currency: 'EUR', precision: 2 } },
+      { amount: { amount: 3250, currency: 'EUR', precision: 2 } },
+    ]);
   });
 
   it('shows not-found state on 404', async () => {
@@ -395,9 +454,6 @@ describe('MemberPayoutDetailView', () => {
             active: true,
             deleted: false,
           });
-        }
-        if (url.pathname.endsWith('/balances/7')) {
-          return Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 });
         }
         return Response.json({}, { status: 404 });
       }),
