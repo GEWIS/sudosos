@@ -46,7 +46,7 @@ export function InvoiceHeader({
       : '';
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex shrink-0 flex-col gap-2">
       <header className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 lg:min-h-8">
           <h1

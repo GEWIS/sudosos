@@ -6,6 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
   DataTable,
   formatMoney,
   Money,
@@ -22,6 +23,12 @@ export type InvoiceSources =
   | { state: 'loading' }
   | { state: 'failed'; onRetry: () => void }
   | { state: 'loaded'; transactions: readonly BaseTransactionResponse[] };
+
+const CARD = 'flex min-w-0 shrink-0 flex-col overflow-hidden xl:max-h-full xl:min-h-0';
+const CARD_BODY = 'flex flex-col p-0 xl:min-h-0';
+const ROWS =
+  'relative overflow-auto border-t border-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring xl:min-h-0';
+const TABLE = 'overflow-visible rounded-none border-0';
 
 function formatDate(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
@@ -47,7 +54,7 @@ function SourcesCard({ sources }: { sources: InvoiceSources }) {
       cell: ({ row }) => (
         <span className="block whitespace-nowrap">
           {row.original.createdAt ? formatDate(row.original.createdAt, i18n.language) : ''}
-          <span className="block text-xs tabular-nums text-muted-foreground sm:hidden">
+          <span className="block text-xs tabular-nums text-muted-foreground @lg:hidden">
             {`#${row.original.id}`}
           </span>
         </span>
@@ -75,11 +82,11 @@ function SourcesCard({ sources }: { sources: InvoiceSources }) {
   ];
 
   return (
-    <Card className="overflow-hidden">
-      <CardHeader className="pb-3">
+    <Card className={cn('@container', CARD)}>
+      <CardHeader className="shrink-0 pb-3">
         <CardTitle>{t('invoices.detail.sources.title')}</CardTitle>
       </CardHeader>
-      <CardContent className="p-0">
+      <CardContent className={CARD_BODY}>
         {sources.state === 'loading' ? (
           <div aria-busy="true" className="space-y-2 border-t border-border px-5 py-4">
             <Skeleton className="h-9 w-full" />
@@ -95,13 +102,23 @@ function SourcesCard({ sources }: { sources: InvoiceSources }) {
             </Button>
           </div>
         ) : (
-          <DataTable
-            className="rounded-none border-0 border-t border-border max-sm:[&_:is(th,td):nth-child(2)]:hidden"
-            columns={columns}
-            data={sources.transactions as BaseTransactionResponse[]}
-            dense
-            emptyMessage={t('invoices.detail.sources.empty')}
-          />
+          <div
+            aria-label={t('invoices.detail.sources.title')}
+            className={ROWS}
+            data-testid="invoice-sources-rows"
+            role="region"
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the rows scroll, so the keyboard must be able to reach them
+            tabIndex={0}
+          >
+            <DataTable
+              className={cn(TABLE, '@max-lg:[&_:is(th,td):nth-child(2)]:hidden')}
+              columns={columns}
+              data={sources.transactions as BaseTransactionResponse[]}
+              dense
+              emptyMessage={t('invoices.detail.sources.empty')}
+              stickyHeader
+            />
+          </div>
         )}
       </CardContent>
     </Card>
@@ -164,33 +181,58 @@ export function InvoiceEntriesTab({ invoice, sources }: InvoiceEntriesTabProps) 
   ];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div
+      className="relative flex flex-col gap-5 lg:min-h-0 lg:flex-1 lg:overflow-auto xl:overflow-visible"
+      data-testid="invoice-entries-panel"
+    >
       {invoice.currentState.state === 'DELETED' ? (
-        <Alert variant="info">{t('invoices.detail.entries.snapshot')}</Alert>
+        <Alert className="shrink-0" variant="info">
+          {t('invoices.detail.entries.snapshot')}
+        </Alert>
       ) : null}
-      <Card className="min-w-0 overflow-hidden">
-        <CardHeader className="pb-3">
-          <CardTitle>{t('invoices.detail.entries.title')}</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <DataTable
-            className="rounded-none border-0 border-t border-border max-sm:[&_:is(th,td):nth-child(n+2):nth-child(-n+4)]:hidden"
-            columns={columns}
-            data={sortEntries(invoice.invoiceEntries)}
-            dense
-            emptyMessage={t('invoices.detail.entries.empty')}
-          />
-          <div className="border-t border-border bg-muted/20 px-5 py-4">
-            <div className="space-y-2 sm:ml-auto sm:max-w-sm">
-              <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
-                {t('invoices.vat.title')}
-              </p>
-              <VatSummary totals={vatTotals(linesFromEntries(invoice.invoiceEntries))} />
+      <div
+        className={cn(
+          'flex shrink-0 flex-col gap-5 xl:grid xl:min-h-0 xl:flex-1 xl:grid-rows-[minmax(0,1fr)] xl:items-start',
+          sources.state !== 'hidden' && 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
+        )}
+      >
+        <Card className={CARD}>
+          <CardHeader className="shrink-0 pb-3">
+            <CardTitle>{t('invoices.detail.entries.title')}</CardTitle>
+          </CardHeader>
+          <CardContent className={CARD_BODY}>
+            <div
+              aria-label={t('invoices.detail.entries.title')}
+              className={ROWS}
+              data-testid="invoice-entries-rows"
+              role="region"
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the rows scroll, so the keyboard must be able to reach them
+              tabIndex={0}
+            >
+              <DataTable
+                className={cn(
+                  TABLE,
+                  'max-sm:[&_:is(th,td):nth-child(n+2):nth-child(-n+4)]:hidden',
+                )}
+                columns={columns}
+                data={sortEntries(invoice.invoiceEntries)}
+                dense
+                emptyMessage={t('invoices.detail.entries.empty')}
+                stickyHeader
+              />
             </div>
-          </div>
-        </CardContent>
-      </Card>
-      <SourcesCard sources={sources} />
+            <div className="shrink-0 border-t border-border bg-muted/20 px-5 py-4">
+              <div className="space-y-2 sm:ml-auto sm:max-w-sm">
+                <p className="text-xs font-medium tracking-[0.02em] text-muted-foreground">
+                  {t('invoices.vat.title')}
+                </p>
+                <VatSummary totals={vatTotals(linesFromEntries(invoice.invoiceEntries))} />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <SourcesCard sources={sources} />
+      </div>
     </div>
   );
 }

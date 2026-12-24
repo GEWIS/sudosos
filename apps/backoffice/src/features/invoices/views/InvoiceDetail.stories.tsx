@@ -22,6 +22,7 @@ import { useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
+import type { InvoiceSources } from '../components/detail/InvoiceEntriesTab';
 import type { InvoiceDetailTab } from '../hooks/search.pure';
 import type { InvoicePdfControl } from '../hooks/useInvoicePdf';
 import en from '../locales/en.json';
@@ -179,12 +180,12 @@ const meta: Meta<typeof StatefulFrame> = {
   title: 'Backoffice/Invoices/InvoiceDetail',
   component: StatefulFrame,
   decorators: [
-    (Story) => (
+    (Story, context) => (
       <RoutedStory>
         <BackofficeShellFrame
           access={SHELL_ACCESS}
           currentPathname="/invoices/7"
-          maintenanceActive={false}
+          maintenanceActive={Boolean(context.parameters.maintenanceActive)}
           navItems={[]}
           onRetryHydration={() => {}}
           onSignOut={() => {}}
@@ -302,8 +303,117 @@ export const Entries: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Source transactions')).toBeVisible();
-    await expect(canvas.getByRole('cell', { name: '#900' })).toBeVisible();
+    await expect(canvas.getByRole('cell', { name: /#900/ })).toBeVisible();
     await noPageScroll();
+  },
+};
+
+const MANY_ENTRIES = Array.from({ length: 40 }, (_, index) => ({
+  description: `Product ${index + 1}`,
+  amount: 2,
+  priceInclVat: money(121),
+  vatPercentage: index % 2 === 0 ? 21 : 9,
+  custom: false,
+  transactionId: 900 + index,
+}));
+
+const MANY_SOURCES: InvoiceSources = {
+  state: 'loaded',
+  transactions: MANY_ENTRIES.map((entry) => ({ ...TRANSACTIONS[0]!, id: entry.transactionId })),
+};
+
+const LONG_ENTRIES: Partial<ReadyProps> = {
+  tab: 'entries',
+  invoice: invoiceIn('CREATED', { invoiceEntries: MANY_ENTRIES }),
+  sources: MANY_SOURCES,
+};
+
+const expectPageFitsWindow = async () => {
+  const doc = document.documentElement;
+  await expect(doc.scrollHeight).toBe(doc.clientHeight);
+  await noPageScroll();
+};
+
+const expectScrollsInside = async (element: HTMLElement) => {
+  await expect(element.scrollHeight).toBeGreaterThan(element.clientHeight);
+  await expect(element.scrollWidth).toBe(element.clientWidth);
+  await expect(element.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    document.documentElement.clientHeight,
+  );
+};
+
+const expectEntriesFitShell: Story['play'] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText('Product 40')).toBeInTheDocument();
+  await expectPageFitsWindow();
+  await expectScrollsInside(canvas.getByTestId('invoice-entries-rows'));
+  await expectScrollsInside(canvas.getByTestId('invoice-sources-rows'));
+  await expect(
+    canvas.getByRole('row', { name: /^Total/ }).getBoundingClientRect().bottom,
+  ).toBeLessThan(document.documentElement.clientHeight);
+};
+
+export const EntriesShellFit: Story = {
+  args: LONG_ENTRIES,
+  play: expectEntriesFitShell,
+};
+
+export const EntriesShellFitWithMaintenanceBanner: Story = {
+  parameters: { maintenanceActive: true },
+  args: LONG_ENTRIES,
+  play: expectEntriesFitShell,
+};
+
+export const CancelledEntriesShellFit: Story = {
+  args: {
+    tab: 'entries',
+    invoice: invoiceIn('DELETED', { invoiceEntries: MANY_ENTRIES }),
+    sources: { state: 'hidden' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Product 40')).toBeInTheDocument();
+    await expectPageFitsWindow();
+    await expectScrollsInside(canvas.getByTestId('invoice-entries-rows'));
+  },
+};
+
+export const EntriesOnSmallLaptopScrollUnderTabs: Story = {
+  globals: { viewport: { value: 'smallLaptop' } },
+  parameters: {
+    viewport: {
+      options: {
+        smallLaptop: {
+          name: 'Small laptop 1024 x 768',
+          styles: { width: '1024px', height: '768px' },
+          type: 'desktop',
+        },
+      },
+    },
+  },
+  args: LONG_ENTRIES,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Product 40')).toBeInTheDocument();
+    await expect(document.documentElement.clientWidth).toBe(1024);
+    await expectPageFitsWindow();
+    await expectScrollsInside(canvas.getByTestId('invoice-entries-panel'));
+    const rows = canvas.getByTestId('invoice-entries-rows');
+    await expect(rows.scrollHeight).toBe(rows.clientHeight);
+  },
+};
+
+export const EntriesOnPhoneScrollThePage: Story = {
+  globals: { viewport: { value: 'phone' } },
+  args: LONG_ENTRIES,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Product 40')).toBeInTheDocument();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBeGreaterThan(doc.clientHeight);
+    await noPageScroll();
+    const rows = canvas.getByTestId('invoice-entries-rows');
+    await expect(rows.scrollHeight).toBe(rows.clientHeight);
   },
 };
 
