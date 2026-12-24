@@ -40,6 +40,7 @@ import MemberUser from '../../../../src/entity/user/member-user';
 import AuthenticationLDAPRequest from '../../../../src/controller/request/authentication-ldap-request';
 import userIsAsExpected from '../../../helpers/authentication-helpers';
 import AuthenticationService from '../../../../src/service/authentication-service';
+import UserService from '../../../../src/service/user-service';
 import PinAuthenticator from '../../../../src/entity/authenticator/pin-authenticator';
 import LDAPAuthenticator from '../../../../src/entity/authenticator/ldap-authenticator';
 import { truncateAllTables } from '../../../helpers/database-helpers';
@@ -238,6 +239,32 @@ describe('GewisAuthenticationController', async (): Promise<void> => {
       } finally {
         await User.update(userId, { deleted: false, active: true });
       }
+    });
+    it('should let a member sign in again and activate them once the closed account is reopened', async () => {
+      const member = await User.save({
+        firstName: 'Returning', type: UserType.MEMBER, active: true, canGoIntoDebt: true, email: 'returning@example.com',
+      } as User);
+      const { memberId } = await MemberUser.save({ user: { id: member.id } as User, memberId: 4213 } as MemberUser);
+      const signIn = () => request(ctx.app)
+        .post('/authentication/gewisweb')
+        .send({
+          token: jwt.sign({ sub: String(memberId), nonce: 'HelloWorld' } as GewiswebToken, ctx.secret, {
+            algorithm: 'HS512',
+          }),
+          nonce: 'HelloWorld',
+        });
+
+      await new UserService().deleteUser(member.id, ctx.user2);
+      expect((await signIn()).status).to.equal(401);
+
+      await new UserService().reopenUser(member.id, ctx.user2);
+      expect((await User.findOneByOrFail({ id: member.id })).active).to.be.false;
+
+      const res = await signIn();
+      expect(res.status).to.equal(200);
+      expect((res.body as AuthenticationResponse).user.id).to.equal(member.id);
+      const reopened = await User.findOneByOrFail({ id: member.id });
+      expect(reopened).to.include({ deleted: false, active: true, canGoIntoDebt: false });
     });
     it('should re-activate and update an inactive local user', async () => {
       const userId = ctx.memberUser1.user.id;

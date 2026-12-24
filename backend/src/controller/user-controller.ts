@@ -94,7 +94,10 @@ import DebtorService, { WaiveFinesParams } from '../service/debtor-service';
 import ReportService, { BuyerReportService, SalesReportService } from '../service/report-service';
 import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
-import { ConflictError, InvalidInputError, isRbacAssignmentError, NotFoundError, OpenDepositsError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError } from '../errors';
+import {
+  ConflictError, InvalidInputError, InvalidStateTransitionError, isRbacAssignmentError, NotFoundError, OpenDepositsError,
+  PdfError, ReportedRecordError, UnknownFinancialMutationCursorError,
+} from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
 import WrappedService from '../service/wrapped-service';
@@ -284,6 +287,13 @@ export default class UserController extends BaseController {
             req.token.roles, 'update', UserController.getRelation(req), 'User', UserController.getAttributes(req),
           ),
           handler: this.updateUser.bind(this),
+        },
+      },
+      '/:id(\\d+)/reopen': {
+        POST: {
+          // Always `all`: a token issued before an organ was closed still lists that organ.
+          policy: async (req) => this.roleManager.can(req.token.roles, 'delete', 'all', 'User', ['*']),
+          handler: this.reopenUser.bind(this),
         },
       },
       '/:id(\\d+)/export': {
@@ -1124,6 +1134,50 @@ export default class UserController extends BaseController {
         return;
       }
       this.logger.error('user.delete.failed', error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * POST /users/{id}/reopen
+   * @summary Reopen a deleted user. The account comes back inactive and cannot go into debt, and its old payment links are cancelled.
+   * @operationId reopenUser
+   * @tags users - Operations of the user controller
+   * @param {integer} id.path.required - The id of the user
+   * @security JWT
+   * @return {UserResponse} 200 - The reopened user
+   * @return {UserErrorResponse} 400 - The user belongs to a point of sale (`INVALID_USER_TYPE`)
+   * @return {UserErrorResponse} 404 - User not found (`USER_NOT_FOUND`)
+   * @return {UserErrorResponse} 409 - The user is not deleted (`USER_NOT_DELETED`), or another local account uses the email address (`EMAIL_ALREADY_IN_USE`)
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async reopenUser(req: RequestWithToken, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    this.logger.trace('user.reopen', { id });
+
+    try {
+      const user = await new UserService().reopenUser(id, req.token.user);
+      const response = UserService.asUserResponse(user, true, await new TermsOfServiceService().getUserTosStatus(user));
+      await this.hideForbiddenEmails(req, 'all', [response]);
+      res.status(200).json(response);
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
+        return;
+      }
+      if (error instanceof InvalidInputError) {
+        sendError<UserErrorResponse>(res, 400, 'INVALID_USER_TYPE', error.message);
+        return;
+      }
+      if (error instanceof InvalidStateTransitionError) {
+        sendError<UserErrorResponse>(res, 409, 'USER_NOT_DELETED', 'The user is not deleted.');
+        return;
+      }
+      if (error instanceof ConflictError) {
+        sendError<UserErrorResponse>(res, 409, 'EMAIL_ALREADY_IN_USE', error.message);
+        return;
+      }
+      this.logger.error('user.reopen.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }

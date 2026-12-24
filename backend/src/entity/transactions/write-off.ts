@@ -22,7 +22,7 @@
  * A `write-off` zeroes an unrecoverable negative {@link balance!Balance | Balance} and
  * closes the account it belongs to. Treasurers use it for users who have left the
  * association without settling up: rather than letting a stale debt sit on the books, the
- * write-off cancels it out in one credit transfer and the account is retired.
+ * write-off cancels it out in one credit transfer and the account is closed.
  *
  * ### Lifecycle
  * `POST /write-offs` is the only way to create one.
@@ -39,7 +39,8 @@
  *   its NFC card is removed.
  *
  * There is no `DELETE /write-offs/{id}`. A write-off is final; reversing one requires a
- * manual transfer.
+ * manual transfer. An administrator can reopen the account, for example when the user returns to
+ * the association. The write-off then stays, so the debt does not come back. See {@link users}.
  *
  * ### VAT on the credit transfer
  * The write-off's credit transfer is tagged with the server's high

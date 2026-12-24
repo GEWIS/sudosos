@@ -155,6 +155,7 @@ export interface PaymentRequestFilterParameters {
  * Go through `PaymentRequestCheckoutService`, which cancels those at Stripe first.
  *
  * - `cancelPaymentRequest` moves PENDING → CANCELLED (rejects all other source states).
+ * - `cancelRequestsOfClosedUser` does that for every request of an account that is reopened.
  * - `markFulfilledExternally` is the admin escape hatch when a user paid
  *   out-of-band (e.g. bank transfer). Creates the void→user credit Transfer
  *   manually and marks the request PAID.
@@ -551,6 +552,25 @@ export default class PaymentRequestService extends WithManager {
       // The locking read skips the user relations that the response needs.
       return (await service.getPaymentRequest(current.id))!;
     });
+  }
+
+  /**
+   * Cancel every PENDING request of a closed user, each with its own audit entry. An account only
+   * closes at a zero balance, so its old payment links ask for money that it no longer owes. Call
+   * it in the transaction that reopens the user, with the user locked, so no payment can start.
+   *
+   * Closing the account already cancelled the open intents at Stripe. One that still looks open
+   * waits for its webhook, so it does not block the cancellation.
+   * @param userId - The closed user that is the beneficiary of the requests.
+   * @param cancelledBy - The user that reopens the account.
+   */
+  public async cancelRequestsOfClosedUser(userId: number, cancelledBy: User): Promise<void> {
+    const [pending] = await this.getPaymentRequests({ forId: userId, status: [PaymentRequestStatus.PENDING] });
+    if (pending.length === 0) return;
+    const intentIds = (await this.getOpenPaymentIntentsOfUser(userId)).map((intent) => intent.id);
+    for (const request of pending) {
+      await this.cancelPaymentRequest(request, cancelledBy, intentIds);
+    }
   }
 
   /**

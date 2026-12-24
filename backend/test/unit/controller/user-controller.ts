@@ -1563,6 +1563,136 @@ describe('UserController', (): void => {
     });
   });
 
+  describe('POST /users/:id/reopen', () => {
+    const createUser = (fields: Partial<User> = {}) => User.save(Object.assign(new User(), {
+      firstName: 'Reopened',
+      lastName: 'Account',
+      type: UserType.MEMBER,
+      active: true,
+      canGoIntoDebt: true,
+      ...fields,
+    } as User));
+
+    const deleteUser = async (id: number) => {
+      const res = await request(ctx.app)
+        .delete(`/users/${id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(res.status).to.equal(204);
+    };
+
+    const reopen = (id: number, token = ctx.adminToken) => request(ctx.app)
+      .post(`/users/${id}/reopen`)
+      .set('Authorization', `Bearer ${token}`);
+
+    const countReopenEntries = (id: number) => AuditLogEntry.count({
+      where: { action: AuditAction.USER_REOPEN, entityType: AuditEntityType.USER, entityId: String(id) },
+    });
+
+    it('should let an admin find a deleted user and reopen the account as inactive', async () => {
+      const user = await createUser({ lastName: 'Findable' });
+      await deleteUser(user.id);
+
+      const list = await request(ctx.app)
+        .get('/users')
+        .query({ deleted: true, search: 'Reopened Findable' })
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(list.status).to.equal(200);
+      expect((list.body as PaginatedUserResponse).records.map((u) => u.id)).to.deep.equal([user.id]);
+
+      const res = await reopen(user.id);
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel('UserResponse', res.body, false, true).valid).to.be.true;
+      expect(res.body).to.include({
+        id: user.id,
+        deleted: false,
+        active: false,
+        canGoIntoDebt: false,
+        acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED,
+      });
+
+      const stored = await User.findOneByOrFail({ id: user.id });
+      expect(stored).to.include({ deleted: false, active: false, canGoIntoDebt: false });
+
+      const entry = await AuditLogEntry.findOneOrFail({
+        where: { action: AuditAction.USER_REOPEN, entityType: AuditEntityType.USER, entityId: String(user.id) },
+      });
+      expect(entry.actor.id).to.equal(ctx.users[6].id);
+      expect(entry.changes).to.deep.equal({ type: UserType.MEMBER });
+    });
+
+    it('should give HTTP 403 and keep the account closed without permission to delete users', async () => {
+      const user = await createUser();
+      await deleteUser(user.id);
+
+      const res = await reopen(user.id, ctx.userToken);
+      expect(res.status).to.equal(403);
+      expect((await User.findOneByOrFail({ id: user.id })).deleted).to.be.true;
+    });
+
+    it('should give HTTP 403 with only an organ grant and a token that still lists the closed organ', async () => {
+      await new RbacSeeder().seed([{
+        name: 'Organ user deleter',
+        permissions: { User: { delete: { organ: new Set(['*']) } } },
+        assignmentCheck: async () => true,
+      }]);
+      const organ = await createUser({ type: UserType.ORGAN });
+      const { user } = await ctx.tokenHandler.verifyToken(ctx.userToken);
+      const token = await ctx.tokenHandler.signToken({
+        user, organs: [organ], roles: ['User', 'Organ user deleter'],
+      }, '1');
+      const closed = await request(ctx.app)
+        .delete(`/users/${organ.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(closed.status).to.equal(204);
+
+      const res = await reopen(organ.id, token);
+      expect(res.status).to.equal(403);
+      expect((await User.findOneByOrFail({ id: organ.id })).deleted).to.be.true;
+    });
+
+    it('should give HTTP 404 if the user does not exist', async () => {
+      const res = await reopen(123456);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+    });
+
+    it('should give HTTP 409 and keep the account active if the user is not deleted', async () => {
+      const user = await createUser();
+
+      const res = await reopen(user.id);
+      expect(res.status).to.equal(409);
+      expect(res.body.code).to.equal('USER_NOT_DELETED');
+      expect(ctx.specification.validateModel('UserErrorResponse', res.body, false, true).valid).to.be.true;
+      expect((await User.findOneByOrFail({ id: user.id })).active).to.be.true;
+      expect(await countReopenEntries(user.id)).to.equal(0);
+    });
+
+    it('should give HTTP 400 for the user of a deleted point of sale', async () => {
+      const user = await createUser({ type: UserType.POINT_OF_SALE, active: false, deleted: true });
+
+      const res = await reopen(user.id);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_USER_TYPE');
+      expect((await User.findOneByOrFail({ id: user.id })).deleted).to.be.true;
+      expect(await countReopenEntries(user.id)).to.equal(0);
+    });
+
+    it('should give HTTP 409 if another local account took the email address', async () => {
+      const email = 'reopen-taken@example.com';
+      const user = await createUser({ type: UserType.LOCAL_USER, email });
+      await deleteUser(user.id);
+      const successor = await createUser({ type: UserType.LOCAL_USER, email: email.toUpperCase() });
+
+      const refused = await reopen(user.id);
+      expect(refused.status).to.equal(409);
+      expect(refused.body.code).to.equal('EMAIL_ALREADY_IN_USE');
+      expect((await User.findOneByOrFail({ id: user.id })).deleted).to.be.true;
+
+      await deleteUser(successor.id);
+      expect((await reopen(user.id)).status).to.equal(200);
+    });
+  });
+
   describe('GET /users/:id/products', () => {
     /** Expects the products of the user and of the organs the user is a member of. */
     async function expectOwnedProducts(body: PaginatedProductResponse, userId: number) {

@@ -58,6 +58,23 @@
  *   once they are removed from AD, and soft-deletes them once their balance is zero and no Stripe
  *   deposit to them can still be paid.
  *
+ * ### Reopening an account
+ * An administrator can reopen a closed account with `POST /users/{id}/reopen`
+ * (`UserService.reopenUser`), except for the `POINT_OF_SALE` account of a deleted point of sale.
+ * - The account comes back inactive and with `canGoIntoDebt` off. Signing in through GEWIS Web or
+ *   the nightly GEWISDB sync activates a current member. The nightly LDAP sync activates an organ
+ *   or integration account that still has its LDAP authenticator. An administrator has to activate
+ *   any other account.
+ * - Assigned roles and every way to sign in except the NFC card work again, because
+ *   `UserService.closeUser` leaves them alone. The LDAP role sync drops the roles it manages from
+ *   deleted users, until its next run after the reopening.
+ * - Payout requests that closing cancelled stay cancelled. Reopening also cancels the payment
+ *   links that could still be paid: an account only closes at a zero balance, so they are outdated.
+ * - A {@link write-offs!WriteOff | WriteOff} stays, so the account returns without the old debt.
+ * - `LdapSyncService.down` removes the LDAP authenticator and the organ members before it closes an
+ *   account. The LDAP sync skips an account without that authenticator, so a reopened organ stays
+ *   without members. If its AD group returns, the sync creates a new organ next to it.
+ *
  * ### Terms of service
  * Users of a type in {@link TOSRequired} must accept the terms of service
  * (`POST /users/accept-tos`) before they can use most endpoints.
