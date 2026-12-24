@@ -61,7 +61,7 @@ Allowed to log in (`local`, `LDAP`, `GEWIS/LDAP`, `key`, `pin`, `nfc`, `ean`), r
 - **`PointOfSale.useAuthentication` and `cashierRoles`:** `POST /v1/transactions` never enforces POS auth mode or cashier roles, and `POSTokenVerifier` only runs `if (req.token.posId)` (`transaction-controller.ts:215-221`), so any `MEMBER`/`LOCAL_USER` Wallet JWT (`AuthorizedBuyer`) can charge any user on any POS. Expected rule: `useAuthentication: true` requires a POS-bound token (`req.token.posId === body.pointOfSale.id`) with `createdBy === actor.id` (or `isAuthorizedForPos`), NOT self-purchase only (`AuthorizedBuyer` may still charge another user or organ with `from !== createdBy`); `useAuthentication: false` gates charging other users on `isAuthorizedForPos` (owner, owning-organ member, `cashierRoles`, or `LOCAL_ADMIN`). `apps/pos` MUST enforce till auth mode and cashier gating until fixed.
 
 ### Known backend bugs / quirks discovered during audit (do not mask in frontend)
-- `PayoutRequestController` (`payout-request-controller.ts:266`): omits `await` on `this.roleManager.can(...)` (Promise is always truthy); also blocks admins from cancelling another user's request (use `DENIED`).
+- `PayoutRequestController` (`payout-request-controller.ts:302-308`): only the requester can cancel; admins use `DENIED` for someone else's request.
 - `UserService.parseGetUsersFilters` (`user-service.ts:99-104`): `ofAge` and `deleted` query filters are ignored unless `active` query param is also sent.
 - `TransactionController` (`transaction-controller.ts:137`): validation route is registered as `/:validate` instead of `/validate`.
 
