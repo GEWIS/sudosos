@@ -782,6 +782,7 @@ export {
   CARD_PREFIX,
   isTillAdmin,
   linkCardFailure,
+  mayChargeOthers,
   mayUnpairTill,
   tillPersonFrom,
   tillRefusal,
@@ -805,6 +806,7 @@ export {
   useBuyerSearch,
   useCashiers,
   usePosSales,
+  useSelfServiceBuyerSearch,
   useTillBuyer,
 } from './domains/pos-sales';
 export {

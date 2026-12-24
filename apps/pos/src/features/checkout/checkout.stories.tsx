@@ -13,7 +13,7 @@ import { categoriesOf, visibleProducts } from './hooks/products.pure';
 import type { Checkout, SalesPanel } from './hooks/useCheckout';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
-import { CheckoutView } from './views/CheckoutView';
+import { CheckoutView, type CheckoutViewProps } from './views/CheckoutView';
 
 const texts = { en, nl };
 const i18nOf = (language: SupportedLocale) => {
@@ -102,6 +102,7 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     order: { pointOfSale: null, lines: [] },
     buyer: null,
     lockedBuyerName: null,
+    isChargingOther: false,
     sale: { at: 'ordering' },
     panel: tillSales,
     live: true,
@@ -132,7 +133,11 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
   };
 }
 
-function screen(overrides: Partial<Checkout> = {}, language: SupportedLocale = 'en') {
+function screen(
+  overrides: Partial<Checkout> = {},
+  language: SupportedLocale = 'en',
+  viewProps: Partial<Pick<CheckoutViewProps, 'onPickBuyer' | 'onCheckout'>> = {},
+) {
   return (
     <I18nextProvider i18n={languages[language]}>
       <CheckoutView
@@ -140,6 +145,7 @@ function screen(overrides: Partial<Checkout> = {}, language: SupportedLocale = '
         leave={noop}
         openLinkCard={noop}
         openSettings={noop}
+        {...viewProps}
       />
     </I18nextProvider>
   );
@@ -213,11 +219,39 @@ export const StaffedOrderOnTablet: Story = {
 
 export const MemberPurchases: Story = {
   render: () =>
-    screen({
-      pointOfSale: { ...till, name: 'Bar', useAuthentication: true },
-      buyer: { ...elias, balanceCents: -125 },
-      panel: { ...tillSales, shows: 'buyer-sales', sales: sales.slice(0, 1) },
-    }),
+    screen(
+      {
+        pointOfSale: { ...till, name: 'Bar', useAuthentication: true },
+        buyer: { ...elias, balanceCents: -125 },
+        panel: { ...tillSales, shows: 'buyer-sales', sales: sales.slice(0, 1) },
+      },
+      'en',
+      { onPickBuyer: noop, onCheckout: noop },
+    ),
+};
+
+export const SelfServiceChargingOther: Story = {
+  render: () =>
+    screen(
+      {
+        ...withOrder,
+        pointOfSale: { ...till, name: 'Bar', useAuthentication: true },
+        buyer: { ...elias, balanceCents: undefined },
+        isChargingOther: true,
+      },
+      'en',
+      { onPickBuyer: noop, onCheckout: noop },
+    ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const buyerButton = canvas.getByTestId('buyer');
+    await expect(buyerButton).toHaveTextContent('Elias de Wit');
+    await expect(buyerButton).toHaveTextContent('Change');
+    expect(canvas.queryByRole('button', { name: 'Link card' })).toBeNull();
+    const orderTotal = canvas.getByTestId('order-total');
+    expect(orderTotal).not.toHaveTextContent('Balance');
+    expect(orderTotal).not.toHaveTextContent('After purchase');
+  },
 };
 
 export const SelfServiceOnTablet: Story = {

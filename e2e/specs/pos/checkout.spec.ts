@@ -435,6 +435,92 @@ test.describe('pos/checkout', () => {
     await close();
   });
 
+  test('S13: a member charges someone else without seeing what they bought', async ({
+    page,
+  }, testInfo) => {
+    await scenario.reset();
+    const till = await scenario.arrangeCheckout({ selfService: true, lowBalance: true });
+    const api = new SalesApi(till);
+    const { cola, bitterballen } = till.products;
+    const { mila, nora } = till.buyers;
+    await api.recordOnSelfService({ cashier: mila, buyer: nora, products: [[cola, 1]] });
+
+    const recentlyChargedStatuses: number[] = [];
+    const noraBalanceRequests: string[] = [];
+    page.on('response', (response) => {
+      if (response.url().includes('/api/v1/users/recently-charged')) {
+        recentlyChargedStatuses.push(response.status());
+      }
+    });
+    page.on('request', (request) => {
+      if (request.url().includes(`/api/v1/balances/${nora.id}`)) {
+        noraBalanceRequests.push(request.url());
+      }
+    });
+
+    const driver = new CheckoutDriver(page);
+    await driver.countSounds();
+    await driver.openAs(till.pos.id, mila);
+    await expect(driver.buyer()).toHaveText('Mila');
+    await expect(page.getByRole('button', { name: 'Link card' })).toBeVisible();
+
+    await driver.openPicker();
+    await expect(page.getByText('Recently charged')).toBeVisible();
+    await expect(driver.buyerRows()).toHaveCount(1);
+    const noraRow = driver.buyerRows().first();
+    await expect(noraRow).toContainText(nora.name);
+    await expect(noraRow).not.toContainText('Cola');
+    await expect(noraRow).not.toContainText('by');
+    await expect(driver.picker().getByRole('button', { name: 'Charge yourself' })).toHaveCount(0);
+    await driver.saveProof(`checkout-s13-picker-${testInfo.project.name}`);
+
+    await noraRow.click();
+    await expect(driver.picker()).toHaveCount(0);
+    await expect(driver.buyer()).toContainText(nora.name);
+    await expect(page.getByRole('button', { name: 'Link card' })).toHaveCount(0);
+    await expect(driver.sales()).toHaveCount(0);
+    await expect(page.getByText('Recent purchases')).toHaveCount(0);
+    await expect(page.getByTestId('order-total')).not.toContainText('Balance');
+    await expect(page.getByTestId('order-total')).not.toContainText('After purchase');
+    await expect(page.getByTestId('order-total')).not.toContainText('€1.50');
+    await expect(driver.tile(bitterballen.name)).toHaveAttribute('aria-disabled', 'false');
+
+    await driver.openPicker();
+    await expect(driver.picker().getByRole('button', { name: 'Charge yourself' })).toBeVisible();
+    await driver.picker().getByRole('button', { name: 'Charge yourself' }).click();
+    await expect(driver.buyer()).toHaveText('Mila');
+    await expect(page.getByRole('button', { name: 'Link card' })).toBeVisible();
+
+    await driver.openPicker();
+    await driver.searchBuyer('nora');
+    await expect(driver.buyerRows().first()).toContainText(nora.name);
+    await expect(driver.buyerRows().first()).not.toContainText('Cola');
+    await driver.buyerRows().first().click();
+    await expect(driver.buyer()).toContainText(nora.name);
+
+    await driver.order(cola);
+    await expect(page.getByTestId('order-total')).toContainText('€1.10');
+    await expect(page.getByTestId('order-total')).not.toContainText('After purchase');
+    await driver.saveProof(`checkout-s13-other-${testInfo.project.name}`);
+
+    await driver.checkoutButton().click();
+    await expect(driver.checkoutButton()).toHaveText('Cancel (3)');
+    await expect(page.getByText(`Sale recorded: ${nora.name}, €1.10`)).toBeVisible({
+      timeout: 8_000,
+    });
+    await expect(page.getByText('New balance')).toHaveCount(0);
+    await driver.expectLocked();
+
+    expect(recentlyChargedStatuses).toContain(200);
+    expect(noraBalanceRequests).toEqual([]);
+    expect(await driver.sounds()).toEqual([RECORDED]);
+    const recorded = (await api.all()).filter(
+      ({ from, createdBy }) => from.id === nora.id && createdBy.id === mila.id,
+    );
+    expect(recorded).toHaveLength(2);
+    expect(await api.balanceCents(nora)).toBe(40);
+  });
+
   test('S15: a sale can be heard', async ({ page, browser }) => {
     const { till, first, second, api, close } = await openTwoTills(page, browser);
     const { bitterballen, cola } = till.products;

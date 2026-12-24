@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   getBalanceId,
   getIndividualUser,
+  getRecentlyChargedUsers,
   getTransactions,
   getUsersTransactions,
   searchUsers,
@@ -38,7 +39,7 @@ import {
   type SaleEvent,
   type SalesList,
 } from './pos-sales.pure';
-import { CARD_PREFIX, tillUserKey, type TillPerson } from './till-user';
+import { asPerson, CARD_PREFIX, tillUserKey, type TillPerson } from './till-user';
 
 const SALES_COUNT = 50;
 const RELOAD_INTERVAL_MS = 10_000;
@@ -266,6 +267,48 @@ export function useBuyerSearch(
   const reload = useCallback(() => void refetch(), [refetch]);
   if (text === null) return { buyers: [], searched: typed, failed: false, reload };
   return { buyers, searched: found?.searched, failed, reload };
+}
+
+export function useSelfServiceBuyerSearch(
+  person: TillPerson | null,
+  search: string,
+): {
+  buyers: UserSearchResponse[] | undefined;
+  searched: string | undefined;
+  failed: boolean;
+  reload: () => void;
+} {
+  const typed = useTextAfterTyping(search.trim());
+  const text = holdsCard(typed) ? null : typed;
+  const queryKey =
+    text === ''
+      ? ([...tillUserKey(person?.user.id ?? 0), 'recently-charged'] as const)
+      : (['buyer-search', 'self-service', text] as const);
+  const {
+    data: found,
+    isError: failed,
+    refetch,
+  } = useQuery<FoundBuyers, ApiError>({
+    ...alwaysLoad,
+    queryKey,
+    queryFn:
+      text === null || person === null
+        ? skipToken
+        : async ({ signal }) => {
+            const response =
+              text === ''
+                ? getRecentlyChargedUsers({ headers: asPerson(person), signal })
+                : searchUsers({ query: { search: text }, signal });
+            return { searched: text, rows: (await unwrap(response)).records };
+          },
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const reload = useCallback(() => void refetch(), [refetch]);
+  if (text === null) return { buyers: [], searched: typed, failed: false, reload };
+  if (person === null) return { buyers: undefined, searched: undefined, failed: false, reload };
+  return { buyers: found?.rows, searched: found?.searched, failed, reload };
 }
 
 export function useTillBuyer(userId: number | null): {

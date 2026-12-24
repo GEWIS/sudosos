@@ -39,7 +39,7 @@ What shaped the rest:
 - [x] A cashier sees that a buyer is under 18, and can still sell to them (`S11`).
 - [x] A sale the buyer cannot pay is refused (`S12`).
 - [x] Someone who may not go into debt cannot add what they cannot pay (`S16`).
-- [ ] A member charges someone else from a self-service till (`S13`).
+- [x] A member charges someone else from a self-service till (`S13`).
 - [ ] A guest without an account pays by card on a staffed till (`S14`).
 - [x] A sale is heard: one sound when it is recorded, another when it fails (`S15`).
 

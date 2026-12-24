@@ -42,6 +42,26 @@ export class SalesApi {
     return ((await response.json()) as { id: number }).id;
   }
 
+  public async recordOnSelfService(sale: ApiSale): Promise<number> {
+    const { token: tillToken } = await scenario.arrangeTillToken({ posId: this.till.pos.id });
+    const auth = await requestWithToken('/authentication/member/pin', tillToken, {
+      method: 'POST',
+      body: { memberId: sale.cashier.memberNumber, pin: sale.cashier.pin, posId: this.till.pos.id },
+    });
+    if (!auth.ok) {
+      throw new Error(`POST /authentication/member/pin answered ${auth.status}: ${await auth.text()}`);
+    }
+    const { token } = (await auth.json()) as { token: string };
+    const response = await requestWithToken('/transactions', token, {
+      method: 'POST',
+      body: this.requestOf(sale),
+    });
+    if (!response.ok) {
+      throw new Error(`POST /transactions answered ${response.status}: ${await response.text()}`);
+    }
+    return ((await response.json()) as { id: number }).id;
+  }
+
   public async correct(id: number, sale: ApiSale): Promise<void> {
     await this.send(this.till.adminId, `/transactions/${id}`, 'PUT', this.requestOf(sale));
   }

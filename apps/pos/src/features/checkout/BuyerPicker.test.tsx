@@ -13,6 +13,8 @@ import { TillWorkspace } from './workspace';
 
 const api = vi.hoisted(() => ({
   search: vi.fn(),
+  selfServiceSearch: vi.fn(),
+  mayChargeOthers: vi.fn(),
   buyer: vi.fn(),
   reload: vi.fn(),
 }));
@@ -27,6 +29,8 @@ vi.mock('@sudosos/api', async (original) => ({
   useReloadPointOfSale: () => vi.fn(),
   useRecordSale: () => vi.fn(),
   useBuyerSearch: api.search,
+  useSelfServiceBuyerSearch: api.selfServiceSearch,
+  mayChargeOthers: api.mayChargeOthers,
 }));
 
 const i18n = createSudososI18n({ en: { checkout: en }, nl: { checkout: nl } });
@@ -111,6 +115,13 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   answer([elias, robin, tess]);
+  api.selfServiceSearch.mockReturnValue({
+    buyers: [],
+    searched: '',
+    failed: false,
+    reload: api.reload,
+  });
+  api.mayChargeOthers.mockReturnValue(false);
   api.buyer.mockReturnValue({ balanceCents: 2000, canGoIntoDebt: true, failed: false });
   host = document.createElement('div');
   document.body.append(host);

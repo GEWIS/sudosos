@@ -17,6 +17,7 @@ export interface OrderRailProps {
     | 'order'
     | 'buyer'
     | 'lockedBuyerName'
+    | 'isChargingOther'
     | 'sale'
     | 'panel'
     | 'left'
@@ -48,6 +49,7 @@ export function OrderRail({
     order,
     buyer,
     lockedBuyerName,
+    isChargingOther,
     sale,
     panel,
     left,
@@ -69,6 +71,7 @@ export function OrderRail({
         buyer={buyer}
         disabled={isSaleRunning}
         lockedBuyerName={lockedBuyerName}
+        isChargingOther={isChargingOther}
         onLinkCard={onLinkCard}
         onLockBuyer={onLockBuyer}
         onPickBuyer={onPickBuyer}
@@ -92,7 +95,7 @@ export function OrderRail({
         )}
       </div>
       <OrderTotal
-        buyer={buyer}
+        buyer={isChargingOther ? null : buyer}
         missingCents={missingCents}
         totalCents={cartTotalCents(order.lines)}
       />

@@ -23,6 +23,8 @@ export interface BuyerPickerProps extends ReturnType<typeof useBuyerSearch> {
   onSearch: (search: string) => void;
   onPick: Checkout['pickBuyer'];
   onClose: () => void;
+  selfService?: boolean;
+  isChargingOther?: boolean;
 }
 
 function BuyerName({ buyer }: { buyer: UserSearchResponse }) {
@@ -41,13 +43,16 @@ function BuyerRow({
   buyer,
   now,
   onPick,
+  selfService,
 }: {
   buyer: UserSearchResponse;
   now: number;
   onPick: (buyer: UserSearchResponse) => void;
+  selfService: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const { memberId, ofAge, latestTransaction } = buyer;
+  const { memberId, ofAge } = buyer;
+  const latestTransaction = selfService ? undefined : buyer.latestTransaction;
   const isAllowed = mayBuy(buyer);
   const tier = latestTransaction ? recencyTier(latestTransaction.createdAt, now) : null;
   return (
@@ -77,7 +82,7 @@ function BuyerRow({
               {memberId}
             </span>
           )}{' '}
-          {ofAge ? null : <AgeMark />}
+          {selfService || ofAge ? null : <AgeMark />}
         </span>{' '}
         {!isAllowed ? (
           <span className="block truncate text-[13.5px] font-semibold text-destructive">
@@ -135,8 +140,10 @@ function Results({
   failed,
   reload,
   onPick,
+  selfService,
 }: Pick<BuyerPickerProps, 'buyers' | 'searched' | 'failed' | 'reload'> & {
   onPick: (buyer: UserSearchResponse) => void;
+  selfService: boolean;
 }) {
   const { t } = useTranslation();
   const now = useNow();
@@ -156,11 +163,17 @@ function Results({
       <p className="pt-20 text-center text-xl wrap-anywhere text-muted-foreground" role="status">
         {searched
           ? t('checkout.buyers.empty', { search: searched })
-          : t('checkout.buyers.none')}
+          : t(selfService ? 'checkout.buyers.noneCharged' : 'checkout.buyers.none')}
       </p>
     );
   }
-  const label = t(searched ? 'checkout.buyers.results' : 'checkout.buyers.recent');
+  const label = t(
+    searched
+      ? 'checkout.buyers.results'
+      : selfService
+        ? 'checkout.buyers.recentlyCharged'
+        : 'checkout.buyers.recent',
+  );
   return (
     <div className="flex flex-col gap-2.5">
       <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase">
@@ -169,7 +182,7 @@ function Results({
       <ul aria-label={label} className="flex flex-col gap-2.5">
         {buyers.map((buyer) => (
           <li key={buyer.id}>
-            <BuyerRow buyer={buyer} now={now} onPick={onPick} />
+            <BuyerRow buyer={buyer} now={now} onPick={onPick} selfService={selfService} />
           </li>
         ))}
       </ul>
@@ -182,6 +195,8 @@ export function BuyerPicker({
   onSearch,
   onPick,
   onClose,
+  selfService = false,
+  isChargingOther = false,
   ...found
 }: BuyerPickerProps) {
   const { t } = useTranslation();
@@ -189,6 +204,11 @@ export function BuyerPicker({
   const isCurrent = searched === search.trim();
   const pick = (buyer: UserSearchResponse) =>
     onPick({ id: buyer.id, name: fullName(buyer), ofAge: buyer.ofAge });
+  const resetLabel = selfService
+    ? isChargingOther
+      ? t('checkout.buyers.chargeYourself')
+      : null
+    : t('checkout.buyers.clear');
 
   const pickFirstRow = (event: KeyboardEvent) => {
     const { key, repeat, isComposing } = event.nativeEvent;
@@ -233,13 +253,15 @@ export function BuyerPicker({
             spellCheck={false}
             value={search}
           />
-          <Button
-            className="h-12 shrink-0 touch-manipulation rounded-[10px] bg-card px-4 text-sm font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground"
-            onClick={() => onPick(null)}
-            variant="outline"
-          >
-            {t('checkout.buyers.clear')}
-          </Button>
+          {resetLabel ? (
+            <Button
+              className="h-12 shrink-0 touch-manipulation rounded-[10px] bg-card px-4 text-sm font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground"
+              onClick={() => onPick(null)}
+              variant="outline"
+            >
+              {resetLabel}
+            </Button>
+          ) : null}
           <p className="text-sm text-muted-foreground" role="status">
             {buyers && !isCurrent && !failed ? (
               <span className="transition-opacity delay-300 starting:opacity-0">
@@ -254,7 +276,7 @@ export function BuyerPicker({
           data-testid="buyer-results"
           key={searched ?? ''}
         >
-          <Results {...found} onPick={pick} />
+          <Results {...found} onPick={pick} selfService={selfService} />
         </div>
       </div>
     </div>

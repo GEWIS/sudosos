@@ -252,3 +252,27 @@ export const ClosesWithEscape: Story = {
     await expect(closed).toHaveBeenCalledTimes(1);
   },
 };
+
+export const SelfServiceRecentlyCharged: Story = {
+  render: () => picker({ selfService: true, isChargingOther: false }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('heading', { name: 'Recently charged' })).toBeVisible();
+    expect(canvas.queryByRole('button', { name: 'Clear buyer' })).toBeNull();
+    expect(canvas.queryByRole('button', { name: 'Charge yourself' })).toBeNull();
+    expect(canvas.queryAllByLabelText('Under 18')).toHaveLength(0);
+    const firstRow = canvas.getAllByTestId('buyer-row')[0]!;
+    expect(firstRow).toHaveTextContent('Elias "Eli" de Wit');
+    expect(firstRow).not.toHaveTextContent('Cola Zero');
+    expect(firstRow).not.toHaveTextContent('Alice Jansen');
+  },
+};
+
+export const SelfServiceWhileChargingOther: Story = {
+  render: () => picker({ selfService: true, isChargingOther: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Charge yourself' })).toBeVisible();
+    expect(canvas.queryAllByLabelText('Under 18')).toHaveLength(0);
+  },
+};

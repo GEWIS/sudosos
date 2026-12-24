@@ -7,11 +7,13 @@ import {
   configureApiClient,
   createSudososQueryClient,
   LiveProvider,
+  mayChargeOthers,
   tillUserKey,
   useBuyerSales,
   useBuyerSearch,
   useCashiers,
   usePosSales,
+  useSelfServiceBuyerSearch,
   useTillBuyer,
   type PosSale,
   type TillPerson,
@@ -560,6 +562,145 @@ describe('the sales of a till', () => {
     });
   });
 
+  describe('mayChargeOthers', () => {
+    const withPermissions = (permissions: TillPerson['permissions']) =>
+      ({ ...mila, permissions }) as TillPerson;
+
+    it('allows a person with create:all:Transaction', () => {
+      const allowed = withPermissions([
+        { action: 'create', relation: 'all', resource: 'Transaction', attributes: ['*'] },
+      ]);
+      expect(mayChargeOthers(allowed)).toBe(true);
+    });
+
+    it('refuses a person with only create:own:Transaction', () => {
+      const ownOnly = withPermissions([
+        { action: 'create', relation: 'own', resource: 'Transaction', attributes: ['*'] },
+      ]);
+      expect(mayChargeOthers(ownOnly)).toBe(false);
+    });
+
+    it('refuses a person with no transaction creation permission', () => {
+      expect(mayChargeOthers(withPermissions([]))).toBe(false);
+    });
+  });
+
+  describe('useSelfServiceBuyerSearch', () => {
+    const RECENT = '/users/recently-charged';
+    const SEARCH = '/users/search';
+    const typed = async () => {
+      await advance(200);
+      await advance();
+    };
+    const useSearch = ({ person, search }: { person: TillPerson | null; search: string }) =>
+      useSelfServiceBuyerSearch(person, search);
+    const useTill = (search: string) => {
+      const { add } = usePosSales(5);
+      return { add, ...useSelfServiceBuyerSearch(mila, search) };
+    };
+
+    it('asks for recently charged members with the signed-in member token before typing', async () => {
+      replies[RECENT] = () => page([found(ELIAS)]);
+      const hook = await mount(useSearch, { person: mila, search: '  ' });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({
+        path: RECENT,
+        query: {},
+        authorization: 'Bearer mila-token',
+      });
+      expect(hook.current.buyers?.map(({ id }) => id)).toEqual([ELIAS.id]);
+      expect(hook.current.searched).toBe('');
+      expect(hook.current.failed).toBe(false);
+      const cached = client.getQueryCache().getAll();
+      expect(cached.map(({ queryKey }) => queryKey)).toEqual([[...tillUserKey(MILA.id), 'recently-charged']]);
+      expect(JSON.stringify(cached[0]!.queryKey)).not.toContain('mila-token');
+    });
+
+    it('asks nothing without a signed-in person', async () => {
+      replies[RECENT] = () => page([found(ELIAS)]);
+      replies[SEARCH] = () => page([found(ELIAS)]);
+      const hook = await mount(useSearch, { person: null, search: '' });
+      expect(calls).toEqual([]);
+      expect(hook.current).toMatchObject({ buyers: undefined, searched: undefined, failed: false });
+      await hook.rerender({ person: null, search: 'eli' });
+      await typed();
+      expect(calls).toEqual([]);
+      expect(hook.current).toMatchObject({ buyers: undefined, searched: undefined, failed: false });
+    });
+
+    it('searches with the till token and without pointOfSaleId when typing', async () => {
+      replies[RECENT] = () => page([found(ELIAS)]);
+      replies[SEARCH] = () => page([found(ELIAS)]);
+      const hook = await mount(useSearch, { person: mila, search: '' });
+      await hook.rerender({ person: mila, search: ' eli ' });
+      await typed();
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toMatchObject({
+        path: SEARCH,
+        query: { search: 'eli' },
+        authorization: null,
+      });
+      expect(calls[1]!.query).not.toHaveProperty('pointOfSaleId');
+      expect(hook.current.buyers?.map(({ id }) => id)).toEqual([ELIAS.id]);
+      expect(hook.current.searched).toBe('eli');
+    });
+
+    it('never merges live till sales into the returned rows', async () => {
+      replies[RECENT] = () => page([found(ELIAS)]);
+      replies[SEARCH] = () => page([found(ELIAS)]);
+      const hook = await mount(useTill, '');
+      await join();
+      expect(hook.current.buyers![0]!.latestTransaction).toBeUndefined();
+
+      await receive('transaction:created', transaction(4));
+      expect(hook.current.buyers![0]!.latestTransaction).toBeUndefined();
+
+      act(() => hook.current.add(posSaleOf(transaction(5) as unknown as TransactionResponse)));
+      await advance();
+      expect(hook.current.buyers![0]!.latestTransaction).toBeUndefined();
+
+      await hook.rerender('eli');
+      await typed();
+      expect(hook.current.buyers![0]!.latestTransaction).toBeUndefined();
+    });
+
+    it('ignores NFC card scans without calling the server', async () => {
+      replies[RECENT] = () => page([found(ELIAS)]);
+      replies[SEARCH] = () => page([found(ELIAS)]);
+      const hook = await mount(useSearch, { person: mila, search: '' });
+      await hook.rerender({ person: mila, search: 'nfc04a1b2c3' });
+      await typed();
+      await hook.rerender({ person: mila, search: 'NFC04A1B2C3' });
+      await typed();
+      expect(requests(SEARCH)).toEqual([]);
+      expect(JSON.stringify(client.getQueryCache().getAll().map(({ queryKey }) => queryKey))).not.toMatch(
+        /nfc/i,
+      );
+      expect(hook.current).toMatchObject({ buyers: [], searched: 'NFC04A1B2C3', failed: false });
+    });
+
+    it('reports errors and searches again on reload', async () => {
+      replies[RECENT] = () => Response.json({}, { status: 400 });
+      const hook = await mount(useSearch, { person: mila, search: '' });
+      expect(hook.current).toMatchObject({ buyers: undefined, searched: undefined, failed: true });
+      replies[RECENT] = () => page([found(ELIAS)]);
+      act(() => hook.current.reload());
+      await advance();
+      expect(hook.current).toMatchObject({ searched: '', failed: false });
+      expect(hook.current.buyers?.map(({ id }) => id)).toEqual([ELIAS.id]);
+
+      replies[SEARCH] = () => Response.json({}, { status: 400 });
+      await hook.rerender({ person: mila, search: 'eli' });
+      await typed();
+      expect(hook.current.failed).toBe(true);
+      replies[SEARCH] = () => page([found(ELIAS)]);
+      act(() => hook.current.reload());
+      await advance();
+      expect(hook.current).toMatchObject({ searched: 'eli', failed: false });
+      expect(hook.current.buyers?.map(({ id }) => id)).toEqual([ELIAS.id]);
+    });
+  });
+
   describe('useTillBuyer', () => {
     beforeEach(() => {
       replies['/users/1'] = () => Response.json({ ...ELIAS, ofAge: false, canGoIntoDebt: true });
@@ -628,11 +769,12 @@ describe('the sales of a till', () => {
       useBuyerSales({ posId: 5, buyerId: ELIAS.id, person: null });
       useBuyerSales({ posId: 5, buyerId: MILA.id, person: mila });
       useBuyerSearch(5, '');
+      useSelfServiceBuyerSearch(mila, '');
       useTillBuyer(ELIAS.id);
       useCashiers(5);
     }, null);
     const observers = client.getQueryCache().getAll().flatMap((query) => query.observers);
-    expect(observers).toHaveLength(8);
-    expect(observers.map(({ options }) => options.staleTime)).toEqual(Array(8).fill(0));
+    expect(observers).toHaveLength(9);
+    expect(observers.map(({ options }) => options.staleTime)).toEqual(Array(9).fill(0));
   });
 });
