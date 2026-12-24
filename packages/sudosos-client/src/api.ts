@@ -1596,11 +1596,11 @@ export interface BaseTransactionResponse {
      */
     'updatedAt'?: string;
     /**
-     * The version of the entity.
+     * The stored version, incremented on every correction.
      * @type {number}
      * @memberof BaseTransactionResponse
      */
-    'version'?: number;
+    'version': number;
     /**
      * 
      * @type {BaseUserResponse}
@@ -8014,11 +8014,11 @@ export interface TransactionResponse {
      */
     'updatedAt'?: string;
     /**
-     * The version of the entity.
+     * The stored version, incremented on every correction.
      * @type {number}
      * @memberof TransactionResponse
      */
-    'version'?: number;
+    'version': number;
     /**
      * 
      * @type {BaseUserResponse}

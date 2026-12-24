@@ -636,6 +636,20 @@ describe('TransactionService', (): void => {
       expect(count).to.equal(ctx.transactions.length);
     });
 
+    it('should return the stored version from the list and single loaders', async () => {
+      const transactionService = new TransactionService();
+      const [records] = await transactionService.getTransactions({}, { take: 5 });
+      expect(records).to.not.be.empty;
+      records.forEach((record) => {
+        expect(record.version).to.be.a('number');
+        expect(TransactionService.asBaseTransactionResponse(record).version).to.equal(record.version);
+      });
+
+      const single = await transactionService.getSingleTransaction(records[0].id);
+      expect(single.version).to.equal(records[0].version);
+      expect(TransactionService.asTransactionResponse(single, false).version).to.equal(single.version);
+    });
+
     it('should return a paginated list when take is set', async () => {
       const take = 69;
       const [records, count] = await new TransactionService().getTransactions({}, { take });
@@ -1021,9 +1035,12 @@ describe('TransactionService', (): void => {
       const savedTransaction = await transactionService.createTransaction(ctx.validTransReq, verification.context);
       const fetchedTransaction = await new TransactionService().getSingleTransaction(savedTransaction.id);
       expect(savedTransaction.id, 'request not saved correctly').to.equal(fetchedTransaction.id);
+      expect(savedTransaction.version, 'version not set on insert').to.be.a('number');
+      expect(fetchedTransaction.version).to.equal(savedTransaction.version);
 
       const correctResponse = TransactionService.asTransactionResponse(fetchedTransaction, false);
 
+      expect(correctResponse.version).to.equal(fetchedTransaction.version);
       expect(correctResponse.totalPriceInclVat, 'top level price incorrect').to.eql(ctx.validTransReq.totalPriceInclVat);
 
       for (let i = 0; i < correctResponse.subTransactions.length; i += 1) {
@@ -1239,6 +1256,31 @@ describe('TransactionService', (): void => {
         const after = await Transaction.findOne({ where: { id: saved.id } });
         expect(after.createdAt.getTime()).to.equal(before.createdAt.getTime());
         expect(after.version).to.equal(before.version + 1);
+      });
+    });
+
+    it('should raise the version and updatedAt on every correction of only the rows', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: true });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await create(req);
+        const before = await Transaction.findOne({ where: { id: saved.id } });
+
+        const once = await new TransactionService().updateTransaction(
+          saved.id, withOneMoreOfFirstRow(req), seller,
+        );
+        const afterOnce = await Transaction.findOne({ where: { id: saved.id } });
+        expect(once.version).to.equal(afterOnce.version);
+        expect(afterOnce.version).to.equal(before.version + 1);
+        expect(afterOnce.updatedAt.getTime()).to.be.greaterThan(before.updatedAt.getTime());
+
+        const twice = await new TransactionService().updateTransaction(
+          saved.id, withOneMoreOfFirstRow(withOneMoreOfFirstRow(req)), seller,
+        );
+        const afterTwice = await Transaction.findOne({ where: { id: saved.id } });
+        expect(twice.version).to.equal(afterTwice.version);
+        expect(afterTwice.version).to.equal(before.version + 2);
+        expect(afterTwice.updatedAt.getTime()).to.be.greaterThan(afterOnce.updatedAt.getTime());
       });
     });
 
@@ -1531,6 +1573,175 @@ describe('TransactionService', (): void => {
         const added = update.subTransactions.find((sub) => sub.to.id === otherSeller.id);
         expect(added).to.not.be.undefined;
         expect(added.sellerPayoutId).to.be.null;
+      });
+    });
+
+    describe('WebSocket announcements', () => {
+      it('should announce the updated transaction with its stored version and not reassign the same buyer', async () => {
+        const updatedEmit = sinon.stub(WebSocketService, 'emitTransactionUpdated').resolves();
+        const reassignedEmit = sinon.stub(WebSocketService, 'emitTransactionReassigned').resolves();
+        try {
+          await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+            await User.update(buyer.id, { canGoIntoDebt: true });
+            const req = await createValidTransactionRequest(buyer.id, seller.id);
+            const saved = await create(req);
+
+            const updated = await new TransactionService().updateTransaction(
+              saved.id, withOneMoreOfFirstRow(req), seller,
+            );
+            await new Promise((resolve) => setImmediate(resolve));
+
+            expect(updated).to.not.be.undefined;
+            expect(updatedEmit).to.have.been.calledOnce;
+            const payload = updatedEmit.firstCall.args[0];
+            expect(payload.id).to.equal(saved.id);
+            expect(payload.from.id).to.equal(buyer.id);
+            expect(payload.version).to.equal(updated.version);
+            expect(payload.version).to.equal(TransactionService.asTransactionResponse(updated, false).version);
+            expect(reassignedEmit).to.not.have.been.called;
+          });
+        } finally {
+          updatedEmit.restore();
+          reassignedEmit.restore();
+        }
+      });
+
+      it('should announce the new buyer and reassign the previous buyer without revealing the new one', async () => {
+        const updatedEmit = sinon.stub(WebSocketService, 'emitTransactionUpdated').resolves();
+        const reassignedEmit = sinon.stub(WebSocketService, 'emitTransactionReassigned').resolves();
+        try {
+          await inUserContext((await UserFactory()).clone(3), async (seller: User, buyer: User, other: User) => {
+            await User.update(buyer.id, { canGoIntoDebt: true });
+            await User.update(other.id, { canGoIntoDebt: true });
+            const req = await createValidTransactionRequest(buyer.id, seller.id);
+            const saved = await create(req);
+
+            const updated = await new TransactionService().updateTransaction(
+              saved.id, { ...req, from: other.id }, seller,
+            );
+            await new Promise((resolve) => setImmediate(resolve));
+
+            expect(updated).to.not.be.undefined;
+            expect(updated.from.id).to.equal(other.id);
+            expect(updatedEmit).to.have.been.calledOnce;
+            const updatedPayload = updatedEmit.firstCall.args[0];
+            expect(updatedPayload.from.id).to.equal(other.id);
+            expect(updatedPayload.version).to.equal(updated.version);
+
+            expect(reassignedEmit).to.have.been.calledOnce;
+            expect(reassignedEmit.firstCall.args[0]).to.deep.equal({
+              id: saved.id,
+              version: updated.version,
+              from: { id: buyer.id },
+            });
+          });
+        } finally {
+          updatedEmit.restore();
+          reassignedEmit.restore();
+        }
+      });
+
+      it('should announce a deletion with a version above the last update', async () => {
+        const updatedEmit = sinon.stub(WebSocketService, 'emitTransactionUpdated').resolves();
+        const deletedEmit = sinon.stub(WebSocketService, 'emitTransactionDeleted').resolves();
+        try {
+          await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+            await User.update(buyer.id, { canGoIntoDebt: true });
+            const req = await createValidTransactionRequest(buyer.id, seller.id);
+            const saved = await create(req);
+
+            const updated = await new TransactionService().updateTransaction(
+              saved.id, withOneMoreOfFirstRow(req), seller,
+            );
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(updatedEmit).to.have.been.calledOnce;
+
+            await new TransactionService().deleteTransaction(saved.id, seller);
+            await new Promise((resolve) => setImmediate(resolve));
+
+            expect(deletedEmit).to.have.been.calledOnce;
+            expect(deletedEmit.firstCall.args[0]).to.deep.equal({
+              id: saved.id,
+              version: updated.version + 1,
+              pointOfSale: { id: req.pointOfSale.id },
+              from: { id: buyer.id },
+            });
+            expect(deletedEmit.firstCall.args[0].version).to.be.greaterThan(updatedEmit.firstCall.args[0].version);
+          });
+        } finally {
+          updatedEmit.restore();
+          deletedEmit.restore();
+        }
+      });
+
+      it('should not announce a refused update or delete', async () => {
+        const updatedEmit = sinon.stub(WebSocketService, 'emitTransactionUpdated').resolves();
+        const reassignedEmit = sinon.stub(WebSocketService, 'emitTransactionReassigned').resolves();
+        const deletedEmit = sinon.stub(WebSocketService, 'emitTransactionDeleted').resolves();
+        try {
+          await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+            await User.update(buyer.id, { canGoIntoDebt: false });
+            const req = await createValidTransactionRequest(buyer.id, seller.id);
+            await generateBalance(req.totalPriceInclVat.amount, buyer.id);
+            const saved = await create(req);
+
+            await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req), seller))
+              .to.eventually.be.rejectedWith(InsufficientBalanceError);
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(updatedEmit).to.not.have.been.called;
+            expect(reassignedEmit).to.not.have.been.called;
+
+            await User.update(buyer.id, { canGoIntoDebt: true });
+            await invoice(req, saved.id, seller);
+            await expect(new TransactionService().updateTransaction(saved.id, withOneMoreOfFirstRow(req), seller))
+              .to.eventually.be.rejectedWith(InvoicedTransactionError);
+            await expect(new TransactionService().deleteTransaction(saved.id, seller))
+              .to.eventually.be.rejectedWith(InvoicedTransactionError);
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(updatedEmit).to.not.have.been.called;
+            expect(deletedEmit).to.not.have.been.called;
+          });
+        } finally {
+          updatedEmit.restore();
+          reassignedEmit.restore();
+          deletedEmit.restore();
+        }
+      });
+
+      it('should not announce an update or delete rolled back by the caller', async () => {
+        const updatedEmit = sinon.stub(WebSocketService, 'emitTransactionUpdated').resolves();
+        const reassignedEmit = sinon.stub(WebSocketService, 'emitTransactionReassigned').resolves();
+        const deletedEmit = sinon.stub(WebSocketService, 'emitTransactionDeleted').resolves();
+        try {
+          await inUserContext((await UserFactory()).clone(3), async (seller: User, buyer: User, other: User) => {
+            await User.update(buyer.id, { canGoIntoDebt: true });
+            await User.update(other.id, { canGoIntoDebt: true });
+            const req = await createValidTransactionRequest(buyer.id, seller.id);
+            const saved = await create(req);
+
+            await expect(AppDataSource.manager.transaction(async (manager) => {
+              await new TransactionService(manager).updateTransaction(saved.id, { ...req, from: other.id }, seller);
+              throw new Error('Rollback');
+            })).to.be.rejectedWith('Rollback');
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(updatedEmit).to.not.have.been.called;
+            expect(reassignedEmit).to.not.have.been.called;
+
+            await expect(AppDataSource.manager.transaction(async (manager) => {
+              await new TransactionService(manager).deleteTransaction(saved.id, seller);
+              throw new Error('Rollback');
+            })).to.be.rejectedWith('Rollback');
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(deletedEmit).to.not.have.been.called;
+
+            const still = await new TransactionService().getSingleTransaction(saved.id);
+            expect(still.from.id).to.equal(buyer.id);
+          });
+        } finally {
+          updatedEmit.restore();
+          reassignedEmit.restore();
+          deletedEmit.restore();
+        }
       });
     });
   });

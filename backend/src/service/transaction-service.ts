@@ -23,7 +23,8 @@
  */
 
 import {
-  Brackets, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, SelectQueryBuilder,
+  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull,
+  SelectQueryBuilder,
 } from 'typeorm';
 import dinero from 'dinero.js';
 import {
@@ -725,6 +726,7 @@ export default class TransactionService extends WithManager {
       id: transaction.id,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
+      version: transaction.version,
       from: UserService.asBaseUserResponse(transaction.from, false),
       createdBy: UserService.asBaseUserResponse(transaction.createdBy, false),
       subTransactions,
@@ -953,6 +955,7 @@ export default class TransactionService extends WithManager {
       id: transaction.id,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
+      version: transaction.version,
       from: UserService.asBaseUserResponse(transaction.from, true),
       createdBy: UserService.asBaseUserResponse(transaction.createdBy, true),
       pointOfSale: {
@@ -1091,6 +1094,25 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Sends WebSocket events once the transaction they describe commits, so listeners never
+   * see a change that rolls back. A failed emission is logged and never fails the change.
+   * @param manager - The manager of the transaction the change was made in.
+   * @param events - The events to send, each with the dot key logged if it fails.
+   */
+  private static async announceAfterCommit(
+    manager: EntityManager,
+    events: { logKey: string; emit: () => Promise<void> }[],
+  ): Promise<void> {
+    await afterCommit(manager, () => {
+      for (const { logKey, emit } of events) {
+        void emit().catch((error) => {
+          getConfiguredLogger('TransactionService').error(logKey, error);
+        });
+      }
+    });
+  }
+
+  /**
    * Saves a transaction to the database, the transaction request should be verified beforehand
    * @param req - the transaction request to save
    * @param context - transaction context with loaded entities (required)
@@ -1110,12 +1132,10 @@ export default class TransactionService extends WithManager {
     // A terminal payment links its final transaction only after creation, so it cannot be paid by terminal yet.
     const transactionResponse = TransactionService.asTransactionResponse(savedTransaction, false);
     if (transactionResponse) {
-      await afterCommit(this.manager, () => {
-        // Fire-and-forget: a failed emission must not fail transaction creation.
-        void WebSocketService.emitTransactionCreated(transactionResponse).catch((error) => {
-          getConfiguredLogger('TransactionService').error('transaction.emit_created.failed', error);
-        });
-      });
+      await TransactionService.announceAfterCommit(this.manager, [{
+        logKey: 'transaction.emit_created.failed',
+        emit: () => WebSocketService.emitTransactionCreated(transactionResponse),
+      }]);
     }
 
     return savedTransaction;
@@ -1292,6 +1312,25 @@ export default class TransactionService extends WithManager {
           entityId: id,
           changes: AuditService.diff(previousFields, TransactionService.auditedFields(updated)),
         });
+        const response = TransactionService.asTransactionResponse(updated, false);
+        if (response) {
+          const events = [{
+            logKey: 'transaction.emit_updated.failed',
+            emit: () => WebSocketService.emitTransactionUpdated(response),
+          }];
+          if (updated.from.id !== previous.from.id) {
+            const reassigned = {
+              id: updated.id,
+              version: updated.version,
+              from: { id: previous.from.id },
+            };
+            events.push({
+              logKey: 'transaction.emit_reassigned.failed',
+              emit: () => WebSocketService.emitTransactionReassigned(reassigned),
+            });
+          }
+          await TransactionService.announceAfterCommit(manager, events);
+        }
       }
       return updated;
     });
@@ -1353,7 +1392,13 @@ export default class TransactionService extends WithManager {
       throw new InsufficientBalanceError(buyer.id);
     }
 
-    const transaction = Object.assign(await this.asTransaction(req, context), { id });
+    const transaction = Object.assign(await this.asTransaction(req, context), {
+      id,
+      // SubjectExecutor only updates the row when one of its own columns changes, so a
+      // correction that only replaces the sub transactions would keep the version and updatedAt.
+      version: existing.version + 1,
+      updatedAt: new Date(),
+    });
     await this.manager.save(Transaction, transaction);
 
     const updatedTransaction = await this.getSingleTransaction(id);
@@ -1402,6 +1447,12 @@ export default class TransactionService extends WithManager {
       await service.assertNotPaidOut(id);
       // A deleted transaction leaves nothing to look up later, so keep what it was on the entry itself.
       const fields = TransactionService.auditedFields(transaction);
+      const deleted = {
+        id: transaction.id,
+        version: transaction.version + 1,
+        pointOfSale: { id: transaction.pointOfSale.pointOfSaleId },
+        from: { id: transaction.from.id },
+      };
       await manager.delete(Transaction, id);
       await service.invalidateBalanceCache(transaction);
       await new DebtorService(manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
@@ -1411,6 +1462,10 @@ export default class TransactionService extends WithManager {
         entityId: id,
         changes: fields,
       });
+      await TransactionService.announceAfterCommit(manager, [{
+        logKey: 'transaction.emit_deleted.failed',
+        emit: () => WebSocketService.emitTransactionDeleted(deleted),
+      }]);
       return transaction;
     });
   }

@@ -479,6 +479,71 @@ describe('WebSocketService', () => {
       const handler = (webSocketService as any).eventRegistry.getHandler('transaction:created');
       expect(handler).to.not.be.undefined;
     });
+
+    it('should route transaction updates and deletions to the pos, buyer and all rooms', async () => {
+      const emitToRoom = sinon.stub(WebSocketService.prototype as any, 'emitToRoom').resolves();
+      try {
+        const transaction = {
+          id: 123,
+          version: 2,
+          pointOfSale: { id: 456 },
+          from: { id: 789 },
+        } as any;
+        const deleted = {
+          id: 123,
+          version: 3,
+          pointOfSale: { id: 456 },
+          from: { id: 789 },
+        };
+
+        await webSocketService.emitTransactionUpdated(transaction);
+        expect(emitToRoom.getCalls().map((call) => call.args[0])).to.have.members([
+          'pos:456:transactions',
+          'user:789:transactions',
+          'transactions:all',
+        ]);
+        expect(emitToRoom.getCalls().every((call) => call.args[1] === 'transaction:updated'
+          && call.args[2] === transaction)).to.be.true;
+
+        emitToRoom.resetHistory();
+        await webSocketService.emitTransactionDeleted(deleted);
+        expect(emitToRoom.getCalls().map((call) => call.args[0])).to.have.members([
+          'pos:456:transactions',
+          'user:789:transactions',
+          'transactions:all',
+        ]);
+        expect(emitToRoom.getCalls().every((call) => call.args[1] === 'transaction:deleted'
+          && call.args[2] === deleted)).to.be.true;
+      } finally {
+        emitToRoom.restore();
+      }
+    });
+
+    it('should route transaction:reassigned only to the previous buyer', async () => {
+      const emitToRoom = sinon.stub(WebSocketService.prototype as any, 'emitToRoom').resolves();
+      try {
+        const reassigned = { id: 123, version: 2, from: { id: 789 } };
+        await webSocketService.emitTransactionReassigned(reassigned);
+
+        expect(emitToRoom).to.have.been.calledOnce;
+        const [room, eventType, payload] = emitToRoom.firstCall.args;
+        expect(room).to.equal('user:789:transactions');
+        expect(eventType).to.equal('transaction:reassigned');
+        expect(payload).to.deep.equal(reassigned);
+        expect(payload).to.not.have.property('pointOfSale');
+
+        const handler = (webSocketService as any).eventRegistry.getHandler('transaction:reassigned');
+        expect(handler.resolver(reassigned)).to.deep.equal([{
+          roomName: 'user:789:transactions',
+          entityId: 789,
+        }]);
+        expect(await handler.guard(reassigned, {
+          entityType: 'user', entityId: 790, eventType: 'transactions', isGlobal: false,
+        })).to.be.false;
+      } finally {
+        emitToRoom.restore();
+      }
+    });
   });
 
   describe('room authorization', () => {
@@ -738,6 +803,31 @@ describe('WebSocketService', () => {
       await WebSocketService.emitTransactionCreated(mockTransaction);
       
       expect(webSocketService.emitTransactionCreated).to.be.a('function');
+    });
+
+    it('should delegate the transaction update, delete and reassignment events to instance', async () => {
+      const mockTransaction = {
+        id: 123,
+        version: 2,
+        pointOfSale: { id: 456 },
+        from: { id: 789 },
+      } as any;
+      const updated = sinon.stub(webSocketService, 'emitTransactionUpdated').resolves();
+      const deleted = sinon.stub(webSocketService, 'emitTransactionDeleted').resolves();
+      const reassigned = sinon.stub(webSocketService, 'emitTransactionReassigned').resolves();
+      try {
+        await WebSocketService.emitTransactionUpdated(mockTransaction);
+        await WebSocketService.emitTransactionDeleted(mockTransaction);
+        await WebSocketService.emitTransactionReassigned(mockTransaction);
+
+        expect(updated).to.have.been.calledOnceWith(mockTransaction);
+        expect(deleted).to.have.been.calledOnceWith(mockTransaction);
+        expect(reassigned).to.have.been.calledOnceWith(mockTransaction);
+      } finally {
+        updated.restore();
+        deleted.restore();
+        reassigned.restore();
+      }
     });
 
     it('should delegate emitQRConfirmed to instance', async () => {
