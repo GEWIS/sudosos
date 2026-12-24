@@ -109,7 +109,7 @@ describe('WalletNotFound', () => {
 
     expect(host.querySelector('header')).not.toBeNull();
     expect(host.querySelector('h1')?.textContent).toBe('Page not found');
-    expect(host.querySelector('main a[href="/"]')?.textContent).toBe('Back to wallet');
+    expect(host.querySelector('main a[href="/"]')?.textContent).toBe('Back to home');
   });
 });
 
