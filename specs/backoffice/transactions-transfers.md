@@ -240,7 +240,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/transactions-transfers
 
 - **Actor:** `MEMBER` Dirk in organ `"BAC"`, no admin roles.
 - **Precondition (Scenario CLI):** the S1 purchases.
-- **Action:** Opens the back office, then `"Transactions & transfers"`, filters by period, and opens Anna's Monday purchase.
+- **Action:** Opens the backoffice, then `"Transactions & transfers"`, filters by period, and opens Anna's Monday purchase.
 - **Visible outcome:** Only the transactions tab shows, for `"BAC"`, listing the purchases with Drinks and their `"BAC"` share. The detail shows the whole purchase read-only, with no correct, delete, invoice or history cards.
 - **Backend side effect:** Every `GET /transactions` carries `toId=<BAC>`. Zero `403` responses. A direct `GET /transactions?fromId=<Anna>` with Dirk's token returns `403`, although Anna is also in `"BAC"`.
 

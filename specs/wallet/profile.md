@@ -21,7 +21,7 @@ Every field says whether the user can change it, and if not, who can. The page w
 
 **What shipped.** `features/profile/views/ProfileView.tsx` reads `GET /users/:id` rather than the JWT claims. JWT claims are a snapshot from the last login or refresh (`specs/wallet/session.md` 1d.1), so a name the GEWISDB sync changed overnight would stay old until the next refresh. The page has everything in 5a except the email change, which waits for `BE-local-email-change` (S12). One card ships ahead of its backend work, by maintainer ruling on 2026-12-17: the password form asks no current password until `BE-credential-guards` adds the check (N4).
 
-**Approach.** Capability first, type second. Each control appears only when the session's permissions allow the exact attribute (`can(permissions, 'update', 'own', 'Authenticator', 'pin')` from `packages/api/src/rbac.ts`), **and** the user type says the field is not owned by another system. The type alone never grants a control. The second rule matters for admins: admins are GEWIS members with the `Super admin` role assigned (`rbac/default-roles.ts:206-261`), so `can()` is true for every attribute, but their names still come from GEWIS and are edited in the back office, not here.
+**Approach.** Capability first, type second. Each control appears only when the session's permissions allow the exact attribute (`can(permissions, 'update', 'own', 'Authenticator', 'pin')` from `packages/api/src/rbac.ts`), **and** the user type says the field is not owned by another system. The type alone never grants a control. The second rule matters for admins: admins are GEWIS members with the `Super admin` role assigned (`rbac/default-roles.ts:206-261`), so `can()` is true for every attribute, but their names still come from GEWIS and are edited in the backoffice, not here.
 
 ## 1. User Stories (Parity Checklist)
 
@@ -57,7 +57,7 @@ The shipped stories are proven by `e2e/specs/wallet/profile.spec.ts`. S12 has no
 
 ## 3. What a user can change, and who else can
 
-Every field the backend stores about a person, grouped by section. "Self" is the default role grant with `own` scope. "Others" lists default grants only: `Super admin` holds `admin` on `User` and `Authenticator` (`rbac/default-roles.ts:216`, `:241-245`). GEWIS roles such as BAC or board come from AD groups (`service/ad-service.ts:176`), and their permissions are set in the back office, so this spec cannot list them; the copy therefore names a contact, not a role.
+Every field the backend stores about a person, grouped by section. "Self" is the default role grant with `own` scope. "Others" lists default grants only: `Super admin` holds `admin` on `User` and `Authenticator` (`rbac/default-roles.ts:216`, `:241-245`). GEWIS roles such as BAC or board come from AD groups (`service/ad-service.ts:176`), and their permissions are set in the backoffice, so this spec cannot list them; the copy therefore names a contact, not a role.
 
 ### 3a. Identity
 
@@ -299,7 +299,7 @@ Proof screenshots: S1 and S2 at 1280 px and 390 x 844, S1 in Dutch dark mode at 
 | `N5` | GDPR export and closure are email-only; who handles them? | Ship the copy now; decide owner and `BE-gdpr-self-service` scope later. | Use the GDPR address (`VITE_APP_PRIVACY_EMAIL` = `privacy@gewis.nl`). Self-service later, as GEWIS/sudosos#28. |
 | `N6` | Receipts default to off for everyone (`service/user-notification-preference-service.ts:232`). | Keep off; consider "someone else put a purchase on your account" on by default (ToS 4.3). | No. Both receipts stay off by default. |
 | `N7` | The till's PIN login takes a member number or a SudoSOS ID (`controller/member-authentication-secure-controller.ts:71-77`, `controller/request/authentication-pin-request.ts:29-31`). | Show the number the till asks for; confirm with `pos/operator-unlock`. | The till defaults to the GEWIS number (M-number) and has a button to switch input method to the SudoSOS number, called the external or E-number. The E-number is SudoSOS's internal user id. Members never see their E-number: GEWIS and the ABC read a bare number as the M-number. The page shows one "Number": `{memberId}` without prefix for members, `E{id}` for everyone else, as the till itself writes them. |
-| `N8` | Roles and committees are in the session but not shown. | Leave them out; the back office shows them. | Agent call |
+| `N8` | Roles and committees are in the session but not shown. | Leave them out; the backoffice shows them. | Agent call |
 | `N10` | Who is the page for? | Mostly local accounts; members mostly set their PIN and read synced details (section 0). | Maintainer, 2026-12-17 |
 | `N9` | Every GEWIS Web login sets `active: true` (`gewis/gewis.ts:100-102`), and the wallet offers no other member login, so a member rarely sees the inactive notice; local accounts do. | Keep the notice for both; S10 uses a test login to reach the state. | Agent call |
 

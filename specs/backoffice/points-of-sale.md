@@ -201,7 +201,7 @@ Wrap generated `@tanstack/react-query.gen.ts` factories with `staleTime: 0` and 
 - `usePointOfSaleTransaction(id, posId)` -> `GET /v1/transactions/{id}`, not found when another till made the sale.
 - `useCreatePointOfSale()` -> `POST /v1/points-of-sale`, invalidates `getAllPointsOfSaleQueryKey`.
 - `useUpdatePointOfSale(posId)` -> `PATCH /v1/points-of-sale/{id}`, invalidates list, detail, and associates keys.
-- `useUnpairPointOfSale()` -> `POST /v1/points-of-sale/{id}/unpair`, invalidates nothing: no response the back office reads contains the pairing.
+- `useUnpairPointOfSale()` -> `POST /v1/points-of-sale/{id}/unpair`, invalidates nothing: no response the backoffice reads contains the pairing.
 - `useDeletePointOfSale(posId)` -> `DELETE /v1/points-of-sale/{id}`, invalidates list and marks detail keys stale without refetching.
 - Reuse existing `useCatalogOrgans` (`GET /v1/users?type=ORGAN`), query eligible containers for the modal picker via two server-side filtered calls (`GET /v1/containers?ownerId=<posOwner>&containerName=<q>&take=50` + `GET /v1/containers?public=true&containerName=<q>&take=50`, deduplicated so >25 containers never drop eligible items), and reuse `useRoles({ enabled })` from the access-control slice (`GET /v1/rbac/roles`, filtered client-side to `systemDefault === false`).
 

@@ -107,7 +107,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/audit-log.spec.ts`, na
 ### S5: Only permitted people see the log
 - **Actor:** (a) a reader with only `get:all:AuditLog`; (b) a member with only `get:all:Transfer`; (c) a reader during maintenance.
 - **Precondition (Scenario CLI):** `arrange-custom-role`; `set-maintenance --on` for (c).
-- **Action:** Each opens the back office and then `/backoffice/audit-log`.
+- **Action:** Each opens the backoffice and then `/backoffice/audit-log`.
 - **Visible outcome:** (a) sees the log without the person filter and without links to people; `"All changes by this person"` still works. (b) has no entry and gets the no-access state. (c) sees the maintenance notice.
 - **Backend side effect:** The UI causes no `403`. With (b)'s token `GET /audit-logs` answers `403`. `503` for (c).
 
