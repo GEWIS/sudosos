@@ -16,7 +16,7 @@ export function SellerPayoutWarnings({ warnings }: { warnings: readonly SellerPa
   const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
   if (warnings.length === 0) return null;
   return (
-    <div className="flex flex-col gap-2" data-testid="seller-payout-warnings">
+    <div className="flex shrink-0 flex-col gap-2" data-testid="seller-payout-warnings">
       {warnings.map((warning) => (
         <Alert key={warning.sellerId} variant="warning">
           {warning.payouts
