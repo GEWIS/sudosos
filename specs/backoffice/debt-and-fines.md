@@ -357,10 +357,11 @@ Why: deleting it would make the ledger disagree with a report that was already i
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
 
-All 14 defects found in Stage A are fixed on `develop` and synced to `next`. Stage B found one more, `BE-fine-handout-created-by-nullable`.
+All 14 defects found in Stage A are fixed on `develop` and synced to `next`. Stage B found two more, `BE-fine-handout-created-by-nullable` and `BE-write-off-transfer-missing`.
 
 | ID | Tier (`Blocker` / `Hardening`) | Defect & Evidence (`file:line`) | Action (`develop` PR or tracked card) |
 |---|---|---|---|
+| `BE-write-off-transfer-missing` | Hardening | `transfer` is required on `WriteOffResponse`, but the column is nullable and a write-off that failed halfway before PR #228 has none, so the field is missing in the response and the PDF download answers 500 (`entity/transactions/write-off.ts:76-78`; `service/write-off-service.ts:71-76`). | Fixed on `develop` in PR #800, not yet synced to `next`: `transfer` is `null` when there is none and the PDF answers `409 WRITE_OFF_WITHOUT_TRANSFER`. The slice shows a dash. |
 | `BE-fine-handout-created-by-nullable` | Hardening | `createdBy` is required on `BaseFineHandoutEventResponse`, but the column is nullable and the dev seed stores rounds without a creator, so the field is missing in the response (`entity/fine/fineHandoutEvent.ts:44-46`; `service/debtor-service.ts:284`; `backend/test/seed/ledger/fine-seeder.ts:42-44,81-83`). | Set the creator in the seed and make the column not nullable. Until then the slice shows a dash. |
 
 Fixed:
