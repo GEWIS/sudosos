@@ -125,7 +125,7 @@ describe('Till pairing controllers', () => {
       active: true,
       tosRequired: false,
     }));
-    return PointOfSale.save(Object.assign(new PointOfSale(), { owner, user }));
+    return PointOfSale.save(Object.assign(new PointOfSale(), { owner, user, currentRevision: 1 }));
   }
 
   async function expectSessionPending(sessionId: string): Promise<void> {
@@ -249,6 +249,7 @@ describe('Till pairing controllers', () => {
 
     const payload = await ctx.tokenHandler.verifyToken(auth.token);
     expect(payload.user.id).to.equal(ctx.pointOfSale.user.id);
+    expect(payload.user.pointOfSale.id).to.equal(ctx.pointOfSale.id);
     expect(payload.posId).to.be.undefined;
     expect(payload.posTokenVersion).to.equal(0);
     expect(payload.acceptedToS).to.not.equal(TermsOfServiceStatus.NOT_ACCEPTED);
