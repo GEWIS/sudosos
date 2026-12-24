@@ -31,6 +31,7 @@ import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
 import User, { UserType } from '../entity/user/user';
 import UserService from './user-service';
+import PointOfSaleService from './point-of-sale-service';
 import { TransactionResponse } from '../controller/response/transaction-response';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
 import { parseRoom } from './websocket/room-parser';
@@ -336,6 +337,10 @@ export default class WebSocketService {
 
     try {
       const token = await this.tokenHandler.verifyToken(tokenString);
+      if (await new PointOfSaleService().isTokenRevoked(token)) {
+        this.logger.warn('websocket.client_authentication_revoked', { clientId: client.id, userId: token.user.id });
+        return;
+      }
       const user = await this.loadAllowedUser(token.user.id);
 
       if (user) {
@@ -453,7 +458,7 @@ export default class WebSocketService {
     }
 
     if (!(await this.isSocketAuthValid(socketData))) {
-      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id, reason: 'expired' });
+      this.logger.warn('websocket.qr_session_subscribe_rejected', { clientId: client.id, userId: socketData.user.id, reason: 'expired_or_revoked' });
       client.emit('error', { message: 'QR session subscription requires an authenticated point of sale.' });
       return;
     }
@@ -511,6 +516,7 @@ export default class WebSocketService {
 
   private async isSocketAuthValid({ user, token }: Partial<SocketData>): Promise<boolean> {
     if (!user || !token || WebSocketService.isTokenExpired(token)) return false;
+    if (await new PointOfSaleService().isTokenRevoked(token)) return false;
     return !!(await this.loadAllowedUser(user.id));
   }
 
@@ -587,6 +593,7 @@ export default class WebSocketService {
     freshAuths = new Map<number, Promise<FreshUserAuth | null>>(),
   ): Promise<boolean> {
     if (WebSocketService.isTokenExpired(token)) return false;
+    if (await new PointOfSaleService().isTokenRevoked(token)) return false;
 
     let loading = freshAuths.get(user.id);
     if (!loading) {

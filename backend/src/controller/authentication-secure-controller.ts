@@ -54,7 +54,7 @@ import {
  * All endpoints require valid JWT tokens and build upon existing authentication.
  *
  * ## Internal Implementation Notes
- * - Token refresh maintains the same access level by preserving the posId property (if present)
+ * - Token refresh maintains the same access level by preserving the posId and posTokenVersion properties (if present)
  * - Tokens for a point-of-sale user use the `jwtExpiryPointOfSale` server setting as expiry
  * - QR confirmation claims the session once and sends a lesser token, scoped to the session's
  *   point of sale, to that point of sale's socket
@@ -157,6 +157,7 @@ export default class AuthenticationSecureController extends BaseController {
         },
         expiry,
         posId: req.token.posId,
+        posTokenVersion: req.token.posTokenVersion ?? 0,
       });
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {

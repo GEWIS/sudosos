@@ -55,6 +55,7 @@ import { getConfiguredLogger } from '../helpers/logging';
 import TermsOfServiceService from './terms-of-service-service';
 import { DeletedUserError } from '../errors';
 import AuditService, { AuditActor } from './audit-service';
+import PointOfSaleService from './point-of-sale-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import AuthenticationMethod from '../entity/authenticator/authentication-method';
 
@@ -218,11 +219,23 @@ export default class AuthenticationService extends WithManager {
    * @param overrideMaintenance - If the token should be able to access all endpoints
    * in maintenance mode
    * @param posId - Optional POS identifier. If provided, creates a lesser token (restricted access).
+   * @param posTokenVersion - The point of sale token version to carry over when refreshing. When
+   * omitted, the current version is read from the database.
    */
   public async makeJsonWebToken(
     user: User, roles: Role[], organs: User[], overrideMaintenance: boolean, posId?: number,
+    posTokenVersion?: number,
   ): Promise<JsonWebToken> {
     const acceptedToS = await new TermsOfServiceService(this.manager).getUserTosStatus(user);
+    const pointOfSaleToken = posId !== undefined || user.type === UserType.POINT_OF_SALE;
+    let tokenVersion: number | undefined;
+    if (pointOfSaleToken) {
+      // A refresh carries the presented token's version; it must not pick up one from an unpair
+      // that committed after the presented token passed validation.
+      const version = posTokenVersion
+        ?? await new PointOfSaleService(this.manager).getTokenVersion(posId, user);
+      tokenVersion = version ?? 0;
+    }
 
     return {
       user,
@@ -232,6 +245,7 @@ export default class AuthenticationService extends WithManager {
       organs,
       overrideMaintenance,
       posId,
+      ...(tokenVersion === undefined ? {} : { posTokenVersion: tokenVersion }),
     };
   }
 
@@ -900,6 +914,8 @@ export default class AuthenticationService extends WithManager {
    * @param params.salt - Optional salt for token generation. If not provided, a new salt will be generated.
    * @param params.expiry - Custom expiry time (in seconds). If not set, the default tokenHandler expiry will be used
    * @param params.posId - Optional POS identifier. If provided, creates a lesser token (restricted access).
+   * @param params.posTokenVersion - The point of sale token version to carry over when refreshing. When
+   * omitted, the current version is read from the database.
    * @throws DeletedUserError if the user is soft-deleted.
    */
   public async getSaltedToken(params: {
@@ -908,8 +924,9 @@ export default class AuthenticationService extends WithManager {
     salt?: string;
     expiry?: number;
     posId?: number;
+    posTokenVersion?: number;
   }): Promise<AuthenticationResult> {
-    const { user, context, salt, expiry, posId } = params;
+    const { user, context, salt, expiry, posId, posTokenVersion } = params;
 
     // Safety net: login paths already reject deleted users as invalid credentials
     if (user.deleted) throw new DeletedUserError();
@@ -929,7 +946,7 @@ export default class AuthenticationService extends WithManager {
     const roles = froles.filter((role) => role);
     const roleNames = roles.map((r) => r.name);
     const overrideMaintenance = await context.roleManager.can(roleNames, 'override', 'all', 'Maintenance', ['*']);
-    const contents = await this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId);
+    const contents = await this.makeJsonWebToken(user, roles, organs, overrideMaintenance, posId, posTokenVersion);
     const finalSalt = salt || (await bcrypt.genSalt(AuthenticationService.BCRYPT_ROUNDS));
     const token = await context.tokenHandler.signToken(contents, finalSalt, expiry);
     const organBranding = await new OrganSettingsStore(this.manager).getBranding(organs.map((o) => o.id));

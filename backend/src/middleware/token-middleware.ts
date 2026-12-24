@@ -23,7 +23,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import log4js from 'log4js';
 import { NextFunction, RequestHandler, Response } from 'express';
 import TokenHandler from '../authentication/token-handler';
 import JsonWebToken from '../authentication/json-web-token';
@@ -32,12 +31,13 @@ import { setRequestActor } from '../helpers/request-context';
 import User, { UserType } from '../entity/user/user';
 import Role from '../entity/rbac/role';
 import { In } from 'typeorm';
-import { applyConfiguredLogLevel } from '../helpers/logging';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   InternalServerErrorResponse,
   sendError,
   TokenErrorResponse,
 } from '../controller/response/error-response';
+import PointOfSaleService from '../service/point-of-sale-service';
 
 export interface MiddlewareOptions {
   tokenHandler: TokenHandler;
@@ -53,6 +53,12 @@ export interface MiddlewareOptions {
    * Defaults to a database lookup, which also matches inactive local admins.
    */
   isUserDeleted?: (userId: number) => Promise<boolean>;
+  /**
+   * Checks whether a token has been revoked by unpairing its point of sale.
+   * Defaults to `PointOfSaleService.isTokenRevoked`, which only queries the
+   * database for tokens of a `POINT_OF_SALE` user or lesser tokens with `posId`.
+   */
+  isTokenRevoked?: (token: JsonWebToken) => Promise<boolean>;
   /**
    * Re-derives JWT claims from the database when issuing a sliding refresh token.
    * Returning `null` rejects the request instead of issuing a refreshed token.
@@ -76,12 +82,13 @@ export interface RequestWithToken extends RequestWithRawBody {
 
 /**
  * Parses and validates JWT tokens from the request Authorization header, rejects tokens of
- * deleted users and refreshes tokens for sliding expiration.
+ * deleted users and tokens revoked by unpairing their point of sale, and refreshes tokens
+ * for sliding expiration.
  */
 export default class TokenMiddleware {
   private readonly options: MiddlewareOptions;
 
-  private readonly logger = log4js.getLogger('TokenMiddleware');
+  private readonly logger = getConfiguredLogger('TokenMiddleware');
 
   public constructor(options: MiddlewareOptions) {
     this.options = {
@@ -92,13 +99,13 @@ export default class TokenMiddleware {
           { id: userId, active: false, type: UserType.LOCAL_ADMIN },
         ],
       })),
+      isTokenRevoked: options.isTokenRevoked ?? ((token) => new PointOfSaleService().isTokenRevoked(token)),
       resolveRoleNames: options.resolveRoleNames ?? (async (roleIds) => {
         if (roleIds.length === 0) return [];
         const roles = await Role.find({ where: { id: In(roleIds) }, select: { id: true, name: true } });
         return roles.map((r) => r.name);
       }),
     };
-    applyConfiguredLogLevel(this.logger);
   }
 
   /**
@@ -132,6 +139,7 @@ export default class TokenMiddleware {
     }
 
     if (!await this.ensureUserActive(req, res)) return;
+    if (!await this.ensureTokenNotRevoked(req, res)) return;
     setRequestActor(req.token.user.id);
 
     if (!await this.resolveTokenRoles(req, res)) return;
@@ -154,6 +162,26 @@ export default class TokenMiddleware {
       return false;
     }
     if (deleted) {
+      sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Rejects a token whose point of sale was unpaired.
+   * @returns whether the request may continue. If not, the error response is already sent.
+   */
+  private async ensureTokenNotRevoked(req: RequestWithToken, res: Response): Promise<boolean> {
+    let revoked: boolean;
+    try {
+      revoked = await this.options.isTokenRevoked(req.token);
+    } catch (error) {
+      this.logger.error('token.check_revoked.failed', { userId: req.token.user.id }, error);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+      return false;
+    }
+    if (revoked) {
       sendError<TokenErrorResponse>(res, 401, 'INVALID_TOKEN', 'Invalid token supplied.');
       return false;
     }

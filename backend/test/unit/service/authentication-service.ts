@@ -51,6 +51,7 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import Config from '../../../src/config';
 import { toMySQLString } from '../../../src/helpers/timestamps';
 import bcrypt from 'bcrypt';
+import PointOfSale from '../../../src/entity/point-of-sale/point-of-sale';
 
 describe('AuthenticationService', (): void => {
   let ctx: {
@@ -1237,6 +1238,34 @@ describe('AuthenticationService', (): void => {
         await OrganMembership.delete({ userId: member.id });
         await OrganSetting.clear();
       });
+    });
+
+    it('should sign the point of sale token version and keep a carried version on refresh', async () => {
+      const pointOfSale = await PointOfSale.findOne({ where: {}, relations: { user: true } });
+      expect(pointOfSale).to.not.be.null;
+      const member = ctx.users.find((u) => u.type === UserType.MEMBER && u.active && !u.deleted);
+      const service = new AuthenticationService();
+      const context = { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler };
+
+      await ctx.connection.manager.increment(PointOfSale, { id: pointOfSale.id }, 'tokenVersion', 2);
+      try {
+        const ordinary = await service.getSaltedToken({ user: member, context });
+        expect((await ctx.tokenHandler.verifyToken(ordinary.token)).posTokenVersion).to.be.undefined;
+
+        const till = await service.getSaltedToken({ user: pointOfSale.user, context });
+        expect((await ctx.tokenHandler.verifyToken(till.token)).posTokenVersion).to.equal(2);
+
+        const lesser = await service.getSaltedToken({ user: member, context, posId: pointOfSale.id });
+        expect((await ctx.tokenHandler.verifyToken(lesser.token)).posTokenVersion).to.equal(2);
+
+        // A refresh carries the presented token's version instead of reading the current one.
+        const carried = await service.getSaltedToken({
+          user: member, context, posId: pointOfSale.id, posTokenVersion: 0,
+        });
+        expect((await ctx.tokenHandler.verifyToken(carried.token)).posTokenVersion).to.equal(0);
+      } finally {
+        await ctx.connection.manager.increment(PointOfSale, { id: pointOfSale.id }, 'tokenVersion', -2);
+      }
     });
   });
 
