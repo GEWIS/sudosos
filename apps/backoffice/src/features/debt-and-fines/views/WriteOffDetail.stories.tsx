@@ -46,6 +46,20 @@ export const Ready: Story = {
   },
 };
 
+export const WithoutTransfer: Story = {
+  render: () => (
+    <WriteOffDetailContent
+      {...READY}
+      writeOff={{ ...makeWriteOff(7, 'Cas', 4800), transfer: undefined as never }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Cas Berg')).toBeVisible();
+    await expect(canvas.getByText('Transfer').nextElementSibling).toHaveTextContent(/^-$/);
+  },
+};
+
 export const PdfFailed: Story = {
   render: () => <WriteOffDetailContent {...READY} pdfError="PDF_SERVICE_FAILED" />,
   play: async ({ canvasElement }) => {

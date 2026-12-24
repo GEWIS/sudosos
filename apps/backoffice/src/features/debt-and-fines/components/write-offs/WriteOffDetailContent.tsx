@@ -85,6 +85,7 @@ export function WriteOffDetailContent(props: WriteOffDetailContentProps) {
   const title = number ?? t('writeOffs.detail.title');
 
   function transferLink({ writeOff, trail, canOpenTransfer }: NonNullable<typeof ready>) {
+    if (!writeOff.transfer) return <span className="text-muted-foreground">-</span>;
     const label = `#${writeOff.transfer.id}`;
     if (!canOpenTransfer) return <span className="tabular-nums">{label}</span>;
     return (
