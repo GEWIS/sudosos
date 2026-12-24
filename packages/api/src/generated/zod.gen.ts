@@ -184,6 +184,13 @@ export const zMarkFulfilledExternallyRequest = z.object({
     reason: z.string()
 });
 
+export const zPayoutRequestRequest = z.object({
+    bankAccountNumber: z.string(),
+    bankAccountName: z.string(),
+    forId: z.int(),
+    closeAccount: z.boolean().optional()
+});
+
 /**
  * API Request for creating a `point of sale` entity.
  */
@@ -485,11 +492,8 @@ export const zCreatePaymentRequestRequest = z.object({
     description: z.string().optional()
 });
 
-export const zPayoutRequestRequest = z.object({
-    amount: zDineroObject,
-    bankAccountNumber: z.string(),
-    bankAccountName: z.string(),
-    forId: z.int()
+export const zApprovePayoutRequestRequest = z.object({
+    amount: zDineroObject
 });
 
 /**
@@ -611,7 +615,11 @@ export const zPolicyErrorResponse = z.object({
 });
 
 export const zAcceptTosErrorResponse = z.object({
-    code: z.enum(['NOT_CURRENT_VERSION', 'ALREADY_ACCEPTED']),
+    code: z.enum([
+        'NOT_CURRENT_VERSION',
+        'ALREADY_ACCEPTED',
+        'PAYOUT_REQUEST_OPEN'
+    ]),
     message: z.string()
 });
 
@@ -652,6 +660,11 @@ export const zUpdateLocalErrorResponse = z.object({
 
 export const zOpenDepositsErrorResponse = z.object({
     code: z.enum(['DEPOSIT_PENDING']),
+    message: z.string()
+});
+
+export const zUserInactiveErrorResponse = z.object({
+    code: z.enum(['USER_INACTIVE']),
     message: z.string()
 });
 
@@ -799,6 +812,7 @@ export const zPaymentRequestErrorResponse = z.object({
         'DESCRIPTION_TOO_LONG',
         'INVALID_BENEFICIARY',
         'USER_DELETED',
+        'USER_INACTIVE',
         'INVALID_STATE_TRANSITION',
         'PAYMENT_IN_PROGRESS',
         'REASON_REQUIRED',
@@ -815,8 +829,12 @@ export const zPayoutRequestErrorResponse = z.object({
         'PAYOUT_REQUEST_NOT_APPROVED',
         'USER_NOT_FOUND',
         'INVALID_USER_TYPE',
+        'CLOSE_ACCOUNT_NOT_ALLOWED',
         'USER_DELETED',
+        'OPEN_REQUEST_EXISTS',
         'INSUFFICIENT_BALANCE',
+        'DEPOSIT_PENDING',
+        'AMOUNT_CHANGED',
         'FORBIDDEN_STATE_CHANGE',
         'INVALID_STATE_TRANSITION',
         'PDF_SERVICE_FAILED'
@@ -996,6 +1014,8 @@ export const zUserErrorResponse = z.object({
         'INVALID_EXPIRY_DATE',
         'CANNOT_DELETE_SELF',
         'NON_ZERO_BALANCE',
+        'PAYOUT_REQUEST_OPEN',
+        'USER_NOT_DELETED',
         'NO_FINES',
         'INVALID_WAIVE_AMOUNT',
         'WRAPPED_NOT_FOUND',
@@ -1425,6 +1445,7 @@ export const zExportedAuditLogEntryResponse = z.object({
         'user.update',
         'user.update_type',
         'user.delete',
+        'user.reopen',
         'user.set_authenticator',
         'user.delete_authenticator',
         'user.request_password_reset',
@@ -1594,6 +1615,7 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'user.update',
         'user.update_type',
         'user.delete',
+        'user.reopen',
         'user.set_authenticator',
         'user.delete_authenticator',
         'user.request_password_reset',
@@ -1855,7 +1877,8 @@ export const zBasePayoutRequestResponse = zBaseResponse.and(z.object({
         'APPROVED',
         'DENIED',
         'CANCELLED'
-    ]).optional()
+    ]).optional(),
+    closeAccount: z.boolean()
 }));
 
 export const zPayoutRequestStatusResponse = zBaseResponse.and(z.object({
@@ -2561,6 +2584,7 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'user.update',
         'user.update_type',
         'user.delete',
+        'user.reopen',
         'user.set_authenticator',
         'user.delete_authenticator',
         'user.request_password_reset',
@@ -3518,6 +3542,11 @@ export const zGetSinglePayoutRequestPath = z.object({
  * Single payout request with given id
  */
 export const zGetSinglePayoutRequestResponse = zPayoutRequestResponse;
+
+/**
+ * The amount that the approver saw
+ */
+export const zApprovePayoutRequestBody = zApprovePayoutRequestRequest;
 
 export const zApprovePayoutRequestPath = z.object({
     id: z.int()
@@ -4504,6 +4533,15 @@ export const zUpdateUserPath = z.object({
  */
 export const zUpdateUserResponse = zUserResponse;
 
+export const zReopenUserPath = z.object({
+    id: z.int()
+});
+
+/**
+ * The reopened user
+ */
+export const zReopenUserResponse = zUserResponse;
+
 export const zFindUserNfcPath = z.object({
     nfcCode: z.string()
 });
@@ -4695,6 +4733,26 @@ export const zGetUsersPaymentRequestsQuery = z.object({
  * Payment requests for the user
  */
 export const zGetUsersPaymentRequestsResponse = zPaginatedBasePaymentRequestResponse;
+
+export const zGetUsersPayoutRequestsPath = z.object({
+    id: z.int()
+});
+
+export const zGetUsersPayoutRequestsQuery = z.object({
+    status: z.array(z.enum([
+        'CREATED',
+        'APPROVED',
+        'DENIED',
+        'CANCELLED'
+    ])).optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
+/**
+ * Payout requests of the user
+ */
+export const zGetUsersPayoutRequestsResponse = zPaginatedBasePayoutRequestResponse;
 
 export const zGetUserRolesPath = z.object({
     id: z.int()
