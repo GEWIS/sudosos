@@ -322,6 +322,7 @@ The default `User` role grants `get`, `create` and `update` on `PayoutRequest` w
 - **Charge:** `GET /inactive-administrative-costs/eligible-users` lists users without activity for 3 years or more that were warned at least a year ago and not charged in the last year. `POST /inactive-administrative-costs/handout` charges and emails them.
 - After the first charge, the user is charged every year until the balance is 0 EUR, without a new warning.
 - New activity starts the cycle over: the user is warned again before the next charge.
+- Both emails say how to avoid the costs. An active user can buy something or top up. An inactive account can do neither, so its email says to ask the treasurer for a payout.
 
 **Entities touched**
 - `InactiveAdministrativeCost`, `User`

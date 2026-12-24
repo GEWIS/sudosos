@@ -47,10 +47,12 @@ export class InactiveAdministrativeCostNotificationOptions extends TemplateOptio
   /**
    * @param administrativeCostValue - The configured administrative cost value.
    * @param currentUserBalance - The balance that the cost will be deducted from.
+   * @param accountActive - Whether the user can still buy and top up to avoid the cost.
    */
   constructor(
     public administrativeCostValue: Dinero,
     public currentUserBalance: Dinero,
+    public accountActive: boolean,
   ) {
     super();
   }
@@ -154,10 +156,12 @@ export class UserGotInactiveAdministrativeCostOptions extends TemplateOptions {
   /**
    * @param amount - The cost that was deducted.
    * @param currentUserBalance - The balance after the deduction.
+   * @param accountActive - Whether the user can still buy and top up to avoid the next cost.
    */
   constructor(
     public amount: Dinero,
     public currentUserBalance: Dinero,
+    public accountActive: boolean,
   ) {
     super();
   }
