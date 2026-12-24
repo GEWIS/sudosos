@@ -4977,7 +4977,8 @@ export const PaymentRequestErrorResponseCodeEnum = {
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
     PaymentInProgress: 'PAYMENT_IN_PROGRESS',
     ReasonRequired: 'REASON_REQUIRED',
-    ReasonTooLong: 'REASON_TOO_LONG'
+    ReasonTooLong: 'REASON_TOO_LONG',
+    TooManyRequests: 'TOO_MANY_REQUESTS'
 } as const;
 
 export type PaymentRequestErrorResponseCodeEnum = typeof PaymentRequestErrorResponseCodeEnum[keyof typeof PaymentRequestErrorResponseCodeEnum];
