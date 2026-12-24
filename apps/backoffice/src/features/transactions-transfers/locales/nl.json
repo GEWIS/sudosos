@@ -1,7 +1,6 @@
 {
   "nav": "Transacties & overboekingen",
   "title": "Transacties & overboekingen",
-  "loading": "Laden...",
   "pdfFailed": "De pdf kon niet worden gedownload. Controleer je verbinding en probeer het opnieuw.",
   "noAccess": {
     "title": "Geen toegang tot transacties of overboekingen",
@@ -135,13 +134,14 @@
     "revision": "Revisie {{revision}}",
     "total": "Totaal",
     "seller": "Verkoper",
+    "products": "Producten",
+    "related": "Gerelateerde gegevens",
     "product": "Product",
     "quantity": "Aantal",
     "unitPrice": "Stukprijs",
     "lineTotal": "Regeltotaal",
     "vat": "Btw",
     "sellerSubtotal": "Subtotaal verkoper",
-    "actions": "Acties",
     "correct": "Corrigeren",
     "delete": "Verwijderen",
     "invoiceLink": "Factuur #{{id}}",

@@ -112,14 +112,15 @@ Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `P
 - `BackofficeBreadcrumb` (`apps/backoffice/src/layouts/BackofficeBreadcrumb.tsx`): list rows link with `breadcrumbLinkState(extendBreadcrumbTrail(...))` carrying the list and its search params, so the crumb returns to the same filters; a direct visit falls back to the plain list. Heading `"Transaction #<id>"`. The transfer detail does the same.
 - Summary card: date, buyer (linked to `/backoffice/users/$id` when `canOpenUsers`), cashier, point of sale name and revision, total, `"Paid by card"` when `paidByTerminal`.
 - One card per seller: container name and revision, seller, rows (product, quantity, unit price, line total, VAT percentage) and the seller's subtotal. Reuse `@sudosos/ledger` purchase receipt parts where they fit; do not fork them.
+- Fits the window from `lg` (`data-viewport-fit`): the heading and summary stay in view. From `xl` the seller cards and a rail with the invoices and history sit side by side and scroll separately; between `lg` and `xl` they stack and scroll together under the summary. Below `lg` the page scrolls. Without a rail the seller cards take the full width.
 - Invoices card when `can('get', 'all', 'Invoice', '*')`: `GET /transactions/:id/invoices`, each linked to `backoffice/invoices` once that slice exists.
 - History card when `can('get', 'all', 'AuditLog', '*')`: `GET /audit-logs?entityType=Transaction&entityId=<id>`, showing actor, time and changed fields.
 - `"Download PDF"` (`GET /transactions/:id/pdf`).
-- Actions rail, each shown only when permitted and possible:
-  - `"Correct"` when `can('update', 'all', 'Transaction', '*')` and `can('get', 'all', 'PointOfSale', '*')`, the transaction is not paid by card and its till revision loads.
+- Actions in the page header, to the right of `"Download PDF"`, each shown only when permitted and possible:
+  - `"Correct"` when `can('update', 'all', 'Transaction', '*')` and `can('get', 'all', 'PointOfSale', '*')`, the transaction is not paid by card and its till revision loads. It is disabled while the revision loads.
   - `"Delete"` when `can('delete', 'all', 'Transaction', '*')`, not paid by card, and no row has an `invoiceId`. The confirmation names the buyer refund and each seller debit.
-  - No explanatory notes for unavailable actions; the actions rail is omitted when there is nothing to show.
-  - Seller payout notice (`N1`): when `can('get', 'all', 'SellerPayout', '*')`, call `GET /seller-payouts?requestedById=<seller>` per seller with `fromDate`/`tillDate` around the purchase time. Both filters test window overlap (`service/seller-payout-service.ts:203`, `controller/seller-payout-controller.ts:117-118`). Payouts with `reversedAt` are ignored. Warn on the detail and in both dialogs that the payout has to be deleted before the purchase can change. The actions stay visible, because window overlap does not prove that the rows are in the payout.
+  - No explanatory notes for unavailable actions.
+  - Seller payout notice (`N1`): when `can('get', 'all', 'SellerPayout', '*')`, call `GET /seller-payouts?requestedById=<seller>` per seller with `fromDate`/`tillDate` around the purchase time. Both filters test window overlap (`service/seller-payout-service.ts:203`, `controller/seller-payout-controller.ts:117-118`). Payouts with `reversedAt` are ignored. Warn under the page header and in both dialogs that the payout has to be deleted before the purchase can change. The actions stay visible, because window overlap does not prove that the rows are in the payout.
 
 **Correction dialog (`PATCH /transactions/:id`)**
 
@@ -149,7 +150,7 @@ Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `P
 - History card from `GET /audit-logs?entityType=Transfer&entityId=<id>` when `can('get', 'all', 'AuditLog', '*')`.
 - `"Download PDF"` (`GET /transfers/:id/pdf`) for every transfer type except reversals, which have no document (`400 DECORATED_TRANSFER`); `TransferPdfService` renders the generic balance-transfer receipt for linked transfers too.
 - The source card links a reversed transfer to its reversal and a reversal to its original.
-- `"Delete transfer"` only for manual transfers that are not reversed when `can('delete', 'all', 'Transfer', '*')`, placed in the page header to the left of `"Download PDF"` on the same row, with a confirmation saying that the transfer stays and an opposite transfer is added, naming both balances that change and saying that cleared fines do not come back. No hint text is shown when delete is unavailable.
+- `"Delete transfer"` only for manual transfers that are not reversed when `can('delete', 'all', 'Transfer', '*')`, placed in the page header to the right of `"Download PDF"` on the same row, with a confirmation saying that the transfer stays and an opposite transfer is added, naming both balances that change and saying that cleared fines do not come back. No hint text is shown when delete is unavailable.
 - A `403` on a detail route is shown as `"Not found or not permitted"`, because `getRelation` answers `all` for a missing id.
 
 **New transfer dialog (`POST /transfers`)**

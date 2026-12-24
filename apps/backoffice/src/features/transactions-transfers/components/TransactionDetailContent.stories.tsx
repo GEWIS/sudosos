@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { TransactionResponse } from '@sudosos/api';
 import { useState } from 'react';
 import { expect, fn, userEvent, within } from 'storybook/test';
-import { TransactionsTransfersStoryFrame, transactionsTransfersStoryI18n } from '../story-kit';
+import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
+import { TransactionsTransfersShellStoryFrame, transactionsTransfersStoryI18n } from '../story-kit';
 import { TransactionDetailContent, type TransactionDetailContentProps } from './TransactionDetailContent';
 import { SAMPLE_AUDIT_ENTRIES, SAMPLE_INVOICE, SAMPLE_POS_REVISION, SAMPLE_TRANSACTION } from './story-fixtures';
 
@@ -41,7 +43,7 @@ const defaultArgs: TransactionDetailContentProps = {
 function StabilityHarness(props: TransactionDetailContentProps) {
   const [loaded, setLoaded] = useState(false);
   return (
-    <div data-testid="detail-frame">
+    <>
       <button className="sr-only" data-testid="toggle-loaded" onClick={() => setLoaded(true)} type="button">
         Load data
       </button>
@@ -50,18 +52,72 @@ function StabilityHarness(props: TransactionDetailContentProps) {
         state={loaded ? 'loaded' : 'loading'}
         transaction={loaded ? SAMPLE_TRANSACTION : undefined}
       />
-    </div>
+    </>
   );
 }
+
+const LONG_TRANSACTION: TransactionResponse = {
+  ...SAMPLE_TRANSACTION,
+  subTransactions: SAMPLE_TRANSACTION.subTransactions.map((sub) => ({
+    ...sub,
+    subTransactionRows: Array.from({ length: 20 }, (_, index) => ({
+      ...sub.subTransactionRows[0]!,
+      id: sub.id * 100 + index,
+      product: {
+        ...sub.subTransactionRows[0]!.product,
+        name: `${sub.container.name} product ${index + 1}`,
+      },
+    })),
+  })),
+};
+
+const LONG_HISTORY = Array.from({ length: 12 }, (_, index) => ({
+  ...SAMPLE_AUDIT_ENTRIES[0]!,
+  id: index + 1,
+}));
+
+const LONG_ARGS: Partial<TransactionDetailContentProps> = {
+  transaction: LONG_TRANSACTION,
+  auditEntries: LONG_HISTORY,
+};
+
+const expectPageFitsWindow = async () => {
+  const doc = document.documentElement;
+  await expect(doc.scrollHeight).toBe(doc.clientHeight);
+  await expect(doc.scrollWidth).toBe(doc.clientWidth);
+};
+
+const expectScrollsInside = async (element: HTMLElement) => {
+  await expect(element.scrollHeight).toBeGreaterThan(element.clientHeight);
+  await expect(element.scrollWidth).toBe(element.clientWidth);
+  await expect(element.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    document.documentElement.clientHeight,
+  );
+};
+
+const expectColumnsFitShell: Story['play'] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText('Snacks product 20')).toBeInTheDocument();
+  await expectPageFitsWindow();
+  await expectScrollsInside(canvas.getByTestId('transaction-products-column'));
+  await expectScrollsInside(canvas.getByTestId('transaction-related-column'));
+};
 
 const meta: Meta<typeof TransactionDetailContent> = {
   title: 'Backoffice/TransactionsTransfers/TransactionDetail',
   component: TransactionDetailContent,
   decorators: [
-    (Story) => (
-      <TransactionsTransfersStoryFrame initialPath="/transactions-transfers/transactions/101">
+    (Story, context) => (
+      <TransactionsTransfersShellStoryFrame
+        initialPath="/transactions-transfers/transactions/101"
+        maintenanceActive={Boolean(context.parameters.maintenanceActive)}
+      >
+        <BackofficeBreadcrumb
+          current="Transaction #101"
+          fallback={{ label: 'Transactions & transfers', to: '/transactions-transfers' }}
+        />
         <Story />
-      </TransactionsTransfersStoryFrame>
+      </TransactionsTransfersShellStoryFrame>
     ),
   ],
   parameters: { layout: 'fullscreen' },
@@ -123,6 +179,92 @@ export const Loaded: Story = {
   },
 };
 
+export const LoadedFitsWindow: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('heading', { name: 'Transaction #101' })).toBeVisible();
+    await expectPageFitsWindow();
+  },
+};
+
+export const LongPurchaseShellFit: Story = {
+  args: LONG_ARGS,
+  play: expectColumnsFitShell,
+};
+
+export const LongPurchaseShellFitWithBannerAndWarnings: Story = {
+  parameters: { maintenanceActive: true },
+  args: {
+    ...LONG_ARGS,
+    sellerPayoutWarnings: [
+      { sellerId: 10, sellerName: 'BAC', payouts: [{ id: 1, reference: 'SP-1' }] },
+      { sellerId: 11, sellerName: 'Cie', payouts: [{ id: 2, reference: 'SP-2' }] },
+    ],
+  },
+  play: expectColumnsFitShell,
+};
+
+export const LongPurchaseWithoutRelatedDetails: Story = {
+  args: {
+    ...LONG_ARGS,
+    canUpdate: false,
+    canDelete: false,
+    canListInvoices: false,
+    canListAudit: false,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Snacks product 20')).toBeInTheDocument();
+    await expectPageFitsWindow();
+    await expect(canvas.queryByTestId('transaction-related-column')).toBeNull();
+    const products = canvas.getByTestId('transaction-products-column');
+    await expectScrollsInside(products);
+    await expect(products.getBoundingClientRect().width).toBeCloseTo(
+      canvas.getByTestId('transaction-summary-card').getBoundingClientRect().width,
+      0,
+    );
+  },
+};
+
+export const LongPurchaseOnSmallLaptopScrollsUnderSummary: Story = {
+  globals: { viewport: { value: 'smallLaptop' } },
+  parameters: {
+    viewport: {
+      options: {
+        smallLaptop: {
+          name: 'Small laptop 1024 x 768',
+          styles: { width: '1024px', height: '768px' },
+          type: 'desktop',
+        },
+      },
+    },
+  },
+  args: LONG_ARGS,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Snacks product 20')).toBeInTheDocument();
+    await expect(document.documentElement.clientWidth).toBe(1024);
+    await expectPageFitsWindow();
+    await expectScrollsInside(canvas.getByTestId('transaction-detail-columns'));
+    const products = canvas.getByTestId('transaction-products-column');
+    await expect(products.scrollHeight).toBe(products.clientHeight);
+  },
+};
+
+export const LongPurchaseOnPhoneScrollsThePage: Story = {
+  globals: { viewport: { value: 'phone' } },
+  args: LONG_ARGS,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Snacks product 20')).toBeInTheDocument();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBeGreaterThan(doc.clientHeight);
+    await expect(doc.scrollWidth).toBe(doc.clientWidth);
+    const products = canvas.getByTestId('transaction-products-column');
+    await expect(products.scrollHeight).toBe(products.clientHeight);
+  },
+};
+
 export const CardLocked: Story = {
   args: {
     transaction: {
@@ -132,9 +274,17 @@ export const CardLocked: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByTestId('transaction-actions-card')).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Correct' })).toBeNull();
     await expect(canvas.queryByRole('button', { name: 'Delete' })).toBeNull();
+  },
+};
+
+export const TillRevisionLoading: Story = {
+  args: { posRevisionState: 'loading', posRevision: undefined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('button', { name: 'Correct' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Delete' })).toBeEnabled();
   },
 };
 
@@ -142,7 +292,6 @@ export const TillDeleted: Story = {
   args: { posRevisionState: 'notFound', posRevision: undefined },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByTestId('transaction-actions-card')).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Correct' })).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Delete' })).toBeVisible();
   },
@@ -152,11 +301,21 @@ export const LoadingToLoadedStability: Story = {
   render: (args) => <StabilityHarness {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const before = canvas.getByTestId('detail-frame').getBoundingClientRect();
+    const frames = [
+      'transaction-summary-card',
+      'transaction-products-column',
+      'transaction-related-column',
+    ];
+    const boxes = () => frames.map((id) => canvas.getByTestId(id).getBoundingClientRect());
+    await canvas.findByTestId('transaction-detail-skeleton');
+    const before = boxes();
     await userEvent.click(canvas.getByTestId('toggle-loaded'));
     await expect(canvas.getByRole('heading', { name: 'Transaction #101' })).toBeVisible();
-    const after = canvas.getByTestId('detail-frame').getBoundingClientRect();
-    await expect(after.left).toBeCloseTo(before.left, 0);
-    await expect(after.width).toBeCloseTo(before.width, 0);
+    for (const [index, after] of boxes().entries()) {
+      await expect(after.left).toBeCloseTo(before[index]!.left, 0);
+      await expect(after.top).toBeCloseTo(before[index]!.top, 0);
+      await expect(after.width).toBeCloseTo(before[index]!.width, 0);
+      await expect(after.height).toBeCloseTo(before[index]!.height, 0);
+    }
   },
 };

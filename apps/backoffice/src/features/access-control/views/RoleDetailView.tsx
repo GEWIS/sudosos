@@ -25,7 +25,7 @@ import {
   TabsTrigger,
 } from '@sudosos/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeNotFoundContent } from '../../../layouts/BackofficeNotFound';
@@ -194,11 +194,13 @@ export function RoleDetailFrame({
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {canRename ? (
                   <Button onClick={onOpenRename} type="button" variant="outline">
+                    <Pencil aria-hidden="true" className="size-4" />
                     {t('actions.rename')}
                   </Button>
                 ) : null}
                 {canDelete ? (
                   <Button onClick={onOpenDelete} type="button" variant="outline">
+                    <Trash2 aria-hidden="true" className="size-4 text-destructive" />
                     {t('actions.delete')}
                   </Button>
                 ) : null}

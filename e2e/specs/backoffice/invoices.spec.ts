@@ -618,7 +618,7 @@ test.describe('backoffice/invoices', () => {
     expect(afterSave.invoice?.street).toBe('Den Dolech 2');
 
     const sentPromise = driver.waitForApiResponse('PATCH', `/invoices/${invoice.invoiceId}`);
-    await driver.button('Mark as sent').click();
+    await driver.button('Sent').click();
     const sentResponse = await sentPromise;
     expect(sentResponse.status()).toBe(200);
     expect(JSON.parse(sentResponse.request().postData() ?? '{}')).toEqual({ state: 'SENT' });
@@ -631,14 +631,14 @@ test.describe('backoffice/invoices', () => {
     ).toBeVisible();
     await expect(driver.field('Description')).toBeDisabled();
     await expect(driver.button('Save changes')).toHaveCount(0);
-    await expect(driver.button('Mark as paid')).toBeEnabled();
-    await expect(driver.button('Cancel invoice')).toBeEnabled();
+    await expect(driver.button('Paid')).toBeEnabled();
+    await expect(driver.button('Cancel')).toBeEnabled();
 
     const afterSent = await scenario.inspectInvoice({ invoiceId: invoice.invoiceId });
     expect(afterSent.invoice?.state).toBe('SENT');
 
     const paidPromise = driver.waitForApiResponse('PATCH', `/invoices/${invoice.invoiceId}`);
-    await driver.button('Mark as paid').click();
+    await driver.button('Paid').click();
     const paidResponse = await paidPromise;
     expect(paidResponse.status()).toBe(200);
     expect(JSON.parse(paidResponse.request().postData() ?? '{}')).toEqual({ state: 'PAID' });
@@ -649,8 +649,8 @@ test.describe('backoffice/invoices', () => {
       driver.formCard().getByText('This invoice is paid, so its details can no longer be changed.'),
     ).toBeVisible();
     await expect(driver.field('Description')).toBeDisabled();
-    await expect(driver.button('Mark as paid')).toHaveCount(0);
-    await expect(driver.button('Cancel invoice')).toHaveCount(0);
+    await expect(driver.button('Paid')).toHaveCount(0);
+    await expect(driver.button('Cancel')).toHaveCount(0);
 
     const afterPaid = await scenario.inspectInvoice({ invoiceId: invoice.invoiceId });
     expect(afterPaid.invoice?.state).toBe('PAID');
@@ -696,7 +696,7 @@ test.describe('backoffice/invoices', () => {
     );
 
     await expect(driver.heading('INV-S4-CANCEL', { level: 1 })).toBeVisible();
-    await driver.button('Cancel invoice').click();
+    await driver.button('Cancel').click();
     const cancelDialog = driver.dialog('Cancel this invoice?');
     await expect(cancelDialog).toBeVisible();
     await expect(cancelDialog).toContainText('InvS4Gamma Club');
@@ -1072,9 +1072,9 @@ test.describe('backoffice/invoices', () => {
     ).toBeVisible();
     await expect(driver.field('Description')).toBeDisabled();
     await expect(driver.button('Save changes')).toHaveCount(0);
-    await expect(driver.button('Mark as sent')).toHaveCount(0);
-    await expect(driver.button('Mark as paid')).toHaveCount(0);
-    await expect(driver.button('Cancel invoice')).toHaveCount(0);
+    await expect(driver.button('Sent')).toHaveCount(0);
+    await expect(driver.button('Paid')).toHaveCount(0);
+    await expect(driver.button('Cancel')).toHaveCount(0);
 
     const download = await driver.triggerPdfDownload(invoice.invoiceId);
     expect(download.response.status()).toBe(200);
@@ -1264,8 +1264,8 @@ test.describe('backoffice/invoices', () => {
     await expect(driver.tab('Overzicht')).toBeVisible();
     await expect(driver.tab('Regels')).toBeVisible();
     await expect(driver.button('PDF downloaden')).toBeVisible();
-    await expect(driver.button('Markeer als verzonden')).toBeVisible();
-    await expect(driver.button('Factuur annuleren')).toBeVisible();
+    await expect(driver.button('Verstuurd')).toBeVisible();
+    await expect(driver.button('Annuleren')).toBeVisible();
     await expect(driver.summaryCard()).toContainText('Samenvatting');
     await expect(driver.summaryCard()).toContainText('Btw-tarief');
     expect(hasRawTranslationKey(await driver.main().innerText())).toBe(false);

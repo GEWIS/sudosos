@@ -21,7 +21,7 @@ import {
   TabsTrigger,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw, Undo2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
@@ -97,16 +97,16 @@ function DetailSkeleton({
       data-viewport-fit=""
     >
       <BackofficeBreadcrumb fallback={fallbackCrumb} isLoading />
-      <div className="flex shrink-0 flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex shrink-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-4">
+        <div className="flex items-center gap-3 lg:min-h-10 lg:flex-1 lg:basis-72">
           <div className="text-2xl leading-tight sm:text-3xl">
             <Skeleton className="h-[1lh] w-48" />
           </div>
           <Skeleton className="h-6 w-16 rounded-full" />
         </div>
-        <div className="flex gap-2 lg:mb-5">
-          <Skeleton className="h-8 w-28 rounded-lg" />
-          <Skeleton className="h-8 w-32 rounded-lg" />
+        <div className="flex flex-wrap gap-2 lg:mb-5">
+          <Skeleton className="h-10 w-38.5 shrink-0 rounded-lg" />
+          <Skeleton className="h-10 w-46 shrink-0 rounded-lg" />
         </div>
       </div>
       <div>
@@ -264,22 +264,22 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
         currentKey={crumbKey(currentCrumb)}
         fallback={fallbackCrumb}
       />
-      <header className="flex shrink-0 flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 lg:min-h-8">
+      <header className="flex shrink-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 lg:min-h-10 lg:flex-1 lg:basis-72">
           <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
             {number}
           </h1>
           <SettlementStatusBadge reversed={reversed} />
         </div>
-        <div className="flex shrink-0 flex-col gap-1 lg:items-end">
+        <div className="flex max-w-full shrink-0 flex-col gap-1 lg:ml-auto lg:items-end">
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
             {canDownloadCurrent && pdf ? (
               <Button
                 disabled={pdf.pending}
                 onClick={() => void pdf.downloadCurrent(payout.id)}
-                size="sm"
                 variant="outline"
               >
+                <Download aria-hidden="true" className="size-4" />
                 {t('actions.downloadPdf')}
               </Button>
             ) : null}
@@ -287,20 +287,19 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
               <Button
                 disabled={busyAction !== null}
                 onClick={() => setConfirmAction('reconcile')}
-                size="sm"
                 variant="primary"
               >
+                <RefreshCw aria-hidden="true" className="size-4" />
                 {t('actions.reconcile')}
               </Button>
             ) : null}
             {canReverseNow ? (
               <Button
-                className="text-destructive"
                 disabled={busyAction !== null}
                 onClick={() => setConfirmAction('reverse')}
-                size="sm"
                 variant="outline"
               >
+                <Undo2 aria-hidden="true" className="size-4 text-destructive" />
                 {t('actions.reverse')}
               </Button>
             ) : null}

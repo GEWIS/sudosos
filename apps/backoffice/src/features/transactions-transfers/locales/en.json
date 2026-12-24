@@ -1,7 +1,6 @@
 {
   "nav": "Transactions & transfers",
   "title": "Transactions & transfers",
-  "loading": "Loading...",
   "pdfFailed": "Could not download the PDF. Check your connection and try again.",
   "noAccess": {
     "title": "No transactions or transfers access",
@@ -135,13 +134,14 @@
     "revision": "Revision {{revision}}",
     "total": "Total",
     "seller": "Seller",
+    "products": "Products",
+    "related": "Related details",
     "product": "Product",
     "quantity": "Quantity",
     "unitPrice": "Unit price",
     "lineTotal": "Line total",
     "vat": "VAT",
     "sellerSubtotal": "Seller subtotal",
-    "actions": "Actions",
     "correct": "Correct",
     "delete": "Delete",
     "invoiceLink": "Invoice #{{id}}",

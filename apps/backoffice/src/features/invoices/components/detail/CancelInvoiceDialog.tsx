@@ -9,6 +9,7 @@ import {
   formatMoney,
 } from '@sudosos/ui';
 import type { InvoiceResponse } from '@sudosos/api';
+import { Ban } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { recipientName } from '../../hooks/recipient.pure';
@@ -44,7 +45,8 @@ export function CancelInvoiceDialog({
     <Dialog onOpenChange={(next) => (pending ? undefined : setOpen(next))} open={open}>
       {cancellable ? (
         <DialogTrigger asChild>
-          <Button className="text-destructive" disabled={disabled} size="sm" variant="outline">
+          <Button disabled={disabled} variant="outline">
+            <Ban aria-hidden="true" className="size-4 text-destructive" />
             {t('invoices.detail.actions.cancel')}
           </Button>
         </DialogTrigger>

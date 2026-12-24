@@ -591,7 +591,7 @@ describe('transactions-transfers views', () => {
       refetch: auditRefetch,
     });
     await renderAt('/transactions-transfers/transactions/101');
-    expect(document.querySelector('[data-testid="transaction-actions-card"]')).toBeNull();
+    expect(buttonByText('Correct').disabled).toBe(true);
     const retries = [...document.querySelectorAll('button')].filter(
       (button) => button.textContent?.trim() === 'Try again',
     );
@@ -603,7 +603,7 @@ describe('transactions-transfers views', () => {
     mocks.usePointOfSaleRevision.mockReturnValue(failed(new ApiError(404, 'Missing till revision')));
     await renderAt('/transactions-transfers/transactions/101');
     expect(container.textContent).not.toContain('till that has been deleted');
-    expect(document.querySelector('[data-testid="transaction-actions-card"]')).toBeNull();
+    expect(container.textContent).not.toContain('Correct');
 
     mocks.usePointOfSaleRevision.mockReturnValue(failed(new ApiError(500, 'Boom')));
     await renderAt('/transactions-transfers/transactions/101');
@@ -612,7 +612,7 @@ describe('transactions-transfers views', () => {
     mocks.useTransaction.mockReturnValue(loaded({ ...SAMPLE_TRANSACTION, paidByTerminal: true }));
     await renderAt('/transactions-transfers/transactions/101');
     expect(container.textContent).not.toContain('paid by card');
-    expect(document.querySelector('[data-testid="transaction-actions-card"]')).toBeNull();
+    expect(container.textContent).not.toContain('Correct');
     expect(mocks.usePointOfSaleRevision).toHaveBeenLastCalledWith(5, 3, false);
   });
 
