@@ -4851,7 +4851,7 @@ export const zGetRecentlyChargedUsersQuery = z.object({
 /**
  * List of recently charged users.
  */
-export const zGetRecentlyChargedUsersResponse = zPaginatedUserResponse;
+export const zGetRecentlyChargedUsersResponse = zPaginatedUserSearchResponse;
 
 export const zGetAllUserNotificationPreferencesQuery = z.object({
     userNotificationPreferenceId: z.int().optional(),

@@ -13079,7 +13079,7 @@ export type GetRecentlyChargedUsersResponses = {
     /**
      * List of recently charged users.
      */
-    200: PaginatedUserResponse;
+    200: PaginatedUserSearchResponse;
 };
 
 export type GetRecentlyChargedUsersResponse = GetRecentlyChargedUsersResponses[keyof GetRecentlyChargedUsersResponses];

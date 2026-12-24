@@ -4051,8 +4051,9 @@ export const getRecentlyChargedUsersQueryKey = (options?: Options<GetRecentlyCha
 
 /**
  * Get users recently charged by the caller via an authenticated point of sale.
- * Returns distinct buyers ordered by most recent transaction first, intended for
- * quick suggestions in the authenticated POS flow.
+ * Returns distinct active buyers other than the caller, ordered by most recent transaction
+ * first, intended for quick suggestions in the authenticated POS flow. The latest
+ * transaction of a buyer is never included.
  */
 export const getRecentlyChargedUsersOptions = (options?: Options<GetRecentlyChargedUsersData>) => queryOptions<GetRecentlyChargedUsersResponse, GetRecentlyChargedUsersError, GetRecentlyChargedUsersResponse, ReturnType<typeof getRecentlyChargedUsersQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
