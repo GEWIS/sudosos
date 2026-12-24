@@ -1305,6 +1305,20 @@ export async function loginMockViaApi(userId: number): Promise<LocalLoginRespons
   return (await res.json()) as LocalLoginResponse;
 }
 
+export function requestKeyLogin(params: { posUserId: number; apiKey: string }): Promise<Response> {
+  return fetch(`${getVerifyEnv().backendUrl}/authentication/key`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: params.posUserId, key: params.apiKey }),
+  });
+}
+
+export function requestWithToken(path: string, token: string): Promise<Response> {
+  return fetch(`${getVerifyEnv().backendUrl}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
 export async function mintPosLesserToken(params: {
   posUserId: number;
   apiKey: string;
@@ -1313,11 +1327,7 @@ export async function mintPosLesserToken(params: {
   pin: string;
 }): Promise<LocalLoginResponse> {
   const { backendUrl } = getVerifyEnv();
-  const keyRes = await fetch(`${backendUrl}/authentication/key`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: params.posUserId, key: params.apiKey }),
-  });
+  const keyRes = await requestKeyLogin(params);
   if (!keyRes.ok) {
     const body = await keyRes.text();
     throw new Error(`POS key login failed (${keyRes.status}): ${body}`);

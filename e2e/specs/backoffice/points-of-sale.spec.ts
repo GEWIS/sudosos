@@ -3,7 +3,13 @@ import {
   BackofficePointsOfSaleDriver,
   type PosApiCall,
 } from '../../drivers/backoffice-points-of-sale-driver';
-import { scenario } from '../../fixtures/scenario';
+import {
+  loginMockViaApi,
+  mintPosLesserToken,
+  requestKeyLogin,
+  requestWithToken,
+  scenario,
+} from '../../fixtures/scenario';
 
 const DIRECTORY = '/backoffice/points-of-sale';
 
@@ -449,7 +455,12 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.button('New point of sale')).toHaveCount(0);
     await driver.link('S7 Bar').click();
     await expect(driver.containers().getByRole('link', { name: 'Edit S7 Drinks' })).toBeVisible();
-    for (const name of ['Add container', 'Save changes', 'Delete point of sale']) {
+    for (const name of [
+      'Add container',
+      'Save changes',
+      'Unpair all devices',
+      'Delete point of sale',
+    ]) {
       await expect(driver.button(name)).toHaveCount(0);
     }
     await expect(driver.field('Name')).toBeDisabled();
@@ -504,6 +515,7 @@ test.describe('backoffice/points-of-sale', () => {
     await expect(driver.settings().getByRole('checkbox')).toHaveCount(1);
     await expect(driver.tab('Transactions')).toHaveCount(0);
     await expect(driver.button('Add container')).toHaveCount(0);
+    await expect(driver.button('Unpair all devices')).toBeVisible();
     await driver.field('Name').fill('S8 Bar Renamed');
     await driver.button('Save changes').click();
     await expect(driver.settings().getByText('Point of sale saved.')).toBeVisible();
@@ -625,6 +637,78 @@ test.describe('backoffice/points-of-sale', () => {
     await driver.breadcrumb().getByRole('link', { name: 'S10 Bar' }).click();
     await expect(driver.title('S10 Bar')).toBeVisible();
     await expect(product).toBeVisible();
+    expect(calls.filter((call) => call.status >= 400)).toEqual([]);
+  });
+
+  test('S11: Admin unpairs all devices, and a stolen till stops working', async ({ page }) => {
+    const admin = await arrangeAdmin('S11');
+    await scenario.arrangeCatalogOrgan({ name: 'S11 BAC' });
+    const { pos } = await scenario.arrangePos({
+      name: 'S11 Bar',
+      organName: 'S11 BAC',
+      useAuthentication: true,
+    });
+    const { user: member } = await scenario.arrangeUser({
+      email: 'pos-s11-member@sudosos.test',
+      firstName: 'Mees',
+      lastName: 'Member',
+    });
+    const till = await scenario.arrangePosLesserToken({ email: member.email, posName: 'S11 Bar' });
+    expect(till.posId).toBe(pos.id);
+    const tillLogin = await requestKeyLogin(till);
+    expect(tillLogin.status).toBe(200);
+    const { token: tillToken } = (await tillLogin.json()) as { token: string };
+    const { token: memberToken } = await mintPosLesserToken(till);
+    const renew = (token: string) => requestWithToken('/authentication/refresh-token', token);
+
+    const driver = new BackofficePointsOfSaleDriver(page);
+    const calls = driver.recordCalls();
+    await driver.signIn(admin, `${DIRECTORY}/${pos.id}`);
+    await driver.field('Name').fill('S11 Unsaved');
+    await driver.button('Unpair all devices').click();
+    const dialog = driver.dialog('Unpair all devices from S11 Bar?');
+    await expect(dialog).toContainText('The point of sale itself stays.');
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s11-confirm.png', {
+      maskTimestamps: true,
+    });
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+    await expect(driver.dialog()).toHaveCount(0);
+    for (const token of [tillToken, memberToken]) {
+      expect((await renew(token)).status).toBe(200);
+    }
+
+    await driver.button('Unpair all devices').click();
+    await dialog.getByRole('button', { name: 'Unpair all', exact: true }).click();
+    await expect(driver.settings().getByText('All devices are unpaired.')).toBeVisible();
+    await expect(driver.dialog()).toHaveCount(0);
+    await expect(driver.title('S11 Bar')).toBeVisible();
+    await expect(driver.field('Name')).toHaveValue('S11 Unsaved');
+    await driver.saveProofScreenshot('backoffice-points-of-sale-s11-unpaired.png', {
+      maskTimestamps: true,
+    });
+
+    for (const token of [tillToken, memberToken]) {
+      const refused = await renew(token);
+      expect(refused.status).toBe(401);
+      expect(await refused.json()).toMatchObject({ code: 'INVALID_TOKEN' });
+    }
+    const keyLogin = await requestKeyLogin(till);
+    expect(keyLogin.status).toBe(401);
+    expect(await keyLogin.json()).toMatchObject({ code: 'INVALID_CREDENTIALS' });
+
+    const { pos: kept } = await scenario.inspectPos(pos.id);
+    expect(kept).toMatchObject({
+      name: 'S11 Bar',
+      deletedAt: null,
+      user: { active: true, deleted: false },
+    });
+    expect(kept.auditActions.filter((action) => action === 'point_of_sale.unpair')).toHaveLength(1);
+
+    const { token: adminToken } = await loginMockViaApi(admin);
+    const pairing = await requestWithToken(`/authentication/points-of-sale/${pos.id}`, adminToken);
+    expect(pairing.status).toBe(200);
+    const { token: newTillToken } = (await pairing.json()) as { token: string };
+    expect((await renew(newTillToken)).status).toBe(200);
     expect(calls.filter((call) => call.status >= 400)).toEqual([]);
   });
 });
