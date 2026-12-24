@@ -340,6 +340,7 @@ export default class UserDataExportService extends WithManager {
       order: { createdAt: 'DESC', id: 'DESC' },
     });
     if (transactions.length === 0) return [];
+    transactions.forEach((transaction) => TransactionService.sortSubTransactions(transaction));
 
     const paidByTerminal = new Set((await this.manager.createQueryBuilder(TerminalPayment, 'payment')
       .innerJoin('payment.finalTransaction', 'transaction')

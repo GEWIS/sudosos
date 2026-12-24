@@ -775,6 +775,22 @@ describe('TransactionController', (): void => {
 
 
   describe('GET /transactions/{id}', () => {
+    async function getTillSale(): Promise<{ pointOfSale: PointOfSale, sale: Transaction }> {
+      const pointOfSales = await PointOfSale.find({
+        where: { deletedAt: IsNull() },
+        relations: { user: true },
+      });
+      for (const pointOfSale of pointOfSales) {
+        const sale = ctx.transactions.find((transaction) => transaction.pointOfSale.pointOfSale.id === pointOfSale.id
+          && transaction.subTransactions.length > 0
+          && transaction.from.id !== pointOfSale.user.id
+          && transaction.createdBy.id !== pointOfSale.user.id
+          && transaction.subTransactions.every((sub) => sub.to.id !== pointOfSale.user.id));
+        if (sale) return { pointOfSale, sale };
+      }
+      expect.fail('No seeded sale at a live point of sale');
+    }
+
     it('lets the signed-in cashier open a receipt they created for another buyer', async () => {
       const sale = ctx.transactions.find((t) => t.createdBy.type === UserType.MEMBER
         && t.createdBy.id !== t.from.id && t.createdBy.id !== t.id);
@@ -955,6 +971,80 @@ describe('TransactionController', (): void => {
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
+    });
+    it('lets a till read a sale of someone else rung up at its own point of sale', async () => {
+      const { pointOfSale, sale } = await getTillSale();
+      const token = await signTokenFor(pointOfSale.user, ctx.tokenHandler, 'till');
+      const res = await request(ctx.app)
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(200);
+      expect(res.body.id).to.equal(sale.id);
+      expect(res.body.from.id).to.equal(sale.from.id);
+      expect(res.body.subTransactions).to.be.an('array').that.is.not.empty;
+    });
+    it('keeps a till of another point of sale out of a sale', async () => {
+      const { pointOfSale, sale } = await getTillSale();
+      const otherPos = (await PointOfSale.find({
+        where: { deletedAt: IsNull() },
+        relations: { user: true },
+      })).find((pos) => pos.id !== pointOfSale.id);
+      expect(otherPos).to.not.be.undefined;
+      const otherSale = ctx.transactions.find((transaction) => transaction.pointOfSale.pointOfSale.id === otherPos.id);
+      expect(otherSale).to.not.be.undefined;
+
+      const ownTillToken = await signTokenFor(pointOfSale.user, ctx.tokenHandler, 'till');
+      const otherTillToken = await signTokenFor(otherPos.user, ctx.tokenHandler, 'other till');
+      const ownTillAtOther = await request(ctx.app)
+        .get(`/transactions/${otherSale.id}`)
+        .set('Authorization', `Bearer ${ownTillToken}`);
+      expect(ownTillAtOther.status).to.equal(403);
+      const otherTillAtOwn = await request(ctx.app)
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${otherTillToken}`);
+      expect(otherTillAtOwn.status).to.equal(403);
+    });
+    it('keeps a till from altering or deleting its own point of sale sale', async () => {
+      const { pointOfSale, sale } = await getTillSale();
+      const token = await signTokenFor(pointOfSale.user, ctx.tokenHandler, 'till');
+      const put = await request(ctx.app)
+        .put(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(ctx.validTransReq);
+      expect(put.status).to.equal(403);
+      const del = await request(ctx.app)
+        .delete(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(del.status).to.equal(403);
+    });
+    it('reads a sale of a soft-deleted point of sale safely', async () => {
+      const { pointOfSale, sale } = await getTillSale();
+      const token = await signTokenFor(pointOfSale.user, ctx.tokenHandler, 'till');
+      await PointOfSale.getRepository().softDelete(pointOfSale.id);
+      try {
+        const res = await request(ctx.app)
+          .get(`/transactions/${sale.id}`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(200);
+        expect(res.body.id).to.equal(sale.id);
+      } finally {
+        await PointOfSale.getRepository().restore(pointOfSale.id);
+      }
+    });
+    it('keeps an unrelated ordinary user out of a sale', async () => {
+      const { pointOfSale, sale } = await getTillSale();
+      const stranger = ctx.users.find((user) => user.active
+        && user.type === UserType.LOCAL_USER
+        && user.id !== sale.from.id
+        && user.id !== sale.createdBy.id
+        && user.id !== pointOfSale.owner.id
+        && !sale.subTransactions.some((sub) => sub.to.id === user.id));
+      expect(stranger).to.not.be.undefined;
+      const token = await signTokenFor(stranger, ctx.tokenHandler, 'stranger');
+      const res = await request(ctx.app)
+        .get(`/transactions/${sale.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).to.equal(403);
     });
   });
 

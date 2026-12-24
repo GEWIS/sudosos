@@ -62,7 +62,7 @@ import { parseGetTransferFilters } from './request/filters/transfer-filters';
 import {
   parseGetFinancialMutationsFilters, parseGetUsersFilters, parseUserSearchFilters, parseUserSearchPagination,
 } from './request/filters/user-filters';
-import { asFromAndTillDate, asNumber, asReturnFileType } from '../helpers/validators';
+import { asFromAndTillDate, asNumber, asReturnFileType, asStrictBoolean } from '../helpers/validators';
 import { createUserRequestSpecFactory } from './request/validators/user-request-spec';
 import userTokenInOrgan from '../helpers/token-helper';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
@@ -1428,6 +1428,7 @@ export default class UserController extends BaseController {
    * @param {integer} take.query - How many transactions the endpoint should return
    * @param {integer} skip.query - How many transactions should be skipped (for pagination)
    * @param {integer | Array<integer>} transactionId.query - Transaction ID(s) for selected transactions
+   * @param {boolean} includeProducts.query - Include products, containers and sellers for each transaction (defaults to false)
    * @security JWT
    * @return {PaginatedBaseTransactionResponse} 200 - List of transactions.
    * @return {UserErrorResponse} 400 - Validation error
@@ -1441,14 +1442,17 @@ export default class UserController extends BaseController {
     const query = this.parseQueryOrRespond(res, () => ({
       filters: parseGetTransactionsFilters(req),
       pagination: parseRequestPagination(req),
+      includeProducts: asStrictBoolean(req.query.includeProducts, 'includeProducts') ?? false,
     }));
     if (!query) return;
-    const { filters, pagination } = query;
+    const { filters, pagination, includeProducts } = query;
 
     try {
       const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
       if (!user) return;
-      const [transactions, count] = await new TransactionService().getTransactions(filters, pagination, user);
+      const [transactions, count] = await new TransactionService().getTransactions(
+        filters, pagination, user, undefined, { includeProducts },
+      );
       const records = transactions.map((t) => TransactionService.asBaseTransactionResponse(t));
 
       res.status(200).json(toResponse(records, count, pagination));
