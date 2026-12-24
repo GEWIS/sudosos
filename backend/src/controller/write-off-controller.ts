@@ -24,10 +24,10 @@
 
 import UserService from '../service/user-service';
 import { Response } from 'express';
-import BaseController, { BaseControllerOptions } from './base-controller';
-import log4js, { Logger } from 'log4js';
+import BaseController from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
+import { getConfiguredLogger } from '../helpers/logging';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import WriteOffService, { WriteOffFilterParameters } from '../service/write-off-service';
 import { parseWriteOffFilterParameters } from './request/filters/write-off-filters';
@@ -52,12 +52,7 @@ import {
  * the PDF receipt.
  */
 export default class WriteOffController extends BaseController {
-  private logger: Logger = log4js.getLogger('WriteOffController');
-
-  public constructor(options: BaseControllerOptions) {
-    super(options);
-    this.configureLogger(this.logger);
-  }
+  private logger = getConfiguredLogger('WriteOffController');
 
   public getPolicy(): Policy {
     return {

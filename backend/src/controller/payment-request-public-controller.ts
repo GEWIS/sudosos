@@ -33,12 +33,12 @@
  */
 
 import { Response } from 'express';
-import log4js, { Logger } from 'log4js';
-import BaseController, { BaseControllerOptions } from './base-controller';
+import BaseController from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
 import PaymentRequestService from '../service/payment-request-service';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
+import { getConfiguredLogger } from '../helpers/logging';
 import { SystemActor } from '../entity/audit/audit-log-entry';
 import { PaymentRequestStartResponse } from './response/payment-request-response';
 import {
@@ -53,12 +53,7 @@ import {
 } from '../errors';
 
 export default class PaymentRequestPublicController extends BaseController {
-  private logger: Logger = log4js.getLogger('PaymentRequestPublicController');
-
-  public constructor(options: BaseControllerOptions) {
-    super(options);
-    this.configureLogger(this.logger);
-  }
+  private logger = getConfiguredLogger('PaymentRequestPublicController');
 
   /**
    * All endpoints here bypass authentication (policy is `async () => true`), and the
