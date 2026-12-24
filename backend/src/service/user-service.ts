@@ -635,6 +635,7 @@ export default class UserService extends WithManager {
       await new PaymentRequestService(manager).cancelRequestsOfClosedUser(userId, actor);
       user.deleted = false;
       user.active = false;
+      user.canGoIntoDebt = false;
       await manager.save(user);
       await new AuditService(manager).log(actor, {
         action: AuditAction.USER_REOPEN,

@@ -557,7 +557,13 @@ export default class PaymentRequestService extends WithManager {
     if (pending.length === 0) return;
     const intentIds = (await this.getOpenPaymentIntentsOfUser(userId)).map((intent) => intent.id);
     for (const request of pending) {
-      await this.cancelPaymentRequest(request, cancelledBy, intentIds);
+      try {
+        await this.cancelPaymentRequest(request, cancelledBy, intentIds);
+      } catch (error) {
+        // A link can expire between the listing query and the locking read.
+        if (error instanceof IllegalPaymentRequestTransitionError) continue;
+        throw error;
+      }
     }
   }
 
