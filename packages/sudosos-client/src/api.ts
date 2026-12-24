@@ -4245,7 +4245,7 @@ export interface NotifyDebtRequest {
  */
 export interface OpenDepositsErrorResponse {
     /**
-     * A Stripe deposit to the account is processing or paid but not yet credited
+     * A Stripe deposit or payment link to the account is processing or paid but not yet credited
      * @type {string}
      * @memberof OpenDepositsErrorResponse
      */
