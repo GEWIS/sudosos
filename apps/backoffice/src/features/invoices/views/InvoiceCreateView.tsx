@@ -127,7 +127,10 @@ function PageShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-3">
-      <BackofficeBreadcrumb fallback={{ label: t('invoices.title'), to: '/invoices' }} />
+      <BackofficeBreadcrumb
+        current={t('invoices.create.title')}
+        fallback={{ label: t('invoices.title'), to: '/invoices' }}
+      />
       <PageHeader title={t('invoices.create.title')} />
       {children}
     </div>

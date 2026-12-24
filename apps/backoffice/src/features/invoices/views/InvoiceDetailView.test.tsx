@@ -625,6 +625,20 @@ describe('InvoiceDetailView PDF', () => {
 });
 
 describe('InvoiceDetailView content', () => {
+  it('ends the breadcrumb with the reference, but shows only a back link when not found', async () => {
+    await mount();
+    const breadcrumb = () => host.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(breadcrumb()?.querySelector('a[href="/invoices"]')?.textContent).toBe('Invoices');
+    expect(breadcrumb()?.querySelector('span[aria-current="page"]')?.textContent).toBe('BAC-7');
+
+    current = undefined;
+    queryError = new ApiError(404, 'RAW', { code: 'INVOICE_NOT_FOUND' });
+    await act(async () => {
+      await router.navigate({ to: '/invoices/$invoiceId', params: { invoiceId: '999' } });
+    });
+    expect(breadcrumb()?.textContent).toBe('Invoices');
+  });
+
   it('shows the dates, numbers and who changed the state', async () => {
     await mount();
 
