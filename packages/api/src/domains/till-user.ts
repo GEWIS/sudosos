@@ -16,7 +16,7 @@ import type {
   PointOfSaleAssociateUsersResponse,
   PointOfSaleResponse,
 } from '../generated/types.gen';
-import { ApiError, unwrap } from '../http';
+import { ApiError, errorDetail, unwrap } from '../http';
 import { can } from '../rbac';
 import { useSession } from '../session';
 import { sessionFromAuthResponse, type SessionState, type SessionUser } from '../session-state';
@@ -60,25 +60,18 @@ export function tillRefusal(person: TillPerson): TillRefusal | null {
   return null;
 }
 
-function detail(error: ApiError, key: string): unknown {
-  const { details } = error;
-  return typeof details === 'object' && details !== null
-    ? (details as Record<string, unknown>)[key]
-    : undefined;
-}
-
 export function tillSignInFailure(error: unknown): TillSignInFailure {
   if (!(error instanceof ApiError)) return 'unknown';
   if (error.status === 0) return 'network';
   if (error.status === 503) return 'maintenance';
-  if (error.status === 401 && WRONG_CREDENTIALS_CODES.has(detail(error, 'code'))) return 'wrong';
+  if (error.status === 401 && WRONG_CREDENTIALS_CODES.has(errorDetail(error, 'code'))) return 'wrong';
   return 'unknown';
 }
 
 export function linkCardFailure(error: unknown): LinkCardFailure {
   if (!(error instanceof ApiError)) return 'unknown';
   if (error.status === 0) return 'network';
-  if (error.status === 409 && detail(error, 'code') === 'NFC_ALREADY_IN_USE') return 'in-use';
+  if (error.status === 409 && errorDetail(error, 'code') === 'NFC_ALREADY_IN_USE') return 'in-use';
   return 'unknown';
 }
 
@@ -100,7 +93,7 @@ export function tillUserKey(userId: number): readonly ['till-user', number] {
   return ['till-user', userId];
 }
 
-function asPerson({ token }: TillPerson) {
+export function asPerson({ token }: TillPerson) {
   return { Authorization: `Bearer ${token}` };
 }
 

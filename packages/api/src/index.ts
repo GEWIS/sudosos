@@ -798,3 +798,10 @@ export {
   usePosSales,
   useTillBuyer,
 } from './domains/pos-sales';
+export {
+  saleRefusalOf,
+  useRecordSale,
+  type SaleAttempt,
+  type SaleOutcome,
+  type SaleRefusal,
+} from './domains/record-sale';
