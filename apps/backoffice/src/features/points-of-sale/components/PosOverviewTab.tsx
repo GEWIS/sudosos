@@ -41,6 +41,7 @@ import { CashierRoleOptions } from './CashierRoleOptions';
 import { ContainerPicker } from './ContainerPicker';
 import { ModeCheckbox } from './ModeCheckbox';
 import { PosContainerList } from './PosContainerList';
+import { PosPairedDevices } from './PosPairedDevices';
 
 export interface PosOverviewTabProps {
   pointOfSale: PointOfSaleWithContainersResponse;
@@ -56,8 +57,10 @@ export interface PosOverviewTabProps {
   trail: readonly BreadcrumbCrumb[];
   isSaving: boolean;
   isDeleting: boolean;
+  isUnpairing: boolean;
   onToggleContainer: (id: number) => void;
   onSave: (body: UpdatePointOfSaleRequest) => Promise<unknown>;
+  onUnpair: () => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }
 
@@ -75,8 +78,10 @@ export function PosOverviewTab({
   trail,
   isSaving,
   isDeleting,
+  isUnpairing,
   onToggleContainer,
   onSave,
+  onUnpair,
   onDelete,
 }: PosOverviewTabProps) {
   const { t } = useTranslation();
@@ -314,6 +319,15 @@ export function PosOverviewTab({
                     </Button>
                   </div>
                 </div>
+              ) : null}
+
+              {canEdit ? (
+                <PosPairedDevices
+                  disabled={isDeleting}
+                  isUnpairing={isUnpairing}
+                  name={pointOfSale.name}
+                  onUnpair={onUnpair}
+                />
               ) : null}
 
               {canDelete ? (

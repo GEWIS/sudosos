@@ -7,6 +7,7 @@ import {
   usePointOfSaleTransactions,
   useRoles,
   useSession,
+  useUnpairPointOfSale,
   useUpdatePointOfSale,
   type PointOfSaleWithContainersResponse,
 } from '@sudosos/api';
@@ -50,6 +51,7 @@ function OverviewTab({
   const { can, user, organs } = useSession();
   const navigate = useNavigate();
   const update = useUpdatePointOfSale(pointOfSale.id);
+  const unpair = useUnpairPointOfSale();
   const remove = useDeletePointOfSale(pointOfSale.id);
   const relation = posRelation(pointOfSale.owner.id, user?.id, organs);
   const canEdit = can('update', relation, 'PointOfSale', '*');
@@ -69,6 +71,7 @@ function OverviewTab({
       canPickRoles={canPickRoles}
       isDeleting={remove.isPending}
       isSaving={update.isPending}
+      isUnpairing={unpair.isPending}
       key={pointOfSale.id}
       onDelete={async () => {
         await remove.mutateAsync({ path });
@@ -76,6 +79,7 @@ function OverviewTab({
       }}
       onSave={(body) => update.mutateAsync({ path, body })}
       onToggleContainer={onToggleContainer}
+      onUnpair={() => unpair.mutateAsync({ path })}
       openContainerIds={openContainerIds}
       pointOfSale={pointOfSale}
       roles={(rolesQuery.data ?? []).filter((role) => !role.systemDefault)}

@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
   useCreatePointOfSale: vi.fn(),
   useUpdatePointOfSale: vi.fn(),
   useDeletePointOfSale: vi.fn(),
+  useUnpairPointOfSale: vi.fn(),
 }));
 
 vi.mock('@sudosos/api', async (importOriginal) => ({
@@ -113,6 +114,7 @@ describe('points of sale views', () => {
   const create = vi.fn();
   const update = vi.fn();
   const remove = vi.fn();
+  const unpair = vi.fn();
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -138,6 +140,8 @@ describe('points of sale views', () => {
     create.mockResolvedValue({ id: 8 });
     update.mockResolvedValue(POS);
     remove.mockResolvedValue(undefined);
+    unpair.mockResolvedValue(undefined);
+    api.useUnpairPointOfSale.mockReturnValue({ isPending: false, mutateAsync: unpair });
     api.useCreatePointOfSale.mockReturnValue({ isPending: false, mutateAsync: create });
     api.useUpdatePointOfSale.mockReturnValue({ isPending: false, mutateAsync: update });
     api.useDeletePointOfSale.mockReturnValue({ isPending: false, mutateAsync: remove });
@@ -362,6 +366,46 @@ describe('points of sale views', () => {
     await click(button('Delete'));
     expect(remove).toHaveBeenLastCalledWith({ path: { id: 7 } });
     expect(router.state.location.pathname).toBe('/points-of-sale');
+  });
+
+  it('unpairs all devices only after confirmation and keeps the unsaved edit', async () => {
+    const router = await open('/points-of-sale/7');
+    await type(field('Name'), 'Terrace');
+    await click(button('Unpair all devices'));
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Unpair all devices from Borrel Bar?');
+    await click(button('Cancel'));
+    expect(unpair).not.toHaveBeenCalled();
+    await click(button('Unpair all devices'));
+    await click(button('Unpair all'));
+    expect(unpair).toHaveBeenCalledExactlyOnceWith({ path: { id: 7 } });
+    expect(container.textContent).toContain('All devices are unpaired.');
+    expect(field('Name').value).toBe('Terrace');
+    expect(update).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe('/points-of-sale/7');
+  });
+
+  it('explains a failed unpair and clears the error on the next attempt', async () => {
+    unpair.mockRejectedValueOnce(failed(404).error);
+    await open('/points-of-sale/7');
+    await click(button('Unpair all devices'));
+    await click(button('Unpair all'));
+    expect(container.textContent).toContain('This point of sale no longer exists.');
+    expect(container.textContent).not.toContain('All devices are unpaired.');
+    await click(button('Unpair all devices'));
+    await click(button('Unpair all'));
+    expect(container.textContent).not.toContain('This point of sale no longer exists.');
+    expect(container.textContent).toContain('All devices are unpaired.');
+  });
+
+  it('offers unpairing to whoever may update the till, also without delete', async () => {
+    signInWith('delete:PointOfSale');
+    await open('/points-of-sale/7');
+    expect(container.textContent).toContain('Unpair all devices');
+    signInWith('update:PointOfSale');
+    await open('/points-of-sale/7');
+    expect(container.textContent).toContain('Delete point of sale');
+    expect(container.textContent).not.toContain('Unpair all devices');
   });
 
   it('hides transactions and asks nothing without the permission to read them', async () => {

@@ -10,6 +10,8 @@
     "creating": "Aanmaken...",
     "save": "Wijzigingen opslaan",
     "saving": "Opslaan...",
+    "unpair": "Alle apparaten ontkoppelen",
+    "unpairing": "Ontkoppelen...",
     "delete": "Kassa verwijderen",
     "deleting": "Verwijderen...",
     "remove": "{{name}} weghalen",
@@ -131,6 +133,14 @@
     "gepwnage-yellow": "GEPWNAGE-geel",
     "grolsch-green": "Grolsch-groen",
     "ivv-navy": "IVV-marineblauw"
+  },
+  "unpair": {
+    "title": "Gekoppelde apparaten",
+    "hint": "Apparaat kwijt of gestolen? Ontkoppel ze allemaal.",
+    "done": "Alle apparaten zijn ontkoppeld.",
+    "confirmTitle": "Alle apparaten van {{name}} ontkoppelen?",
+    "confirmBody": "Elk apparaat van deze kassa wordt direct uitgelogd, en ook elk lid dat daarop is ingelogd. De API-sleutel van deze kassa werkt niet meer. De kassa zelf blijft bestaan. Je moet elk apparaat opnieuw koppelen voordat je het weer kunt gebruiken.",
+    "confirmAction": "Alles ontkoppelen"
   },
   "delete": {
     "confirmTitle": "{{name}} verwijderen?",

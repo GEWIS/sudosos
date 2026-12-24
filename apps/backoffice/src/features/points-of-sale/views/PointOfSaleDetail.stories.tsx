@@ -29,6 +29,7 @@ const SEARCH = { tab: 'overview', tpage: 1, open: [] } as const;
 
 const onRetry = fn();
 const onSave = fn(async () => undefined);
+const onUnpair = fn(async () => undefined);
 
 const OVERVIEW: PosOverviewTabProps = {
   pointOfSale: POINT_OF_SALE,
@@ -45,7 +46,9 @@ const OVERVIEW: PosOverviewTabProps = {
   trail: [],
   isSaving: false,
   isDeleting: false,
+  isUnpairing: false,
   onSave,
+  onUnpair,
   onDelete: fn(async () => undefined),
 };
 
@@ -144,6 +147,7 @@ const meta: Meta<typeof PointOfSaleDetailContent> = {
   beforeEach: async () => {
     onRetry.mockClear();
     onSave.mockClear();
+    onUnpair.mockClear();
     await storyI18n.changeLanguage('en');
     return stubContainers();
   },
@@ -269,6 +273,61 @@ export const NarrowEditor: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/permission to change cashier roles/)).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Remove Snacks' })).toBeVisible();
+  },
+};
+
+async function openUnpairDialog(canvas: ReturnType<typeof within>) {
+  await userEvent.click(await canvas.findByRole('button', { name: 'Unpair all devices' }));
+  return openedDialog();
+}
+
+export const UnpairConfirmation: Story = {
+  play: async ({ canvas }) => {
+    const dialog = await openUnpairDialog(canvas);
+    await expect(dialog.getByText('Unpair all devices from Borrel Bar?')).toBeVisible();
+    await expect(dialog.getByText(/The point of sale itself stays/)).toBeVisible();
+    await expect(onUnpair).not.toHaveBeenCalled();
+  },
+};
+
+export const UnpairConfirmationOnPhoneInDutch: Story = {
+  globals: { viewport: { value: 'phone' }, mode: 'dark' },
+  beforeEach: async () => {
+    await storyI18n.changeLanguage('nl');
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Alle apparaten ontkoppelen' }),
+    );
+    const dialog = await openedDialog();
+    await expect(dialog.getByRole('button', { name: 'Alles ontkoppelen' })).toBeVisible();
+  },
+};
+
+export const Unpaired: Story = {
+  play: async ({ canvas }) => {
+    const dialog = await openUnpairDialog(canvas);
+    await userEvent.click(dialog.getByRole('button', { name: 'Unpair all' }));
+    await expect(await canvas.findByText('All devices are unpaired.')).toBeVisible();
+    await expect(onUnpair).toHaveBeenCalledOnce();
+  },
+};
+
+export const Unpairing: Story = {
+  args: overview({ isUnpairing: true }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Unpair all devices' }),
+    ).toBeDisabled();
+  },
+};
+
+export const UnpairFailed: Story = {
+  args: overview({ onUnpair: () => Promise.reject(new Error('offline')) }),
+  play: async ({ canvas }) => {
+    const dialog = await openUnpairDialog(canvas);
+    await userEvent.click(dialog.getByRole('button', { name: 'Unpair all' }));
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('Something went wrong.');
   },
 };
 
