@@ -3,7 +3,7 @@
 - **App:** `pos`
 - **Domain:** POS
 - **Wave:** 2
-- **Status:** `Draft`
+- **Status:** `Approved` (Stage A, 2026-12-24)
 - **Backend controllers:** `backend/src/controller/transaction-controller.ts`, `backend/src/controller/point-of-sale-controller.ts`, `backend/src/controller/user-controller.ts`, `backend/src/controller/balance-controller.ts`, `backend/src/controller/terminal-payment-controller.ts`, `backend/src/service/websocket-service.ts`
 - **Domain docs:** `backend/docs/content/general/2-key-workflows.md` ("POS checkout policy", "Terminal Payment"), `backend/src/entity/transactions/transaction.ts`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`, plus a fresh-context Nuance Auditor run on 2026-12-24. Its confirmed findings are folded in.
@@ -131,7 +131,7 @@ A cashier usually taps the products first, so the order covers the history. The 
 ```
 
 - **Before typing** it lists the latest buyers at this point of sale, newest first. The sales of the other till count too.
-- **While typing** the server ranks the results: name match first, then recent and frequent purchases here. Every typed word must match. Small typos and missing accents are fine. Email is not searched.
+- **While typing** the server ranks the results by name match combined with recent and frequent purchases here, so regulars can pass a slightly better name match while a complete name or exact member number always comes first. Every typed word must match. Small typos and missing accents are fine. Email is not searched.
 - **A row** shows the name, nickname, member number, a "-18" mark for someone under 18, and the latest sale here: how long ago, what and by whom. A sale of the last ten minutes stands out.
 - **Rows never move under a finger.** A live sale updates the text in its row. The order of the rows changes only when the search text changes.
 - An answer to an older search text never replaces a newer one.
@@ -410,7 +410,7 @@ These go to `develop` before Stage B. The backend PRs settle names and fields; t
 
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] All `N*` questions are resolved (2026-12-24).
-- [ ] This spec is merged on `next`.
+- [x] This spec is merged on `next` (PR #731).
 - [ ] The backend changes of section 6 shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated.
 - [ ] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S16` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`).
 - [ ] `e2e/specs/pos/layout.spec.ts` checks the checkout, buyer picker and cashier picker boxes in every state.
