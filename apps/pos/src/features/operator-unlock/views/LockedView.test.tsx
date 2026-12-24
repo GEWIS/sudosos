@@ -29,6 +29,7 @@ vi.mock('@sudosos/api', async (original) => ({
     signIn: (credentials: TillCredentials) => hooks.signIn(posId, credentials),
   }),
   useTillAssociates: (posId: number) => ({ load: () => hooks.associates(posId) }),
+  usePublicBanners: () => ({ data: undefined }),
 }));
 
 const i18n = createSudososI18n({ en: { 'operator-unlock': en }, nl: { 'operator-unlock': nl } });

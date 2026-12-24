@@ -29,6 +29,7 @@ vi.mock('@sudosos/api', async (original) => ({
   }),
   useTillSignIn: () => ({ signIn: hooks.signIn }),
   useTillAssociates: () => ({ load: hooks.loadAssociates }),
+  usePublicBanners: () => ({ data: undefined }),
 }));
 
 const i18n = createSudososI18n({

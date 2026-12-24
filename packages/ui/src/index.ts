@@ -142,6 +142,8 @@ export {
   type TabsVariant,
 } from './components/Tabs';
 export { cn } from './lib/cn';
+export { useMediaQuery } from './lib/use-media-query';
+export { useRotationTimer } from './lib/use-rotation-timer';
 export { useWindowKeys } from './lib/use-window-keys';
 export {
   EURO_SYMBOL,
