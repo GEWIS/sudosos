@@ -240,6 +240,7 @@ export const AuditLogEntryResponseActionEnum = {
     VatGroupUpdate: 'vat_group.update',
     PointOfSaleCreate: 'point_of_sale.create',
     PointOfSaleUpdate: 'point_of_sale.update',
+    PointOfSaleUnpair: 'point_of_sale.unpair',
     PointOfSaleDelete: 'point_of_sale.delete',
     PointOfSalePair: 'point_of_sale.pair',
     FineHandout: 'fine.handout',
@@ -2715,6 +2716,7 @@ export const ExportedAuditLogEntryResponseActionEnum = {
     VatGroupUpdate: 'vat_group.update',
     PointOfSaleCreate: 'point_of_sale.create',
     PointOfSaleUpdate: 'point_of_sale.update',
+    PointOfSaleUnpair: 'point_of_sale.unpair',
     PointOfSaleDelete: 'point_of_sale.delete',
     PointOfSalePair: 'point_of_sale.pair',
     FineHandout: 'fine.handout',
@@ -10271,7 +10273,7 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
 
     /**
      * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'}
+     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
     readonly action?: GetAllAuditLogEntriesActionEnum
@@ -10385,6 +10387,7 @@ export const GetAllAuditLogEntriesActionEnum = {
     VatGroupUpdate: 'vat_group.update',
     PointOfSaleCreate: 'point_of_sale.create',
     PointOfSaleUpdate: 'point_of_sale.update',
+    PointOfSaleUnpair: 'point_of_sale.unpair',
     PointOfSaleDelete: 'point_of_sale.delete',
     PointOfSalePair: 'point_of_sale.pair',
     FineHandout: 'fine.handout',
@@ -21498,6 +21501,44 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
+         * @summary End all tokens of the point of sale and remove its API key, without deleting it.
+         * @param {number} id The id of the point of sale which should be unpaired
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        unpairPointOfSale: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('unpairPointOfSale', 'id', id)
+            const localVarPath = `/points-of-sale/{id}/unpair`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Update an existing Point of Sale.
          * @param {number} id The id of the Point of Sale which should be updated
          * @param {UpdatePointOfSaleRequest} updatePointOfSaleRequest    The Point of Sale which should be updated
@@ -21680,6 +21721,19 @@ export const PointsOfSaleApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary End all tokens of the point of sale and remove its API key, without deleting it.
+         * @param {number} id The id of the point of sale which should be unpaired
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async unpairPointOfSale(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.unpairPointOfSale(id, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['PointsOfSaleApi.unpairPointOfSale']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Update an existing Point of Sale.
          * @param {number} id The id of the Point of Sale which should be updated
          * @param {UpdatePointOfSaleRequest} updatePointOfSaleRequest    The Point of Sale which should be updated
@@ -21791,6 +21845,16 @@ export const PointsOfSaleApiFactory = function (configuration?: Configuration, b
          */
         getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBaseTransactionResponse> {
             return localVarFp.getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary End all tokens of the point of sale and remove its API key, without deleting it.
+         * @param {PointsOfSaleApiUnpairPointOfSaleRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        unpairPointOfSale(requestParameters: PointsOfSaleApiUnpairPointOfSaleRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.unpairPointOfSale(requestParameters.id, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -22009,6 +22073,20 @@ export interface PointsOfSaleApiGetTransactionsRequest {
 }
 
 /**
+ * Request parameters for unpairPointOfSale operation in PointsOfSaleApi.
+ * @export
+ * @interface PointsOfSaleApiUnpairPointOfSaleRequest
+ */
+export interface PointsOfSaleApiUnpairPointOfSaleRequest {
+    /**
+     * The id of the point of sale which should be unpaired
+     * @type {number}
+     * @memberof PointsOfSaleApiUnpairPointOfSale
+     */
+    readonly id: number
+}
+
+/**
  * Request parameters for updatePointOfSale operation in PointsOfSaleApi.
  * @export
  * @interface PointsOfSaleApiUpdatePointOfSaleRequest
@@ -22142,6 +22220,18 @@ export class PointsOfSaleApi extends BaseAPI {
      */
     public getTransactions(requestParameters: PointsOfSaleApiGetTransactionsRequest, options?: RawAxiosRequestConfig) {
         return PointsOfSaleApiFp(this.configuration).getTransactions(requestParameters.id, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary End all tokens of the point of sale and remove its API key, without deleting it.
+     * @param {PointsOfSaleApiUnpairPointOfSaleRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof PointsOfSaleApi
+     */
+    public unpairPointOfSale(requestParameters: PointsOfSaleApiUnpairPointOfSaleRequest, options?: RawAxiosRequestConfig) {
+        return PointsOfSaleApiFp(this.configuration).unpairPointOfSale(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
