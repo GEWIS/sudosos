@@ -69,13 +69,14 @@ export class UnlockDriver extends TillDriver {
   }
 
   public async expectSignedIn(name: string): Promise<void> {
-    await expect(this.heading(name)).toBeVisible();
+    await expect(this.unlockPage.getByTestId('buyer')).toHaveText(name);
     await expect(this.unlockPage.getByRole('button', { name: 'Sign out' })).toBeVisible();
   }
 
   public async expectStaffedOpen(tillName: string): Promise<void> {
     await expect(this.heading(tillName)).toBeVisible();
-    await expect(this.text('This till is open')).toBeVisible();
+    await expect(this.heading('Recent sales')).toBeVisible();
+    await expect(this.unlockPage.getByTestId('buyer')).toHaveText('No one');
   }
 
   public async openSettings(): Promise<void> {

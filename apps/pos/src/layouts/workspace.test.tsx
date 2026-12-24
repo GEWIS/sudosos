@@ -6,9 +6,11 @@ import {
   useLiveRoom,
   useSession,
   useTill,
+  useTillWork,
   type AuthenticationResponse,
   type SessionContextValue,
   type TillContextValue,
+  type TillWork,
 } from '@sudosos/api';
 import { collectFeatureLocales, createSudososI18n, type LocaleTree } from '@sudosos/i18n';
 import { act, useState, type ComponentType } from 'react';
@@ -59,10 +61,12 @@ const seen = {
   till: vi.fn<(till: TillContextValue) => void>(),
   session: vi.fn<(session: SessionContextValue) => void>(),
   props: vi.fn<(props: TillWorkspaceProps) => void>(),
+  setWork: vi.fn<(setWork: (work: TillWork) => void) => void>(),
 };
 const till = () => seen.till.mock.lastCall![0];
 const session = () => seen.session.mock.lastCall![0];
 const received = () => seen.props.mock.lastCall![0];
+const setWork = () => seen.setWork.mock.lastCall![0];
 
 let host: HTMLDivElement;
 let root: Root;
@@ -72,16 +76,17 @@ let maintenance: boolean;
 let unpaired: boolean;
 
 function TestWorkspace(props: TillWorkspaceProps) {
-  const { setWork } = useTill();
+  const setTillWork = useTillWork();
   const [lines, setLines] = useState(0);
   useLiveRoom(null, {});
   seen.props(props);
+  seen.setWork(setTillWork);
   return (
     <section data-testid="workspace">
       <button
         onClick={() => {
           setLines(lines + 1);
-          setWork('order');
+          setTillWork('order');
         }}
         type="button"
       >
@@ -267,7 +272,7 @@ describe('the workspace of a till', () => {
   it('stays on screen without a connection while a sale is being checked', async () => {
     await start('self-service');
     await signIn();
-    act(() => till().setWork('sale'));
+    act(() => setWork()('sale'));
     offline = true;
     await flush(45_000);
     expect(till().posSession.state).toBe('offline');
@@ -279,7 +284,7 @@ describe('the workspace of a till', () => {
   it('shows the notice when a staffed till has nobody to finish a sale without a connection', async () => {
     await start('staffed');
     await signIn();
-    act(() => till().setWork('sale'));
+    act(() => setWork()('sale'));
     act(() => received().requestSignIn());
     expect(keypad()).not.toBeNull();
     await goOffline();
@@ -315,7 +320,7 @@ describe('the workspace of a till', () => {
     await start('self-service');
     await signIn();
     await addProduct();
-    act(() => till().setWork('sale'));
+    act(() => setWork()('sale'));
     act(() => received().leave());
     expect(workspace()).toBeNull();
     expect(till().work).toBe('none');
@@ -370,7 +375,7 @@ describe('the workspace of a till', () => {
     expect(host.textContent).toContain('then link it at a till where you sign in yourself.');
     await signIn(10, 'Bob');
     expect(lines()).toBe('1 lines');
-    act(() => till().setWork('none'));
+    act(() => setWork()('none'));
     await flush();
     expect(workspace()).toBeNull();
     expect(keypad()).not.toBeNull();

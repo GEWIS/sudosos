@@ -1,5 +1,5 @@
 const CARD_TIMEOUT_MS = 1000;
-const CARD_PREFIX = 'nfc';
+export const CARD_PREFIX = 'nfc';
 const CARD_START = 'n';
 
 export interface CardReaderState {
@@ -28,4 +28,15 @@ export function readCard(
 
   if (key.length !== 1) return { state, handled: true };
   return { state: { ...state, typed: state.typed + key }, handled: true };
+}
+
+export function readCardInText(
+  previous: CardReaderState,
+  key: string,
+  now: number,
+): ReturnType<typeof readCard> {
+  const result = readCard(previous, key, now);
+  const { typed } = result.state;
+  const startsHere = typed.endsWith(CARD_PREFIX) && !typed.startsWith(CARD_PREFIX);
+  return startsHere ? { state: { typed: CARD_PREFIX, startedAt: now }, handled: true } : result;
 }

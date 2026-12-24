@@ -145,6 +145,7 @@ export {
 export { cn } from './lib/cn';
 export { useMediaQuery } from './lib/use-media-query';
 export { useRotationTimer } from './lib/use-rotation-timer';
+export { useToday } from './lib/use-today';
 export { useWindowKeys } from './lib/use-window-keys';
 export {
   EURO_SYMBOL,

@@ -11,6 +11,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TillWorkspaceProps } from '../../../layouts/workspace';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { TillHomeView } from './TillHomeView';
@@ -55,7 +56,6 @@ vi.mock('@sudosos/api', async (original) => {
         work: 'none',
       };
     },
-    useEndWorkOnUnmount: () => undefined,
     useTillSignIn: (posId: number) => ({
       signIn: (credentials: TillCredentials) => hooks.signIn(posId, credentials),
     }),
@@ -130,6 +130,16 @@ function makePos(useAuthentication: boolean, ownerId = 1): PosSession {
 const barTill = { id: 5, name: 'Bar' } as PointOfSaleResponse;
 const terraceTill = { id: 7, name: 'Terrace' } as PointOfSaleResponse;
 
+function DialogButtons({ openSettings, openLinkCard }: TillWorkspaceProps) {
+  return (
+    <>
+      <p>This till is open</p>
+      <button aria-label="Settings" onClick={openSettings} type="button" />
+      <button aria-label="Link card" onClick={openLinkCard} type="button" />
+    </>
+  );
+}
+
 let host: HTMLDivElement;
 let root: Root;
 
@@ -139,7 +149,7 @@ function render(posSession: PosSession, person: TillPerson | null) {
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <TillHomeView />
+        <TillHomeView Workspace={DialogButtons} />
       </I18nextProvider>,
     );
   });

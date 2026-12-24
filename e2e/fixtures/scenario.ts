@@ -818,6 +818,12 @@ export const scenario = {
     }>(['inspect-till-pair-audit', '--pos-id', String(posId)]);
   },
 
+  arrangeCheckout(params: { selfService?: boolean } = {}) {
+    const args = ['arrange-checkout'];
+    if (params.selfService) args.push('--self-service');
+    return runScenario<ArrangedCheckoutResult>(args);
+  },
+
   arrangePosBanners(params: { prefix?: string } = {}) {
     const args = ['arrange-pos-banners'];
     if (params.prefix) args.push('--prefix', params.prefix);
@@ -1235,6 +1241,35 @@ export interface InspectedPayoutRequestResult {
   closeAccount?: boolean;
   pdfCount?: number;
   auditActions?: string[];
+}
+
+export interface CheckoutPerson {
+  id: number;
+  name: string;
+  pin: string;
+}
+
+export interface CheckoutProduct {
+  id: number;
+  revision: number;
+  name: string;
+  priceCents: number;
+}
+
+export interface ArrangedCheckoutResult {
+  ok: true;
+  adminId: number;
+  pos: { id: number; revision: number; name: string; ownerId: number };
+  container: { id: number; revision: number };
+  products: Record<
+    'cola' | 'colaZero' | 'appleJuice' | 'blond' | 'weizen' | 'bitterballen' | 'toastie',
+    CheckoutProduct
+  >;
+  cashiers: Record<'alice' | 'bob', CheckoutPerson>;
+  buyers: Record<
+    'elias' | 'mila' | 'nora' | 'robin' | 'zoe' | 'zoeJanssens' | 'anna' | 'zoran',
+    CheckoutPerson
+  >;
 }
 
 export interface ArrangedPosResult {
@@ -1756,9 +1791,15 @@ export function requestKeyLogin(params: { posUserId: number; apiKey: string }): 
   });
 }
 
-export function requestWithToken(path: string, token: string): Promise<Response> {
+export function requestWithToken(
+  path: string,
+  token: string,
+  { method = 'GET', body }: { method?: string; body?: unknown } = {},
+): Promise<Response> {
   return fetch(`${getVerifyEnv().backendUrl}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 

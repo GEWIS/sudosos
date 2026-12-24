@@ -1,7 +1,9 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -23,10 +25,10 @@ export interface TillContextValue {
   enter: (person: TillPerson) => void;
   leave: () => void;
   work: TillWork;
-  setWork: (work: TillWork) => void;
 }
 
 const TillContext = createContext<TillContextValue | null>(null);
+const SetWorkContext = createContext<((work: TillWork) => void) | null>(null);
 
 function useLastPointOfSale(
   posSession: PosSession,
@@ -60,9 +62,9 @@ export function TillProvider({ children }: { children: ReactNode }): ReactElemen
 
   return (
     <TillContext.Provider
-      value={{ posSession, pointOfSale, unpair, person, visitId, enter, leave, work, setWork }}
+      value={{ posSession, pointOfSale, unpair, person, visitId, enter, leave, work }}
     >
-      {children}
+      <SetWorkContext.Provider value={setWork}>{children}</SetWorkContext.Provider>
     </TillContext.Provider>
   );
 }
@@ -73,7 +75,21 @@ export function useTill(): TillContextValue {
   return till;
 }
 
-export function useEndWorkOnUnmount(): void {
-  const { setWork } = useTill();
-  useLayoutEffect(() => () => setWork('none'), [setWork]);
+export function useTillWork(): (work: TillWork) => void {
+  const setWork = useContext(SetWorkContext);
+  if (!setWork) throw new Error('useTillWork() must be called inside <TillProvider>.');
+  const isMountedRef = useRef(false);
+  useLayoutEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      setWork('none');
+    };
+  }, [setWork]);
+  return useCallback(
+    (work) => {
+      if (isMountedRef.current) setWork(work);
+    },
+    [setWork],
+  );
 }
