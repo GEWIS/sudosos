@@ -8,6 +8,8 @@ export interface DateRangeFieldsProps {
   keyPrefix: string;
   since?: string;
   until?: string;
+  clearable?: boolean;
+  maxSince?: string;
   className?: string;
   onChange: (patch: { since?: string } | { until?: string }) => void;
 }
@@ -16,6 +18,8 @@ export function DateRangeFields({
   keyPrefix,
   since: sinceEdge,
   until: untilEdge,
+  clearable = true,
+  maxSince,
   className,
   onChange,
 }: DateRangeFieldsProps) {
@@ -24,22 +28,26 @@ export function DateRangeFields({
   const until = periodEdgeDay(untilEdge);
   const id = useId();
   const errorId = `${id}-error`;
+  const startsTooLate = since !== undefined && maxSince !== undefined && since > maxSince;
   const reversed = since !== undefined && until !== undefined && since > until;
 
   function dateField(name: 'since' | 'until', value: string | undefined) {
     const fieldId = `${id}-${name}`;
     const label = t(name);
+    const invalid = reversed || (name === 'since' && startsTooLate);
     return (
       <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
         <Label className="whitespace-nowrap" htmlFor={fieldId}>
           {label}
         </Label>
         <DateField
-          aria-describedby={reversed ? errorId : undefined}
-          aria-invalid={reversed || undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          aria-invalid={invalid || undefined}
           className="min-w-0"
+          clearable={clearable}
           id={fieldId}
           label={label}
+          max={name === 'since' ? maxSince : undefined}
           onValueChange={(next) => onChange({ [name]: next || undefined })}
           value={value ?? ''}
         />
@@ -51,9 +59,9 @@ export function DateRangeFields({
     <>
       {dateField('since', since)}
       {dateField('until', until)}
-      {reversed ? (
+      {reversed || startsTooLate ? (
         <p className="order-last col-span-full basis-full text-sm text-destructive" id={errorId} role="alert">
-          {t('periodReversed')}
+          {t(startsTooLate ? 'futureStart' : 'periodReversed')}
         </p>
       ) : null}
     </>

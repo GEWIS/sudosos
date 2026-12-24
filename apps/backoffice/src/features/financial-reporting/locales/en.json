@@ -1,0 +1,147 @@
+{
+  "nav": "Financial overview",
+  "title": "Financial overview",
+  "tabs": { "overview": "Overview", "vat": "VAT groups" },
+  "noAccess": {
+    "title": "No access to the financial overview",
+    "description": "Ask an administrator if you need these figures."
+  },
+  "actions": {
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "apply": "Apply",
+    "save": "Save",
+    "saving": "Saving..."
+  },
+  "filters": {
+    "fiscalYear": "Fiscal year",
+    "month": "Month",
+    "wholeYear": "Whole year",
+    "ownDates": "Own dates",
+    "since": "From",
+    "until": "Until",
+    "futureStart": "From cannot be in the future.",
+    "periodReversed": "From must be on or before Until."
+  },
+  "period": {
+    "fiscalYear": "Fiscal year {{year}}",
+    "range": "{{since}} – {{until}}"
+  },
+  "table": {
+    "label": "Balance and transfers, {{period}}",
+    "category": "Category",
+    "credit": "Credit",
+    "debit": "Debit",
+    "balance": "Balance",
+    "opening": "Opening balance",
+    "closing": "Closing balance",
+    "closingNow": "Balance now",
+    "startOf": "Start of {{day}}",
+    "endOf": "End of {{day}}",
+    "sudososBalance": "SudoSOS balance",
+    "stripeCorrection": "Stripe payments not in this period",
+    "booksBalance": "Balance in the bookkeeping",
+    "totalChange": "Total change",
+    "expand": "Show {{name}} in detail",
+    "loadError": "Could not load the overview.",
+    "explained": "The categories explain the change",
+    "checking": "Checking the figures",
+    "unexplained": "The categories do not explain {{amount}} of the change."
+  },
+  "rows": {
+    "stripe": "Stripe payments",
+    "sellerPayouts": "Seller payouts",
+    "invoices": "Invoices",
+    "fines": "Fines",
+    "inactiveCosts": "Inactive administrative costs",
+    "writeOffs": "Write-offs",
+    "payoutRequests": "Payout requests",
+    "manual": "Manual transfers",
+    "reversals": "Reversals"
+  },
+  "categories": {
+    "deposit": "Top-ups",
+    "terminalPayment": "Terminal payments",
+    "paymentRequest": "Payment requests",
+    "invoice": "Invoices",
+    "creditInvoice": "Credit invoices",
+    "fine": "Fines",
+    "waivedFines": "Waived fines",
+    "manualCreation": "Credits",
+    "manualDeletion": "Debits",
+    "reversalCreation": "Returned to accounts",
+    "reversalDeletion": "Taken from accounts"
+  },
+  "sellerPayouts": {
+    "empty": "No seller payouts in this period",
+    "loadError": "Could not load the seller payouts.",
+    "reversed": "{{amount}} reversed on {{day}}"
+  },
+  "stripePeriod": {
+    "button": "Stripe period",
+    "title": "Stripe period",
+    "description": "Pick the first and the last payment that are in the bookkeeping for this period. Payments in the same second count together.",
+    "first": "First payment",
+    "last": "Last payment",
+    "loadError": "Could not load the Stripe payments.",
+    "empty": "No Stripe payments around {{day}}",
+    "showMore": "Show more days",
+    "startsHere": "The period starts here",
+    "endsHere": "The period ends here",
+    "total_one": "{{count}} payment",
+    "total_other": "{{count}} payments",
+    "beforeFees": "before Stripe fees",
+    "reversed": "The last payment is before the first.",
+    "sameAsPeriod": "Same as period"
+  },
+  "vat": {
+    "title": "VAT groups",
+    "new": "New VAT group",
+    "showDeleted": "Show deleted",
+    "loadError": "Could not load the VAT groups.",
+    "emptyTitle": "No VAT groups",
+    "emptyDescription": "Products need a VAT group before they can be sold.",
+    "columns": { "name": "Name", "rate": "Rate", "status": "Status", "actions": "Actions" },
+    "status": { "active": "Available for products", "hidden": "Hidden", "deleted": "Deleted" },
+    "rate": "{{rate}}%",
+    "edit": "Edit",
+    "editGroup": "Edit {{name}}",
+    "delete": "Delete",
+    "deleteGroup": "Delete {{name}}",
+    "restore": "Restore",
+    "restoreGroup": "Restore {{name}}",
+    "form": {
+      "createTitle": "New VAT group",
+      "editTitle": "Edit VAT group",
+      "name": "Name",
+      "rate": "Rate (%)",
+      "rateFixed": "The rate cannot change later. A new rate is a new group.",
+      "hidden": "Hidden",
+      "hiddenHint": "New products cannot choose a hidden group. Products that have it keep it.",
+      "create": "Create VAT group"
+    },
+    "validation": {
+      "nameRequired": "Enter a name.",
+      "nameTooLong": "Use at most 255 characters.",
+      "rateInvalid": "Enter a rate from 0 to 100, with at most two decimals."
+    },
+    "errors": {
+      "inUse": "Products still use this VAT group, so it cannot be deleted.",
+      "configured": "Write-offs and reports use this VAT group, so it cannot be deleted.",
+      "notFound": "This VAT group no longer exists.",
+      "invalid": "The server did not accept this name or rate.",
+      "generic": "Something went wrong. Nothing was changed."
+    },
+    "deleteDialog": {
+      "title": "Delete {{name}}?",
+      "description": "Products can no longer choose it. You can restore it later.",
+      "checking": "Checking which products use it...",
+      "countFailed": "Could not check which products use this VAT group.",
+      "inUse_one": "{{count}} product uses this group. Give it another VAT group first.",
+      "inUse_other": "{{count}} products use this group. Give them another VAT group first.",
+      "showProducts": "Show products",
+      "confirm": "Delete VAT group",
+      "deleting": "Deleting..."
+    }
+  }
+}
