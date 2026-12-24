@@ -98,7 +98,7 @@ function SaleList({ sales, ...row }: SaleListProps) {
       </ul>
       {newCount > 0 ? (
         <Button
-          className="absolute top-1 left-1/2 h-11 -translate-x-1/2 touch-manipulation rounded-full px-5 text-base shadow-md"
+          className="absolute top-1 left-1/2 h-11 -translate-x-1/2 touch-manipulation rounded-full px-5 text-base tabular-nums shadow-md transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
           onClick={() => listRef.current?.scrollTo({ top: 0 })}
         >
           <ArrowUp aria-hidden="true" className="size-5" />
@@ -144,7 +144,7 @@ export function SalesHistory({
         <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase">
           {t(shows === 'buyer-sales' ? 'checkout.sales.buyer' : 'checkout.sales.till')}
         </h2>
-        <p className="text-xs leading-5 font-semibold text-warning" role="status">
+        <p className="text-xs leading-5 font-semibold text-warning tabular-nums" role="status">
           {sales && !live
             ? t('checkout.sales.notLive', {
                 time: saleTime(new Date(updatedAt).toISOString(), today, i18n.language),

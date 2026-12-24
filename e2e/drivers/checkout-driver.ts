@@ -1,5 +1,9 @@
+import { createHmac } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
 import {
+  getVerifyEnv,
   loginMockViaApi,
   requestWithToken,
   scenario,
@@ -29,6 +33,26 @@ export interface SentSale {
 }
 
 const euros = (amount: number) => ({ amount, currency: 'EUR', precision: 2 });
+const VERIFY_READER_ID = 'tmr_verify_1';
+let webhookSequence = 0;
+
+async function postSignedStripeWebhook(event: Record<string, unknown>): Promise<void> {
+  const { backendUrl } = getVerifyEnv();
+  const payload = JSON.stringify(event);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = createHmac('sha256', process.env.STRIPE_WEBHOOK_SECRET ?? '')
+    .update(`${timestamp}.${payload}`)
+    .digest('hex');
+  const response = await fetch(`${backendUrl}/stripe/webhook`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Stripe-Signature': `t=${timestamp},v1=${signature}`,
+    },
+    body: payload,
+  });
+  expect(response.status).toBe(204);
+}
 
 export class SalesApi {
   private readonly till: ArrangedCheckoutResult;
@@ -73,6 +97,30 @@ export class SalesApi {
   public async balanceCents(person: CheckoutPerson): Promise<number> {
     const response = await this.send(this.till.adminId, `/balances/${person.id}`, 'GET');
     return ((await response.json()) as { amount: { amount: number } }).amount.amount;
+  }
+
+  public async posAccount(): Promise<{ userId: number; balanceCents: number }> {
+    const { posUserId, token } = await scenario.arrangeTillToken({ posId: this.till.pos.id });
+    const response = await requestWithToken('/balances', token, { method: 'GET' });
+    if (!response.ok) {
+      throw new Error(`GET /balances answered ${response.status}: ${await response.text()}`);
+    }
+    if (response.status === 204) return { userId: posUserId, balanceCents: 0 };
+    const text = await response.text();
+    if (!text) return { userId: posUserId, balanceCents: 0 };
+    const { amount } = JSON.parse(text) as { amount: { amount: number } };
+    return { userId: posUserId, balanceCents: amount.amount };
+  }
+
+  public async terminalPaymentState(id: number): Promise<string> {
+    const { token } = await scenario.arrangeTillToken({ posId: this.till.pos.id });
+    const response = await requestWithToken(`/terminal-payments/${id}`, token, { method: 'GET' });
+    if (!response.ok) {
+      throw new Error(
+        `GET /terminal-payments/${id} answered ${response.status}: ${await response.text()}`,
+      );
+    }
+    return ((await response.json()) as { state: string }).state;
   }
 
   public async all(): Promise<RecordedSale[]> {
@@ -260,6 +308,85 @@ export class CheckoutDriver extends UnlockDriver {
   public checkoutButton(): Locator {
     return this.checkoutPage.getByRole('button', {
       name: /^(Checkout|Afrekenen|Charge someone|Kies een koper|Cancel \(\d\)|Annuleren \(\d\))$/,
+    });
+  }
+
+  public payByCardButton(): Locator {
+    return this.checkoutPage.getByRole('button', {
+      name: /^(Pay by card|Betalen met pin)$/,
+    });
+  }
+
+  public cardPaymentView(): Locator {
+    return this.checkoutPage.getByTestId('card-payment');
+  }
+
+  public async startCardPaymentAs(person: CheckoutPerson): Promise<number> {
+    await this.payByCardButton().click();
+    await expect(this.cashierPicker().getByTestId('cashier-names')).toBeVisible();
+    const created = this.checkoutPage.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.url().endsWith('/api/v1/terminal-payments'),
+    );
+    const started = this.checkoutPage.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        /\/api\/v1\/terminal-payments\/\d+\/start$/.test(response.url()),
+    );
+    await this.cashier(person.name).click();
+    const createResponse = await created;
+    expect(createResponse.status()).toBe(201);
+    const { id } = (await createResponse.json()) as { id: number };
+    expect((await started).status()).toBe(204);
+    return id;
+  }
+
+  public lastTerminalPaymentIntentId(): string {
+    const { stripeProcessingFile } = getVerifyEnv();
+    const intentFile = path.join(path.dirname(stripeProcessingFile), 'last-terminal-pi.txt');
+    if (!stripeProcessingFile || !existsSync(intentFile)) {
+      throw new Error(`Missing terminal payment intent file at ${intentFile}`);
+    }
+    const stripeId = readFileSync(intentFile, 'utf8').trim();
+    if (!stripeId) throw new Error(`Empty terminal payment intent file at ${intentFile}`);
+    return stripeId;
+  }
+
+  public async deliverTerminalWebhook(
+    stripeId: string,
+    outcome: 'declined' | 'succeeded',
+    readerId = VERIFY_READER_ID,
+  ): Promise<void> {
+    const service = process.env.NAME;
+    if (outcome === 'declined') {
+      await postSignedStripeWebhook({
+        id: `evt_${stripeId}_payment_failed_${++webhookSequence}`,
+        type: 'payment_intent.payment_failed',
+        data: { object: { id: stripeId, metadata: { service } } },
+      });
+      await postSignedStripeWebhook({
+        id: `evt_${stripeId}_action_failed_${++webhookSequence}`,
+        type: 'terminal.reader.action_failed',
+        data: {
+          object: {
+            id: readerId,
+            object: 'terminal.reader',
+            action: {
+              type: 'process_payment_intent',
+              status: 'failed',
+              failure_code: 'card_declined',
+              process_payment_intent: { payment_intent: stripeId },
+            },
+          },
+        },
+      });
+      return;
+    }
+    await postSignedStripeWebhook({
+      id: `evt_${stripeId}_succeeded_${++webhookSequence}`,
+      type: 'payment_intent.succeeded',
+      data: { object: { id: stripeId, metadata: { service } } },
     });
   }
 

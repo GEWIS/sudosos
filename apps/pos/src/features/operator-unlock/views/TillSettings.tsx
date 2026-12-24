@@ -1,6 +1,9 @@
 import {
   activeOrgans,
   mayUnpairTill,
+  readSavedCardReader,
+  saveCardReader,
+  useCardReaders,
   useOwnTills,
   useSwitchTill,
   useTill,
@@ -28,6 +31,10 @@ function SettingsBody({
 }) {
   const inOrgan = activeOrgans(person.organs).length > 0;
   const { tills, isError, refetch } = useOwnTills(person);
+  const { readers } = useCardReaders(!pointOfSale.useAuthentication);
+  const [selectedReaderId, setSelectedReaderId] = useState<string | null>(() =>
+    readSavedCardReader(),
+  );
   const switchTill = useSwitchTill(person);
   const [switchingId, setSwitchingId] = useState<number | null>(null);
   const [switchFailed, setSwitchFailed] = useState(false);
@@ -35,6 +42,11 @@ function SettingsBody({
   const pendingRef = useRef(false);
 
   const canUnpair = mayUnpairTill(person, pointOfSale.owner.id);
+
+  const handleSelectReader = useCallback((readerId: string) => {
+    saveCardReader(readerId);
+    setSelectedReaderId(readerId);
+  }, []);
 
   const handleSwitch = useCallback(
     (posId: number) => {
@@ -67,6 +79,7 @@ function SettingsBody({
   return (
     <SettingsDialog
       canUnpair={canUnpair}
+      cardReaders={pointOfSale.useAuthentication ? undefined : readers}
       confirmingUnpair={confirmingUnpair}
       currentTillId={pointOfSale.id}
       inOrgan={inOrgan}
@@ -76,8 +89,10 @@ function SettingsBody({
       onOpenChange={onOpenChange}
       onRequestUnpair={() => setConfirmingUnpair(true)}
       onRetry={refetch}
+      onSelectReader={handleSelectReader}
       onSwitch={handleSwitch}
       open
+      selectedReaderId={selectedReaderId}
       switchFailed={switchFailed}
       switchingId={switchingId}
       tills={tills}

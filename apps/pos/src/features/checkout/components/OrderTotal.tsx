@@ -59,7 +59,7 @@ export function OrderTotal({ buyer, totalCents, missingCents }: OrderTotalProps)
         />
       </div>
       {missingCents > 0 ? (
-        <p className="text-sm font-bold text-accent-text" role="status">
+        <p className="text-sm font-bold text-accent-text tabular-nums" role="status">
           {t('checkout.order.missing', { amount: formatMoney(missingCents, i18n.language) })}
         </p>
       ) : buyer !== null ? (

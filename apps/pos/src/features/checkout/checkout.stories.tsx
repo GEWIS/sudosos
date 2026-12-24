@@ -10,6 +10,7 @@ import { ProductGrid } from './components/ProductGrid';
 import { OrderRail, type OrderRailProps } from './components/OrderRail';
 import { SalesHistory } from './components/SalesHistory';
 import { categoriesOf, visibleProducts } from './hooks/products.pure';
+import { IDLE_CARD_PAYMENT } from './hooks/terminal-payment.pure';
 import type { Checkout, SalesPanel } from './hooks/useCheckout';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
@@ -104,6 +105,20 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     lockedBuyerName: null,
     isChargingOther: false,
     sale: { at: 'ordering' },
+    cardPayment: {
+      state: IDLE_CARD_PAYMENT,
+      readers: [],
+      isLoadingReaders: false,
+      refetchReaders: noop,
+      canPayByCard: false,
+      isActive: false,
+      begin: noop,
+      pickReader: noop,
+      pickCashier: noop,
+      retry: noop,
+      cancel: noop,
+      close: noop,
+    },
     panel: tillSales,
     live: true,
     tiles: visibleProducts(till, all),

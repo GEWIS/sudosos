@@ -40,7 +40,7 @@ What shaped the rest:
 - [x] A sale the buyer cannot pay is refused (`S12`).
 - [x] Someone who may not go into debt cannot add what they cannot pay (`S16`).
 - [x] A member charges someone else from a self-service till (`S13`).
-- [ ] A guest without an account pays by card on a staffed till (`S14`).
+- [x] A guest without an account pays by card on a staffed till (`S14`).
 - [x] A sale is heard: one sound when it is recorded, another when it fails (`S15`).
 
 ## 2. Auth Surface & Account-State Eligibility
@@ -227,11 +227,12 @@ The cashier picker lists `GET /points-of-sale/:id/associates`. It leaves out `ow
 1. With an order and no buyer on a staffed till, the card button opens the cashier picker, then sends the amount to the card reader.
 2. The dialog follows the payment: sending, waiting for the card, paid, declined, cancelled. It uses the room `terminal_payment:{id}:updates` and asks for the state every 5 seconds as well.
 3. Declined offers "Try again" on the same payment, and "Cancel".
-4. Cancel keeps the order. **If cancelling fails for any reason, the card may have been charged just before.** The till then loads the payment and keeps following it until it is `paid` or `cancelled`. The server answers `409` or `500` in that case, depending on timing (`terminal-payment-controller.ts:313-330`, `terminal-payment-service.ts:355-366`).
+4. Cancel keeps the order. **If cancelling fails for any reason, the card may have been charged just before.** The till then loads the payment and keeps following it until it is `paid` or `cancelled`. The server answers `409` or `500` in that case, depending on timing (`terminal-payment-controller.ts:313-330`, `terminal-payment-service.ts:355-366`). When that is still not known after 60 seconds, "Try again" and "Cancel" come back.
 5. The order is cleared only when the state is `paid`.
-6. After a reload during a payment, the till does not know about it any more. The sale still appears in the history when it is paid.
+6. An order that is refused with `400` is handled like a refused balance sale: the till reloads its products, takes out what is gone and says which.
+7. After a reload during a payment, the till does not know about it any more. The sale still appears in the history when it is paid.
 
-If the reader is busy (`409 TERMINAL_UNAVAILABLE`) or gone (`404 TERMINAL_NOT_FOUND`), the dialog says so and offers another try. If the reader loses its connection the payment stays `processing`, so "Try again" and "Cancel" appear after 60 seconds. The card button is hidden when the server has card payments off, because the endpoints then do not exist (`index.ts:266-270`), or when there is no reader.
+If the reader is busy (`409 TERMINAL_UNAVAILABLE`) or gone (`404 TERMINAL_NOT_FOUND`), the dialog says so and offers another try. If the reader loses its connection the payment stays `processing`, so "Try again" and "Cancel" appear after 60 seconds. The card button is hidden when the server has card payments off, because the endpoints then do not exist (`index.ts:266-270`), or when there is no reader. When loading the readers fails, the till asks again every 10 seconds and keeps the readers it already knew. A request about a payment gives up after 15 seconds.
 
 With one reader the till uses it. With more, it asks once and remembers the choice on this device (`N6`).
 
@@ -419,10 +420,10 @@ These go to `develop` before the Stage B PR that needs them (section 3, Delivery
 - [x] All `N*` questions are resolved (2026-12-24).
 - [x] This spec is merged on `next` (PR #731).
 - [x] The backend changes of section 6 shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated (#752, #767).
-- [ ] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S16` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`) (PR 1 covers `S1` to `S12`, `S15`, `S16`; `S13` and `S14` follow in PR 2 and PR 3).
+- [x] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S16` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`) (PR 1-3 complete).
 - [x] `e2e/specs/pos/layout.spec.ts` checks the checkout, buyer picker and cashier picker boxes in every state.
 - [x] Unit tests cover the pure functions of section 6, including events that arrive twice, late or in the wrong order.
-- [ ] Stories cover every state: products loading and failed, the three order panel views, "Not live", an empty search, each refused sale, and each card payment state (PR 1 covers all balance-sale states; card payment states follow in PR 3).
+- [x] Stories cover every state: products loading and failed, the three order panel views, "Not live", an empty search, each refused sale, and each card payment state (PR 1-3 complete).
 - [x] `pnpm check` and `pnpm verify pos/checkout` pass, with proof screenshots.
 - [ ] GitHub Project Draft card moved to `In Review`.
 

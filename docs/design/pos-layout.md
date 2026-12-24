@@ -47,7 +47,9 @@ On the **1280 x 1024** till (`min-height: 900px`), checkout renders inside a flo
 | Order lines | x 882, 347 wide, first at y 122 (centered on y 156), 68 high, then every 68 |
 | Minus / plus | 34 x 34 (44 x 44 touch area), x 1059 / 1129, centered on their line |
 | Order total | x 882, 347 wide, bottom edge 895 (label and amount vertically centered) |
-| Checkout (staffed) | 882, 907, 347 x 68 |
+| Checkout (staffed, buyer selected or no card reader) | 882, 907, 347 x 68 |
+| Charge someone (staffed, no buyer, card reader available) | 882, 907, 265 x 68 |
+| Card (staffed, no buyer, card reader available) | 1157, 907, 72 x 68 |
 | Checkout (self-service) | 882, 907, 265 x 68 |
 | Sign out (self-service) | 1157, 907, 72 x 68 |
 

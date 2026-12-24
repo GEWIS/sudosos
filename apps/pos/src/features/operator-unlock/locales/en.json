@@ -36,6 +36,8 @@
     "close": "Close",
     "switchHeading": "Switch till",
     "current": "Current",
+    "cardReaderHeading": "Card reader",
+    "selected": "Selected",
     "loading": "Loading tills",
     "empty": "You have no tills to manage",
     "loadFailed": "Could not load your tills.",

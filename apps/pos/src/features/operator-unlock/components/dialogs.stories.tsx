@@ -84,6 +84,39 @@ export const SettingsLoaded: Story = {
   },
 };
 
+export const SettingsWithCardReaders: Story = {
+  render: () => (
+    <SettingsDialog
+      {...baseSettings}
+      cardReaders={[
+        {
+          id: 'tmr_bar',
+          name: 'Bar reader',
+          lastSeenAt: '2026-12-24T20:00:00.000Z',
+          available: true,
+        },
+        {
+          id: 'tmr_terrace',
+          name: 'Terrace reader',
+          lastSeenAt: '2026-12-24T20:00:00.000Z',
+          available: true,
+        },
+      ]}
+      onSelectReader={noop}
+      selectedReaderId="tmr_bar"
+    />
+  ),
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    await expect(within(dialog).getByTestId('settings-readers-area')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: /Bar reader/ })).toHaveTextContent(
+      'Selected',
+    );
+    await expect(within(dialog).getByRole('button', { name: 'Terrace reader' })).toBeEnabled();
+  },
+};
+
 function SizeCheckDialog() {
   const [loaded, setLoaded] = useState(false);
   return (

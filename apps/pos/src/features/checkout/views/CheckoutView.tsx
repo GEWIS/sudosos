@@ -18,6 +18,7 @@ export interface CheckoutViewProps
   screen?: { key: unknown; content: ReactNode } | null;
   onPickBuyer?: () => void;
   onCheckout?: () => void;
+  onPayByCard?: () => void;
 }
 
 export function CheckoutView({
@@ -25,6 +26,7 @@ export function CheckoutView({
   screen = null,
   onPickBuyer,
   onCheckout,
+  onPayByCard,
   leave,
   openSettings,
   openLinkCard,
@@ -88,7 +90,7 @@ export function CheckoutView({
         >
           <Button
             aria-label={t('checkout.settings')}
-            className="absolute top-5 right-5 z-20 size-11 touch-manipulation rounded-xl border border-border bg-card p-0 text-muted-foreground transition-[transform,background-color] duration-100 hover:bg-muted active:scale-95 motion-reduce:active:scale-100 [@media(min-height:900px)]:top-[26px] [@media(min-height:900px)]:right-6"
+            className="absolute top-5 right-5 z-20 size-11 touch-manipulation rounded-xl border border-border bg-card p-0 text-muted-foreground transition-[transform,background-color] duration-100 hover:bg-muted active:scale-[0.98] motion-reduce:active:scale-100 [@media(min-height:900px)]:top-[26px] [@media(min-height:900px)]:right-6"
             disabled={isSaleRunning}
             onClick={openSettings}
             variant="ghost"
@@ -136,6 +138,7 @@ export function CheckoutView({
             onCheckout={onCheckout}
             onLinkCard={selfService ? openLinkCard : undefined}
             onLockBuyer={selfService ? undefined : checkout.lockBuyer}
+            onPayByCard={onPayByCard}
             onPickBuyer={onPickBuyer}
             onSignOut={selfService ? signOut : undefined}
           />

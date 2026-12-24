@@ -35,7 +35,7 @@ export function OrderHeader({
       return (
         <div className={headerClass}>
           <Button
-            className="flex h-[50px] w-full min-w-0 touch-manipulation items-center justify-between gap-2.5 rounded-[10px] border-2 border-primary bg-primary/10 px-4 text-base font-bold text-accent-text hover:bg-primary/15"
+            className="flex h-[50px] w-full min-w-0 touch-manipulation items-center justify-between gap-2.5 rounded-[10px] border-2 border-primary bg-primary/10 px-4 text-base font-bold text-accent-text transition-transform duration-100 hover:bg-primary/15 active:scale-[0.98] motion-reduce:active:scale-100"
             data-testid="buyer"
             disabled={disabled || !onPickBuyer}
             onClick={onPickBuyer}
@@ -69,7 +69,7 @@ export function OrderHeader({
         {onLinkCard ? (
           <Button
             aria-label={t('checkout.linkCard')}
-            className="h-[50px] shrink-0 touch-manipulation gap-1.5 rounded-[10px] border border-border bg-card px-3 text-[13.5px] font-semibold text-foreground hover:bg-background active:scale-95"
+            className="h-[50px] shrink-0 touch-manipulation gap-1.5 rounded-[10px] border border-border bg-card px-3 text-[13.5px] font-semibold text-foreground transition-transform duration-100 hover:bg-background active:scale-[0.98] motion-reduce:active:scale-100"
             disabled={disabled}
             onClick={onLinkCard}
             variant="outline"
@@ -82,7 +82,7 @@ export function OrderHeader({
           <Button
             className={cn(
               selfBuyerClass,
-              'justify-between touch-manipulation hover:bg-background active:scale-95',
+              'justify-between touch-manipulation transition-transform duration-100 hover:bg-background active:scale-[0.98] motion-reduce:active:scale-100',
             )}
             data-testid="buyer"
             disabled={disabled}
@@ -120,7 +120,7 @@ export function OrderHeader({
             }
             aria-pressed={isLockedHere}
             className={cn(
-              'h-[50px] w-[50px] shrink-0 touch-manipulation rounded-[10px] p-0',
+              'h-[50px] w-[50px] shrink-0 touch-manipulation rounded-[10px] p-0 transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100',
               isLockedHere
                 ? 'border-primary bg-primary/10 text-accent-text hover:bg-primary/15'
                 : isOverridingLocked
@@ -146,7 +146,7 @@ export function OrderHeader({
         )}
         <Button
           className={cn(
-            'h-[50px] min-w-0 flex-1 touch-manipulation justify-between gap-2 rounded-[10px] px-3.5',
+            'h-[50px] min-w-0 flex-1 touch-manipulation justify-between gap-2 rounded-[10px] px-3.5 transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100',
             isOverridingLocked
               ? 'border-border bg-card text-foreground hover:bg-background'
               : 'text-[16.5px] font-bold',
@@ -197,7 +197,7 @@ export function OrderHeader({
         {t('checkout.order.for')}
       </span>
       <Button
-        className="h-[50px] max-w-[210px] shrink-0 touch-manipulation gap-2 rounded-[10px] border-border bg-card px-4 text-base font-semibold text-foreground hover:bg-background"
+        className="h-[50px] max-w-[210px] shrink-0 touch-manipulation gap-2 rounded-[10px] border-border bg-card px-4 text-base font-semibold text-foreground transition-transform duration-100 hover:bg-background active:scale-[0.98] motion-reduce:active:scale-100"
         data-testid="buyer"
         disabled={disabled || !onPickBuyer}
         onClick={onPickBuyer}
