@@ -6,6 +6,7 @@ import { idleDeadline, TILL_IDLE_MS, useIdleTimer } from '../index';
 
 type TimerInput = Omit<Parameters<typeof useIdleTimer>[0], 'onIdle'>;
 
+const ACTIVITY = ['pointerdown', 'pointermove', 'wheel', 'scroll', 'keydown', 'touchstart'];
 const NOW = new Date('2026-12-24T12:00:00Z');
 
 describe('the idle deadline', () => {
@@ -89,7 +90,7 @@ describe('the idle timer', () => {
     expect(onIdle).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['pointerdown', 'pointermove', 'wheel', 'scroll', 'keydown', 'touchstart'])(
+  it.each(ACTIVITY)(
     'counts %s as activity',
     (type) => {
       render({ enabled: true });
@@ -128,6 +129,59 @@ describe('the idle timer', () => {
     expect(onIdle).toHaveBeenCalledTimes(1);
   });
 
+  describe('when the clock is set back an hour after the last activity', () => {
+    const HOUR = 3_600_000;
+
+    function setClockBack() {
+      vi.setSystemTime(Date.now() - HOUR);
+    }
+
+    it('still locks after 30 real seconds', () => {
+      render({ enabled: true });
+      wait(10_000);
+      dispatch('pointerdown');
+      setClockBack();
+      wait(29_999);
+      expect(onIdle).not.toHaveBeenCalled();
+      wait(1);
+      expect(onIdle).toHaveBeenCalledTimes(1);
+    });
+
+    it('locks on a touch after 31 real seconds, before the click lands', () => {
+      render({ enabled: true });
+      const button = host.querySelector('button')!;
+      setClockBack();
+      const realNow = performance.now();
+      vi.spyOn(performance, 'now').mockImplementation(() => realNow + 31_000);
+      act(() => {
+        button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        button.click();
+      });
+      vi.mocked(performance.now).mockRestore();
+      expect(onIdle).toHaveBeenCalledTimes(1);
+      expect(onClick).not.toHaveBeenCalled();
+      wait(60_000);
+      expect(onIdle).toHaveBeenCalledTimes(1);
+    });
+
+    it('still locks at the end while someone is active, also when the timer starts again', () => {
+      const endsAt = NOW.getTime() + 60_000;
+      render({ enabled: true, endsAt });
+      wait(10_000);
+      dispatch('pointerdown');
+      setClockBack();
+      render({ enabled: true, endsAt, idleMs: 25_000 });
+      for (let second = 10; second < 59; second += 1) {
+        wait(1000);
+        dispatch('pointerdown');
+      }
+      wait(999);
+      expect(onIdle).not.toHaveBeenCalled();
+      wait(1);
+      expect(onIdle).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('does nothing while disabled, and starts fresh when enabled', () => {
     render({ enabled: false });
     wait(60_000);
@@ -150,6 +204,35 @@ describe('the idle timer', () => {
     expect(onIdle).not.toHaveBeenCalled();
     wait(1);
     expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts fresh for a new visit, also right after the last one ended', () => {
+    render({ enabled: true, visit: 'first' });
+    wait(30_000);
+    expect(onIdle).toHaveBeenCalledTimes(1);
+    render({ enabled: true, visit: 'second' });
+    wait(29_999);
+    expect(onIdle).toHaveBeenCalledTimes(1);
+    wait(1);
+    expect(onIdle).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes its listeners and its timeout when it unmounts', () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const timersBefore = vi.getTimerCount();
+    render({ enabled: true });
+    const listeners = added.mock.calls.filter(([type]) => ACTIVITY.includes(type));
+    expect(listeners.map(([type]) => type)).toEqual(ACTIVITY);
+    expect(vi.getTimerCount()).toBeGreaterThan(timersBefore);
+    act(() => root.render(null));
+    for (const call of listeners) expect(removed).toHaveBeenCalledWith(...call);
+    expect(vi.getTimerCount()).toBe(timersBefore);
+    dispatch('pointerdown');
+    wait(60_000);
+    expect(onIdle).not.toHaveBeenCalled();
+    added.mockRestore();
+    removed.mockRestore();
   });
 
   it('does not count a new end as activity', () => {

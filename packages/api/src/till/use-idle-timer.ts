@@ -13,19 +13,30 @@ const ACTIVITY_EVENTS = [
 
 const LISTENER_OPTIONS = { capture: true, passive: true } as const;
 
+interface Moment {
+  wall: number;
+  monotonic: number;
+}
+
+function currentMoment(): Moment {
+  return { wall: Date.now(), monotonic: performance.now() };
+}
+
 export function useIdleTimer({
   enabled,
   idleMs = TILL_IDLE_MS,
   endsAt,
+  visit,
   onIdle,
 }: {
   enabled: boolean;
   idleMs?: number;
   endsAt?: number;
+  visit?: string;
   onIdle: () => void;
 }): void {
   const onIdleRef = useRef(onIdle);
-  const lastActivityRef = useRef<number | null>(null);
+  const visitRef = useRef<{ id?: string; start: Moment; lastActivity: Moment } | null>(null);
 
   useLayoutEffect(() => {
     onIdleRef.current = onIdle;
@@ -33,13 +44,28 @@ export function useIdleTimer({
 
   useEffect(() => {
     if (!enabled) {
-      lastActivityRef.current = null;
+      visitRef.current = null;
       return;
     }
-    let lastActivityAt = (lastActivityRef.current ??= Date.now());
+    if (visitRef.current === null || visitRef.current.id !== visit) {
+      const start = currentMoment();
+      visitRef.current = { id: visit, start, lastActivity: start };
+    }
+    const current = visitRef.current;
+    const lifetimeMs = endsAt === undefined ? undefined : endsAt - current.start.wall;
     let timeout: ReturnType<typeof setTimeout> | undefined;
 
-    const timeLeft = () => idleDeadline({ lastActivityAt, idleMs, endsAt }) - Date.now();
+    const timeLeftOn = (clock: keyof Moment, now: Moment) =>
+      idleDeadline({
+        lastActivityAt: current.lastActivity[clock],
+        idleMs,
+        endsAt: lifetimeMs === undefined ? undefined : current.start[clock] + lifetimeMs,
+      }) - now[clock];
+
+    const timeLeft = () => {
+      const now = currentMoment();
+      return Math.min(timeLeftOn('wall', now), timeLeftOn('monotonic', now));
+    };
 
     const stop = () => {
       clearTimeout(timeout);
@@ -58,8 +84,7 @@ export function useIdleTimer({
         flushSync(expire);
         return;
       }
-      lastActivityAt = Date.now();
-      lastActivityRef.current = lastActivityAt;
+      current.lastActivity = currentMoment();
     }
 
     const wake = () => {
@@ -74,5 +99,5 @@ export function useIdleTimer({
     timeout = setTimeout(wake, Math.max(timeLeft(), 0));
 
     return stop;
-  }, [enabled, idleMs, endsAt]);
+  }, [enabled, idleMs, endsAt, visit]);
 }

@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { pingOptions } from '../generated/@tanstack/react-query.gen';
 import type { AuthenticationResponse, PointOfSaleWithContainersResponse } from '../generated/types.gen';
 import { ApiError, unwrap } from '../http';
@@ -70,14 +70,20 @@ export function tillRenewalOptions(session: Pick<SessionContextValue, 'updateSes
   });
 }
 
-export function usePosSession(): PosSession {
+export function usePosSession(): { posSession: PosSession; unpair: () => void } {
   const session = useSession();
+  const { logout } = session;
   const [hadToken, setHadToken] = useState(() => getTokenFromStorage('pos_jwt_token') !== null);
   if (session.token !== null && !hadToken) setHadToken(true);
 
   useEffect(() => {
     if (session.token === null) clearExpiredTillToken();
   }, [session.token]);
+
+  const unpair = useCallback(() => {
+    logout();
+    setHadToken(false);
+  }, [logout]);
 
   const ping = useQuery({
     ...pingOptions(),
@@ -97,7 +103,7 @@ export function usePosSession(): PosSession {
 
   useQuery({ ...tillRenewalOptions(session), enabled: session.hydrated });
 
-  return resolvePosSession({
+  const posSession = resolvePosSession({
     token: session.token,
     hadToken,
     hydrationStatus: session.hydrationStatus,
@@ -106,4 +112,5 @@ export function usePosSession(): PosSession {
     pointOfSale: pointOfSaleId === undefined ? undefined : pointOfSale.data,
     pointOfSaleFailed: pointOfSale.isError,
   });
+  return { posSession, unpair };
 }
