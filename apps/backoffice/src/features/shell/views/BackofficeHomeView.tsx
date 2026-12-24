@@ -25,7 +25,10 @@ export function BackofficeHomeContent({ organs, groups }: BackofficeHomeContentP
   const visibleOrgans = activeOrgans(organs);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className="flex flex-col gap-6 lg:-mx-8 lg:-my-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-8 lg:py-6"
+      data-viewport-fit=""
+    >
       <PageHeader title={t('shell.title')} />
 
       {visibleOrgans.length > 0 ? (

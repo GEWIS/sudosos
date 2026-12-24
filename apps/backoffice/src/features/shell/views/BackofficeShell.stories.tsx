@@ -470,6 +470,8 @@ export const LoadedSuperAdmin: Story = {
     ]) {
       await expect(sidebar.getByText(label)).toBeVisible();
     }
+    const page = document.documentElement;
+    await expect(page.scrollHeight).toBe(page.clientHeight);
   },
 };
 
