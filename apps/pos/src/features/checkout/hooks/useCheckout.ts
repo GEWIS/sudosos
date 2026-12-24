@@ -8,6 +8,7 @@ import {
 } from '@sudosos/api';
 import { useCountdown, useLatest, useRotationTimer } from '@sudosos/ui';
 import { useState } from 'react';
+import { useIsCovered } from '../../../layouts/covered';
 import type { TillWorkspaceProps } from '../../../layouts/workspace';
 import { fullName } from './buyers.pure';
 import { cartTotalCents, decrementCartLine, type CartLine } from './cart.pure';
@@ -65,8 +66,10 @@ export function useCheckout({
 }: Pick<TillWorkspaceProps, 'pointOfSale' | 'person' | 'leave'>) {
   const selfService = current.useAuthentication;
   const { work } = useTill();
+  const isCovered = useIsCovered();
   const [picked, setPicked] = useState<PickedBuyer | null>(null);
   const [lockedBuyer, setLockedBuyer] = useState<PickedBuyer | null>(null);
+  if (selfService && (isCovered || person === null) && picked !== null) setPicked(null);
   const [filter, setFilter] = useState<ProductFilter>({ categoryId: null, search: '' });
   const [tooExpensive, setTooExpensive] = useState<TooExpensive | null>(null);
   const drafts = useDraft(selfService, () => setTooExpensive(null));
@@ -86,8 +89,14 @@ export function useCheckout({
     : null;
 
   const chosen = picked ?? (selfService && person ? buyerFrom(person) : null);
+  const isChargingOther =
+    selfService && person !== null && chosen !== null && chosen.id !== person.user.id;
   const buyerId = chosen?.id ?? null;
-  const { balanceCents, canGoIntoDebt, failed, reload: reloadBuyer } = useTillBuyer(buyerId);
+  const tillBuyer = useTillBuyer(isChargingOther ? null : buyerId);
+  const balanceCents = isChargingOther ? undefined : tillBuyer.balanceCents;
+  const canGoIntoDebt = isChargingOther ? undefined : tillBuyer.canGoIntoDebt;
+  const failed = isChargingOther ? false : tillBuyer.failed;
+  const reloadBuyer = tillBuyer.reload;
   const isLockedBuyer = lockedBuyer !== null && chosen?.id === lockedBuyer.id;
   const buyer: Buyer | null = chosen && { ...chosen, locked: isLockedBuyer, balanceCents, failed };
   const lockedBuyerName =
@@ -101,17 +110,17 @@ export function useCheckout({
   const tillSales = usePosSales(current.id);
   const buyerSales = useBuyerSales({
     posId: current.id,
-    buyerId,
+    buyerId: isChargingOther ? null : buyerId,
     person: selfService ? person : null,
   });
-  const shows = panelOf({ hasProducts, buyerId });
+  const shows = panelOf({ hasProducts, buyerId, hideBuyerHistory: isChargingOther });
   const { live, updatedAt } = tillSales;
   const { sales, failed: salesFailed } = shows === 'buyer-sales' ? buyerSales : tillSales;
   const panel: SalesPanel | { shows: 'order' } =
     shows === 'order' ? { shows } : { shows, sales, failed: salesFailed, live, updatedAt };
 
   const close = () => send({ type: 'close' });
-  const readBuyer = useLatest({ picked, lockedBuyer, buyerId, reloadBuyer });
+  const readBuyer = useLatest({ picked, lockedBuyer, buyerId, isChargingOther, reloadBuyer });
 
   const { newBalanceCents, startSale, stopChecking } = useSale({
     drafts,
@@ -122,13 +131,21 @@ export function useCheckout({
     addSale: tillSales.add,
     reloadBuyer: (onlyForId, onBalance) => {
       const currentBuyer = readBuyer();
-      if (onlyForId === undefined || currentBuyer.buyerId === onlyForId) {
+      if (
+        !currentBuyer.isChargingOther &&
+        (onlyForId === undefined || currentBuyer.buyerId === onlyForId)
+      ) {
         currentBuyer.reloadBuyer(onBalance);
       }
     },
     releaseBuyer: () => {
-      if (selfService) return true;
-      const fallback = readBuyer().lockedBuyer;
+      const currentBuyer = readBuyer();
+      if (selfService) {
+        const wasChargingOther = currentBuyer.isChargingOther;
+        setPicked(null);
+        return !wasChargingOther;
+      }
+      const fallback = currentBuyer.lockedBuyer;
       setPicked(fallback);
       return fallback !== null;
     },
@@ -157,6 +174,7 @@ export function useCheckout({
     order,
     buyer,
     lockedBuyerName,
+    isChargingOther,
     sale,
     panel,
     live: tillSales.live,
@@ -215,9 +233,14 @@ export function useCheckout({
     },
 
     pickBuyer: (next: PickedBuyer | null) => {
-      if (!mayChangeOrder(latestDraft().sale)) return;
+      const latest = latestDraft();
+      if (!mayChangeOrder(latest.sale) || (selfService && latest.sale.at === 'recorded')) return;
       close();
       setTooExpensive(null);
+      if (selfService && next && person && next.id === person.user.id) {
+        setPicked(null);
+        return;
+      }
       setPicked(next);
     },
     lockBuyer: () => {

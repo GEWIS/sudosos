@@ -87,7 +87,8 @@ describe('OrderHeader', () => {
     });
     const picker = buyerNode() as HTMLButtonElement;
     expect(picker.tagName).toBe('BUTTON');
-    expect(picker.textContent).toBe('Elias de Wit');
+    expect(picker.textContent).toContain('Elias de Wit');
+    expect(picker.textContent).toContain('Change');
     expect(picker.className).toContain('bg-primary/10');
     expect(queryButton('Link card')).toBeUndefined();
     click(picker);
@@ -100,7 +101,7 @@ describe('OrderHeader', () => {
       disabled: true,
       onPickBuyer,
     });
-    expect(buyerNode().textContent).toBe('No one');
+    expect(buyerNode().textContent).toContain('No one');
     expect((buyerNode() as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -503,6 +504,7 @@ describe('OrderRail', () => {
       order: { pointOfSale: null, lines: [] },
       buyer: null,
       lockedBuyerName: null,
+      isChargingOther: false,
       sale: { at: 'ordering' },
       panel: {
         shows: 'till-sales',

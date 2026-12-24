@@ -86,6 +86,10 @@ export function isTillAdmin(person: TillPerson): boolean {
   return canCheckOf(person)('authenticate', 'all', 'User', 'pointOfSale');
 }
 
+export function mayChargeOthers(person: TillPerson): boolean {
+  return canCheckOf(person)('create', 'all', 'Transaction');
+}
+
 export function mayUnpairTill(person: TillPerson, ownerId: number): boolean {
   const { user, organs } = person;
   return mayPairTill({ user, organs, can: canCheckOf(person) }, ownerId);

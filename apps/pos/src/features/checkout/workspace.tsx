@@ -1,3 +1,4 @@
+import { mayChargeOthers } from '@sudosos/api';
 import { useState, type ReactElement } from 'react';
 import { useIsCovered } from '../../layouts/covered';
 import type { TillWorkspaceProps } from '../../layouts/workspace';
@@ -97,6 +98,10 @@ export function TillWorkspace(props: TillWorkspaceProps) {
     checkout.stop();
     setIsPicking(true);
   };
+  const startCheckout = () => {
+    closePicker();
+    checkout.checkout();
+  };
 
   const screenOnTop = (): CheckoutViewProps['screen'] => {
     if (isPicking) {
@@ -104,7 +109,16 @@ export function TillWorkspace(props: TillWorkspaceProps) {
         checkout.pickBuyer(buyer);
         closePicker();
       };
-      const content = <BuyerPickerView onClose={closePicker} onPick={onPick} posId={posId} />;
+      const content = (
+        <BuyerPickerView
+          isChargingOther={checkout.isChargingOther}
+          onClose={closePicker}
+          onPick={onPick}
+          person={props.person}
+          posId={posId}
+          selfService={selfService}
+        />
+      );
       return { key: 'buyers', content };
     }
     const content = selfService
@@ -112,10 +126,11 @@ export function TillWorkspace(props: TillWorkspaceProps) {
       : staffedSaleScreen(checkout, posId, props.requestSignIn);
     return content && { key: checkout.sale, content };
   };
-  const mayPickBuyer = !selfService && !checkout.isSaleRunning;
-  const staffedCheckout = checkout.buyer ? checkout.checkout : pickBuyer;
-  const selfServiceCheckout =
-    checkout.sale.at === 'countdown' ? checkout.stop : checkout.checkout;
+  const mayPickBuyer =
+    !checkout.isSaleRunning &&
+    (!selfService || (props.person !== null && mayChargeOthers(props.person)));
+  const staffedCheckout = checkout.buyer ? startCheckout : pickBuyer;
+  const selfServiceCheckout = checkout.sale.at === 'countdown' ? checkout.stop : startCheckout;
 
   return (
     <>

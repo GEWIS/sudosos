@@ -7,13 +7,15 @@ import type {
   TillParting,
   TillPerson,
   TillWork,
+  UserSearchResponse,
 } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { container, pointOfSale, product } from './checkout.fixtures';
+import { Coverable } from '../../layouts/covered';
+import { container, foundBuyer, pointOfSale, product } from './checkout.fixtures';
 import en from './locales/en.json';
 import nl from './locales/nl.json';
 import { TillWorkspace } from './workspace';
@@ -22,9 +24,12 @@ const api = vi.hoisted(() => ({
   setWork: vi.fn<(work: TillWork) => void>(),
   add: vi.fn(),
   buyer: vi.fn(),
+  buyerSales: vi.fn(),
   reloadBuyer: vi.fn<(onBalance?: (cents: number | undefined) => void) => void>(),
   reloadPointOfSale: vi.fn(),
   record: vi.fn(),
+  staffedSearch: vi.fn(),
+  selfServiceSearch: vi.fn(),
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
@@ -32,10 +37,12 @@ vi.mock('@sudosos/api', async (original) => ({
   useTill: () => ({ work: 'none' }),
   useTillWork: () => api.setWork,
   usePosSales: () => ({ sales: [], failed: false, live: true, updatedAt: 0, add: api.add }),
-  useBuyerSales: () => ({ sales: [], failed: false }),
+  useBuyerSales: api.buyerSales,
   useTillBuyer: api.buyer,
   useReloadPointOfSale: () => api.reloadPointOfSale,
   useRecordSale: () => api.record,
+  useBuyerSearch: api.staffedSearch,
+  useSelfServiceBuyerSearch: api.selfServiceSearch,
 }));
 
 const i18n = createSudososI18n({ en: { checkout: en }, nl: { checkout: nl } });
@@ -49,7 +56,20 @@ const staffedTill = { ...selfServiceTill, useAuthentication: false };
 const mila = {
   token: 'mila-token',
   user: { id: 21, firstName: 'Mila', lastName: 'Visser' },
-} as TillPerson;
+  permissions: [{ action: 'create', relation: 'all', resource: 'Transaction', attributes: ['*'] }],
+} as unknown as TillPerson;
+const invoiceAccount = {
+  token: 'invoice-token',
+  user: { id: 25, firstName: 'Sponsor', lastName: 'BV' },
+  permissions: [{ action: 'create', relation: 'own', resource: 'Transaction', attributes: ['*'] }],
+} as unknown as TillPerson;
+const eliasRow = foundBuyer(20, 'Elias', 'de Wit', {
+  minutesAgo: 2,
+  nickname: 'Eli',
+  memberId: 13,
+  ofAge: false,
+});
+const milaRow = foundBuyer(21, 'Mila', 'Visser', { memberId: 21 });
 
 const sale: PosSale = {
   id: 9,
@@ -82,21 +102,36 @@ function mockReducedMotion(reduced: boolean) {
   );
 }
 
-function show({ selfService = true }: { selfService?: boolean } = {}) {
+function show({
+  selfService = true,
+  person = mila,
+  covered = false,
+}: { selfService?: boolean; person?: TillPerson | null; covered?: boolean } = {}) {
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <TillWorkspace
-          leave={leave}
-          openLinkCard={vi.fn()}
-          openSettings={vi.fn()}
-          person={mila}
-          pointOfSale={selfService ? selfServiceTill : staffedTill}
-          requestSignIn={vi.fn()}
-        />
+        <Coverable covered={covered}>
+          <TillWorkspace
+            leave={leave}
+            openLinkCard={vi.fn()}
+            openSettings={vi.fn()}
+            person={covered ? null : person}
+            pointOfSale={selfService ? selfServiceTill : staffedTill}
+            requestSignIn={vi.fn()}
+          />
+        </Coverable>
       </I18nextProvider>,
     );
   });
+}
+
+function answerSelfServiceSearch(buyers: UserSearchResponse[] | undefined) {
+  api.selfServiceSearch.mockImplementation((_person: TillPerson | null, search: string) => ({
+    buyers,
+    searched: buyers && search.trim(),
+    failed: false,
+    reload: vi.fn(),
+  }));
 }
 
 const queryButton = (name: string) =>
@@ -130,12 +165,14 @@ beforeEach(() => {
     sounds.push(this.src.split('/').at(-1) ?? '');
     return Promise.resolve();
   });
+  api.buyerSales.mockReturnValue({ sales: [], failed: false });
   api.buyer.mockReturnValue({
     balanceCents: 1000,
     canGoIntoDebt: true,
     failed: false,
     reload: api.reloadBuyer,
   });
+  answerSelfServiceSearch([eliasRow, milaRow]);
   api.record.mockImplementation(
     (attempt: SaleAttempt, person: TillPerson) =>
       new Promise<SaleOutcome>((resolve) => sent.push({ attempt, person, answer: resolve })),
@@ -300,5 +337,156 @@ describe('self-service countdown and sale', () => {
     expect(sounds).toEqual(['sale-failed.wav']);
     expect(host.querySelector('[role="alertdialog"]')).toBeNull();
     expect(leave).not.toHaveBeenCalled();
+  });
+});
+
+describe('self-service charging someone else', () => {
+  const buyerHeader = () => host.querySelector<HTMLElement>('[data-testid="buyer"]')!;
+  const picker = () => host.querySelector('[role="dialog"]');
+  const pickerRows = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid="buyer-row"]')];
+  const orderPanel = () => host.querySelector('[data-testid="order-panel"]')!;
+
+  it('opens the self-service picker without sales or age marks, isolates privacy, and switches back', () => {
+    api.buyerSales.mockReturnValue({
+      sales: [{ ...sale, id: 77, buyer: { id: 20, name: 'Elias de Wit' } }],
+      failed: false,
+    });
+    api.buyer.mockReturnValue({
+      balanceCents: 50,
+      canGoIntoDebt: false,
+      failed: false,
+      reload: api.reloadBuyer,
+    });
+    show();
+
+    expect(buyerHeader().tagName).toBe('BUTTON');
+    expect(queryButton('Link card')).toBeDefined();
+    click(buyerHeader());
+
+    expect(picker()).not.toBeNull();
+    expect(api.selfServiceSearch).toHaveBeenLastCalledWith(mila, '');
+    expect(api.staffedSearch).not.toHaveBeenCalled();
+    expect(picker()!.textContent).toContain('Recently charged');
+    expect(queryButton('Charge yourself')).toBeUndefined();
+    expect(queryButton('Clear buyer')).toBeUndefined();
+
+    const [firstRow] = pickerRows();
+    expect(firstRow!.textContent).toContain('Elias "Eli" de Wit');
+    expect(firstRow!.textContent).not.toContain('Cola Zero');
+    expect(firstRow!.textContent).not.toContain('Alice Jansen');
+    expect(firstRow!.textContent).not.toContain('min ago');
+    expect(firstRow!.className).not.toContain('border-l-primary');
+    expect(picker()!.querySelectorAll('[aria-label="Under 18"]')).toHaveLength(0);
+
+    click(firstRow!);
+
+    expect(picker()).toBeNull();
+    expect(queryButton('Link card')).toBeUndefined();
+    expect(buyerHeader().tagName).toBe('BUTTON');
+    expect(buyerHeader().textContent).toContain('Elias de Wit');
+    expect(buyerHeader().textContent).toContain('Change');
+    expect(buyerHeader().className).toContain('bg-primary/10');
+    expect(api.buyer).toHaveBeenLastCalledWith(null);
+    expect(api.buyerSales).toHaveBeenLastCalledWith({ posId: 7, buyerId: null, person: mila });
+    expect(orderPanel().textContent).not.toContain('Recent purchases');
+    expect(orderPanel().textContent).not.toContain('Elias de Wit');
+    expect(total()).not.toContain('Balance');
+    expect(total()).not.toContain('After purchase');
+    expect(total()).not.toContain('€0.50');
+    expect(tile('Cola').getAttribute('aria-disabled')).toBe('false');
+
+    click(tile('Cola'));
+    expect(total()).toContain('€1.10');
+    expect(total()).not.toContain('After purchase');
+
+    click(buyerHeader());
+    expect(queryButton('Charge yourself')).toBeDefined();
+    press('Charge yourself');
+
+    expect(picker()).toBeNull();
+    expect(buyerHeader().textContent).toBe('Mila');
+    expect(queryButton('Link card')).toBeDefined();
+    expect(api.buyer).toHaveBeenLastCalledWith(21);
+  });
+
+  it('closes the buyer picker at checkout, so nobody is picked while the sale counts down', async () => {
+    show();
+    click(tile('Cola'));
+    click(buyerHeader());
+    expect(picker()).not.toBeNull();
+
+    press('Checkout');
+    expect(picker()).toBeNull();
+    expect(button('Cancel (3)')).toBeDefined();
+
+    await wait(3_000);
+    expect(sent[0]!.attempt.request).toMatchObject({ from: 21, createdBy: 21 });
+  });
+
+  it('normalizes picking yourself from search back to self-service mode', () => {
+    show();
+    click(buyerHeader());
+    click(pickerRows()[0]!);
+    expect(queryButton('Link card')).toBeUndefined();
+
+    click(buyerHeader());
+    click(pickerRows()[1]!);
+    expect(buyerHeader().textContent).toBe('Mila');
+    expect(queryButton('Link card')).toBeDefined();
+  });
+
+  it('records the sale with from as the other buyer and createdBy as the signed-in member, without showing a new balance', async () => {
+    show();
+    click(buyerHeader());
+    click(pickerRows()[0]!);
+    click(tile('Cola'));
+    click(tile('Cola'));
+    press('Checkout');
+
+    await wait(3_000);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.person).toBe(mila);
+    expect(sent[0]!.attempt.request.from).toBe(20);
+    expect(sent[0]!.attempt.request.createdBy).toBe(21);
+
+    await answer({
+      kind: 'recorded',
+      sale: { ...sale, buyer: { id: 20, name: 'Elias de Wit' } },
+    });
+    expect(sounds).toEqual(['sale-recorded.wav']);
+    expect(api.reloadBuyer).not.toHaveBeenCalled();
+    expect(text()).toContain('Sale recorded: Elias de Wit, €2.20');
+    expect(text()).not.toContain('New balance');
+
+    await wait(2_000);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the self-service empty state when nobody has been charged before', () => {
+    answerSelfServiceSearch([]);
+    show();
+    click(buyerHeader());
+    expect(picker()!.textContent).toContain(
+      'You have not charged anyone else yet. Type a name to search.',
+    );
+  });
+
+  it('clears the picked buyer when the self-service till covers', () => {
+    show();
+    click(buyerHeader());
+    click(pickerRows()[0]!);
+    expect(buyerHeader().textContent).toContain('Elias de Wit');
+
+    show({ covered: true });
+    show({ covered: false });
+    expect(buyerHeader().textContent).toBe('Mila');
+    expect(queryButton('Link card')).toBeDefined();
+  });
+
+  it('prevents an account without create:all:Transaction from opening the buyer picker', () => {
+    show({ person: invoiceAccount });
+    expect(buyerHeader().tagName).toBe('DIV');
+    click(buyerHeader());
+    expect(picker()).toBeNull();
   });
 });

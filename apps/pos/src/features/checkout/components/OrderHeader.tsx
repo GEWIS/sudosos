@@ -37,7 +37,7 @@ export function OrderHeader({
           <Button
             className="flex h-[50px] w-full min-w-0 touch-manipulation items-center justify-between gap-2.5 rounded-[10px] border-2 border-primary bg-primary/10 px-4 text-base font-bold text-accent-text hover:bg-primary/15"
             data-testid="buyer"
-            disabled={disabled}
+            disabled={disabled || !onPickBuyer}
             onClick={onPickBuyer}
             variant="outline"
           >
@@ -45,7 +45,10 @@ export function OrderHeader({
               <UserRound aria-hidden="true" className="size-[18px] shrink-0" />
               <span className="min-w-0 truncate">{buyer?.name ?? t('checkout.order.noOne')}</span>
             </span>
-            <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold">
+              <span>{t('checkout.order.change')}</span>
+              <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+            </span>
           </Button>
         </div>
       );
@@ -77,13 +80,19 @@ export function OrderHeader({
         ) : null}
         {onPickBuyer ? (
           <Button
-            className={cn(selfBuyerClass, 'touch-manipulation hover:bg-background active:scale-95')}
+            className={cn(
+              selfBuyerClass,
+              'justify-between touch-manipulation hover:bg-background active:scale-95',
+            )}
             data-testid="buyer"
             disabled={disabled}
             onClick={onPickBuyer}
             variant="outline"
           >
-            {selfBuyerContent}
+            <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+              {selfBuyerContent}
+            </span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           </Button>
         ) : (
           <div className={selfBuyerClass} data-testid="buyer">
