@@ -36,7 +36,15 @@ describe('POS cart.pure', () => {
     expect(cartTotalCents(lines)).toBe(2 * 100 + 3 * 150);
   });
 
-  it('removes lines when decremented to zero', () => {
+  it('removes lines when decremented to zero and keeps lines with remaining count', () => {
     expect(decrementCartLine([beer, cola], beer, 1)).toEqual([cola]);
+    expect(decrementCartLine([beer, cola], cola, 1)).toEqual([beer, { ...cola, count: 1 }]);
+  });
+
+  it('ignores non-positive additions and decrements', () => {
+    expect(addCartLine([cola], { ...beer, count: 0 })).toEqual([cola]);
+    expect(addCartLine([cola], { ...beer, count: -2 })).toEqual([cola]);
+    expect(decrementCartLine([cola], cola, 0)).toEqual([cola]);
+    expect(decrementCartLine([cola], cola, -1)).toEqual([cola]);
   });
 });

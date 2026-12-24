@@ -1,6 +1,23 @@
-import { LiveProvider, TillProvider, useSession } from '@sudosos/api';
+import { LiveProvider, TillProvider, useSession, useTill } from '@sudosos/api';
+import { isGewisTheme, useApplyTheme, type GewisTheme } from '@sudosos/ui';
 import { Outlet } from '@tanstack/react-router';
 import type { ComponentType, ReactNode } from 'react';
+
+const DEFAULT_TILL_THEME: GewisTheme = 'sudosos-red';
+
+function TillThemeSync() {
+  const { posSession, pointOfSale } = useTill();
+  const theme: GewisTheme | null =
+    pointOfSale !== null
+      ? isGewisTheme(pointOfSale.theme)
+        ? pointOfSale.theme
+        : DEFAULT_TILL_THEME
+      : posSession.state === 'unpaired'
+        ? DEFAULT_TILL_THEME
+        : null;
+  useApplyTheme(theme);
+  return null;
+}
 
 interface FeatureGateModule {
   TillGate?: ComponentType<{ children: ReactNode }>;
@@ -23,7 +40,10 @@ export function TillShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <LiveProvider token={token}>
-        <TillProvider>{gated}</TillProvider>
+        <TillProvider>
+          <TillThemeSync />
+          {gated}
+        </TillProvider>
       </LiveProvider>
     </div>
   );

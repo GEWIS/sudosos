@@ -67,6 +67,7 @@ function Probe() {
 let host: HTMLDivElement;
 let root: Root;
 let offline = false;
+let posTheme: string | null = null;
 
 async function flush(ms = 0): Promise<void> {
   await act(async () => {
@@ -118,6 +119,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   offline = false;
+  posTheme = null;
+  document.documentElement.dataset.theme = 'sudosos-red';
   localStorage.clear();
 
   vi.stubGlobal(
@@ -158,6 +161,7 @@ beforeEach(() => {
           id: 5,
           name: 'Bar',
           useAuthentication: true,
+          theme: posTheme,
           owner: { id: 1, firstName: 'Borrelcommissie', lastName: '' },
         });
       }
@@ -212,5 +216,28 @@ describe('TillLayout', () => {
     offline = false;
     await flush(10_000);
     expect(host.textContent).toContain('Locked screen');
+  });
+
+  it('applies the point of sale organ theme and resets to sudosos-red when unknown or unpaired', async () => {
+    posTheme = 'grolsch-green';
+    mountShell(true);
+    await flush(100);
+    expect(document.documentElement.dataset.theme).toBe('grolsch-green');
+
+    posTheme = 'ivv-navy';
+    await flush(60_000);
+    expect(document.documentElement.dataset.theme).toBe('ivv-navy');
+
+    posTheme = 'unknown-theme';
+    await flush(60_000);
+    expect(document.documentElement.dataset.theme).toBe('sudosos-red');
+
+    document.documentElement.dataset.theme = 'grolsch-green';
+    act(() => root.unmount());
+    root = createRoot(host);
+    localStorage.clear();
+    mountShell(false);
+    await flush(100);
+    expect(document.documentElement.dataset.theme).toBe('sudosos-red');
   });
 });

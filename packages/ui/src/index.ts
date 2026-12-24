@@ -121,6 +121,7 @@ export {
   type SelectTriggerProps,
 } from './components/Select';
 export { Skeleton, type SkeletonProps } from './components/Skeleton';
+export { SlidingPillTrack, type SlidingPillTrackProps } from './components/SlidingPillTrack';
 export { Stepper, type StepperProps, type StepperStep } from './components/Stepper';
 export { Collapse, collapseEase, type CollapseProps } from './components/Collapse';
 export {
@@ -144,11 +145,12 @@ export {
 } from './components/Tabs';
 export { cn } from './lib/cn';
 export { useCountdown, useLatest, useRepeat } from './lib/use-countdown';
-export { useFlight } from './lib/use-flight';
+export { useFlight, type FlightTarget } from './lib/use-flight';
 export { useMediaQuery } from './lib/use-media-query';
 export { useRotationTimer } from './lib/use-rotation-timer';
 export { useSound } from './lib/use-sound';
 export { useNow, useToday } from './lib/use-today';
+export { useViewTransitionValue } from './lib/use-view-transition-value';
 export { useWindowKeys } from './lib/use-window-keys';
 export {
   EURO_SYMBOL,
@@ -172,6 +174,7 @@ export {
   type RouterLocationSnapshot,
   type RouterViewTransitionOptions,
   type TabTransitionType,
+  type TillTransitionType,
   type ViewTransitionType,
 } from './lib/view-transitions';
 export {

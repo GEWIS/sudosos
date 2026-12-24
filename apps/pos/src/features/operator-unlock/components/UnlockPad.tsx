@@ -9,6 +9,7 @@ import { Keypad } from './Keypad';
 export interface UnlockPadProps {
   unlock: Pick<Unlock, 'keypad' | 'status' | 'press' | 'selectField'>;
   selfService: boolean;
+  compact?: boolean;
 }
 
 const failureTexts = {
@@ -36,7 +37,7 @@ function Field({
     <button
       aria-pressed={active}
       className={cn(
-        'relative h-24 w-full cursor-pointer touch-manipulation overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        'relative w-full cursor-pointer touch-manipulation overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         className,
       )}
       data-testid={`${name}-field`}
@@ -52,13 +53,25 @@ function Field({
 
 const box = 'rounded-lg border-2 bg-muted transition-colors duration-100';
 
-function InFieldStatus({ status, selfService }: { status: UnlockStatus; selfService: boolean }) {
+function InFieldStatus({
+  status,
+  selfService,
+  compact = false,
+}: {
+  status: Exclude<UnlockStatus, 'typing'>;
+  selfService: boolean;
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
-  if (status === 'typing') return null;
+  const overlayRadius = compact ? 'pointer-events-none rounded-xl' : 'rounded-lg';
   if (status === 'checking') {
     return (
       <span
-        className="absolute inset-0 flex items-center justify-center gap-3 rounded-lg border-2 border-border bg-muted/95 px-4 text-xl text-muted-foreground"
+        className={cn(
+          'absolute inset-0 flex items-center justify-center gap-3 border-2 border-border bg-muted/95 px-4 text-muted-foreground',
+          compact ? 'text-lg' : 'text-xl',
+          overlayRadius,
+        )}
         role="status"
       >
         <LoaderCircle aria-hidden="true" className="size-6 shrink-0 motion-safe:animate-spin" />
@@ -72,7 +85,10 @@ function InFieldStatus({ status, selfService }: { status: UnlockStatus; selfServ
       : t(`operator-unlock.message.${failureTexts[status]}`);
   return (
     <span
-      className="absolute inset-0 flex items-center gap-2.5 rounded-lg border-2 border-destructive bg-destructive-bg px-3.5 py-2 text-left text-foreground"
+      className={cn(
+        'absolute inset-0 flex items-center gap-2.5 border-2 border-destructive bg-destructive-bg px-3.5 py-2 text-left text-foreground',
+        overlayRadius,
+      )}
       role="status"
     >
       <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
@@ -95,7 +111,7 @@ function InFieldStatus({ status, selfService }: { status: UnlockStatus; selfServ
   );
 }
 
-export function UnlockPad({ unlock, selfService }: UnlockPadProps) {
+export function UnlockPad({ unlock, selfService, compact = false }: UnlockPadProps) {
   const { t } = useTranslation();
   const { keypad, status, press, selectField } = unlock;
   const onPin = keypad.field === 'pin';
@@ -103,6 +119,90 @@ export function UnlockPad({ unlock, selfService }: UnlockPadProps) {
   const statusInPin =
     status !== 'typing' &&
     (onPin ? status === 'checking' || keypad.pin.length === 0 : keypad.number.length > 0);
+
+  if (compact) {
+    const showStatus = status !== 'typing' && (statusInNumber || (statusInPin && onPin));
+    return (
+      <div className="flex w-full flex-col gap-4">
+        <div className="relative flex flex-col gap-2.5">
+          <Field
+            active={!onPin}
+            className={cn(
+              'grid h-14 grid-cols-[1.25rem_1fr_1.25rem] items-center gap-3 rounded-xl border-2 px-4 text-center transition-colors duration-100',
+              !onPin ? 'border-primary bg-card' : 'border-border bg-muted',
+            )}
+            name="number"
+            onSelect={selectField}
+          >
+            <UserRound
+              aria-hidden="true"
+              className={cn(
+                'size-5 shrink-0 transition-colors duration-100',
+                !onPin ? 'text-accent-text' : 'text-muted-foreground',
+              )}
+            />
+            <span className="flex min-w-0 items-center justify-center">
+              <span
+                className={cn(
+                  'text-2xl font-semibold tracking-wider whitespace-nowrap tabular-nums',
+                  keypad.number.length === 0 && 'sr-only',
+                )}
+                data-testid="number-value"
+              >
+                {keypad.number}
+              </span>
+              {keypad.number.length === 0 ? (
+                <span aria-hidden="true" className="text-base font-medium text-muted-foreground">
+                  {t('operator-unlock.pad.number')}
+                </span>
+              ) : null}
+            </span>
+          </Field>
+          <Field
+            active={onPin}
+            className={cn(
+              'grid h-14 grid-cols-[1.25rem_1fr_1.25rem] items-center gap-3 rounded-xl border-2 px-4 transition-colors duration-100',
+              onPin ? 'border-primary bg-card' : 'border-border bg-muted',
+            )}
+            name="pin"
+            onSelect={selectField}
+          >
+            <KeyRound
+              aria-hidden="true"
+              className={cn(
+                'size-5 shrink-0 transition-colors duration-100',
+                onPin ? 'text-accent-text' : 'text-muted-foreground',
+              )}
+            />
+            <span className="sr-only">
+              {t('operator-unlock.pad.pinTyped', { typed: keypad.pin.length, length: PIN_LENGTH })}
+            </span>
+            <span aria-hidden="true" className="flex items-center justify-center gap-3">
+              {Array.from({ length: PIN_LENGTH }, (_, index) => (
+                <span
+                  className={cn(
+                    'grid size-8 place-items-center rounded-lg border-2 transition-colors duration-100',
+                    onPin && index === keypad.pin.length
+                      ? 'border-primary bg-card'
+                      : 'border-border bg-muted/60',
+                  )}
+                  key={index}
+                >
+                  {index < keypad.pin.length ? (
+                    <span className="size-3 rounded-full bg-foreground" data-testid="pin-dot" />
+                  ) : null}
+                </span>
+              ))}
+            </span>
+          </Field>
+          {showStatus ? (
+            <InFieldStatus compact selfService={selfService} status={status} />
+          ) : null}
+        </div>
+        <Keypad busy={status === 'checking'} compact onPress={press} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex w-[309px] flex-col">
@@ -130,6 +230,7 @@ export function UnlockPad({ unlock, selfService }: UnlockPadProps) {
           <Field
             active={!onPin}
             className={cn(
+              'h-24',
               statusInNumber ? 'rounded-lg' : box,
               !statusInNumber && (onPin ? 'border-border opacity-60' : 'border-ring'),
             )}
@@ -147,7 +248,7 @@ export function UnlockPad({ unlock, selfService }: UnlockPadProps) {
           <Field
             active={onPin}
             className={cn(
-              'grid grid-cols-4 gap-3 rounded-lg',
+              'grid h-24 grid-cols-4 gap-3 rounded-lg',
               !onPin && !statusInPin && 'opacity-60',
             )}
             name="pin"

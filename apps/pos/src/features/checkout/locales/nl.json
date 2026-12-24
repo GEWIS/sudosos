@@ -6,6 +6,7 @@
     "empty": "Geen producten gevonden."
   },
   "products": {
+    "all": "Alle",
     "label": "Producten",
     "categories": "Categorieën",
     "promo": "Promo",
@@ -18,10 +19,13 @@
     "for": "Bestelling voor",
     "noOne": "Niemand",
     "lock": "Houd deze koper na de verkoop",
+    "returnsTo": "Terug naar {{buyer}}",
+    "returnToLocked": "Terug naar vergrendelde koper {{buyer}}",
     "label": "Huidige bestelling",
     "remove": "Eén {{product}} minder",
     "add": "Eén {{product}} erbij",
     "total": "Totaal",
+    "balance": "Saldo",
     "afterPurchase": "Na aankoop",
     "balanceLoading": "Saldo laden",
     "balanceFailed": "Saldo onbekend",
@@ -29,8 +33,10 @@
   },
   "buyers": {
     "label": "Kies een koper",
+    "back": "Terug",
     "close": "Sluiten",
     "search": "Naam of nummer",
+    "clear": "Koper wissen",
     "noOne": "Kies niemand",
     "recent": "Laatste kopers",
     "results": "Zoekresultaten",
@@ -45,6 +51,7 @@
   },
   "cashiers": {
     "label": "Wie verkoopt?",
+    "back": "Terug",
     "close": "Sluiten",
     "others": "Andere verkopers",
     "loading": "Namen laden",

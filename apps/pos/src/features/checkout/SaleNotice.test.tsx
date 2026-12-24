@@ -203,12 +203,12 @@ describe('sending a sale', () => {
     click(tile('Cola'));
     press('Charge someone');
     expect(host.querySelector('[data-testid="buyer-row"]')).not.toBeNull();
-    press('Close');
+    press('Back');
     pickBuyer('Elias');
     press('Checkout');
     expect(isPickingCashier()).toBe(true);
     expect(sent).toHaveLength(0);
-    press('Close');
+    press('Back');
     expect(isPickingCashier()).toBe(false);
     expect(lines()).toHaveLength(1);
   });
@@ -337,6 +337,38 @@ describe('a recorded sale', () => {
     expect(api.reloadBuyer).toHaveBeenCalledTimes(1);
   });
 
+  it('returns to the locked fallback buyer after a sale for another buyer', async () => {
+    show();
+    pickBuyer('Elias');
+    press('Keep this buyer after the sale');
+    orderFor('Mila', 'Cola');
+    expect(buyer()).toContain('Mila Visser');
+    expect(buyer()).toContain('Returns to Elias de Wit');
+    expect(button('Return to locked buyer Elias de Wit').getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    chargeAs('Alice Jansen');
+    await answer({
+      kind: 'recorded',
+      sale: { ...sale, id: 2, buyer: { id: 21, name: 'Mila Visser' } },
+    });
+    expect(buyer()).toBe('Elias de Wit');
+    expect(button('Keep this buyer after the sale').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('cancels the cashier picker and returns to the locked buyer when lock is tapped while overriding', () => {
+    show();
+    pickBuyer('Elias');
+    press('Keep this buyer after the sale');
+    orderFor('Mila', 'Cola');
+    press('Checkout');
+    expect(isPickingCashier()).toBe(true);
+    press('Return to locked buyer Elias de Wit');
+    expect(isPickingCashier()).toBe(false);
+    expect(buyer()).toBe('Elias de Wit');
+    expect(button('Keep this buyer after the sale').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('does not reload a buyer that was released after the sale', async () => {
     show();
     sellCola();
@@ -448,7 +480,7 @@ describe('a refused sale', () => {
     expect(sent[1]!.attempt.request.createdBy).toBe(41);
     expect(sent[1]!.attempt.key).not.toBe(sent[0]!.attempt.key);
     await answer(refusedFor('not-cashier'));
-    press('Close');
+    press('Back');
     expect(isPickingCashier()).toBe(false);
     expect(lines()).toHaveLength(1);
   });
@@ -671,6 +703,39 @@ describe('a sale without an answer', () => {
     expect(text()).toContain('Sign in again to go on');
     await wait(30_000);
     expect(sent).toHaveLength(2);
+  });
+
+  it('ignores a stale refusal after stopping and skips reloading when another buyer is picked', async () => {
+    await loseAnswer();
+    await wait(3_000);
+    press('Stop checking');
+    api.reloadBuyer.mockClear();
+
+    pickBuyer('Mila');
+    await answer(recorded, 1);
+    expect(api.reloadBuyer).not.toHaveBeenCalled();
+
+    orderFor('Elias', 'Cola');
+    chargeAs('Alice Jansen');
+    await answer(noAnswer);
+    await wait(3_000);
+    press('Stop checking');
+    api.reloadBuyer.mockClear();
+    await answer(refusedFor('insufficient-balance'));
+    expect(api.reloadBuyer).not.toHaveBeenCalled();
+  });
+
+  it('reloads a locked buyer balance on a staffed till without showing a self-service balance banner', async () => {
+    api.reloadBuyer.mockImplementation((onBalance?: (cents: number | undefined) => void) => {
+      onBalance?.(1890);
+    });
+    show();
+    orderFor('Elias', 'Cola');
+    press('Keep this buyer after the sale');
+    chargeAs('Alice Jansen');
+    await answer(recorded);
+    expect(api.reloadBuyer).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain('New balance');
   });
 
   it('starts no new order on the till', async () => {

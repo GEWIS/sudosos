@@ -300,14 +300,16 @@ describe('searching', () => {
 
   it('shows fewer tiles for a name, and all of them after closing the search', () => {
     show();
+    const field = host.querySelector<HTMLInputElement>('input[aria-label="Product name"]')!;
     expect(tiles()).toEqual(['Apple Juice', 'Cola']);
-    click(button('Search products'));
+    act(() => field.focus());
     search('col');
     expect(tiles()).toEqual(['Cola']);
     click(button('Close search'));
     expect(tiles()).toEqual(['Apple Juice', 'Cola']);
-    click(button('Search products'));
-    expect(host.querySelector('input')!.value).toBe('');
+    expect(field.value).toBe('');
+    click(button('Close search'));
+    expect(button('Close search').getAttribute('aria-hidden')).toBe('true');
   });
 
   it('filters on a category, and shows all tiles after a second tap', () => {
@@ -324,7 +326,7 @@ describe('searching', () => {
 describe('the buttons around the order', () => {
   it('lets a member sign out, open Settings and link a card', () => {
     show({ selfService: true });
-    expect(text()).toContain('Mila Visser');
+    expect(host.querySelector('[data-testid="buyer"]')!.textContent).toBe('Mila');
     click(button('Sign out'));
     click(button('Settings'));
     click(button('Link card'));
@@ -353,7 +355,7 @@ describe('the buttons around the order', () => {
     show({ selfService: true });
     click(tile('Cola'));
     expect(queryButton('Checkout')).toBeDefined();
-    expect(queryButton('Mila Visser')).toBeUndefined();
+    expect(queryButton('Mila')).toBeUndefined();
   });
 });
 
@@ -369,5 +371,19 @@ describe('a card held against the reader', () => {
   it('is left to the keypad while the checkout is covered', () => {
     show({ covered: true });
     expect(tapCard().some((event) => event.defaultPrevented)).toBe(false);
+  });
+});
+
+describe('view-transition markers', () => {
+  it('marks card, pane, and rail only while the checkout is visible', () => {
+    show({ covered: false });
+    expect(host.querySelectorAll('[data-sudosos-till-card]').length).toBe(1);
+    expect(host.querySelectorAll('[data-sudosos-till-pane]').length).toBe(1);
+    expect(host.querySelectorAll('[data-sudosos-till-rail]').length).toBe(1);
+
+    show({ covered: true });
+    expect(host.querySelectorAll('[data-sudosos-till-card]').length).toBe(0);
+    expect(host.querySelectorAll('[data-sudosos-till-pane]').length).toBe(0);
+    expect(host.querySelectorAll('[data-sudosos-till-rail]').length).toBe(0);
   });
 });

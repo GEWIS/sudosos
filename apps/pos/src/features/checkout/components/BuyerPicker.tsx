@@ -1,15 +1,22 @@
 import type { useBuyerSearch, UserSearchResponse } from '@sudosos/api';
 import { Button, cn, Input, Skeleton, useNow } from '@sudosos/ui';
-import { X } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fullName, isRecent, mayBuy, saleAge } from '../hooks/buyers.pure';
+import { fullName, mayBuy, recencyTier, saleAge, type RecencyTier } from '../hooks/buyers.pure';
 import type { Checkout } from '../hooks/useCheckout';
 import { AgeMark } from './AgeMark';
 import { focusWhileOpen } from './focus-while-open';
 
 const SKELETON_ROWS = 8;
 const MAX_SEARCH_LENGTH = 100;
+
+const RECENCY_PILL: Record<RecencyTier, string> = {
+  hot: 'rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-primary-foreground',
+  warm: 'rounded-full border border-warning/35 bg-warning/5 px-3 py-1 text-xs font-bold text-warning',
+  today: 'rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground',
+  old: 'text-xs font-semibold text-muted-foreground',
+};
 
 export interface BuyerPickerProps extends ReturnType<typeof useBuyerSearch> {
   search: string;
@@ -18,34 +25,15 @@ export interface BuyerPickerProps extends ReturnType<typeof useBuyerSearch> {
   onClose: () => void;
 }
 
-function LatestSale({
-  sale,
-  now,
-}: {
-  sale: NonNullable<UserSearchResponse['latestTransaction']>;
-  now: number;
-}) {
-  const { t, i18n } = useTranslation();
+function BuyerName({ buyer }: { buyer: UserSearchResponse }) {
+  const { firstName, lastName, nickname } = buyer;
+  if (!nickname) return <>{fullName(buyer)}</>;
   return (
-    <span className="min-w-0 flex-1 text-sm leading-5">
-      <span className="flex items-center gap-2">
-        <span
-          className={cn(
-            'shrink-0 whitespace-nowrap',
-            isRecent(sale.createdAt, now) &&
-              'rounded-full bg-primary px-2 font-bold text-primary-foreground',
-          )}
-        >
-          {saleAge(sale.createdAt, now, i18n.language)}
-        </span>{' '}
-        <span className="truncate text-muted-foreground">
-          {t('checkout.sales.by', { cashier: fullName(sale.createdBy) })}
-        </span>
-      </span>{' '}
-      <span className="block truncate">
-        {sale.products.map((product) => t('checkout.sales.product', { ...product })).join(', ')}
-      </span>
-    </span>
+    <>
+      {firstName ? `${firstName} ` : null}
+      <span className="font-medium text-muted-foreground">{`"${nickname}"`}</span>
+      {lastName ? ` ${lastName}` : null}
+    </>
   );
 }
 
@@ -58,15 +46,20 @@ function BuyerRow({
   now: number;
   onPick: (buyer: UserSearchResponse) => void;
 }) {
-  const { t } = useTranslation();
-  const { nickname, memberId, ofAge, latestTransaction } = buyer;
+  const { t, i18n } = useTranslation();
+  const { memberId, ofAge, latestTransaction } = buyer;
   const isAllowed = mayBuy(buyer);
+  const tier = latestTransaction ? recencyTier(latestTransaction.createdAt, now) : null;
   return (
     <button
       aria-disabled={!isAllowed}
       className={cn(
-        'flex h-[52px] w-full cursor-pointer touch-manipulation items-center gap-4 rounded-lg border border-border bg-card px-4 text-left shadow-sm select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-muted',
-        !isAllowed && 'cursor-not-allowed bg-muted text-muted-foreground shadow-none',
+        'flex min-h-[72px] w-full cursor-pointer touch-manipulation items-center gap-4 rounded-xl border border-border bg-card px-[18px] py-3 text-left transition-transform duration-100 select-none hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.99] motion-reduce:active:scale-100',
+        isAllowed &&
+          tier === 'hot' &&
+          'border-primary/35 border-l-4 border-l-primary bg-primary/5 hover:bg-primary/10',
+        !isAllowed &&
+          'cursor-not-allowed bg-muted text-muted-foreground hover:bg-muted active:scale-100',
       )}
       data-testid="buyer-row"
       onClick={() => {
@@ -74,22 +67,44 @@ function BuyerRow({
       }}
       type="button"
     >
-      <span className="min-w-0 flex-1 leading-5">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-base font-semibold" data-testid="buyer-name">
-            {fullName(buyer)}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-nowrap items-center gap-2 overflow-hidden">
+          <span className="min-w-0 truncate text-[15.5px] font-bold" data-testid="buyer-name">
+            <BuyerName buyer={buyer} />
           </span>{' '}
-          {nickname ? <span className="max-w-32 shrink-0 truncate text-sm">“{nickname}”</span> : null}{' '}
+          {memberId === undefined ? null : (
+            <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
+              {memberId}
+            </span>
+          )}{' '}
           {ofAge ? null : <AgeMark />}
         </span>{' '}
-        <span className="block truncate text-sm">
-          <span className="text-muted-foreground tabular-nums">{memberId}</span>{' '}
-          {isAllowed ? null : (
-            <span className="font-semibold">{t('checkout.buyers.notAccepted')}</span>
-          )}
-        </span>
+        {!isAllowed ? (
+          <span className="block truncate text-[13.5px] font-semibold text-destructive">
+            {t('checkout.buyers.notAccepted')}
+          </span>
+        ) : latestTransaction ? (
+          <span className="block truncate text-[13.5px] text-muted-foreground">
+            <span>
+              {latestTransaction.products
+                .map((product) => t('checkout.sales.product', { ...product }))
+                .join(', ')}
+            </span>{' '}
+            <span
+              aria-hidden="true"
+              className="mx-1 inline-block size-1 rounded-full bg-current align-middle opacity-50"
+            />{' '}
+            <span>
+              {t('checkout.sales.by', { cashier: fullName(latestTransaction.createdBy) })}
+            </span>
+          </span>
+        ) : null}
       </span>{' '}
-      {latestTransaction ? <LatestSale now={now} sale={latestTransaction} /> : null}
+      {latestTransaction && tier ? (
+        <span className={cn('shrink-0 whitespace-nowrap', RECENCY_PILL[tier])}>
+          {saleAge(latestTransaction.createdAt, now, i18n.language)}
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -97,13 +112,19 @@ function BuyerRow({
 function LoadingBuyers() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-3" role="status">
+    <div
+      className="flex flex-col gap-2.5 transition-opacity duration-150 delay-150 starting:opacity-0"
+      role="status"
+    >
       <span className="sr-only">{t('checkout.buyers.loading')}</span>
-      {Array.from({ length: SKELETON_ROWS }, (_, index) => (
-        <div data-testid="buyer-skeleton" key={index}>
-          <Skeleton className="h-[52px]" />
-        </div>
-      ))}
+      <Skeleton className="h-4 w-28 rounded" />
+      <div className="flex flex-col gap-2.5">
+        {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+          <div data-testid="buyer-skeleton" key={index}>
+            <Skeleton className="h-[72px] rounded-xl" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -139,17 +160,20 @@ function Results({
       </p>
     );
   }
+  const label = t(searched ? 'checkout.buyers.results' : 'checkout.buyers.recent');
   return (
-    <ul
-      aria-label={t(searched ? 'checkout.buyers.results' : 'checkout.buyers.recent')}
-      className="flex flex-col gap-3"
-    >
-      {buyers.map((buyer) => (
-        <li key={buyer.id}>
-          <BuyerRow buyer={buyer} now={now} onPick={onPick} />
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-2.5">
+      <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase">
+        {label}
+      </h2>
+      <ul aria-label={label} className="flex flex-col gap-2.5">
+        {buyers.map((buyer) => (
+          <li key={buyer.id}>
+            <BuyerRow buyer={buyer} now={now} onPick={onPick} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -175,54 +199,60 @@ export function BuyerPicker({
   };
 
   return (
-    <div aria-label={t('checkout.buyers.label')} role="dialog">
+    <div
+      aria-label={t('checkout.buyers.label')}
+      className="flex h-full min-h-0 flex-1 flex-col gap-4"
+      role="dialog"
+    >
       <div
+        className="flex h-full min-h-0 flex-1 flex-col gap-4"
         onKeyDown={(event) => {
           if (event.key === 'Escape') onClose();
         }}
         role="presentation"
       >
-        <Button
-          aria-label={t('checkout.buyers.close')}
-          className="absolute top-[75px] left-[67px] h-12 w-14 touch-manipulation p-0"
-          onClick={onClose}
-        >
-          <X aria-hidden="true" className="size-8" />
-        </Button>
-        <Input
-          aria-label={t('checkout.buyers.search')}
-          autoComplete="off"
-          className="absolute top-[75px] left-[139px] h-12 w-[195px] text-lg"
-          enterKeyHint="search"
-          maxLength={MAX_SEARCH_LENGTH}
-          onChange={(event) => onSearch(event.target.value)}
-          onKeyDown={pickFirstRow}
-          placeholder={t('checkout.buyers.search')}
-          ref={focusWhileOpen}
-          spellCheck={false}
-          value={search}
-        />
-        <Button
-          className="absolute top-[75px] left-[350px] h-12 w-[145px] touch-manipulation px-2 text-lg font-normal whitespace-nowrap"
-          onClick={() => onPick(null)}
-        >
-          {t('checkout.buyers.noOne')}
-        </Button>
-        <p
-          className="absolute top-[75px] left-[515px] text-base leading-[48px] text-muted-foreground"
-          role="status"
-        >
-          {buyers && !isCurrent && !failed ? (
-            <span className="transition-opacity delay-300 starting:opacity-0">
-              {t('checkout.buyers.searching')}
-            </span>
-          ) : null}
-        </p>
+        <div className="flex h-12 shrink-0 items-center gap-3 pr-14">
+          <Button
+            className="h-12 shrink-0 touch-manipulation gap-1.5 rounded-[10px] bg-muted px-3.5 text-[15px] font-semibold text-foreground"
+            onClick={onClose}
+            variant="secondary"
+          >
+            <ChevronLeft aria-hidden="true" className="size-5" />
+            <span>{t('checkout.buyers.back')}</span>
+          </Button>
+          <Input
+            aria-label={t('checkout.buyers.search')}
+            autoComplete="off"
+            className="h-12 w-[280px] shrink-0 rounded-[10px] border-2 border-primary bg-card text-base font-medium"
+            enterKeyHint="search"
+            maxLength={MAX_SEARCH_LENGTH}
+            onChange={(event) => onSearch(event.target.value)}
+            onKeyDown={pickFirstRow}
+            placeholder={t('checkout.buyers.search')}
+            ref={focusWhileOpen}
+            spellCheck={false}
+            value={search}
+          />
+          <Button
+            className="h-12 shrink-0 touch-manipulation rounded-[10px] bg-card px-4 text-sm font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground"
+            onClick={() => onPick(null)}
+            variant="outline"
+          >
+            {t('checkout.buyers.clear')}
+          </Button>
+          <p className="text-sm text-muted-foreground" role="status">
+            {buyers && !isCurrent && !failed ? (
+              <span className="transition-opacity delay-300 starting:opacity-0">
+                {t('checkout.buyers.searching')}
+              </span>
+            ) : null}
+          </p>
+        </div>
         <div
           aria-busy={!isCurrent && !failed}
-          className="absolute top-[135px] right-[419px] bottom-[116px] left-[59px] overflow-x-hidden overflow-y-auto overscroll-contain p-2"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pr-1"
           data-testid="buyer-results"
-          key={searched}
+          key={searched ?? ''}
         >
           <Results {...found} onPick={pick} />
         </div>

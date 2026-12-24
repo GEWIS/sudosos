@@ -95,9 +95,20 @@ describe('BannerStrip', () => {
     expect(host.querySelector('[data-testid="banner-strip"]')).toBeNull();
   });
 
-  it('renders nothing when there are no eligible banners', () => {
+  it('renders nothing when there are no eligible banners or no resolvable image url', () => {
     act(() => {
       root.render(<BannerStrip banners={[makeBanner({ active: false })]} />);
+    });
+    expect(host.querySelector('[data-testid="banner-strip"]')).toBeNull();
+
+    act(() => {
+      root.render(
+        <BannerStrip
+          banners={[makeBanner({ name: 'Unresolvable' })]}
+          nowMs={NOW.getTime()}
+          resolveImageUrl={() => null}
+        />,
+      );
     });
     expect(host.querySelector('[data-testid="banner-strip"]')).toBeNull();
   });

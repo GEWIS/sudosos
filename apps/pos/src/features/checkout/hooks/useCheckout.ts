@@ -26,13 +26,14 @@ const COUNTDOWN_SECONDS = 3;
 export interface Buyer {
   id: number;
   name: string;
+  firstName?: string;
   ofAge?: boolean;
   locked: boolean;
   balanceCents?: number;
   failed: boolean;
 }
 
-type PickedBuyer = Pick<Buyer, 'id' | 'name' | 'ofAge' | 'locked'>;
+type PickedBuyer = Pick<Buyer, 'id' | 'name' | 'firstName' | 'ofAge'>;
 
 export interface SalesPanel {
   shows: Exclude<OrderPanel, 'order'>;
@@ -50,7 +51,7 @@ export interface TooExpensive {
 }
 
 function buyerFrom({ user }: TillPerson): PickedBuyer {
-  return { id: user.id, name: fullName(user), locked: false };
+  return { id: user.id, name: fullName(user), firstName: user.firstName };
 }
 
 function orderingAfter(sale: SaleState): SaleState {
@@ -65,6 +66,7 @@ export function useCheckout({
   const selfService = current.useAuthentication;
   const { work } = useTill();
   const [picked, setPicked] = useState<PickedBuyer | null>(null);
+  const [lockedBuyer, setLockedBuyer] = useState<PickedBuyer | null>(null);
   const [filter, setFilter] = useState<ProductFilter>({ categoryId: null, search: '' });
   const [tooExpensive, setTooExpensive] = useState<TooExpensive | null>(null);
   const drafts = useDraft(selfService, () => setTooExpensive(null));
@@ -86,7 +88,10 @@ export function useCheckout({
   const chosen = picked ?? (selfService && person ? buyerFrom(person) : null);
   const buyerId = chosen?.id ?? null;
   const { balanceCents, canGoIntoDebt, failed, reload: reloadBuyer } = useTillBuyer(buyerId);
-  const buyer: Buyer | null = chosen && { ...chosen, balanceCents, failed };
+  const isLockedBuyer = lockedBuyer !== null && chosen?.id === lockedBuyer.id;
+  const buyer: Buyer | null = chosen && { ...chosen, locked: isLockedBuyer, balanceCents, failed };
+  const lockedBuyerName =
+    lockedBuyer !== null && chosen?.id !== lockedBuyer.id ? lockedBuyer.name : null;
   const leftAfter = ({ lines }: Order) =>
     leftToSpendCents({ balanceCents, canGoIntoDebt, orderCents: cartTotalCents(lines) });
 
@@ -106,7 +111,7 @@ export function useCheckout({
     shows === 'order' ? { shows } : { shows, sales, failed: salesFailed, live, updatedAt };
 
   const close = () => send({ type: 'close' });
-  const readBuyer = useLatest({ picked, buyerId, reloadBuyer });
+  const readBuyer = useLatest({ picked, lockedBuyer, buyerId, reloadBuyer });
 
   const { newBalanceCents, startSale, stopChecking } = useSale({
     drafts,
@@ -122,9 +127,10 @@ export function useCheckout({
       }
     },
     releaseBuyer: () => {
-      const kept = selfService || Boolean(readBuyer().picked?.locked);
-      setPicked((latest) => (latest?.locked ? latest : null));
-      return kept;
+      if (selfService) return true;
+      const fallback = readBuyer().lockedBuyer;
+      setPicked(fallback);
+      return fallback !== null;
     },
     onLeave: leave,
   });
@@ -150,8 +156,10 @@ export function useCheckout({
     pointOfSale,
     order,
     buyer,
+    lockedBuyerName,
     sale,
     panel,
+    live: tillSales.live,
     tiles: visibleProducts(pointOfSale, { ...filter, categoryId }),
     categories,
     filter: { ...filter, categoryId },
@@ -206,13 +214,28 @@ export function useCheckout({
       );
     },
 
-    pickBuyer: (next: Omit<PickedBuyer, 'locked'> | null) => {
+    pickBuyer: (next: PickedBuyer | null) => {
       if (!mayChangeOrder(latestDraft().sale)) return;
       close();
       setTooExpensive(null);
-      setPicked((latest) => next && { ...next, locked: latest?.id === next.id && latest.locked });
+      setPicked(next);
     },
-    lockBuyer: () => setPicked((latest) => latest && { ...latest, locked: !latest.locked }),
+    lockBuyer: () => {
+      if (selfService) return;
+      const { picked: currentPicked, lockedBuyer: currentLocked } = readBuyer();
+      if (currentLocked === null) {
+        setLockedBuyer(currentPicked);
+        return;
+      }
+      if (currentPicked?.id === currentLocked.id) {
+        setLockedBuyer(null);
+        return;
+      }
+      send({ type: 'cancel' });
+      close();
+      setTooExpensive(null);
+      setPicked(currentLocked);
+    },
 
     checkout: () => {
       if (hasProducts && buyer && missingCents === 0) send({ type: 'checkout' });

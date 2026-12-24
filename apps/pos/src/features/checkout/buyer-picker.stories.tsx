@@ -47,7 +47,7 @@ const closed = fn();
 function picker(props: Partial<BuyerPickerProps>, language: SupportedLocale = 'en') {
   return (
     <I18nextProvider i18n={languages[language]}>
-      <main className="relative h-dvh bg-card">
+      <main className="relative flex h-dvh flex-col bg-card p-6">
         <CardGuard />
         <BuyerPicker
           buyers={buyers}
@@ -85,13 +85,32 @@ function latestBuyers(language: SupportedLocale): Story {
     render: () => picker({}, language),
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement);
-      expect(boxOf(canvas.getByRole('button', { name: texts.close }))).toEqual({ x: 67, y: 75, width: 56, height: 48 });
-      expect(boxOf(canvas.getByRole('textbox'))).toEqual({ x: 139, y: 75, width: 195, height: 48 });
-      expect(boxOf(canvas.getByRole('button', { name: texts.noOne }))).toEqual({ x: 350, y: 75, width: 145, height: 48 });
-      for (const [index, row] of canvas.getAllByTestId('buyer-row').entries()) {
-        expect(boxOf(row)).toEqual({ x: 67, y: 143 + 64 * index, width: 786, height: 52 });
+      const back = canvas.getByRole('button', { name: texts.back });
+      const search = canvas.getByRole('textbox');
+      const clear = canvas.getByRole('button', { name: texts.clear });
+      const backBox = boxOf(back);
+      const searchBox = boxOf(search);
+      const clearBox = boxOf(clear);
+      expect(Math.round(backBox.height)).toBe(48);
+      expect(Math.round(searchBox.height)).toBe(48);
+      expect(Math.round(clearBox.height)).toBe(48);
+      expect(searchBox.x).toBeGreaterThan(backBox.x + backBox.width);
+      expect(clearBox.x).toBeGreaterThan(searchBox.x + searchBox.width);
+      const rowElements = canvas.getAllByTestId('buyer-row');
+      expect(rowElements).toHaveLength(buyers.length);
+      expect(rowElements[0]!.textContent).toContain('Elias "Eli" de Wit');
+      const firstRowBox = boxOf(rowElements[0]!);
+      for (const [index, row] of rowElements.entries()) {
+        const rowBox = boxOf(row);
+        expect(Math.round(rowBox.x)).toBe(Math.round(firstRowBox.x));
+        expect(Math.round(rowBox.width)).toBe(Math.round(firstRowBox.width));
+        expect(rowBox.height).toBeGreaterThanOrEqual(68);
+        if (index > 0) {
+          const prevBox = boxOf(rowElements[index - 1]!);
+          expect(rowBox.y).toBeGreaterThan(prevBox.y + prevBox.height);
+        }
       }
-      for (const text of [canvas.getByRole('button', { name: texts.noOne }), ...canvas.getAllByTestId('buyer-row')]) {
+      for (const text of [back, clear, ...rowElements]) {
         expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
         expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight);
       }
@@ -177,9 +196,13 @@ export const LoadingAndLoadedKeepTheSameSize: Story = {
   render: () => <LoadingSwap />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const before = canvas.getAllByTestId('buyer-skeleton').map(boxOf);
+    const sizeOf = (element: Element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return { width: Math.round(width), height: Math.round(height) };
+    };
+    const before = canvas.getAllByTestId('buyer-skeleton').map(sizeOf);
     await userEvent.click(canvas.getByRole('button', { name: 'Finish loading' }));
-    const after = canvas.getAllByTestId('buyer-row').map(boxOf);
+    const after = canvas.getAllByTestId('buyer-row').map(sizeOf);
     await expect(after.slice(0, before.length)).toEqual(before);
   },
 };

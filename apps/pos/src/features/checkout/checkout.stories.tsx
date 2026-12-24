@@ -101,8 +101,10 @@ function checkoutOf(overrides: Partial<Checkout> = {}): Checkout {
     pointOfSale: till,
     order: { pointOfSale: null, lines: [] },
     buyer: null,
+    lockedBuyerName: null,
     sale: { at: 'ordering' },
     panel: tillSales,
+    live: true,
     tiles: visibleProducts(till, all),
     categories: categoriesOf(till),
     filter: all,
@@ -146,7 +148,7 @@ function screen(overrides: Partial<Checkout> = {}, language: SupportedLocale = '
 function rail(props: Partial<OrderRailProps>, language: SupportedLocale = 'en') {
   return (
     <I18nextProvider i18n={languages[language]}>
-      <div className="relative h-dvh bg-card">
+      <div className="relative ml-auto h-dvh w-[392px] bg-card">
         <OrderRail checkout={checkoutOf()} {...props} />
       </div>
     </I18nextProvider>
@@ -164,14 +166,6 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
-function expectBox(element: Element, box: Partial<Record<'x' | 'y' | 'right' | 'bottom' | 'width' | 'height', number>>) {
-  const actual = element.getBoundingClientRect();
-  for (const [side, expected] of Object.entries(box)) {
-    const distance = Math.abs(actual[side as keyof typeof box] - expected);
-    expect(distance, `${side}: ${actual[side as keyof typeof box]}, not ${expected}`).toBeLessThanOrEqual(8);
-  }
-}
-
 export const StaffedTillSales: Story = { render: () => screen() };
 
 export const StaffedTillSalesDark: Story = { ...StaffedTillSales, globals: { mode: 'dark' } };
@@ -185,14 +179,22 @@ export const StaffedOrder: Story = {
       const { y, height } = element.getBoundingClientRect();
       return y + height / 2;
     };
-    expect(Math.abs(middle(first!) - 167)).toBeLessThanOrEqual(8);
-    expect(middle(second!) - middle(first!)).toBe(68);
+    expect(Math.round(middle(second!) - middle(first!))).toBe(68);
     const [minus] = canvas.getAllByRole('button', { name: /^Remove one/ });
     const [plus] = canvas.getAllByRole('button', { name: /^Add one/ });
-    expectBox(minus!, { x: 1055, width: 34, height: 34 });
-    expectBox(plus!, { x: 1129, width: 34, height: 34 });
-    expect(middle(minus!)).toBe(middle(first!));
-    expectBox(canvas.getByTestId('order-total'), { x: 883, right: 1233, bottom: 832 });
+    const minusBox = minus!.getBoundingClientRect();
+    const plusBox = plus!.getBoundingClientRect();
+    expect([Math.round(minusBox.width), Math.round(minusBox.height)]).toEqual([34, 34]);
+    expect([Math.round(plusBox.width), Math.round(plusBox.height)]).toEqual([34, 34]);
+    expect(plusBox.x).toBeGreaterThan(minusBox.right);
+    expect(Math.abs(middle(minus!) - middle(first!))).toBeLessThanOrEqual(1);
+    expect(Math.abs(middle(plus!) - middle(first!))).toBeLessThanOrEqual(1);
+    const railBox = canvasElement.querySelector('aside')!.getBoundingClientRect();
+    const totalBox = canvas.getByTestId('order-total').getBoundingClientRect();
+    await expect(canvas.getByTestId('order-total')).toBeVisible();
+    expect(totalBox.x).toBeGreaterThanOrEqual(railBox.x);
+    expect(totalBox.right).toBeLessThanOrEqual(railBox.right);
+    expect(totalBox.bottom).toBeLessThanOrEqual(window.innerHeight);
   },
 };
 
@@ -326,8 +328,10 @@ function missingBalance(language: SupportedLocale): Story {
       const canvas = within(canvasElement);
       const message = canvas.getByText(/121[.,]80/);
       await expect(message.scrollWidth).toBeLessThanOrEqual(message.clientWidth);
-      expectBox(canvas.getByTestId('order-total'), { x: 883, right: 1233, bottom: 832 });
-      expect(canvas.getByRole('button', { name: texts[language].checkout })).toBeDisabled();
+      const totalBox = canvas.getByTestId('order-total').getBoundingClientRect();
+      const checkoutButton = canvas.getByRole('button', { name: texts[language].checkout });
+      expect(totalBox.bottom).toBeLessThan(checkoutButton.getBoundingClientRect().top);
+      expect(checkoutButton).toBeDisabled();
     },
   };
 }
@@ -372,8 +376,8 @@ function cardWhileSearching(before: string, tiles: number): Story {
     render: () => <SearchingTill />,
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement);
-      await userEvent.click(canvas.getByRole('button', { name: 'Search products' }));
       const field = canvas.getByRole('textbox', { name: 'Product name' });
+      await userEvent.click(field);
       if (before) await userEvent.keyboard(before);
       pressed.mockClear();
       await userEvent.keyboard('nfc04a1b2c3{Enter}');
@@ -395,10 +399,10 @@ export const TypingNfcByHand: Story = {
   render: () => <SearchingTill />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Search products' }));
+    const field = canvas.getByRole('textbox', { name: 'Product name' });
+    await userEvent.click(field);
     pressed.mockClear();
     await userEvent.keyboard('nfc');
-    const field = canvas.getByRole('textbox', { name: 'Product name' });
     await expect(field).toHaveValue('nfc');
     await userEvent.keyboard('{Enter}');
     await expect(field).toHaveValue('nfc');
@@ -410,7 +414,7 @@ export const TypingNfcByHand: Story = {
 function grid(props: Partial<React.ComponentProps<typeof ProductGrid>>) {
   return (
     <I18nextProvider i18n={languages.en}>
-      <main className="relative h-dvh bg-card">
+      <main className="relative flex h-dvh flex-col bg-card p-6">
         <ProductGrid isSearching={false} left={null} onAdd={noop} tiles={undefined} {...props} />
       </main>
     </I18nextProvider>
@@ -498,36 +502,37 @@ function headerStory(language: SupportedLocale, buyer: Checkout['buyer'], onLock
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement);
       const { checkout, chargeSomeone, order: orderTexts } = texts[language];
+      const railBox = canvasElement.querySelector('aside')!.getBoundingClientRect();
       const buyerButton = canvas.getByTestId('buyer');
-      expectBox(buyerButton, { right: 1233, y: 67, height: 50 });
-      expect(buyerButton.getBoundingClientRect().x).toBeGreaterThanOrEqual(955);
-      expectBox(canvas.getByRole('button', { name: buyer ? checkout : chargeSomeone }), {
-        x: 883,
-        y: 844,
-        width: 262,
-        height: 64,
+      const buyerBox = buyerButton.getBoundingClientRect();
+      expect(Math.round(buyerBox.height)).toBe(50);
+      expect(buyerBox.x).toBeGreaterThanOrEqual(railBox.x);
+      expect(buyerBox.right).toBeLessThanOrEqual(railBox.right);
+      const checkoutButton = canvas.getByRole('button', {
+        name: buyer ? checkout : chargeSomeone,
       });
-      const { y, height } = canvas.getAllByTestId('order-line')[0]!.getBoundingClientRect();
-      expect(y + height / 2).toBe(167);
+      const checkoutBox = checkoutButton.getBoundingClientRect();
+      expect(Math.round(checkoutBox.height)).toBe(68);
+      expect(checkoutBox.right).toBeLessThanOrEqual(railBox.right);
+      const firstLine = canvas.getAllByTestId('order-line')[0]!.getBoundingClientRect();
+      expect(firstLine.top).toBeGreaterThanOrEqual(buyerBox.bottom);
       if (buyer && onLockBuyer) {
-        expectBox(canvas.getByRole('button', { name: orderTexts.lock }), {
-          x: 883,
-          y: 66,
-          width: 60,
-          height: 52,
-        });
+        const lockBox = canvas
+          .getByRole('button', { name: orderTexts.lock })
+          .getBoundingClientRect();
+        expect([Math.round(lockBox.width), Math.round(lockBox.height)]).toEqual([50, 50]);
+        expect(lockBox.right).toBeLessThan(buyerBox.x);
         expect(canvas.queryByText(orderTexts.for)).toBeNull();
-        const marks = canvas.queryAllByLabelText(texts[language].buyers.under18);
+        const marks = within(buyerButton).queryAllByLabelText(texts[language].buyers.under18);
         expect(marks).toHaveLength(buyer.ofAge === false ? 1 : 0);
-        for (const mark of marks) {
-          const { x, right } = mark.getBoundingClientRect();
-          expect(x).toBeGreaterThanOrEqual(943);
-          expect(right).toBeLessThan(buyerButton.getBoundingClientRect().x);
-        }
+        expect(canvas.queryAllByLabelText(texts[language].buyers.under18)).toHaveLength(
+          marks.length,
+        );
       } else {
         const label = canvas.getByText(orderTexts.for);
         expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
         expect(label.getBoundingClientRect().height).toBeLessThanOrEqual(50);
+        expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(buyerBox.x);
       }
     },
   };
@@ -544,3 +549,51 @@ export const HeaderWithLongName: Story = headerStory('en', longBuyer);
 export const HeaderWithLongNameInDutch: Story = headerStory('nl', longBuyer);
 export const HeaderUnder18: Story = headerStory('en', { ...elias, ofAge: false }, noop);
 export const HeaderUnder18WithLongName: Story = headerStory('nl', { ...longBuyer, ofAge: false }, noop);
+
+export const StaffedOverridingLockedBuyer: Story = {
+  render: () =>
+    screen({
+      ...withOrder,
+      buyer: elias,
+      lockedBuyerName: 'Company X Borrel',
+    }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const lockButton = canvas.getByRole('button', {
+      name: 'Return to locked buyer Company X Borrel',
+    });
+    const buyerButton = canvas.getByTestId('buyer');
+    const lockBox = lockButton.getBoundingClientRect();
+    const buyerBox = buyerButton.getBoundingClientRect();
+    expect(lockButton).toHaveAttribute('aria-pressed', 'false');
+    expect([Math.round(lockBox.width), Math.round(lockBox.height)]).toEqual([50, 50]);
+    expect(Math.round(buyerBox.height)).toBe(50);
+    expect(lockBox.right).toBeLessThan(buyerBox.x);
+    await expect(within(buyerButton).getByText('Elias de Wit')).toBeVisible();
+    await expect(within(buyerButton).getByText('Returns to Company X Borrel')).toBeVisible();
+    const firstLine = canvas.getAllByTestId('order-line')[0]!.getBoundingClientRect();
+    expect(firstLine.top).toBeGreaterThanOrEqual(buyerBox.bottom);
+  },
+};
+
+export const StaffedBacTheme: Story = {
+  render: () => (
+    <div data-theme="grolsch-green">
+      {screen({
+        ...withOrder,
+        buyer: { ...elias, locked: true },
+      })}
+    </div>
+  ),
+};
+
+export const StaffedIvvTheme: Story = {
+  render: () => (
+    <div data-theme="ivv-navy">
+      {screen({
+        ...withOrder,
+        buyer: { ...elias, locked: true },
+      })}
+    </div>
+  ),
+};

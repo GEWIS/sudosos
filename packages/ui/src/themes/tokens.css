@@ -795,12 +795,162 @@
   }
 }
 
+@keyframes sudosos-till-pad-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+}
+
+@keyframes sudosos-till-pad-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sudosos-till-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sudosos-till-pane-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.988);
+  }
+}
+
+@keyframes sudosos-till-rail-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes sudosos-till-rail-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes sudosos-success-halo {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes sudosos-success-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.07);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes sudosos-success-draw {
+  0% {
+    stroke-dashoffset: 56;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sudosos-notice-rise {
+  0% {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes sudosos-notice-pill-in {
+  0% {
+    transform: translateY(8px) scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes sudosos-refusal-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+  88% {
+    transform: translateX(2px);
+  }
+}
+
 /*
- * Directional tab and page view transitions keep shell chrome (topbar, sidebar, footer,
- * and the spring-driven tab indicator) live by disabling the root snapshot and naming
- * only the transitioning panel or main region.
+ * Directional tab, page, and till view transitions keep shell chrome (topbar, sidebar,
+ * footer, backdrops, and the spring-driven tab indicator) live by disabling the root
+ * snapshot and naming only the transitioning region.
  */
-:root:active-view-transition-type(tab-next, tab-prev, page-peer, page-push, page-pop) {
+:root:active-view-transition-type(
+  tab-next,
+  tab-prev,
+  page-peer,
+  page-push,
+  page-pop,
+  till-unlock,
+  till-lock
+) {
   view-transition-name: none;
 }
 
@@ -814,8 +964,44 @@
   view-transition-name: sudosos-page-main;
 }
 
+:root:active-view-transition-type(till-unlock, till-lock) [data-sudosos-till-card] {
+  view-transition-name: sudosos-till-card;
+}
+
+:root:active-view-transition-type(till-unlock, till-lock) [data-sudosos-till-lock-pad] {
+  view-transition-name: sudosos-till-lock-pad;
+}
+
+:root:active-view-transition-type(till-unlock, till-lock) [data-sudosos-till-pane] {
+  view-transition-name: sudosos-till-pane;
+}
+
+:root:active-view-transition-type(till-unlock, till-lock) [data-sudosos-till-rail] {
+  view-transition-name: sudosos-till-rail;
+}
+
 ::view-transition-group(sudosos-tab-panel),
 ::view-transition-group(sudosos-page-main) {
+  animation-duration: 0ms;
+  overflow: clip;
+}
+
+::view-transition-group(sudosos-till-card) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-spring);
+  background: var(--card);
+  overflow: clip;
+}
+
+@media (min-height: 900px) {
+  ::view-transition-group(sudosos-till-card) {
+    border-radius: 18px;
+  }
+}
+
+::view-transition-group(sudosos-till-lock-pad),
+::view-transition-group(sudosos-till-pane),
+::view-transition-group(sudosos-till-rail) {
   animation-duration: 0ms;
   overflow: clip;
 }
@@ -828,6 +1014,30 @@
   width: 100%;
   object-fit: none;
   object-position: top left;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(sudosos-till-card) {
+  animation: none;
+  opacity: 1;
+  mix-blend-mode: normal;
+  height: 100%;
+  width: 100%;
+}
+
+::view-transition-new(sudosos-till-card) {
+  animation: sudosos-fade-in 200ms ease-out both;
+  mix-blend-mode: normal;
+  height: 100%;
+  width: 100%;
+}
+
+::view-transition-old(sudosos-till-lock-pad),
+::view-transition-new(sudosos-till-lock-pad),
+::view-transition-old(sudosos-till-pane),
+::view-transition-new(sudosos-till-pane),
+::view-transition-old(sudosos-till-rail),
+::view-transition-new(sudosos-till-rail) {
   mix-blend-mode: normal;
 }
 
@@ -911,15 +1121,50 @@
   animation: sudosos-page-pop-in 280ms var(--ease-fluid) both;
 }
 
+:root:active-view-transition-type(till-unlock)::view-transition-old(sudosos-till-lock-pad) {
+  animation: sudosos-till-pad-out 110ms cubic-bezier(0.32, 0, 0.67, 0) both;
+}
+
+:root:active-view-transition-type(till-unlock)::view-transition-new(sudosos-till-pane) {
+  animation: sudosos-till-pane-in 320ms var(--ease-spring) 70ms both;
+}
+
+:root:active-view-transition-type(till-unlock)::view-transition-new(sudosos-till-rail) {
+  animation: sudosos-till-rail-in 340ms var(--ease-spring) 70ms both;
+}
+
+:root:active-view-transition-type(till-lock)::view-transition-old(sudosos-till-rail) {
+  animation: sudosos-till-rail-out 120ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(till-lock)::view-transition-old(sudosos-till-pane) {
+  animation: sudosos-till-pane-out 120ms var(--ease-fluid) both;
+}
+
+:root:active-view-transition-type(till-lock)::view-transition-new(sudosos-till-lock-pad) {
+  animation: sudosos-till-pad-in 320ms var(--ease-spring) 60ms both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(sudosos-till-card) {
+    animation-duration: 0ms;
+  }
+
   :root:active-view-transition-type(tab-next, tab-prev)::view-transition-old(sudosos-tab-panel),
-  :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-old(sudosos-page-main) {
+  :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-old(sudosos-page-main),
+  :root:active-view-transition-type(till-unlock, till-lock)::view-transition-old(sudosos-till-lock-pad),
+  :root:active-view-transition-type(till-unlock, till-lock)::view-transition-old(sudosos-till-pane),
+  :root:active-view-transition-type(till-unlock, till-lock)::view-transition-old(sudosos-till-rail) {
     mask-image: none;
     animation: sudosos-fade-out 120ms ease-in both;
   }
 
   :root:active-view-transition-type(tab-next, tab-prev)::view-transition-new(sudosos-tab-panel),
-  :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-new(sudosos-page-main) {
+  :root:active-view-transition-type(page-peer, page-push, page-pop)::view-transition-new(sudosos-page-main),
+  :root:active-view-transition-type(till-unlock, till-lock)::view-transition-new(sudosos-till-card),
+  :root:active-view-transition-type(till-unlock, till-lock)::view-transition-new(sudosos-till-lock-pad),
+  :root:active-view-transition-type(till-unlock, till-lock)::view-transition-new(sudosos-till-pane),
+  :root:active-view-transition-type(till-unlock, till-lock)::view-transition-new(sudosos-till-rail) {
     mask-image: none;
     animation: sudosos-fade-in 120ms ease-out both;
   }

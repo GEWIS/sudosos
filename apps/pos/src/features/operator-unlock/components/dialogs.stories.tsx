@@ -129,6 +129,54 @@ export const SettingsConfirmUnpair: Story = {
 
 export const SettingsStaffedSignIn: Story = {
   render: () => <SettingsSignInDialog onOpenChange={noop} open unlock={sampleUnlock} />,
+  play: async () => {
+    const body = within(document.body);
+    const dialog = body.getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    const box = dialog.getBoundingClientRect();
+    await expect(Math.round(box.width)).toBe(420);
+    await expect(box.height).toBeLessThan(window.innerHeight);
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+    await expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight);
+    await expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'E' })).toBeVisible();
+    await expect(within(dialog).getByText('Or tap your card')).toBeVisible();
+  },
+};
+
+export const SettingsStaffedSignInOnTablet: Story = {
+  globals: { viewport: { value: 'tillTablet' } },
+  render: () => <SettingsSignInDialog onOpenChange={noop} open unlock={sampleUnlock} />,
+  play: async () => {
+    const body = within(document.body);
+    const dialog = body.getByRole('dialog');
+    await Promise.all(dialog.getAnimations().map(({ finished }) => finished));
+    const box = dialog.getBoundingClientRect();
+    await expect(Math.round(box.width)).toBe(420);
+    await expect(box.left).toBeGreaterThanOrEqual(0);
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+    await expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight);
+    await expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible();
+    await expect(within(dialog).getByText('Or tap your card')).toBeVisible();
+    const keys = dialog.querySelectorAll<HTMLElement>('[data-key]');
+    await expect(keys.length).toBe(12);
+    await expect(within(dialog).getByRole('button', { name: 'E' })).toBeVisible();
+    for (const key of keys) {
+      const rect = key.getBoundingClientRect();
+      await expect(rect.left).toBeGreaterThanOrEqual(box.left);
+      await expect(rect.right).toBeLessThanOrEqual(box.right);
+      await expect(rect.top).toBeGreaterThanOrEqual(box.top);
+      await expect(rect.bottom).toBeLessThanOrEqual(box.bottom);
+    }
+  },
+};
+
+export const SettingsStaffedSignInDark: Story = {
+  globals: { mode: 'dark' },
+  render: () => <SettingsSignInDialog onOpenChange={noop} open unlock={sampleUnlock} />,
 };
 
 export const LinkCardWaiting: Story = {

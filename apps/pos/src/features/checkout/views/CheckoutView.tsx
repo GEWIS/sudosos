@@ -1,8 +1,8 @@
-import { Button, PosWaveBackdrop, useFlight } from '@sudosos/ui';
-import { Nfc, Settings } from 'lucide-react';
+import { Button, cn, PosWaveBackdrop, useFlight } from '@sudosos/ui';
+import { Settings } from 'lucide-react';
 import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Coverable } from '../../../layouts/covered';
+import { Coverable, useIsCovered } from '../../../layouts/covered';
 import type { TillWorkspaceProps } from '../../../layouts/workspace';
 import { OrderRail } from '../components/OrderRail';
 import { ProductGrid } from '../components/ProductGrid';
@@ -30,8 +30,13 @@ export function CheckoutView({
   openLinkCard,
 }: CheckoutViewProps) {
   const { t } = useTranslation();
+  const covered = useIsCovered();
   const { pointOfSale, tiles, categories, filter, left, isSaleRunning, mayChangeOrder } = checkout;
   const selfService = pointOfSale.useAuthentication;
+  const isLive = checkout.panel.shows === 'order' ? (checkout.live ?? true) : checkout.panel.live;
+  const orderQuantities = new Map(
+    checkout.order.lines.map((line) => [`${line.containerId}:${line.productId}`, line.count]),
+  );
   const { layer, fly } = useFlight();
   const mainRef = useRef<HTMLElement>(null);
   const lastTapRef = useRef<{ tap: Tap; screen: unknown } | null>(null);
@@ -54,11 +59,15 @@ export function CheckoutView({
   const addProduct = (tile: Tile, element?: HTMLElement) => {
     const added = checkout.add(tile);
     if (!added || !selfService || !element) return;
-    const main = mainRef.current;
-    const target =
-      main?.querySelector(`[data-line="${tile.containerId}:${tile.productId}"]`) ??
-      main?.querySelector('[data-testid="order-panel"]');
-    if (target) fly(element, target, tile.image);
+    fly(
+      element,
+      () =>
+        mainRef.current?.querySelector(`[data-cart-thumb="${tile.containerId}:${tile.productId}"]`) ??
+        mainRef.current?.querySelector(`[data-line="${tile.containerId}:${tile.productId}"]`) ??
+        mainRef.current?.querySelector('[data-testid="order-panel"]') ??
+        null,
+      tile.image,
+    );
   };
   const signOut = () => {
     checkout.stop();
@@ -66,27 +75,66 @@ export function CheckoutView({
   };
   return (
     <div className="relative h-dvh overflow-hidden bg-background">
-      <PosWaveBackdrop className="pointer-events-none absolute inset-y-0 right-0 h-full w-2/5" />
-      <main ref={mainRef}>
-        <div className="absolute inset-x-8 top-8 bottom-[91px] rounded-2xl bg-card shadow-lg" />
-        <div className="contents" onClickCapture={stopSecondTap} role="presentation">
-          <Coverable covered={screen !== null}>
-            <ProductSearch categories={categories} filter={filter} onFilter={checkout.setFilter} />
-            <ProductGrid
-              disabled={!mayChangeOrder}
-              isSearching={filter.search !== ''}
-              left={left}
-              onAdd={addProduct}
-              tiles={tiles}
+      <PosWaveBackdrop className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-2/5 [@media(min-height:900px)]:block" />
+      <main
+        className="absolute inset-0 grid grid-cols-[minmax(0,1fr)_392px] overflow-hidden bg-card [@media(min-height:900px)]:inset-x-7 [@media(min-height:900px)]:inset-y-6 [@media(min-height:900px)]:rounded-[18px] [@media(min-height:900px)]:border [@media(min-height:900px)]:border-border [@media(min-height:900px)]:shadow-lg"
+        data-sudosos-till-card={covered ? undefined : ''}
+        ref={mainRef}
+      >
+        <h1 className="sr-only">{pointOfSale.name}</h1>
+        <div
+          className="relative flex h-full min-h-0 min-w-0 flex-col gap-4 px-6 pt-5 pb-4 [@media(min-height:900px)]:px-[26px] [@media(min-height:900px)]:pt-[26px] [@media(min-height:900px)]:pb-5"
+          data-sudosos-till-pane={covered ? undefined : ''}
+        >
+          <Button
+            aria-label={t('checkout.settings')}
+            className="absolute top-5 right-5 z-20 size-11 touch-manipulation rounded-xl border border-border bg-card p-0 text-muted-foreground transition-[transform,background-color] duration-100 hover:bg-muted active:scale-95 motion-reduce:active:scale-100 [@media(min-height:900px)]:top-[26px] [@media(min-height:900px)]:right-6"
+            disabled={isSaleRunning}
+            onClick={openSettings}
+            variant="ghost"
+          >
+            <Settings aria-hidden="true" className="size-[22px]" />
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute top-2 right-2 size-2 rounded-full ring-2 ring-card',
+                isLive ? 'bg-success' : 'bg-warning',
+              )}
             />
-          </Coverable>
-          {screen?.content}
+          </Button>
+          <div
+            className="flex min-h-0 flex-1 flex-col gap-4"
+            onClickCapture={stopSecondTap}
+            role="presentation"
+          >
+            <Coverable covered={screen !== null}>
+              <ProductSearch
+                categories={categories}
+                filter={filter}
+                onFilter={checkout.setFilter}
+              />
+              <ProductGrid
+                disabled={!mayChangeOrder}
+                isSearching={filter.search !== ''}
+                left={left}
+                onAdd={addProduct}
+                orderQuantities={orderQuantities}
+                tiles={tiles}
+              />
+            </Coverable>
+            {screen ? (
+              <div className="flex min-h-0 flex-1 flex-col transition-[opacity,transform] duration-150 ease-out motion-safe:starting:translate-y-1.5 motion-safe:starting:opacity-0">
+                {screen.content}
+              </div>
+            ) : null}
+          </div>
+          <TillMessage {...checkout} />
         </div>
-        <TillMessage {...checkout} />
         <div className="contents" onClickCapture={forgetTap} role="presentation">
           <OrderRail
             checkout={checkout}
             onCheckout={onCheckout}
+            onLinkCard={selfService ? openLinkCard : undefined}
             onLockBuyer={selfService ? undefined : checkout.lockBuyer}
             onPickBuyer={onPickBuyer}
             onSignOut={selfService ? signOut : undefined}
@@ -94,31 +142,6 @@ export function CheckoutView({
         </div>
       </main>
       {layer}
-      <footer>
-        <Button
-          aria-label={t('checkout.settings')}
-          className="absolute bottom-[23px] left-5 size-12 touch-manipulation p-0"
-          disabled={isSaleRunning}
-          onClick={openSettings}
-          variant="ghost"
-        >
-          <Settings aria-hidden="true" className="size-8" />
-        </Button>
-        {selfService ? (
-          <Button
-            aria-label={t('checkout.linkCard')}
-            className="absolute bottom-[23px] left-[108px] size-12 touch-manipulation p-0"
-            disabled={isSaleRunning}
-            onClick={openLinkCard}
-            variant="ghost"
-          >
-            <Nfc aria-hidden="true" className="size-8" />
-          </Button>
-        ) : null}
-        <h1 className="absolute bottom-[23px] left-[196px] max-w-lg truncate text-base leading-[48px] font-medium text-muted-foreground">
-          {pointOfSale.name}
-        </h1>
-      </footer>
     </div>
   );
 }

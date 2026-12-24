@@ -1,12 +1,10 @@
 import { Button, cn, Skeleton } from '@sudosos/ui';
-import { LoaderCircle, X } from 'lucide-react';
+import { ChevronLeft, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { slotBox, type CashierPlace } from '../hooks/cashier-slots.pure';
+import type { CashierPlace } from '../hooks/cashier-slots.pure';
 import { focusWhileOpen } from './focus-while-open';
 
 const SKELETON_SLOTS = 9;
-const NAME_HEIGHT = 80;
-const origin = slotBox(0);
 
 export interface CashierPickerProps {
   places: readonly CashierPlace[] | undefined;
@@ -19,47 +17,80 @@ export interface CashierPickerProps {
   onClose: () => void;
 }
 
-function placeOf(index: number) {
-  const { x, y } = slotBox(index);
-  return { left: x - origin.x, top: y - origin.y };
+function CashierName({ place }: { place: CashierPlace }) {
+  const { firstName, lastName, nickname, name } = place;
+  if (!nickname) return <>{name}</>;
+  return (
+    <>
+      {firstName ? `${firstName} ` : null}
+      <span className="font-medium text-muted-foreground">{`"${nickname}"`}</span>
+      {lastName ? ` ${lastName}` : null}
+    </>
+  );
 }
 
-function CashierButton({
-  place: { id, name },
-  index,
+function CashierTile({
+  place,
+  slot,
   recordingAs,
   onPick,
-}: Pick<CashierPickerProps, 'recordingAs' | 'onPick'> & { place: CashierPlace; index: number }) {
-  const isRecording = recordingAs === id;
+  className,
+}: Pick<CashierPickerProps, 'recordingAs' | 'onPick'> & {
+  place: CashierPlace;
+  slot?: number;
+  className: string;
+}) {
+  const { t } = useTranslation();
+  const isRecording = recordingAs === place.id;
   const isWaiting = recordingAs !== null && !isRecording;
   return (
-    <Button
+    <button
       aria-busy={isRecording}
       aria-disabled={recordingAs !== null}
       className={cn(
-        'absolute h-20 w-[257px] touch-manipulation px-4 text-lg leading-tight font-normal select-none',
-        isWaiting && 'cursor-not-allowed bg-muted text-muted-foreground hover:bg-muted active:bg-muted',
+        'flex w-full min-w-0 cursor-pointer touch-manipulation flex-col justify-center overflow-hidden rounded-xl border border-border bg-card px-4 text-left text-foreground transition-[transform,background-color,border-color] duration-100 select-none hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] motion-reduce:active:scale-100',
+        className,
+        isRecording && 'border-2 border-primary bg-primary/8 hover:bg-primary/8 active:scale-100',
+        isWaiting &&
+          'cursor-not-allowed bg-muted text-muted-foreground opacity-60 hover:bg-muted active:scale-100',
       )}
+      data-slot={slot}
       data-testid="cashier"
-      onClick={() => onPick(id)}
-      style={placeOf(index)}
+      onClick={() => onPick(place.id)}
+      type="button"
     >
+      <span
+        className={cn(
+          'text-[15px] leading-tight font-bold wrap-anywhere',
+          isRecording ? 'line-clamp-1' : 'line-clamp-2',
+        )}
+      >
+        <CashierName place={place} />
+      </span>
       {isRecording ? (
-        <LoaderCircle aria-hidden="true" className="size-6 shrink-0 motion-safe:animate-spin" />
+        <span
+          className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-primary"
+          role="status"
+        >
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-3.5 shrink-0 motion-safe:animate-spin"
+          />
+          <span className="truncate">{t('checkout.cashiers.recording')}</span>
+        </span>
       ) : null}
-      <span className="line-clamp-2 wrap-anywhere">{name}</span>
-    </Button>
+    </button>
   );
 }
 
 function LoadingNames() {
   const { t } = useTranslation();
   return (
-    <div role="status">
+    <div className="grid grid-cols-3 gap-3.5" role="status">
       <span className="sr-only">{t('checkout.cashiers.loading')}</span>
       {Array.from({ length: SKELETON_SLOTS }, (_, index) => (
-        <div className="absolute" data-testid="cashier-skeleton" key={index} style={placeOf(index)}>
-          <Skeleton className="h-20 w-[257px]" />
+        <div data-testid="cashier-skeleton" key={index}>
+          <Skeleton className="h-[76px] w-full rounded-xl" />
         </div>
       ))}
     </div>
@@ -85,29 +116,51 @@ function Names({
       </div>
     );
   }
-  const members = places.flatMap((place) => (place.slot === null ? [] : { place, slot: place.slot }));
+  const memberBySlot = new Map<number, CashierPlace>();
+  for (const place of places) {
+    if (place.slot !== null) memberBySlot.set(place.slot, place);
+  }
   const others = places.filter(({ slot }) => slot === null);
-  const heightOf = (slots: number) => (slots === 0 ? 0 : placeOf(slots - 1).top + NAME_HEIGHT);
-  const slotCount = Math.max(0, ...members.map(({ slot }) => slot + 1));
-  const button = { recordingAs, onPick };
+  const slotCount = memberBySlot.size === 0 ? 0 : Math.max(...memberBySlot.keys()) + 1;
   return (
     <>
-      <div className="relative" style={{ height: heightOf(slotCount) }}>
-        {members.map(({ place, slot }) => (
-          <CashierButton index={slot} key={place.id} place={place} {...button} />
-        ))}
-      </div>
+      {slotCount > 0 ? (
+        <div className="grid grid-cols-3 gap-3.5">
+          {Array.from({ length: slotCount }, (_, slot) => {
+            const place = memberBySlot.get(slot);
+            if (!place) {
+              return <div aria-hidden="true" className="h-[76px]" key={`gap-${slot}`} />;
+            }
+            return (
+              <CashierTile
+                className="h-[76px]"
+                key={place.id}
+                onPick={onPick}
+                place={place}
+                recordingAs={recordingAs}
+                slot={slot}
+              />
+            );
+          })}
+        </div>
+      ) : null}
       {others.length > 0 ? (
-        <>
-          <h3 className="h-14 pt-4 text-lg font-semibold">
+        <div className={cn(slotCount > 0 && 'mt-5 border-t border-border pt-4')}>
+          <h3 className="mb-3 text-xs font-extrabold tracking-wider text-muted-foreground uppercase">
             {t('checkout.cashiers.others')}
           </h3>
-          <div className="relative" style={{ height: heightOf(others.length) }}>
-            {others.map((place, index) => (
-              <CashierButton index={index} key={place.id} place={place} {...button} />
+          <div className="grid grid-cols-3 gap-3.5">
+            {others.map((place) => (
+              <CashierTile
+                className="h-[70px]"
+                key={place.id}
+                onPick={onPick}
+                place={place}
+                recordingAs={recordingAs}
+              />
             ))}
           </div>
-        </>
+        </div>
       ) : null}
     </>
   );
@@ -117,35 +170,44 @@ export function CashierPicker({ refusedFor, onSignIn, onClose, ...names }: Cashi
   const { t } = useTranslation();
   const isRecording = names.recordingAs !== null;
   return (
-    <div aria-label={t('checkout.cashiers.label')} data-testid="cashiers" role="dialog">
+    <div
+      aria-label={t('checkout.cashiers.label')}
+      className="flex h-full min-h-0 flex-1 flex-col gap-4"
+      data-testid="cashiers"
+      role="dialog"
+    >
       <div
+        className="flex h-full min-h-0 flex-1 flex-col gap-4"
         onKeyDown={(event) => {
           if (event.key === 'Escape') onClose();
         }}
         role="presentation"
       >
-        <Button
-          aria-label={t('checkout.cashiers.close')}
-          className="absolute top-[75px] left-[67px] h-12 w-14 touch-manipulation p-0"
-          disabled={isRecording}
-          onClick={onClose}
-          ref={focusWhileOpen}
-        >
-          <X aria-hidden="true" className="size-8" />
-        </Button>
-        <div className="absolute top-[75px] right-[419px] left-[139px] flex h-12 items-center gap-4">
+        <div className="flex h-12 shrink-0 items-center gap-3.5 pr-14">
+          <Button
+            className="h-12 shrink-0 touch-manipulation gap-1.5 rounded-[10px] bg-muted px-3.5 text-[15px] font-semibold text-foreground"
+            disabled={isRecording}
+            onClick={onClose}
+            ref={focusWhileOpen}
+            variant="secondary"
+          >
+            <ChevronLeft aria-hidden="true" className="size-5" />
+            <span>{t('checkout.cashiers.back')}</span>
+          </Button>
           {refusedFor === null ? (
-            <h2 className="text-2xl font-semibold">{t('checkout.cashiers.label')}</h2>
+            <h2 className="text-[22px] font-extrabold tracking-tight">
+              {t('checkout.cashiers.label')}
+            </h2>
           ) : (
             <>
               <p
-                className="line-clamp-2 flex-1 text-lg leading-6 font-semibold text-destructive"
+                className="line-clamp-2 flex-1 text-base leading-5 font-semibold text-destructive"
                 role="alert"
               >
                 {t('checkout.sale.notCashier', { cashier: refusedFor })}
               </p>
               <Button
-                className="h-12 shrink-0 touch-manipulation px-5 text-lg"
+                className="h-12 shrink-0 touch-manipulation rounded-[10px] px-5 text-base font-semibold"
                 onClick={onSignIn}
                 variant="outline"
               >
@@ -153,17 +215,12 @@ export function CashierPicker({ refusedFor, onSignIn, onClose, ...names }: Cashi
               </Button>
             </>
           )}
-          <p className="text-lg text-muted-foreground" role="status">
-            {isRecording ? t('checkout.cashiers.recording') : null}
-          </p>
         </div>
         <div
-          className="absolute top-[139px] bottom-[116px] left-[59px] w-[824px] overflow-x-hidden overflow-y-auto overscroll-contain p-2 [scrollbar-width:thin]"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pr-1"
           data-testid="cashier-names"
         >
-          <div className="relative w-[804px]">
-            <Names {...names} />
-          </div>
+          <Names {...names} />
         </div>
       </div>
     </div>

@@ -1,13 +1,20 @@
-import { formatMoney, Money, Skeleton } from '@sudosos/ui';
+import { cn, formatMoney, Money, Skeleton } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { Buyer } from '../hooks/useCheckout';
 
-function BalanceAfter({ buyer, totalCents }: { buyer: OrderTotalProps['buyer']; totalCents: number }) {
+function BalanceAfter({
+  buyer,
+  totalCents,
+}: {
+  buyer: NonNullable<OrderTotalProps['buyer']>;
+  totalCents: number;
+}) {
   const { t, i18n } = useTranslation();
-  if (buyer === null) return null;
   if (buyer.balanceCents === undefined) {
     return buyer.failed ? (
-      <span>{t('checkout.order.balanceFailed')}</span>
+      <span className="font-semibold text-muted-foreground">
+        {t('checkout.order.balanceFailed')}
+      </span>
     ) : (
       <div role="status">
         <span className="sr-only">{t('checkout.order.balanceLoading')}</span>
@@ -19,7 +26,7 @@ function BalanceAfter({ buyer, totalCents }: { buyer: OrderTotalProps['buyer']; 
   return (
     <Money
       cents={afterCents}
-      className={afterCents < 0 ? 'font-semibold text-warning' : undefined}
+      className={cn('font-bold tabular-nums', afterCents < 0 ? 'text-warning' : 'text-foreground')}
       locale={i18n.language}
     />
   );
@@ -35,22 +42,36 @@ export function OrderTotal({ buyer, totalCents, missingCents }: OrderTotalProps)
   const { t, i18n } = useTranslation();
   return (
     <div
-      className="flex h-[72px] flex-col justify-between rounded-lg border border-border bg-card px-3 py-2 text-base shadow-sm"
+      className={cn(
+        'flex shrink-0 flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5 shadow-xs',
+        missingCents > 0 ? 'border-primary' : 'border-border',
+      )}
       data-testid="order-total"
     >
-      <p className="flex justify-between font-bold">
-        <span>{t('checkout.order.total')}</span> <Money cents={totalCents} locale={i18n.language} />
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[15px] leading-[1.1] font-semibold text-muted-foreground">
+          {t('checkout.order.total')}
+        </span>
+        <Money
+          cents={totalCents}
+          className="text-[28px] leading-[1.1] font-extrabold tracking-tight tabular-nums"
+          locale={i18n.language}
+        />
+      </div>
       {missingCents > 0 ? (
-        <p className="h-6 font-semibold whitespace-nowrap text-warning" role="status">
+        <p className="text-sm font-bold text-accent-text" role="status">
           {t('checkout.order.missing', { amount: formatMoney(missingCents, i18n.language) })}
         </p>
-      ) : (
-        <div className="flex h-6 items-center justify-between">
-          {buyer ? <span>{t('checkout.order.afterPurchase')}</span> : null}{' '}
+      ) : buyer !== null ? (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="font-medium text-muted-foreground">
+            {totalCents === 0
+              ? t('checkout.order.balance', { defaultValue: 'Balance' })
+              : t('checkout.order.afterPurchase')}
+          </span>
           <BalanceAfter buyer={buyer} totalCents={totalCents} />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
