@@ -438,11 +438,10 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates DebtAndFines including non-CRUD notify:all:Fine', () => {
+  it('gates DebtAndFines on the reads that each open a tab', () => {
     const validGrants: PermissionEntry[] = [
       { action: 'get', relation: 'all', resource: 'Fine', attributes: ['*'] },
-      { action: 'create', relation: 'all', resource: 'Fine', attributes: ['*'] },
-      { action: 'notify', relation: 'all', resource: 'Fine', attributes: ['*'] },
+      { action: 'get', relation: 'all', resource: 'Balance', attributes: ['*'] },
       { action: 'get', relation: 'all', resource: 'WriteOff', attributes: ['*'] },
       { action: 'get', relation: 'all', resource: 'InactiveAdministrativeCost', attributes: ['*'] },
     ];
@@ -453,7 +452,12 @@ describe('per-slice narrow capability predicates', () => {
     }
     expect(
       canOpenDebtAndFines(
-        checkerFor([{ action: 'get', relation: 'own', resource: 'Fine', attributes: ['*'] }]),
+        checkerFor([
+          { action: 'get', relation: 'own', resource: 'Fine', attributes: ['*'] },
+          { action: 'get', relation: 'organ', resource: 'Balance', attributes: ['*'] },
+          { action: 'create', relation: 'all', resource: 'Fine', attributes: ['*'] },
+          { action: 'notify', relation: 'all', resource: 'Fine', attributes: ['*'] },
+        ]),
       ),
     ).toBe(false);
   });

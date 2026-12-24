@@ -69,9 +69,8 @@ export function canOpenPaymentRequests(can: CanCheck): boolean {
 
 export function canOpenDebtAndFines(can: CanCheck): boolean {
   return (
+    can('get', 'all', 'Balance', '*') ||
     can('get', 'all', 'Fine', '*') ||
-    can('create', 'all', 'Fine', '*') ||
-    can('notify', 'all', 'Fine', '*') ||
     can('get', 'all', 'WriteOff', '*') ||
     can('get', 'all', 'InactiveAdministrativeCost', '*')
   );

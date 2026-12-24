@@ -478,10 +478,13 @@ describe('MemberPayouts components and PDF hook', () => {
     const submitBtn = Array.from(document.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Create payout request'),
     )!;
+    const amountInput = document.querySelector('input[id$="-amount"]') as HTMLInputElement;
+    const focusInvalidField = vi.spyOn(amountInput, 'focus');
     await act(async () => {
       submitBtn.click();
     });
     expect(document.body.textContent).toContain('Select an eligible requester.');
+    await vi.waitFor(() => expect(focusInvalidField).toHaveBeenCalledTimes(2));
 
     const combo = document.querySelector('input[role="combobox"]') as HTMLInputElement;
     await act(async () => {

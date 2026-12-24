@@ -89,6 +89,15 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Pairing queries are not session scoped.** Losing the pairing signs out and clears session queries right after the pairing screen has mounted, which would start two sessions (`session-queries.ts`).
 - **Only `404` and `410` end a pairing session.** Any other failed claim is asked again, because the approval may already be in and only the answer was lost (`till-pairing.ts`).
 
+## Debt and fines (`apps/backoffice`, `packages/api`)
+
+- **The default previous date keeps its exact time.** The input shows minutes, but the server refuses a round whose `referenceDate` is even a second before the newest one. While the field still shows the default, the wizard sends the newest round's exact `createdAt` (`hooks/fine-round.pure.ts`).
+- **The confirm step uses the people as reviewed.** The candidate lists refetch on focus, so a live list could fine someone the treasurer never saw. Going back to the review shows fresh numbers (`views/FineRoundWizardView.tsx`).
+- **A lost answer is not a failure.** A dropped connection, a 502 or a 504 does not say whether the round was handed out, so the wizard says so and links to the list. Any other error means nothing was handed out (`debtErrorKey` in `hooks/debt.pure.ts`).
+- **Unsent warnings live in router history state.** The round is stored by then, so the retry belongs on its detail page and has to survive a reload (`views/FineRoundDetailView.tsx`).
+- **Previous balances of warned people come from `GET /balances/all`.** `GET /fines/eligible` only returns people in debt on every date it is asked about, and warned people were not in debt on the previous one (`fineRoundCandidatesOptions` in `packages/api/src/domains/debt.ts`).
+- **Table cells are module-level components.** TanStack Table mounts `cell` functions as components, so inline ones remount on every render and drop keyboard focus from checkboxes (`components/shared/DebtListCard.tsx`).
+
 ## Sign-in (`packages/auth`)
 
 - **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.

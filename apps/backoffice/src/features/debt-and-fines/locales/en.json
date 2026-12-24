@@ -1,0 +1,541 @@
+{
+  "nav": "Debt & fines",
+  "title": "Debt & fines",
+  "noAccess": {
+    "title": "No access to debt & fines",
+    "description": "Your account has no permission to see debts, fines, write-offs or administrative costs."
+  },
+  "tabs": {
+    "fines": "Fines",
+    "write-offs": "Write-offs",
+    "administrative-costs": "Administrative costs"
+  },
+  "common": {
+    "retry": "Try again",
+    "back": "Go back",
+    "close": "Close",
+    "working": "Working…",
+    "wizard": {
+      "progress": "Progress",
+      "stepDone": "done",
+      "back": "Back",
+      "continue": "Continue"
+    },
+    "whatHappens": "What happens",
+    "cannotUndo": "This cannot be undone",
+    "clearFilters": "Clear filters",
+    "downloadPdf": "Download PDF",
+    "downloading": "Downloading…",
+    "accountTypes": {
+      "MEMBER": "Member",
+      "LOCAL_USER": "Local user"
+    },
+    "reported": {
+      "mark": "In a report",
+      "reason": "This is in a stored report. Cancel that report first.",
+      "link": "Go to reports"
+    },
+    "pagination": {
+      "summary": "Page {{page}} of {{totalPages}} ({{count}} total)",
+      "pageSize": "Rows per page",
+      "navigation": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "goToPage": "Go to page {{page}}"
+    },
+    "searchName": "Search by name",
+    "datePicker": {
+      "datePlaceholder": "dd/mm/yyyy",
+      "dateTimePlaceholder": "dd/mm/yyyy hh:mm",
+      "open": "Open calendar",
+      "calendar": "Choose a date",
+      "previousYear": "Previous year",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "nextYear": "Next year",
+      "time": "Time"
+    }
+  },
+  "errors": {
+    "INVALID_FILTER": "These filters are not valid. Change them and try again.",
+    "FINE_HANDOUT_EVENT_NOT_FOUND": "This fine round no longer exists.",
+    "FINE_NOT_FOUND": "This fine no longer exists.",
+    "USER_DELETED": "This account is closed, so nothing can be changed on it any more.",
+    "FINES_ALREADY_HANDED_OUT": "A fine round was already handed out for this period.",
+    "REPORTED_FINE": "This fine is in a stored report. Cancel that report first.",
+    "REPORTED_FINE_HANDOUT": "At least one fine in this round is in a stored report. Cancel that report first.",
+    "REPORTED_WAIVER": "A waiver for this person is in a stored report. Cancel that report first.",
+    "REPORTED_COST": "These costs are in a stored report. Cancel that report first.",
+    "INVALID_DATE_RANGE": "This period is not valid. It cannot end in the future.",
+    "OVERLAPPING_REPORT": "This period overlaps a stored report. Choose another period.",
+    "VAT_GROUP_NOT_CONFIGURED": "The high VAT group is not set in the server settings.",
+    "FINE_REPORT_NOT_FOUND": "This report does not exist.",
+    "FINE_REPORT_CANCELLED": "This report is already cancelled and can no longer change.",
+    "COST_NOT_FOUND": "These administrative costs no longer exist.",
+    "COST_REPORT_NOT_FOUND": "This report does not exist.",
+    "COST_REPORT_CANCELLED": "This report is already cancelled and can no longer change.",
+    "PDF_NOT_FOUND": "This PDF does not exist.",
+    "PDF_SERVICE_FAILED": "The PDF could not be made. Try again later.",
+    "WRITE_OFF_NOT_FOUND": "This write-off does not exist.",
+    "USER_NOT_FOUND": "This account no longer exists.",
+    "CANNOT_WRITE_OFF_SELF": "You cannot write off your own debt.",
+    "INVALID_USER_TYPE": "Only debts of members and local users can be written off.",
+    "USER_HAS_BALANCE": "This person is no longer in debt. Nothing was written off.",
+    "DEPOSIT_PENDING": "A top-up for this person is being processed. Nothing was changed. Try again later.",
+    "validation": "The server refused this request, for example because an account was closed. The list has been reloaded.",
+    "forbidden": "You do not have permission to do this.",
+    "maintenance": "SudoSOS is in maintenance. Try again later.",
+    "network": "No answer from the server. Check whether it went through before you try again.",
+    "generic": "Something went wrong. Try again."
+  },
+  "debtors": {
+    "title": "Active debtors",
+    "table": {
+      "name": "Name",
+      "type": "Account type",
+      "balance": "Balance",
+      "unpaidFines": "Unpaid fines",
+      "fineCount": "Fines",
+      "finedSince": "Fined since",
+      "lastPurchase": "Last purchase",
+      "actions": "Actions"
+    },
+    "filters": {
+      "type": "Account type",
+      "allTypes": "All account types",
+      "members": "Members",
+      "localUsers": "Local users",
+      "hasFine": "Has unpaid fines",
+      "hideSmall": "Hide debts under €5"
+    },
+    "empty": "No active account is in debt.",
+    "noMatches": "No active debtor matches these filters.",
+    "loadError": "Could not load who is in debt.",
+    "selection": {
+      "all": "Select everyone in the list",
+      "person": "Select {{name}}",
+      "clear": "Clear selection"
+    },
+    "reminder": {
+      "title_one": "Email {{count}} person that their balance is negative",
+      "title_other": "Email {{count}} people that their balance is negative",
+      "noFines": "The email does not mention fines.",
+      "skipped": "People who are no longer in debt are skipped.",
+      "submit": "Send email",
+      "sent": "Sent to everyone who is still in debt",
+      "everyone": "This goes to every active debtor in the list, on all pages.",
+      "open": {
+        "none": "Email debtors",
+        "all_one": "Email {{count}} debtor",
+        "all_other": "Email all {{count}} debtors",
+        "selected_one": "Email {{count}} selected debtor",
+        "selected_other": "Email {{count}} selected debtors"
+      }
+    },
+    "summary_one": "{{count}} person, {{amount}} in debt",
+    "summary_other": "{{count}} people, {{amount}} in debt"
+  },
+  "writeOffs": {
+    "title": "Past write-offs",
+    "downloadPdfOf": "Download PDF for {{name}}",
+    "table": {
+      "number": "Number",
+      "person": "Person",
+      "amount": "Amount",
+      "date": "Date"
+    },
+    "filters": {
+      "from": "From",
+      "till": "Till"
+    },
+    "empty": "No debts have been written off yet.",
+    "noMatches": "No write-offs match these filters.",
+    "loadError": "Could not load the write-offs.",
+    "confirm": {
+      "title": "Write off debt",
+      "description": "You give up the {{amount}} that {{name}} owes.",
+      "accountClosed": "The account will be closed and deleted.",
+      "noSignIn": "A closed account cannot sign in any more.",
+      "topUpsCancelled": "Pending online top-ups are cancelled.",
+      "noEmail": "The person does not get an email.",
+      "understood": "I understand this cannot be undone",
+      "submit": "Write off debt"
+    },
+    "detail": {
+      "title": "Write-off",
+      "card": "Details",
+      "transfer": "Transfer",
+      "backToList": "Back to write-offs",
+      "loadError": "Could not load this write-off.",
+      "notFound": {
+        "title": "Write-off not found",
+        "description": "This write-off does not exist."
+      },
+      "noAccess": {
+        "title": "No access to write-offs",
+        "description": "Your account has no permission to see write-offs."
+      }
+    },
+    "inactive": {
+      "title": "Inactive debtors",
+      "explanation": "Only write off a debt that will never be paid. It also closes the account for good.",
+      "empty": "No inactive account is in debt.",
+      "action": "Write off debt",
+      "actionFor": "Write off debt of {{name}}",
+      "done": "Wrote off {{amount}} for {{name}}. The account is closed.",
+      "open": "Open the write-off"
+    },
+    "summary_one": "{{count}} write-off, {{amount}} in total",
+    "summary_other": "{{count}} write-offs, {{amount}} in total"
+  },
+  "fineRounds": {
+    "title": "Fine rounds",
+    "start": "Start fine round",
+    "fields": {
+      "createdAt": "Handed out on",
+      "referenceDate": "Previous measurement date",
+      "createdBy": "Handed out by",
+      "count": "Fines",
+      "total": "Total",
+      "name": "Name",
+      "previousBalance": "Balance on previous date",
+      "currentBalance": "Balance now",
+      "fine": "Fine",
+      "actions": "Actions",
+      "measurementDate": "Measurement date",
+      "measuredBalance": "Balance on measurement date"
+    },
+    "list": {
+      "empty": "No fine rounds yet.",
+      "failed": "Could not load the fine rounds."
+    },
+    "wizard": {
+      "steps": {
+        "dates": "Dates",
+        "review": "Review",
+        "confirm": "Confirm"
+      },
+      "noAccessTitle": "You cannot start a fine round",
+      "noAccessDescription": "Your account has no permission to hand out fines and send warnings."
+    },
+    "dates": {
+      "title": "Dates and accounts",
+      "afterRound": "The last fine round was on {{time}}.",
+      "firstRound": "There is no earlier fine round, so choose a date.",
+      "failed": "Could not load the last fine round.",
+      "alreadyHandedOut": "A fine round was already handed out at {{time}}. No warnings were sent.",
+      "accountTypes": "Account types",
+      "types": {
+        "MEMBER": "Members",
+        "LOCAL_USER": "Local users"
+      },
+      "errors": {
+        "required": "Choose a date and time.",
+        "notPast": "Choose a moment before now.",
+        "beforeNewest": "Choose a moment on or after the last fine round ({{time}}).",
+        "noTypes": "Choose at least one account type."
+      },
+      "measuredNow": "Defaults to now, when you continue.",
+      "measuredEarlier": "Whoever paid since then is left out.",
+      "useNow": "Use now",
+      "measurementErrors": {
+        "required": "Choose a date and time.",
+        "future": "The measurement date cannot be in the future.",
+        "notAfterPrevious": "Choose a moment after the previous measurement date."
+      }
+    },
+    "review": {
+      "fined": "Fined",
+      "finedDescription": "€5 or more in debt on the previous date and now.",
+      "finedEmpty": "Nobody gets a fine.",
+      "finedSummary_one": "{{selected}} of {{count}} person, {{amount}} in total",
+      "finedSummary_other": "{{selected}} of {{count}} people, {{amount}} in total",
+      "fineEveryone": "Fine everyone",
+      "finePerson": "Fine {{name}}",
+      "warned": "Warned only",
+      "warnedDescription": "€5 or more in debt now, but not on the previous date.",
+      "warnedEmpty": "Nobody gets a warning.",
+      "warnedSummary_one": "{{selected}} of {{count}} person",
+      "warnedSummary_other": "{{selected}} of {{count}} people",
+      "warnEveryone": "Warn everyone",
+      "warnPerson": "Warn {{name}}",
+      "failed": "Could not load who is in debt.",
+      "finedDescriptionPast": "€5 or more in debt on both dates and still now.",
+      "warnedDescriptionPast": "€5 or more in debt on the measurement date and still now, but not on the previous date."
+    },
+    "confirm": {
+      "title": "Confirm the round",
+      "sentence": "{{fine}} and {{warn}}",
+      "fine_one": "Fine {{count}} person {{amount}} in total",
+      "fine_other": "Fine {{count}} people {{amount}} in total",
+      "fineNobody": "Fine nobody",
+      "warn_one": "warn {{count}} person",
+      "warn_other": "warn {{count}} people",
+      "warnNobody": "warn nobody",
+      "period": "This round covers the time from {{time}} until now.",
+      "money": "Fines are taken from the balance right away, so these people go further into debt.",
+      "emails": "Everyone who is fined or warned gets an email.",
+      "paid": "People who paid in the meantime are skipped.",
+      "stillRecorded": "The round is still recorded, so the next one starts from now.",
+      "submit": "Hand out round",
+      "refusedTitle": "Nothing was handed out and nobody was warned",
+      "validation": "The server refused this round, for example because an account was closed. Go back to review the people again.",
+      "unknownTitle": "It is unknown whether the round was handed out",
+      "unknown": "The server did not answer, so no warnings were sent. Check the fine rounds before you try again.",
+      "checkRounds": "Go to fine rounds",
+      "measured": "Debts are compared between {{time}} and {{measured}}.",
+      "nextRound": "The next round starts from now, not from the measurement date."
+    },
+    "detail": {
+      "title": "Fine round of {{time}}",
+      "fallbackTitle": "Fine round",
+      "fines": "Fines",
+      "empty": "Nobody was fined in this round.",
+      "failed": "Could not load this fine round.",
+      "backToList": "Back to fine rounds",
+      "notFound": {
+        "title": "Fine round not found",
+        "description": "This fine round does not exist or was deleted."
+      },
+      "noAccess": {
+        "title": "No access to fine rounds",
+        "description": "Your account has no permission to see fines."
+      },
+      "skipped_one": "{{count}} person paid after your review and was not fined",
+      "skipped_other": "{{count}} people paid after your review and were not fined",
+      "warningsNotSent": "The warnings were not sent",
+      "warningsUnsent_one": "{{count}} person still has to be warned. The round itself was handed out.",
+      "warningsUnsent_other": "{{count}} people still have to be warned. The round itself was handed out.",
+      "warningsRefused": "The server refused the warnings, for example because an account was closed.",
+      "sendWarnings": "Send warnings again",
+      "warningsSent": "The warnings were sent.",
+      "deleteFine": "Delete fine",
+      "deleteFineOf": "Delete fine of {{name}}",
+      "deleteRound": "Delete fine round"
+    },
+    "deleteFine": {
+      "title": "Delete this fine?",
+      "description": "This deletes the fine of {{amount}} for {{name}}.",
+      "restored": "The balance is restored. A waiver on this fine goes away too.",
+      "noEmail": "Nobody gets an email."
+    },
+    "deleteRound": {
+      "title": "Delete this fine round?",
+      "description_one": "This deletes {{count}} fine of {{amount}} in total.",
+      "description_other": "This deletes {{count}} fines of {{amount}} in total.",
+      "emptyDescription": "This deletes a round without fines.",
+      "nextRound": "The next fine round starts from the round before this one.",
+      "restored": "All balances are restored. Waivers on these fines go away too."
+    }
+  },
+  "administrativeCosts": {
+    "start": "Start administrative costs",
+    "waiting": "{{notification}} to notify, {{handout}} for the handout ({{amount}})",
+    "nobodyWaiting": "Nobody needs a notification or a handout now.",
+    "waitingLoadError": "Could not load waiting accounts.",
+    "wizard": {
+      "steps": {
+        "notification": "Notification",
+        "handout": "Handout",
+        "confirm": "Confirm"
+      },
+      "done": "Result",
+      "backToList": "Back to administrative costs",
+      "noAccessTitle": "You cannot start administrative costs",
+      "noAccessDescription": "Your account has no permission to send notifications and hand out administrative costs."
+    },
+    "confirm": {
+      "title": "Confirm the administrative costs",
+      "sentence": "{{notify}} and {{handOut}}",
+      "notify_one": "Notify {{count}} person",
+      "notify_other": "Notify {{count}} people",
+      "notifyNobody": "Notify nobody",
+      "handOut_one": "take {{amount}} from {{count}} person",
+      "handOut_other": "take {{amount}} in total from {{count}} people",
+      "handOutNobody": "hand out no costs",
+      "announces": "The notification says that costs follow in a year if they do not use their account before then.",
+      "notificationIsFree": "No money is taken from people who only get a notification.",
+      "capped": "The costs are {{fee}} per person. Someone with less pays what is left, so nobody goes below €0.",
+      "yearly": "The costs can be handed out again every year until the balance is €0.",
+      "emails": "Everyone in this round gets an email.",
+      "skipped": "People who used their account in the meantime are skipped.",
+      "nobody": "Nobody is selected, so there is nothing to do. Go back to select people.",
+      "submit": "Notify and hand out",
+      "refusedTitle": "Nothing was handed out and nobody was notified",
+      "validation": "The server refused this, for example because an account was closed. Go back to review the people again.",
+      "unknownTitle": "It is unknown whether the costs were handed out",
+      "unknown": "The server did not answer, so no notifications were sent. You can try again: nobody pays twice."
+    },
+    "columns": {
+      "name": "Name",
+      "person": "Person",
+      "handedOutOn": "Handed out on",
+      "lastActivity": "Last activity",
+      "balance": "Balance",
+      "costs": "Costs",
+      "amount": "Amount"
+    },
+    "select": "Select {{name}}",
+    "selected_one": "{{selected}} of {{count}} selected",
+    "selected_other": "{{selected}} of {{count}} selected",
+    "selectedAmount_one": "{{selected}} of {{count}} selected, {{amount}}",
+    "selectedAmount_other": "{{selected}} of {{count}} selected, {{amount}}",
+    "notification": {
+      "title": "Notification",
+      "explanation": "Not used for two years. They need a notification a year before costs can be handed out.",
+      "action": "Send notifications",
+      "selectAll": "Select everyone to notify",
+      "empty": "Nobody needs a notification.",
+      "loadError": "Could not load who needs a notification.",
+      "sent": "The notifications were sent.",
+      "sentUnchecked": "The notifications were sent, but it could not be checked whether everyone was emailed. Whoever was missed is listed again next time.",
+      "notEmailed_one": "{{count}} person could not be emailed and is listed again next time.",
+      "notEmailed_other": "{{count}} people could not be emailed and are listed again next time.",
+      "notSent": "The notifications were not sent",
+      "unsent_one": "{{count}} person still needs a notification.",
+      "unsent_other": "{{count}} people still need a notification.",
+      "sendAgain": "Send notifications again"
+    },
+    "handout": {
+      "title": "Handout",
+      "explanation": "Not used for three years, and notified at least a year ago. A handout takes money from their balance.",
+      "action": "Hand out costs",
+      "selectAll": "Select everyone for the handout",
+      "empty": "Nobody has to get a handout.",
+      "loadError": "Could not load who gets a handout.",
+      "noneHandedOut": "No costs were handed out.",
+      "done_one": "Costs handed out to {{count}} person, {{total}} in total.",
+      "done_other": "Costs handed out to {{count}} people, {{total}} in total.",
+      "skipped_one": "{{count}} person was skipped, because the costs no longer apply to them.",
+      "skipped_other": "{{count}} people were skipped, because the costs no longer apply to them."
+    },
+    "handedOut": {
+      "title": "Handed out",
+      "empty": "No administrative costs have been handed out yet.",
+      "noMatches": "No administrative costs match this name.",
+      "loadError": "Could not load the administrative costs.",
+      "summary_one": "{{count}} handout, {{amount}} in total",
+      "summary_other": "{{count}} handouts, {{amount}} in total"
+    },
+    "delete": {
+      "action": "Delete costs",
+      "label": "Delete costs of {{amount}} for {{name}}",
+      "title": "Delete these costs?",
+      "description": "This deletes the administrative costs of {{amount}} for {{name}}.",
+      "balance": "The amount goes back to their balance right away.",
+      "listedAgain": "If the account is still unused, this person can be listed under Handout again.",
+      "noEmail": "No email is sent.",
+      "done": "The costs of {{amount}} for {{name}} were deleted."
+    }
+  },
+  "reports": {
+    "listTitle": {
+      "fines": "Fine reports",
+      "administrativeCosts": "Administrative cost reports"
+    },
+    "cancelled": "Cancelled",
+    "cancelledOn": "Cancelled on {{date}}",
+    "table": {
+      "number": "Number",
+      "period": "Period",
+      "reference": "Reference",
+      "storedBy": "Stored by",
+      "storedOn": "Stored on",
+      "total": "Total incl. VAT",
+      "empty": {
+        "fines": "No fine reports stored yet.",
+        "administrativeCosts": "No administrative cost reports stored yet."
+      },
+      "loadError": "Could not load the reports."
+    },
+    "figures": {
+      "count": {
+        "fines": "Number of fines",
+        "administrativeCosts": "Number of handouts"
+      },
+      "handedOut": "Handed out",
+      "waived": "Waived",
+      "waivedFor_one": "Waived for {{count}} person",
+      "waivedFor_other": "Waived for {{count}} people",
+      "total": "Total incl. VAT",
+      "exclVat": "Excluding VAT",
+      "vat": "VAT",
+      "vatWithPercentage": "VAT ({{percentage}}%)"
+    },
+    "preview": {
+      "make": "Make report",
+      "title": "Preview a period",
+      "description": {
+        "fines": "See the fines and waivers in a period.",
+        "administrativeCosts": "See the administrative costs handed out in a period."
+      },
+      "from": "From",
+      "until": "Until",
+      "afterReport": "The last report ended on {{time}}.",
+      "firstReport": "There is no earlier report, so choose a date.",
+      "untilNow": "Defaults to now, when you show the figures.",
+      "untilEarlier": "For a whole last day, choose 00:00 on the next day.",
+      "useNow": "Use now",
+      "show": "Show figures",
+      "problems": {
+        "incomplete": "Choose both dates.",
+        "future": "The period cannot end in the future.",
+        "reversed": "The period must end after it starts."
+      },
+      "loadError": "Could not load the figures. Try again.",
+      "note": "These figures can still change until the report is stored.",
+      "consequence": {
+        "fines": "All fines in this period are locked. They can only be deleted after the whole report is cancelled.",
+        "administrativeCosts": "All costs in this period are locked. They can only be deleted after the whole report is cancelled."
+      },
+      "frozen": "The period and figures can never change. Only the reference can be edited.",
+      "store": "Store report"
+    },
+    "reference": {
+      "label": "Reference",
+      "problems": {
+        "required": "Enter a reference.",
+        "tooLong": "Use at most 255 characters."
+      },
+      "edit": "Edit reference",
+      "editDescription": "Only the reference changes. The period and figures stay the same.",
+      "save": "Save reference"
+    },
+    "cancel": {
+      "action": "Cancel report",
+      "title": "Cancel {{number}}?",
+      "summary": "This report no longer counts.",
+      "stays": "The report stays visible and its number is not used again.",
+      "released": {
+        "fines": "Its fines can be deleted again.",
+        "administrativeCosts": "Its costs can be deleted again."
+      }
+    },
+    "versions": {
+      "title": "PDF versions",
+      "name": "Version {{version}}",
+      "download": "Download",
+      "downloadLabel": "Download version {{version}}",
+      "empty": "No PDF stored yet.",
+      "loadError": "Could not load the PDF versions."
+    },
+    "detail": {
+      "title": {
+        "fines": "Fine report",
+        "administrativeCosts": "Administrative cost report"
+      },
+      "figures": "Figures",
+      "actions": "Actions",
+      "loadError": "Could not load this report.",
+      "backToList": "Back to reports",
+      "notFound": {
+        "title": "Report not found",
+        "description": "This report does not exist or the link is not valid."
+      },
+      "noAccess": {
+        "title": "No access to this report",
+        "description": "Your account has no permission to see this kind of report."
+      }
+    }
+  }
+}

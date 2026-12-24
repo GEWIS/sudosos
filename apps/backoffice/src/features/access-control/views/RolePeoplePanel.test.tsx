@@ -496,6 +496,9 @@ describe('RolePeoplePanel assign', () => {
     await pick('7001', 'Anna de Vries');
     await click(findButton('Assign', dialog() ?? undefined));
     await vi.waitFor(() => expect(writes()).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(findButton('Cancel', dialog() ?? undefined)?.disabled).toBe(true),
+    );
     await click(findButton('Assign', dialog() ?? undefined));
     await click(findButton('Close', dialog() ?? undefined));
 
@@ -602,9 +605,11 @@ describe('RolePeoplePanel remove', () => {
     await click(findButton('Remove Anna de Vries', host));
     await click(findButton('Remove', dialog() ?? undefined));
     await vi.waitFor(() => expect(writes()).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(findButton('Cancel', dialog() ?? undefined)?.disabled).toBe(true),
+    );
     await click(findButton('Close', dialog() ?? undefined));
 
     expect(dialog()).not.toBeNull();
-    expect(findButton('Cancel', dialog() ?? undefined)?.disabled).toBe(true);
   });
 });
