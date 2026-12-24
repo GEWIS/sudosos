@@ -1,5 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { BalanceResponse, SellerPayoutResponse } from '@sudosos/api';
+import {
+  createSudososQueryClient,
+  SudososApiProvider,
+  type BackofficeAccessInput,
+  type BalanceResponse,
+  type SellerPayoutResponse,
+  type SessionUser,
+} from '@sudosos/api';
+import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
 import {
   createMemoryHistory,
@@ -9,8 +17,10 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
+import { useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { expect, within } from 'storybook/test';
+import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
 import {
   SellerSettlementsDirectoryContent,
   type SellerSettlementsDirectoryContentProps,
@@ -19,10 +29,39 @@ import { parseSellerSettlementsSearch } from '../hooks/seller-settlements.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 
-const i18n = createSudososI18n({
-  en: { 'seller-settlements': en },
-  nl: { 'seller-settlements': nl },
+const shellLocale = {
+  shell: {
+    title: 'Backoffice',
+    goToWallet: 'Go to Wallet',
+    nav: {
+      label: 'Backoffice navigation',
+      open: 'Open navigation',
+      close: 'Close navigation',
+      drawerTitle: 'Navigation',
+      drawerDescription: 'Navigate between backoffice sections.',
+      overview: 'Overview',
+    },
+  },
+};
+
+const i18n = createSudososI18n(authLocales, {
+  en: { 'seller-settlements': en, ...shellLocale },
+  nl: { 'seller-settlements': nl, ...shellLocale },
 });
+
+const SHELL_USER: SessionUser = {
+  id: 1,
+  type: 'LOCAL_ADMIN',
+  firstName: 'Ada',
+  lastName: 'Admin',
+  email: 'ada@sudosos.nl',
+};
+
+const SHELL_ACCESS: BackofficeAccessInput = {
+  user: SHELL_USER,
+  token: `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ user: { id: 1 } }))}.sig`,
+  can: () => true,
+};
 
 const SAMPLE_PAYOUTS: SellerPayoutResponse[] = [
   {
@@ -76,12 +115,39 @@ const READY_ORGANS: BalanceResponse[] = [
 
 const TRAIL = [{ label: 'Seller settlements', to: '/seller-settlements' }];
 
-function RoutedDirectory(props: SellerSettlementsDirectoryContentProps) {
+interface RoutedDirectoryProps extends SellerSettlementsDirectoryContentProps {
+  shellFrame?: boolean;
+  maintenanceActive?: boolean;
+}
+
+function RoutedDirectory({
+  shellFrame = false,
+  maintenanceActive = false,
+  ...props
+}: RoutedDirectoryProps) {
+  const [queryClient] = useState(() => createSudososQueryClient());
+  const directory = <SellerSettlementsDirectoryContent {...props} />;
   const rootRoute = createRootRoute({ component: Outlet });
   const dirRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/seller-settlements',
-    component: () => <SellerSettlementsDirectoryContent {...props} />,
+    component: () =>
+      shellFrame ? (
+        <BackofficeShellFrame
+          access={SHELL_ACCESS}
+          currentPathname="/seller-settlements"
+          maintenanceActive={maintenanceActive}
+          navItems={[]}
+          onRetryHydration={() => {}}
+          onSignOut={() => {}}
+          user={SHELL_USER}
+          view="ready"
+        >
+          {directory}
+        </BackofficeShellFrame>
+      ) : (
+        directory
+      ),
   });
   const detailRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -95,7 +161,9 @@ function RoutedDirectory(props: SellerSettlementsDirectoryContentProps) {
 
   return (
     <I18nextProvider i18n={i18n}>
-      <RouterProvider router={router} />
+      <SudososApiProvider queryClient={queryClient}>
+        <RouterProvider router={router} />
+      </SudososApiProvider>
     </I18nextProvider>
   );
 }
@@ -190,5 +258,68 @@ export const NoAccess: Story = {
     state: 'noAccess',
     payouts: [],
     totalCount: 0,
+  },
+};
+
+const MANY_PAYOUTS: SellerPayoutResponse[] = Array.from({ length: 50 }, (_, index) => ({
+  ...SAMPLE_PAYOUTS[index % SAMPLE_PAYOUTS.length]!,
+  id: index + 1,
+}));
+
+const MANY_READY_ORGANS: BalanceResponse[] = Array.from({ length: 50 }, (_, index) => ({
+  ...READY_ORGANS[0]!,
+  id: index + 1,
+  firstName: `Organ ${String(index + 1).padStart(2, '0')}`,
+}));
+
+async function expectTableScrollsInsideShell(card: HTMLElement) {
+  const doc = document.documentElement;
+  await expect(doc.scrollHeight).toBe(doc.clientHeight);
+  await expect(doc.scrollWidth).toBe(doc.clientWidth);
+  const body = card.querySelector('.overflow-auto');
+  await expect(body).not.toBeNull();
+  await expect(body!.scrollHeight).toBeGreaterThan(body!.clientHeight);
+}
+
+export const FullHdShellFit: Story = {
+  globals: { viewport: { value: 'fullHd' } },
+  parameters: { layout: 'fullscreen' },
+  args: { shellFrame: true, payouts: MANY_PAYOUTS, totalCount: MANY_PAYOUTS.length },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: 'SDS-SP-0001' })).toBeVisible();
+    await expectTableScrollsInsideShell(canvas.getByTestId('seller-settlements-directory-card'));
+  },
+};
+
+export const DesktopShellFitWithMaintenanceBanner: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { layout: 'fullscreen' },
+  args: {
+    shellFrame: true,
+    maintenanceActive: true,
+    payouts: MANY_PAYOUTS,
+    totalCount: MANY_PAYOUTS.length,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: 'SDS-SP-0001' })).toBeVisible();
+    await expect(canvas.getByRole('status')).toHaveTextContent('SudoSOS is in maintenance');
+    await expectTableScrollsInsideShell(canvas.getByTestId('seller-settlements-directory-card'));
+  },
+};
+
+export const DesktopReadyToSettleShellFit: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { layout: 'fullscreen' },
+  args: {
+    shellFrame: true,
+    search: parseSellerSettlementsSearch({ tab: 'ready' }),
+    readyOrgans: MANY_READY_ORGANS,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Organ 01')).toBeVisible();
+    await expectTableScrollsInsideShell(canvas.getByTestId('seller-settlements-ready-card'));
   },
 };

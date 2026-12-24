@@ -231,8 +231,8 @@ export function SellerSettlementsDirectoryContent({
   ];
 
   const allTabBody = (
-    <div className="grid gap-4">
-      <Card>
+    <>
+      <Card className="shrink-0">
         <CardContent className="grid gap-4 p-4">
           {isOrganScoped ? (
             <p className="text-xs text-muted-foreground">{t('filters.organScopedNote')}</p>
@@ -323,33 +323,38 @@ export function SellerSettlementsDirectoryContent({
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden" data-testid="seller-settlements-directory-card">
-        <CardContent className="p-0">
-          {state === 'failed' ? (
-            <div className="p-6">
-              <EmptyState
-                action={
-                  <Button onClick={onRetry} type="button" variant="outline">
-                    {t('actions.retry')}
-                  </Button>
-                }
-                description={t('states.failedDescription')}
-                title={t('states.failedTitle')}
+      <Card
+        className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+        data-testid="seller-settlements-directory-card"
+      >
+        <CardContent className="flex flex-col justify-between p-0 lg:min-h-0 lg:flex-1">
+          <div className="min-h-0 overflow-auto lg:flex-1">
+            {state === 'failed' ? (
+              <div className="p-6">
+                <EmptyState
+                  action={
+                    <Button onClick={onRetry} type="button" variant="outline">
+                      {t('actions.retry')}
+                    </Button>
+                  }
+                  description={t('states.failedDescription')}
+                  title={t('states.failedTitle')}
+                />
+              </div>
+            ) : state === 'loading' ? (
+              <DirectoryLoadingTable />
+            ) : (
+              <DataTable
+                className="overflow-visible rounded-none border-0"
+                columns={columns}
+                data={payouts as SellerPayoutResponse[]}
+                dense
+                emptyMessage={t(showClear ? 'table.noMatches' : 'table.empty')}
+                onRowClick={(payout) => onSelectPayout(payout.id)}
+                stickyHeader
               />
-            </div>
-          ) : state === 'loading' ? (
-            <DirectoryLoadingTable />
-          ) : (
-            <DataTable
-              className="overflow-visible rounded-none border-0"
-              columns={columns}
-              data={payouts as SellerPayoutResponse[]}
-              dense
-              emptyMessage={t(showClear ? 'table.noMatches' : 'table.empty')}
-              onRowClick={(payout) => onSelectPayout(payout.id)}
-              stickyHeader
-            />
-          )}
+            )}
+          </div>
 
           {state !== 'failed' ? (
             <PaginationFooter
@@ -377,11 +382,15 @@ export function SellerSettlementsDirectoryContent({
           ) : null}
         </CardContent>
       </Card>
-    </div>
+    </>
   );
 
   return (
-    <div className="grid gap-6" data-testid="seller-settlements-directory-view">
+    <div
+      className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+      data-testid="seller-settlements-directory-view"
+      data-viewport-fit=""
+    >
       <PageHeader
         actions={
           canCreate ? (
@@ -391,15 +400,17 @@ export function SellerSettlementsDirectoryContent({
             </Button>
           ) : undefined
         }
+        className="shrink-0"
         title={t('title')}
       />
 
       {canShowReadyTab ? (
         <Tabs
+          className="lg:min-h-0 lg:flex-1"
           onValueChange={(next) => onTabChange(next === 'ready' ? 'ready' : 'all')}
           value={search.tab}
         >
-          <TabsList>
+          <TabsList className="shrink-0">
             <TabsTrigger value="all">{t('tabs.all')}</TabsTrigger>
             <TabsTrigger value="ready">
               {t('tabs.ready')}
@@ -410,27 +421,33 @@ export function SellerSettlementsDirectoryContent({
               ) : null}
             </TabsTrigger>
           </TabsList>
-          <TabsContent className="mt-4" value="all">
+          <TabsContent className="mt-4 flex flex-col gap-4 lg:min-h-0 lg:flex-1" value="all">
             {allTabBody}
           </TabsContent>
-          <TabsContent className="mt-4" value="ready">
-            <Card className="overflow-hidden" data-testid="seller-settlements-ready-card">
-              <CardContent className="p-0">
-                <p className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+          <TabsContent className="mt-4 flex flex-col gap-4 lg:min-h-0 lg:flex-1" value="ready">
+            <Card
+              className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+              data-testid="seller-settlements-ready-card"
+            >
+              <CardContent className="flex flex-col p-0 lg:min-h-0 lg:flex-1">
+                <p className="shrink-0 border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
                   {t('table.readyNote')}
                 </p>
-                {readyLoading ? (
-                  <DirectoryLoadingTable />
-                ) : (
-                  <DataTable
-                    className="overflow-visible rounded-none border-0"
-                    columns={readyColumns}
-                    data={readyOrgans as BalanceResponse[]}
-                    dense
-                    emptyMessage={t('table.readyEmpty')}
-                    onRowClick={(organ) => onSettleOrgan(organ.id)}
-                  />
-                )}
+                <div className="min-h-0 overflow-auto lg:flex-1">
+                  {readyLoading ? (
+                    <DirectoryLoadingTable />
+                  ) : (
+                    <DataTable
+                      className="overflow-visible rounded-none border-0"
+                      columns={readyColumns}
+                      data={readyOrgans as BalanceResponse[]}
+                      dense
+                      emptyMessage={t('table.readyEmpty')}
+                      onRowClick={(organ) => onSettleOrgan(organ.id)}
+                      stickyHeader
+                    />
+                  )}
+                </div>
               </CardContent>
             </Card>
           </TabsContent>
