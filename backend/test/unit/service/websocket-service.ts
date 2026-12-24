@@ -1772,6 +1772,35 @@ describe('WebSocketService', () => {
         qrStub.restore();
       }
     });
+
+    it('should ignore an unsubscribe from a room that is not a string', async () => {
+      const traceSpy = sinon.spy(webSocketService.logger, 'trace');
+      try {
+        clientSocket.emit('unsubscribe', [['system']]);
+
+        // Events of one socket arrive in order, so this answer comes after the unsubscribe was handled.
+        await subscribeWithAck(clientSocket, 'system');
+        expect(traceSpy).to.not.have.been.calledWith('websocket.room_leave');
+      } finally {
+        traceSpy.restore();
+      }
+    });
+
+    it('should ignore an unsubscribe from a QR session id that is not a string', async () => {
+      const uncaughtException = sinon.stub();
+      process.on('uncaughtException', uncaughtException);
+      try {
+        // Converting this object to a string throws a TypeError.
+        clientSocket.emit('unsubscribe-qr-session', { toString: 1, valueOf: 1 });
+
+        // Events of one socket arrive in order, so this answer comes after the unsubscribe was handled.
+        const result = await subscribeWithAck(clientSocket, 'system');
+        expect(result).to.deep.equal({ ok: true, room: 'system' });
+        expect(uncaughtException).to.not.have.been.called;
+      } finally {
+        process.off('uncaughtException', uncaughtException);
+      }
+    });
   });
 
 
