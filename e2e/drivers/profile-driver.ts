@@ -1,6 +1,6 @@
 import { expect, type Page, type Response } from '@playwright/test';
 import { saveProof, settlePage } from '../fixtures/proof';
-import { getVerifyEnv, runScenario, type ArrangedUserResult } from '../fixtures/scenario';
+import { getVerifyEnv, runScenario, scenario, type ArrangedUserResult } from '../fixtures/scenario';
 import { WalletSessionDriver } from './session-drivers';
 
 export type ProfileUserType = 'MEMBER' | 'LOCAL_USER' | 'INVOICE';
@@ -88,7 +88,7 @@ export class ProfileDriver extends WalletSessionDriver {
   }
 
   linkCard(email: string, code: string) {
-    return runScenario<{ ok: true; nfcCode: string }>(['profile-nfc', '--email', email, '--code', code]);
+    return scenario.profileNfc({ email, code });
   }
 
   createPreferences(email: string) {

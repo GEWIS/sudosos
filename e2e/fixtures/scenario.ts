@@ -399,6 +399,16 @@ export const scenario = {
     return runScenario<ProfileMemberResult>(args);
   },
 
+  profileNfc(params: { email: string; code: string }) {
+    return runScenario<{ ok: true; nfcCode: string }>([
+      'profile-nfc',
+      '--email',
+      params.email,
+      '--code',
+      params.code,
+    ]);
+  },
+
   arrangeOrganMember(params: { email: string; organName: string; deletedOrgan?: boolean }) {
     const args = ['arrange-organ-member', '--email', params.email, '--organ-name', params.organName];
     if (params.deletedOrgan) args.push('--deleted-organ');
@@ -789,6 +799,28 @@ export const scenario = {
 
   deletePos(posId: number) {
     return runScenario<{ ok: true; posId: number }>(['delete-pos', '--pos-id', String(posId)]);
+  },
+
+  unpairPos(posId: number) {
+    return runScenario<{ ok: true; posId: number }>(['unpair-pos', '--pos-id', String(posId)]);
+  },
+
+  inspectTillPairAudit(posId: number) {
+    return runScenario<{
+      ok: true;
+      posId: number;
+      entries: Array<{
+        id: number;
+        actorId: number | null;
+        changes: { method?: string; authenticatedAtPointOfSaleId?: number } | null;
+      }>;
+    }>(['inspect-till-pair-audit', '--pos-id', String(posId)]);
+  },
+
+  arrangePosBanners(params: { prefix?: string } = {}) {
+    const args = ['arrange-pos-banners'];
+    if (params.prefix) args.push('--prefix', params.prefix);
+    return runScenario<{ ok: true; banners: BannerFixture[] }>(args);
   },
 
   arrangeTillToken(params: { posId: number; expiresInDays?: number }) {

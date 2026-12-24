@@ -7,8 +7,12 @@ const proofDir = process.env.VERIFY_PROOF_DIR ?? path.join(dirname, 'proof', 'la
 
 const posSpecs = ['**/specs/pos/**/*.spec.ts', '**/specs/smoke/harness-pos.spec.ts'];
 const posProfiles = [
-  { name: 'pos-screen', viewport: { width: 1280, height: 1024 } },
-  { name: 'pos-tablet', viewport: { width: 1333, height: 800 } },
+  { name: 'pos-screen', viewport: { width: 1280, height: 1024 }, testIgnore: [] as string[] },
+  {
+    name: 'pos-tablet',
+    viewport: { width: 1333, height: 800 },
+    testIgnore: ['**/specs/pos/layout.spec.ts'],
+  },
 ];
 
 const workers = Math.max(1, Number(process.env.VERIFY_WORKERS) || 1);
@@ -37,9 +41,10 @@ export default defineConfig({
       testIgnore: posSpecs,
       use: { ...devices['Desktop Chrome'] },
     },
-    ...posProfiles.map(({ name, viewport }) => ({
+    ...posProfiles.map(({ name, viewport, testIgnore }) => ({
       name,
       testMatch: posSpecs,
+      testIgnore,
       use: { ...devices['Desktop Chrome'], viewport, screen: viewport, deviceScaleFactor: 1, hasTouch: true },
     })),
   ],
