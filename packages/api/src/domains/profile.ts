@@ -18,6 +18,7 @@ import { refreshSessionToken } from '../restore-session';
 import { useSession, type SessionContextValue } from '../session';
 import type { SessionState } from '../session-state';
 import { getValidToken } from '../token';
+import { forgetWrapped } from './wrapped';
 
 export const SELF_NOTIFICATION_TYPE = 'TransactionNotificationSelf';
 export const CHARGED_BY_OTHER_NOTIFICATION_TYPE = 'TransactionNotificationChargedByOther';
@@ -41,8 +42,8 @@ export function pickEmailPreferences(
 
 export const preferencesQuery = (id: number) => ({ userId: id });
 
-export function useProfile(id: number) {
-  return useQuery(getIndividualUserOptions({ path: { id } }));
+export function useProfile(id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...getIndividualUserOptions({ path: { id } }), enabled });
 }
 
 export function useTosStatus(id: number) {
@@ -123,6 +124,7 @@ export const setConsentOptions = (
   retry: false,
   networkMode: 'always' as const,
   onSuccess: async () => {
+    void forgetWrapped(client, id);
     await client.invalidateQueries({ queryKey: getIndividualUserQueryKey({ path: { id } }) });
     await refreshSessionClaims(session);
   },
