@@ -3,8 +3,8 @@
 - **App:** `pos`, plus one signed-in page in `apps/wallet` (`/pair`)
 - **Domain:** POS
 - **Wave:** 2
-- **Status:** Approved; Stage B is blocked on `BE-till-pairing-session`
-- **Backend controllers:** `backend/src/controller/authentication-secure-controller.ts`, `backend/src/controller/point-of-sale-controller.ts`, `backend/src/controller/root-controller.ts`, and a new pairing contract (`BE-till-pairing-session`, section 6)
+- **Status:** `Implemented` (Stage B, 2026-12-24; `S1`-`S10` in `e2e/specs/pos/till-pairing.spec.ts`)
+- **Backend controllers:** `backend/src/controller/authentication-secure-controller.ts`, `backend/src/controller/point-of-sale-controller.ts`, `backend/src/controller/root-controller.ts`, `backend/src/controller/till-pairing-controller.ts`, `backend/src/controller/till-pairing-secure-controller.ts`
 - **Domain docs:** `backend/docs/content/general/2-key-workflows.md`, `backend/docs/content/general/3-system-architecture.md`, `backend/src/entity/point-of-sale/point-of-sale.ts`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md`, plus a fresh-context Nuance Auditor run on 2026-12-24. Its confirmed findings are folded in.
 - **Layout:** [POS till layout contract](../../docs/design/pos-layout.md)
@@ -20,7 +20,7 @@ A till is a shared screen that must keep working for months without anyone signi
 - **Two ways to get a till token exist.** `GET /authentication/points-of-sale/:id` exchanges an authorised person's token for the till token (`authentication-secure-controller.ts:89-95`). `POST /authentication/key` accepts the till account's API key (`authentication-controller.ts:406-442`). Neither lets an unpaired till ask someone else to pair it.
 - **How tills are paired today.** The till opens the POS with its API key in the page URL, gets its till token, and can then show QR codes for members to sign in (maintainer, 2026-12-24, from memory; the legacy report found the same route in the code). A till that opens that URL again pairs itself again, so it recovers without help even though the old POS erases its token after any startup failure. The cost is a permanent secret in the address and browser history.
 - **The token lasts as long as the server setting `jwtExpiryPointOfSale` says**, 14 days by default (`setting-defaults.ts:31`). `Set-Authorization` only renews it in the last 30 minutes (`token-middleware.ts:163-164`, `refreshFactor` 0.5 at `index.ts:190`, of the default one hour), so a till cannot rely on that. `GET /authentication/refresh-token` always gives a till a full new lifetime (`authentication-secure-controller.ts:137-160`).
-- **Deleting a point of sale stops its token at once** with `401 INVALID_TOKEN` (`point-of-sale-service.ts:464-488`, `token-middleware.ts:89`). No endpoint revokes a till token otherwise (`BE-till-unpair-all`).
+- **Deleting a point of sale stops its token at once** with `401 INVALID_TOKEN` (`point-of-sale-service.ts:464-488`, `token-middleware.ts:89`). `POST /points-of-sale/:id/unpair` ends every token of a point of sale (#706).
 
 ## 1. User Stories (Parity Checklist)
 
@@ -77,23 +77,23 @@ A till is a shared screen that must keep working for months without anyone signi
 ```
 
 - The QR code opens `/pair?session=<id>` in the wallet. The code itself is **never** in the QR code, the link or an API response to the phone, so a forwarded link alone pairs nothing.
-- **The code does not stop every trick.** Anyone can start a session on their own device and send a member both the link and the code. `/pair` therefore says "Only enter a code from a till in front of you" next to the till's name and shows when the session started, and every pairing is in the audit log (`N4`).
+- **The code does not stop every trick.** Anyone can start a session on their own device and send a member both the link and the code. `/pair` therefore says "Only enter a code from a till in front of you" above the code field, and every pairing is in the audit log (`N4`). It cannot show when the session started, because no endpoint tells the phone.
 - The code has six characters without look-alikes (no `0`, `O`, `1`, `I`, `L`), in two groups of three. Input ignores case and the dash.
-- A session lasts 10 minutes. The till then asks for a new one by itself.
+- A session lasts 10 minutes. The till then asks for a new one by itself. A short outage keeps the same code, because someone may already have approved it.
 
 ### Pairing on the phone
 
 1. The wallet asks for sign-in and ToS first if needed, then returns to `/pair`.
 2. It lists the tills this person may pair, grouped by owner, with name and mode ("Members sign in themselves" or "A cashier rings up"). With exactly one till, that till is preselected but still needs confirmation.
-3. The person types the code and presses "Pair till". Without `session` in the address, the code alone finds the session.
+3. The person types the code and presses "Pair till". Without `session` in the address, the code alone finds the session. After a session ends, the next attempt also uses the code alone. If the till was reloaded in the meantime, the link still points at the old session, so its new code counts as wrong; scanning the new QR code solves that.
 4. The phone shows "Bar is approved. Check that the till shows it." It does not claim success for the till, because the till still has to collect its token. The till changes by itself within three seconds.
 
 ### Paired till
 
-- **At startup** the till calls `GET /authentication/refresh-token`, then loads its point of sale. It repeats the refresh every 12 hours and after a lost connection returns. A renewal never clears cached data, so it cannot empty the screen during a sale.
+- **At startup** the till calls `GET /authentication/refresh-token`, then loads its point of sale. It repeats the refresh every 12 hours and when the browser reports that its network is back. A renewal never clears cached data, so it cannot empty the screen during a sale.
 - **Every minute** it reloads its point of sale. That picks up changes, and it is how an idle till notices that it was deleted.
-- **Only two things unpair a till:** the server rejects the current token (`401 INVALID_TOKEN`, or `404 USER_NOT_FOUND` on refresh, which is only possible in a race with a deletion), or the stored token has expired. A network failure, `403`, `500`, `503` or any other error keeps the token.
-- **Offline or maintenance:** a full-screen notice with the reason. The till tries again every 10 seconds and continues where it was.
+- **Only two things unpair a till:** the server rejects the current token (`401 INVALID_TOKEN`), or the stored token has expired. A `404 USER_NOT_FOUND` on refresh is only possible in a race with a deletion; the next try gets the `401`. A network failure, `403`, `500`, `503` or any other error keeps the token.
+- **Offline or maintenance:** a full-screen notice with the reason. The till checks `GET /ping` every 10 seconds, so it notices an outage and its end by itself. If SudoSOS answers but the till cannot load, it says "Something went wrong" and also tries every 10 seconds.
 - **After losing its pairing** the unpaired screen says "This till is no longer paired". The server answers the same `401` for a deleted point of sale and a bad token, so the till does not guess the reason.
 
 ## 5. Acceptance Scenarios
@@ -172,22 +172,20 @@ Tests live in `e2e/specs/pos/till-pairing.spec.ts` and run in both POS profiles.
 
 ## 6. API & Data Contract
 
-### New backend contract (`BE-till-pairing-session`, proposal)
-
-The backend PR on `develop` settles names and fields. These properties are required:
+### Backend contract (`BE-till-pairing-session`, #708)
 
 | Endpoint | Mounted | Result |
 |---|---|---|
 | `POST /v1/authentication/till-pairing/sessions` | Before `TokenMiddleware` | `201 { sessionId, deviceSecret, code, pairUrl, expiresAt }` |
-| `POST /v1/authentication/till-pairing/sessions/:sessionId/claim` | Before `TokenMiddleware`, `deviceSecret` in the body | `202` waiting, `200` with the till's `AuthenticationResponse`, `403` wrong secret, `410` expired, closed or point of sale deleted |
-| `POST /v1/authentication/till-pairing/confirm` | After `TokenMiddleware`; full token, ToS accepted | Body `{ code, pointOfSaleId, sessionId? }`. `204`, or `400` wrong code, `403`, `404` unknown till, `409` already approved, `410` expired or closed, `429` too many attempts |
+| `POST /v1/authentication/till-pairing/sessions/:sessionId/claim` | Before `TokenMiddleware`, `deviceSecret` in the body | `202` waiting, `200` with the till's `AuthenticationResponse`, `403 INVALID_DEVICE_SECRET`, `404 SESSION_NOT_FOUND`, `410` expired, closed or point of sale deleted |
+| `POST /v1/authentication/till-pairing/confirm` | After `TokenMiddleware`; full token, ToS accepted | Body `{ code, pointOfSaleId, sessionId? }`. `204`, or `400 INVALID_CODE`, `403`, `404` unknown till or session, `409` already approved, `410` expired or closed (also the fifth wrong code) |
 
 - **Keep the public paths under `/sessions`.** Every `BaseController` answers `405` for anything below its own routes (`base-controller.ts:154-156`), so a public `/till-pairing` route would catch `/till-pairing/confirm` before the secure controller sees it.
 - **Compute the relation from the validated body id.** Do not reuse `PointOfSaleController.getRelation(req)`: it reads `req.params.id` (`point-of-sale-controller.ts:578-595`), which is undefined here, and TypeORM ignores undefined filters (`database.ts:216`). The check would then run against an arbitrary till. Read organ membership from the database, not from the token, so someone who just left the organ cannot pair. Backend tests cover another organ's till (`403`) and an unknown till (`404`).
 - **Approval happens once; collecting may repeat.** Confirm uses a conditional update like `QRService.confirm`. The 10 minutes limit confirming only. After approval the till has 10 more minutes to claim, and may repeat a claim with the same secret in that time, so a lost answer or short maintenance does not strand it. The till claims once more before it asks for a new session.
 - **Claim checks the point of sale again** and answers `410` if it was deleted after approval.
 - `deviceSecret` is random, stored as a hash and never in a URL. `code` is never returned after creation and is unique among open sessions.
-- **Limits:** the wrong-code counter is one atomic update. Confirming without `sessionId` counts per person. Creating sessions has a limit per address. The backend has no rate limiter or `trust proxy` setting yet (`BE-06`); without the latter, all tills share the proxy's address.
+- **Limits:** the wrong-code counter is one atomic update. There is no limit per person for confirming without `sessionId`, and none per address for creating sessions. Both wait for `BE-06`.
 - The till never receives the operator's token or name.
 - `pairUrl` is built from `config.app.frontendUrl`, like `QRService.asQRCodeResponse` (`qr-service.ts:36-43`), because the POS runs on its own origin.
 - Confirming writes a new audit action `point_of_sale.pair` with the person and the point of sale.
@@ -195,12 +193,13 @@ The backend PR on `develop` settles names and fields. These properties are requi
 
 ### Frontend
 
-- **`packages/api/src/domains/till-pairing.ts`:** `useTillPairingSession()` (create and poll), `usePairTill()` (confirm), `usePairableTills()` (all pages of `GET /points-of-sale`, filtered by the person's organs or `authenticate:all:User:pointOfSale`; without `get:all:PointOfSale` it skips the request and returns an empty list). All use `staleTime: 0`. Timed work uses `refetchInterval`, because raw timers are not allowed in `apps/`.
-- **`apps/pos`:** set `tokenKey="pos_jwt_token"` on `SudososApiProvider`; `main.tsx` still uses the default. `usePosSession()` cannot use `restoreSession` unchanged: that clears the token on every `401` and `403` and drops an expired one without a reason (`restore-session.ts:33-36,60-64`). It keeps the reason for the unpaired screen, and renews through `updateSessionClaims`, not `setSession`, which clears cached data (`session.tsx:139-151`). A pure function `nextPairingState(state, event)` decides between `unpaired`, `checking`, `paired`, `offline` and `maintenance`.
+- **`packages/api/src/domains/till-pairing.ts`:** `useTillPairingSession()` (create, poll and claim), `usePairTill()` (confirm), `usePairableTills()` (all pages of `GET /points-of-sale`, filtered by the person's organs or `authenticate:all:User:pointOfSale`; without `get:all:PointOfSale` it skips the request and returns an empty list).
+- **`packages/api/src/domains/pos-session.ts`:** `usePosSession()` tells the till what to show. The pure `resolvePosSession()` picks `unpaired`, `checking`, `paired`, `offline`, `maintenance` or `failed`. It also renews the token through `updateSessionClaims`, which keeps cached data.
+- **`apps/pos`:** `SudososApiProvider` gets `tokenKey="pos_jwt_token"`. The till does not use `restoreSession`, which clears the token on every `401` and `403`.
 - **`deviceSecret`** lives in memory only. A reload starts a new session.
-- **Form:** Zod schema for the code, which normalizes case and the dash.
-- **New `@sudosos/ui` primitives:** a QR code component and a grouped code input, in a small prep PR with stories.
-- **Scenario CLI:** `backend/cli/scenario/pos-till-pairing.ts` with `arrange-till-pairing --expired`, `inspect-till-pairing`, `arrange-till-token --expires-in-days` and `delete-pos`. `arrange-organ-member` and `arrange-pos` exist.
+- **Form:** a Zod schema for the code, which ignores case, spaces and the dash. The field does not add the dash while someone types, because that moves the cursor.
+- **New `@sudosos/ui` primitive:** `QrCode`, always black on white, so phones can also read it in dark mode.
+- **Scenario CLI:** `backend/cli/scenario/pos-till-pairing.ts` with `expire-till-pairing`, `inspect-till-pairing`, `arrange-till-token` and `delete-pos`.
 
 ## 7. Maintainer Nuance Questions (Stage A Sign-Off)
 
@@ -220,11 +219,12 @@ The backend PR on `develop` settles names and fields. These properties are requi
 - [x] All `N*` questions are resolved (2026-12-24).
 - [x] This spec is merged on `next`.
 - [x] `BE-till-pairing-session` shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated.
-- [ ] `backend/docs/content/general/3-system-architecture.md` describes till pairing next to QR sign-in.
-- [ ] `e2e/specs/pos/till-pairing.spec.ts` covers `S1` to `S10` under `pos-screen` and `pos-tablet`.
-- [ ] Unit tests cover `nextPairingState` and the code format.
-- [ ] Stories cover every state of the unpaired screen and of `/pair`: loading, empty, failed, expired and done.
-- [ ] `pnpm check` and `pnpm verify pos/till-pairing` pass, with proof screenshots.
+- [x] `BE-till-claim-token-pos` (#710) merged on `develop` and synced to `next`.
+- [x] `backend/docs/content/general/2-key-workflows.md` describes till pairing next to QR sign-in.
+- [x] `e2e/specs/pos/till-pairing.spec.ts` covers `S1` to `S10` under `pos-screen` and `pos-tablet`.
+- [x] Unit tests cover `resolvePosSession` and the code format.
+- [x] Stories cover every state of the unpaired screen and of `/pair`: loading, empty, failed, expired and done.
+- [x] `pnpm check` and `pnpm verify pos/till-pairing` pass, with proof screenshots.
 - [ ] GitHub Project Draft card moved to `In Review`.
 
 **Before the new POS goes live** (not needed for this slice's PR): "Unpair all devices" works in the backoffice (`N3`).
@@ -233,7 +233,8 @@ The backend PR on `develop` settles names and fields. These properties are requi
 
 | ID | Tier | Defect & Evidence | Action |
 |---|---|---|---|
-| `BE-till-pairing-session` | Blocker | A till without a token cannot start a pairing: QR sessions need a till token (`authentication-qr-controller.ts:97-103`, `websocket-service.ts:483-502`). | Add the contract in section 6 on `develop` before Stage B. |
-| `BE-till-unpair-all` | Hardening, required before go-live | No endpoint revokes the tokens of one point of sale; only deleting it does. | Add it on `develop`, then the button in `backoffice/points-of-sale`. |
-| `BE-till-token-exchange-audit` | Hardening | `GET /authentication/points-of-sale/:id` hands out a till token without an audit entry, also to PIN sessions (`authentication-secure-controller.ts:180-205`). | Write the `point_of_sale.pair` entry there too. |
+| `BE-till-pairing-session` | Blocker | A till without a token could not start a pairing. | Shipped in #708. |
+| `BE-till-claim-token-pos` | Blocker | The claimed token did not name its point of sale, so the POS refused it. | Shipped in #710. |
+| `BE-till-unpair-all` | Hardening, required before go-live | No endpoint revoked the tokens of one point of sale. | Endpoint shipped in #706. The button in `backoffice/points-of-sale` is still to do. |
+| `BE-till-token-exchange-audit` | Hardening | `GET /authentication/points-of-sale/:id` handed out a till token without an audit entry. | Shipped in #705. |
 | `BE-06` | Hardening | No rate limiting on authentication endpoints. | Existing row; the new public endpoint needs it. |

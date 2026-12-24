@@ -79,6 +79,15 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **The router restores scroll.** A new page starts at the top and Back returns to where you were. Tabs, filters and pagination pass `resetScroll: false`, because they stay on the same page (`apps/backoffice/src/router.tsx`).
 - **The container picker merges two searches.** The backend has no filter for "owned by this organ or public", so the picker asks for both and removes duplicates. It says so when more results exist than it shows (`useAttachableContainers`).
 
+## Till pairing (`apps/pos`, `packages/api`)
+
+- **A till starts without `restoreSession`.** That helper clears the token on any `401` or `403`. A till runs unattended, so only `INVALID_TOKEN` or an expired token may end its pairing. `SessionProvider` refreshes the token instead, and `hydrationRetryIntervalMs` makes it try again until it works (`main.tsx`, `session.tsx`).
+- **`GET /ping` decides whether the till is offline.** It answers from memory and also during maintenance. The till asks every 10 seconds with `networkMode: 'always'`, because TanStack Query otherwise pauses while the browser says it is offline, and then reports no error (`pos-session.ts`).
+- **One failed reload does not take a paired till off the screen.** Its point of sale stays visible unless the ping also fails (`pos-session.ts`).
+- **The pairing session survives an outage.** The till shows the notice but keeps the pairing hook mounted. A new session would strand a till that someone approved just before the outage (`TillView.tsx`).
+- **Pairing queries are not session scoped.** Losing the pairing signs out and clears session queries right after the pairing screen has mounted, which would start two sessions (`session-queries.ts`).
+- **Only `404` and `410` end a pairing session.** Any other failed claim is asked again, because the approval may already be in and only the answer was lost (`till-pairing.ts`).
+
 ## Sign-in (`packages/auth`)
 
 - **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.
