@@ -89,7 +89,7 @@ tile   = 257 x 80
 
 **An idle till locks after 30 seconds** without any activity, such as tapping or scrolling (maintainer, 2026-12-24).
 
-**Still to confirm on the old POS:** what a tap during the countdown does. `pos/checkout` settles this before Stage B.
+**Tapping the Checkout button during the countdown** stops the countdown and returns to the order (settled in `pos/checkout` `N3`).
 
 ## Tests
 
