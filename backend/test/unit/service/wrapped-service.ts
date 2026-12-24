@@ -523,6 +523,72 @@ describe('WrappedService', (): void => {
       expect(bob.sellerCount).to.equal(2);
     });
 
+    describe('with equal sellers', () => {
+      /** Rings up one transaction for each of the given rows. */
+      const sell = async (seller: User, ...transactions: [ProductRevision, number][]) => {
+        for (const row of transactions) {
+          await buy(ctx.optedOut, new Date(YEAR, 4, 1, 21), [row], { createdBy: seller });
+        }
+      };
+
+      const ranksOf = async (user: User) => {
+        const [organ] = (await wrappedOf(user)).organs;
+        return { transactions: organ.ordinalTransactionCreated, turnover: organ.ordinalTurnoverCreated };
+      };
+
+      it('should share the first place and skip the second', async () => {
+        await sell(ctx.alice, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.bob, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.carol, [ctx.beer, 1]);
+
+        await update();
+
+        expect(await ranksOf(ctx.alice)).to.deep.equal({ transactions: 0, turnover: 0 });
+        expect(await ranksOf(ctx.bob)).to.deep.equal({ transactions: 0, turnover: 0 });
+        expect(await ranksOf(ctx.carol)).to.deep.equal({ transactions: 2, turnover: 2 });
+      });
+
+      it('should share only the transaction rank when the turnover differs', async () => {
+        await sell(ctx.alice, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.bob, [ctx.snack, 1], [ctx.snack, 1]);
+        await sell(ctx.carol, [ctx.beer, 1]);
+
+        await update();
+
+        expect(await ranksOf(ctx.alice)).to.deep.equal({ transactions: 0, turnover: 1 });
+        expect(await ranksOf(ctx.bob)).to.deep.equal({ transactions: 0, turnover: 0 });
+        expect(await ranksOf(ctx.carol)).to.deep.equal({ transactions: 2, turnover: 2 });
+      });
+
+      it('should share only the turnover rank when the number of transactions differs', async () => {
+        await sell(ctx.alice, [ctx.beer, 2]);
+        await sell(ctx.bob, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.carol, [ctx.sodas[0], 1], [ctx.sodas[0], 1], [ctx.sodas[0], 1]);
+
+        await update();
+
+        expect(await ranksOf(ctx.alice)).to.deep.equal({ transactions: 2, turnover: 0 });
+        expect(await ranksOf(ctx.bob)).to.deep.equal({ transactions: 1, turnover: 0 });
+        expect(await ranksOf(ctx.carol)).to.deep.equal({ transactions: 0, turnover: 2 });
+      });
+
+      it('should give a user the same ranks when only that user is updated', async () => {
+        await sell(ctx.alice, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.bob, [ctx.beer, 1], [ctx.beer, 1]);
+        await sell(ctx.carol, [ctx.beer, 1]);
+
+        for (const [user, rank] of [[ctx.alice, 0], [ctx.bob, 0], [ctx.carol, 2]] as const) {
+          await update();
+          const full = await ranksOf(user);
+          await WrappedOrganMember.delete({ userId: user.id });
+          await update({ ids: [user.id] });
+
+          expect(await ranksOf(user)).to.deep.equal(full);
+          expect(full).to.deep.equal({ transactions: rank, turnover: rank });
+        }
+      });
+    });
+
     it('should only count transactions rung up for others at points of sale without authentication', async () => {
       const membership = { userId: ctx.carol.id, organId: ctx.bar.organ.id };
       const index = (await OrganMembership.findOneByOrFail(membership)).index;

@@ -639,7 +639,19 @@ export default class WrappedService extends WithManager {
   }
 
   /**
-   * Rank the sellers of each organ, by transactions and by turnover. Equal sellers are ordered by id.
+   * The number of strictly higher values for each distinct value, so equal values share a zero-based rank.
+   */
+  private static computeRanks(values: number[]): Map<number, number> {
+    const ranks = new Map<number, number>();
+    values.toSorted((a, b) => b - a).forEach((value, index) => {
+      if (!ranks.has(value)) ranks.set(value, index);
+    });
+    return ranks;
+  }
+
+  /**
+   * Rank the sellers of each organ, by transactions and by turnover. The rank is the number of sellers with a
+   * strictly higher value, so equal sellers share a rank and the next one skips places: 0, 0, 2.
    */
   private async computeOrganMembers(period: Period, ids?: number[]): Promise<WrappedOrganMember[]> {
     const sellersByOrgan = new Map<number, Seller[]>();
@@ -650,9 +662,8 @@ export default class WrappedService extends WithManager {
     }
 
     return [...sellersByOrgan].flatMap(([organId, sellers]) => {
-      const byTransactions = sellers
-        .toSorted((a, b) => b.transactionCount - a.transactionCount || a.sellerId - b.sellerId);
-      const byTurnover = sellers.toSorted((a, b) => b.turnover - a.turnover || a.sellerId - b.sellerId);
+      const transactionRanks = WrappedService.computeRanks(sellers.map((seller) => seller.transactionCount));
+      const turnoverRanks = WrappedService.computeRanks(sellers.map((seller) => seller.turnover));
 
       return sellers
         .filter((seller) => !ids || ids.includes(seller.sellerId))
@@ -660,8 +671,8 @@ export default class WrappedService extends WithManager {
           userId: seller.sellerId,
           year: period.year,
           organId,
-          ordinalTransactionCreated: byTransactions.indexOf(seller),
-          ordinalTurnoverCreated: byTurnover.indexOf(seller),
+          ordinalTransactionCreated: transactionRanks.get(seller.transactionCount),
+          ordinalTurnoverCreated: turnoverRanks.get(seller.turnover),
           transactionsCreated: seller.transactionCount,
           turnoverCreated: toDinero(seller.turnover),
           customersServed: seller.customerCount,
