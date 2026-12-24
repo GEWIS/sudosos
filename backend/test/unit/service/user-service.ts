@@ -60,6 +60,7 @@ import DineroTransformer from '../../../src/entity/transformer/dinero-transforme
 import UserTypeUpdatedWithReset from '../../../src/mailer/messages/user-type-updated-with-reset';
 import UserTypeUpdated from '../../../src/mailer/messages/user-type-updated';
 import LocalAuthenticator from '../../../src/entity/authenticator/local-authenticator';
+import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import NotificationLog from '../../../src/entity/notifications/notification-log';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import AuditService from '../../../src/service/audit-service';
@@ -957,6 +958,17 @@ describe('UserService', async (): Promise<void> => {
       expect(result.active).to.be.false;
 
       getBalanceStub.restore();
+    });
+
+    it('should keep the NFC card when only deactivating the user', async () => {
+      const user = await User.save({
+        firstName: 'Nfc', lastName: 'Closure', type: UserType.MEMBER, active: true,
+      } as User);
+      await NfcAuthenticator.save({ userId: user.id, nfcCode: 'deactivatedUserNfc' });
+
+      await new UserService().closeUser(user.id, ctx.users[0], false);
+
+      expect(await NfcAuthenticator.existsBy({ userId: user.id })).to.be.true;
     });
 
     it('should throw error when deleting user with non-zero balance', async () => {

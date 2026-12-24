@@ -29,7 +29,7 @@ import Database from '../../../src/database/database';
 import seedDatabase from '../../seed/all';
 import Swagger from '../../../src/start/swagger';
 import AuthenticationService from '../../../src/service/authentication-service';
-import { DeletedUserError } from '../../../src/errors';
+import { DeletedUserError, NotFoundError } from '../../../src/errors';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import PinAuthenticator from '../../../src/entity/authenticator/pin-authenticator';
 import userIsAsExpected from '../../helpers/authentication-helpers';
@@ -436,6 +436,16 @@ describe('AuthenticationService', (): void => {
         ]);
         const serialized = JSON.stringify(entries);
         Object.values(secrets).forEach((secret) => expect(serialized).to.not.include(secret));
+      });
+    });
+
+    it('should not link an NFC card to a user who was deleted after they were loaded', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        await User.update(user.id, { deleted: true });
+
+        await expect(new AuthenticationService().setUserAuthenticationNfc(user, 'lateNfcCode', NfcAuthenticator, user))
+          .to.be.rejectedWith(NotFoundError);
+        expect(await NfcAuthenticator.existsBy({ userId: user.id })).to.be.false;
       });
     });
 

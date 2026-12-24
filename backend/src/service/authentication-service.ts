@@ -53,7 +53,8 @@ import { ISettings } from '../entity/server-setting';
 import Config from '../config';
 import { getConfiguredLogger } from '../helpers/logging';
 import TermsOfServiceService from './terms-of-service-service';
-import { DeletedUserError } from '../errors';
+import { ConflictError, DeletedUserError, NotFoundError } from '../errors';
+import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService, { AuditActor } from './audit-service';
 import PointOfSaleService from './point-of-sale-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
@@ -393,18 +394,35 @@ export default class AuthenticationService extends WithManager {
   }
 
   /**
-   * Sets the NFC authenticator of a user.
+   * Sets the NFC authenticator of a user. Does nothing if the user already has this code.
    * @param user - The user for which to set the authentication
    * @param nfcCode - NFC code to set
    * @param Type - The authenticator entity to store the code in
    * @param actor - The user recorded in the audit log
+   * @throws ConflictError if the code belongs to another user.
+   * @throws NotFoundError if the user is deleted.
    */
   public async setUserAuthenticationNfc<T extends NfcAuthenticator>(user: User,
     nfcCode: string, Type: new () => T, actor: User): Promise<T> {
     const kind = AuthenticationService.authenticatorKind(Type);
 
-    return runInTransaction(this.manager, async (manager) => {
+    return runInTransactionWithLockedUsers(this.manager, [user.id], async (manager) => {
+      // The user can be deleted after the caller loaded them. A card linked after that would stay
+      // in use without anyone being able to sign in with it.
+      if (!await manager.exists(User, UserService.getOptions({ id: user.id }))) {
+        throw new NotFoundError(`User ${user.id} does not exist.`);
+      }
+
       const repo = manager.getRepository(Type);
+      const holder = await repo.findOne({
+        where: { nfcCode } as FindOptionsWhere<T>,
+        relations: { user: true } as FindOptionsRelations<T>,
+      });
+      if (holder) {
+        if (holder.userId !== user.id) throw new ConflictError('NFC code belongs to another user.');
+        return holder;
+      }
+
       let authenticator = await repo.findOne({
         where: { user: { id: user.id } } as FindOptionsWhere<T>,
         relations: { user: true } as FindOptionsRelations<T>,
@@ -493,10 +511,6 @@ export default class AuthenticationService extends WithManager {
       where: { nfcCode, user: { deleted: false } },
       relations: UserService.getRelations<NfcAuthenticator>(),
     });
-  }
-
-  public async isNfcCodeInUse(nfcCode: string): Promise<boolean> {
-    return this.manager.exists(NfcAuthenticator, { where: { nfcCode } });
   }
 
   public async hasNfcAuthenticator(userId: number): Promise<boolean> {

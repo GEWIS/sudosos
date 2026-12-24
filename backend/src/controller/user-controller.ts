@@ -684,7 +684,7 @@ export default class UserController extends BaseController {
 
   /**
    * PUT /users/{id}/authenticators/nfc
-   * @summary Put a users NFC code
+   * @summary Put a users NFC code. Setting the code the user already has succeeds without a change.
    * @operationId updateUserNfc
    * @tags users - Operations of the user controller
    * @param {integer} id.path.required - The id of the user
@@ -694,6 +694,7 @@ export default class UserController extends BaseController {
    * @return 204 - Update success
    * @return {ValidationResponse} 400 - Validation Error
    * @return {UserErrorResponse} 404 - Nonexistent user id
+   * @return {UserErrorResponse} 409 - The card is linked to another user (`NFC_ALREADY_IN_USE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUserNfc(req: RequestWithToken, res: Response): Promise<void> {
@@ -709,6 +710,14 @@ export default class UserController extends BaseController {
         updateNfcRequest.nfcCode.toString(), NfcAuthenticator, req.token.user);
       res.status(204).send();
     } catch (error) {
+      if (error instanceof ConflictError) {
+        sendError<UserErrorResponse>(res, 409, 'NFC_ALREADY_IN_USE', 'NFC card is already linked to another user.');
+        return;
+      }
+      if (error instanceof NotFoundError) {
+        sendError<UserErrorResponse>(res, 404, 'USER_NOT_FOUND', 'Unknown user ID.');
+        return;
+      }
       this.logger.error('user.update_nfc.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
