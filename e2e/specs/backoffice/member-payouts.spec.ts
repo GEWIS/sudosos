@@ -542,8 +542,9 @@ test.describe('backoffice/member-payouts', () => {
     await expect(driver.cancelButton()).toBeVisible();
     await driver.cancelButton().click();
     await page.getByRole('button', { name: 'Confirm cancellation', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(driver.cancelButton()).toHaveCount(0);
-    await expect(page.getByText('by MpS6 Treasurer')).toBeVisible();
+    await expect(page.getByText('by MpS6 Treasurer')).toHaveCount(2);
 
     const inspectedOwn = await scenario.inspectPayoutRequest(ownReq.payoutRequest.id);
     expect(inspectedOwn.payoutRequest?.status).toBe('CANCELLED');
