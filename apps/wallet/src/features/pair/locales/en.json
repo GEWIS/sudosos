@@ -1,0 +1,33 @@
+{
+  "title": "Pair a till",
+  "loading": "Loading your tills",
+  "loadFailed": "Could not load your tills.",
+  "retry": "Try again",
+  "empty": {
+    "title": "You have no tills to pair",
+    "description": "Ask a member of the committee that owns the till, or the SudoSOS team."
+  },
+  "till": "Till",
+  "tillRequired": "Choose a till.",
+  "mode": {
+    "members": "Members sign in themselves",
+    "cashier": "A cashier rings up"
+  },
+  "warning": "Only enter a code from a till in front of you.",
+  "code": "Code on the till",
+  "codeHint": "Six characters, such as K7M-4PX",
+  "codeFormat": "Enter the six characters shown on the till.",
+  "submit": "Pair till",
+  "submitting": "Pairing…",
+  "approved": "{{till}} is approved. Check that the till shows it.",
+  "failure": {
+    "wrongCode": "That code is wrong. Check the code on the till.",
+    "sessionEnded": "This code no longer works. Use the new code on the till.",
+    "alreadyApproved": "This till was already approved. Check that the till shows it.",
+    "tillNotFound": "This till no longer exists. Choose another one.",
+    "forbidden": "You may not pair this till.",
+    "maintenance": "SudoSOS is in maintenance. Try again later.",
+    "network": "No connection. Try again.",
+    "unknown": "Something went wrong. Try again."
+  }
+}
