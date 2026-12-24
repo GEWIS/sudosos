@@ -28,5 +28,31 @@
     "settings": "Instellingen",
     "linkCard": "Kaart koppelen",
     "open": "Deze kassa is open"
+  },
+  "settings": {
+    "title": "Instellingen",
+    "signInTitle": "Log in voor instellingen",
+    "close": "Sluiten",
+    "switchHeading": "Kassa wisselen",
+    "current": "Huidig",
+    "loading": "Kassa's laden",
+    "empty": "Je hebt geen kassa's om te beheren",
+    "loadFailed": "Je kassa's konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "switchFailed": "Wisselen van kassa is mislukt. Probeer het opnieuw.",
+    "unpair": "Deze kassa ontkoppelen",
+    "unpairConfirmTitle": "Deze kassa ontkoppelen?",
+    "unpairConfirmBody": "Deze kassa werkt niet meer totdat iemand hem opnieuw koppelt met een telefoon.",
+    "cancel": "Annuleren"
+  },
+  "linkCard": {
+    "title": "Kaart koppelen",
+    "close": "Sluiten",
+    "warning": "Scan je nieuwe kaart. Een eerder gekoppelde kaart werkt daarna niet meer.",
+    "linking": "Een moment.",
+    "linked": "Kaart gekoppeld",
+    "in-use": "Deze kaart is al in gebruik.",
+    "network": "Geen verbinding. Probeer het opnieuw.",
+    "unknown": "Er ging iets mis. Probeer het opnieuw."
   }
 }

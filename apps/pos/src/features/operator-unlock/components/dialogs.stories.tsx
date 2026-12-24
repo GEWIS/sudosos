@@ -1,0 +1,144 @@
+import type { PointOfSaleResponse } from '@sudosos/api';
+import { createSudososI18n } from '@sudosos/i18n';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { I18nextProvider } from 'react-i18next';
+import { useState } from 'react';
+import { expect, fn, waitFor, within } from 'storybook/test';
+import { emptyKeypad } from '../hooks/keypad.pure';
+import type { Unlock } from '../hooks/useUnlock';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+import { LinkCardDialog } from './LinkCardDialog';
+import {
+  SettingsDialog,
+  SettingsSignInDialog,
+  type SettingsDialogProps,
+} from './SettingsDialog';
+
+const i18n = createSudososI18n({
+  en: { 'operator-unlock': en },
+  nl: { 'operator-unlock': nl },
+});
+
+const noop = fn();
+const tills = [
+  { id: 5, name: 'Bar' },
+  { id: 7, name: 'Terrace' },
+  { id: 9, name: 'Boardroom' },
+] as PointOfSaleResponse[];
+
+const baseSettings: SettingsDialogProps = {
+  open: true,
+  onOpenChange: noop,
+  currentTillId: 5,
+  inOrgan: true,
+  tills,
+  isError: false,
+  onRetry: noop,
+  switchingId: null,
+  switchFailed: false,
+  onSwitch: noop,
+  canUnpair: true,
+  confirmingUnpair: false,
+  onRequestUnpair: noop,
+  onCancelUnpair: noop,
+  onConfirmUnpair: noop,
+};
+
+const sampleUnlock: Unlock = {
+  keypad: emptyKeypad,
+  status: 'typing',
+  refusal: null,
+  press: noop,
+  selectField: noop,
+  closeRefusal: noop,
+  submitCard: noop,
+};
+
+const meta: Meta = {
+  title: 'POS/Till dialogs',
+  parameters: { layout: 'fullscreen' },
+  globals: { viewport: { value: 'till' } },
+  decorators: [
+    (Story) => (
+      <I18nextProvider i18n={i18n}>
+        <Story />
+      </I18nextProvider>
+    ),
+  ],
+};
+
+export default meta;
+type Story = StoryObj;
+
+export const SettingsLoading: Story = {
+  render: () => <SettingsDialog {...baseSettings} tills={undefined} />,
+};
+
+export const SettingsLoaded: Story = {
+  render: () => <SettingsDialog {...baseSettings} />,
+  play: async () => {
+    const dialog = within(document.body).getByRole('dialog');
+    await expect(within(dialog).getByRole('button', { name: /Bar/ })).toBeDisabled();
+    await expect(within(dialog).getByRole('button', { name: 'Terrace' })).toBeEnabled();
+  },
+};
+
+function SizeCheckDialog() {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      <button data-testid="finish-loading" onClick={() => setLoaded(true)} type="button">
+        Finish loading
+      </button>
+      <SettingsDialog {...baseSettings} tills={loaded ? tills : undefined} />
+    </>
+  );
+}
+
+export const SettingsLoadingAndLoadedKeepSameSize: Story = {
+  render: () => <SizeCheckDialog />,
+  play: async () => {
+    const body = within(document.body);
+    const dialog = body.getByRole('dialog');
+    const before = { width: dialog.offsetWidth, height: dialog.offsetHeight };
+    (body.getByTestId('finish-loading') as HTMLButtonElement).click();
+    await waitFor(async () => {
+      await expect(body.getByRole('button', { name: 'Terrace' })).toBeVisible();
+    });
+    const after = { width: dialog.offsetWidth, height: dialog.offsetHeight };
+    await expect(after).toEqual(before);
+  },
+};
+
+export const SettingsEmpty: Story = {
+  render: () => <SettingsDialog {...baseSettings} canUnpair={false} inOrgan={false} tills={[]} />,
+};
+
+export const SettingsAdminOnlyUnpair: Story = {
+  render: () => <SettingsDialog {...baseSettings} canUnpair inOrgan={false} tills={[]} />,
+};
+
+export const SettingsFailed: Story = {
+  render: () => <SettingsDialog {...baseSettings} isError tills={undefined} />,
+};
+
+export const SettingsConfirmUnpair: Story = {
+  render: () => <SettingsDialog {...baseSettings} confirmingUnpair />,
+};
+
+export const SettingsStaffedSignIn: Story = {
+  render: () => <SettingsSignInDialog onOpenChange={noop} open unlock={sampleUnlock} />,
+};
+
+export const LinkCardWaiting: Story = {
+  render: () => <LinkCardDialog onOpenChange={noop} open status="waiting" />,
+};
+
+export const LinkCardLinked: Story = {
+  render: () => <LinkCardDialog onOpenChange={noop} open status="linked" />,
+};
+
+export const LinkCardInUse: Story = {
+  render: () => <LinkCardDialog onOpenChange={noop} open status="in-use" />,
+};

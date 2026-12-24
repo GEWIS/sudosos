@@ -1,0 +1,353 @@
+// @vitest-environment happy-dom
+import {
+  ApiError,
+  type PointOfSaleResponse,
+  type PosSession,
+  type TillCredentials,
+  type TillPerson,
+} from '@sudosos/api';
+import { createSudososI18n } from '@sudosos/i18n';
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { I18nextProvider } from 'react-i18next';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../locales/en.json';
+import nl from '../locales/nl.json';
+import { TillHomeView } from './TillHomeView';
+
+const hooks = vi.hoisted(() => ({
+  posSession: vi.fn<() => PosSession>(),
+  person: vi.fn<() => TillPerson | null>(),
+  enter: vi.fn(),
+  leave: vi.fn(),
+  unpair: vi.fn(),
+  signIn: vi.fn<(posId: number, credentials: TillCredentials) => Promise<TillPerson>>(),
+  associates: vi.fn(),
+  ownTills: vi.fn<
+    (person: TillPerson) => {
+      tills: PointOfSaleResponse[] | undefined;
+      isError: boolean;
+      refetch: () => void;
+    }
+  >(),
+  switchTill: vi.fn<(posId: number) => Promise<void>>(),
+  linkCard: vi.fn<(code: string) => Promise<void>>(),
+  linkCardReset: vi.fn(),
+  staffedPerson: vi.fn<() => TillPerson | null>(),
+  staffedEnter: vi.fn(),
+  staffedLeave: vi.fn(),
+}));
+
+vi.mock('@sudosos/api', async (original) => {
+  const actual = await original<typeof import('@sudosos/api')>();
+  return {
+    ...actual,
+    useTill: () => ({
+      posSession: hooks.posSession(),
+      unpair: hooks.unpair,
+      person: hooks.person(),
+      enter: hooks.enter,
+      leave: hooks.leave,
+    }),
+    useTillSignIn: (posId: number) => ({
+      signIn: (credentials: TillCredentials) => hooks.signIn(posId, credentials),
+    }),
+    useTillAssociates: () => ({ load: hooks.associates }),
+    useOwnTills: (person: TillPerson) => hooks.ownTills(person),
+    useSwitchTill: () => ({ mutateAsync: hooks.switchTill }),
+    useLinkCard: () => ({ mutateAsync: hooks.linkCard, reset: hooks.linkCardReset }),
+    usePublicBanners: () => ({ data: undefined }),
+    useTillPerson: (options: { lifetime: 'idle' | 'renewed'; onIdle?: () => void }) => {
+      const [local, setLocal] = useState<TillPerson | null>(() => hooks.staffedPerson());
+      actual.useIdleTimer({
+        enabled: local !== null && options.lifetime === 'idle',
+        endsAt: local?.endsAt,
+        onIdle: () => {
+          hooks.staffedLeave();
+          setLocal(null);
+          options.onIdle?.();
+        },
+      });
+      return {
+        person: local,
+        enter: (next: TillPerson) => {
+          hooks.staffedEnter(next);
+          setLocal(next);
+        },
+        leave: () => {
+          hooks.staffedLeave();
+          setLocal(null);
+        },
+      };
+    },
+  };
+});
+
+const i18n = createSudososI18n({
+  en: { 'operator-unlock': en },
+  nl: { 'operator-unlock': nl },
+});
+
+const NOW = new Date('2026-12-24T12:00:00Z');
+
+function makePerson(input: {
+  id?: number;
+  organs?: Array<{ id: number; deleted?: boolean }>;
+  admin?: boolean;
+} = {}): TillPerson {
+  const { id = 9, organs = [{ id: 1, deleted: false }], admin = false } = input;
+  return {
+    token: `token-${id}`,
+    user: { id, firstName: 'Anna', lastName: 'Member', active: true },
+    organs,
+    permissions: admin
+      ? [{ action: 'authenticate', relation: 'all', resource: 'User', attributes: ['pointOfSale'] }]
+      : [{ action: 'authenticate', relation: 'organ', resource: 'User', attributes: ['pointOfSale'] }],
+    acceptedToS: 'ACCEPTED',
+    endsAt: Date.now() + 3_600_000,
+  } as unknown as TillPerson;
+}
+
+function makePos(useAuthentication: boolean, ownerId = 1): PosSession {
+  return {
+    state: 'paired',
+    pointOfSale: {
+      id: 5,
+      name: 'Bar',
+      useAuthentication,
+      owner: { id: ownerId, firstName: 'Borrelcommissie', lastName: '' },
+    },
+  } as PosSession;
+}
+
+const barTill = { id: 5, name: 'Bar' } as PointOfSaleResponse;
+const terraceTill = { id: 7, name: 'Terrace' } as PointOfSaleResponse;
+
+let host: HTMLDivElement;
+let root: Root;
+
+function render(posSession: PosSession, person: TillPerson | null) {
+  hooks.posSession.mockReturnValue(posSession);
+  hooks.person.mockReturnValue(person);
+  act(() => {
+    root.render(
+      <I18nextProvider i18n={i18n}>
+        <TillHomeView />
+      </I18nextProvider>,
+    );
+  });
+}
+
+function buttonByText(text: string): HTMLButtonElement | undefined {
+  return [...document.querySelectorAll('button')].find((btn) => btn.textContent?.includes(text));
+}
+
+function tapCard(code: string) {
+  act(() => {
+    for (const key of ['n', 'f', 'c', ...code, 'Enter']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
+  });
+}
+
+async function flush(ms = 0): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  vi.resetAllMocks();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  hooks.staffedPerson.mockReturnValue(null);
+  hooks.ownTills.mockReturnValue({
+    tills: [barTill, terraceTill],
+    isError: false,
+    refetch: vi.fn(),
+  });
+  hooks.switchTill.mockResolvedValue(undefined);
+  hooks.linkCard.mockResolvedValue(undefined);
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('Settings and linking a card', () => {
+  it('marks the current till on a self-service till and switches without confirmation, ignoring double taps', async () => {
+    let finishSwitch!: () => void;
+    hooks.switchTill.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishSwitch = resolve;
+      }),
+    );
+
+    render(makePos(true), makePerson());
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+
+    const currentBtn = buttonByText('Bar')!;
+    expect(currentBtn.disabled).toBe(true);
+    expect(currentBtn.textContent).toContain('Current');
+
+    const terraceBtn = buttonByText('Terrace')!;
+    expect(terraceBtn.disabled).toBe(false);
+    act(() => {
+      terraceBtn.click();
+      terraceBtn.click();
+    });
+    expect(hooks.switchTill).toHaveBeenCalledTimes(1);
+    expect(hooks.switchTill).toHaveBeenCalledWith(7);
+
+    await act(async () => {
+      finishSwitch();
+    });
+    expect(hooks.leave).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('shows a failure message and keeps the dialog open when switching fails', async () => {
+    hooks.switchTill.mockRejectedValue(new ApiError(500, 'Boom'));
+    render(makePos(true), makePerson());
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    act(() => {
+      buttonByText('Terrace')!.click();
+    });
+    await flush();
+    expect(document.body.textContent).toContain('Could not switch till. Try again.');
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(hooks.leave).not.toHaveBeenCalled();
+  });
+
+  it('shows an empty message for someone in no organ who cannot unpair', () => {
+    hooks.ownTills.mockReturnValue({ tills: [], isError: false, refetch: vi.fn() });
+    render(makePos(true, 99), makePerson({ organs: [] }));
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    expect(document.body.textContent).toContain('You have no tills to manage');
+    expect(buttonByText('Unpair this till')).toBeUndefined();
+  });
+
+  it('offers only Unpair this till for an admin in no organ', () => {
+    hooks.ownTills.mockReturnValue({ tills: [], isError: false, refetch: vi.fn() });
+    render(makePos(true, 99), makePerson({ organs: [], admin: true }));
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    expect(document.body.textContent).not.toContain('Switch till');
+    expect(buttonByText('Unpair this till')).toBeDefined();
+  });
+
+  it('asks for confirmation before unpairing, supports Cancel, and unpairs on confirm', () => {
+    render(makePos(true), makePerson());
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    act(() => {
+      buttonByText('Unpair this till')!.click();
+    });
+    expect(document.body.textContent).toContain(
+      'This till stops working until someone pairs it again with a phone.',
+    );
+
+    act(() => {
+      buttonByText('Cancel')!.click();
+    });
+    expect(hooks.unpair).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Switch till');
+
+    act(() => {
+      buttonByText('Unpair this till')!.click();
+    });
+    act(() => {
+      buttonByText('Unpair this till')!.click();
+    });
+    expect(hooks.unpair).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Try again when loading tills fails while still offering unpairing', () => {
+    const refetch = vi.fn();
+    hooks.ownTills.mockReturnValue({ tills: undefined, isError: true, refetch });
+    render(makePos(true), makePerson());
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    expect(document.body.textContent).toContain('Could not load your tills.');
+    expect(buttonByText('Unpair this till')).toBeDefined();
+    act(() => {
+      buttonByText('Try again')!.click();
+    });
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a sign-in on a staffed till and closes Settings after 30 s idle without closing the till', async () => {
+    const anna = makePerson();
+    hooks.signIn.mockResolvedValue(anna);
+    render(makePos(false), anna);
+
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    expect(document.body.textContent).toContain('Sign in for settings');
+
+    tapCard('card123');
+    await flush();
+    expect(hooks.signIn).toHaveBeenCalledWith(5, { method: 'card', code: 'card123' });
+    expect(document.body.textContent).toContain('Switch till');
+
+    await flush(30_000);
+    expect(hooks.staffedLeave).toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(hooks.leave).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('This till is open');
+  });
+
+  it('links a card, reports duplicate cards, accepts a second card afterwards, and resets the mutation', async () => {
+    hooks.linkCard
+      .mockRejectedValueOnce(new ApiError(409, 'Conflict', { code: 'NFC_ALREADY_IN_USE' }))
+      .mockResolvedValueOnce(undefined);
+
+    render(makePos(true), makePerson());
+    act(() => {
+      (document.querySelector('button[aria-label="Link card"]') as HTMLButtonElement).click();
+    });
+    expect(document.body.textContent).toContain(
+      'Tap your new card. A card you linked before stops working.',
+    );
+
+    tapCard('dup01');
+    await flush();
+    expect(document.body.textContent).toContain('This card is already in use.');
+    expect(hooks.linkCardReset).toHaveBeenCalledTimes(1);
+
+    tapCard('new02');
+    await flush();
+    expect(document.body.textContent).toContain('Card linked');
+    expect(hooks.linkCard).toHaveBeenNthCalledWith(2, 'new02');
+    expect(hooks.linkCardReset).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes any open dialog when the till locks', () => {
+    const pos = makePos(true);
+    render(pos, makePerson());
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    render(pos, null);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('[data-testid="number-field"]')).not.toBeNull();
+  });
+});

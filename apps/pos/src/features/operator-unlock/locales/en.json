@@ -28,5 +28,31 @@
     "settings": "Settings",
     "linkCard": "Link card",
     "open": "This till is open"
+  },
+  "settings": {
+    "title": "Settings",
+    "signInTitle": "Sign in for settings",
+    "close": "Close",
+    "switchHeading": "Switch till",
+    "current": "Current",
+    "loading": "Loading tills",
+    "empty": "You have no tills to manage",
+    "loadFailed": "Could not load your tills.",
+    "retry": "Try again",
+    "switchFailed": "Could not switch till. Try again.",
+    "unpair": "Unpair this till",
+    "unpairConfirmTitle": "Unpair this till?",
+    "unpairConfirmBody": "This till stops working until someone pairs it again with a phone.",
+    "cancel": "Cancel"
+  },
+  "linkCard": {
+    "title": "Link card",
+    "close": "Close",
+    "warning": "Tap your new card. A card you linked before stops working.",
+    "linking": "One moment.",
+    "linked": "Card linked",
+    "in-use": "This card is already in use.",
+    "network": "No connection. Try again.",
+    "unknown": "Something went wrong. Try again."
   }
 }
