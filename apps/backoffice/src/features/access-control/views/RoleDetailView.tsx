@@ -99,7 +99,7 @@ function RoleDetailSkeleton({ activeTab }: { activeTab: RoleDetailTab }) {
         </p>
       ) : null}
       <header
-        className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1.5"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10"
         data-testid="role-detail-header"
       >
         <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
@@ -177,10 +177,10 @@ export function RoleDetailFrame({
       ) : (
         <div className="flex flex-col gap-4" data-testid="role-detail-ready">
           <header
-            className="flex min-h-10 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+            className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
             data-testid="role-detail-header"
           >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
               <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
                 {role.name}
               </h1>

@@ -88,7 +88,7 @@ export function PaymentRequestDetailContent(props: PaymentRequestDetailContentPr
         <div className="grid gap-2">
           <BackofficeBreadcrumb fallback={fallback} isLoading />
           <PageHeader
-            actions={<Skeleton className="h-6 w-20 rounded-full" />}
+            badge={<Skeleton className="h-6 w-20 rounded-full" />}
             title={t('title')}
           />
         </div>
@@ -204,7 +204,7 @@ export function PaymentRequestDetailContent(props: PaymentRequestDetailContentPr
     <div className="grid gap-6">
       <div className="grid gap-2">
         <BackofficeBreadcrumb current={name} fallback={fallback} />
-        <PageHeader actions={<PaymentRequestStatusBadge status={status} />} title={name} />
+        <PageHeader badge={<PaymentRequestStatusBadge status={status} />} title={name} />
       </div>
 
       {refreshFailed && onRetryRefresh ? (

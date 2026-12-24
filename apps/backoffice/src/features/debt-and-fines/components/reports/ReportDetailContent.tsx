@@ -105,7 +105,7 @@ function ReportPage({
       <div className="grid gap-2">
         <BackofficeBreadcrumb current={number} fallback={crumb} />
         <PageHeader
-          actions={
+          badge={
             report?.cancelledAt ? (
               <Badge variant="neutral">
                 <span data-proof-mask="fixed">

@@ -70,7 +70,7 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
       <div className="grid gap-2">
         <BackofficeBreadcrumb fallback={fallback} isLoading />
         <PageHeader
-          actions={<Skeleton className="h-6 w-20 rounded-full" />}
+          badge={<Skeleton className="h-6 w-20 rounded-full" />}
           title={t('title')}
         />
       </div>
@@ -298,7 +298,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
       <div className="grid gap-2">
         <BackofficeBreadcrumb current={reference} fallback={fallbackCrumb} />
         <PageHeader
-          actions={<PayoutStatusBadge state={payout.status} />}
+          badge={<PayoutStatusBadge state={payout.status} />}
           title={reference}
         />
       </div>

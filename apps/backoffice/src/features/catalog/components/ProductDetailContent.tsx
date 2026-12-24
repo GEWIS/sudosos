@@ -124,7 +124,7 @@ export function ProductDetailSkeleton() {
 
   return (
     <div aria-busy="true" className="flex flex-col gap-4" data-testid="product-detail-skeleton">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
         <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
           <span className="sr-only">{t('catalog.products.form.cardTitle')}</span>
           <Skeleton className="block h-[1lh] w-52" />
@@ -725,7 +725,7 @@ export function ProductDetailContent({
         />
       ) : (
         <div className="flex flex-col gap-4">
-          <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
             <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
               {product.name}
             </h1>

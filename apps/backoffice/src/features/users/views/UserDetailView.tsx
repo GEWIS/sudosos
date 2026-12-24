@@ -82,7 +82,7 @@ export function UserDetailSkeleton({ showBalance = true }: UserDetailSkeletonPro
   return (
     <div aria-busy="true" className="flex flex-col gap-4" data-testid="user-detail-skeleton">
       <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
           <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
             <span className="sr-only">{t('users.title')}</span>
             <Skeleton className="block h-[1lh] w-56" />
@@ -259,7 +259,7 @@ export function UserDetailFrame({
       ) : user ? (
         <div className="flex flex-col gap-4" data-testid="user-detail-ready">
           <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
               <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
                 {formatUserFullName(user)}
               </h1>

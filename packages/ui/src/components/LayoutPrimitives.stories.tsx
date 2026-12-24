@@ -15,6 +15,23 @@ const meta: Meta = {
 export default meta;
 type Story = StoryObj;
 
+export const PageHeaderWithBadge: Story = {
+  render: () => (
+    <PageHeader
+      actions={<Button variant="outline">Download PDF</Button>}
+      badge={<Badge variant="success">Approved</Badge>}
+      title="SDS-PR-0012"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = canvas.getByRole('heading', { level: 1 }).getBoundingClientRect();
+    const badge = canvas.getByText('Approved').getBoundingClientRect();
+    await expect(badge.left - title.right).toBeCloseTo(12, 0);
+    await expect(badge.top + badge.height / 2).toBeCloseTo(title.top + title.height / 2, 0);
+  },
+};
+
 export const PageHeaderAndBadges: Story = {
   render: () => (
     <div className="flex max-w-2xl flex-col gap-6">
