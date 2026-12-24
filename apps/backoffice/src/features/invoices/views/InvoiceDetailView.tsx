@@ -141,6 +141,7 @@ function InvoiceWorkspace({
   const { isDirty, dirtyFields } = form.formState;
   const dirty = editable && isDirty;
   const dropped = !editable && isDirty;
+  const fit = tab === 'entries';
 
   async function save(values: EditInvoiceFormValues) {
     const edited = FIELD_NAMES.filter((name) => dirtyFields[name]);
@@ -150,7 +151,7 @@ function InvoiceWorkspace({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn('flex flex-col gap-3', fit && 'lg:min-h-0 lg:flex-1')}>
       <UnsavedChangesGuard dirty={dirty} />
       <InvoiceHeader
         actionError={actionError}
@@ -164,16 +165,23 @@ function InvoiceWorkspace({
         pdf={pdf}
       />
       {defaultsNotSaved ? (
-        <Alert variant="warning">{t('invoices.detail.defaultsNotSaved')}</Alert>
+        <Alert className="shrink-0" variant="warning">
+          {t('invoices.detail.defaultsNotSaved')}
+        </Alert>
       ) : null}
-      {dropped ? <Alert variant="warning">{t('invoices.detail.unsavedDropped')}</Alert> : null}
+      {dropped ? (
+        <Alert className="shrink-0" variant="warning">
+          {t('invoices.detail.unsavedDropped')}
+        </Alert>
+      ) : null}
       <Tabs
+        className={cn(fit && 'lg:min-h-0 lg:flex-1')}
         data-testid="invoice-detail-tabs"
         onValueChange={(value) => onTabChange(value === 'entries' ? 'entries' : 'overview')}
         value={tab}
         variant="underline"
       >
-        <TabsList>
+        <TabsList className="shrink-0">
           <TabsTrigger value="overview">{t('invoices.detail.tabs.overview')}</TabsTrigger>
           <TabsTrigger value="entries">{t('invoices.detail.tabs.entries')}</TabsTrigger>
         </TabsList>
@@ -200,7 +208,10 @@ function InvoiceWorkspace({
             saving={busy === 'save'}
           />
         </TabsContent>
-        <TabsContent value="entries">
+        <TabsContent
+          className="flex flex-col data-[state=inactive]:hidden lg:min-h-0 lg:flex-1"
+          value="entries"
+        >
           <InvoiceEntriesTab invoice={invoice} sources={sources} />
         </TabsContent>
       </Tabs>
@@ -300,10 +311,15 @@ export function InvoiceDetailFrame(props: InvoiceDetailFrameProps) {
     select: (location) => location.state.fromTodo === true,
   });
   const fallback = { label: t('invoices.title'), to: '/invoices' };
+  const fit = props.state === 'ready' && props.tab === 'entries';
 
   return (
-    <div className="flex flex-col gap-3" data-testid="invoice-detail-root">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div
+      className={cn('flex flex-col gap-3', fit && 'lg:min-h-0 lg:flex-1')}
+      data-testid="invoice-detail-root"
+      data-viewport-fit={fit ? '' : undefined}
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <BackofficeBreadcrumb
           current={
             props.state === 'ready'
