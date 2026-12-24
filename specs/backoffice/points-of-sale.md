@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Catalog & Tills
 - **Wave:** 3
-- **Status:** Implemented (Stage B, 2026-12-22). Every Tier 1 and Tier 2 item found in Stage A shipped on `develop` and synced to `next`.
+- **Status:** Implemented (Stage B, 2026-12-22). Every Tier 1 and Tier 2 item found in Stage A shipped on `develop` and synced to `next`. Amended on 2026-12-24 with "Unpair all devices" (`S11`, `N6`).
 - **Backend controllers:** `backend/src/controller/point-of-sale-controller.ts`, `backend/src/controller/user-controller.ts`, `backend/src/controller/authentication-secure-controller.ts`, `backend/src/controller/rbac-controller.ts`, `backend/src/controller/container-controller.ts`
 - **Domain docs:** `backend/docs/content/general/0-overview.md`, `backend/docs/content/general/1-core-concepts.md`, `backend/docs/content/general/2-key-workflows.md`, `backend/docs/content/general/3-system-architecture.md`
 - **Backend nuance audit checked:** `docs/backend-nuance-audit.md` (sections 1, 2, 3, 4, 6)
@@ -43,6 +43,7 @@ Key domain realities from the backend (`backend/src/entity/point-of-sale/point-o
 - [x] **S8:** As a user with a narrow custom RBAC role (for example `PointOfSale:get:all` + `PointOfSale:update:all` without `Role:get:all`, `Container:get:all`, or `Transaction:get:all`), every gated lookup is skipped, current `cashierRoles` are preserved on save, and zero `403` requests are fired.
 - [x] **S9:** As an admin or seller using Dutch (`nl`), every heading, mode label, helper, validation error, and dialog renders accurately in Dutch and English.
 - [x] **S10:** As an admin or seller, I can expand a container on a till, open its products, the container itself or an owner, and return by breadcrumb or browser Back to the same tab, page, expanded containers and scroll position.
+- [x] **S11:** As an admin (or permitted writer), I can unpair all devices of a point of sale after confirmation, for example when a tablet is stolen. Every device has to be paired again; the point of sale itself stays.
 
 ---
 
@@ -51,7 +52,7 @@ Key domain realities from the backend (`backend/src/entity/point-of-sale/point-o
 | Dimension | Rule | Backend Evidence (`file:line`) |
 |---|---|---|
 | Auth surface | Authenticated Backoffice JWT (non-lesser, `isBackofficeSession`). `GET /v1/points-of-sale` allows lesser tokens for POS till switching, but Backoffice itself rejects lesser tokens at the shell gate (`specs/backoffice/shell.md`). | `backend/src/controller/point-of-sale-controller.ts:86-143`, `packages/api/src/backoffice-access.ts` |
-| RBAC permissions | Entry predicate (`canOpenPointsOfSale`): `PointOfSale:get:all:*` (narrowed per `N2`; default `Seller` already holds `PointOfSale:get:all:*` at `default-roles.ts:233`). Create: `PointOfSale:create:<postRelation>:*`. Read detail/associates/products: `PointOfSale:get:<getRelation>:*`. Edit: `PointOfSale:update:<getRelation>:*`. Delete: `PointOfSale:delete:<getRelation>:*`. Container picker: `Container:get:all:*`. Cashier roles picker: `Role:get:all:*` or `Roles:get:all:*`. Organ lookup: `User:get:all:[id,firstName,lastName]`. POS transactions tab: `Transaction:get:<getRelation>:*` (enabled only after `usePointOfSale` resolves `pos.owner.id` so non-`all` roles never fire a `403`). Email column on associates: `User:get:all:email`. | `backend/src/controller/point-of-sale-controller.ts:86-143,456-510,550-584`; `backend/src/controller/rbac-controller.ts:83-106`; `backend/src/rbac/default-roles.ts:192-233` |
+| RBAC permissions | Entry predicate (`canOpenPointsOfSale`): `PointOfSale:get:all:*` (narrowed per `N2`; default `Seller` already holds `PointOfSale:get:all:*` at `default-roles.ts:233`). Create: `PointOfSale:create:<postRelation>:*`. Read detail/associates/products: `PointOfSale:get:<getRelation>:*`. Edit: `PointOfSale:update:<getRelation>:*`. Unpair all devices: `PointOfSale:update:<mutateRelation>:*`, the same check as saving. Pairing a till again needs another grant, `User:authenticate:<relation>:pointOfSale`, so someone who may unpair cannot always pair. Delete: `PointOfSale:delete:<getRelation>:*`. Container picker: `Container:get:all:*`. Cashier roles picker: `Role:get:all:*` or `Roles:get:all:*`. Organ lookup: `User:get:all:[id,firstName,lastName]`. POS transactions tab: `Transaction:get:<getRelation>:*` (enabled only after `usePointOfSale` resolves `pos.owner.id` so non-`all` roles never fire a `403`). Email column on associates: `User:get:all:email`. | `backend/src/controller/point-of-sale-controller.ts:86-143,456-510,550-584`; `backend/src/controller/rbac-controller.ts:83-106`; `backend/src/rbac/default-roles.ts:192-233` |
 | Allowed `UserTypes` | Any non-POS user with Backoffice access and `canOpenPointsOfSale(can)`: in default roles, `LOCAL_ADMIN` (`Super admin`, full CRUD) and `MEMBER` / `LOCAL_USER` / `ORGAN` with `Seller` role (read-only). `POINT_OF_SALE` users are rejected by the Backoffice shell. | `backend/src/rbac/default-roles.ts:69-231`; `packages/api/src/backoffice-access.ts` |
 | `active: false` behavior | `TokenMiddleware` (`backend/src/middleware/token-middleware.ts:103-108`) and `resolveRefreshPayload` (`backend/src/index.ts:173-175`) block `deleted: true` users and `active: false` `LOCAL_ADMIN` accounts (`401 INVALID_TOKEN`). Inactive non-admin accounts with Backoffice grants still pass `TokenMiddleware` (`docs/backend-nuance-audit.md:19,50`). | `backend/src/middleware/token-middleware.ts:103-108`; `backend/src/index.ts:173-175` |
 | `acceptedToS: NOT_ACCEPTED` | All POS endpoints require accepted ToS (`restrictions.acceptedTOS` defaults to `true`); Backoffice shell intercepts at `/tos`. | `backend/src/controller/base-controller.ts:75-91`; `specs/backoffice/shell.md` |
@@ -68,16 +69,23 @@ Key domain realities from the backend (`backend/src/entity/point-of-sale/point-o
 - Directory view (`/points-of-sale`): URL-synced search by name, owner organ filter, operating mode filter (`All modes`, `Self-service`, `Cashier mode`), pagination (`take`/`skip`), row click + link navigation seeding the shared `BackofficeBreadcrumb` trail, and `New point of sale` modal dialog.
 - Detail view (`/points-of-sale/$posId`):
   - Shared `BackofficeBreadcrumb` ending with the current page (`Catalog > Container > POS` or `Points of sale > POS` -> cross-links into `/catalog/containers/$containerId` and `/users/$userId`).
+  - **Unpair all devices** (`POST /v1/points-of-sale/:id/unpair`), shown only with `PointOfSale:update` on this point of sale:
+    - The confirmation says that every device on this point of sale and every member signed in on one is signed out, that its API key stops working, that the point of sale itself stays, and that each device must be paired again.
+    - It takes effect at once, apart from `Save changes`: unsaved edits stay on the page and are not saved.
+    - The UI does not say how many devices are paired, because the backend does not track them.
+    - Success is confirmed next to the button. A failure is shown there too. Repeating the action gives no error, but also ends devices that were paired in the meantime.
+    - A device notices at its next request, so an idle screen can stay up until then. It can no longer read or sell anything (`backend/src/middleware/token-middleware.ts`, `ensureTokenNotRevoked`).
+    - A payment already on the card reader is not cancelled. Stripe's webhook still books that sale (`backend/src/service/stripe-webhook-service.ts:150`).
   - Header with POS name, operating mode badge (`Self-service` or `Cashier mode`), and the immutable owner (a link when `canOpenUsers`). This is the only place the owner is shown.
   - Three clean tabs (or two when `Transaction:get` is not granted):
     1. **Overview** (default): Two-column desktop layout (`lg:grid-cols-[minmax(0,1fr)_22rem]`):
        - Primary card (**Containers**): assigned containers as rows showing container name with the container owner beside it (noting revenue goes to the container owner), visibility (`Public` / `Private`), and product count. The whole row expands to a grid of product tiles (picture or initial, name, price, linking to `/catalog/products/$productId`). Beside it: `Edit` (`View` without `Container:update`) to `/catalog/containers/$containerId`, a quiet `x` remove button when editable, a note that sales are credited to each container's owner, and `Add container` modal picker filtered to eligible containers (owned by POS owner OR `public: true`).
-       - Right rail (**Point of sale settings**): Name input (max 64 chars), Operating mode (`Checkbox` for `Require buyer sign-in (self-service)`), Custom cashier roles multi-select (when switching an existing POS to Self-service, preserve assigned `cashierRoles` read-only with a note that they apply only in Cashier mode; hidden/read-only without `Role:get:all`), theme preview readout when in Cashier mode, bottom-right `Save changes`, and bottom-right `Delete point of sale` with confirmation dialog.
+       - Right rail (**Point of sale settings**): Name input (max 64 chars), Operating mode (`Checkbox` for `Require buyer sign-in (self-service)`), Custom cashier roles multi-select (when switching an existing POS to Self-service, preserve assigned `cashierRoles` read-only with a note that they apply only in Cashier mode; hidden/read-only without `Role:get:all`), theme preview readout when in Cashier mode, bottom-right `Save changes`, a `Paired devices` section with `Unpair all devices` and its confirmation dialog, and bottom-right `Delete point of sale` with confirmation dialog.
        - Mounts `UnsavedChangesGuard` whenever `isDirty && !isDeleting`.
     2. **Associates**: Clean read-only directory showing Owner organ, active Organ members sorted by `index` (clicking through to `/users/$userId` when `canOpenUsers`), and Cashiers from assigned custom roles (showing email only when `User:get:all:email` is granted).
     3. **Transactions** (shown only when `can('get', relation, 'Transaction', '*')`, gated until `usePointOfSale` resolves `pos.owner.id` so non-`all` roles never fire a `403`): Paginated table of recent transactions on this POS (`GET /v1/points-of-sale/:id/transactions`, reading `BaseTransactionResponse.value` and `paidByTerminal`), showing date, buyer (without linking anonymous `POINT_OF_SALE` terminal buyers to `/users/$userId`, since `GET /v1/users/:id` returns `404` for `POINT_OF_SALE` users), a quiet `Card terminal` indicator when `paidByTerminal` is true, and formatted euro total (`Money`). A row opens a read-only receipt (`GET /v1/transactions/:id`): products, total, buyer, who entered it when that is someone else, and the amount credited to each container owner.
 - Cross-link from `backoffice/catalog` `ContainerDetailContent`: optional quiet reference or breadcrumb support when navigating between POS and Container.
-- Full EN/NL translations, Storybook stories (loading, empty, error, loaded, narrow roles, dark mode, phone/tablet), unit tests (>= `apps/backoffice` coverage ratchet), Scenario CLI fixtures, and Playwright E2E `S1`-`S10`.
+- Full EN/NL translations, Storybook stories (loading, empty, error, loaded, narrow roles, dark mode, phone/tablet), unit tests (>= `apps/backoffice` coverage ratchet), Scenario CLI fixtures, and Playwright E2E `S1`-`S11`.
 
 ### Out of scope
 - Till pairing, signing a physical kiosk into a POS (`GET /v1/authentication/points-of-sale/:id`), and live checkout flows (`pos/till-pairing`, `pos/operator-unlock`, `pos/checkout`).
@@ -142,12 +150,12 @@ Follows `docs/design/DESIGN.md` and `docs/frontend-decisions.md` strictly:
 ### S7: Committee seller reads points of sale without write controls or refusals
 - **Preconditions (Scenario CLI):** Arrange organ `S7 BAC`, a `Seller` member of `S7 BAC`, and POS `S7 Bar` (owned by `S7 BAC`) plus `S7 Other` (owned by `S7 Cie`).
 - **Actions:** Sign in as the `Seller`, open `/backoffice/points-of-sale`, open `S7 Bar` (check Overview, Associates, and Transactions), then open `S7 Other`.
-- **Visible outcome:** No `New point of sale`, `Add container`, `Save changes`, or `Delete point of sale` buttons appear; `S7 Other` hides the `Transactions` tab (`Seller` only holds `Transaction:get:organ:*`); zero `403` network responses.
+- **Visible outcome:** No `New point of sale`, `Add container`, `Save changes`, `Unpair all devices`, or `Delete point of sale` buttons appear; `S7 Other` hides the `Transactions` tab (`Seller` only holds `Transaction:get:organ:*`); zero `403` network responses.
 
 ### S8: Narrow role renames a point of sale and leaves its cashier roles alone
 - **Preconditions (Scenario CLI):** Arrange a custom role granting only `PointOfSale:get:all:*` and `PointOfSale:update:all:*`, assigned to a local user, plus POS `S8 Bar` with existing `cashierRoles: [S8 CashierRole]`.
 - **Actions:** Sign in as that user, open `S8 Bar`, rename to `S8 Bar Renamed`, and save.
-- **Visible outcome:** `Transactions` tab and `Add container` button are hidden; existing cashier role is shown read-only; saving succeeds with zero `403` responses (and zero calls to `/v1/rbac/roles`, `/v1/containers`, or `/v1/points-of-sale/:id/transactions`).
+- **Visible outcome:** `Unpair all devices` is offered, because it needs the same permission as saving; `Transactions` tab and `Add container` button are hidden; existing cashier role is shown read-only; saving succeeds with zero `403` responses (and zero calls to `/v1/rbac/roles`, `/v1/containers`, or `/v1/points-of-sale/:id/transactions`).
 - **Backend check:** `S8 CashierRole` remains attached on `S8 Bar` because `cashierRoleIds` was omitted from the `PATCH` payload.
 
 ### S9: Dutch admin reads every point of sale screen in Dutch
@@ -161,6 +169,12 @@ Follows `docs/design/DESIGN.md` and `docs/frontend-decisions.md` strictly:
 - **Expected UI:** Hovering already loads the product, so opening it shows no skeleton. Each new page starts at the top. Back returns to the same scroll position with the container still expanded. The breadcrumb lists every step and leads back to the till.
 - **Backend proof:** No request returns `4xx`.
 
+### S11: Admin unpairs all devices, and a stolen till stops working
+- **Preconditions (Scenario CLI):** Arrange organ `S11 BAC` and self-service POS `S11 Bar`. One till is signed in with the API key of `S11 Bar`, and a member is signed in on that till with their PIN.
+- **Actions:** The admin opens `S11 Bar`, types a new name without saving, clicks `Unpair all devices`, reads the dialog and cancels. Then the admin clicks it again and confirms.
+- **Visible outcome:** Cancelling changes nothing. After confirming, the page says that all devices are unpaired. `S11 Bar` is still open, with the unsaved name still in the field.
+- **Backend check:** Before confirming, the till's token and the member's token can both be renewed. Afterwards renewing either one gets `401 INVALID_TOKEN`, and the API key gets `401 INVALID_CREDENTIALS`. The point of sale still exists under its old name, its account is still active, and it has a `point_of_sale.unpair` audit entry. A newly paired till works again.
+
 ---
 
 ## 6. Maintainer Nuance Questions (Stage A Sign-Off)
@@ -172,6 +186,7 @@ Follows `docs/design/DESIGN.md` and `docs/frontend-decisions.md` strictly:
 | `N3` | Till pairing & API keys: `POST/DELETE /v1/users/:id/authenticators/key` reject `POINT_OF_SALE` users with `404` (`user-controller.ts:624,653`, `user-service.ts:276-279`), and `PointOfSaleResponse` omits `user.id`. Meanwhile `GET /v1/authentication/points-of-sale/:id` already pairs tills via operator session exchange. | Keep till pairing in `pos/till-pairing` and track POS API-key endpoints as Tier 2 (`BE-pos-api-key-management`), rather than exposing key management in `backoffice/points-of-sale`. | Approved (2026-12-21). |
 | `N4` | Switching an existing POS from Cashier mode to Self-service mode: backend keeps `cashierRoles` when `useAuthentication: true` and ignores them at checkout (`transaction-service.ts:457-470`). Also, should the create organ picker restrict to `active: true` organs only (`ownerIsOrgan` currently checks `deleted: false` only, `general-validators.ts:57-61`)? | Preserve `cashierRoles` non-destructively when toggling to Self-service (shown read-only with a note that they apply only in Cashier mode), and filter the create organ picker to `active: true, deleted: false` organs. | Approved (2026-12-21). |
 | `N5` | Private container propagation & cross-organ transactions: flipping a container to `public: false` leaves other organs' POSs unable to save (`BE-pos-private-container-propagation`, `container-service.ts:322-345`); and `GET /v1/points-of-sale/:id/transactions` checks `Transaction:get:<posRelation>:*` against the POS owner (`point-of-sale-controller.ts:126-131`). | Promote `BE-pos-private-container-propagation` to Tier 1 (transactionally auto-detach from other organs' POSs when `public` becomes `false`, matching `deleteContainer`) and keep `GET /v1/points-of-sale/:id/transactions` POS-owner-scoped as-is. | Approved (2026-12-21): `N5a` transactional auto-detach on `develop`, `N5b` keep POS-owner-scoped Transactions as-is. |
+| `N6` | A till token renews itself for as long as the device is used, so a stolen tablet stays paired (`specs/pos/till-pairing.md` `N3`). | One point of sale may run on several devices. "Unpair all devices" ends every token of that point of sale and keeps the point of sale itself. The new POS does not go live without it. | Approved (2026-12-24) as `N3` of `pos/till-pairing`; this amendment adds no new question. |
 
 ---
 
@@ -186,6 +201,7 @@ Wrap generated `@tanstack/react-query.gen.ts` factories with `staleTime: 0` and 
 - `usePointOfSaleTransaction(id, posId)` -> `GET /v1/transactions/{id}`, not found when another till made the sale.
 - `useCreatePointOfSale()` -> `POST /v1/points-of-sale`, invalidates `getAllPointsOfSaleQueryKey`.
 - `useUpdatePointOfSale(posId)` -> `PATCH /v1/points-of-sale/{id}`, invalidates list, detail, and associates keys.
+- `useUnpairPointOfSale()` -> `POST /v1/points-of-sale/{id}/unpair`, invalidates nothing: no response the back office reads contains the pairing.
 - `useDeletePointOfSale(posId)` -> `DELETE /v1/points-of-sale/{id}`, invalidates list and marks detail keys stale without refetching.
 - Reuse existing `useCatalogOrgans` (`GET /v1/users?type=ORGAN`), query eligible containers for the modal picker via two server-side filtered calls (`GET /v1/containers?ownerId=<posOwner>&containerName=<q>&take=50` + `GET /v1/containers?public=true&containerName=<q>&take=50`, deduplicated so >25 containers never drop eligible items), and reuse `useRoles({ enabled })` from the access-control slice (`GET /v1/rbac/roles`, filtered client-side to `systemDefault === false`).
 
@@ -214,6 +230,7 @@ Wrap generated `@tanstack/react-query.gen.ts` factories with `staleTime: 0` and 
 - [x] Unit/component tests cover `pos.pure.ts`, views, forms, and dialogs without dropping `apps/backoffice` coverage below the CI ratchet.
 - [x] Storybook stories cover loading, empty, error, loaded, and narrow-role states with a11y checks passing.
 - [x] `pnpm check`, `pnpm build:apps`, and `pnpm verify backoffice/points-of-sale` pass cleanly.
+- [x] "Unpair all devices" (`S11`) passes `pnpm check`, `pnpm build:apps` and `pnpm verify backoffice/points-of-sale`.
 - [ ] Project #14 card updated to `Verified` on merge.
 
 ---
