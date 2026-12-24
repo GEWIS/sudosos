@@ -142,6 +142,7 @@ export {
   type TabsVariant,
 } from './components/Tabs';
 export { cn } from './lib/cn';
+export { useWindowKeys } from './lib/use-window-keys';
 export {
   EURO_SYMBOL,
   formatMoney,
