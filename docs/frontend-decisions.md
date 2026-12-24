@@ -98,6 +98,12 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Previous balances of warned people come from `GET /balances/all`.** `GET /fines/eligible` only returns people in debt on every date it is asked about, and warned people were not in debt on the previous one (`fineRoundCandidatesOptions` in `packages/api/src/domains/debt.ts`).
 - **Table cells are module-level components.** TanStack Table mounts `cell` functions as components, so inline ones remount on every render and drop keyboard focus from checkboxes (`components/shared/DebtListCard.tsx`).
 
+## Till unlock (`packages/api`)
+
+- **Nothing about a sign-in stays in the mutation cache.** It would keep the PIN, the card code and the person's token for five minutes, so these calls use `gcTime: 0` and a sign-in is reset when it ends. They use `networkMode: 'always'`, so a sign-in made offline fails instead of running after the person left (`till-user.ts`).
+- **A sign-in ends after the lifetime of its token, counted from when it arrived.** A till with a wrong clock would otherwise lock at once or far too late (`till-user.ts`).
+- **A till admin is recognised by `authenticate:all:User:pointOfSale`.** `create:all:Transaction` does not work, because every authorized buyer has it (`till-user.ts`).
+
 ## Sign-in (`packages/auth`)
 
 - **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.
