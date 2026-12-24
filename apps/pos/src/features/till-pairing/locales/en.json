@@ -1,0 +1,31 @@
+{
+  "unpaired": {
+    "title": "Pair this till",
+    "lost": "This till is no longer paired.",
+    "qrLabel": "QR code to pair this till",
+    "stepScan": "Scan the QR code with your phone.",
+    "stepChoose": "Choose this till.",
+    "stepCode": "Type this code:",
+    "codeLoading": "Getting a new code",
+    "address": "No camera? Open {{address}}"
+  },
+  "paired": {
+    "selfService": "Members sign in themselves",
+    "cashier": "A cashier rings up"
+  },
+  "notice": {
+    "checking": { "title": "Connecting", "body": "One moment." },
+    "offline": {
+      "title": "No connection",
+      "body": "This till cannot reach SudoSOS. It keeps trying and continues by itself."
+    },
+    "maintenance": {
+      "title": "SudoSOS is in maintenance",
+      "body": "This till continues by itself when maintenance is over."
+    },
+    "failed": {
+      "title": "Something went wrong",
+      "body": "This till tries again every few seconds."
+    }
+  }
+}
