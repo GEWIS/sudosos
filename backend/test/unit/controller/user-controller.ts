@@ -63,7 +63,6 @@ import ServerSettingsStore from '../../../src/server-settings/server-settings-st
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import UpdatePinRequest from '../../../src/controller/request/update-pin-request';
 import {
-  DUPLICATE_TOKEN,
   INVALID_PIN,
   ZERO_LENGTH_STRING,
 } from '../../../src/controller/request/validators/validation-errors';
@@ -2604,24 +2603,41 @@ describe('UserController', (): void => {
         expect(res.status).to.equal(204);
       });
     });
-    it('should return an 400 if duplicate nfc', async () => {
-      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
-        const userToken = await signTokenFor(user, ctx.tokenHandler);
+    it('should return an HTTP 409 if the card is linked to another user', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (user: User, holder: User) => {
+        const nfcCode = 'otherUserNfcCode';
+        await NfcAuthenticator.save({ userId: holder.id, nfcCode });
+        await NfcAuthenticator.save({ userId: user.id, nfcCode: 'ownOldNfcCode' });
 
-        const updateNfcRequest: UpdateNfcRequest = {
-          nfcCode: 'dupplicateNfcCode',
-        };
-        await request(ctx.app)
-          .put(`/users/${user.id}/authenticators/nfc`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updateNfcRequest);
         const res = await request(ctx.app)
           .put(`/users/${user.id}/authenticators/nfc`)
-          .set('Authorization', `Bearer ${userToken}`)
-          .send(updateNfcRequest);
-        expect(res.body.valid).to.be.false;
-        expect(res.body.errors[0]).to.include(DUPLICATE_TOKEN().value);
-        expect(res.status).to.equal(400);
+          .set('Authorization', `Bearer ${await signTokenFor(user, ctx.tokenHandler)}`)
+          .send({ nfcCode });
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'NFC_ALREADY_IN_USE',
+          message: 'NFC card is already linked to another user.',
+        });
+        expect(await NfcAuthenticator.existsBy({ userId: holder.id, nfcCode })).to.be.true;
+        expect(await NfcAuthenticator.existsBy({ userId: user.id, nfcCode: 'ownOldNfcCode' })).to.be.true;
+      });
+    });
+    it('should return an HTTP 204 without an audit entry if the user already has the card', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (user: User) => {
+        const nfcCode = 'ownNfcCode';
+        await NfcAuthenticator.save({ userId: user.id, nfcCode });
+
+        const res = await request(ctx.app)
+          .put(`/users/${user.id}/authenticators/nfc`)
+          .set('Authorization', `Bearer ${await signTokenFor(user, ctx.tokenHandler)}`)
+          .send({ nfcCode });
+        expect(res.status).to.equal(204);
+        expect(await NfcAuthenticator.existsBy({ userId: user.id, nfcCode })).to.be.true;
+        expect(await AuditLogEntry.existsBy({
+          action: AuditAction.USER_SET_AUTHENTICATOR,
+          entityType: AuditEntityType.USER,
+          entityId: String(user.id),
+        })).to.be.false;
       });
     });
     it('should return an 200 if updating to a valid nfc', async () => {

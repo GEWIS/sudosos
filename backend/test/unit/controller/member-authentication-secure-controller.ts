@@ -214,8 +214,8 @@ describe('MemberAuthenticationSecureController', async (): Promise<void> => {
 
       expect(res.status).to.equal(401);
       expect(res.body).to.deep.equal({
-        code: 'USER_NOT_FOUND',
-        message: 'User 99999 not registered',
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid credentials.',
       });
     });
 

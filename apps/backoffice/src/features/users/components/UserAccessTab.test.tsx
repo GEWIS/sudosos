@@ -673,8 +673,9 @@ describe('UserAccessTab NFC card link and unlink', () => {
     expect(harness.host?.textContent).toContain('NFC card linked.');
   });
 
-  it('shows duplicate error on 400, generic error on 500, pending state, cancel, and close', async () => {
-    mocks.linkNfc.mockRejectedValueOnce(new ApiError(400, 'Duplicate', null));
+  it('shows duplicate error for a card in use, generic error on 500, pending state, cancel, and close', async () => {
+    const cardInUse = new ApiError(409, 'Duplicate', { code: 'NFC_ALREADY_IN_USE' });
+    mocks.linkNfc.mockRejectedValueOnce(cardInUse);
     render(<UserAccessTab relation="all" user={memberUser} />);
 
     act(() => {
@@ -685,7 +686,7 @@ describe('UserAccessTab NFC card link and unlink', () => {
     const input = dialog.querySelector<HTMLInputElement>('input') as HTMLInputElement;
     setInputValue(input, '04:11:22:33');
     mocks.linkNfcState.isError = true;
-    mocks.linkNfcState.error = new ApiError(400, 'Duplicate', null);
+    mocks.linkNfcState.error = cardInUse;
 
     await act(async () => {
       findButton('Link NFC card', dialog).click();

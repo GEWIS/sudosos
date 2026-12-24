@@ -1046,6 +1046,20 @@ export type QrCodeResponse = {
 };
 
 /**
+ * The response while the point of sale waits for the confirmation.
+ */
+export type QrPendingResponse = {
+    /**
+     * The session is still waiting for confirmation
+     */
+    status: 'PENDING';
+    /**
+     * When the session expires
+     */
+    expiresAt: string;
+};
+
+/**
  * The point of sale that requested a QR session, shown to the user before confirming.
  */
 export type QrPointOfSaleResponse = {
@@ -1874,7 +1888,7 @@ export type UserErrorResponse = {
     /**
      * Reason the user operation was rejected
      */
-    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT' | 'REPORTED_WAIVER';
+    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'NFC_ALREADY_IN_USE' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT' | 'REPORTED_WAIVER';
     /**
      * Human-readable error message
      */
@@ -4258,6 +4272,56 @@ export type GetQrStatusResponses = {
 };
 
 export type GetQrStatusResponse = GetQrStatusResponses[keyof GetQrStatusResponses];
+
+export type ClaimQrCodeData = {
+    body?: never;
+    path: {
+        /**
+         * The session ID
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/authentication/qr/{sessionId}/claim';
+};
+
+export type ClaimQrCodeErrors = {
+    /**
+     * Not a point of sale (`NOT_POINT_OF_SALE`), or the session belongs to another one (`SESSION_OWNER_MISMATCH`)
+     */
+    403: QrErrorResponse;
+    /**
+     * Session or confirming user not found (`SESSION_NOT_FOUND`, `USER_NOT_FOUND`)
+     */
+    404: QrErrorResponse;
+    /**
+     * Session was cancelled (`SESSION_NOT_PENDING`)
+     */
+    409: QrErrorResponse;
+    /**
+     * Session expired, or was confirmed more than a minute ago (`SESSION_EXPIRED`)
+     */
+    410: QrErrorResponse;
+    /**
+     * Internal server error (`INTERNAL_SERVER_ERROR`)
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type ClaimQrCodeError = ClaimQrCodeErrors[keyof ClaimQrCodeErrors];
+
+export type ClaimQrCodeResponses = {
+    /**
+     * A lesser token of the confirming user, scoped to the point of sale
+     */
+    200: AuthenticationResponse;
+    /**
+     * The session is still waiting for confirmation
+     */
+    202: QrPendingResponse;
+};
+
+export type ClaimQrCodeResponse = ClaimQrCodeResponses[keyof ClaimQrCodeResponses];
 
 export type CancelQrCodeData = {
     body?: never;
@@ -7101,7 +7165,7 @@ export type MemberPinAuthenticationErrors = {
      */
     400: ValidationResponse;
     /**
-     * Authentication error (`USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
+     * Authentication error (`INVALID_CREDENTIALS`)
      */
     401: AuthErrorResponse;
     /**
@@ -11252,6 +11316,10 @@ export type UpdateUserNfcErrors = {
      * Nonexistent user id
      */
     404: UserErrorResponse;
+    /**
+     * The card is linked to another user (`NFC_ALREADY_IN_USE`)
+     */
+    409: UserErrorResponse;
     /**
      * Internal server error
      */
