@@ -24,7 +24,9 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import log4js, { Logger } from 'log4js';
-import { And, Equal, FindManyOptions, FindOperator, FindOptionsWhereProperty, IsNull, Not } from 'typeorm';
+import {
+  And, Equal, FindManyOptions, FindOperator, FindOptionsWhereProperty, In, IsNull, Not,
+} from 'typeorm';
 import WithManager from '../database/with-manager';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
 import User from '../entity/user/user';
@@ -82,8 +84,10 @@ export interface AuditLogFilterParameters {
   systemActor?: SystemActor;
   /** Only mutations by the system (true), or only the others (false), which include those of removed users. */
   automated?: boolean;
-  action?: AuditAction;
-  entityType?: AuditEntityType;
+  /** Only mutations with one of these actions. */
+  actions?: AuditAction[];
+  /** Only mutations of one of these kinds of object. */
+  entityTypes?: AuditEntityType[];
   entityId?: string;
   fromDate?: Date;
   tillDate?: Date;
@@ -208,8 +212,8 @@ export default class AuditService extends WithManager {
       where: {
         actor: { id: filters.actorId },
         systemActor: systemActor.length > 0 ? And(...systemActor) : undefined,
-        action: filters.action,
-        entityType: filters.entityType,
+        action: filters.actions && In(filters.actions),
+        entityType: filters.entityTypes && In(filters.entityTypes),
         entityId: filters.entityId,
         createdAt: QueryFilter.createFilterWhereDate(filters.fromDate, filters.tillDate) as FindOptionsWhereProperty<Date>,
       },
