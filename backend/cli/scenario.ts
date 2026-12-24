@@ -34,24 +34,100 @@ import 'reflect-metadata';
 import '../src/database/database';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { program, type Command } from 'commander';
+import { Command } from 'commander';
+import {
+  captureEmitJson,
+  startPersistentBackend,
+  startScenarioHttpServer,
+  stopPersistentBackend,
+} from './scenario/core';
 
-program
-  .name('scenario')
-  .description('Composable service-layer Scenario CLI for SudoSOS verification');
+interface ScenarioModule {
+  register(program: Command): void;
+}
 
 // Every module in cli/scenario/ except core.ts registers its own commands.
 // A new slice adds cli/scenario/<app>-<slice>.ts and never edits this file.
 const modulesDir = path.join(__dirname, 'scenario');
 // Runs from source (ts-node) or from the compiled build that `pnpm verify` uses (node).
 const isModule = (f: string) => /\.(ts|js)$/.test(f) && !f.endsWith('.d.ts') && !/^core\.(ts|js)$/.test(f);
-for (const file of fs.readdirSync(modulesDir).filter(isModule).sort()) {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  (require(path.join(modulesDir, file)) as { register(program: Command): void }).register(program);
+const modules: ScenarioModule[] = fs
+  .readdirSync(modulesDir)
+  .filter(isModule)
+  .sort()
+  .map((file) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require(path.join(modulesDir, file)) as ScenarioModule;
+  });
+
+function buildProgram(): Command {
+  const cmd = new Command()
+    .name('scenario')
+    .description('Composable service-layer Scenario CLI for SudoSOS verification');
+  for (const mod of modules) {
+    mod.register(cmd);
+  }
+  return cmd;
 }
 
-program.parseAsync(process.argv).catch((err: unknown) => {
-  const message = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`scenario error: ${message}\n`);
-  process.exit(1);
-});
+async function runServe(): Promise<void> {
+  await startPersistentBackend();
+
+  const server = await startScenarioHttpServer(async (args) => {
+    let stderrBuf = '';
+    const cmd = buildProgram();
+    cmd.exitOverride();
+    cmd.configureOutput({
+      writeOut: () => {},
+      writeErr: (chunk) => {
+        stderrBuf += chunk;
+      },
+    });
+    process.exitCode = 0;
+    const { payloads } = await captureEmitJson(async () => {
+      try {
+        await cmd.parseAsync(['node', 'scenario', ...args]);
+      } catch (err: unknown) {
+        if (stderrBuf.trim().length > 0 && err instanceof Error) {
+          throw new Error(`${err.message}: ${stderrBuf.trim()}`);
+        }
+        throw err;
+      }
+    });
+    const exitCode = typeof process.exitCode === 'number' ? process.exitCode : 0;
+    process.exitCode = 0;
+    if (payloads.length === 0 && exitCode === 0) {
+      throw new Error(`Scenario command produced no JSON output: ${args.join(' ')}`);
+    }
+    return { exitCode, payload: payloads.at(-1) };
+  });
+
+  const shutdown = async () => {
+    await server.close();
+    await stopPersistentBackend();
+    process.exit(0);
+  };
+  process.once('SIGTERM', () => {
+    void shutdown();
+  });
+  process.once('SIGINT', () => {
+    void shutdown();
+  });
+
+  process.stdout.write(`${JSON.stringify({ port: server.port })}\n`);
+}
+
+if (process.argv[2] === 'serve') {
+  runServe().catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`scenario serve error: ${message}\n`);
+    process.exit(1);
+  });
+} else {
+  const program = buildProgram();
+  program.parseAsync(process.argv).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`scenario error: ${message}\n`);
+    process.exit(1);
+  });
+}
