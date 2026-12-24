@@ -353,6 +353,27 @@ const expectEntriesFitShell: Story['play'] = async ({ canvasElement }) => {
   ).toBeLessThan(document.documentElement.clientHeight);
 };
 
+export const OverviewShellFit: Story = {
+  args: { invoice: invoiceIn('SENT') },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const panel = await canvas.findByTestId('invoice-overview-panel');
+    await expectPageFitsWindow();
+    await expect(panel.scrollHeight).toBe(panel.clientHeight);
+  },
+};
+
+export const OverviewShellFitWithMaintenanceBanner: Story = {
+  parameters: { maintenanceActive: true },
+  args: { invoice: invoiceIn('SENT', { totalInclVat: money(6426) }), actionError: 'conflict' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const panel = await canvas.findByTestId('invoice-overview-panel');
+    await expectPageFitsWindow();
+    await expectScrollsInside(panel);
+  },
+};
+
 export const EntriesShellFit: Story = {
   args: LONG_ENTRIES,
   play: expectEntriesFitShell,
