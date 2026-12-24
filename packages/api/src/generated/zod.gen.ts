@@ -2412,7 +2412,7 @@ export const zTransferResponse = zBaseResponse.and(z.object({
     deposit: zStripeDepositResponse.optional(),
     payoutRequest: zBasePayoutRequestResponse.optional(),
     fine: zFineResponse.optional(),
-    vat: zVatGroupResponse.optional(),
+    vat: zBaseVatGroupResponse.optional(),
     writeOff: zBaseWriteOffResponse.optional(),
     waivedFines: zUserFineGroupResponse.optional(),
     inactiveAdministrativeCost: zBaseInactiveAdministrativeCostResponse.optional(),
@@ -2468,7 +2468,7 @@ export const zPaginatedWriteOffResponse = z.object({
 
 export const zGetAllAuditLogEntriesQuery = z.object({
     actorId: z.int().optional(),
-    action: z.enum([
+    action: z.array(z.enum([
         'invoice.create',
         'invoice.update',
         'invoice.delete',
@@ -2554,8 +2554,8 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'stripe_deposit.settle_failed',
         'terminal_payment.settle_failed',
         'payment_request.settle_failed'
-    ]).optional(),
-    entityType: z.enum([
+    ])).optional(),
+    entityType: z.array(z.enum([
         'Invoice',
         'InvoiceUser',
         'SellerPayout',
@@ -2581,7 +2581,7 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'Banner',
         'TerminalPayment',
         'StripeDeposit'
-    ]).optional(),
+    ])).optional(),
     entityId: z.string().optional(),
     systemActor: z.enum([
         'LDAP_SYNC',
