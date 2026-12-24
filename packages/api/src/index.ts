@@ -400,6 +400,7 @@ export {
   usePointOfSaleTransaction,
   usePointOfSaleTransactions,
   usePointsOfSaleList,
+  useUnpairPointOfSale,
   useUpdatePointOfSale,
   type PointsOfSaleListParams,
 } from './domains/points-of-sale';

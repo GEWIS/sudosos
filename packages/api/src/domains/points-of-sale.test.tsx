@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryObserver } from '@tanstack/react-query';
+import { MutationObserver, QueryObserver } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ import {
   pointsOfSaleListOptions,
   POS_LIST_PAGE_SIZE,
   POS_TRANSACTIONS_PAGE_SIZE,
+  unpairPointOfSaleOptions,
   updatePointOfSaleOptions,
   useAttachableContainers,
   useCreatePointOfSale,
@@ -35,6 +36,7 @@ import {
   usePointOfSaleAssociates,
   usePointOfSaleTransactions,
   usePointsOfSaleList,
+  useUnpairPointOfSale,
   useUpdatePointOfSale,
 } from './points-of-sale';
 import { cashierPointsOfSaleKey } from './rbac';
@@ -122,6 +124,24 @@ describe('points of sale queries', () => {
 });
 
 describe('points of sale mutations', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('unpairs one till with a single request that is never retried or parked offline', async () => {
+    configureApiClient({ baseUrl: 'http://api.test' });
+    const requests: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        requests.push(`${input.method} ${input.url}`);
+        return new Response(null, { status: 204 });
+      }),
+    );
+    const options = unpairPointOfSaleOptions();
+    await new MutationObserver(createSudososQueryClient(), options).mutate({ path: { id: 4 } });
+    expect(requests).toEqual(['POST http://api.test/points-of-sale/4/unpair']);
+    expect(options).toMatchObject({ retry: false, networkMode: 'always' });
+  });
+
   const list = [{ _id: 'getAllPointsOfSale' }];
   const cashierTills = cashierPointsOfSaleKey();
 
@@ -189,6 +209,7 @@ describe('points of sale hooks', () => {
       useCreatePointOfSale();
       useUpdatePointOfSale(1);
       useDeletePointOfSale(1);
+      useUnpairPointOfSale();
       return <div>ok</div>;
     }
     act(() =>

@@ -16,6 +16,7 @@ import {
   getSinglePointOfSaleQueryKey,
   getTransactionsOptions,
   getTransactionsQueryKey,
+  unpairPointOfSaleMutation,
   updatePointOfSaleMutation,
 } from '../generated/@tanstack/react-query.gen';
 import type {
@@ -203,6 +204,16 @@ export const updatePointOfSaleOptions = (client: QueryClient, id: number) => ({
 
 export function useUpdatePointOfSale(id: number) {
   return useMutation(updatePointOfSaleOptions(useQueryClient(), id));
+}
+
+export const unpairPointOfSaleOptions = () => ({
+  ...unpairPointOfSaleMutation(),
+  retry: false,
+  networkMode: 'always' as const,
+});
+
+export function useUnpairPointOfSale() {
+  return useMutation(unpairPointOfSaleOptions());
 }
 
 export const deletePointOfSaleOptions = (client: QueryClient, id: number) => ({
