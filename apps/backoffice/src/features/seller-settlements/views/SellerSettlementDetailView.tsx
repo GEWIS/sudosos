@@ -10,7 +10,7 @@ import {
   useUser,
   useUserBalance,
 } from '@sudosos/api';
-import { useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BreadcrumbCrumb } from '../../../layouts/breadcrumb.pure';
@@ -23,7 +23,9 @@ import {
 import {
   canReadOrganBalance,
   canReadOrganUsers,
+  parseSettlementDetailSearch,
   sellerPayoutErrorKey,
+  toSettlementDetailSearchParams,
   type SellerPayoutErrorKey,
 } from '../hooks/seller-settlements.pure';
 import { useSellerPayoutPdf } from '../hooks/useSellerPayoutPdf';
@@ -39,6 +41,10 @@ export function SellerSettlementDetailView() {
   const { can, organs } = useSession();
   const params = useParams({ strict: false }) as { settlementId?: string };
   const settlementId = parsePayoutId(params.settlementId ?? '');
+  const navigate = useNavigate();
+  const { tab } = parseSettlementDetailSearch(
+    useSearch({ strict: false }) as Record<string, unknown>,
+  );
 
   const [busyAction, setBusyAction] = useState<SettlementConfirmAction | null>(null);
   const [actionError, setActionError] = useState<SellerPayoutErrorKey | null>(null);
@@ -148,6 +154,15 @@ export function SellerSettlementDetailView() {
       canReadUser={canReadUsers}
       canUpdate={canUpdate}
       onAction={handleAction}
+      onTabChange={(next) =>
+        void navigate({
+          to: '/seller-settlements/$settlementId',
+          params: { settlementId: String(settlementId) },
+          search: toSettlementDetailSearchParams({ tab: next }),
+          state: (previous) => previous,
+          replace: true,
+        })
+      }
       organAccount={organQuery.data}
       organBalanceCents={balanceQuery.data?.amount.amount}
       payout={detail.data}
@@ -156,6 +171,7 @@ export function SellerSettlementDetailView() {
       report={report.data}
       reportState={reportState}
       state="ready"
+      tab={tab}
       trail={trail}
     />
   );

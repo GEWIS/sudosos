@@ -11,7 +11,9 @@ import type {
 import {
   parseNewSettlementSearch,
   parseSellerSettlementsSearch,
+  parseSettlementDetailSearch,
   toSellerSettlementsSearchParams,
+  toSettlementDetailSearchParams,
 } from './hooks/seller-settlements.pure';
 import { CreateSellerSettlementView } from './views/CreateSellerSettlementView';
 import { SellerSettlementDetailView } from './views/SellerSettlementDetailView';
@@ -48,6 +50,8 @@ export function registerRoutes(trees: BackofficeRouteTrees) {
   const detail = createRoute({
     getParentRoute: () => trees.authenticated,
     path: '/seller-settlements/$settlementId',
+    validateSearch: (raw: Record<string, unknown>) =>
+      toSettlementDetailSearchParams(parseSettlementDetailSearch(raw)),
     loader: preloadDetail('settlementId', (client, id) =>
       client.prefetchQuery(sellerPayoutDetailOptions(id)),
     ),

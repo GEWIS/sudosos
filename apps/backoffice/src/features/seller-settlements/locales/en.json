@@ -109,6 +109,10 @@
     }
   },
   "detail": {
+    "tabs": {
+      "overview": "Overview",
+      "sales": "Sales breakdown"
+    },
     "summaryCard": "Settlement details",
     "organ": "Organ",
     "reference": "Reference",
@@ -121,11 +125,9 @@
     "reversedAt": "Reversed on",
     "inactiveBadge": "Inactive",
     "deletedBadge": "Deleted",
-    "actionsCard": "Actions",
     "driftTitle": "Sales drift detected",
     "driftBody": "Settled amount ({{settled}}) differs from live window sales ({{live}}) by {{diff}}.",
-    "reversedNotice": "This settlement was reversed. Its sales were unlinked so they can be corrected or settled again. Historical PDF versions below remain available.",
-    "reportCard": "Sales breakdown",
+    "reversedNotice": "This settlement was reversed. Its sales were unlinked so they can be corrected or settled again. Historical PDF versions remain available.",
     "reportLoading": "Loading sales report...",
     "reportError": "Could not load the sales report.",
     "reportUnavailableReversed": "Live sales breakdown is unavailable for reversed settlements. Use the stored PDF versions to view the original settled sales.",

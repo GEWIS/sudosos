@@ -22,6 +22,7 @@ import {
   nextCalendarMonth,
   parseNewSettlementSearch,
   parseSellerSettlementsSearch,
+  parseSettlementDetailSearch,
   previousCalendarMonth,
   sellerPayoutErrorKey,
   settlementDriftCents,
@@ -202,6 +203,8 @@ describe('seller-settlements.pure', () => {
     });
 
     expect(parseNewSettlementSearch({ organId: 12 })).toEqual({ organId: 12 });
+    expect(parseSettlementDetailSearch({ tab: 'sales' })).toEqual({ tab: 'sales' });
+    expect(parseSettlementDetailSearch({ tab: 'unknown' })).toEqual({ tab: 'overview' });
     expect(toSellerPayoutsListParams(parsed, 99)).toEqual({
       page: 2,
       pageSize: 50,

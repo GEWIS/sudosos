@@ -14,16 +14,20 @@ import {
   CardTitle,
   EmptyState,
   Money,
-  PageHeader,
   Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { Download, RefreshCw, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { Download, RefreshCw } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../layouts/BackofficeBreadcrumb';
 import {
   breadcrumbLinkState,
+  crumbKey,
   extendBreadcrumbTrail,
   type BreadcrumbCrumb,
 } from '../../../layouts/breadcrumb.pure';
@@ -36,6 +40,7 @@ import {
   isReversedPayout,
   settlementDriftCents,
   type SellerPayoutErrorKey,
+  type SettlementDetailTab,
 } from '../hooks/seller-settlements.pure';
 import type { SellerPayoutPdfController } from '../hooks/useSellerPayoutPdf';
 import {
@@ -52,6 +57,8 @@ export type SettlementReportState = 'loading' | 'loaded' | 'error' | 'unavailabl
 export interface SellerSettlementDetailContentProps {
   state: SellerSettlementDetailState;
   trail: readonly BreadcrumbCrumb[];
+  tab?: SettlementDetailTab;
+  onTabChange?: (tab: SettlementDetailTab) => void;
   payout?: SellerPayoutResponse;
   reportState?: SettlementReportState;
   report?: ReportResponse;
@@ -69,38 +76,52 @@ export interface SellerSettlementDetailContentProps {
   onAction?: (action: SettlementConfirmAction) => Promise<boolean>;
 }
 
+function SummaryItem({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-sm font-medium break-words text-foreground">{children}</dd>
+    </div>
+  );
+}
+
 function DetailSkeleton({
   fallbackCrumb,
 }: {
   fallbackCrumb: BreadcrumbCrumb;
 }) {
   return (
-    <div className="grid gap-6" data-testid="seller-settlement-detail-loading">
-      <div className="grid gap-2">
-        <BackofficeBreadcrumb current="..." fallback={fallbackCrumb} />
-        <div className="flex items-center justify-between gap-4">
-          <Skeleton className="h-8 w-44" />
-          <Skeleton className="h-6 w-20" />
+    <div
+      className="flex flex-col gap-3 lg:min-h-0 lg:flex-1"
+      data-testid="seller-settlement-detail-loading"
+      data-viewport-fit=""
+    >
+      <BackofficeBreadcrumb fallback={fallbackCrumb} isLoading />
+      <div className="flex shrink-0 flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+        <div className="flex items-center gap-3">
+          <div className="text-2xl leading-tight sm:text-3xl">
+            <Skeleton className="h-[1lh] w-48" />
+          </div>
+          <Skeleton className="h-6 w-16 rounded-full" />
+        </div>
+        <div className="flex gap-2 lg:mb-5">
+          <Skeleton className="h-8 w-28 rounded-lg" />
+          <Skeleton className="h-8 w-32 rounded-lg" />
         </div>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="grid gap-6">
+      <div>
+        <div className="flex h-[42px] items-center gap-7 border-b border-border px-3.5">
+          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-4 w-28" />
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           <Card>
-            <CardContent className="grid gap-3 p-6">
+            <CardContent className="grid gap-4 p-6">
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-8 w-32" />
-              <Skeleton className="h-4 w-64" />
-              <Skeleton className="h-4 w-48" />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="grid gap-3 p-6">
-              <Skeleton className="h-5 w-36" />
               <Skeleton className="h-24 w-full" />
             </CardContent>
           </Card>
-        </div>
-        <div className="grid gap-6">
           <Card>
             <CardContent className="grid gap-3 p-6">
               <Skeleton className="h-5 w-28" />
@@ -125,7 +146,7 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
   if (props.state === 'noAccess') {
     return (
       <div className="grid gap-6">
-        <BackofficeBreadcrumb current={t('states.noAccessTitle')} fallback={fallbackCrumb} />
+        <BackofficeBreadcrumb fallback={fallbackCrumb} />
         <Card>
           <CardContent className="p-6">
             <EmptyState
@@ -141,7 +162,7 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
   if (props.state === 'notFound') {
     return (
       <div className="grid gap-6">
-        <BackofficeBreadcrumb current={t('states.notFoundTitle')} fallback={fallbackCrumb} />
+        <BackofficeBreadcrumb fallback={fallbackCrumb} />
         <Card>
           <CardContent className="p-6">
             <EmptyState
@@ -164,7 +185,7 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
   if (props.state === 'failed' || !props.payout) {
     return (
       <div className="grid gap-6">
-        <BackofficeBreadcrumb current={t('states.failedTitle')} fallback={fallbackCrumb} />
+        <BackofficeBreadcrumb fallback={fallbackCrumb} />
         <Card>
           <CardContent className="p-6">
             <EmptyState
@@ -187,6 +208,8 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
   const {
     payout,
     trail,
+    tab = 'overview',
+    onTabChange,
     reportState = 'loading',
     report,
     pdfVersions = [],
@@ -216,11 +239,12 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
   const canReconcileNow = !reversed && canUpdate && hasDrift && !organDeleted;
   const canReverseNow = !reversed && canDelete && !organDeleted;
 
-  const userTrail = extendBreadcrumbTrail(trail, {
+  const currentCrumb: BreadcrumbCrumb = {
     label: number,
     to: '/seller-settlements/$settlementId',
     params: { settlementId: String(payout.id) },
-  });
+  };
+  const userTrail = extendBreadcrumbTrail(trail, currentCrumb);
 
   async function handleConfirm(action: SettlementConfirmAction) {
     if (onAction) {
@@ -230,28 +254,81 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
   }
 
   return (
-    <div className="grid gap-6" data-testid="seller-settlement-detail-ready">
-      <div className="grid gap-2">
-        <BackofficeBreadcrumb current={number} fallback={fallbackCrumb} />
-        <PageHeader actions={<SettlementStatusBadge reversed={reversed} />} title={number} />
-      </div>
+    <div
+      className="flex flex-col gap-3 lg:min-h-0 lg:flex-1"
+      data-testid="seller-settlement-detail-ready"
+      data-viewport-fit=""
+    >
+      <BackofficeBreadcrumb
+        current={number}
+        currentKey={crumbKey(currentCrumb)}
+        fallback={fallbackCrumb}
+      />
+      <header className="flex shrink-0 flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 lg:min-h-8">
+          <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
+            {number}
+          </h1>
+          <SettlementStatusBadge reversed={reversed} />
+        </div>
+        <div className="flex shrink-0 flex-col gap-1 lg:items-end">
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            {canDownloadCurrent && pdf ? (
+              <Button
+                disabled={pdf.pending}
+                onClick={() => void pdf.downloadCurrent(payout.id)}
+                size="sm"
+                variant="outline"
+              >
+                {t('actions.downloadPdf')}
+              </Button>
+            ) : null}
+            {canReconcileNow ? (
+              <Button
+                disabled={busyAction !== null}
+                onClick={() => setConfirmAction('reconcile')}
+                size="sm"
+                variant="primary"
+              >
+                {t('actions.reconcile')}
+              </Button>
+            ) : null}
+            {canReverseNow ? (
+              <Button
+                className="text-destructive"
+                disabled={busyAction !== null}
+                onClick={() => setConfirmAction('reverse')}
+                size="sm"
+                variant="outline"
+              >
+                {t('actions.reverse')}
+              </Button>
+            ) : null}
+          </div>
+          <p className="min-h-4 text-xs text-muted-foreground" role="status">
+            {pdf?.pending ? t('actions.downloadingPdf') : ''}
+          </p>
+        </div>
+      </header>
 
       {actionError ? (
-        <Alert role="alert" variant="destructive">
+        <Alert className="shrink-0" role="alert" variant="destructive">
           {t(`errors.${actionError}`)}
         </Alert>
       ) : null}
 
       {pdf?.error ? (
-        <Alert role="alert" variant="destructive">
+        <Alert className="shrink-0" role="alert" variant="destructive">
           {t(`errors.${pdf.error}`)}
         </Alert>
       ) : null}
 
       {reversed ? (
-        <Alert variant="warning">{t('detail.reversedNotice')}</Alert>
+        <Alert className="shrink-0" variant="warning">
+          {t('detail.reversedNotice')}
+        </Alert>
       ) : hasDrift && liveCents !== undefined ? (
-        <Alert variant="warning">
+        <Alert className="shrink-0" variant="warning">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="font-semibold">{t('detail.driftTitle')}</div>
@@ -279,73 +356,145 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="grid gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('detail.summaryCard')}</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 pt-0">
-              <div className="grid gap-1">
-                <div className="text-xs font-medium text-muted-foreground">
-                  {t('detail.settledAmount')}
-                </div>
-                <div className="text-2xl font-bold text-foreground">
-                  <Money cents={settledCents} locale={locale} />
-                </div>
-              </div>
+      <Tabs
+        className="lg:min-h-0 lg:flex-1"
+        data-testid="seller-settlement-detail-tabs"
+        onValueChange={(value) => onTabChange?.(value === 'sales' ? 'sales' : 'overview')}
+        value={tab}
+        variant="underline"
+      >
+        <TabsList className="shrink-0">
+          <TabsTrigger value="overview">{t('detail.tabs.overview')}</TabsTrigger>
+          <TabsTrigger value="sales">{t('detail.tabs.sales')}</TabsTrigger>
+        </TabsList>
 
-              <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
-                <div>
-                  <div className="text-xs font-medium text-muted-foreground">
-                    {t('detail.reference')}
-                  </div>
-                  <div className="mt-0.5 text-sm font-medium text-foreground">
-                    {payout.reference}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-muted-foreground">
-                    {t('detail.period')}
-                  </div>
-                  <div className="mt-0.5 text-sm font-medium text-foreground">
+        <TabsContent className="rounded-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto" value="overview">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+            <Card data-testid="seller-settlement-summary">
+              <CardHeader className="pb-3">
+                <CardTitle>{t('detail.summaryCard')}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid gap-4 sm:grid-cols-2">
+                  <SummaryItem label={t('detail.settledAmount')}>
+                    <span className="text-2xl font-bold">
+                      <Money cents={settledCents} locale={locale} />
+                    </span>
+                  </SummaryItem>
+                  <SummaryItem label={t('detail.organ')}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      {canReadUser ? (
+                        <Link
+                          className="hover:underline"
+                          params={{ userId: String(payout.requestedBy.id) }}
+                          state={breadcrumbLinkState(userTrail)}
+                          to="/users/$userId"
+                        >
+                          {organName}
+                        </Link>
+                      ) : (
+                        organName
+                      )}
+                      {organDeleted ? (
+                        <Badge variant="destructive">{t('detail.deletedBadge')}</Badge>
+                      ) : organAccount && !organAccount.active ? (
+                        <Badge variant="neutral">{t('detail.inactiveBadge')}</Badge>
+                      ) : null}
+                    </span>
+                  </SummaryItem>
+                  <SummaryItem label={t('detail.reference')}>{payout.reference}</SummaryItem>
+                  <SummaryItem label={t('detail.period')}>
                     {formatSettlementPeriod(payout.startDate, payout.endDate, locale)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-muted-foreground">
-                    {t('detail.createdAt')}
-                  </div>
-                  <div className="mt-0.5 text-sm text-foreground">
+                  </SummaryItem>
+                  <SummaryItem label={t('detail.createdAt')}>
                     <time dateTime={payout.createdAt}>
                       {formatDateTime(payout.createdAt ?? '', locale)}
                     </time>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-muted-foreground">
-                    {reversed ? t('detail.reversedAt') : t('detail.updatedAt')}
-                  </div>
-                  <div className="mt-0.5 text-sm text-foreground">
-                    <time dateTime={reversed && payout.reversedAt ? payout.reversedAt : payout.updatedAt}>
+                  </SummaryItem>
+                  <SummaryItem label={reversed ? t('detail.reversedAt') : t('detail.updatedAt')}>
+                    <time
+                      dateTime={reversed && payout.reversedAt ? payout.reversedAt : payout.updatedAt}
+                    >
                       {formatDateTime(
                         (reversed && payout.reversedAt ? payout.reversedAt : payout.updatedAt) ?? '',
                         locale,
                       )}
                     </time>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+                  </SummaryItem>
+                  {balanceState !== 'hidden' ? (
+                    <SummaryItem label={t('detail.organBalance')}>
+                      {balanceState === 'loading' ? (
+                        <Skeleton className="h-5 w-20" />
+                      ) : balanceState === 'error' ? (
+                        <span className="text-destructive">{t('detail.balanceError')}</span>
+                      ) : organBalanceCents !== undefined ? (
+                        <Money cents={organBalanceCents} locale={locale} />
+                      ) : null}
+                    </SummaryItem>
+                  ) : null}
+                </dl>
+              </CardContent>
+            </Card>
 
-          <Card data-testid="seller-settlement-report-card">
-            <CardHeader>
-              <CardTitle>{t('detail.reportCard')}</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
+            <Card data-testid="settlement-pdfs-card">
+              <CardHeader className="pb-3">
+                <CardTitle>{t('detail.pdfsCard')}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-2.5 pt-0">
+                {reversed ? (
+                  <p className="text-xs text-muted-foreground">{t('detail.pdfsNoNewOnReversed')}</p>
+                ) : null}
+                {pdfVersions.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t('detail.pdfsEmpty')}</p>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {pdfVersions.map((version) => (
+                      <div
+                        className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                        key={version.id}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-foreground">
+                            {t('detail.pdfVersion', { id: version.id })}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            <time dateTime={version.createdAt}>
+                              {formatDateTime(version.createdAt, locale)}
+                            </time>
+                          </div>
+                        </div>
+                        {pdf ? (
+                          <Button
+                            aria-label={`${t('actions.download')} ${t('detail.pdfVersion', { id: version.id })}`}
+                            disabled={pdf.pendingVersionId === version.id}
+                            onClick={() => void pdf.downloadVersion(payout.id, version.id)}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            <Download aria-hidden="true" className="size-3.5" />
+                            {t('actions.download')}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent className="flex flex-col lg:min-h-0 lg:flex-1" value="sales">
+          <Card
+            className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1"
+            data-testid="seller-settlement-report-card"
+          >
+            <CardContent className="flex flex-col py-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {reversed || reportState === 'unavailable' ? (
-                <p className="text-sm text-muted-foreground">{t('detail.reportUnavailableReversed')}</p>
+                <p className="text-sm text-muted-foreground">
+                  {t('detail.reportUnavailableReversed')}
+                </p>
               ) : reportState === 'loading' ? (
                 <div className="grid gap-3">
                   <Skeleton className="h-16 w-full" />
@@ -354,148 +503,14 @@ export function SellerSettlementDetailContent(props: SellerSettlementDetailConte
               ) : reportState === 'error' || !report ? (
                 <p className="text-sm text-destructive">{t('detail.reportError')}</p>
               ) : (
-                <SalesReportBreakdown locale={locale} report={report} />
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid content-start gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('detail.organ')}</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3 pt-0">
-              <div className="flex flex-wrap items-center gap-2">
-                {canReadUser ? (
-                  <Link
-                    className="font-medium text-foreground hover:underline"
-                    params={{ userId: String(payout.requestedBy.id) }}
-                    state={breadcrumbLinkState(userTrail)}
-                    to="/users/$userId"
-                  >
-                    {organName}
-                  </Link>
-                ) : (
-                  <span className="font-medium text-foreground">{organName}</span>
-                )}
-                {organDeleted ? (
-                  <Badge variant="destructive">{t('detail.deletedBadge')}</Badge>
-                ) : organAccount && !organAccount.active ? (
-                  <Badge variant="neutral">{t('detail.inactiveBadge')}</Badge>
-                ) : null}
-              </div>
-
-              {balanceState !== 'hidden' ? (
-                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {t('detail.organBalance')}
-                  </span>
-                  {balanceState === 'loading' ? (
-                    <Skeleton className="h-5 w-20" />
-                  ) : balanceState === 'error' ? (
-                    <span className="text-xs text-destructive">{t('detail.balanceError')}</span>
-                  ) : organBalanceCents !== undefined ? (
-                    <span className="font-semibold">
-                      <Money cents={organBalanceCents} locale={locale} />
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          <Card data-testid="settlement-actions-card">
-            <CardHeader>
-              <CardTitle>{t('detail.actionsCard')}</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-2.5 pt-0">
-              {canDownloadCurrent && pdf ? (
-                <Button
-                  disabled={pdf.pending}
-                  onClick={() => void pdf.downloadCurrent(payout.id)}
-                  type="button"
-                  variant={canReconcileNow ? 'outline' : 'primary'}
-                >
-                  <Download aria-hidden="true" className="size-4" />
-                  {pdf.pending ? t('actions.downloadingPdf') : t('actions.downloadPdf')}
-                </Button>
-              ) : null}
-
-              {canReconcileNow ? (
-                <Button
-                  disabled={busyAction !== null}
-                  onClick={() => setConfirmAction('reconcile')}
-                  type="button"
-                  variant="primary"
-                >
-                  <RefreshCw aria-hidden="true" className="size-4" />
-                  {t('actions.reconcile')}
-                </Button>
-              ) : null}
-
-              {canReverseNow ? (
-                <Button
-                  disabled={busyAction !== null}
-                  onClick={() => setConfirmAction('reverse')}
-                  type="button"
-                  variant="outline"
-                >
-                  <RotateCcw aria-hidden="true" className="size-4 text-destructive" />
-                  {t('actions.reverse')}
-                </Button>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          <Card data-testid="settlement-pdfs-card">
-            <CardHeader>
-              <CardTitle>{t('detail.pdfsCard')}</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-2.5 pt-0">
-              {reversed ? (
-                <p className="text-xs text-muted-foreground">{t('detail.pdfsNoNewOnReversed')}</p>
-              ) : null}
-              {pdfVersions.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t('detail.pdfsEmpty')}</p>
-              ) : (
-                <div className="divide-y divide-border">
-                  {pdfVersions.map((version) => (
-                    <div
-                      className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
-                      key={version.id}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-foreground">
-                          {t('detail.pdfVersion', { id: version.id })}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          <time dateTime={version.createdAt}>
-                            {formatDateTime(version.createdAt, locale)}
-                          </time>
-                        </div>
-                      </div>
-                      {pdf ? (
-                        <Button
-                          aria-label={`${t('actions.download')} ${t('detail.pdfVersion', { id: version.id })}`}
-                          disabled={pdf.pendingVersionId === version.id}
-                          onClick={() => void pdf.downloadVersion(payout.id, version.id)}
-                          size="sm"
-                          type="button"
-                          variant="outline"
-                        >
-                          <Download aria-hidden="true" className="size-3.5" />
-                          {t('actions.download')}
-                        </Button>
-                      ) : null}
-                    </div>
-                  ))}
+                <div className="flex flex-col lg:min-h-64 lg:flex-1">
+                  <SalesReportBreakdown locale={locale} report={report} />
                 </div>
               )}
             </CardContent>
           </Card>
-        </div>
-      </div>
+        </TabsContent>
+      </Tabs>
 
       <ConfirmSettlementActionDialog
         action={confirmAction}

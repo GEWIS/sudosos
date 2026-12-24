@@ -1,5 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { PdfVersionResponse, ReportResponse, SellerPayoutResponse } from '@sudosos/api';
+import {
+  createSudososQueryClient,
+  SudososApiProvider,
+  type BackofficeAccessInput,
+  type PdfVersionResponse,
+  type ReportResponse,
+  type SellerPayoutResponse,
+  type SessionUser,
+} from '@sudosos/api';
+import { authLocales } from '@sudosos/auth';
 import { createSudososI18n } from '@sudosos/i18n';
 import {
   createMemoryHistory,
@@ -9,8 +18,10 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
+import { useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
+import { BackofficeShellFrame } from '../../../layouts/BackofficeLayout';
 import {
   SellerSettlementDetailContent,
   type SellerSettlementDetailContentProps,
@@ -18,10 +29,39 @@ import {
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 
-const i18n = createSudososI18n({
-  en: { 'seller-settlements': en },
-  nl: { 'seller-settlements': nl },
+const shellLocale = {
+  shell: {
+    title: 'Backoffice',
+    goToWallet: 'Go to Wallet',
+    nav: {
+      label: 'Backoffice navigation',
+      open: 'Open navigation',
+      close: 'Close navigation',
+      drawerTitle: 'Navigation',
+      drawerDescription: 'Navigate between backoffice sections.',
+      overview: 'Overview',
+    },
+  },
+};
+
+const i18n = createSudososI18n(authLocales, {
+  en: { 'seller-settlements': en, ...shellLocale },
+  nl: { 'seller-settlements': nl, ...shellLocale },
 });
+
+const SHELL_USER: SessionUser = {
+  id: 1,
+  type: 'LOCAL_ADMIN',
+  firstName: 'Ada',
+  lastName: 'Admin',
+  email: 'ada@sudosos.nl',
+};
+
+const SHELL_ACCESS: BackofficeAccessInput = {
+  user: SHELL_USER,
+  token: `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ user: { id: 1 } }))}.sig`,
+  can: () => true,
+};
 
 const TRAIL = [{ label: 'Seller settlements', to: '/seller-settlements' }];
 
@@ -108,7 +148,26 @@ const NOOP_PDF = {
   downloadVersion: async () => {},
 };
 
-function RoutedDetail(props: SellerSettlementDetailContentProps) {
+interface RoutedDetailProps extends SellerSettlementDetailContentProps {
+  shellFrame?: boolean;
+  maintenanceActive?: boolean;
+}
+
+function TabbedDetail({
+  tab: initialTab = 'overview',
+  ...props
+}: SellerSettlementDetailContentProps) {
+  const [tab, setTab] = useState(initialTab);
+  return <SellerSettlementDetailContent {...props} onTabChange={setTab} tab={tab} />;
+}
+
+function RoutedDetail({
+  shellFrame = false,
+  maintenanceActive = false,
+  ...props
+}: RoutedDetailProps) {
+  const [queryClient] = useState(() => createSudososQueryClient());
+  const detail = <TabbedDetail {...props} />;
   const rootRoute = createRootRoute({ component: Outlet });
   const dirRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -118,7 +177,23 @@ function RoutedDetail(props: SellerSettlementDetailContentProps) {
   const detailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/seller-settlements/$settlementId',
-    component: () => <SellerSettlementDetailContent {...props} />,
+    component: () =>
+      shellFrame ? (
+        <BackofficeShellFrame
+          access={SHELL_ACCESS}
+          currentPathname="/seller-settlements/12"
+          maintenanceActive={maintenanceActive}
+          navItems={[]}
+          onRetryHydration={() => {}}
+          onSignOut={() => {}}
+          user={SHELL_USER}
+          view="ready"
+        >
+          {detail}
+        </BackofficeShellFrame>
+      ) : (
+        detail
+      ),
   });
   const userRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -132,7 +207,9 @@ function RoutedDetail(props: SellerSettlementDetailContentProps) {
 
   return (
     <I18nextProvider i18n={i18n}>
-      <RouterProvider router={router} />
+      <SudososApiProvider queryClient={queryClient}>
+        <RouterProvider router={router} />
+      </SudososApiProvider>
     </I18nextProvider>
   );
 }
@@ -168,6 +245,8 @@ export const Settled: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('heading', { name: 'SDS-SP-0012' })).toBeVisible();
+    await expect(canvas.getByText('Payout May 2026')).toBeVisible();
+    await userEvent.click(canvas.getByRole('tab', { name: 'Sales breakdown' }));
     await expect(await canvas.findByText('Hertog Jan 0.33L')).toBeVisible();
   },
 };
@@ -208,4 +287,77 @@ export const Failed: Story = {
 
 export const NoAccess: Story = {
   args: { state: 'noAccess', payout: undefined },
+};
+
+const LONG_REPORT: ReportResponse = {
+  ...SAMPLE_REPORT,
+  data: {
+    ...SAMPLE_REPORT.data,
+    products: Array.from({ length: 50 }, (_, index) => ({
+      ...SAMPLE_REPORT.data.products![0]!,
+      product: {
+        id: index + 1,
+        revision: 1,
+        name: `Product ${String(index + 1).padStart(2, '0')}`,
+      } as never,
+    })),
+  },
+};
+
+const MANY_PDF_VERSIONS: PdfVersionResponse[] = Array.from({ length: 12 }, (_, index) => ({
+  id: 12 - index,
+  createdAt: '2026-06-01T08:00:00.000Z',
+}));
+
+async function expectNoPageScroll() {
+  const doc = document.documentElement;
+  await expect(doc.scrollHeight).toBe(doc.clientHeight);
+  await expect(doc.scrollWidth).toBe(doc.clientWidth);
+}
+
+async function expectReportScrollsInsideShell(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText('Product 01')).toBeInTheDocument();
+  await expectNoPageScroll();
+  const panel = canvas.getByRole('tabpanel', { name: 'Products' });
+  await expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+  await expect(panel.clientHeight).toBeGreaterThan(150);
+}
+
+export const DesktopOverviewShellFit: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { layout: 'fullscreen' },
+  args: { shellFrame: true, pdfVersions: MANY_PDF_VERSIONS },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Version #12')).toBeVisible();
+    await expectNoPageScroll();
+    const panel = canvas.getByRole('tabpanel', { name: 'Overview' });
+    await expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+  },
+};
+
+export const FullHdSalesShellFit: Story = {
+  globals: { viewport: { value: 'fullHd' } },
+  parameters: { layout: 'fullscreen' },
+  args: { shellFrame: true, tab: 'sales', report: LONG_REPORT },
+  play: ({ canvasElement }) => expectReportScrollsInsideShell(canvasElement),
+};
+
+export const DesktopDriftedSalesShellFitWithMaintenanceBanner: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  parameters: { layout: 'fullscreen' },
+  args: {
+    ...Drifted.args,
+    shellFrame: true,
+    maintenanceActive: true,
+    tab: 'sales',
+    report: LONG_REPORT,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Sales drift detected')).toBeVisible();
+    await expect(canvas.getByText('SudoSOS is in maintenance')).toBeVisible();
+    await expectReportScrollsInsideShell(canvasElement);
+  },
 };
