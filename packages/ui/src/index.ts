@@ -93,6 +93,7 @@ export {
 } from './components/DropdownMenu';
 export { DatePicker, type DatePickerLabels, type DatePickerProps } from './components/DatePicker';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState';
+export { FileDropzone, type FileDropzoneProps } from './components/FileDropzone';
 export { FormField, type FormFieldProps } from './components/FormField';
 export { Input, type InputProps } from './components/Input';
 export { Label, type LabelProps } from './components/Label';

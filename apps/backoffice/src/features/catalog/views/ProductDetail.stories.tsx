@@ -171,9 +171,26 @@ export const Loaded: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('heading', { name: 'Craft Pilsner', level: 1 })).toBeVisible();
     await expect(canvas.getByText('18+')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Upload image' })).toBeVisible();
+    await expect(canvas.getByLabelText('Upload image')).toHaveAccessibleDescription(/1:1 square/);
     await expect(canvas.getByRole('button', { name: 'Delete product' })).toBeVisible();
     await expect(canvas.queryByRole('heading', { name: 'Summary' })).toBeNull();
+  },
+};
+
+export const WithImage: Story = {
+  args: { product: { ...PRODUCT, image: 'pilsner.png' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByLabelText('Replace image')).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: 'Remove image' })).toBeVisible();
+  },
+};
+
+export const UploadingImage: Story = {
+  args: { isUploadingImage: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByLabelText('Uploading...')).toBeDisabled();
   },
 };
 

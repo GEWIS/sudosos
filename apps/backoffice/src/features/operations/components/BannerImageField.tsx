@@ -1,7 +1,6 @@
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Upload } from 'lucide-react';
-import { Alert, cn, FormField } from '@sudosos/ui';
+import { Alert, FileDropzone, FormField, type FileDropzoneProps } from '@sudosos/ui';
 import {
   validateBannerImageCandidate,
   type BannerImageValidationResult,
@@ -49,50 +48,11 @@ function readPreview(file: File): Promise<string | null> {
   });
 }
 
-interface ImageDropzoneProps extends Omit<ComponentProps<'input'>, 'type' | 'onChange'> {
-  action: string;
-  preview: ReactNode;
-  onFile: (file: File) => void;
-}
-
-function ImageDropzone({ action, preview, onFile, id, ...input }: ImageDropzoneProps) {
-  const [dragging, setDragging] = useState(false);
+function PreviewDropzone({ preview, ...dropzone }: FileDropzoneProps & { preview: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
       {preview}
-      <label
-        className={cn(
-          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border border-dashed border-muted-foreground/60 bg-card px-4 py-5 text-sm font-medium text-foreground transition-colors hover:border-foreground hover:bg-muted/45 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring motion-reduce:transition-none',
-          dragging && 'border-solid border-foreground bg-muted',
-        )}
-        data-testid="banner-image-dropzone"
-        htmlFor={id}
-        onDragLeave={() => setDragging(false)}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          const file = event.dataTransfer.files[0];
-          if (file) onFile(file);
-        }}
-      >
-        <input
-          {...input}
-          className="sr-only"
-          id={id}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) onFile(file);
-          }}
-          type="file"
-        />
-        <Upload aria-hidden="true" className="pointer-events-none size-5 text-muted-foreground" />
-        <span className="pointer-events-none">{action}</span>
-      </label>
+      <FileDropzone {...dropzone} />
     </div>
   );
 }
@@ -142,7 +102,7 @@ export function BannerImageField({
     <div className="flex flex-col gap-3">
       {shownError ? <Alert variant="destructive">{shownError}</Alert> : null}
       <FormField description={description} error={undefined} id={id} label={label}>
-        <ImageDropzone
+        <PreviewDropzone
           accept="image/png,image/jpeg,image/webp,image/gif"
           action={t(`operations.banners.form.${shownImage ? 'imageReplace' : 'imageUpload'}`)}
           onFile={(file) => void handleFile(file)}

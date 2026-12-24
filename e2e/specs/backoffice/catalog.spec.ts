@@ -363,6 +363,7 @@ test.describe('backoffice/catalog', () => {
     const afterReplace = await scenario.inspectCatalog({ productId: seed.products.pilsner.id });
     expect(afterReplace.product?.image).not.toBeNull();
     expect(afterReplace.product?.image).not.toBe(firstImage);
+    await driver.saveProofScreenshot('backoffice-catalog-s3-product-image.png');
 
     const deleteRes = driver.waitForApiResponse(
       'DELETE',
@@ -749,7 +750,7 @@ test.describe('backoffice/catalog', () => {
     await driver.openProduct(seed.products.pilsner.id);
     await expect(driver.heading(seed.products.pilsner.name, { level: 1 })).toBeVisible();
     await expect(driver.button('Save changes')).toBeVisible();
-    await expect(driver.button('Upload image')).toBeVisible();
+    await expect(page.getByText('Upload image', { exact: true })).toBeVisible();
     await expect(driver.button('Delete product')).toHaveCount(0);
     expect(prodTraffic.responses.filter((res) => res.status === 403)).toEqual([]);
   });

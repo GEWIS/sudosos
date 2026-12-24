@@ -11,9 +11,10 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FileDropzone,
 } from '@sudosos/ui';
 import { CheckCircle2 } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ALLOWED_PRODUCT_IMAGE_MIMES,
@@ -69,16 +70,14 @@ export function ProductImageCard({
   footer,
 }: ProductImageCardProps) {
   const { t } = useTranslation();
-  const inputId = useId();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const requirementsId = useId();
   const [errorText, setErrorText] = useState<string | null>(null);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 
   const src = productImageUrl(imageFilename);
 
-  async function handleFileSelected(file: File | undefined) {
-    if (!file) return;
+  async function handleFileSelected(file: File) {
     setErrorText(null);
     setStatusText(null);
 
@@ -167,52 +166,36 @@ export function ProductImageCard({
 
           {canManageImage ? (
             <div className="space-y-2">
-              <input
+              <FileDropzone
                 accept={ALLOWED_PRODUCT_IMAGE_MIMES.join(',')}
-                aria-hidden="true"
-                className="hidden"
-                id={inputId}
-                onChange={(event) => {
-                  const selected = event.target.files?.[0];
-                  event.target.value = '';
-                  void handleFileSelected(selected);
-                }}
-                ref={fileInputRef}
-                tabIndex={-1}
-                type="file"
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  disabled={isUploading || isRemoving}
-                  onClick={() => fileInputRef.current?.click()}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {isUploading
+                action={
+                  isUploading
                     ? t('catalog.products.image.uploading')
                     : src
                       ? t('catalog.products.image.replace')
-                      : t('catalog.products.image.upload')}
-                </Button>
-                {src ? (
-                  <Button
-                    className="text-destructive hover:bg-destructive-bg hover:text-destructive"
-                    disabled={isUploading || isRemoving}
-                    onClick={() => setConfirmRemoveOpen(true)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    {isRemoving
-                      ? t('catalog.products.image.removing')
-                      : t('catalog.products.image.remove')}
-                  </Button>
-                ) : null}
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
+                      : t('catalog.products.image.upload')
+                }
+                aria-describedby={requirementsId}
+                disabled={isUploading || isRemoving}
+                onFile={(file) => void handleFileSelected(file)}
+              />
+              <p className="text-xs leading-relaxed text-muted-foreground" id={requirementsId}>
                 {t('catalog.products.image.requirements')}
               </p>
+              {src ? (
+                <Button
+                  className="-ml-3 text-destructive hover:bg-destructive-bg hover:text-destructive"
+                  disabled={isUploading || isRemoving}
+                  onClick={() => setConfirmRemoveOpen(true)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {isRemoving
+                    ? t('catalog.products.image.removing')
+                    : t('catalog.products.image.remove')}
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
