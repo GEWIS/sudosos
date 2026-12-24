@@ -76,7 +76,7 @@ export function RefusedNotice({
       </p>
       <div className="flex flex-wrap justify-center gap-4">
         <Button
-          className="h-16 min-w-48 touch-manipulation px-6 text-xl"
+          className="h-16 min-w-48 touch-manipulation px-6 text-xl transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
           onClick={onClose}
           ref={focus}
           variant={needsSignIn ? 'outline' : 'primary'}
@@ -84,7 +84,10 @@ export function RefusedNotice({
           {t(reason === 'deleted' || !hasOrder ? 'checkout.sale.close' : 'checkout.sale.back')}
         </Button>
         {needsSignIn && onSignIn ? (
-          <Button className="h-16 min-w-48 touch-manipulation px-6 text-xl" onClick={onSignIn}>
+          <Button
+            className="h-16 min-w-48 touch-manipulation px-6 text-xl transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+            onClick={onSignIn}
+          >
             {t('checkout.sale.signIn')}
           </Button>
         ) : null}
@@ -121,13 +124,16 @@ export function CheckingNotice({
     >
       <div className="flex max-w-xl flex-col gap-3 text-balance" role="alert">
         <p className="text-2xl leading-9 font-semibold">{t('checkout.sale.checking')}</p>
-        <p className="text-xl">{t('checkout.sale.checkingFor', { buyer, amount })}</p>
+        <p className="text-xl tabular-nums">{t('checkout.sale.checkingFor', { buyer, amount })}</p>
         {needsSignIn ? (
           <p className="text-xl font-semibold">{t('checkout.sale.checkingSignIn')}</p>
         ) : null}
       </div>
       {needsSignIn && onSignIn ? (
-        <Button className="h-16 min-w-48 touch-manipulation px-6 text-xl" onClick={onSignIn}>
+        <Button
+          className="h-16 min-w-48 touch-manipulation px-6 text-xl transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+          onClick={onSignIn}
+        >
           {t('checkout.sale.signIn')}
         </Button>
       ) : null}
@@ -135,7 +141,7 @@ export function CheckingNotice({
         <div className="mt-8 flex max-w-xl flex-col items-center gap-4">
           <p className="text-lg text-balance text-muted-foreground">{t('checkout.sale.stopHint')}</p>
           <Button
-            className="h-16 min-w-48 touch-manipulation px-6 text-xl"
+            className="h-16 min-w-48 touch-manipulation px-6 text-xl transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
             onClick={onStop}
             variant="outline"
           >
@@ -181,7 +187,7 @@ export function RecordedNotice({ buyer, totalCents, newBalanceCents }: RecordedN
   return (
     <Notice icon={<SuccessMark />}>
       <div className="flex max-w-xl flex-col items-center gap-3 text-balance" role="status">
-        <p className="text-2xl leading-9 font-semibold motion-safe:animate-[sudosos-notice-rise_300ms_var(--ease-spring)_110ms_both]">
+        <p className="text-2xl leading-9 font-semibold tabular-nums motion-safe:animate-[sudosos-notice-rise_300ms_var(--ease-spring)_110ms_both]">
           {t('checkout.sale.recorded', { buyer, amount })}
         </p>
         {newBalanceCents !== null ? (

@@ -2,7 +2,7 @@
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LiveProvider, useLiveRoom, type LiveHandlers, type PosRoom } from '../index';
+import { LiveProvider, useLiveRoom, type LiveHandlers, type LiveRoom } from '../index';
 import { fakeSockets } from './fake-socket';
 
 describe('useLiveRoom', () => {
@@ -11,14 +11,14 @@ describe('useLiveRoom', () => {
   let fakes: ReturnType<typeof fakeSockets>;
   let live: ReturnType<typeof useLiveRoom>;
 
-  function Sales({ room, handlers }: { room: PosRoom | null; handlers: LiveHandlers }) {
+  function Sales({ room, handlers }: { room: LiveRoom | null; handlers: LiveHandlers }) {
     live = useLiveRoom(room, handlers);
     return null;
   }
 
   function render(
     token: string | null,
-    { room = 'pos:5:transactions' as PosRoom | null, handlers = {} as LiveHandlers } = {},
+    { room = 'pos:5:transactions' as LiveRoom | null, handlers = {} as LiveHandlers } = {},
     mounted = true,
   ) {
     act(() => {
@@ -108,6 +108,24 @@ describe('useLiveRoom', () => {
     render(null);
     expect(live.status).toBe('lost');
     render('first', { room: null });
+    expect(live).toEqual({ status: 'joining', joins: 0 });
     expect(fakes.sockets.filter((socket) => !socket.closed)).toEqual([]);
+  });
+
+  it('subscribes to a terminal payment room and delivers updates', () => {
+    const updated = vi.fn();
+    const payment = { id: 42, state: 'paid' };
+    render('first', {
+      room: 'terminal_payment:42:updates',
+      handlers: { 'terminal_payment:updated': updated },
+    });
+    expect(live).toEqual({ status: 'joining', joins: 0 });
+
+    confirmJoin();
+    expect(live).toEqual({ status: 'live', joins: 1 });
+    expect(fakes.latest().rooms('subscribe')).toEqual(['terminal_payment:42:updates']);
+
+    act(() => fakes.latest().receive('terminal_payment:updated', payment));
+    expect(updated).toHaveBeenCalledExactlyOnceWith(payment);
   });
 });

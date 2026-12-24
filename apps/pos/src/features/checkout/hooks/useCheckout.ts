@@ -3,6 +3,7 @@ import {
   usePosSales,
   useTill,
   useTillBuyer,
+  useTillWork,
   type PosSale,
   type TillPerson,
 } from '@sudosos/api';
@@ -12,11 +13,13 @@ import { useIsCovered } from '../../../layouts/covered';
 import type { TillWorkspaceProps } from '../../../layouts/workspace';
 import { fullName } from './buyers.pure';
 import { cartTotalCents, decrementCartLine, type CartLine } from './cart.pure';
-import { emptyDraft, isRunning, mayChangeOrder } from './draft.pure';
+import { emptyDraft, isRunning, mayChangeOrder, workOf } from './draft.pure';
 import { panelOf, type OrderPanel } from './order-panel.pure';
 import { addProduct, leftToSpendCents, type Order } from './order.pure';
 import { categoriesOf, visibleProducts, type ProductFilter } from './products.pure';
 import { nextSaleState, type SaleState } from './sale-state.pure';
+import { cardPosSaleOf } from './terminal-payment.pure';
+import { useCardPayment } from './useCardPayment';
 import { useDraft } from './useDraft';
 import { useSale } from './useSale';
 
@@ -66,6 +69,7 @@ export function useCheckout({
 }: Pick<TillWorkspaceProps, 'pointOfSale' | 'person' | 'leave'>) {
   const selfService = current.useAuthentication;
   const { work } = useTill();
+  const setWork = useTillWork();
   const isCovered = useIsCovered();
   const [picked, setPicked] = useState<PickedBuyer | null>(null);
   const [lockedBuyer, setLockedBuyer] = useState<PickedBuyer | null>(null);
@@ -122,7 +126,7 @@ export function useCheckout({
   const close = () => send({ type: 'close' });
   const readBuyer = useLatest({ picked, lockedBuyer, buyerId, isChargingOther, reloadBuyer });
 
-  const { newBalanceCents, startSale, stopChecking } = useSale({
+  const { newBalanceCents, startSale, refuseInvalid, stopChecking } = useSale({
     drafts,
     posId: current.id,
     selfService,
@@ -152,6 +156,22 @@ export function useCheckout({
     onLeave: leave,
   });
 
+  const cardPayment = useCardPayment({
+    pointOfSale,
+    order,
+    hasBuyer: buyer !== null,
+    onPaid: (transaction) => {
+      const latest = latestDraft();
+      change(emptyDraft(latest.cover));
+      setPicked(readBuyer().lockedBuyer);
+      if (transaction) tillSales.add(cardPosSaleOf(transaction));
+    },
+    onInvalidOrder: refuseInvalid,
+    onWorkChange: (active) => {
+      setWork(active ? 'sale' : workOf(latestDraft()));
+    },
+  });
+
   useCountdown({
     running: selfService && sale.at === 'countdown',
     from: COUNTDOWN_SECONDS,
@@ -167,7 +187,8 @@ export function useCheckout({
     sale.at === 'recorded' ? sale.sale.id : undefined,
   );
 
-  const canEditOrder = mayChangeOrder(sale) && !(selfService && sale.at === 'recorded');
+  const canEditOrder =
+    mayChangeOrder(sale) && !(selfService && sale.at === 'recorded') && !cardPayment.isActive;
 
   return {
     pointOfSale,
@@ -176,6 +197,7 @@ export function useCheckout({
     lockedBuyerName,
     isChargingOther,
     sale,
+    cardPayment,
     panel,
     live: tillSales.live,
     tiles: visibleProducts(pointOfSale, { ...filter, categoryId }),
@@ -185,7 +207,7 @@ export function useCheckout({
     left,
     missingCents,
     tooExpensive,
-    isSaleRunning: work === 'sale' || isRunning(sale),
+    isSaleRunning: work === 'sale' || isRunning(sale) || cardPayment.isActive,
     mayChangeOrder: canEditOrder,
     cashierId: attempt?.request.createdBy ?? null,
     cashierName,
@@ -194,6 +216,7 @@ export function useCheckout({
     stopped,
 
     add: ({ containerId, productId }: Pick<CartLine, 'containerId' | 'productId'>): boolean => {
+      if (cardPayment.isActive) return false;
       const latest = latestDraft();
       if (!mayChangeOrder(latest.sale) || (selfService && latest.sale.at === 'recorded')) {
         return false;
@@ -218,6 +241,7 @@ export function useCheckout({
     },
 
     remove: (line: Pick<CartLine, 'containerId' | 'productId' | 'productRevision'>) => {
+      if (cardPayment.isActive) return;
       const latest = latestDraft();
       if (!mayChangeOrder(latest.sale) || (selfService && latest.sale.at === 'recorded')) return;
       const lines = decrementCartLine(latest.order.lines, line);
@@ -233,6 +257,7 @@ export function useCheckout({
     },
 
     pickBuyer: (next: PickedBuyer | null) => {
+      if (cardPayment.isActive) return;
       const latest = latestDraft();
       if (!mayChangeOrder(latest.sale) || (selfService && latest.sale.at === 'recorded')) return;
       close();

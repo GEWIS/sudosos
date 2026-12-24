@@ -118,6 +118,56 @@ describe('a live room', () => {
     expect(deleted.mock.calls).toEqual([[{ id: 4, pointOfSale: { id: 5 } }]]);
   });
 
+  it('subscribes to a terminal payment room and routes updates by payment id', () => {
+    const fakes = fakeSockets();
+    const client = createLiveClient(fakes.createSocket);
+    client.setToken('till');
+    const updated42 = vi.fn();
+    const updated99 = vi.fn();
+    const posUpdated = vi.fn();
+    const leave42 = client.watch('terminal_payment:42:updates', {
+      onChange: () => {},
+      handlers: () => ({ 'terminal_payment:updated': updated42 }),
+    });
+    const leave99 = client.watch('terminal_payment:99:updates', {
+      onChange: () => {},
+      handlers: () => ({ 'terminal_payment:updated': updated99 }),
+    });
+    const leavePos = client.watch(ROOM, {
+      onChange: () => {},
+      handlers: () => ({ 'terminal_payment:updated': posUpdated }),
+    });
+    const socket = fakes.latest();
+    socket.receive('connect');
+    expect(socket.rooms('subscribe')).toEqual([
+      'terminal_payment:42:updates',
+      'terminal_payment:99:updates',
+      ROOM,
+    ]);
+
+    socket.answer({ ok: true }, 'terminal_payment:42:updates');
+    expect(client.state('terminal_payment:42:updates')).toEqual({ status: 'live', joins: 1 });
+    expect(client.state('terminal_payment:99:updates')).toEqual({ status: 'joining', joins: 0 });
+
+    const payment = { id: 42, state: 'processing' };
+    socket.receive('terminal_payment:updated', payment);
+    socket.receive('terminal_payment:updated', { id: 100, state: 'paid' });
+
+    expect(updated42.mock.calls).toEqual([[payment]]);
+    expect(updated99).not.toHaveBeenCalled();
+    expect(posUpdated).not.toHaveBeenCalled();
+
+    leave42();
+    leave99();
+    leavePos();
+    expect(socket.rooms('unsubscribe')).toEqual([
+      'terminal_payment:42:updates',
+      'terminal_payment:99:updates',
+      ROOM,
+    ]);
+    expect(socket.closed).toBe(true);
+  });
+
   it('is left only when its last watcher leaves', () => {
     const { client, socket, leave } = joined();
     const second = client.watch(ROOM, { onChange: () => {}, handlers: () => ({}) });

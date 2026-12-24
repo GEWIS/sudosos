@@ -50,6 +50,7 @@ export function useSale({
 }): {
   newBalanceCents: number | null;
   startSale: (cashierId: number, cashierName?: string) => void;
+  refuseInvalid: (isPaying: () => boolean) => void;
   stopChecking: () => void;
 } {
   const recordSale = useRecordSale();
@@ -58,10 +59,10 @@ export function useSale({
   const failedSound = useSound('/sounds/sale-failed.wav');
   const [newBalanceCents, setNewBalanceCents] = useState<number | null>(null);
 
-  const takeOutGone = async () => {
+  const takeOutGone = async (isPaying = () => false) => {
     const fresh = await reloadPointOfSale();
     const current = latest();
-    if (isRunning(current.sale)) return;
+    if (isRunning(current.sale) || isPaying()) return;
     const { order, removed } = fresh
       ? removeGone(current.order, fresh)
       : { order: current.order, removed: [] };
@@ -71,6 +72,12 @@ export function useSale({
     } else if (current.sale.at === 'refused' && current.removed === null) {
       change({ ...current, removed });
     }
+  };
+
+  const refuseInvalid = (isPaying: () => boolean) => {
+    change({ ...latest(), sale: { at: 'refused', reason: 'invalid' }, removed: null });
+    failedSound.play();
+    void takeOutGone(isPaying);
   };
 
   const settle = ({ key }: SaleAttempt, outcome: SaleOutcome) => {
@@ -146,6 +153,7 @@ export function useSale({
       change({ ...started, attempt, cashierName: cashierName ?? null, isSending: true });
       void trySale(attempt, person);
     },
+    refuseInvalid,
     stopChecking: () => {
       const { order, sale, cover } = latest();
       const { sale: stoppedAt } = next({ type: 'stop-checking' });

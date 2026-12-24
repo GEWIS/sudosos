@@ -31,6 +31,14 @@ vi.mock('@sudosos/api', async (original) => ({
   useBuyerSearch: api.search,
   useSelfServiceBuyerSearch: api.selfServiceSearch,
   mayChargeOthers: api.mayChargeOthers,
+  useCardReaders: () => ({ readers: [], isLoading: false, refetch: vi.fn() }),
+  useTerminalPaymentActions: () => ({
+    create: vi.fn(),
+    start: vi.fn(),
+    cancel: vi.fn(),
+    get: vi.fn(),
+  }),
+  useTerminalPaymentUpdates: () => ({ joined: true, status: 'connected' }),
 }));
 
 const i18n = createSudososI18n({ en: { checkout: en }, nl: { checkout: nl } });

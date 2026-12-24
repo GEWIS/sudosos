@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { createTransaction } from '../generated/sdk.gen';
 import type { TransactionRequest } from '../generated/types.gen';
 import { ApiError, errorDetail, unwrap } from '../http';
+import { withAnswerLimit } from './answer-limit';
 import { posSaleOf, type PosSale } from './pos-sales.pure';
 import { asPerson, type TillPerson } from './till-user';
 
@@ -50,24 +51,16 @@ interface Sending {
 }
 
 async function sendSale({ attempt, person }: Sending): Promise<PosSale> {
-  const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(), SALE_ANSWER_LIMIT_MS);
-  try {
-    return posSaleOf(
-      await unwrap(
-        createTransaction({
-          body: attempt.request,
-          headers: { ...asPerson(person), 'Idempotency-Key': attempt.key },
-          signal: limit.signal,
-        }),
-      ),
-    );
-  } catch (error) {
-    limit.signal.throwIfAborted();
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  const transaction = await withAnswerLimit(SALE_ANSWER_LIMIT_MS, (signal) =>
+    unwrap(
+      createTransaction({
+        body: attempt.request,
+        headers: { ...asPerson(person), 'Idempotency-Key': attempt.key },
+        signal,
+      }),
+    ),
+  );
+  return posSaleOf(transaction);
 }
 
 export function useRecordSale() {

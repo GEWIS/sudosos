@@ -521,6 +521,94 @@ test.describe('pos/checkout', () => {
     expect(await api.balanceCents(nora)).toBe(40);
   });
 
+  test('S14: a guest pays by card after a declined attempt', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { till, first, second, api, close } = await openTwoTills(page, browser);
+    const { bitterballen, toastie, appleJuice } = till.products;
+    const { userId: posUserId, balanceCents: initialPosBalance } = await api.posAccount();
+
+    await first.order(bitterballen, toastie, toastie, appleJuice, appleJuice);
+    await expect(page.getByTestId('order-total')).toContainText('\u20ac13.35');
+    await expect(first.payByCardButton()).toBeVisible();
+
+    await first.startCardPaymentAs(till.cashiers.alice);
+    await expect(first.cardPaymentView()).toBeVisible();
+    await expect(first.cardPaymentView()).toContainText('Bar reader');
+    await expect(first.cardPaymentView()).toContainText('Waiting for card');
+    await expect(first.cardPaymentView()).toContainText('\u20ac13.35');
+    await first.saveProof(`checkout-s14-waiting-${testInfo.project.name}`);
+
+    const stripeId = first.lastTerminalPaymentIntentId();
+    await first.deliverTerminalWebhook(stripeId, 'declined');
+
+    await expect(first.cardPaymentView()).toContainText('Card was declined');
+    await expect(first.cardPaymentView().getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(first.cardPaymentView().getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(first.lines()).toHaveCount(3);
+    await expect(page.getByTestId('order-total')).toContainText('\u20ac13.35');
+    await first.saveProof(`checkout-s14-declined-${testInfo.project.name}`);
+
+    const restarted = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        /\/api\/v1\/terminal-payments\/\d+\/start$/.test(response.url()),
+    );
+    await first.cardPaymentView().getByRole('button', { name: 'Try again' }).click();
+    expect((await restarted).status()).toBe(204);
+    await expect(first.cardPaymentView()).toContainText('Waiting for card');
+
+    await first.deliverTerminalWebhook(stripeId, 'succeeded');
+    await expect(first.cardPaymentView()).toContainText('Card payment received');
+    await expect(first.lines()).toHaveCount(0);
+    await expect(first.sales()).toHaveCount(1);
+    await first.saveProof(`checkout-s14-paid-${testInfo.project.name}`);
+
+    for (const driver of [first, second]) {
+      await expect(driver.sales()).toHaveCount(1);
+      const sale = driver.sales().first();
+      await expect(sale).toContainText('Card payment');
+      await expect(sale).toContainText('\u20ac13.35');
+    }
+
+    const sales = await api.all();
+    expect(
+      sales.map(({ value, from, createdBy }) => [value.amount, from.id, createdBy.id]),
+    ).toEqual([[1335, posUserId, till.cashiers.alice.id]]);
+    expect((await api.posAccount()).balanceCents).toBe(initialPosBalance);
+    await close();
+  });
+
+  test('cancelling a declined card payment keeps the order intact', async ({ page }) => {
+    const { till, driver, api } = await openTill(page);
+    const { cola, blond } = till.products;
+    await driver.order(cola, blond);
+    await expect(page.getByTestId('order-total')).toContainText('\u20ac3.35');
+    await expect(driver.payByCardButton()).toBeVisible();
+
+    const paymentId = await driver.startCardPaymentAs(till.cashiers.alice);
+    await expect(driver.cardPaymentView()).toContainText('Waiting for card');
+
+    const stripeId = driver.lastTerminalPaymentIntentId();
+    await driver.deliverTerminalWebhook(stripeId, 'declined');
+    await expect(driver.cardPaymentView()).toContainText('Card was declined');
+
+    const cancelled = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.url().endsWith(`/api/v1/terminal-payments/${paymentId}/cancel`),
+    );
+    await driver.cardPaymentView().getByRole('button', { name: 'Cancel' }).click();
+    expect((await cancelled).status()).toBe(200);
+
+    await expect(driver.cardPaymentView()).toHaveCount(0);
+    await expect(driver.lines()).toHaveCount(2);
+    await expect(page.getByTestId('order-total')).toContainText('\u20ac3.35');
+    expect(await api.terminalPaymentState(paymentId)).toBe('cancelled');
+    expect(await api.all()).toHaveLength(0);
+  });
+
   test('S15: a sale can be heard', async ({ page, browser }) => {
     const { till, first, second, api, close } = await openTwoTills(page, browser);
     const { bitterballen, cola } = till.products;

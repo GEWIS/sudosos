@@ -68,10 +68,13 @@ export { createSudososQueryClient, shouldRetryQuery } from './query-client';
 export type {
   LiveEvents,
   LiveHandlers,
+  LiveRoom,
+  LiveRoomState,
   LiveSocket,
   LiveSocketFactory,
   LiveStatus,
   PosRoom,
+  TerminalPaymentRoom,
 } from './live/live-client';
 export { LiveProvider, useLiveRoom } from './live/live-provider';
 export { can, type PermissionEntry, type RbacAction, type RbacRelation } from './rbac';
@@ -816,3 +819,20 @@ export {
   type SaleOutcome,
   type SaleRefusal,
 } from './domains/record-sale';
+export type {
+  StripePaymentTerminalResponse,
+  TerminalPaymentResponse,
+} from './generated/types.gen';
+export {
+  clearSavedCardReader,
+  readSavedCardReader,
+  saveCardReader,
+  useCardReaders,
+  useTerminalPaymentActions,
+  useTerminalPaymentUpdates,
+  type CardReader,
+  type TerminalPaymentCancelOutcome,
+  type TerminalPaymentCreateOutcome,
+  type TerminalPaymentStartOutcome,
+  type TerminalPaymentStateName,
+} from './domains/terminal-payment';

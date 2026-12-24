@@ -34,8 +34,10 @@ export class FakeSocket implements LiveSocket {
     return this.sent.filter((message) => message.event === event).map((message) => message.room);
   }
 
-  answer(result: object = { ok: true }) {
-    const join = this.sent.findLast((message) => message.event === 'subscribe');
+  answer(result: object = { ok: true }, room?: unknown) {
+    const join = this.sent.findLast(
+      (message) => message.event === 'subscribe' && (room === undefined || message.room === room),
+    );
     join?.ack?.({ room: join.room, ...result });
   }
 }

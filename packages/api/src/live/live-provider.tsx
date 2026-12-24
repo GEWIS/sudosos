@@ -14,9 +14,9 @@ import {
   createLiveClient,
   type LiveClient,
   type LiveHandlers,
+  type LiveRoom,
   type LiveRoomState,
   type LiveSocketFactory,
-  type PosRoom,
 } from './live-client';
 
 const LiveContext = createContext<LiveClient | null>(null);
@@ -43,7 +43,7 @@ export function LiveProvider({
   return <LiveContext.Provider value={client}>{children}</LiveContext.Provider>;
 }
 
-export function useLiveRoom(room: PosRoom | null, handlers: LiveHandlers): LiveRoomState {
+export function useLiveRoom(room: LiveRoom | null, handlers: LiveHandlers): LiveRoomState {
   const client = useContext(LiveContext);
   if (!client) throw new Error('useLiveRoom must be used within a LiveProvider');
 

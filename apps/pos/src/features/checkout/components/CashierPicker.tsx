@@ -48,7 +48,7 @@ function CashierTile({
       aria-busy={isRecording}
       aria-disabled={recordingAs !== null}
       className={cn(
-        'flex w-full min-w-0 cursor-pointer touch-manipulation flex-col justify-center overflow-hidden rounded-xl border border-border bg-card px-4 text-left text-foreground transition-[transform,background-color,border-color] duration-100 select-none hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] motion-reduce:active:scale-100',
+        'flex w-full min-w-0 cursor-pointer touch-manipulation flex-col justify-center overflow-hidden rounded-xl border border-border bg-card px-4 text-left text-foreground transition-[transform,background-color,border-color] duration-100 select-none hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] motion-reduce:active:scale-100',
         className,
         isRecording && 'border-2 border-primary bg-primary/8 hover:bg-primary/8 active:scale-100',
         isWaiting &&
@@ -110,7 +110,10 @@ function Names({
     return (
       <div className="flex flex-col items-center gap-4 pt-20 text-xl text-muted-foreground">
         <p role="alert">{t(places ? 'checkout.cashiers.none' : 'checkout.cashiers.failed')}</p>
-        <Button className="h-12 touch-manipulation px-6 text-lg" onClick={reload}>
+        <Button
+          className="h-12 touch-manipulation px-6 text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+          onClick={reload}
+        >
           {t('checkout.cashiers.retry')}
         </Button>
       </div>
@@ -185,29 +188,29 @@ export function CashierPicker({ refusedFor, onSignIn, onClose, ...names }: Cashi
       >
         <div className="flex h-12 shrink-0 items-center gap-3.5 pr-14">
           <Button
-            className="h-12 shrink-0 touch-manipulation gap-1.5 rounded-[10px] bg-muted px-3.5 text-[15px] font-semibold text-foreground"
+            className="h-12 shrink-0 touch-manipulation gap-1.5 rounded-xl border-2 px-4 text-base font-bold transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
             disabled={isRecording}
             onClick={onClose}
             ref={focusWhileOpen}
-            variant="secondary"
+            variant="outline"
           >
             <ChevronLeft aria-hidden="true" className="size-5" />
             <span>{t('checkout.cashiers.back')}</span>
           </Button>
           {refusedFor === null ? (
-            <h2 className="text-[22px] font-extrabold tracking-tight">
+            <h2 className="min-w-0 truncate text-[22px] font-extrabold tracking-tight">
               {t('checkout.cashiers.label')}
             </h2>
           ) : (
             <>
               <p
-                className="line-clamp-2 flex-1 text-base leading-5 font-semibold text-destructive"
+                className="line-clamp-2 min-w-0 flex-1 text-base leading-5 font-semibold text-destructive"
                 role="alert"
               >
                 {t('checkout.sale.notCashier', { cashier: refusedFor })}
               </p>
               <Button
-                className="h-12 shrink-0 touch-manipulation rounded-[10px] px-5 text-base font-semibold"
+                className="h-12 shrink-0 touch-manipulation rounded-[10px] px-5 text-base font-semibold transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
                 onClick={onSignIn}
                 variant="outline"
               >

@@ -59,7 +59,7 @@ function BuyerRow({
     <button
       aria-disabled={!isAllowed}
       className={cn(
-        'flex min-h-[72px] w-full cursor-pointer touch-manipulation items-center gap-4 rounded-xl border border-border bg-card px-[18px] py-3 text-left transition-transform duration-100 select-none hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.99] motion-reduce:active:scale-100',
+        'flex min-h-[72px] w-full cursor-pointer touch-manipulation items-center gap-4 rounded-xl border border-border bg-card px-[18px] py-3 text-left transition-transform duration-100 select-none hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] motion-reduce:active:scale-100',
         isAllowed &&
           tier === 'hot' &&
           'border-primary/35 border-l-4 border-l-primary bg-primary/5 hover:bg-primary/10',
@@ -151,7 +151,10 @@ function Results({
     return (
       <div className="flex flex-col items-center gap-4 pt-20 text-xl text-muted-foreground">
         <p role="alert">{t('checkout.buyers.failed')}</p>
-        <Button className="h-12 touch-manipulation px-6 text-lg" onClick={reload}>
+        <Button
+          className="h-12 touch-manipulation px-6 text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+          onClick={reload}
+        >
           {t('checkout.buyers.retry')}
         </Button>
       </div>
@@ -233,9 +236,9 @@ export function BuyerPicker({
       >
         <div className="flex h-12 shrink-0 items-center gap-3 pr-14">
           <Button
-            className="h-12 shrink-0 touch-manipulation gap-1.5 rounded-[10px] bg-muted px-3.5 text-[15px] font-semibold text-foreground"
+            className="h-12 shrink-0 touch-manipulation gap-1.5 rounded-xl border-2 px-4 text-base font-bold transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
             onClick={onClose}
-            variant="secondary"
+            variant="outline"
           >
             <ChevronLeft aria-hidden="true" className="size-5" />
             <span>{t('checkout.buyers.back')}</span>
@@ -255,7 +258,7 @@ export function BuyerPicker({
           />
           {resetLabel ? (
             <Button
-              className="h-12 shrink-0 touch-manipulation rounded-[10px] bg-card px-4 text-sm font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground"
+              className="h-12 shrink-0 touch-manipulation rounded-[10px] bg-card px-4 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-transform duration-100 hover:text-foreground active:scale-[0.98] motion-reduce:active:scale-100"
               onClick={() => onPick(null)}
               variant="outline"
             >

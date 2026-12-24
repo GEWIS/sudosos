@@ -35,7 +35,7 @@ function ProductTile({
     <button
       aria-disabled={isTooExpensive}
       className={cn(
-        'relative flex h-[184px] w-full cursor-pointer touch-manipulation flex-col items-center rounded-xl bg-card p-2 text-center shadow-xs transition-[transform,border-color,background-color] duration-100 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.955] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100 [@media(min-height:900px)]:h-[204px]',
+        'relative flex h-[184px] w-full cursor-pointer touch-manipulation flex-col items-center rounded-xl bg-card p-2 text-center shadow-xs transition-[transform,border-color,background-color] duration-100 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100 [@media(min-height:900px)]:h-[204px]',
         inOrder ? 'border-2 border-primary' : 'border border-border hover:border-foreground/20',
         isTooExpensive && 'bg-muted shadow-none',
       )}

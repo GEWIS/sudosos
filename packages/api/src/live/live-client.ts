@@ -1,7 +1,9 @@
 import { io } from 'socket.io-client';
-import type { TransactionResponse } from '../generated/types.gen';
+import type { TerminalPaymentResponse, TransactionResponse } from '../generated/types.gen';
 
 export type PosRoom = `pos:${number}:transactions`;
+export type TerminalPaymentRoom = `terminal_payment:${number}:updates`;
+export type LiveRoom = PosRoom | TerminalPaymentRoom;
 
 export interface LiveEvents {
   'transaction:created': TransactionResponse;
@@ -12,6 +14,7 @@ export interface LiveEvents {
     pointOfSale: { id: number };
     from: { id: number };
   };
+  'terminal_payment:updated': TerminalPaymentResponse;
 }
 
 export type LiveHandlers = { [E in keyof LiveEvents]?: (event: LiveEvents[E]) => void };
@@ -42,8 +45,21 @@ export const connectLiveSocket: LiveSocketFactory = (token) =>
 
 const ACK_TIMEOUT_MS = 5_000;
 const RETRY_MS = 10_000;
-const EVENTS = ['transaction:created', 'transaction:updated', 'transaction:deleted'] as const;
+const EVENTS = [
+  'transaction:created',
+  'transaction:updated',
+  'transaction:deleted',
+  'terminal_payment:updated',
+] as const;
 const NOT_JOINED: LiveRoomState = { status: 'joining', joins: 0 };
+
+function roomFor<E extends keyof LiveEvents>(event: E, payload: LiveEvents[E]): LiveRoom {
+  if (event === 'terminal_payment:updated') {
+    return `terminal_payment:${(payload as TerminalPaymentResponse).id}:updates`;
+  }
+  const transaction = payload as LiveEvents['transaction:deleted'];
+  return `pos:${transaction.pointOfSale.id}:transactions`;
+}
 
 interface Room {
   state: LiveRoomState;
@@ -53,7 +69,7 @@ interface Room {
 }
 
 export function createLiveClient(createSocket: LiveSocketFactory) {
-  const rooms = new Map<PosRoom, Room>();
+  const rooms = new Map<LiveRoom, Room>();
   let token: string | null | undefined;
   let socket: LiveSocket | null = null;
 
@@ -68,7 +84,7 @@ export function createLiveClient(createSocket: LiveSocketFactory) {
     clearTimeout(room.timer);
   }
 
-  function join(name: PosRoom, room: Room) {
+  function join(name: LiveRoom, room: Room) {
     cancel(room);
     if (!socket?.connected) return;
     const { attempt } = room;
@@ -82,7 +98,7 @@ export function createLiveClient(createSocket: LiveSocketFactory) {
     });
   }
 
-  function retryLater(name: PosRoom, room: Room) {
+  function retryLater(name: LiveRoom, room: Room) {
     cancel(room);
     setStatus(room, 'lost');
     room.timer = setTimeout(() => join(name, room), RETRY_MS);
@@ -96,7 +112,7 @@ export function createLiveClient(createSocket: LiveSocketFactory) {
   }
 
   function dispatch<E extends keyof LiveEvents>(event: E, payload: LiveEvents[E]) {
-    rooms.get(`pos:${payload.pointOfSale.id}:transactions`)?.watchers.forEach((watcher) => {
+    rooms.get(roomFor(event, payload))?.watchers.forEach((watcher) => {
       const handler = watcher.handlers()[event] as ((value: LiveEvents[E]) => void) | undefined;
       handler?.(payload);
     });
@@ -114,7 +130,7 @@ export function createLiveClient(createSocket: LiveSocketFactory) {
     listen('disconnect', loseAll);
     listen('connect_error', loseAll);
     listen('room:removed', (payload) => {
-      const { room: name } = payload as { room: PosRoom };
+      const { room: name } = payload as { room: LiveRoom };
       const room = rooms.get(name);
       if (!room) return;
       setStatus(room, 'lost');
@@ -133,7 +149,7 @@ export function createLiveClient(createSocket: LiveSocketFactory) {
   }
 
   return {
-    state(name: PosRoom): LiveRoomState {
+    state(name: LiveRoom): LiveRoomState {
       return rooms.get(name)?.state ?? NOT_JOINED;
     },
 
@@ -144,7 +160,7 @@ export function createLiveClient(createSocket: LiveSocketFactory) {
       if (token && rooms.size > 0) open(token);
     },
 
-    watch(name: PosRoom, watcher: LiveWatcher) {
+    watch(name: LiveRoom, watcher: LiveWatcher) {
       const existing = rooms.get(name);
       const room: Room = existing ?? {
         state: token === null ? { status: 'lost', joins: 0 } : NOT_JOINED,

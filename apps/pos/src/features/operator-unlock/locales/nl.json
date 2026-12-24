@@ -36,6 +36,8 @@
     "close": "Sluiten",
     "switchHeading": "Kassa wisselen",
     "current": "Huidig",
+    "cardReaderHeading": "Pinapparaat",
+    "selected": "Geselecteerd",
     "loading": "Kassa's laden",
     "empty": "Je hebt geen kassa's om te beheren",
     "loadFailed": "Je kassa's konden niet worden geladen.",

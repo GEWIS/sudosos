@@ -23,6 +23,8 @@ const SEARCH_BOX: Box = { x: 55, y: 51, width: 214, height: 48 };
 const LOCK_BOX: Box = { x: 882, y: 49, width: 50, height: 50 };
 const STAFFED_BUYER_BOX: Box = { x: 942, y: 49, width: 287, height: 50 };
 const STAFFED_CHECKOUT_BOX: Box = { x: 882, y: 907, width: 347, height: 68 };
+const STAFFED_CHARGE_BOX: Box = { x: 882, y: 907, width: 265, height: 68 };
+const CARD_PAYMENT_BOX: Box = { x: 1157, y: 907, width: 72, height: 68 };
 const SELF_CHECKOUT_BOX: Box = { x: 882, y: 907, width: 265, height: 68 };
 const SIGN_OUT_BOX: Box = { x: 1157, y: 907, width: 72, height: 68 };
 const TILE_COLUMNS = [55, 213, 370, 528, 685];
@@ -103,8 +105,18 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
   for (const language of ['en', 'nl'] as const) {
     const labels =
       language === 'en'
-        ? { signOut: 'Sign out', settings: 'Settings', linkCard: 'Link card' }
-        : { signOut: 'Uitloggen', settings: 'Instellingen', linkCard: 'Kaart koppelen' };
+        ? {
+            signOut: 'Sign out',
+            settings: 'Settings',
+            linkCard: 'Link card',
+            payByCard: 'Pay by card',
+          }
+        : {
+            signOut: 'Uitloggen',
+            settings: 'Instellingen',
+            linkCard: 'Kaart koppelen',
+            payByCard: 'Betalen met pin',
+          };
 
     const words =
       language === 'en'
@@ -289,6 +301,7 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
           STAFFED_CHECKOUT_BOX,
           'checkout',
         );
+        await expect(page.getByRole('button', { name: labels.payByCard })).toHaveCount(0);
       }
       await page.getByRole('button', { name: lock }).click();
       await expect(page.getByRole('button', { name: lock })).toHaveAttribute('aria-pressed', 'true');
@@ -385,11 +398,14 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
 
           if (mode === 'staffed') {
             expect(buyer.x, 'staffed-buyer.x').toBeGreaterThanOrEqual(942);
+            const payByCard = page.getByRole('button', { name: labels.payByCard });
+            await expect(payByCard).toBeVisible();
             expectBox(
-              await boxOf(checkout.checkoutButton(), 'checkout'),
-              STAFFED_CHECKOUT_BOX,
-              'checkout',
+              await boxOf(checkout.checkoutButton(), 'staffed-charge'),
+              STAFFED_CHARGE_BOX,
+              'staffed-charge',
             );
+            expectBox(await boxOf(payByCard, 'pay-by-card'), CARD_PAYMENT_BOX, 'pay-by-card');
           } else {
             await expect(page.getByTestId('buyer')).toHaveText('Mila');
             const linkCardBox = await boxOf(

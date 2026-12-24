@@ -1,4 +1,4 @@
-import type { PointOfSaleResponse } from '@sudosos/api';
+import type { CardReader, PointOfSaleResponse } from '@sudosos/api';
 import {
   Alert,
   Badge,
@@ -10,7 +10,7 @@ import {
   DialogTitle,
   Skeleton,
 } from '@sudosos/ui';
-import { LoaderCircle, Nfc } from 'lucide-react';
+import { CreditCard, LoaderCircle, Nfc } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Unlock } from '../hooks/useUnlock';
 import { RefusalNotice } from './RefusalNotice';
@@ -32,6 +32,9 @@ export interface SettingsDialogProps {
   onRequestUnpair: () => void;
   onCancelUnpair: () => void;
   onConfirmUnpair: () => void;
+  cardReaders?: readonly CardReader[];
+  selectedReaderId?: string | null;
+  onSelectReader?: (readerId: string) => void;
 }
 
 export function SettingsDialog({
@@ -50,16 +53,20 @@ export function SettingsDialog({
   onRequestUnpair,
   onCancelUnpair,
   onConfirmUnpair,
+  cardReaders,
+  selectedReaderId = null,
+  onSelectReader,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
   const isSwitching = switchingId !== null;
-  const nothingToManage = !inOrgan && !canUnpair;
+  const hasMultipleReaders = (cardReaders?.length ?? 0) > 1;
+  const nothingToManage = !inOrgan && !canUnpair && !hasMultipleReaders;
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
         aria-describedby={undefined}
-        className="max-w-xl gap-6 rounded-xl p-8"
+        className="max-h-[90dvh] max-w-xl gap-6 overflow-y-auto rounded-xl p-8"
         closeLabel={t('operator-unlock.settings.close')}
       >
         {confirmingUnpair ? (
@@ -73,10 +80,18 @@ export function SettingsDialog({
               </DialogDescription>
             </DialogHeader>
             <div className="flex justify-end gap-3 pt-2">
-              <Button className="h-14 px-6 text-lg" onClick={onCancelUnpair} variant="secondary">
+              <Button
+                className="h-14 px-6 text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+                onClick={onCancelUnpair}
+                variant="secondary"
+              >
                 {t('operator-unlock.settings.cancel')}
               </Button>
-              <Button className="h-14 px-6 text-lg" onClick={onConfirmUnpair} variant="destructive">
+              <Button
+                className="h-14 px-6 text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+                onClick={onConfirmUnpair}
+                variant="destructive"
+              >
                 {t('operator-unlock.settings.unpair')}
               </Button>
             </div>
@@ -113,7 +128,11 @@ export function SettingsDialog({
                           <p className="text-lg font-medium text-foreground">
                             {t('operator-unlock.settings.loadFailed')}
                           </p>
-                          <Button className="h-12 px-5 text-base" onClick={onRetry} variant="secondary">
+                          <Button
+                            className="h-12 px-5 text-base transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+                            onClick={onRetry}
+                            variant="secondary"
+                          >
                             {t('operator-unlock.settings.retry')}
                           </Button>
                         </div>
@@ -135,15 +154,15 @@ export function SettingsDialog({
                           return (
                             <Button
                               aria-current={isCurrent ? 'true' : undefined}
-                              className="h-16 w-full justify-between px-5 text-left text-lg"
+                              className="h-16 w-full min-w-0 justify-between gap-3 px-5 text-left text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
                               disabled={isCurrent || isSwitching}
                               key={till.id}
                               onClick={() => onSwitch(till.id)}
                               variant={isCurrent ? 'secondary' : 'outline'}
                             >
-                              <span className="truncate">{till.name}</span>
+                              <span className="min-w-0 truncate">{till.name}</span>
                               {isCurrent ? (
-                                <Badge variant="secondary">
+                                <Badge className="shrink-0" variant="secondary">
                                   {t('operator-unlock.settings.current')}
                                 </Badge>
                               ) : isPending ? (
@@ -159,10 +178,45 @@ export function SettingsDialog({
                     </div>
                   </div>
                 ) : null}
+                {hasMultipleReaders && cardReaders && onSelectReader ? (
+                  <div className="flex flex-col gap-3" data-testid="settings-readers-area">
+                    <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+                      {t('operator-unlock.settings.cardReaderHeading')}
+                    </h2>
+                    <div className="flex max-h-56 flex-col gap-2 overflow-y-auto pr-1">
+                      {cardReaders.map((reader) => {
+                        const isSelected = reader.id === selectedReaderId;
+                        return (
+                          <Button
+                            aria-current={isSelected ? 'true' : undefined}
+                            className="h-16 w-full min-w-0 justify-between gap-3 px-5 text-left text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
+                            disabled={isSwitching}
+                            key={reader.id}
+                            onClick={() => onSelectReader(reader.id)}
+                            variant={isSelected ? 'secondary' : 'outline'}
+                          >
+                            <span className="flex min-w-0 flex-1 items-center gap-3">
+                              <CreditCard
+                                aria-hidden="true"
+                                className="size-5 shrink-0 text-muted-foreground"
+                              />
+                              <span className="min-w-0 truncate">{reader.name}</span>
+                            </span>
+                            {isSelected ? (
+                              <Badge className="shrink-0" variant="default">
+                                {t('operator-unlock.settings.selected')}
+                              </Badge>
+                            ) : null}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
                 {canUnpair ? (
                   <div className="border-t border-border pt-4">
                     <Button
-                      className="h-14 w-full text-lg"
+                      className="h-14 w-full text-lg transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100"
                       disabled={isSwitching}
                       onClick={onRequestUnpair}
                       variant="destructive"

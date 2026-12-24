@@ -14,7 +14,7 @@ export interface OrderLinesProps {
 }
 
 const step =
-  "relative size-[34px] shrink-0 touch-manipulation rounded-lg p-0 transition-transform duration-100 active:scale-95 motion-reduce:active:scale-100 after:absolute after:-inset-[5px] after:content-['']";
+  "relative size-[34px] shrink-0 touch-manipulation rounded-lg p-0 transition-transform duration-100 active:scale-[0.98] motion-reduce:active:scale-100 after:absolute after:-inset-[5px] after:content-['']";
 
 function imageOf({ pointOfSale }: Order, line: CartLine): string | null {
   const container = pointOfSale?.containers.find(({ id }) => id === line.containerId);
@@ -80,7 +80,7 @@ export function OrderLines({ order, left, disabled, onAdd, onRemove }: OrderLine
             </Button>
             <Money
               cents={line.unitPriceInclVatCents * line.count}
-              className="w-[66px] shrink-0 text-right text-[15px] font-bold"
+              className="w-[66px] shrink-0 text-right text-[15px] font-bold tabular-nums"
               locale={i18n.language}
             />
           </li>

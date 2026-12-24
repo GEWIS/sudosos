@@ -41,6 +41,14 @@ vi.mock('@sudosos/api', async (original) => {
     useReloadPointOfSale: () => api.reloadPointOfSale,
     useRecordSale: () => api.record,
     useCashiers: api.cashiers,
+    useCardReaders: () => ({ readers: [], isLoading: false, refetch: vi.fn() }),
+    useTerminalPaymentActions: () => ({
+      create: vi.fn(),
+      start: vi.fn(),
+      cancel: vi.fn(),
+      get: vi.fn(),
+    }),
+    useTerminalPaymentUpdates: () => ({ joined: true, status: 'connected' }),
   };
 });
 

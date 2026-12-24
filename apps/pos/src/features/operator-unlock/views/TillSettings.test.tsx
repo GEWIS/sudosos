@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {
   ApiError,
+  type CardReader,
   type PointOfSaleResponse,
   type PointOfSaleWithContainersResponse,
   type PosSession,
@@ -41,6 +42,9 @@ const hooks = vi.hoisted(() => ({
   staffedEnter: vi.fn(),
   staffedLeave: vi.fn(),
   work: vi.fn<() => 'none' | 'order' | 'sale'>(),
+  cardReaders: vi.fn<() => CardReader[]>(),
+  savedReader: vi.fn<() => string | null>(),
+  saveReader: vi.fn<(id: string) => void>(),
 }));
 
 vi.mock('@sudosos/api', async (original) => {
@@ -74,6 +78,13 @@ vi.mock('@sudosos/api', async (original) => {
     useSwitchTill: () => ({ mutateAsync: hooks.switchTill }),
     useLinkCard: () => ({ mutateAsync: hooks.linkCard, reset: hooks.linkCardReset }),
     usePublicBanners: () => ({ data: undefined }),
+    useCardReaders: (enabled: boolean) => ({
+      readers: enabled ? hooks.cardReaders() : [],
+      isLoading: false,
+      refetch: vi.fn(),
+    }),
+    readSavedCardReader: () => hooks.savedReader(),
+    saveCardReader: (id: string) => hooks.saveReader(id),
     useTillPerson: (options: { lifetime: 'idle' | 'renewed'; onIdle?: () => void }) => {
       const [local, setLocal] = useState<TillPerson | null>(() => hooks.staffedPerson());
       actual.useIdleTimer({
@@ -223,6 +234,8 @@ beforeEach(() => {
   });
   hooks.switchTill.mockResolvedValue(undefined);
   hooks.linkCard.mockResolvedValue(undefined);
+  hooks.cardReaders.mockReturnValue([]);
+  hooks.savedReader.mockReturnValue(null);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -643,5 +656,41 @@ describe('Settings and linking a card', () => {
     render(pos, null);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(host.querySelector('[data-testid="number-field"]')).not.toBeNull();
+  });
+
+  it('lets an operator switch the saved card reader on a staffed till with multiple readers', () => {
+    const anna = makePerson();
+    hooks.staffedPerson.mockReturnValue(anna);
+    hooks.savedReader.mockReturnValue('tmr_bar');
+    hooks.cardReaders.mockReturnValue([
+      {
+        id: 'tmr_bar',
+        name: 'Bar reader',
+        lastSeenAt: '2026-12-24T12:00:00Z',
+        available: true,
+      },
+      {
+        id: 'tmr_terrace',
+        name: 'Terrace reader',
+        lastSeenAt: '2026-12-24T12:00:00Z',
+        available: true,
+      },
+    ]);
+
+    render(makePos(false), anna);
+    act(() => {
+      (document.querySelector('button[aria-label="Settings"]') as HTMLButtonElement).click();
+    });
+
+    const area = document.querySelector('[data-testid="settings-readers-area"]');
+    expect(area).not.toBeNull();
+    expect(area?.textContent).toContain('Bar reader');
+    expect(area?.textContent).toContain('Selected');
+    expect(area?.textContent).toContain('Terrace reader');
+
+    act(() => {
+      buttonByText('Terrace reader')!.click();
+    });
+    expect(hooks.saveReader).toHaveBeenCalledWith('tmr_terrace');
   });
 });

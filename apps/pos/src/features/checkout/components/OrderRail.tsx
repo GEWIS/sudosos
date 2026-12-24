@@ -1,5 +1,5 @@
 import { Button } from '@sudosos/ui';
-import { LogOut } from 'lucide-react';
+import { CreditCard, LogOut } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useIsCovered } from '../../../layouts/covered';
 import { cartTotalCents } from '../hooks/cart.pure';
@@ -31,6 +31,7 @@ export interface OrderRailProps {
   onLockBuyer?: () => void;
   onLinkCard?: () => void;
   onCheckout?: () => void;
+  onPayByCard?: () => void;
   onSignOut?: () => void;
 }
 
@@ -40,6 +41,7 @@ export function OrderRail({
   onLockBuyer,
   onLinkCard,
   onCheckout,
+  onPayByCard,
   onSignOut,
 }: OrderRailProps) {
   const { t } = useTranslation();
@@ -109,10 +111,22 @@ export function OrderRail({
             recording={recording}
           />
         ) : null}
+        {!selfService && buyer === null && onPayByCard ? (
+          <Button
+            aria-label={t('checkout.card.payByCard')}
+            className="flex h-[68px] w-[72px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-border bg-card p-0 text-foreground transition-[transform,background-color] duration-100 hover:bg-background active:scale-[0.98] motion-reduce:active:scale-100"
+            disabled={order.lines.length === 0 || isSaleRunning}
+            onClick={onPayByCard}
+            variant="outline"
+          >
+            <CreditCard aria-hidden="true" className="size-6" />
+            <span className="text-[11px] leading-none font-bold">{t('checkout.card.label')}</span>
+          </Button>
+        ) : null}
         {onSignOut ? (
           <Button
             aria-label={t('checkout.signOut')}
-            className="flex h-[68px] w-[72px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border border-border bg-card p-0 text-foreground transition-[transform,background-color] duration-100 hover:bg-background active:scale-95 motion-reduce:active:scale-100"
+            className="flex h-[68px] w-[72px] shrink-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl border border-border bg-card p-0 text-foreground transition-[transform,background-color] duration-100 hover:bg-background active:scale-[0.98] motion-reduce:active:scale-100"
             disabled={isSaleRunning}
             onClick={onSignOut}
             variant="outline"
