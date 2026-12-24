@@ -113,6 +113,7 @@
         "approvedBy": "Approved by {approvedBy}",
         "approve": "Approve",
         "deny": "Deny",
+        "closesAccount": "This user does not agree with the terms of service. Approving also closes their account.",
         "amountChanged": "The amount has changed",
         "amountChangedDetail": "The balance of this user changed while the request was open. Nothing was paid out. Check the new amount and approve again."
       },

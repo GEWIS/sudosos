@@ -40,6 +40,9 @@
         }}
       </span>
     </div>
+    <Message v-if="isCreated && payout.closeAccount" class="mt-3" severity="warn">
+      {{ t('modules.financial.payout.closesAccount') }}
+    </Message>
     <div class="flex flex-row gap-2 justify-end mt-3 w-full">
       <div v-if="isCreated" class="flex flex-row gap-2">
         <Button
