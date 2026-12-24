@@ -29,6 +29,7 @@ const purchase = (id: number, cents: number, at: string, pointOfSale: string): F
   type: 'transaction',
   mutation: {
     id,
+    version: 1,
     createdAt: at,
     from: me,
     createdBy: me,

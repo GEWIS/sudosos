@@ -1660,7 +1660,7 @@ export type TransactionErrorResponse = {
     /**
      * Reason the transaction request was rejected
      */
-    code: 'INVALID_FILTER' | 'INVALID_POS_TOKEN' | 'INVALID_TRANSACTION' | 'INSUFFICIENT_BALANCE' | 'TRANSACTION_NOT_FOUND' | 'TRANSACTION_UPDATE_FAILED' | 'TERMINAL_PAID_TRANSACTION' | 'PDF_SERVICE_FAILED' | 'POS_REQUIRES_AUTHENTICATION' | 'NOT_POS_CASHIER';
+    code: 'INVALID_FILTER' | 'INVALID_POS_TOKEN' | 'INVALID_TRANSACTION' | 'INSUFFICIENT_BALANCE' | 'IDEMPOTENCY_KEY_REUSED' | 'TRANSACTION_DELETED' | 'TRANSACTION_NOT_FOUND' | 'TRANSACTION_UPDATE_FAILED' | 'TERMINAL_PAID_TRANSACTION' | 'PDF_SERVICE_FAILED' | 'POS_REQUIRES_AUTHENTICATION' | 'NOT_POS_CASHIER';
     /**
      * Human-readable error message
      */
@@ -1888,7 +1888,7 @@ export type UserErrorResponse = {
     /**
      * Reason the user operation was rejected
      */
-    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'NFC_ALREADY_IN_USE' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT' | 'REPORTED_WAIVER';
+    code: 'VALIDATION_ERROR' | 'INVALID_FILTER' | 'UNKNOWN_USER_TYPE' | 'USER_NOT_FOUND' | 'ROLE_NOT_FOUND' | 'SYSTEM_DEFAULT_ROLE' | 'NO_SAVED_NFC' | 'NFC_NOT_FOUND' | 'NFC_ALREADY_IN_USE' | 'INVALID_USER_TYPE' | 'EMAIL_ALREADY_IN_USE' | 'DELETE_VIA_PATCH_FORBIDDEN' | 'INVALID_FIELD' | 'INVALID_EXPIRY_DATE' | 'CANNOT_DELETE_SELF' | 'NON_ZERO_BALANCE' | 'NO_FINES' | 'INVALID_WAIVE_AMOUNT' | 'WRAPPED_NOT_FOUND' | 'INVALID_THEME_CHOICE' | 'INVALID_THEME' | 'INVALID_USER_TYPE_CHANGE' | 'USER_ALREADY_HAS_TYPE' | 'MISSING_EMAIL' | 'MISSING_MEMBER_ID' | 'PDF_SERVICE_FAILED' | 'ROLE_ESCALATION' | 'ROLE_MANAGEMENT_LOCKOUT' | 'REPORTED_WAIVER' | 'POS_NOT_FOUND';
     /**
      * Human-readable error message
      */
@@ -2538,18 +2538,20 @@ export type UserWithIndex = PointOfSaleAssociateResponse & {
 };
 
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner's
- * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
+ * API Response describing who is associated with a `point of sale`: the organ that owns it
+ * and the users who may ring up a sale for someone else on it.
  */
 export type PointOfSaleAssociateUsersResponse = {
     owner: PointOfSaleAssociateResponse;
     /**
-     * Members that belong to the owner with stable indices
+     * Active, non-deleted members of the
+     * owning organ who accepted the current terms of service when required, with stable indices
      */
     ownerMembers: Array<UserWithIndex>;
     /**
-     * Users that belong to at least one
-     * cashier role of this point of sale
+     * Active, non-deleted users
+     * authorised to sell through the POS's cashier roles who accepted the current terms of service
+     * when required
      */
     cashiers: Array<PointOfSaleAssociateResponse>;
 };
@@ -3048,6 +3050,10 @@ export type TillPairingPendingResponse = {
 };
 
 export type BaseTransactionResponse = BaseResponse & {
+    /**
+     * The stored version, incremented on every correction.
+     */
+    version: number;
     from: BaseUserResponse;
     createdBy?: BaseUserResponse;
     pointOfSale: BasePointOfSaleResponse;
@@ -3057,9 +3063,18 @@ export type BaseTransactionResponse = BaseResponse & {
      * card terminal. Such transactions cannot be edited or deleted.
      */
     paidByTerminal: boolean;
+    /**
+     * The subtransactions belonging
+     * to this transaction. Only present when `includeProducts` is true.
+     */
+    subTransactions?: Array<SubTransactionResponse>;
 };
 
 export type TransactionResponse = BaseResponse & {
+    /**
+     * The stored version, incremented on every correction.
+     */
+    version: number;
     from: BaseUserResponse;
     createdBy?: BaseUserResponse;
     /**
@@ -3484,6 +3499,59 @@ export type PaginatedUserResponse = {
      * Returned users
      */
     records: Array<UserResponse>;
+};
+
+export type UserSearchProductResponse = {
+    /**
+     * The name of the product when it was sold
+     */
+    name: string;
+    /**
+     * How many were sold
+     */
+    amount: number;
+};
+
+export type UserSearchTransactionResponse = {
+    /**
+     * The ID of the transaction
+     */
+    id: number;
+    /**
+     * When the purchase was entered
+     */
+    createdAt: string;
+    createdBy: BaseUserResponse;
+    /**
+     * What was bought
+     */
+    products: Array<UserSearchProductResponse>;
+    totalPriceInclVat: DineroObject;
+};
+
+/**
+ * A user that a cashier can pick as buyer. Balance, debt and fines are left out on purpose: other
+ * people can see the screen of a till.
+ */
+export type UserSearchResponse = BaseUserResponse & {
+    /**
+     * The external id of the user (e.g., GEWIS member ID)
+     */
+    memberId?: number;
+    /**
+     * Whether the user is 18+
+     */
+    ofAge: boolean;
+    acceptedToS: TermsOfServiceStatus;
+    latestTransaction?: UserSearchTransactionResponse;
+};
+
+export type PaginatedUserSearchResponse = {
+    _pagination: PaginationResult;
+    /**
+     * The users found, most likely buyer first
+     */
+    records: Array<UserSearchResponse>;
 };
 
 export type UserSettingsResponse = {
@@ -8150,6 +8218,14 @@ export type GetTransactionsData = {
          * How many transactions should be skipped (for pagination)
          */
         skip?: number;
+        /**
+         * Only return transactions with this buyer
+         */
+        fromId?: number;
+        /**
+         * Include products, containers and sellers for each transaction (defaults to false)
+         */
+        includeProducts?: boolean;
     };
     url: '/points-of-sale/{id}/transactions';
 };
@@ -8184,7 +8260,7 @@ export type GetPointOfSaleAssociatesData = {
     body?: never;
     path: {
         /**
-         * The id of the Point of Sale of which to get the associate users.
+         * The id of the Point of Sale of which to get the eligible sellers.
          */
         id: number;
     };
@@ -8207,7 +8283,7 @@ export type GetPointOfSaleAssociatesError = GetPointOfSaleAssociatesErrors[keyof
 
 export type GetPointOfSaleAssociatesResponses = {
     /**
-     * The owner, owner members and cashiers of the Point of Sale
+     * The owner, eligible owner members and eligible cashiers of the Point of Sale
      */
     200: PointOfSaleAssociateUsersResponse;
 };
@@ -10101,7 +10177,7 @@ export type StartTerminalPaymentErrors = {
      */
     404: TerminalPaymentErrorResponse;
     /**
-     * Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
+     * Terminal reader claimed or in use, or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
      */
     409: TerminalPaymentErrorResponse;
     /**
@@ -10139,7 +10215,7 @@ export type CancelTerminalPaymentErrors = {
      */
     404: TerminalPaymentErrorResponse;
     /**
-     * TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+     * TerminalPayment cannot be cancelled because its state is not created/processing/declined, or because it was or is being charged; load the TerminalPayment to see its state (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
      */
     409: TerminalPaymentErrorResponse;
     /**
@@ -10460,6 +10536,12 @@ export type CreateTransactionData = {
      * The transaction which should be created
      */
     body: TransactionRequest;
+    headers?: {
+        /**
+         * Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
+         */
+        'Idempotency-Key'?: string;
+    };
     path?: never;
     query?: never;
     url: '/transactions';
@@ -10467,15 +10549,15 @@ export type CreateTransactionData = {
 
 export type CreateTransactionErrors = {
     /**
-     * Validation error (`INVALID_TRANSACTION`)
+     * Validation error, including an invalid Idempotency-Key (`INVALID_TRANSACTION`)
      */
-    400: TransactionErrorResponse;
+    400: ValidationResponse | TransactionErrorResponse;
     /**
      * Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
      */
     403: TransactionErrorResponse;
     /**
-     * Insufficient balance (`INSUFFICIENT_BALANCE`)
+     * Insufficient balance, the Idempotency-Key was used for another order, or the order's transaction was deleted (`INSUFFICIENT_BALANCE`, `IDEMPOTENCY_KEY_REUSED`, `TRANSACTION_DELETED`)
      */
     409: TransactionErrorResponse;
     /**
@@ -10488,7 +10570,7 @@ export type CreateTransactionError = CreateTransactionErrors[keyof CreateTransac
 
 export type CreateTransactionResponses = {
     /**
-     * The created transaction entity
+     * The created or replayed transaction entity
      */
     201: TransactionResponse;
 };
@@ -12009,6 +12091,10 @@ export type GetUsersTransactionsData = {
          * Transaction ID(s) for selected transactions
          */
         transactionId?: number | Array<number>;
+        /**
+         * Include products, containers and sellers for each transaction (defaults to false)
+         */
+        includeProducts?: boolean;
     };
     url: '/users/{id}/transactions';
 };
@@ -12909,6 +12995,56 @@ export type PatchUserTypeResponses = {
 };
 
 export type PatchUserTypeResponse = PatchUserTypeResponses[keyof PatchUserTypeResponses];
+
+export type SearchUsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
+         */
+        search?: string;
+        /**
+         * The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
+         */
+        pointOfSaleId?: number;
+        /**
+         * How many users the endpoint should return, at most 100
+         */
+        take?: number;
+        /**
+         * How many users should be skipped (for pagination)
+         */
+        skip?: number;
+    };
+    url: '/users/search';
+};
+
+export type SearchUsersErrors = {
+    /**
+     * Validation error (`INVALID_FILTER`)
+     */
+    400: UserErrorResponse;
+    /**
+     * The point of sale does not exist (`POS_NOT_FOUND`)
+     */
+    404: UserErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: InternalServerErrorResponse;
+};
+
+export type SearchUsersError = SearchUsersErrors[keyof SearchUsersErrors];
+
+export type SearchUsersResponses = {
+    /**
+     * The users found
+     */
+    200: PaginatedUserSearchResponse;
+};
+
+export type SearchUsersResponse = SearchUsersResponses[keyof SearchUsersResponses];
 
 export type GetRecentlyChargedUsersData = {
     body?: never;

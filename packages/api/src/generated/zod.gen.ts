@@ -691,6 +691,8 @@ export const zTransactionErrorResponse = z.object({
         'INVALID_POS_TOKEN',
         'INVALID_TRANSACTION',
         'INSUFFICIENT_BALANCE',
+        'IDEMPOTENCY_KEY_REUSED',
+        'TRANSACTION_DELETED',
         'TRANSACTION_NOT_FOUND',
         'TRANSACTION_UPDATE_FAILED',
         'TERMINAL_PAID_TRANSACTION',
@@ -1006,7 +1008,8 @@ export const zUserErrorResponse = z.object({
         'PDF_SERVICE_FAILED',
         'ROLE_ESCALATION',
         'ROLE_MANAGEMENT_LOCKOUT',
-        'REPORTED_WAIVER'
+        'REPORTED_WAIVER',
+        'POS_NOT_FOUND'
     ]),
     message: z.string()
 });
@@ -1893,8 +1896,8 @@ export const zUserWithIndex = zPointOfSaleAssociateResponse.and(z.object({
 }));
 
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner's
- * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
+ * API Response describing who is associated with a `point of sale`: the organ that owns it
+ * and the users who may ring up a sale for someone else on it.
  */
 export const zPointOfSaleAssociateUsersResponse = z.object({
     owner: zPointOfSaleAssociateResponse,
@@ -1922,19 +1925,6 @@ export const zStripeDepositResponse = zBaseResponse.and(z.object({
     amount: zDineroObject,
     to: zBaseUserResponse
 }));
-
-export const zBaseTransactionResponse = zBaseResponse.and(z.object({
-    from: zBaseUserResponse,
-    createdBy: zBaseUserResponse.optional(),
-    pointOfSale: zBasePointOfSaleResponse,
-    value: zDineroObject,
-    paidByTerminal: z.boolean()
-}));
-
-export const zPaginatedBaseTransactionResponse = z.object({
-    _pagination: zPaginationResult,
-    records: z.array(zBaseTransactionResponse)
-});
 
 /**
  * Payment request issued by the exported user for another account.
@@ -2001,6 +1991,35 @@ export const zInvoiceUserResponse = z.object({
 export const zPaginatedUserResponse = z.object({
     _pagination: zPaginationResult,
     records: z.array(zUserResponse)
+});
+
+export const zUserSearchProductResponse = z.object({
+    name: z.string(),
+    amount: z.int()
+});
+
+export const zUserSearchTransactionResponse = z.object({
+    id: z.int(),
+    createdAt: z.string(),
+    createdBy: zBaseUserResponse,
+    products: z.array(zUserSearchProductResponse),
+    totalPriceInclVat: zDineroObject
+});
+
+/**
+ * A user that a cashier can pick as buyer. Balance, debt and fines are left out on purpose: other
+ * people can see the screen of a till.
+ */
+export const zUserSearchResponse = zBaseUserResponse.and(z.object({
+    memberId: z.int().optional(),
+    ofAge: z.boolean(),
+    acceptedToS: zTermsOfServiceStatus,
+    latestTransaction: zUserSearchTransactionResponse.optional()
+}));
+
+export const zPaginatedUserSearchResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zUserSearchResponse)
 });
 
 export const zThemeChoice = z.object({
@@ -2120,7 +2139,18 @@ export const zSubTransactionResponse = zBaseResponse.and(z.object({
     totalPriceInclVat: zDineroObject
 }));
 
+export const zBaseTransactionResponse = zBaseResponse.and(z.object({
+    version: z.int(),
+    from: zBaseUserResponse,
+    createdBy: zBaseUserResponse.optional(),
+    pointOfSale: zBasePointOfSaleResponse,
+    value: zDineroObject,
+    paidByTerminal: z.boolean(),
+    subTransactions: z.array(zSubTransactionResponse).optional()
+}));
+
 export const zTransactionResponse = zBaseResponse.and(z.object({
+    version: z.int(),
     from: zBaseUserResponse,
     createdBy: zBaseUserResponse.optional(),
     subTransactions: z.array(zSubTransactionResponse),
@@ -2128,6 +2158,11 @@ export const zTransactionResponse = zBaseResponse.and(z.object({
     totalPriceInclVat: zDineroObject,
     paidByTerminal: z.boolean()
 }));
+
+export const zPaginatedBaseTransactionResponse = z.object({
+    _pagination: zPaginationResult,
+    records: z.array(zBaseTransactionResponse)
+});
 
 export const zPaginatedTransactionResponse = z.object({
     _pagination: zPaginationResult,
@@ -3619,7 +3654,9 @@ export const zGetTransactionsPath = z.object({
 
 export const zGetTransactionsQuery = z.object({
     take: z.int().optional(),
-    skip: z.int().optional()
+    skip: z.int().optional(),
+    fromId: z.int().optional(),
+    includeProducts: z.boolean().optional()
 });
 
 /**
@@ -3632,7 +3669,7 @@ export const zGetPointOfSaleAssociatesPath = z.object({
 });
 
 /**
- * The owner, owner members and cashiers of the Point of Sale
+ * The owner, eligible owner members and eligible cashiers of the Point of Sale
  */
 export const zGetPointOfSaleAssociatesResponse = zPointOfSaleAssociateUsersResponse;
 
@@ -4190,8 +4227,12 @@ export const zGetAllTransactionsResponse = zPaginatedBaseTransactionResponse;
  */
 export const zCreateTransactionBody = zTransactionRequest;
 
+export const zCreateTransactionHeaders = z.object({
+    'Idempotency-Key': z.string().optional()
+});
+
 /**
- * The created transaction entity
+ * The created or replayed transaction entity
  */
 export const zCreateTransactionResponse = zTransactionResponse;
 
@@ -4564,7 +4605,8 @@ export const zGetUsersTransactionsQuery = z.object({
     transactionId: z.union([
         z.int(),
         z.array(z.int())
-    ]).optional()
+    ]).optional(),
+    includeProducts: z.boolean().optional()
 });
 
 /**
@@ -4788,6 +4830,18 @@ export const zPatchUserTypePath = z.object({
  * The updated user
  */
 export const zPatchUserTypeResponse = zUserResponse;
+
+export const zSearchUsersQuery = z.object({
+    search: z.string().optional(),
+    pointOfSaleId: z.int().optional(),
+    take: z.int().optional(),
+    skip: z.int().optional()
+});
+
+/**
+ * The users found
+ */
+export const zSearchUsersResponse = zPaginatedUserSearchResponse;
 
 export const zGetRecentlyChargedUsersQuery = z.object({
     take: z.int().optional(),

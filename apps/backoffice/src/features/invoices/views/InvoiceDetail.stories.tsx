@@ -111,6 +111,7 @@ function invoiceIn(state: InvoiceState, overrides: Partial<InvoiceResponse> = {}
 
 const TRANSACTIONS: BaseTransactionResponse[] = [900, 901].map((id) => ({
   id,
+  version: 1,
   createdAt: '2026-02-20T20:00:00.000Z',
   from: person,
   pointOfSale: { id: 1, name: 'BAC Borrel', revision: 1, useAuthentication: true },

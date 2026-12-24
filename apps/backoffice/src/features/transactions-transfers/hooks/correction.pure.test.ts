@@ -23,6 +23,7 @@ import {
 function transaction(): TransactionResponse {
   return {
     id: 9,
+    version: 1,
     createdAt: '2026-12-21T11:00:00.000Z',
     from: { id: 1, firstName: 'Anna', lastName: 'Alpha' },
     createdBy: { id: 2, firstName: 'Eva', lastName: 'Enter' },

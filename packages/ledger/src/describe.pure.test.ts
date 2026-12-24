@@ -39,6 +39,7 @@ function transaction(overrides: Partial<BaseTransactionResponse> = {}): Financia
     type: 'transaction',
     mutation: {
       id: 1,
+      version: 1,
       createdAt: AT,
       from: user(ME),
       createdBy: user(ME),
@@ -349,6 +350,7 @@ describe('isOwnEntry', () => {
     const kitchenOrgan = 21;
     const t: TransactionResponse = {
       id: 55,
+      version: 1,
       createdAt: AT,
       from: user(ME),
       createdBy: user(OTHER),
@@ -382,6 +384,7 @@ describe('isOwnEntry', () => {
   it('rejects non-buyer accounts when subTransactions is empty', () => {
     const t: TransactionResponse = {
       id: 56,
+      version: 1,
       createdAt: AT,
       from: user(ME),
       createdBy: user(OTHER),

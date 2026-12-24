@@ -79,6 +79,7 @@ const ROLES = [
 
 const TRANSACTION: BaseTransactionResponse = {
   id: 90,
+  version: 1,
   createdAt: '2026-12-21T12:00:00.000Z',
   from: { id: 20, firstName: 'Bo', lastName: 'Buyer' },
   pointOfSale: { id: 7, name: 'Borrel Bar', revision: 3, useAuthentication: false },

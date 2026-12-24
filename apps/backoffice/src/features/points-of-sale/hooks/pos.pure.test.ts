@@ -151,6 +151,7 @@ describe('revenue per seller', () => {
     });
     const revenue = revenuePerSeller({
       id: 1,
+      version: 1,
       from: { id: 2, firstName: 'Bo', lastName: 'Buyer' },
       pointOfSale: { id: 7, name: 'Bar', revision: 1, useAuthentication: false },
       subTransactions: [part(10, 190), part(11, 60), part(10, 95)],

@@ -304,6 +304,7 @@ const purchaseRecord: FinancialMutationResponse = {
   type: 'transaction',
   mutation: {
     id: 1,
+    version: 1,
     createdAt: '2026-11-10T12:00:00.000Z',
     from: { id: 42, firstName: 'Ada', lastName: 'Lovelace' },
     createdBy: { id: 42, firstName: 'Ada', lastName: 'Lovelace' },

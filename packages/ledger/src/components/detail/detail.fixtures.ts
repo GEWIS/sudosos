@@ -43,6 +43,7 @@ function lineRows(rows: Array<[number, string, number, number]>) {
 
 export const purchase: TransactionResponse = {
   id: 55,
+  version: 1,
   createdAt: AT,
   from: me,
   createdBy: me,
