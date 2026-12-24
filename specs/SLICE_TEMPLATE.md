@@ -31,7 +31,7 @@ Every slice MUST fill this table before writing stories (prevents gating public/
 | **`acceptedToS: NOT_ACCEPTED`** | Allowed / blocked / requires `/refreshToken` after accept | `...` |
 | **`deleted: true` behavior** | Rejected (403/404) / visible in historical read only | `...` |
 | **Maintenance mode (`503`)** | Exempt (`availableDuringMaintenance`) / `overrideMaintenance` only / blocked with maintenance notice | `...` |
-| **Client-enforced-only rules** | Rules NOT checked by backend that the UI MUST enforce (for example `ofAge` alcohol check, `useAuthentication`, `cashierRoles`, `/open/banners` date filter) | `...` |
+| **Client-enforced-only rules** | Rules NOT checked by backend that the UI MUST enforce (for example `ofAge` alcohol check, `useAuthentication`, `cashierRoles`, `/public/banners` date filter) | `...` |
 
 ## 3. Scope & Non-Goals
 
