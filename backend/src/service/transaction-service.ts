@@ -52,11 +52,8 @@ import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import ProductRevision from '../entity/product/product-revision';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
-import OrganMembership from '../entity/organ/organ-membership';
-import AssignedRole from '../entity/rbac/assigned-role';
-import RoleUserType from '../entity/rbac/role-user-type';
-import { SELLER_ROLE } from '../rbac/default-roles';
 import { DineroObject } from '../controller/response/dinero-object';
+import { applyPosAuthorization } from '../helpers/pos-authorization';
 import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
 import { PaginationParameters } from '../helpers/pagination';
@@ -360,50 +357,9 @@ export default class TransactionService extends WithManager {
    * members of any organ that is not deleted are authorized too.
    */
   public async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
-    if (user.id === pos.owner.id) {
-      return true;
-    }
-
-    if (pos.user && user.id === pos.user.id) {
-      return true;
-    }
-
-    const organMembership = await this.manager.findOne(OrganMembership, {
-      where: { organId: pos.owner.id, userId: user.id },
-    });
-    if (organMembership) {
-      return true;
-    }
-
-    if (!pos.cashierRoles || pos.cashierRoles.length === 0) {
-      return false;
-    }
-
-    const cashierRoleIds = pos.cashierRoles.map((role) => role.id);
-    const assignedRole = await this.manager.findOne(AssignedRole, {
-      where: { userId: user.id, roleId: In(cashierRoleIds) },
-    });
-    if (assignedRole) {
-      return true;
-    }
-
-    const roleUserType = await this.manager.findOne(RoleUserType, {
-      where: { userType: user.type, roleId: In(cashierRoleIds) },
-    });
-    if (roleUserType) {
-      return true;
-    }
-
-    if (pos.cashierRoles.some((role) => role.systemDefault && role.name === SELLER_ROLE)) {
-      const anyOrganMembership = await this.manager.findOne(OrganMembership, {
-        where: { userId: user.id, organ: { deleted: false, type: UserType.ORGAN } },
-      });
-      if (anyOrganMembership) {
-        return true;
-      }
-    }
-
-    return false;
+    const query = this.manager.createQueryBuilder(User, 'user')
+      .where('user.id = :userId', { userId: user.id });
+    return applyPosAuthorization(query, 'user', pos).getExists();
   }
 
   /**

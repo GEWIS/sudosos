@@ -69,6 +69,7 @@ import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import RoleUserType from '../../../src/entity/rbac/role-user-type';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import MemberUser from '../../../src/entity/user/member-user';
 import UserService from '../../../src/service/user-service';
@@ -703,7 +704,10 @@ describe('PointOfSaleController', async () => {
       const pos = res.body as PointOfSaleAssociateUsersResponse;
       expect(pos.owner.id).to.equal(pointOfSale.owner.id);
 
-      const members = await OrganMembership.find({ where: { organId: pos.owner.id } });
+      const memberships = await OrganMembership.find({
+        where: { organId: pos.owner.id }, relations: { user: true },
+      });
+      const members = memberships.filter((membership) => membership.user.active && !membership.user.deleted);
       expect(pos.ownerMembers.length).to.be.at.least(1);
       expect(pos.ownerMembers).to.be.lengthOf(members.length);
       expect(pos.ownerMembers.map((r) => r.id)).to.deep.equalInAnyOrder(members.map((m) => m.userId));
@@ -765,10 +769,13 @@ describe('PointOfSaleController', async () => {
             email: withEmail ? user.email : undefined,
           }));
         };
-        const members = original
-          .map((m, i) => ({ userId: m.userId, index: original.length - 1 - i }))
-          .filter((m) => m.userId !== deletedId)
-          .reverse();
+        const current = await OrganMembership.find({
+          where: { organId: ctx.organUser.id },
+          relations: { user: true },
+        });
+        const members = current
+          .filter((m) => m.user.active && !m.user.deleted)
+          .sort((a, b) => a.index - b.index);
 
         expect(res.body.owner).to.deep.equal(await serialize(ctx.organUser.id));
         expect(res.body.ownerMembers).to.deep.equal(await Promise.all(
@@ -809,6 +816,30 @@ describe('PointOfSaleController', async () => {
         const posToken = await signTokenFor(posUser, ctx.tokenHandler, 'nonce pos');
         await expectAssociates(posToken, { withEmail: false });
       });
+    });
+    it('should list a user whose type is bound to a cashier role', async () => {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'Type bound cashier',
+        lastName: 'Associates',
+        type: UserType.INTEGRATION,
+        active: true,
+        tosRequired: false,
+      }));
+      await RoleUserType.save({ roleId: ctx.bacFeutenRole.id, userType: UserType.INTEGRATION } as RoleUserType);
+      try {
+        const res = await request(ctx.app)
+          .get(`/points-of-sale/${pointOfSale.id}/associates`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const pos = res.body as PointOfSaleAssociateUsersResponse;
+        expect(pos.cashiers.map((r) => r.id)).to.include(user.id);
+        expect(pos.cashiers.map((r) => r.id)).to.deep.equalInAnyOrder(
+          [ctx.feut1.id, ctx.feut2.id, user.id],
+        );
+      } finally {
+        await RoleUserType.delete({ roleId: ctx.bacFeutenRole.id, userType: UserType.INTEGRATION });
+        await User.delete({ id: user.id });
+      }
     });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
