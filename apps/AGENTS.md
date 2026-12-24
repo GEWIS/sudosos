@@ -27,7 +27,7 @@ Clean-room React 19 frontend split by SudoSOS auth/RBAC scope. Read [docs/fronte
 pnpm check                       # typecheck + lint + unit/hook/Storybook tests + coverage/
 pnpm check:changed               # pnpm check, only when your changes need it and they have not passed yet
                                  #   run it before ending an agent turn; Claude Code runs it as a Stop hook
-pnpm verify                      # isolated backend + built apps + Playwright E2E + proof (--shard=n/4)
+pnpm verify                      # isolated per-worker backends + built apps + Playwright E2E + proof (--shard=n/6)
 pnpm verify doctor               # launch + ping/auth/app health check
 pnpm scenario --help             # composable service-layer state arrangement
 pnpm --filter @sudosos/ui storybook
