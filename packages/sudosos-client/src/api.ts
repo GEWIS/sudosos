@@ -5930,6 +5930,32 @@ export const QRErrorResponseCodeEnum = {
 export type QRErrorResponseCodeEnum = typeof QRErrorResponseCodeEnum[keyof typeof QRErrorResponseCodeEnum];
 
 /**
+ * The response while the point of sale waits for the confirmation.
+ * @export
+ * @interface QRPendingResponse
+ */
+export interface QRPendingResponse {
+    /**
+     * The session is still waiting for confirmation
+     * @type {string}
+     * @memberof QRPendingResponse
+     */
+    'status': QRPendingResponseStatusEnum;
+    /**
+     * When the session expires
+     * @type {string}
+     * @memberof QRPendingResponse
+     */
+    'expiresAt': string;
+}
+
+export const QRPendingResponseStatusEnum = {
+    Pending: 'PENDING'
+} as const;
+
+export type QRPendingResponseStatusEnum = typeof QRPendingResponseStatusEnum[keyof typeof QRPendingResponseStatusEnum];
+
+/**
  * The point of sale that requested a QR session, shown to the user before confirming.
  * @export
  * @interface QRPointOfSaleResponse
@@ -10714,6 +10740,44 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
+         * @summary Claim the token of a confirmed QR session. Only the point of sale that started the session can claim it, until a minute after the confirmation. It may repeat the claim in that time.
+         * @param {string} sessionId The session ID
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        claimQRCode: async (sessionId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('claimQRCode', 'sessionId', sessionId)
+            const localVarPath = `/authentication/qr/{sessionId}/claim`
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Claim the token of an approved pairing session
          * @param {string} sessionId The pairing session ID
          * @param {TillPairingClaimRequest} tillPairingClaimRequest The secret returned when the session was created
@@ -11542,6 +11606,19 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Claim the token of a confirmed QR session. Only the point of sale that started the session can claim it, until a minute after the confirmation. It may repeat the claim in that time.
+         * @param {string} sessionId The session ID
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async claimQRCode(sessionId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthenticationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.claimQRCode(sessionId, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['AuthenticateApi.claimQRCode']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Claim the token of an approved pairing session
          * @param {string} sessionId The pairing session ID
          * @param {TillPairingClaimRequest} tillPairingClaimRequest The secret returned when the session was created
@@ -11853,6 +11930,16 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
+         * @summary Claim the token of a confirmed QR session. Only the point of sale that started the session can claim it, until a minute after the confirmation. It may repeat the claim in that time.
+         * @param {AuthenticateApiClaimQRCodeRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        claimQRCode(requestParameters: AuthenticateApiClaimQRCodeRequest, options?: RawAxiosRequestConfig): AxiosPromise<AuthenticationResponse> {
+            return localVarFp.claimQRCode(requestParameters.sessionId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Claim the token of an approved pairing session
          * @param {AuthenticateApiClaimTillPairingSessionRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -12092,6 +12179,20 @@ export interface AuthenticateApiCancelQRCodeRequest {
      * The session ID
      * @type {string}
      * @memberof AuthenticateApiCancelQRCode
+     */
+    readonly sessionId: string
+}
+
+/**
+ * Request parameters for claimQRCode operation in AuthenticateApi.
+ * @export
+ * @interface AuthenticateApiClaimQRCodeRequest
+ */
+export interface AuthenticateApiClaimQRCodeRequest {
+    /**
+     * The session ID
+     * @type {string}
+     * @memberof AuthenticateApiClaimQRCode
      */
     readonly sessionId: string
 }
@@ -12356,6 +12457,18 @@ export class AuthenticateApi extends BaseAPI {
      */
     public cancelQRCode(requestParameters: AuthenticateApiCancelQRCodeRequest, options?: RawAxiosRequestConfig) {
         return AuthenticateApiFp(this.configuration).cancelQRCode(requestParameters.sessionId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Claim the token of a confirmed QR session. Only the point of sale that started the session can claim it, until a minute after the confirmation. It may repeat the claim in that time.
+     * @param {AuthenticateApiClaimQRCodeRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuthenticateApi
+     */
+    public claimQRCode(requestParameters: AuthenticateApiClaimQRCodeRequest, options?: RawAxiosRequestConfig) {
+        return AuthenticateApiFp(this.configuration).claimQRCode(requestParameters.sessionId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

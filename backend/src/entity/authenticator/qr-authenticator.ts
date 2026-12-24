@@ -51,7 +51,8 @@ export enum QRAuthenticatorStatus {
  * 4. **Wallet** shows which point of sale is asking (`/authentication/qr/{sessionId}/status`).
  * 5. **User** confirms via `/authentication/qr/{sessionId}/confirm`.
  * 6. **System** claims the session once and sends a lesser token, scoped to that point of sale,
- *    to the point of sale's socket only.
+ *    to the point of sale's socket only. The point of sale can also collect it with
+ *    `/authentication/qr/{sessionId}/claim`, until a minute after the confirmation.
  *
  * ## Session States
  * - **PENDING**: Session is waiting for user confirmation
