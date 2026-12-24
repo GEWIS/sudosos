@@ -62,7 +62,13 @@ What shaped the rest:
   - Products, search, categories, the order, checkout in both modes.
   - The buyer picker, the cashier picker, the lock button.
   - The live history and the connection behind it.
-  - Guest card payments, as a second Stage B PR after balance sales work.
+  - Guest card payments, as the last Stage B PR.
+- **Delivery (maintainer, 2026-12-24):** three Stage B PRs, so the open backend fixes only hold back what needs them.
+  1. Balance sales: `S1` to `S12`, `S15` and `S16`. A self-service till does not show the button to charge someone else yet.
+  2. Charging someone else on a self-service till: `S13`. Needs `BE-recently-charged-members`.
+  3. Guest card payments: `S14`. Needs `BE-terminal-cancelled-relation`. Until then the card button is not shown.
+
+  The new POS does not replace the old one before all three are merged.
   - Sounds, the fly-to-order animation, banners on the locked self-service screen.
 - **Out of scope**
   - Building the ranked buyer search ([issue 26](https://github.com/GEWIS/sudosos/issues/26), `BE-pos-user-search`). This slice uses it.
@@ -353,7 +359,7 @@ Tests live in `e2e/specs/pos/checkout.spec.ts` and run in both POS profiles, unl
 
 ### Backend changes needed first
 
-These go to `develop` before Stage B. The backend PRs settle names and fields; the properties are required.
+These go to `develop` before the Stage B PR that needs them (section 3, Delivery). The first five shipped in #733 and #742 to #745. The backend PRs settle names and fields; the properties are required.
 
 | ID | Needed |
 |---|---|
@@ -363,7 +369,7 @@ These go to `develop` before Stage B. The backend PRs settle names and fields; t
 | `BE-pos-transactions-products` | `GET /points-of-sale/:id/transactions` can include the products and filter on the buyer. `GET /users/:id/transactions` can include the products. |
 | `BE-pos-user-search` | `GET /users/search` from issue 26, usable with the till token, with the latest sale here and whether the person can buy. |
 | `BE-recently-charged-members` | `GET /users/recently-charged` checks `create:all:Transaction` instead of `get:all:User`, filters `buyer.active = true`, leaves out the caller (`t.fromId != :createdById`), and includes `acceptedToS`. |
-| `BE-terminal-cancelled-relation` | `TerminalPayment.isRelatedToUser` still recognizes the point of sale account after cancellation removes `temporaryTransaction` (for example via `stripePaymentIntent.user`), so the till can read `cancelled` via `GET /terminal-payments/:id` and receive its WebSocket event. Required before the second Stage B PR (guest card payments). |
+| `BE-terminal-cancelled-relation` | `TerminalPayment.isRelatedToUser` still recognizes the point of sale account after cancellation removes `temporaryTransaction` (for example via `stripePaymentIntent.user`), so the till can read `cancelled` via `GET /terminal-payments/:id` and receive its WebSocket event. Required before the third Stage B PR (guest card payments). |
 
 ### Endpoints
 
@@ -411,7 +417,7 @@ These go to `develop` before Stage B. The backend PRs settle names and fields; t
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] All `N*` questions are resolved (2026-12-24).
 - [x] This spec is merged on `next` (PR #731).
-- [ ] The backend changes of section 6 shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated.
+- [ ] The backend changes of section 6 shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated, each before the Stage B PR that needs it.
 - [ ] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S16` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`).
 - [ ] `e2e/specs/pos/layout.spec.ts` checks the checkout, buyer picker and cashier picker boxes in every state.
 - [ ] Unit tests cover the pure functions of section 6, including events that arrive twice, late or in the wrong order.
