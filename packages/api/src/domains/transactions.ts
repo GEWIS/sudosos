@@ -216,13 +216,12 @@ export function useSellerPayoutWarnings(
   });
 }
 
-export function auditLogEntriesOptions(
-  entityType: NonNullable<GetAllAuditLogEntriesData['query']>['entityType'],
-  entityId: number,
-) {
+type AuditEntityType = NonNullable<NonNullable<GetAllAuditLogEntriesData['query']>['entityType']>[number];
+
+export function auditLogEntriesOptions(entityType: AuditEntityType, entityId: number) {
   return {
     ...getAllAuditLogEntriesOptions({
-      query: { entityType, entityId: String(entityId), take: 50, skip: 0 },
+      query: { entityType: [entityType], entityId: String(entityId), take: 50, skip: 0 },
     }),
     staleTime: 0,
     retry: false,
@@ -230,7 +229,7 @@ export function auditLogEntriesOptions(
 }
 
 export function useAuditLogEntries(
-  entityType: NonNullable<GetAllAuditLogEntriesData['query']>['entityType'],
+  entityType: AuditEntityType,
   entityId: number,
   enabled = true,
 ) {

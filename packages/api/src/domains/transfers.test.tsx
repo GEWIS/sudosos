@@ -144,7 +144,7 @@ describe('transfers domain mutation invalidations', () => {
       toBalance: getBalanceIdQueryKey({ path: { id: 8 } }),
       otherBalance: getBalanceIdQueryKey({ path: { id: 9 } }),
       allBalances: getAllBalanceQueryKey(),
-      audit: getAllAuditLogEntriesQueryKey({ query: { entityType: 'Transfer', entityId: '15' } }),
+      audit: getAllAuditLogEntriesQueryKey({ query: { entityType: ['Transfer'], entityId: '15' } }),
     };
     for (const key of Object.values(keys)) client.setQueryData(key, {});
     return { client, keys };
