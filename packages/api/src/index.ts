@@ -326,7 +326,6 @@ export type {
 } from './generated/types.gen';
 export {
   allProductCategoriesOptions,
-  allVatGroupsOptions,
   CATALOG_LOOKUP_PAGE_SIZE,
   CATALOG_PAGE_SIZE,
   catalogOrgansOptions,
@@ -364,7 +363,6 @@ export {
   useUpdateProduct,
   useUpdateProductCategory,
   useUploadProductImage,
-  useVatGroups,
   type ContainerChange,
   type ContainersListParams,
   type ProductsListParams,
@@ -624,6 +622,30 @@ export {
   type TransfersListParams,
   type TransferSummaryParams,
 } from './domains/transfers';
+export {
+  financialOverviewOptions,
+  STRIPE_TRANSFER_CATEGORIES,
+  summaryChangeCents,
+  useFinancialOverview,
+  useSellerPayoutsByOrgan,
+  useStripePayments,
+  useStripeTotals,
+  type FinancialOverview,
+  type FinancialOverviewParams,
+  type SellerPayoutTotal,
+  type StripeTotals,
+  type StripeTransferCategory,
+  type TransferWindow,
+} from './domains/financial-overview';
+export {
+  allVatGroupsOptions,
+  useCreateVatGroup,
+  useUpdateVatGroup,
+  useVatGroupProductCount,
+  useVatGroups,
+  type VatGroupChange,
+  type VatGroupErrorCode,
+} from './domains/vat-groups';
 export {
   CREDITED_TRANSFER_CATEGORIES,
   DEBITED_TRANSFER_CATEGORIES,

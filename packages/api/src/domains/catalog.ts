@@ -27,7 +27,6 @@ import {
 import {
   getAllProductCategories,
   getAllUsers,
-  getAllVatGroups,
   getSingleContainer,
   updateContainer,
 } from '../generated/sdk.gen';
@@ -35,7 +34,6 @@ import type {
   ContainerWithProductsResponse,
   ProductCategoryResponse,
   UserResponse,
-  VatGroupResponse,
 } from '../generated/types.gen';
 import { FETCH_ALL_PAGE_SIZE, fetchAllPages } from '../fetch-all-pages';
 
@@ -76,10 +74,8 @@ const CONTAINER_PRODUCTS_PREFIX = [{ _id: 'getProductsContainer' }] as const;
 const ALL_POINTS_OF_SALE_PREFIX = [{ _id: 'getAllPointsOfSale' }] as const;
 const SINGLE_POINT_OF_SALE_PREFIX = [{ _id: 'getSinglePointOfSale' }] as const;
 const ALL_CATEGORIES_PREFIX = [{ _id: 'getAllProductCategories' }] as const;
-const ALL_VAT_GROUPS_PREFIX = [{ _id: 'getAllVatGroups' }] as const;
 const CATALOG_ORGANS_KEY = [{ _id: 'getAllUsers', catalogOrgans: true }] as const;
 const ALL_CATEGORIES_KEY = [{ _id: 'getAllProductCategories', allPages: true }] as const;
-const ALL_VAT_GROUPS_KEY = [{ _id: 'getAllVatGroups', allPages: true }] as const;
 
 export function productsListOptions(params: ProductsListParams) {
   const pageSize = params.pageSize ?? CATALOG_PAGE_SIZE;
@@ -185,27 +181,6 @@ export function allProductCategoriesOptions() {
 
 export function useProductCategories(enabled = true) {
   return useQuery({ ...allProductCategoriesOptions(), enabled });
-}
-
-export function allVatGroupsOptions() {
-  return {
-    queryKey: ALL_VAT_GROUPS_KEY,
-    queryFn: ({ signal }: { signal: AbortSignal }): Promise<VatGroupResponse[]> =>
-      fetchAllPages(async (take, skip) => {
-        const { data } = await getAllVatGroups({
-          query: { take, skip },
-          signal,
-          throwOnError: true,
-        });
-        return data;
-      }),
-    staleTime: 0,
-    retry: false,
-  };
-}
-
-export function useVatGroups(enabled = true) {
-  return useQuery({ ...allVatGroupsOptions(), enabled });
 }
 
 export function catalogOrgansOptions() {
@@ -450,5 +425,3 @@ export const deleteProductCategoryOptions = (client: QueryClient) => ({
 export function useDeleteProductCategory() {
   return useMutation(deleteProductCategoryOptions(useQueryClient()));
 }
-
-export { ALL_VAT_GROUPS_PREFIX };
