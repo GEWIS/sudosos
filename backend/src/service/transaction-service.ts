@@ -34,6 +34,7 @@ import {
   TransactionResponse,
 } from '../controller/response/transaction-response';
 import Transaction from '../entity/transactions/transaction';
+import TransactionIdempotencyKey from '../entity/transactions/transaction-idempotency-key';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import Config from '../config';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
@@ -69,10 +70,19 @@ import {
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
-import { InsufficientBalanceError, NotFoundError, TerminalPaidTransactionError } from '../errors';
+import {
+  IdempotencyKeyReusedError,
+  InsufficientBalanceError,
+  NotFoundError,
+  TerminalPaidTransactionError,
+  TransactionDeletedError,
+} from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import { hashIdempotencyKey } from '../helpers/idempotency-key';
+import { isUniqueViolation } from '../helpers/database';
+import { hashJSON } from '../helpers/hash';
 
 export interface TransactionFilterParameters {
   transactionId?: number | number[],
@@ -1096,30 +1106,120 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Fingerprints what a purchase request asks for, so a repeat with the same `Idempotency-Key`
+   * can tell the same order from a changed one. Property and list order are normalised, extra
+   * request fields are ignored, and every amount is included so a changed price is another order.
+   */
+  private static requestFingerprint(req: TransactionRequest): string {
+    const dineroValue = (value: DineroObject): unknown => [
+      value.amount, value.currency, value.precision,
+    ];
+    const subTransactions = req.subTransactions.map((sub) => JSON.stringify([
+      sub.to,
+      sub.container.id,
+      sub.container.revision,
+      sub.subTransactionRows.map((row) => JSON.stringify([
+        row.product.id,
+        row.product.revision,
+        row.amount,
+        dineroValue(row.totalPriceInclVat),
+      ])).sort(),
+      dineroValue(sub.totalPriceInclVat),
+    ])).sort();
+    return hashJSON([
+      req.from,
+      req.createdBy,
+      req.pointOfSale.id,
+      req.pointOfSale.revision,
+      subTransactions,
+      dineroValue(req.totalPriceInclVat),
+    ]);
+  }
+
+  /**
+   * Returns the sale stored for this key and order, or `undefined` when the point of sale has
+   * not seen the key. Runs before the purchase is verified, so a repeat succeeds after the buyer,
+   * catalogue or balance changed.
+   * @throws IdempotencyKeyReusedError when the key was used for another order at this point of sale
+   * @throws TransactionDeletedError when the sale stored for this key has been deleted
+   */
+  private async replayIdempotentPurchase(
+    req: TransactionRequest, storedKey: string,
+  ): Promise<Transaction | undefined> {
+    const existing = await this.manager.findOne(TransactionIdempotencyKey, {
+      where: { idempotencyKey: storedKey, pointOfSaleId: req.pointOfSale.id },
+    });
+    if (!existing) return undefined;
+    if (existing.requestFingerprint !== TransactionService.requestFingerprint(req)) {
+      throw new IdempotencyKeyReusedError();
+    }
+    if (existing.transactionId == null) throw new TransactionDeletedError();
+    const transaction = await this.getSingleTransaction(existing.transactionId);
+    if (!transaction) throw new TransactionDeletedError();
+    return transaction;
+  }
+
+  /**
    * Verify and save a purchase. The buyer is locked first, so concurrent purchases
    * cannot all pass the same balance check.
+   *
+   * An `Idempotency-Key` is scoped to the point of sale of the request. A repeat with the same
+   * key and order returns the stored sale as it is now without verifying it again, recording a
+   * second sale or emitting `transaction:created`. A refused request stores no key; the key is
+   * inserted in the same transaction as the sale, so only a committed sale keeps it.
    * @param req - the transaction request to save
    * @param actor - the authenticated caller creating the transaction
    * @param posTokenPosId - the `posId` claim of a POS-bound lesser JWT, if any
+   * @param idempotencyKey - optional key from the client, unique per point of sale and order
    * @throws InvalidTransactionError when the request fails verification
    * @throws InsufficientBalanceError when a buyer who cannot go into debt cannot pay
+   * @throws IdempotencyKeyReusedError when the key was already used for another order at the point of sale
+   * @throws TransactionDeletedError when the key belongs to an order whose sale was deleted
    */
-  public async purchase(req: TransactionRequest, actor: User, posTokenPosId?: number): Promise<Transaction> {
-    return runInTransactionWithLockedUsers(this.manager, [req.from], async (manager) => {
-      const service = new TransactionService(manager);
-      const verification = await service.verifyTransaction(req, false, actor, posTokenPosId);
-      if (!verification.valid || !verification.context) {
-        throw new InvalidTransactionError(verification.reason);
-      }
+  public async purchase(
+    req: TransactionRequest, actor: User, posTokenPosId?: number, idempotencyKey?: string,
+  ): Promise<Transaction> {
+    const storedKey = idempotencyKey === undefined ? null : hashIdempotencyKey(idempotencyKey);
+    const ownsTransaction = !this.manager.queryRunner?.isTransactionActive;
 
-      const { context } = verification;
-      const fromUser = context.users.get(req.from)!;
-      if (!fromUser.canGoIntoDebt && !(await service.verifyBalance(req, context.totalCost))) {
-        throw new InsufficientBalanceError(fromUser.id);
-      }
+    try {
+      return await runInTransactionWithLockedUsers(this.manager, [req.from], async (manager) => {
+        const service = new TransactionService(manager);
+        if (storedKey !== null) {
+          const replay = await service.replayIdempotentPurchase(req, storedKey);
+          if (replay) return replay;
+        }
 
-      return service.createTransaction(req, context);
-    });
+        const verification = await service.verifyTransaction(req, false, actor, posTokenPosId);
+        if (!verification.valid || !verification.context) {
+          throw new InvalidTransactionError(verification.reason);
+        }
+
+        const { context } = verification;
+        const fromUser = context.users.get(req.from)!;
+        if (!fromUser.canGoIntoDebt && !(await service.verifyBalance(req, context.totalCost))) {
+          throw new InsufficientBalanceError(fromUser.id);
+        }
+
+        const transaction = await service.createTransaction(req, context);
+        if (storedKey !== null) {
+          await manager.save(TransactionIdempotencyKey, {
+            pointOfSaleId: context.pointOfSale.pointOfSaleId,
+            idempotencyKey: storedKey,
+            requestFingerprint: TransactionService.requestFingerprint(req),
+            transactionId: transaction.id,
+          });
+        }
+        return transaction;
+      });
+    } catch (error) {
+      // A request with the same key and a different buyer is not serialised by the buyer lock:
+      // the unique index picks the winner. After this transaction rolled back, read its row.
+      if (storedKey === null || !ownsTransaction || !isUniqueViolation(error)) throw error;
+      const replay = await this.replayIdempotentPurchase(req, storedKey);
+      if (replay) return replay;
+      throw error;
+    }
   }
 
   /**

@@ -1048,6 +1048,19 @@ describe('TransactionController', (): void => {
     });
   });
 
+  /** Buy one more of the first product; everything but the rows and totals stays the same. */
+  function withOneMoreOfFirstRow(req: TransactionRequest): TransactionRequest {
+    const updateReq = JSON.parse(JSON.stringify(req)) as TransactionRequest;
+    const sub = updateReq.subTransactions[0];
+    const row = sub.subTransactionRows[0];
+    const unitPrice = row.totalPriceInclVat.amount / row.amount;
+    row.amount += 1;
+    row.totalPriceInclVat.amount += unitPrice;
+    sub.totalPriceInclVat.amount += unitPrice;
+    updateReq.totalPriceInclVat.amount += unitPrice;
+    return updateReq;
+  }
+
   describe('POST /transactions', () => {
     it('should return an HTTP 200 and the saved transaction when user is admin', async () => {
       const res = await request(ctx.app)
@@ -1520,6 +1533,277 @@ describe('TransactionController', (): void => {
         });
       });
     });
+
+    describe('Idempotency-Key header', () => {
+      function post(req: TransactionRequest, options: { key?: string, token?: string } = {}) {
+        const { key, token = ctx.adminToken } = options;
+        const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+        if (key !== undefined) headers['Idempotency-Key'] = key;
+        return request(ctx.app).post('/transactions').set(headers).send(req);
+      }
+
+      function freshRequest(
+        req: TransactionRequest, buyer: User, createdBy = ctx.validTransReq.createdBy,
+      ): TransactionRequest {
+        return {
+          ...JSON.parse(JSON.stringify(req)),
+          from: buyer.id,
+          createdBy,
+        } as TransactionRequest;
+      }
+
+      it('replays the same sale without charging again', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          await User.update(buyer.id, { canGoIntoDebt: false });
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const total = req.totalPriceInclVat.amount;
+          await generateBalance(total * 2, buyer.id);
+
+          const first = await post(req, { key: 'repeat-key' });
+          const replay = await post(req, { key: 'repeat-key' });
+
+          expect(first.status).to.equal(201);
+          expect(replay.status).to.equal(201);
+          expect(replay.body.id).to.equal(first.body.id);
+          expect(ctx.specification.validateModel('TransactionResponse', replay.body, false, false).valid)
+            .to.be.true;
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+          expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(total);
+        });
+      });
+
+      it('replays for another authorised caller', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const otherAdmin = await User.save({
+            firstName: 'Other',
+            lastName: 'Admin',
+            type: UserType.LOCAL_ADMIN,
+            active: true,
+            tosRequired: false,
+          } as User);
+          const otherAdminToken = await signTokenFor(otherAdmin, ctx.tokenHandler, 'other-admin');
+
+          const first = await post(req, { key: 'other-caller' });
+          const replay = await post(req, { key: 'other-caller', token: otherAdminToken });
+
+          expect(first.status).to.equal(201);
+          expect(replay.status).to.equal(201);
+          expect(replay.body.id).to.equal(first.body.id);
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        });
+      });
+
+      it('still applies the RBAC policy on a repeat', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const first = await post(req, { key: 'rbac-repeat' });
+          const noCreateToken = await ctx.tokenHandler.signToken({
+            user: buyer, roles: ['User'],
+          }, 'no-create-transaction');
+          const replay = await post(req, { key: 'rbac-repeat', token: noCreateToken });
+
+          expect(first.status).to.equal(201);
+          expect(replay.status).to.equal(403);
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        });
+      });
+
+      it('still requires a matching POS token on a repeat', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer, buyer.id);
+          const posId = req.pointOfSale.id;
+          const matchingToken = await ctx.tokenHandler.signToken({
+            user: buyer, roles: ['Buyer'], posId,
+          }, 'matching-pos');
+          const wrongToken = await ctx.tokenHandler.signToken({
+            user: buyer, roles: ['Buyer'], posId: posId + 1000,
+          }, 'wrong-pos');
+
+          const first = await post(req, { key: 'pos-token', token: matchingToken });
+          const replay = await post(req, { key: 'pos-token', token: wrongToken });
+
+          expect(first.status).to.equal(201);
+          expect(replay.status).to.equal(403);
+          expect(replay.body).to.deep.equal({
+            code: 'INVALID_POS_TOKEN',
+            message: 'Invalid POS token.',
+          });
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        });
+      });
+
+      it('rejects an invalid Idempotency-Key header', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          for (const key of ['', 'has space', 'é', 'x'.repeat(256)]) {
+            const res = await post(req, { key });
+            expect(res.status).to.equal(400);
+            expect(res.body).to.deep.equal({
+              code: 'VALIDATION_ERROR',
+              message: 'Invalid Idempotency-Key header.',
+              valid: false,
+              errors: ['Invalid Idempotency-Key header.'],
+            });
+          }
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(0);
+        });
+      });
+
+      it('creates two sales without an Idempotency-Key header', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const first = await post(req);
+          const second = await post(req);
+
+          expect(first.status).to.equal(201);
+          expect(second.status).to.equal(201);
+          expect(second.body.id).to.not.equal(first.body.id);
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(2);
+        });
+      });
+
+      it('rejects an order for a point of sale that does not exist', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const missingPos = {
+            ...req,
+            pointOfSale: { id: 999999, revision: 1 },
+          } as TransactionRequest;
+
+          const rejected = await post(missingPos, { key: 'missing-pos' });
+
+          expect(rejected.status).to.equal(400);
+          expect(rejected.body).to.deep.equal({
+            code: 'INVALID_TRANSACTION',
+            message: 'Invalid transaction.',
+          });
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(0);
+
+          const saved = await post(req, { key: 'missing-pos' });
+          expect(saved.status).to.equal(201);
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        });
+      });
+
+      it('refuses the same key for another order', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const first = await post(req, { key: 'another-order' });
+          const second = await post(withOneMoreOfFirstRow(req), { key: 'another-order' });
+
+          expect(first.status).to.equal(201);
+          expect(second.status).to.equal(409);
+          expect(second.body).to.deep.equal({
+            code: 'IDEMPOTENCY_KEY_REUSED',
+            message: 'Idempotency-Key was already used for another order.',
+          });
+          expect(ctx.specification.validateModel(
+            'IdempotencyKeyErrorResponse', second.body, false, true,
+          ).valid).to.be.true;
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        });
+      });
+
+      it('treats the same key at another point of sale as unrelated', async () => {
+        await inUserContext((await UserFactory()).clone(3), async (
+          seller: User, otherSeller: User, buyer: User,
+        ) => {
+          const pos = await getPOSOwnedBy(seller.id);
+          const otherPos = await getPOSOwnedBy(otherSeller.id);
+          const req = await createValidTransactionRequestPOS(buyer.id, seller.id, 1, pos);
+          const otherReq = await createValidTransactionRequestPOS(buyer.id, otherSeller.id, 1, otherPos);
+
+          const first = await post(req, { key: 'pos-scope' });
+          const second = await post(otherReq, { key: 'pos-scope' });
+
+          expect(first.status).to.equal(201);
+          expect(second.status).to.equal(201);
+          expect(second.body.id).to.not.equal(first.body.id);
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(2);
+        });
+      });
+
+      it('returns the corrected sale on a replay', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const created = await post(req, { key: 'corrected-sale' });
+          expect(created.status).to.equal(201);
+          const updateReq = withOneMoreOfFirstRow(req);
+          const updated = await request(ctx.app)
+            .put(`/transactions/${created.body.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(updateReq);
+          expect(updated.status).to.equal(200);
+
+          const replay = await post(req, { key: 'corrected-sale' });
+
+          expect(replay.status).to.equal(201);
+          expect(replay.body.id).to.equal(created.body.id);
+          expect(replay.body.totalPriceInclVat).to.deep.equal(updateReq.totalPriceInclVat);
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        });
+      });
+
+      it('refuses a deleted sale without recording another', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const created = await post(req, { key: 'deleted-sale' });
+          expect(created.status).to.equal(201);
+          const deleted = await request(ctx.app)
+            .delete(`/transactions/${created.body.id}`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`);
+          expect(deleted.status).to.equal(204);
+
+          const replay = await post(req, { key: 'deleted-sale' });
+
+          expect(replay.status).to.equal(409);
+          expect(replay.body).to.deep.equal({
+            code: 'TRANSACTION_DELETED',
+            message: 'Transaction was deleted.',
+          });
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(0);
+        });
+      });
+
+      it('records one sale for concurrent requests with the same key', async () => {
+        await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const [first, second] = await Promise.all([
+            post(req, { key: 'concurrent-key' }),
+            post(req, { key: 'concurrent-key' }),
+          ]);
+
+          expect(first.status).to.equal(201);
+          expect(second.status).to.equal(201);
+          expect(second.body.id).to.equal(first.body.id);
+          expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        });
+      });
+
+      it('records one sale when concurrent requests share a key for different buyers', async () => {
+        await inUserContext((await UserFactory()).clone(2), async (
+          buyer: User, otherBuyer: User,
+        ) => {
+          const req = freshRequest(ctx.validTransReq, buyer);
+          const otherReq = freshRequest(ctx.validTransReq, otherBuyer);
+          const [first, second] = await Promise.all([
+            post(req, { key: 'concurrent-other-key' }),
+            post(otherReq, { key: 'concurrent-other-key' }),
+          ]);
+
+          expect([first.status, second.status].sort()).to.deep.equal([201, 409]);
+          const refused = first.status === 409 ? first : second;
+          expect(refused.body).to.deep.equal({
+            code: 'IDEMPOTENCY_KEY_REUSED',
+            message: 'Idempotency-Key was already used for another order.',
+          });
+          const count = (await Transaction.countBy({ from: { id: buyer.id } }))
+            + (await Transaction.countBy({ from: { id: otherBuyer.id } }));
+          expect(count).to.equal(1);
+        });
+      });
+    });
   });
 
   /**
@@ -1541,19 +1825,6 @@ describe('TransactionController', (): void => {
       .send(ctx.validTransReq);
     expect(res.status).to.equal(201);
     return res.body.id;
-  }
-
-  /** Buy one more of the first product; everything but the rows and totals stays the same. */
-  function withOneMoreOfFirstRow(req: TransactionRequest): TransactionRequest {
-    const updateReq = JSON.parse(JSON.stringify(req)) as TransactionRequest;
-    const sub = updateReq.subTransactions[0];
-    const row = sub.subTransactionRows[0];
-    const unitPrice = row.totalPriceInclVat.amount / row.amount;
-    row.amount += 1;
-    row.totalPriceInclVat.amount += unitPrice;
-    sub.totalPriceInclVat.amount += unitPrice;
-    updateReq.totalPriceInclVat.amount += unitPrice;
-    return updateReq;
   }
 
   /** Links a sub-transaction of the transaction to a new seller payout, returning the undo. */

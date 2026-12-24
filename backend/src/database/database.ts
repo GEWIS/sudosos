@@ -31,6 +31,7 @@ import User from '../entity/user/user';
 import Product from '../entity/product/product';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import Transaction from '../entity/transactions/transaction';
+import TransactionIdempotencyKey from '../entity/transactions/transaction-idempotency-key';
 import ProductCategory from '../entity/product/product-category';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
@@ -187,6 +188,9 @@ import {
   RemoveDeletedUserNfcCards1798900000009,
 } from '../migrations/1798900000009-remove-deleted-user-nfc-cards';
 import {
+  TransactionIdempotencyKey1798900000012,
+} from '../migrations/1798900000012-transaction-idempotency-key';
+import {
   TerminalReaderClaim1798900000013,
 } from '../migrations/1798900000013-terminal-reader-claim';
 import FineReport from '../entity/report/fine-report';
@@ -281,6 +285,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PointOfSaleTokenVersion1798900000007,
       TillPairingSession1798900000008,
       RemoveDeletedUserNfcCards1798900000009,
+      TransactionIdempotencyKey1798900000012,
       TerminalReaderClaim1798900000013,
     ],
     extra: {
@@ -321,6 +326,7 @@ function getDataSourceOptions(): DataSourceOptions {
       InactiveAdministrativeCostReport,
       InactiveAdministrativeCostReportPdf,
       Transaction,
+      TransactionIdempotencyKey,
       SubTransaction,
       SubTransactionRow,
       User,
