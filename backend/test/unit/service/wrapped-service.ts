@@ -27,7 +27,7 @@ import Config from '../../../src/config';
 import Database from '../../../src/database/database';
 import { runInSerialTransaction } from '../../../src/database/with-manager';
 import WrappedService, { UpdateWrappedParameters } from '../../../src/service/wrapped-service';
-import UserService from '../../../src/service/user-service';
+import UserService, { AcceptTosResult } from '../../../src/service/user-service';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import TermsOfServiceService from '../../../src/service/terms-of-service-service';
 import TermsOfServiceAcceptance from '../../../src/entity/user/terms-of-service-acceptance';
@@ -787,6 +787,26 @@ describe('WrappedService', (): void => {
       });
 
       try {
+        expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
+      } finally {
+        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
+      }
+    });
+
+    it('should run when a user accepts the terms of service while their Wrapped is saved', async () => {
+      await TermsOfServiceAcceptance.delete({ userId: ctx.bob.id });
+      const version = await TermsOfServiceService.getCurrentVersion();
+
+      try {
+        let accepting: Promise<AcceptTosResult>;
+        await runInSerialTransaction(undefined, async (manager) => {
+          await new WrappedService(manager).updateWrapped({ year: YEAR });
+          accepting = new UserService().acceptToS(ctx.bob.id, { extensiveDataProcessing: false, version });
+          // Let it run until it waits for this transaction.
+          await Promise.race([Promise.allSettled([accepting]), new Promise((resolve) => { setTimeout(resolve, 200); })]);
+        });
+
+        expect(await accepting).to.equal(AcceptTosResult.SUCCESS);
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
       } finally {
         await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
