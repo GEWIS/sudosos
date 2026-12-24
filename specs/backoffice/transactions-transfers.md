@@ -84,7 +84,7 @@
   - Ringing up new purchases (`pos/checkout`) and `POST /transactions/validate`.
   - A single account's history (`@sudosos/ledger` in `wallet/activity` and `backoffice/users`).
   - Changing or reversing linked transfers: invoices and credit notes (`backoffice/invoices`), payout requests (`backoffice/member-payouts`), seller payouts (`backoffice/seller-settlements`), fines, waivers, write-offs and inactive administrative costs (`backoffice/debt-and-fines`), payment requests (`backoffice/payment-requests`), deposits and terminal payments (no admin mutation exists).
-  - Balances overview, VAT groups and the audit log viewer (`backoffice/financial-reporting`). This slice only reads audit entries for one transaction or transfer.
+  - Balances overview and VAT groups (`backoffice/financial-reporting`), and the audit log viewer (`backoffice/audit-log`). This slice only reads audit entries for one transaction or transfer.
   - Per-till transaction lists and sales summaries (`backoffice/points-of-sale`).
   - `GET /transfers/aggregate` as a separate view: the summary covers the same numbers per category.
 
@@ -135,7 +135,7 @@ Follows `docs/design/DESIGN.md`: desktop-first, full width (`max-w-[90rem]`), `P
 
 **Transfers tab** (`can('get', 'all', 'Transfer', '*')`)
 
-- Filters (URL-synced): period is two `dd/mm/yyyy` fields, From (`?since=`) and Until (`?until=`), with a calendar button between them; the anchored month-calendar popup fills both fields from a chosen range and offers `"Clear dates"` when set. Next to it are from (`?from=` → `fromId`) and to (`?to=` → `toId`) account pickers (with `get:all:User`) in a single row. The `"Clear filters"` slot is always reserved and aligned with the filter controls, so activating a filter never shifts the layout.
+- Filters (URL-synced): period is two `dd/mm/yyyy` fields, From (`?since=`) and Until (`?until=`), with a calendar button between them; the anchored month-calendar popup fills both fields from a chosen range and offers `"Clear dates"` when set. Next to it are from (`?from=` → `fromId`) and to (`?to=` → `toId`) account pickers (with `get:all:User`) in a single row. The `"Clear filters"` slot is always reserved and aligned with the filter controls, so activating a filter never shifts the layout. `backoffice/financial-reporting` changes the bounds of this tab only: a transfer dated exactly at midnight belongs to the day before, because a seller payout is dated at the end of the period it covers. It also lets `?since=` and `?until=` hold an instant.
 - Category filter row (primary; `?category=` → `category`): `"All categories"` plus one compact chip per backend category. Chips wrap onto two lines at desktop width so the whole row fits without horizontal scrolling; a chip sets `?category=`. The summary query uses the period and account filters, not the category.
 - Aggregates are secondary: a compact line below the category row shows the gross transfer count and total volume, scoped to the selected category when one is active (from its summary aggregate) and to the overall summary total otherwise; failures show an inline retry. Transfers are selectable per row and with a page select-all checkbox; selection resets when filters, category or page change, and while any transfer is selected the line becomes `"Selected volume"` with the selected rows' count and summed amount. The financial overview remains in `backoffice/financial-reporting`.
 - Table (`GET /transfers`, `take=25`, `?page=`): selection checkbox, date, number, category badge, from, to, description, amount.

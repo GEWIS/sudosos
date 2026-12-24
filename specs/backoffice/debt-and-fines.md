@@ -142,7 +142,7 @@ Fine reports (`/fines/report`, `/fines/reports`) and inactivity fee reports (`/i
   - Changing `administrativeCostValue` or `highVatGroupId`: no API endpoint reads or writes them; changes require a direct database update and restart (`specs/backoffice/operations/server-settings.md:66`).
   - Bulk payment links for debtors: future work, after `BE-payment-request-automation` and `backoffice/payment-requests`.
   - Editing a fine, a write-off or a fee: no update endpoints exist.
-  - The audit log view, including who cancelled a report: `backoffice/financial-reporting`.
+  - The audit log view, including who cancelled a report: `backoffice/audit-log`.
   - Changing the period or figures of a stored report: the API has no such endpoint. Cancel it and store a new one.
   - Email wording: the backend owns the templates.
 

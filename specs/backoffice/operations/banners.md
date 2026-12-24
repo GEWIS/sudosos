@@ -63,7 +63,7 @@
 - **Out of scope:**
   - POS banner display and `/open/banners` client filtering (`pos/checkout`).
   - Product image upload (`backoffice/catalog`).
-  - Audit-log viewing (`backoffice/financial-reporting`), even though banner mutations may be logged by the server logger.
+  - Audit-log viewing (`backoffice/audit-log`), even though banner mutations may be logged by the server logger.
 
 ## 4. Acceptance Scenarios
 

@@ -71,7 +71,7 @@ Each account has one **billing mode**: *Manual* (default), *Monthly statement* (
 - Mark-paid creates a transfer from nowhere to the beneficiary with description `PaymentRequest <uuid> fulfilled externally by <actorId>: <reason>` (`service/payment-request-service.ts:570,586-596`). The transfer subscriber then clears the beneficiary's fines if the balance is no longer negative (`subscriber/transfer-subscriber.ts:38`).
 - Mark-paid and cancel answer with every relation loaded, including `createdBy` (`service/payment-request-service.ts:499-500,536-537`).
 - Creating a request emails the beneficiary the amount and the `/pay/<uuid>` link. The 201 response has `emailSent`, which is `false` when the beneficiary has no email address or sending failed; the request exists either way (`controller/payment-request-controller.ts:280-291`; `service/payment-request-service.ts:278-296`).
-- Create, cancel and mark-paid write audit entries (`payment_request.create`, `.cancel`, `.mark_fulfilled`) in the same transaction (`service/payment-request-service.ts:259-267,494-498,530-535`). Viewing them belongs to `backoffice/financial-reporting`.
+- Create, cancel and mark-paid write audit entries (`payment_request.create`, `.cancel`, `.mark_fulfilled`) in the same transaction (`service/payment-request-service.ts:259-267,494-498,530-535`). Viewing them belongs to `backoffice/audit-log`.
 
 ### Proposed defaults (no open question)
 
@@ -102,7 +102,7 @@ Each account has one **billing mode**: *Manual* (default), *Monthly statement* (
   - Refunds.
   - Invoices via payment link: a separate backend design first, because whether the invoice or the payment credits the balance depends on how the treasurer reconciles Stripe; then a "Send payment link" action in `backoffice/invoices`. Tracked by the Draft card "Design invoices paid through payment requests" on [SudoSOS v2](https://github.com/orgs/GEWIS/projects/14), which holds the settlement options and the treasurer's questions.
   - Writing the email itself: the backend owns its template and sending (`BE-payment-request-email`). A resend action waits for that work too.
-  - The audit log view (`backoffice/financial-reporting`).
+  - The audit log view (`backoffice/audit-log`).
 
 ## 4. Acceptance Scenarios
 

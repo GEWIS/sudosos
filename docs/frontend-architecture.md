@@ -45,7 +45,7 @@ specs/
   SLICE_TEMPLATE.md                # Standard template for every slice spec
   wallet/                          # Approved user stories (4 files)
   pos/                             # Approved user stories (3 files)
-  backoffice/                      # Approved user stories (12 files)
+  backoffice/                      # Approved user stories (13 files)
 e2e/
   drivers/                         # Semantic Playwright drivers for apps/{wallet,pos,backoffice}
   fixtures/                        # Scenario CLI bridge + backend/balance invariant assertions
@@ -137,7 +137,7 @@ pnpm verify <app>/<slice>
 ### Level 4: Slim `apps/AGENTS.md`
 Keep `apps/AGENTS.md` under 80 lines: quarantine rule ("never read `frontend/`"), folder map, `pnpm check` and `pnpm verify` commands, golden slice pointer, and a live Rule Ledger. Any repeated agent mistake graduates to Level 1 or Level 2 in the same PR.
 
-## 4. Domain-Driven Slice Map (Wave 0 + 20 Slices)
+## 4. Domain-Driven Slice Map (Wave 0 + 21 Slices)
 
 Derived directly from the 37 backend controllers (`backend/src/controller/*`) and domain docs (`backend/docs/content/general/1-core-concepts.md`, `2-key-workflows.md`). Backend-only controllers (`root`, `test`, `stripe-webhook`, `base`) have no UI slice.
 
@@ -168,7 +168,7 @@ First cutover target. Covers everything a member or external account holder does
 | `pos/operator-unlock` | Unlock till via PIN keypad or NFC card, switch or unpair the till, deactivated account feedback, maintenance/offline overlays. See [specs/pos/operator-unlock.md](../specs/pos/operator-unlock.md). | `authentication`, `server-settings`, `banner` |
 | `pos/checkout` | Product/container grid, pure `useCart()`, buyer search/NFC, age & debt checks, submit & validate `Transaction`, Stripe Terminal Payment FSM (`useTerminalPayment`), recent till transactions, banners, inactivity lock. | `point-of-sale`, `container`, `product`, `user`, `balance`, `transaction`, `terminal-payment`, `banner` |
 
-### Wave 3: `apps/backoffice` (`organ` + `all` scope at `/backoffice`, port 5275, 12 parallel slices)
+### Wave 3: `apps/backoffice` (`organ` + `all` scope at `/backoffice`, port 5275, 13 parallel slices)
 Prerequisite micro-slice: `backoffice/shell` (RBAC-filtered navigation grouped by the 6 domains below, landing summary, `/backoffice/login` mounting `@sudosos/auth` with GEWISWeb SSO + GEWIS LDAP, where LDAP is the maintenance sign-in because admins are members and have no local password, and a "Go to Wallet" nav link using the shared-origin `jwt_token`). Once `backoffice/shell` merges, all 12 slices run cleanly in parallel.
 
 Later, outside these waves: putting all admin access behind Keycloak, see [admin-access-keycloak.md](./admin-access-keycloak.md).
@@ -185,7 +185,8 @@ Later, outside these waves: putting all admin access behind Keycloak, see [admin
 | Money Out | `backoffice/member-payouts` | Review, approve, process, and cancel member `PayoutRequest`s, backend PDF download (`pdf-compiler` in `backend/` is the sole PDF solution; no external `pdf-gen` service). | `payout-request` |
 | Money Out | `backoffice/seller-settlements` | Seller directory and date-range `SellerPayout` settlement with per-revision VAT breakdown (`own`/`organ` for committees + `all` for treasurers). | `seller-payout`, `user` (sellers) |
 | Ledger & Accounting | `backoffice/transactions-transfers` | Transaction search, detail, buyer/amount edits (loading historical POS revision), categorized transfers & aggregates. | `transaction`, `transfer` |
-| Ledger & Accounting | `backoffice/financial-reporting` | Financial overview balances/aggregates, VAT group management, audit log viewer. | `balance`, `vat-group`, `audit` |
+| Ledger & Accounting | `backoffice/financial-reporting` | Financial overview: SudoSOS balance and its change per transfer category, to compare with the BAC books; VAT group management. | `balance`, `transfer` (read), `vat-group` |
+| Operations | `backoffice/audit-log` | Audit log viewer: who changed what, and what it was before. | `audit` |
 | Operations | `backoffice/operations/banners` | Banners CRUD + images. | `banner`, `simple-file` |
 | Operations | `backoffice/operations/server-settings` | Maintenance & Wrapped toggles. | `server-settings` |
 | Operations | `backoffice/operations/user-sync` | User sync preview. | `sync` |
