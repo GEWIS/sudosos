@@ -1,10 +1,10 @@
 import {
   createRootRoute,
   createRouter,
-  Outlet,
   type AnyRootRoute,
   type AnyRoute,
 } from '@tanstack/react-router';
+import { TillLayout } from './layouts/TillLayout';
 
 interface FeatureRouteModule {
   registerRoutes: (rootRoute: AnyRootRoute) => AnyRoute[];
@@ -14,16 +14,8 @@ const featureRouteModules = import.meta.glob<FeatureRouteModule>('./features/*/r
   eager: true,
 });
 
-function RootLayout() {
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      <Outlet />
-    </div>
-  );
-}
-
 const rootRoute = createRootRoute({
-  component: RootLayout,
+  component: TillLayout,
 });
 
 const featureRoutes = Object.values(featureRouteModules).flatMap((mod) =>

@@ -9,10 +9,6 @@
     "codeLoading": "Getting a new code",
     "address": "No camera? Open {{address}}"
   },
-  "paired": {
-    "selfService": "Members sign in themselves",
-    "cashier": "A cashier rings up"
-  },
   "notice": {
     "checking": { "title": "Connecting", "body": "One moment." },
     "offline": {

@@ -19,7 +19,13 @@ const hooks = vi.hoisted(() => ({
 vi.mock('@sudosos/api', async (original) => ({
   ...(await original<typeof import('@sudosos/api')>()),
   useSession: () => ({ token: hooks.token() }),
-  usePosSession: hooks.posSession,
+  useTill: () => ({
+    posSession: hooks.posSession() as PosSession,
+    unpair: () => undefined,
+    person: null,
+    enter: () => undefined,
+    leave: () => undefined,
+  }),
   useTillPairingSession: () => {
     useState(() => hooks.pairingStarted());
     return hooks.pairing() as TillPairingState;
@@ -46,12 +52,14 @@ let root: Root;
 
 function show(token: string | null, posSession: PosSession, pairing: TillPairingState = ready): string {
   hooks.token.mockReturnValue(token);
-  hooks.posSession.mockReturnValue({ posSession, unpair: () => undefined });
+  hooks.posSession.mockReturnValue(posSession);
   hooks.pairing.mockReturnValue(pairing);
   act(() => {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <TillView />
+        <TillView>
+          <div>Till workspace</div>
+        </TillView>
       </I18nextProvider>,
     );
   });
@@ -73,8 +81,9 @@ afterEach(() => {
 });
 
 describe('a till without a token', () => {
-  it('shows its code, and says so only when it lost its pairing', () => {
+  it('shows its code, hides its children, and says so only when it lost its pairing', () => {
     expect(show(null, unpaired)).toContain('K7M-4PX');
+    expect(host.textContent).not.toContain('Till workspace');
     expect(host.textContent).not.toContain('This till is no longer paired.');
     expect(show(null, { state: 'unpaired', lostPairing: true })).toContain(
       'This till is no longer paired.',
@@ -104,22 +113,17 @@ describe('a till with a token', () => {
     ['offline', 'No connection'],
     ['maintenance', 'SudoSOS is in maintenance'],
     ['failed', 'Something went wrong'],
-  ] as const)('asks for no code while it is %s', (state, title) => {
+  ] as const)('asks for no code while it is %s and hides its children', (state, title) => {
     expect(show('token', { state })).toContain(title);
+    expect(host.textContent).not.toContain('Till workspace');
     expect(hooks.pairingStarted).not.toHaveBeenCalled();
   });
 
-  it('shows whose till it is and how people buy there', () => {
+  it('renders its children once paired', () => {
     const committee = { firstName: 'Borrelcommissie', lastName: '' };
-    const staffed = show('token', pairedWith({ useAuthentication: false, owner: committee }));
-    expect(staffed).toContain('Borrel');
-    expect(staffed).toContain('Borrelcommissie');
-    expect(staffed).toContain('A cashier rings up');
-
-    const person = { firstName: 'Anna', lastName: 'Member' };
-    const selfService = show('token', pairedWith({ useAuthentication: true, owner: person }));
-    expect(selfService).toContain('Anna Member');
-    expect(selfService).toContain('Members sign in themselves');
+    expect(show('token', pairedWith({ useAuthentication: false, owner: committee }))).toContain(
+      'Till workspace',
+    );
   });
 
   it('stops pairing once it is paired', () => {
