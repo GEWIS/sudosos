@@ -206,6 +206,7 @@ export {
   useWrappedEnabled,
   wrappedEnabledOptions,
 } from './domains/server-settings';
+export type { WrappedProductResponse, WrappedResponse } from './generated/types.gen';
 export type {
   BaseTransactionResponse,
   BaseUserResponse,
@@ -319,6 +320,7 @@ export {
   deleteProductImageOptions,
   deleteProductOptions,
   productDetailOptions,
+  productImageUrl,
   productsListOptions,
   updateContainerOptions,
   updateProductCategoryOptions,

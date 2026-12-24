@@ -42,6 +42,10 @@ import { FETCH_ALL_PAGE_SIZE, fetchAllPages } from '../fetch-all-pages';
 export const CATALOG_PAGE_SIZE = 20;
 export const CATALOG_LOOKUP_PAGE_SIZE = FETCH_ALL_PAGE_SIZE;
 
+export function productImageUrl(image: string | null | undefined): string | null {
+  return image && image.length > 0 ? `/static/products/${encodeURIComponent(image)}` : null;
+}
+
 export interface ProductsListParams {
   page: number;
   pageSize?: number;

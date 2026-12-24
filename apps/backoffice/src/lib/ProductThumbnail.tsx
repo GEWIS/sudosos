@@ -1,5 +1,5 @@
+import { productImageUrl } from '@sudosos/api';
 import { cn } from '@sudosos/ui';
-import { productImageUrl } from './product-image.pure';
 
 export interface ProductThumbnailProps {
   name: string;
