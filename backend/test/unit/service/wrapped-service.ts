@@ -19,6 +19,7 @@
  */
 
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { DataSource } from 'typeorm';
 import dinero from 'dinero.js';
 import { SwaggerSpecification } from 'swagger-model-validator';
@@ -71,6 +72,7 @@ describe('WrappedService', (): void => {
     carol: User,
     optedOut: User,
     inactive: User,
+    deleted: User,
     beer: ProductRevision,
     snack: ProductRevision,
     sodas: ProductRevision[],
@@ -139,6 +141,7 @@ describe('WrappedService', (): void => {
     const [alice, bob, carol] = await Promise.all(['Alice', 'Bob', 'Carol'].map((name) => createUser(name)));
     const optedOut = await createUser('OptedOut', { extensiveDataProcessing: false });
     const inactive = await createUser('Inactive', { active: false });
+    const deleted = await createUser('Deleted', { deleted: true });
     const organ = await createUser('Organ', { type: UserType.ORGAN, extensiveDataProcessing: false });
     const closedOrgan = await createUser('ClosedOrgan', {
       type: UserType.ORGAN, extensiveDataProcessing: false, active: false,
@@ -178,6 +181,7 @@ describe('WrappedService', (): void => {
       carol,
       optedOut,
       inactive,
+      deleted,
       beer,
       snack,
       sodas,
@@ -737,19 +741,40 @@ describe('WrappedService', (): void => {
       }
     });
 
-    it('should write no entry when no Wrapped was created', async () => {
+    (['optedOut', 'inactive', 'deleted'] as const).forEach((name) => {
+      it(`should compute and record nothing for an ineligible user (${name})`, async () => {
+        process.env.WRAPPED_YEAR = String(YEAR);
+        const updateWrapped = sinon.spy(WrappedService.prototype, 'updateWrapped');
+        const transaction = sinon.spy(ctx.connection.manager, 'transaction');
+        try {
+          expect(await ctx.service.ensureWrappedForUser(ctx[name].id, ctx.bob)).to.be.undefined;
+          expect(updateWrapped.called).to.be.false;
+          expect(transaction.called).to.be.false;
+          expect(await AuditLogEntry.count({
+            where: {
+              action: AuditAction.USER_COMPUTE_WRAPPED,
+              entityType: AuditEntityType.USER,
+              entityId: String(ctx[name].id),
+            },
+          })).to.equal(0);
+        } finally {
+          transaction.restore();
+          updateWrapped.restore();
+          delete process.env.WRAPPED_YEAR;
+        }
+      });
+    });
+
+    it('should return the existing Wrapped of a user that became inactive', async () => {
+      await update();
+      await User.update(ctx.carol.id, { active: false });
       process.env.WRAPPED_YEAR = String(YEAR);
       try {
-        expect(await ctx.service.ensureWrappedForUser(ctx.optedOut.id, ctx.bob)).to.be.undefined;
-        expect(await AuditLogEntry.count({
-          where: {
-            action: AuditAction.USER_COMPUTE_WRAPPED,
-            entityType: AuditEntityType.USER,
-            entityId: String(ctx.optedOut.id),
-          },
-        })).to.equal(0);
+        const wrapped = await ctx.service.ensureWrappedForUser(ctx.carol.id, ctx.bob);
+        expect(wrapped.userId).to.equal(ctx.carol.id);
       } finally {
         delete process.env.WRAPPED_YEAR;
+        await User.update(ctx.carol.id, { active: true });
       }
     });
   });
