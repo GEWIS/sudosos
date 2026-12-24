@@ -28,7 +28,7 @@ test('own deposit and individual activity grants do not authorize wallet operati
       '--email',
       email,
       ...(grant ? ['--test-grant', grant] : []),
-      ...(type === 'MEMBER' ? ['--inactive'] : []),
+      ...(type === 'MEMBER' ? ['--inactive', '--balance', '-1000'] : []),
     ]);
     const { token, user } = await loginMockViaApi(arranged.user.id);
     const path = `/users/${user.id}`;
@@ -49,6 +49,6 @@ test('own deposit and individual activity grants do not authorize wallet operati
     const attempt = await response.json();
     await deliver(attempt, 'succeeded', 400);
     await deliver(attempt, 'succeeded', 204, 'foreign');
-    expect((await ledger(user.id, 0, 1)).deposits[0]?.states).toEqual([]);
+    expect((await ledger(user.id, -1000, 1)).deposits[0]?.states).toEqual([]);
   }
 });
