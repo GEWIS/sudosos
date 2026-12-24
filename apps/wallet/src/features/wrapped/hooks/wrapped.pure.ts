@@ -1,4 +1,5 @@
 import { productImageUrl, type WrappedProductResponse, type WrappedResponse } from '@sudosos/api';
+import type { Archetype } from '../../../components/wrapped/wrapped-art';
 
 const MONSTER_PRODUCT_ID = 295;
 const MONSTER_LIMIT = 50;
@@ -11,19 +12,14 @@ const HOURS_PER_DAY = 24;
 const SHOWN_PLACES = 3;
 const SHOWN_CATEGORIES = 4;
 
-export type Archetype =
-  | 'monsterSjaars'
-  | 'bartender'
-  | 'driver'
-  | 'explorer'
-  | 'regular'
-  | 'daytimer'
-  | 'purist'
-  | 'allRounder';
-
 export interface Comparison {
   year: number;
   difference: number;
+}
+
+export interface YearBefore<T> {
+  year: number;
+  value: T;
 }
 
 export interface WrappedProduct {
@@ -42,6 +38,7 @@ export interface WrappedCategory {
 export interface CountAndTotal {
   count: number;
   cents: number;
+  comparison: Comparison | null;
 }
 
 export interface WelcomeCard {
@@ -61,6 +58,7 @@ export interface YearCard {
   year: number;
   heatmap: readonly number[];
   busiestDay: number;
+  before: YearBefore<{ day: number; count: number }> | null;
 }
 
 export interface RhythmCard {
@@ -68,6 +66,7 @@ export interface RhythmCard {
   weekday: number;
   hour: number;
   hours: readonly number[];
+  before: YearBefore<{ weekday: number; hour: number }> | null;
 }
 
 export interface StreakCard {
@@ -75,12 +74,15 @@ export interface StreakCard {
   activeDays: number;
   longestRun: number | null;
   busiestMonth: number;
+  comparison: Comparison | null;
 }
 
 export interface FavouriteProductCard {
   kind: 'favouriteProduct';
   product: WrappedProduct;
   place: number | null;
+  comparison: Comparison | null;
+  otherFavouriteBefore: YearBefore<string> | null;
 }
 
 export interface TopProductsCard {
@@ -88,15 +90,23 @@ export interface TopProductsCard {
   products: readonly WrappedProduct[];
   itemCount: number;
   distinctProducts: number;
+  comparison: Comparison | null;
+}
+
+export interface TotalSpentCard {
+  kind: 'totalSpent';
+  year: number;
+  cents: number;
+  comparison: Comparison | null;
+  topPercent: number | null;
 }
 
 export interface SpendingCard {
   kind: 'spending';
-  cents: number;
-  comparison: Comparison | null;
+  totalCents: number;
   categories: readonly WrappedCategory[];
   barCents: number | null;
-  topPercent: number | null;
+  comparison: Comparison | null;
 }
 
 export interface BiggestRoundCard {
@@ -104,6 +114,7 @@ export interface BiggestRoundCard {
   items: number;
   cents: number;
   day: Date;
+  comparison: Comparison | null;
 }
 
 export interface TopUpsAndFinesCard {
@@ -120,11 +131,13 @@ export interface OrganCard {
   turnoverCents: number;
   customers: number;
   rank: { place: number; sellers: number } | null;
+  comparison: Comparison | null;
 }
 
 export interface ArchetypeCard {
   kind: 'archetype';
   archetype: Archetype;
+  before: YearBefore<Archetype> | null;
 }
 
 export interface SummaryCard {
@@ -140,6 +153,7 @@ export type WrappedCard =
   | StreakCard
   | FavouriteProductCard
   | TopProductsCard
+  | TotalSpentCard
   | SpendingCard
   | BiggestRoundCard
   | TopUpsAndFinesCard
@@ -275,93 +289,174 @@ function toProduct({ id, name, image, count }: WrappedProductResponse): WrappedP
   return { id, name, image: productImageUrl(image), count };
 }
 
-function compare(year: number, current: number, previous: number): Comparison | null {
-  return previous === 0 ? null : { year: year - 1, difference: current - previous };
+function compare(year: number, current: number, before: number): Comparison {
+  return { year: year - 1, difference: current - before };
 }
 
-function toCountAndTotal({ count, total }: WrappedResponse['topUps']): CountAndTotal | null {
-  return count > 0 ? { count, cents: total.amount } : null;
+function compareUnlessZero(year: number, current: number, before: number): Comparison | null {
+  return before === 0 ? null : compare(year, current, before);
 }
 
-function activityCards({ year, transactions }: WrappedResponse): WrappedCard[] {
+export function usableYearBefore(wrapped: WrappedResponse, before: WrappedResponse | null): WrappedResponse | null {
+  const hasStatistics = before !== null && before.transactions.hourHistogram.length === HOURS_PER_DAY;
+  return hasStatistics && before.year === wrapped.year - 1 ? before : null;
+}
+
+function activityCards({ year, transactions }: WrappedResponse, before: WrappedResponse | null): WrappedCard[] {
   const { transactionCount, transactionHeatmap: heatmap, hourHistogram: hours } = transactions;
   if (transactionCount === 0) return [];
+  const active = before && before.transactions.transactionCount > 0 ? before : null;
+  const heatmapBefore = active?.transactions.transactionHeatmap;
   const run = longestRun(heatmap);
+  const activeDays = activeDayCount(heatmap);
   return [
     {
       kind: 'purchases',
       count: transactionCount,
-      comparison: compare(year, transactionCount, transactions.previousTransactionCount),
+      comparison: compareUnlessZero(year, transactionCount, transactions.previousTransactionCount),
       topPercent: shownPercentile(transactions.transactionPercentile),
     },
-    { kind: 'year', year, heatmap, busiestDay: busiestDay(heatmap) },
-    { kind: 'rhythm', weekday: favouriteWeekday(heatmap, year), hour: favouriteHour(hours), hours },
+    {
+      kind: 'year',
+      year,
+      heatmap,
+      busiestDay: busiestDay(heatmap),
+      before: active && {
+        year: active.year,
+        value: {
+          day: busiestDay(active.transactions.transactionHeatmap),
+          count: Math.max(...active.transactions.transactionHeatmap),
+        },
+      },
+    },
+    {
+      kind: 'rhythm',
+      weekday: favouriteWeekday(heatmap, year),
+      hour: favouriteHour(hours),
+      hours,
+      before: active && {
+        year: active.year,
+        value: {
+          weekday: favouriteWeekday(active.transactions.transactionHeatmap, active.year),
+          hour: favouriteHour(active.transactions.hourHistogram),
+        },
+      },
+    },
     {
       kind: 'streak',
-      activeDays: activeDayCount(heatmap),
+      activeDays,
       longestRun: run > 1 ? run : null,
       busiestMonth: busiestMonth(heatmap, year),
+      comparison: heatmapBefore
+        ? run > 1
+          ? compare(year, run, longestRun(heatmapBefore))
+          : compare(year, activeDays, activeDayCount(heatmapBefore))
+        : null,
     },
   ];
 }
 
-function productCards({ topProducts, itemCount, distinctProducts }: WrappedResponse): WrappedCard[] {
+function productCards(
+  { year, topProducts, itemCount, distinctProducts }: WrappedResponse,
+  before: WrappedResponse | null,
+): WrappedCard[] {
   const favourite = topProducts[0];
   if (!favourite) return [];
+  const sameProductBefore = before?.topProducts.find((product) => product.id === favourite.id);
+  const favouriteBefore = before?.topProducts[0];
   const cards: WrappedCard[] = [
     {
       kind: 'favouriteProduct',
       product: toProduct(favourite),
       place: favourite.rank <= SHOWN_PLACES ? favourite.rank : null,
+      comparison: sameProductBefore ? compare(year, favourite.count, sameProductBefore.count) : null,
+      otherFavouriteBefore:
+        favouriteBefore && favouriteBefore.id !== favourite.id ? { year: year - 1, value: favouriteBefore.name } : null,
     },
   ];
   if (topProducts.length > 1) {
-    cards.push({ kind: 'topProducts', products: topProducts.map(toProduct), itemCount, distinctProducts });
+    cards.push({
+      kind: 'topProducts',
+      products: topProducts.map(toProduct),
+      itemCount,
+      distinctProducts,
+      comparison: compareUnlessZero(year, itemCount, before?.itemCount ?? 0),
+    });
   }
   return cards;
 }
 
-function moneyCards(wrapped: WrappedResponse): WrappedCard[] {
-  const { year, totalSpent, previousTotalSpent, borrelSpent, categories, spentPercentile, biggestRound } = wrapped;
-  const cards: WrappedCard[] = [];
-  if (totalSpent.amount > 0) {
+function spendingCards(wrapped: WrappedResponse, before: WrappedResponse | null): WrappedCard[] {
+  const { year, totalSpent, previousTotalSpent, borrelSpent, spentPercentile } = wrapped;
+  if (totalSpent.amount === 0) return [];
+  const categories = wrapped.categories
+    .filter((category) => category.totalInclVat.amount > 0)
+    .map(({ id, name, totalInclVat }) => ({ id, name, cents: totalInclVat.amount }));
+  const cards: WrappedCard[] = [
+    {
+      kind: 'totalSpent',
+      year,
+      cents: totalSpent.amount,
+      comparison: compareUnlessZero(year, totalSpent.amount, previousTotalSpent.amount),
+      topPercent: shownPercentile(spentPercentile),
+    },
+  ];
+  const largest = categories[0];
+  if (largest) {
+    const largestBefore = before?.categories.find((category) => category.id === largest.id);
     cards.push({
       kind: 'spending',
-      cents: totalSpent.amount,
-      comparison: compare(year, totalSpent.amount, previousTotalSpent.amount),
-      categories: categories
-        .filter((category) => category.totalInclVat.amount > 0)
-        .slice(0, SHOWN_CATEGORIES)
-        .map(({ id, name, totalInclVat }) => ({ id, name, cents: totalInclVat.amount })),
+      totalCents: totalSpent.amount,
+      categories: categories.slice(0, SHOWN_CATEGORIES),
       barCents: borrelSpent.amount > 0 ? borrelSpent.amount : null,
-      topPercent: shownPercentile(spentPercentile),
+      comparison: compareUnlessZero(year, largest.cents, largestBefore?.totalInclVat.amount ?? 0),
     });
   }
+  return cards;
+}
+
+function countAndTotal(
+  year: number,
+  { count, total }: WrappedResponse['topUps'],
+  before: WrappedResponse['topUps'] | undefined,
+): CountAndTotal | null {
+  if (count === 0) return null;
+  return { count, cents: total.amount, comparison: before ? compare(year, count, before.count) : null };
+}
+
+function roundAndTransferCards(wrapped: WrappedResponse, before: WrappedResponse | null): WrappedCard[] {
+  const { year, biggestRound } = wrapped;
+  const cards: WrappedCard[] = [];
   if (biggestRound && biggestRound.items > 1) {
     cards.push({
       kind: 'biggestRound',
       items: biggestRound.items,
       cents: biggestRound.totalInclVat.amount,
       day: wrappedDayOf(biggestRound.date),
+      comparison: compareUnlessZero(year, biggestRound.items, before?.biggestRound?.items ?? 0),
     });
   }
-  const topUps = toCountAndTotal(wrapped.topUps);
-  const fines = toCountAndTotal(wrapped.fines);
+  const topUps = countAndTotal(year, wrapped.topUps, before?.topUps);
+  const fines = countAndTotal(year, wrapped.fines, before?.fines);
   if (topUps || fines) cards.push({ kind: 'topUpsAndFines', topUps, fines });
   return cards;
 }
 
-function organCards({ organs }: WrappedResponse): OrganCard[] {
+function organCards({ year, organs }: WrappedResponse, before: WrappedResponse | null): OrganCard[] {
   return organs
-    .map((organ): OrganCard => ({
-      kind: 'organ',
-      organId: organ.organId,
-      name: `${organ.organ.firstName} ${organ.organ.lastName}`.trim(),
-      sales: organ.transactionsCreated,
-      turnoverCents: organ.turnoverCreated.amount,
-      customers: organ.customersServed,
-      rank: shownOrganRank(organ.ordinalTransactionCreated, organ.sellerCount),
-    }))
+    .map((organ): OrganCard => {
+      const organBefore = before?.organs.find(({ organId }) => organId === organ.organId);
+      return {
+        kind: 'organ',
+        organId: organ.organId,
+        name: `${organ.organ.firstName} ${organ.organ.lastName}`.trim(),
+        sales: organ.transactionsCreated,
+        turnoverCents: organ.turnoverCreated.amount,
+        customers: organ.customersServed,
+        rank: shownOrganRank(organ.ordinalTransactionCreated, organ.sellerCount),
+        comparison: organBefore ? compare(year, organ.transactionsCreated, organBefore.transactionsCreated) : null,
+      };
+    })
     .sort(
       (a, b) =>
         (a.rank?.place ?? Number.POSITIVE_INFINITY) - (b.rank?.place ?? Number.POSITIVE_INFINITY) ||
@@ -370,14 +465,20 @@ function organCards({ organs }: WrappedResponse): OrganCard[] {
     );
 }
 
-export function buildDeck(wrapped: WrappedResponse): WrappedCard[] {
+export function buildDeck(wrapped: WrappedResponse, yearBefore: WrappedResponse | null): WrappedCard[] {
+  const before = usableYearBefore(wrapped, yearBefore);
   return [
     { kind: 'welcome', year: wrapped.year },
-    ...activityCards(wrapped),
-    ...productCards(wrapped),
-    ...moneyCards(wrapped),
-    ...organCards(wrapped),
-    { kind: 'archetype', archetype: archetypeOf(wrapped) },
+    ...activityCards(wrapped, before),
+    ...productCards(wrapped, before),
+    ...spendingCards(wrapped, before),
+    ...roundAndTransferCards(wrapped, before),
+    ...organCards(wrapped, before),
+    {
+      kind: 'archetype',
+      archetype: archetypeOf(wrapped),
+      before: before && !isQuietYear(before) ? { year: before.year, value: archetypeOf(before) } : null,
+    },
     { kind: 'summary', syncedTo: wrapped.syncedTo },
   ];
 }

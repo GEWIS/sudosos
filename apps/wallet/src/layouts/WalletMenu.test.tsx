@@ -140,3 +140,16 @@ it.each([
     expect(link?.getAttribute('data-router-link')).toBeNull();
   }
 });
+
+it.each([
+  { label: 'on, with a Wrapped', enabled: true, year: 2027, visible: true },
+  { label: 'on, without a Wrapped yet', enabled: true, year: undefined, visible: true },
+  { label: 'off', enabled: false, year: 2027, visible: false },
+  { label: 'still loading', enabled: undefined, year: undefined, visible: false },
+])('gates the Wrapped menu item when it is $label', async ({ enabled, year, visible }) => {
+  mock.enabled.mockReturnValue({ data: enabled === undefined ? undefined : { enabled } });
+  mock.preview.mockReturnValue({ data: year === undefined ? null : { year } });
+  render(<WalletMenu user={{ id: 1, type: 'MEMBER', firstName: 'Member' }} />);
+  await openAccountMenu();
+  expect(document.querySelector('a[href="/wrapped"]') !== null).toBe(visible);
+});

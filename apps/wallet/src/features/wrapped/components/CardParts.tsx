@@ -1,8 +1,8 @@
 import { cn } from '@sudosos/ui';
 import type { CSSProperties, ReactNode } from 'react';
 import { displayFontSize } from '../hooks/display-size.pure';
-import { BottleCap } from './BottleCap';
-import type { WrappedColor } from './wrapped-art';
+import { BottleCap } from '../../../components/wrapped/BottleCap';
+import type { WrappedColor } from '../../../components/wrapped/wrapped-art';
 
 const RISE_STEP_MS = 110;
 

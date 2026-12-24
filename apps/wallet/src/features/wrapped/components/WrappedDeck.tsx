@@ -1,14 +1,15 @@
 import { StoryDeck, type StoryDeckCard } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useStoryDeckLabels } from '../hooks/useStoryDeckLabels';
 import type { ShareFacts, WrappedCard } from '../hooks/wrapped.pure';
 import { PurchasesCard, RhythmCard, StreakCard, YearCard } from './ActivityCards';
 import { ArchetypeCard, SummaryCard } from './ClosingCards';
-import { BiggestRoundCard, SpendingCard, TopUpsAndFinesCard } from './MoneyCards';
+import { BiggestRoundCard, SpendingCard, TopUpsAndFinesCard, TotalSpentCard } from './MoneyCards';
 import { OrganCard } from './OrganCard';
 import { FavouriteProductCard, TopProductsCard } from './ProductCards';
 import { WelcomeCard } from './WelcomeCard';
-import { ARCHETYPE_ART, TONE_CLASSES, type WrappedColor } from './wrapped-art';
+import { ARCHETYPE_ART, TONE_CLASSES, type WrappedColor } from '../../../components/wrapped/wrapped-art';
 
 const CARD_TONES: Record<Exclude<WrappedCard['kind'], 'organ' | 'summary'>, WrappedColor> = {
   welcome: 'tomato',
@@ -18,7 +19,8 @@ const CARD_TONES: Record<Exclude<WrappedCard['kind'], 'organ' | 'summary'>, Wrap
   streak: 'pink',
   favouriteProduct: 'mint',
   topProducts: 'plum',
-  spending: 'tomato',
+  totalSpent: 'tomato',
+  spending: 'mint',
   biggestRound: 'amber',
   topUpsAndFines: 'cobalt',
   archetype: 'foam',
@@ -38,11 +40,10 @@ export interface WrappedDeckProps {
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
-  onShare: () => void;
   defaultPaused?: boolean;
 }
 
-function cardContent(card: WrappedCard, organPosition: number, facts: ShareFacts, onShare: () => void): ReactNode {
+function cardContent(card: WrappedCard, organPosition: number, facts: ShareFacts): ReactNode {
   switch (card.kind) {
     case 'welcome':
       return <WelcomeCard firstName={facts.firstName} year={card.year} />;
@@ -58,6 +59,8 @@ function cardContent(card: WrappedCard, organPosition: number, facts: ShareFacts
       return <FavouriteProductCard card={card} />;
     case 'topProducts':
       return <TopProductsCard card={card} />;
+    case 'totalSpent':
+      return <TotalSpentCard card={card} />;
     case 'spending':
       return <SpendingCard card={card} />;
     case 'biggestRound':
@@ -67,9 +70,9 @@ function cardContent(card: WrappedCard, organPosition: number, facts: ShareFacts
     case 'organ':
       return <OrganCard card={card} stickerTone={ORGAN_TONES[organPosition % ORGAN_TONES.length]!.sticker} />;
     case 'archetype':
-      return <ArchetypeCard archetype={card.archetype} />;
+      return <ArchetypeCard card={card} />;
     case 'summary':
-      return <SummaryCard facts={facts} onShare={onShare} syncedTo={card.syncedTo} />;
+      return <SummaryCard facts={facts} syncedTo={card.syncedTo} />;
   }
 }
 
@@ -82,7 +85,6 @@ function cardTone(card: WrappedCard, organPosition: number, facts: ShareFacts): 
 function toStoryCards(
   cards: readonly WrappedCard[],
   facts: ShareFacts,
-  onShare: () => void,
   t: Translate,
 ): StoryDeckCard[] {
   const organIds = cards.flatMap((card) => (card.kind === 'organ' ? [card.organId] : []));
@@ -92,7 +94,7 @@ function toStoryCards(
       id: card.kind === 'organ' ? `organ-${card.organId}` : card.kind,
       label: t(`wrapped.${card.kind}.label`, card.kind === 'organ' ? { organ: card.name } : {}),
       className: `${TONE_CLASSES[cardTone(card, organPosition, facts)]} bg-wrapped-surface text-wrapped-ink`,
-      content: cardContent(card, organPosition, facts, onShare),
+      content: cardContent(card, organPosition, facts),
     };
   });
 }
@@ -103,24 +105,17 @@ export function WrappedDeck({
   index,
   onIndexChange,
   onClose,
-  onShare,
   defaultPaused,
 }: WrappedDeckProps) {
   const { t } = useTranslation();
+  const labels = useStoryDeckLabels();
   return (
     <StoryDeck
-      cards={toStoryCards(cards, facts, onShare, t)}
+      cards={toStoryCards(cards, facts, t)}
       defaultPaused={defaultPaused}
       index={index}
       label={t('wrapped.deck.label')}
-      labels={{
-        previous: t('wrapped.deck.previous'),
-        next: t('wrapped.deck.next'),
-        pause: t('wrapped.deck.pause'),
-        resume: t('wrapped.deck.resume'),
-        close: t('wrapped.deck.close'),
-        card: (label, position, total) => t('wrapped.deck.card', { label, position, total }),
-      }}
+      labels={labels}
       onClose={onClose}
       onIndexChange={onIndexChange}
     />

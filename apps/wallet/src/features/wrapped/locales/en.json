@@ -1,4 +1,40 @@
 {
+  "menu": "Wrapped",
+  "announcement": {
+    "title": "Your Wrapped is here",
+    "open": "Open it",
+    "dismiss": "Dismiss"
+  },
+  "states": {
+    "checking": {
+      "title": "Loading"
+    },
+    "preparing": {
+      "title": "Getting your Wrapped ready"
+    },
+    "off": {
+      "title": "Wrapped is not available right now",
+      "body": "Come back later to look back at your year."
+    },
+    "quiet": {
+      "title": "It was a quiet year",
+      "body": "There are no purchases on your account in {{year}}, so there is little to look back on. Maybe next year!"
+    },
+    "inactive": {
+      "title": "Wrapped is only for active accounts",
+      "body": "Your account is inactive, so we do not make a Wrapped for it."
+    },
+    "needsConsent": {
+      "title": "Wrapped needs your permission",
+      "body": "Wrapped looks back at your purchases. Turn on “Data use” on your profile to let SudoSOS use your purchase history.",
+      "action": "Go to your profile"
+    },
+    "failed": {
+      "title": "Your Wrapped could not be loaded",
+      "body": "Check your connection and try again.",
+      "action": "Try again"
+    }
+  },
   "deck": {
     "label": "Your SudoSOS Wrapped",
     "previous": "Previous",
@@ -18,12 +54,7 @@
     "label": "Purchases",
     "intro": "You made",
     "unit_one": "purchase",
-    "unit_other": "purchases",
-    "more_one": "{{count, number}} more than in {{year}}",
-    "more_other": "{{count, number}} more than in {{year}}",
-    "fewer_one": "{{count, number}} fewer than in {{year}}",
-    "fewer_other": "{{count, number}} fewer than in {{year}}",
-    "same": "Exactly as many as in {{year}}"
+    "unit_other": "purchases"
   },
   "year": {
     "label": "Your year",
@@ -33,13 +64,16 @@
     "dayCount_other": "{{date}}: {{count, number}} purchases",
     "hint": "Tap a day to see its count",
     "summary_one": "Calendar of {{year}} with a dot for each day. You bought something on {{count, number}} day.",
-    "summary_other": "Calendar of {{year}} with a dot for each day. You bought something on {{count, number}} days."
+    "summary_other": "Calendar of {{year}} with a dot for each day. You bought something on {{count, number}} days.",
+    "before_one": "In {{year}} that was {{date}}, with {{count, number}} purchase",
+    "before_other": "In {{year}} that was {{date}}, with {{count, number}} purchases"
   },
   "rhythm": {
     "label": "Rhythm",
     "day": "Your day is",
     "hour": "Your hour is {{from}} to {{to}}",
-    "summary": "Clock with your purchases per hour. Most were between {{from}} and {{to}}."
+    "summary": "Clock with your purchases per hour. Most were between {{from}} and {{to}}.",
+    "range": "{{from}} to {{to}}"
   },
   "streak": {
     "label": "Streak",
@@ -59,21 +93,19 @@
     "count_one": "You bought it {{count, number}} time",
     "count_other": "You bought it {{count, number}} times",
     "place": "No. {{place}}",
-    "placeCaption": "among its buyers"
+    "placeCaption": "among its buyers",
+    "before": "In {{year}} your favourite was {{name}}"
   },
   "topProducts": {
     "label": "Top products",
     "title": "Your top {{count}}",
-    "total_one": "You bought {{items}} products, {{count, number}} kind",
-    "total_other": "You bought {{items}} products, {{count, number}} different ones"
+    "total_one": "You bought {{count, number}} kind of product, {{items}} in total",
+    "total_other": "You bought {{count, number}} different products, {{items}} in total"
   },
   "spending": {
-    "label": "Spending",
-    "intro": "You spent",
-    "more": "{{amount}} more than in {{year}}",
-    "less": "{{amount}} less than in {{year}}",
-    "same": "Exactly as much as in {{year}}",
-    "bar": "{{amount}} of it at the bar",
+    "label": "Where it went",
+    "intro": "Most of it went to",
+    "bar": "You spent {{amount}} of the total at the bar",
     "rest": "Everything else"
   },
   "biggestRound": {
@@ -104,7 +136,7 @@
   },
   "archetype": {
     "label": "Archetype",
-    "intro": "Your archetype is",
+    "intro": "All of this makes you the",
     "names": {
       "monsterSjaars": "Monster Sjaars",
       "bartender": "Bartender",
@@ -124,7 +156,8 @@
       "daytimer": "More than 60% of your purchases were between 06:00 and 16:30.",
       "purist": "More than 75% of what you bought had alcohol in it.",
       "allRounder": "You did a bit of everything, and no single habit stands out."
-    }
+    },
+    "before": "In {{year}} you were the {{name}}"
   },
   "summary": {
     "label": "Summary",
@@ -140,5 +173,44 @@
   "picture": {
     "label": "Picture of your {{year}}",
     "signature": "SudoSOS Wrapped"
+  },
+  "totalSpent": {
+    "label": "Total spent",
+    "intro": "In total you spent"
+  },
+  "compared": {
+    "was": "In {{year}} that was {{value}}",
+    "sameAs": "Just like in {{year}}",
+    "count": {
+      "more_one": "That’s {{count, number}} more than in {{year}}",
+      "more_other": "That’s {{count, number}} more than in {{year}}",
+      "less_one": "That’s {{count, number}} fewer than in {{year}}",
+      "less_other": "That’s {{count, number}} fewer than in {{year}}",
+      "same": "That’s exactly as many as in {{year}}"
+    },
+    "sales": {
+      "more_one": "That’s {{count, number}} more sale than in {{year}}",
+      "more_other": "That’s {{count, number}} more sales than in {{year}}",
+      "less_one": "That’s {{count, number}} sale fewer than in {{year}}",
+      "less_other": "That’s {{count, number}} fewer sales than in {{year}}",
+      "same": "That’s exactly as many sales as in {{year}}"
+    },
+    "length": {
+      "more_one": "That’s {{count, number}} day longer than in {{year}}",
+      "more_other": "That’s {{count, number}} days longer than in {{year}}",
+      "less_one": "That’s {{count, number}} day shorter than in {{year}}",
+      "less_other": "That’s {{count, number}} days shorter than in {{year}}",
+      "same": "That’s exactly as long as in {{year}}"
+    },
+    "money": {
+      "more": "That’s {{amount}} more than in {{year}}",
+      "less": "That’s {{amount}} less than in {{year}}",
+      "same": "That’s exactly as much as in {{year}}"
+    },
+    "category": {
+      "more": "That’s {{amount}} more on {{category}} than in {{year}}",
+      "less": "That’s {{amount}} less on {{category}} than in {{year}}",
+      "same": "That’s exactly as much on {{category}} as in {{year}}"
+    }
   }
 }

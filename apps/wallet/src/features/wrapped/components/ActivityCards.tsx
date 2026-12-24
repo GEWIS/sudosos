@@ -6,14 +6,14 @@ import { layoutTally } from '../hooks/tally.pure';
 import {
   activeDayCount,
   dateOfDay,
-  type Comparison,
   type PurchasesCard as PurchasesModel,
   type RhythmCard as RhythmModel,
   type StreakCard as StreakModel,
   type YearCard as YearModel,
 } from '../hooks/wrapped.pure';
-import { BottleCap } from './BottleCap';
+import { BottleCap } from '../../../components/wrapped/BottleCap';
 import { CardFrame, Display, Lead, Rise, StickerCap, Unit } from './CardParts';
+import { Compared, WasBefore } from './Compared';
 
 const MONTHS = Array.from({ length: 12 }, (_, month) => month);
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -27,11 +27,6 @@ const YEAR_HEIGHT = MONTHS.length * YEAR_ROW;
 
 const SHOWN_STREAK_CAPS = 48;
 
-function comparisonKey({ difference }: Comparison): string {
-  if (difference === 0) return 'wrapped.purchases.same';
-  return difference > 0 ? 'wrapped.purchases.more' : 'wrapped.purchases.fewer';
-}
-
 export function PurchasesCard({ card }: { card: PurchasesModel }) {
   const { t, i18n } = useTranslation();
   const tally = layoutTally(card.count);
@@ -44,14 +39,9 @@ export function PurchasesCard({ card }: { card: PurchasesModel }) {
       <div className="flex items-start justify-between gap-3">
         <Rise order={1}>
           <Unit>{t('wrapped.purchases.unit', { count: card.count })}</Unit>
-          {card.comparison ? (
-            <p className="mt-2 font-semibold">
-              {t(comparisonKey(card.comparison), {
-                count: Math.abs(card.comparison.difference),
-                year: card.comparison.year,
-              })}
-            </p>
-          ) : null}
+          <div className="mt-2">
+            <Compared comparison={card.comparison} />
+          </div>
         </Rise>
         {card.topPercent === null ? null : (
           <Rise className="-my-[3cqb]" order={4}>
@@ -88,7 +78,7 @@ function dayFromPointer(event: PointerEvent<SVGSVGElement>, year: number): numbe
 
 export function YearCard({ card }: { card: YearModel }) {
   const { t, i18n } = useTranslation();
-  const { year, heatmap, busiestDay } = card;
+  const { year, heatmap, busiestDay, before } = card;
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const shownDay = selectedDay ?? busiestDay;
   const highest = heatmap[busiestDay] ?? 1;
@@ -101,6 +91,15 @@ export function YearCard({ card }: { card: YearModel }) {
       <Rise>
         <Lead>{t('wrapped.year.title')}</Lead>
         <Display maxHeight={13} text={capitalize(formatDay(dateOfDay(year, busiestDay), i18n.language))} />
+        {before ? (
+          <p className="mt-1 font-semibold">
+            {t('wrapped.year.before', {
+              count: before.value.count,
+              date: formatDay(dateOfDay(before.year, before.value.day), i18n.language),
+              year: before.year,
+            })}
+          </p>
+        ) : null}
       </Rise>
       <Rise className="flex min-h-0 flex-1 basis-[45cqb] items-center" order={1}>
         <svg
@@ -160,13 +159,21 @@ function hourRay(hour: number, from: number, to: number): string {
 
 export function RhythmCard({ card }: { card: RhythmModel }) {
   const { t, i18n } = useTranslation();
+  const { before } = card;
   const range = { from: formatHour(card.hour), to: formatHour(card.hour + 1) };
   const highest = card.hours[card.hour] || 1;
   return (
     <CardFrame>
       <Rise>
         <Lead>{t('wrapped.rhythm.day')}</Lead>
-        <Display text={formatWeekday(card.weekday, i18n.language)} />
+        <Display text={capitalize(formatWeekday(card.weekday, i18n.language))} />
+        {before ? (
+          <WasBefore
+            isSame={before.value.weekday === card.weekday}
+            value={formatWeekday(before.value.weekday, i18n.language)}
+            year={before.year}
+          />
+        ) : null}
       </Rise>
       <Rise className="flex min-h-0 flex-1 basis-[40cqb] items-center justify-center" order={1}>
         <svg
@@ -217,8 +224,18 @@ export function RhythmCard({ card }: { card: RhythmModel }) {
           })}
         </svg>
       </Rise>
-      <Rise className="text-[1.11em] font-semibold" order={2}>
-        {t('wrapped.rhythm.hour', range)}
+      <Rise order={2}>
+        <Lead>{t('wrapped.rhythm.hour', range)}</Lead>
+        {before ? (
+          <WasBefore
+            isSame={before.value.hour === card.hour}
+            value={t('wrapped.rhythm.range', {
+              from: formatHour(before.value.hour),
+              to: formatHour(before.value.hour + 1),
+            })}
+            year={before.year}
+          />
+        ) : null}
       </Rise>
     </CardFrame>
   );
@@ -237,6 +254,9 @@ export function StreakCard({ card }: { card: StreakModel }) {
         <Lead>{t(`wrapped.streak.${kind}Intro`)}</Lead>
         <Display maxHeight={26} text={String(headline)} />
         <Unit>{t(`wrapped.streak.${kind}`, { count: headline })}</Unit>
+        <div className="mt-2">
+          <Compared comparison={card.comparison} unit={longestRun === null ? 'count' : 'length'} />
+        </div>
       </Rise>
       <div
         aria-hidden="true"

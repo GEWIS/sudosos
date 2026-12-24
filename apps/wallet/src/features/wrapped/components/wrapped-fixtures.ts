@@ -10,14 +10,17 @@ export function emptyHeatmap(year: number): number[] {
   return Array.from({ length: daysInYear(year) }, () => 0);
 }
 
-function studentYear(year: number): number[] {
+const THURSDAY = 4;
+const WEDNESDAY = 3;
+
+function studentYear(year: number, favourite = THURSDAY): number[] {
   return emptyHeatmap(year).map((_, day) => {
     const date = new Date(Date.UTC(year, 0, 1 + day));
     const month = date.getUTCMonth();
     const weekday = date.getUTCDay();
     if (month === 6 || month === 7 || weekday === 0 || weekday === 6) return 0;
     const noise = (day * 7919) % 101;
-    if (weekday === 4) return noise % 5 === 0 ? 0 : 1 + (noise % 4);
+    if (weekday === favourite) return noise % 5 === 0 ? 0 : 1 + (noise % 4);
     return noise % 3 === 0 ? 1 : 0;
   });
 }
@@ -119,6 +122,31 @@ export function wrappedYearWithoutPurchases(overrides: Partial<WrappedResponse> 
     biggestRound: undefined,
     topUps: { count: 0, total: euros(0) },
     fines: { count: 0, total: euros(0) },
+    ...overrides,
+  });
+}
+
+export function wrappedYearBefore(overrides: Partial<WrappedResponse> = {}): WrappedResponse {
+  const base = wrappedYear();
+  const heatmap = studentYear(2026, WEDNESDAY);
+  heatmap[161] = 7;
+  return wrappedYear({
+    year: 2026,
+    transactions: {
+      ...base.transactions,
+      transactionCount: base.transactions.previousTransactionCount,
+      transactionHeatmap: heatmap,
+      hourHistogram: base.transactions.hourHistogram.map((count, hour) => (hour === 16 ? 40 : count)),
+    },
+    totalSpent: base.previousTotalSpent,
+    itemCount: 301,
+    distinctProducts: 80,
+    topProducts: [product(31, 'Coca-Cola Zero', 88, 0.8, 20), product(12, 'Hertog Jan', 71, 0.95, 9)],
+    categories: [{ id: 1, name: 'Alcoholic', totalInclVat: euros(140) }],
+    biggestRound: { items: 20, totalInclVat: euros(19), date: '2026-04-20T20:00:00.000Z' },
+    topUps: { count: 9, total: euros(270) },
+    fines: { count: 0, total: euros(0) },
+    organs: [wrappedOrgan(7, 'BAC', 2, 10, 100)],
     ...overrides,
   });
 }

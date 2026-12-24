@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { BottleCap } from './BottleCap';
+import { BottleCap } from '../../../components/wrapped/BottleCap';
 import { CardFrame, Display, Rise, storyDelay } from './CardParts';
-import { ARCHETYPE_ART, type CapArt } from './wrapped-art';
+import { ARCHETYPE_ART, type CapArt } from '../../../components/wrapped/wrapped-art';
 
 interface ScatteredCap {
   art: CapArt;

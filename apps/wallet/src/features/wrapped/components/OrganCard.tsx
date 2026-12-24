@@ -2,7 +2,8 @@ import { formatMoney } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
 import type { OrganCard as OrganModel } from '../hooks/wrapped.pure';
 import { CardFrame, Display, Lead, Rise, StickerCap } from './CardParts';
-import type { WrappedColor } from './wrapped-art';
+import { Compared } from './Compared';
+import type { WrappedColor } from '../../../components/wrapped/wrapped-art';
 
 export function OrganCard({ card, stickerTone }: { card: OrganModel; stickerTone: WrappedColor }) {
   const { t, i18n } = useTranslation();
@@ -16,6 +17,7 @@ export function OrganCard({ card, stickerTone }: { card: OrganModel; stickerTone
       <Rise>
         <Lead>{t('wrapped.organ.intro')}</Lead>
         <Display maxHeight={20} text={card.name} />
+        <Compared comparison={card.comparison} unit="sales" />
       </Rise>
       {card.rank ? (
         <Rise className="self-end" order={4}>

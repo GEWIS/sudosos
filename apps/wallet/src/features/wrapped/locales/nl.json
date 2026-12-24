@@ -1,4 +1,40 @@
 {
+  "menu": "Wrapped",
+  "announcement": {
+    "title": "Je Wrapped is er",
+    "open": "Bekijken",
+    "dismiss": "Verbergen"
+  },
+  "states": {
+    "checking": {
+      "title": "Laden"
+    },
+    "preparing": {
+      "title": "Je Wrapped wordt klaargezet"
+    },
+    "off": {
+      "title": "Wrapped is nu niet beschikbaar",
+      "body": "Kom later terug om op je jaar terug te kijken."
+    },
+    "quiet": {
+      "title": "Het was een rustig jaar",
+      "body": "Er staan geen aankopen op je account in {{year}}, dus er valt weinig terug te kijken. Misschien volgend jaar!"
+    },
+    "inactive": {
+      "title": "Wrapped is er alleen voor actieve accounts",
+      "body": "Je account is niet actief, dus we maken er geen Wrapped voor."
+    },
+    "needsConsent": {
+      "title": "Wrapped heeft je toestemming nodig",
+      "body": "Wrapped kijkt terug op je aankopen. Zet op je profiel “Gegevensgebruik” aan, zodat SudoSOS je aankoopgeschiedenis mag gebruiken.",
+      "action": "Naar je profiel"
+    },
+    "failed": {
+      "title": "Je Wrapped kon niet worden geladen",
+      "body": "Controleer je verbinding en probeer het opnieuw.",
+      "action": "Opnieuw proberen"
+    }
+  },
   "deck": {
     "label": "Jouw SudoSOS Wrapped",
     "previous": "Vorige",
@@ -18,12 +54,7 @@
     "label": "Aankopen",
     "intro": "Je deed",
     "unit_one": "aankoop",
-    "unit_other": "aankopen",
-    "more_one": "{{count, number}} meer dan in {{year}}",
-    "more_other": "{{count, number}} meer dan in {{year}}",
-    "fewer_one": "{{count, number}} minder dan in {{year}}",
-    "fewer_other": "{{count, number}} minder dan in {{year}}",
-    "same": "Precies evenveel als in {{year}}"
+    "unit_other": "aankopen"
   },
   "year": {
     "label": "Jouw jaar",
@@ -33,13 +64,16 @@
     "dayCount_other": "{{date}}: {{count, number}} aankopen",
     "hint": "Tik op een dag voor het aantal",
     "summary_one": "Kalender van {{year}} met een stip voor elke dag. Je kocht iets op {{count, number}} dag.",
-    "summary_other": "Kalender van {{year}} met een stip voor elke dag. Je kocht iets op {{count, number}} dagen."
+    "summary_other": "Kalender van {{year}} met een stip voor elke dag. Je kocht iets op {{count, number}} dagen.",
+    "before_one": "In {{year}} was dat {{date}}, met {{count, number}} aankoop",
+    "before_other": "In {{year}} was dat {{date}}, met {{count, number}} aankopen"
   },
   "rhythm": {
     "label": "Ritme",
     "day": "Jouw dag is",
     "hour": "Jouw uur is {{from}} tot {{to}}",
-    "summary": "Klok met je aankopen per uur. De meeste waren tussen {{from}} en {{to}}."
+    "summary": "Klok met je aankopen per uur. De meeste waren tussen {{from}} en {{to}}.",
+    "range": "{{from}} tot {{to}}"
   },
   "streak": {
     "label": "Reeks",
@@ -59,21 +93,19 @@
     "count_one": "Je kocht het {{count, number}} keer",
     "count_other": "Je kocht het {{count, number}} keer",
     "place": "Nr. {{place}}",
-    "placeCaption": "van alle kopers"
+    "placeCaption": "van alle kopers",
+    "before": "In {{year}} was {{name}} je favoriet"
   },
   "topProducts": {
     "label": "Topproducten",
     "title": "Jouw top {{count}}",
-    "total_one": "Je kocht {{items}} producten, {{count, number}} soort",
-    "total_other": "Je kocht {{items}} producten, {{count, number}} verschillende"
+    "total_one": "Je kocht {{count, number}} soort product, {{items}} in totaal",
+    "total_other": "Je kocht {{count, number}} verschillende producten, {{items}} in totaal"
   },
   "spending": {
-    "label": "Uitgaven",
-    "intro": "Je gaf dit uit",
-    "more": "{{amount}} meer dan in {{year}}",
-    "less": "{{amount}} minder dan in {{year}}",
-    "same": "Precies evenveel als in {{year}}",
-    "bar": "Waarvan {{amount}} aan de bar",
+    "label": "Waar het heen ging",
+    "intro": "Het meeste ging naar",
+    "bar": "Van het totaal gaf je {{amount}} uit aan de bar",
     "rest": "Al het andere"
   },
   "biggestRound": {
@@ -104,7 +136,7 @@
   },
   "archetype": {
     "label": "Archetype",
-    "intro": "Jouw archetype is",
+    "intro": "Dit alles maakt jou de",
     "names": {
       "monsterSjaars": "Monster Sjaars",
       "bartender": "Tapper",
@@ -124,7 +156,8 @@
       "daytimer": "Meer dan 60% van je aankopen deed je tussen 06:00 en 16:30.",
       "purist": "In meer dan 75% van wat je kocht zat alcohol.",
       "allRounder": "Je deed van alles wat, en geen gewoonte springt eruit."
-    }
+    },
+    "before": "In {{year}} was je de {{name}}"
   },
   "summary": {
     "label": "Samenvatting",
@@ -140,5 +173,44 @@
   "picture": {
     "label": "Afbeelding van jouw {{year}}",
     "signature": "SudoSOS Wrapped"
+  },
+  "totalSpent": {
+    "label": "Totaal uitgegeven",
+    "intro": "In totaal gaf je uit"
+  },
+  "compared": {
+    "was": "In {{year}} was dat {{value}}",
+    "sameAs": "Net als in {{year}}",
+    "count": {
+      "more_one": "Dat is er {{count, number}} meer dan in {{year}}",
+      "more_other": "Dat zijn er {{count, number}} meer dan in {{year}}",
+      "less_one": "Dat is er {{count, number}} minder dan in {{year}}",
+      "less_other": "Dat zijn er {{count, number}} minder dan in {{year}}",
+      "same": "Dat zijn er precies evenveel als in {{year}}"
+    },
+    "sales": {
+      "more_one": "Dat is {{count, number}} verkoop meer dan in {{year}}",
+      "more_other": "Dat zijn {{count, number}} verkopen meer dan in {{year}}",
+      "less_one": "Dat is {{count, number}} verkoop minder dan in {{year}}",
+      "less_other": "Dat zijn {{count, number}} verkopen minder dan in {{year}}",
+      "same": "Dat zijn precies evenveel verkopen als in {{year}}"
+    },
+    "length": {
+      "more_one": "Dat is {{count, number}} dag langer dan in {{year}}",
+      "more_other": "Dat is {{count, number}} dagen langer dan in {{year}}",
+      "less_one": "Dat is {{count, number}} dag korter dan in {{year}}",
+      "less_other": "Dat is {{count, number}} dagen korter dan in {{year}}",
+      "same": "Dat is precies even lang als in {{year}}"
+    },
+    "money": {
+      "more": "Dat is {{amount}} meer dan in {{year}}",
+      "less": "Dat is {{amount}} minder dan in {{year}}",
+      "same": "Dat is precies evenveel als in {{year}}"
+    },
+    "category": {
+      "more": "Dat is {{amount}} meer aan {{category}} dan in {{year}}",
+      "less": "Dat is {{amount}} minder aan {{category}} dan in {{year}}",
+      "same": "Dat is precies evenveel aan {{category}} als in {{year}}"
+    }
   }
 }

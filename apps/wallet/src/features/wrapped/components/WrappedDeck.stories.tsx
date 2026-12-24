@@ -7,13 +7,13 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { buildDeck, shareFacts } from '../hooks/wrapped.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
-import { wrappedOrgan, wrappedYear, wrappedYearWithoutPurchases } from './wrapped-fixtures';
+import { wrappedOrgan, wrappedYear, wrappedYearBefore, wrappedYearWithoutPurchases } from './wrapped-fixtures';
 import { WrappedDeck } from './WrappedDeck';
 import { WrappedStage } from './WrappedStage';
 
 const i18n = createSudososI18n({ en: { wrapped: en }, nl: { wrapped: nl } });
 const onClose = fn();
-const onShare = fn();
+const share = fn(async (data?: ShareData) => void data);
 
 interface DeckStoryProps {
   wrapped: WrappedResponse;
@@ -26,13 +26,12 @@ function DeckStory({ wrapped, firstName, playing = false }: DeckStoryProps) {
   return (
     <WrappedStage>
       <WrappedDeck
-        cards={buildDeck(wrapped)}
+        cards={buildDeck(wrapped, wrappedYearBefore())}
         defaultPaused={!playing}
         facts={shareFacts(wrapped, firstName)}
         index={index}
         onClose={onClose}
         onIndexChange={setIndex}
-        onShare={onShare}
       />
     </WrappedStage>
   );
@@ -56,7 +55,8 @@ const meta: Meta<typeof DeckStory> = {
   beforeEach: async () => {
     await i18n.changeLanguage('en');
     onClose.mockClear();
-    onShare.mockClear();
+    share.mockClear();
+    Object.assign(navigator, { canShare: () => true, share });
   },
 };
 export default meta;
@@ -93,7 +93,8 @@ export const FullYearWalkthrough: Story = {
       'Streak',
       'Favourite product',
       'Top products',
-      'Spending',
+      'Total spent',
+      'Where it went',
       'Biggest round',
       'Top-ups and fines',
       'Serving for BAC',
@@ -104,8 +105,14 @@ export const FullYearWalkthrough: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText('€312.40')).toBeVisible());
     await expect(canvas.queryByText('€5.00')).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'Share' }));
-    await expect(onShare).toHaveBeenCalledOnce();
+    const shareButton = canvas.getByRole('button', { name: 'Share' });
+    await waitFor(() => expect(shareButton).toHaveAttribute('aria-disabled', 'false'));
+    await userEvent.click(shareButton);
+    await expect(share).toHaveBeenCalledOnce();
+    const files = share.mock.calls[0]?.[0]?.files ?? [];
+    await expect(files.map(({ name, type }) => ({ name, type }))).toEqual([
+      { name: 'sudosos-wrapped-2027.png', type: 'image/png' },
+    ]);
   },
 };
 

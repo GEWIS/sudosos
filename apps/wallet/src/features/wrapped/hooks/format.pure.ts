@@ -1,7 +1,7 @@
 export function formatWeekday(weekday: number, locale: string): string {
   const monday = Date.UTC(2024, 0, 1);
-  return capitalize(
-    new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(monday + weekday * 86_400_000)),
+  return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
+    new Date(monday + weekday * 86_400_000),
   );
 }
 

@@ -4,13 +4,14 @@ import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { I18nextProvider } from 'react-i18next';
 import { expect, fireEvent, waitFor, within } from 'storybook/test';
-import { buildDeck, shareFacts, type Archetype, type ShareFacts } from '../hooks/wrapped.pure';
+import { useShareLines } from '../hooks/useShareLines';
+import { buildDeck, shareFacts, type ShareFacts } from '../hooks/wrapped.pure';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { SharePicture } from './SharePicture';
-import { wrappedOrgan, wrappedYear } from './wrapped-fixtures';
+import { wrappedOrgan, wrappedYear, wrappedYearBefore } from './wrapped-fixtures';
 import { WrappedDeck } from './WrappedDeck';
-import { ARCHETYPE_ART } from './wrapped-art';
+import { ARCHETYPE_ART, type Archetype } from '../../../components/wrapped/wrapped-art';
 
 const i18n = createSudososI18n({ en: { wrapped: en }, nl: { wrapped: nl } });
 const ARCHETYPES = Object.keys(ARCHETYPE_ART) as Archetype[];
@@ -18,13 +19,14 @@ const noop = () => {};
 
 interface GalleryProps {
   wrapped: WrappedResponse;
+  yearBefore: WrappedResponse | null;
   firstName: string;
   width: number;
   height: number;
 }
 
-function CardGallery({ wrapped, firstName, width, height }: GalleryProps) {
-  const cards = buildDeck(wrapped);
+function CardGallery({ wrapped, yearBefore, firstName, width, height }: GalleryProps) {
+  const cards = buildDeck(wrapped, yearBefore);
   return (
     <div className="flex flex-wrap gap-4 p-4">
       {cards.map((card, index) => (
@@ -36,7 +38,6 @@ function CardGallery({ wrapped, firstName, width, height }: GalleryProps) {
             index={index}
             onClose={noop}
             onIndexChange={noop}
-            onShare={noop}
           />
         </div>
       ))}
@@ -69,6 +70,7 @@ const meta: Meta<typeof CardGallery> = {
   ],
   args: {
     wrapped: wrappedYear({ organs: [wrappedOrgan(7, 'BAC', 0, 12, 214), wrappedOrgan(9, 'I.V.V.', 0, 1, 18)] }),
+    yearBefore: wrappedYearBefore(),
     firstName: 'Anna',
     width: 390,
     height: 844,
@@ -113,6 +115,19 @@ export const AllCardsInDutch: Story = {
   },
 };
 
+export const WithoutTheYearBefore: Story = {
+  name: 'All cards without a Wrapped of the year before',
+  args: { yearBefore: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText(/in 2026/).map((line) => line.textContent)).toEqual([
+      'That’s 23 more than in 2026',
+      'That’s €44.25 more than in 2026',
+    ]);
+    await expectTextInsideCards(canvasElement);
+  },
+};
+
 export const LongNamesOnASmallPhone: Story = {
   name: 'All cards in English with long names (320 px phone)',
   args: { wrapped: longNames, firstName: 'Alexandrina Wilhelmina', width: 320, height: 568 },
@@ -132,7 +147,7 @@ export const LongDutchNamesOnASmallPhone: Story = {
 export const TapADay: Story = {
   name: 'Tapping a day in the year shows its count',
   render: (args) => {
-    const cards = buildDeck(args.wrapped);
+    const cards = buildDeck(args.wrapped, args.yearBefore);
     return (
       <div style={{ width: args.width, height: args.height }}>
         <WrappedDeck
@@ -141,7 +156,6 @@ export const TapADay: Story = {
           index={2}
           onClose={noop}
           onIndexChange={noop}
-          onShare={noop}
         />
       </div>
     );
@@ -167,12 +181,11 @@ export const Archetypes: Story = {
       {ARCHETYPES.map((archetype) => (
         <div className="overflow-hidden" key={archetype} style={{ width, height }}>
           <WrappedDeck
-            cards={[{ kind: 'archetype', archetype }]}
+            cards={[{ kind: 'archetype', archetype, before: { year: 2026, value: 'explorer' } }]}
             facts={shareFacts(wrapped, 'Anna')}
             index={0}
             onClose={noop}
             onIndexChange={noop}
-            onShare={noop}
           />
         </div>
       ))}
@@ -194,12 +207,16 @@ const servedOnly: ShareFacts = {
 };
 const longFacts: ShareFacts = { ...shareFacts(longNames, 'Alexandrina Wilhelmina'), archetype: 'monsterSjaars' };
 
+function PictureStory({ facts: picture }: { facts: ShareFacts }) {
+  return <SharePicture className="w-[360px]" facts={picture} lines={useShareLines(picture)} />;
+}
+
 export const SharedPicture: Story = {
   name: 'The shared picture',
   render: () => (
     <div className="flex flex-wrap gap-4 p-4">
       {[...ARCHETYPES.map((archetype) => ({ ...facts, archetype })), servedOnly, longFacts].map((picture) => (
-        <SharePicture className="w-[360px]" facts={picture} key={picture.archetype + picture.firstName} />
+        <PictureStory facts={picture} key={picture.archetype + picture.firstName} />
       ))}
     </div>
   ),

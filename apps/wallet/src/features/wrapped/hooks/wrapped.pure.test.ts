@@ -4,6 +4,7 @@ import {
   emptyHeatmap,
   wrappedOrgan,
   wrappedYear,
+  wrappedYearBefore,
   wrappedYearWithoutPurchases,
 } from '../components/wrapped-fixtures';
 import {
@@ -24,10 +25,14 @@ import {
   type WrappedCard,
 } from './wrapped.pure';
 
-const kinds = (wrapped: WrappedResponse) => buildDeck(wrapped).map((card) => card.kind);
+const kinds = (wrapped: WrappedResponse) => buildDeck(wrapped, null).map((card) => card.kind);
 
-function cardOf<Kind extends WrappedCard['kind']>(wrapped: WrappedResponse, kind: Kind) {
-  return buildDeck(wrapped).find((card): card is Extract<WrappedCard, { kind: Kind }> => card.kind === kind);
+function cardOf<Kind extends WrappedCard['kind']>(
+  wrapped: WrappedResponse,
+  kind: Kind,
+  yearBefore: WrappedResponse | null = null,
+) {
+  return buildDeck(wrapped, yearBefore).find((card): card is Extract<WrappedCard, { kind: Kind }> => card.kind === kind);
 }
 
 function heatmapWith(year: number, days: Record<number, number>): number[] {
@@ -170,6 +175,7 @@ describe('buildDeck', () => {
       'streak',
       'favouriteProduct',
       'topProducts',
+      'totalSpent',
       'spending',
       'biggestRound',
       'topUpsAndFines',
@@ -194,7 +200,7 @@ describe('buildDeck', () => {
       transactions: { ...base.transactions, previousTransactionCount: 0 },
     };
     expect(cardOf(wrapped, 'purchases')?.comparison).toBeNull();
-    expect(cardOf(wrapped, 'spending')?.comparison).toBeNull();
+    expect(cardOf(wrapped, 'totalSpent')?.comparison).toBeNull();
     expect(cardOf(base, 'purchases')?.comparison).toEqual({ year: 2026, difference: 23 });
   });
 
@@ -206,6 +212,7 @@ describe('buildDeck', () => {
       biggestRound: { items: 1, totalInclVat: euros(100), date: '2027-05-13T20:00:00Z' },
       topUps: { count: 0, total: euros(0) },
     });
+    expect(kinds(wrapped)).not.toEqual(expect.arrayContaining(['totalSpent']));
     expect(kinds(wrapped)).not.toEqual(expect.arrayContaining(['spending']));
     expect(kinds(wrapped)).not.toEqual(expect.arrayContaining(['topProducts']));
     expect(kinds(wrapped)).not.toEqual(expect.arrayContaining(['biggestRound']));
@@ -237,8 +244,76 @@ describe('buildDeck', () => {
         wrappedOrgan(5, 'Eerste', 0, 9, 2),
       ],
     });
-    const names = buildDeck(wrapped).flatMap((card) => (card.kind === 'organ' ? [card.name] : []));
+    const names = buildDeck(wrapped, null).flatMap((card) => (card.kind === 'organ' ? [card.name] : []));
     expect(names).toEqual(['Eerste', 'Tweede', 'Meest', 'Alfa', 'Zuil']);
+  });
+});
+
+describe('comparing with the year before', () => {
+  const wrapped = wrappedYear({ organs: [wrappedOrgan(7, 'BAC', 0, 12, 214), wrappedOrgan(9, 'I.V.V.', 0, 1, 18)] });
+  const before = wrappedYearBefore();
+
+  it('compares every statistic that has a Wrapped of the year before', () => {
+    expect(cardOf(wrapped, 'purchases', before)?.comparison).toEqual({ year: 2026, difference: 23 });
+    expect(cardOf(wrapped, 'year', before)?.before).toEqual({ year: 2026, value: { day: 161, count: 7 } });
+    expect(cardOf(wrapped, 'rhythm', before)?.before).toEqual({ year: 2026, value: { weekday: 2, hour: 16 } });
+    expect(cardOf(wrapped, 'favouriteProduct', before)).toMatchObject({
+      comparison: { year: 2026, difference: 71 },
+      otherFavouriteBefore: { year: 2026, value: 'Coca-Cola Zero' },
+    });
+    expect(cardOf(wrapped, 'topProducts', before)?.comparison).toEqual({ year: 2026, difference: 40 });
+    expect(cardOf(wrapped, 'totalSpent', before)?.comparison).toEqual({ year: 2026, difference: 4425 });
+    expect(cardOf(wrapped, 'spending', before)?.comparison).toEqual({ year: 2026, difference: 4620 });
+    expect(cardOf(wrapped, 'biggestRound', before)?.comparison).toEqual({ year: 2026, difference: 4 });
+    expect(cardOf(wrapped, 'topUpsAndFines', before)).toMatchObject({
+      topUps: { comparison: { year: 2026, difference: 2 } },
+      fines: { comparison: { year: 2026, difference: 1 } },
+    });
+    expect(cardOf(wrapped, 'organ', before)?.comparison).toEqual({ year: 2026, difference: 114 });
+    expect(cardOf(wrapped, 'archetype', before)?.before).toEqual({ year: 2026, value: 'explorer' });
+  });
+
+  it('compares the longest run, or the active days when no run is shown', () => {
+    const withDays = (year: number, days: Record<number, number>) => {
+      const base = wrappedYear({ year });
+      return { ...base, transactions: { ...base.transactions, transactionHeatmap: heatmapWith(year, days) } };
+    };
+    const twoInARow = withDays(2026, { 1: 1, 2: 1, 9: 1 });
+    expect(cardOf(withDays(2027, { 1: 1, 2: 1, 3: 1 }), 'streak', twoInARow)?.comparison?.difference).toBe(1);
+    expect(cardOf(withDays(2027, { 1: 1, 5: 1 }), 'streak', twoInARow)).toMatchObject({
+      longestRun: null,
+      comparison: { difference: -1 },
+    });
+  });
+
+  it('says nothing about an organ or a product that was not there the year before', () => {
+    const organs = buildDeck(wrapped, before).flatMap((card) => (card.kind === 'organ' ? [card.comparison] : []));
+    expect(organs).toEqual([{ year: 2026, difference: 114 }, null]);
+    const other = wrappedYearBefore({ topProducts: before.topProducts.slice(0, 1) });
+    expect(cardOf(wrapped, 'favouriteProduct', other)?.comparison).toBeNull();
+    const same = wrappedYearBefore({ topProducts: before.topProducts.slice(1) });
+    expect(cardOf(wrapped, 'favouriteProduct', same)?.otherFavouriteBefore).toBeNull();
+  });
+
+  it.each([
+    ['none was made', null],
+    ['it is of an older year', wrappedYearBefore({ year: 2025 })],
+    [
+      'it is from before these statistics were stored',
+      wrappedYearBefore({ transactions: { ...before.transactions, hourHistogram: [] } }),
+    ],
+  ])('keeps only purchases and spending when %s', (_, yearBefore) => {
+    const cards = buildDeck(wrapped, yearBefore);
+    const compared = cards.flatMap((card) => ('comparison' in card && card.comparison ? [card.kind] : []));
+    expect(compared).toEqual(['purchases', 'totalSpent']);
+    expect(cards.flatMap((card) => ('before' in card && card.before ? [card.kind] : []))).toEqual([]);
+  });
+
+  it('gives no day, rhythm or archetype for a year without activity', () => {
+    const quiet = wrappedYearWithoutPurchases({ year: 2026 });
+    const cards = buildDeck(wrapped, quiet);
+    expect(cards.flatMap((card) => ('before' in card && card.before ? [card.kind] : []))).toEqual([]);
+    expect(cardOf(wrapped, 'streak', quiet)?.comparison).toBeNull();
   });
 });
 

@@ -1,4 +1,12 @@
-import type { Archetype } from '../hooks/wrapped.pure';
+export type Archetype =
+  | 'monsterSjaars'
+  | 'bartender'
+  | 'driver'
+  | 'explorer'
+  | 'regular'
+  | 'daytimer'
+  | 'purist'
+  | 'allRounder';
 
 export type WrappedColor = 'tomato' | 'amber' | 'bottle' | 'cobalt' | 'pink' | 'mint' | 'plum' | 'foam';
 export type WrappedPaint = WrappedColor | 'surface' | 'ink' | 'pop' | 'pop-ink';
@@ -74,6 +82,44 @@ export const GLASS_ART: CapArt = {
       d: 'M35 41A7.5 7.5 0 0 1 31 27.5A8 8 0 0 1 42 22A10 10 0 0 1 59 22.5A8 8 0 0 1 69 30A6.5 6.5 0 0 1 65 41A5 5 0 0 1 56 40A6 6 0 0 1 45 40A5.5 5.5 0 0 1 35 41Z',
       paint: 'foam',
     },
+  ],
+};
+
+export const LOCK_ART: CapArt = {
+  tone: 'pink',
+  shapes: [
+    { d: 'M38 48V38A12 12 0 0 1 62 38V48', paint: 'ink', strokeWidth: 7 },
+    { d: 'M29 46H71V76H29Z', paint: 'ink' },
+    { d: 'M50 57V66', paint: 'surface', strokeWidth: 6 },
+  ],
+};
+
+export const PAUSED_ART: CapArt = {
+  tone: 'amber',
+  shapes: [{ d: 'M39 33V67M61 33V67', paint: 'ink', strokeWidth: 12 }],
+};
+
+export const SWITCHED_OFF_ART: CapArt = {
+  tone: 'cobalt',
+  shapes: [
+    { d: 'M50 26V48', paint: 'pop', strokeWidth: 8 },
+    { d: 'M36 35A23 23 0 1 0 64 35', paint: 'ink', strokeWidth: 8 },
+  ],
+};
+
+export const ALERT_ART: CapArt = {
+  tone: 'amber',
+  shapes: [
+    { d: 'M50 27V54', paint: 'ink', strokeWidth: 11 },
+    { d: circle(50, 71, 6), paint: 'ink' },
+  ],
+};
+
+export const EMPTY_GLASS_ART: CapArt = {
+  tone: 'plum',
+  shapes: [
+    { d: 'M34 27L39 75H61L66 27', paint: 'ink', strokeWidth: 5 },
+    { d: 'M40 68H60L59.5 72H40.5Z', paint: 'amber' },
   ],
 };
 

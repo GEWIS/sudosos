@@ -3,26 +3,63 @@ import { useTranslation } from 'react-i18next';
 import { formatDay } from '../hooks/format.pure';
 import type {
   BiggestRoundCard as BiggestRoundModel,
-  Comparison,
   CountAndTotal,
   SpendingCard as SpendingModel,
   TopUpsAndFinesCard as TopUpsAndFinesModel,
+  TotalSpentCard as TotalSpentModel,
 } from '../hooks/wrapped.pure';
 import { CardFrame, Display, Lead, Rise, StickerCap, Unit } from './CardParts';
+import { Compared } from './Compared';
 
-const CATEGORY_COLORS = ['bg-wrapped-ink', 'bg-wrapped-amber', 'bg-wrapped-foam', 'bg-wrapped-cobalt'];
+const CATEGORY_COLORS = ['bg-wrapped-ink', 'bg-wrapped-tomato', 'bg-wrapped-cobalt', 'bg-wrapped-amber'];
 const REST_COLOR = 'bg-wrapped-ink/25';
 const SHOWN_GLASSES = 60;
 
-function comparisonKey({ difference }: Comparison): string {
-  if (difference === 0) return 'wrapped.spending.same';
-  return difference > 0 ? 'wrapped.spending.more' : 'wrapped.spending.less';
+export function TotalSpentCard({ card }: { card: TotalSpentModel }) {
+  const { t, i18n } = useTranslation();
+  const { year, cents, comparison } = card;
+  const centsBefore = comparison ? cents - comparison.difference : 0;
+  const highest = Math.max(cents, centsBefore);
+  const bars = [
+    ...(comparison ? [{ year: comparison.year, cents: centsBefore, color: 'bg-wrapped-ink' }] : []),
+    { year, cents, color: 'bg-wrapped-pop' },
+  ];
+  return (
+    <CardFrame>
+      <Rise>
+        <Lead>{t('wrapped.totalSpent.intro')}</Lead>
+        <Display text={formatMoney(cents, i18n.language)} />
+      </Rise>
+      <div className="flex items-start justify-between gap-3">
+        <Rise className="text-[1.11em]" order={1}>
+          <Compared comparison={comparison} unit="money" />
+        </Rise>
+        {card.topPercent === null ? null : (
+          <Rise className="-mb-[8cqb]" order={4}>
+            <StickerCap title={t('wrapped.topPercent', { percent: card.topPercent.toLocaleString(i18n.language) })} tone="amber" />
+          </Rise>
+        )}
+      </div>
+      <Rise className="mt-auto flex h-[46cqb] items-end gap-4" order={2}>
+        {bars.map((bar) => (
+          <div aria-hidden="true" className="flex h-full max-w-1/2 flex-1 flex-col justify-end gap-1.5" key={bar.year}>
+            <span
+              className={cn('min-h-2 rounded-2xl', bar.color)}
+              style={{ height: `${(bar.cents / highest) * 100}%` }}
+            />
+            <span className="font-wrapped text-[min(8cqi,5cqb)] leading-none font-black">{bar.year}</span>
+          </div>
+        ))}
+      </Rise>
+    </CardFrame>
+  );
 }
 
 export function SpendingCard({ card }: { card: SpendingModel }) {
   const { t, i18n } = useTranslation();
   const money = (cents: number) => formatMoney(cents, i18n.language);
-  const restCents = card.cents - card.categories.reduce((total, category) => total + category.cents, 0);
+  const largest = card.categories[0]?.name ?? '';
+  const restCents = card.totalCents - card.categories.reduce((total, category) => total + category.cents, 0);
   const parts = [
     ...card.categories.map((category, index) => ({ ...category, color: CATEGORY_COLORS[index]! })),
     ...(restCents > 0 ? [{ id: -1, name: t('wrapped.spending.rest'), cents: restCents, color: REST_COLOR }] : []),
@@ -31,28 +68,13 @@ export function SpendingCard({ card }: { card: SpendingModel }) {
     <CardFrame>
       <Rise>
         <Lead>{t('wrapped.spending.intro')}</Lead>
-        <Display text={money(card.cents)} />
+        <Display maxHeight={20} text={largest} />
       </Rise>
-      <div className="flex items-start justify-between gap-3">
-        <Rise className="font-semibold" order={1}>
-        {card.comparison ? (
-          <p>
-            {t(comparisonKey(card.comparison), {
-              amount: money(Math.abs(card.comparison.difference)),
-              year: card.comparison.year,
-            })}
-          </p>
-        ) : null}
-        {card.barCents === null ? null : <p>{t('wrapped.spending.bar', { amount: money(card.barCents) })}</p>}
-        </Rise>
-        {card.topPercent === null ? null : (
-          <Rise className="-mb-[6cqb]" order={4}>
-            <StickerCap title={t('wrapped.topPercent', { percent: card.topPercent.toLocaleString(i18n.language) })} tone="amber" />
-          </Rise>
-        )}
-      </div>
+      <Rise order={1}>
+        <Compared category={largest} comparison={card.comparison} unit="category" />
+      </Rise>
       <Rise className="flex flex-1 flex-col justify-center gap-4" order={2}>
-        <span aria-hidden="true" className="flex h-[13cqb] gap-1 overflow-hidden rounded-2xl">
+        <span aria-hidden="true" className="flex h-[14cqb] gap-1 overflow-hidden rounded-2xl">
           {parts.map((part) => (
             <span className={cn('min-w-1.5', part.color)} key={part.id} style={{ flexGrow: part.cents, flexBasis: 0 }} />
           ))}
@@ -67,6 +89,11 @@ export function SpendingCard({ card }: { card: SpendingModel }) {
           ))}
         </ul>
       </Rise>
+      {card.barCents === null ? null : (
+        <Rise className="font-semibold" order={3}>
+          {t('wrapped.spending.bar', { amount: money(card.barCents) })}
+        </Rise>
+      )}
     </CardFrame>
   );
 }
@@ -81,6 +108,9 @@ export function BiggestRoundCard({ card }: { card: BiggestRoundModel }) {
         <Lead>{t('wrapped.biggestRound.intro')}</Lead>
         <Display maxHeight={26} text={card.items.toLocaleString(i18n.language)} />
         <Unit>{t('wrapped.biggestRound.unit', { count: card.items })}</Unit>
+        <div className="mt-2">
+          <Compared comparison={card.comparison} />
+        </div>
       </Rise>
       <div
         aria-hidden="true"
@@ -113,7 +143,10 @@ function CountBlock({ label, value, className }: { label: string; value: CountAn
   const { i18n } = useTranslation();
   return (
     <div className={cn('flex h-full flex-col justify-between gap-4 rounded-[2rem] p-5', className)}>
-      <Lead>{label}</Lead>
+      <div>
+        <Lead>{label}</Lead>
+        <Compared comparison={value.comparison} />
+      </div>
       <Display className="text-right" maxHeight={20} maxWidth={66} text={formatMoney(value.cents, i18n.language)} />
     </div>
   );

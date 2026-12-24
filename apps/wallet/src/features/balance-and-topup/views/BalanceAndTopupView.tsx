@@ -9,6 +9,7 @@ import {
 } from '@sudosos/api';
 import { Alert, PageHeader, cn } from '@sudosos/ui';
 import { canOpenActivity, isWalletSession, readDepositId } from '../../../layouts/route-access.pure';
+import { WrappedAnnouncement } from '../../../components/wrapped/WrappedAnnouncement';
 import { BalanceCard } from '../components/BalanceCard';
 import { Activity } from '../components/Activity';
 import { Checkout, type TopupVerification } from '../components/Checkout';
@@ -77,6 +78,7 @@ function Wallet({ id }: { id: number }) {
         className="min-w-0 lg:col-span-2 [&>div]:min-w-0 [&_h1]:font-medium [&_h1]:[overflow-wrap:anywhere]"
         title={name ? t('welcome', { name }) : t('welcomeFallback')}
       />
+      <WrappedAnnouncement className="min-w-0 lg:col-span-2" userId={id} />
       {depositId && online ? (
         <Receipt
           balanceUpdatedAt={balance.dataUpdatedAt}

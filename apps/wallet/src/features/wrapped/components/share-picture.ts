@@ -1,5 +1,4 @@
-import { ARCHETYPE_ART, CAP_SIZE, capShapes, paintVariable, type ArtShape, type WrappedPaint } from './wrapped-art';
-import type { Archetype } from '../hooks/wrapped.pure';
+import { type Archetype, ARCHETYPE_ART, CAP_SIZE, capShapes, paintVariable, type ArtShape, type WrappedPaint } from '../../../components/wrapped/wrapped-art';
 import type { ShareLine } from '../hooks/useShareLines';
 
 export const PICTURE_WIDTH = 1080;

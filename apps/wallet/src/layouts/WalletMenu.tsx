@@ -2,8 +2,10 @@ import { canOpenBackoffice, useLogout, useSession, type SessionUser } from '@sud
 import { changeLocale, isSupportedLocale, LOCALE_OPTIONS } from '@sudosos/i18n';
 import { AppMenu, DropdownMenuItem } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { History, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { Gift, History, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useWrappedAvailability } from '../components/wrapped/useWrappedAvailability';
+import { showsWrappedMenuItem, WRAPPED_PATH } from '../components/wrapped/wrapped-access.pure';
 import { canOpenActivity } from './route-access.pure';
 
 export interface WalletMenuProps {
@@ -19,6 +21,8 @@ export function WalletMenu({ user, showProfile = true }: WalletMenuProps) {
     showProfile && canOpenActivity({ user, token, can });
   const showBackoffice =
     showProfile && hydrated && canOpenBackoffice({ user, token, can });
+  const { availability, permissions } = useWrappedAvailability({ enabled: showProfile });
+  const showWrapped = showsWrappedMenuItem(availability, permissions);
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || '';
 
   return (
@@ -30,6 +34,14 @@ export function WalletMenu({ user, showProfile = true }: WalletMenuProps) {
               <Link to="/activity">
                 <History aria-hidden="true" />
                 {t('activity.title')}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
+          {showWrapped ? (
+            <DropdownMenuItem asChild>
+              <Link preload={false} to={WRAPPED_PATH}>
+                <Gift aria-hidden="true" />
+                {t('wrapped.menu')}
               </Link>
             </DropdownMenuItem>
           ) : null}
