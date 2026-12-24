@@ -104,6 +104,80 @@ export interface AddRoleRequest {
 /**
  * 
  * @export
+ * @interface AuditActorResponse
+ */
+export interface AuditActorResponse {
+    /**
+     * The unique id of the entity.
+     * @type {number}
+     * @memberof AuditActorResponse
+     */
+    'id': number;
+    /**
+     * The creation Date of the entity.
+     * @type {string}
+     * @memberof AuditActorResponse
+     */
+    'createdAt'?: string;
+    /**
+     * The last update Date of the entity.
+     * @type {string}
+     * @memberof AuditActorResponse
+     */
+    'updatedAt'?: string;
+    /**
+     * The version of the entity.
+     * @type {number}
+     * @memberof AuditActorResponse
+     */
+    'version'?: number;
+    /**
+     * The name of the user.
+     * @type {string}
+     * @memberof AuditActorResponse
+     */
+    'firstName': string;
+    /**
+     * The last name of the user
+     * @type {string}
+     * @memberof AuditActorResponse
+     */
+    'lastName': string;
+    /**
+     * The nickname of the user
+     * @type {string}
+     * @memberof AuditActorResponse
+     */
+    'nickname'?: string;
+    /**
+     * The type of the user
+     * @type {string}
+     * @memberof AuditActorResponse
+     */
+    'type': AuditActorResponseTypeEnum;
+    /**
+     * 
+     * @type {BasePointOfSaleResponse}
+     * @memberof AuditActorResponse
+     */
+    'pos'?: BasePointOfSaleResponse;
+}
+
+export const AuditActorResponseTypeEnum = {
+    Member: 'MEMBER',
+    Organ: 'ORGAN',
+    LocalUser: 'LOCAL_USER',
+    LocalAdmin: 'LOCAL_ADMIN',
+    Invoice: 'INVOICE',
+    PointOfSale: 'POINT_OF_SALE',
+    Integration: 'INTEGRATION'
+} as const;
+
+export type AuditActorResponseTypeEnum = typeof AuditActorResponseTypeEnum[keyof typeof AuditActorResponseTypeEnum];
+
+/**
+ * 
+ * @export
  * @interface AuditErrorResponse
  */
 export interface AuditErrorResponse {
@@ -159,10 +233,10 @@ export interface AuditLogEntryResponse {
     'version'?: number;
     /**
      * 
-     * @type {BaseUserResponse}
+     * @type {AuditActorResponse}
      * @memberof AuditLogEntryResponse
      */
-    'actor'?: BaseUserResponse;
+    'actor'?: AuditActorResponse;
     /**
      * The name the actor had at the time
      * @type {string}
@@ -8221,10 +8295,10 @@ export interface TransferResponse {
     'fine'?: FineResponse;
     /**
      * 
-     * @type {VatGroupResponse}
+     * @type {BaseVatGroupResponse}
      * @memberof TransferResponse
      */
-    'vat'?: VatGroupResponse;
+    'vat'?: BaseVatGroupResponse;
     /**
      * 
      * @type {BaseWriteOffResponse}
@@ -8267,6 +8341,12 @@ export interface TransferResponse {
      * @memberof TransferResponse
      */
     'paymentRequest'?: BasePaymentRequestResponse;
+    /**
+     * Whether this transfer credits a payment request that was marked as paid by hand instead of through Stripe
+     * @type {boolean}
+     * @memberof TransferResponse
+     */
+    'fulfilledExternally': boolean;
     /**
      * ID of the transfer that this transfer reverses
      * @type {number}
@@ -8358,6 +8438,12 @@ export interface TransferSummaryResponse {
      * @memberof TransferSummaryResponse
      */
     'paymentRequests': TransferAggregateResponse;
+    /**
+     * 
+     * @type {TransferAggregateResponse}
+     * @memberof TransferSummaryResponse
+     */
+    'externalPaymentRequests': TransferAggregateResponse;
     /**
      * 
      * @type {TransferAggregateResponse}
@@ -10289,9 +10375,9 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
          * 
          * @summary Returns the recorded mutations, newest first.
          * @param {number} [actorId] Filter on the user that performed the mutation
-         * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
-         * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
-         * @param {string} [entityId] Filter on the id of the object that was mutated
+         * @param {Array<GetAllAuditLogEntriesActionEnum>} [action] Filter on the recorded mutation (OR relation; repeat the parameter for several)
+         * @param {Array<GetAllAuditLogEntriesEntityTypeEnum>} [entityType] Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
+         * @param {string} [entityId] Filter on the id of the object that was mutated. Needs exactly one entityType
          * @param {GetAllAuditLogEntriesSystemActorEnum} [systemActor] Filter on the part of the system that performed the mutation
          * @param {boolean} [automated] Only mutations by the system (true), or leave them out (false)
          * @param {string} [fromDate] Filter on mutations recorded on or after this ISO date (inclusive)
@@ -10301,7 +10387,7 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getAllAuditLogEntries: async (actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getAllAuditLogEntries: async (actorId?: number, action?: Array<GetAllAuditLogEntriesActionEnum>, entityType?: Array<GetAllAuditLogEntriesEntityTypeEnum>, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             const localVarPath = `/audit-logs`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -10322,11 +10408,11 @@ export const AuditLogsApiAxiosParamCreator = function (configuration?: Configura
                 localVarQueryParameter['actorId'] = actorId;
             }
 
-            if (action !== undefined) {
+            if (action) {
                 localVarQueryParameter['action'] = action;
             }
 
-            if (entityType !== undefined) {
+            if (entityType) {
                 localVarQueryParameter['entityType'] = entityType;
             }
 
@@ -10383,9 +10469,9 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Returns the recorded mutations, newest first.
          * @param {number} [actorId] Filter on the user that performed the mutation
-         * @param {GetAllAuditLogEntriesActionEnum} [action] Filter on the recorded mutation
-         * @param {GetAllAuditLogEntriesEntityTypeEnum} [entityType] Filter on the kind of object that was mutated
-         * @param {string} [entityId] Filter on the id of the object that was mutated
+         * @param {Array<GetAllAuditLogEntriesActionEnum>} [action] Filter on the recorded mutation (OR relation; repeat the parameter for several)
+         * @param {Array<GetAllAuditLogEntriesEntityTypeEnum>} [entityType] Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
+         * @param {string} [entityId] Filter on the id of the object that was mutated. Needs exactly one entityType
          * @param {GetAllAuditLogEntriesSystemActorEnum} [systemActor] Filter on the part of the system that performed the mutation
          * @param {boolean} [automated] Only mutations by the system (true), or leave them out (false)
          * @param {string} [fromDate] Filter on mutations recorded on or after this ISO date (inclusive)
@@ -10395,7 +10481,7 @@ export const AuditLogsApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getAllAuditLogEntries(actorId?: number, action?: GetAllAuditLogEntriesActionEnum, entityType?: GetAllAuditLogEntriesEntityTypeEnum, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedAuditLogEntryResponse>> {
+        async getAllAuditLogEntries(actorId?: number, action?: Array<GetAllAuditLogEntriesActionEnum>, entityType?: Array<GetAllAuditLogEntriesEntityTypeEnum>, entityId?: string, systemActor?: GetAllAuditLogEntriesSystemActorEnum, automated?: boolean, fromDate?: string, tillDate?: string, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedAuditLogEntryResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAllAuditLogEntries(actorId, action, entityType, entityId, systemActor, automated, fromDate, tillDate, take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['AuditLogsApi.getAllAuditLogEntries']?.[index]?.url;
@@ -10438,21 +10524,21 @@ export interface AuditLogsApiGetAllAuditLogEntriesRequest {
     readonly actorId?: number
 
     /**
-     * Filter on the recorded mutation
-     * @type {'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'}
+     * Filter on the recorded mutation (OR relation; repeat the parameter for several)
+     * @type {Array<'invoice.create' | 'invoice.update' | 'invoice.delete' | 'invoice_user.update' | 'invoice_user.delete' | 'seller_payout.create' | 'seller_payout.update' | 'seller_payout.delete' | 'payout_request.create' | 'payout_request.update_status' | 'write_off.create' | 'transaction.update' | 'transaction.delete' | 'transfer.create' | 'transfer.delete' | 'product.create' | 'product.update' | 'product.delete' | 'product_category.create' | 'product_category.update' | 'product_category.delete' | 'container.create' | 'container.update' | 'container.delete' | 'vat_group.create' | 'vat_group.update' | 'point_of_sale.create' | 'point_of_sale.update' | 'point_of_sale.unpair' | 'point_of_sale.delete' | 'point_of_sale.pair' | 'fine.handout' | 'fine.delete' | 'fine.delete_handout' | 'fine.waive' | 'fine_report.create' | 'fine_report.update' | 'fine_report.delete' | 'inactive_administrative_cost_report.create' | 'inactive_administrative_cost_report.update' | 'inactive_administrative_cost_report.delete' | 'payment_request.create' | 'payment_request.cancel' | 'payment_request.mark_fulfilled' | 'inactive_administrative_cost.create' | 'inactive_administrative_cost.delete' | 'role.create' | 'role.update' | 'role.delete' | 'role.add_permissions' | 'role.delete_permission' | 'role.assign' | 'role.unassign' | 'user.create' | 'user.update' | 'user.update_type' | 'user.delete' | 'user.set_authenticator' | 'user.delete_authenticator' | 'user.request_password_reset' | 'user.reset_password' | 'user.accept_tos' | 'user.update_settings' | 'user.update_notification_preference' | 'user.compute_wrapped' | 'organ.update_settings' | 'organ.update_members' | 'server_setting.update' | 'banner.create' | 'banner.update' | 'banner.delete' | 'terminal_payment.create' | 'terminal_payment.start' | 'terminal_payment.decline' | 'terminal_payment.cancel' | 'terminal_payment.settle' | 'stripe_deposit.create' | 'stripe_deposit.cancel' | 'stripe_deposit.settle' | 'payment_request.start' | 'payment_request.settle' | 'payment_request.settle_refused' | 'stripe_deposit.settle_failed' | 'terminal_payment.settle_failed' | 'payment_request.settle_failed'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
-    readonly action?: GetAllAuditLogEntriesActionEnum
+    readonly action?: Array<GetAllAuditLogEntriesActionEnum>
 
     /**
-     * Filter on the kind of object that was mutated
-     * @type {'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'}
+     * Filter on the kind of object that was mutated (OR relation; repeat the parameter for several)
+     * @type {Array<'Invoice' | 'InvoiceUser' | 'SellerPayout' | 'PayoutRequest' | 'WriteOff' | 'Transaction' | 'Transfer' | 'Product' | 'ProductCategory' | 'Container' | 'VatGroup' | 'PointOfSale' | 'Fine' | 'FineReport' | 'FineHandoutEvent' | 'UserFineGroup' | 'PaymentRequest' | 'InactiveAdministrativeCost' | 'InactiveAdministrativeCostReport' | 'Role' | 'User' | 'ServerSetting' | 'Banner' | 'TerminalPayment' | 'StripeDeposit'>}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
-    readonly entityType?: GetAllAuditLogEntriesEntityTypeEnum
+    readonly entityType?: Array<GetAllAuditLogEntriesEntityTypeEnum>
 
     /**
-     * Filter on the id of the object that was mutated
+     * Filter on the id of the object that was mutated. Needs exactly one entityType
      * @type {string}
      * @memberof AuditLogsApiGetAllAuditLogEntries
      */
@@ -28781,7 +28867,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -28888,7 +28974,7 @@ export const TransfersApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -29075,7 +29161,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {number} [take] How many transfers the endpoint should return
          * @param {number} [skip] How many transfers should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -29107,7 +29193,7 @@ export const TransfersApiFp = function(configuration?: Configuration) {
          * @param {string} [tillDate] End date for selected transfers (exclusive)
          * @param {number} [fromId] Filter transfers from this user ID
          * @param {number} [toId] Filter transfers to this user ID
-         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+         * @param {string} [category] Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -29292,7 +29378,7 @@ export interface TransfersApiGetAllTransfersRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
      * @type {string}
      * @memberof TransfersApiGetAllTransfers
      */
@@ -29362,7 +29448,7 @@ export interface TransfersApiGetTransferAggregateRequest {
     readonly toId?: number
 
     /**
-     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
+     * Restrict to a specific transfer category: deposit, payoutRequest, sellerPayout, invoice, creditInvoice, fine, waivedFines, writeOff, terminalPayment, paymentRequest, externalPaymentRequest, inactiveAdministrativeCost, manualCreation, manualDeletion, reversalCreation, reversalDeletion
      * @type {string}
      * @memberof TransfersApiGetTransferAggregate
      */
@@ -33500,7 +33586,7 @@ export interface UsersApiGetUsersFinancialMutationsRequest {
 
     /**
      * Only return mutations of these kinds (OR relation; repeat the parameter for several). &#x60;transaction&#x60; is a purchase, &#x60;transfer&#x60; is any transfer, and the other values are transfer categories. The filter applies before pagination, so the count reflects it.
-     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'manualCreation' | 'manualDeletion' | 'reversalCreation' | 'reversalDeletion'>}
+     * @type {Array<'transaction' | 'transfer' | 'deposit' | 'payoutRequest' | 'sellerPayout' | 'invoice' | 'creditInvoice' | 'fine' | 'waivedFines' | 'writeOff' | 'inactiveAdministrativeCost' | 'terminalPayment' | 'paymentRequest' | 'externalPaymentRequest' | 'manualCreation' | 'manualDeletion' | 'reversalCreation' | 'reversalDeletion'>}
      * @memberof UsersApiGetUsersFinancialMutations
      */
     readonly kind?: Array<GetUsersFinancialMutationsKindEnum>
@@ -34748,6 +34834,7 @@ export const GetUsersFinancialMutationsKindEnum = {
     InactiveAdministrativeCost: 'inactiveAdministrativeCost',
     TerminalPayment: 'terminalPayment',
     PaymentRequest: 'paymentRequest',
+    ExternalPaymentRequest: 'externalPaymentRequest',
     ManualCreation: 'manualCreation',
     ManualDeletion: 'manualDeletion',
     ReversalCreation: 'reversalCreation',
