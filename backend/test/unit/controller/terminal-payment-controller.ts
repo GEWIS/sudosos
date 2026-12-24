@@ -36,6 +36,7 @@ import TerminalPayment, { TerminalPaymentState } from '../../../src/entity/trans
 import TmpTransaction from '../../../src/entity/transactions/terminal/tmp-transaction';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
+import TerminalReaderClaim from '../../../src/entity/transactions/terminal/terminal-reader-claim';
 import User, { UserType } from '../../../src/entity/user/user';
 import Config from '../../../src/config';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
@@ -764,6 +765,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(readersProcessIntentStub).to.be.calledOnceWith(FAKE_READER_ID, {
         payment_intent: terminalPayment!.stripePaymentIntent.stripeId,
       });
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
       expect((await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id))!.getState())
         .to.equal(TerminalPaymentState.PROCESSING);
 
@@ -832,6 +834,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         message: 'Stripe terminal with ID "non-existing-terminal" not found.',
       });
       expect(readersProcessIntentStub).to.not.be.called;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: 'non-existing-terminal' })).to.equal(0);
     });
 
     it('should return HTTP 409 if the TerminalPayment is already paid', async () => {
@@ -887,6 +890,7 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(readersProcessIntentStub).to.be.calledOnceWith(FAKE_READER_ID, {
         payment_intent: terminalPayment!.stripePaymentIntent.stripeId,
       });
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
       expect((await new TerminalPaymentService().getTerminalPayment(terminalPayment!.id))!.getState())
         .to.equal(TerminalPaymentState.PROCESSING);
 
@@ -912,6 +916,40 @@ describe('TerminalPaymentController', async (): Promise<void> => {
         message: 'Terminal unavailable (is it in use?)',
       });
       expect(readersProcessIntentStub).to.not.be.called;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_UNAVAILABLE_READER_ID })).to.equal(0);
+    });
+
+    it('should return HTTP 409 if another start holds the reader claim', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      await ctx.connection.getRepository(TerminalReaderClaim).save(Object.assign(
+        new TerminalReaderClaim(),
+        {
+          stripeTerminalId: FAKE_READER_ID,
+          token: 'held-claim-token',
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      ));
+      try {
+        const res = await request(ctx.app)
+          .post(`/terminal-payments/${terminalPayment!.id}/start`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send({ stripeTerminalId: FAKE_READER_ID });
+
+        expect(res.status).to.equal(409);
+        expect(res.body).to.deep.equal({
+          code: 'TERMINAL_UNAVAILABLE',
+          message: 'Terminal unavailable (is it in use?)',
+        });
+        expect(readersProcessIntentStub).to.not.be.called;
+        expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(1);
+      } finally {
+        await ctx.connection.getRepository(TerminalReaderClaim)
+          .delete({ stripeTerminalId: FAKE_READER_ID });
+      }
     });
 
     it('should return HTTP 403 if the user is not allowed to start the terminal payment', async () => {

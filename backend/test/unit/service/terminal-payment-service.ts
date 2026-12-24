@@ -18,11 +18,16 @@
  *  @license
  */
 
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 import sinon from 'sinon';
 import { expect } from 'chai';
 import TerminalPaymentService from '../../../src/service/terminal-payment-service';
-import { InvalidStateTransitionError, NotFoundError } from '../../../src/errors';
+import {
+  InvalidStateTransitionError,
+  NotFoundError,
+  TerminalNotFoundError,
+  TerminalUnavailableError,
+} from '../../../src/errors';
 import { stubStripeClient } from '../../helpers/stripe-helpers';
 import TerminalPayment, {
   TerminalPaymentState,
@@ -47,6 +52,7 @@ import Transfer from '../../../src/entity/transactions/transfer';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
+import TerminalReaderClaim from '../../../src/entity/transactions/terminal/terminal-reader-claim';
 
 const FAKE_PAYMENT_INTENT = 'fake_payment_intent_for_testing_do_not_use';
 const FAKE_READER_ID = 'fake_reader_id_do_not_use';
@@ -66,6 +72,7 @@ describe('TerminalPaymentService', () => {
   let originalStripeKey: string | undefined;
   let paymentIntentsCreateStub: sinon.SinonStub;
   let paymentIntentsCancelStub: sinon.SinonStub;
+  let readersListStub: sinon.SinonStub;
   let readersProcessIntentStub: sinon.SinonStub;
   let readersCancelActionStub: sinon.SinonStub;
 
@@ -171,7 +178,7 @@ describe('TerminalPaymentService', () => {
       .resolves({ id: FAKE_PAYMENT_INTENT, client_secret: 'cs_fake' } as any);
     paymentIntentsCancelStub = stripe.paymentIntentsCancel
       .resolves({ id: FAKE_PAYMENT_INTENT, status: 'canceled' } as any);
-    stripe.readersList
+    readersListStub = stripe.readersList
       .resolves({ data: [{ id: FAKE_READER_ID, name: FAKE_READER_NAME, lastSeenAt: new Date(), available: true }] });
     readersProcessIntentStub = stripe.readersProcessPaymentIntent
       .resolves({ id: FAKE_READER_ID } as any);
@@ -180,9 +187,10 @@ describe('TerminalPaymentService', () => {
     stubs.push(stripe.factory);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     stubs.forEach((stub) => stub.restore());
     stubs.splice(0, stubs.length);
+    await TerminalReaderClaim.clear();
   });
 
   describe('#asTerminalPaymentResponse', () => {
@@ -561,6 +569,7 @@ describe('TerminalPaymentService', () => {
       expect(readersProcessIntentStub).to.be.calledOnceWith(FAKE_READER_ID, {
         payment_intent: ctxTerminalPayment?.stripePaymentIntent.stripeId,
       });
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
 
       const entry = await AuditLogEntry.findOne({
         where: { action: AuditAction.TERMINAL_PAYMENT_START, entityId: String(ctxTerminalPayment!.id) },
@@ -619,16 +628,18 @@ describe('TerminalPaymentService', () => {
       ).to.not.be.undefined;
 
       // readersListStub only knows about FAKE_READER_ID, so getSingleTerminal
-      // returns null for any other id.
+      // returns undefined for any other id.
       const unknownTerminalId = 'non_existent_reader_id';
       const service = new TerminalPaymentService();
       const promise = service.startTerminalPayment(ctxTerminalPayment!.id, {
         stripeTerminalId: unknownTerminalId,
       }, ctx.users[0]);
       await expect(promise).to.eventually.be.rejectedWith(
-        `Stripe Terminal with ID "${unknownTerminalId}" not found`,
+        TerminalNotFoundError,
+        `Stripe terminal with ID "${unknownTerminalId}" not found.`,
       );
       expect(readersProcessIntentStub).to.not.have.been.called;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: unknownTerminalId })).to.equal(0);
     });
 
     it('should not record the reader when Stripe fails to start the payment', async () => {
@@ -647,6 +658,243 @@ describe('TerminalPaymentService', () => {
       const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
       expect(dbTerminalPayment!.processedByTerminal).to.be.null;
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CREATED);
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
+    });
+
+    it('should reject a start while another start holds the reader claim', async () => {
+      const firstPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      const secondPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(firstPayment).to.not.be.undefined;
+      expect(secondPayment).to.not.be.undefined;
+
+      let releaseFirst!: () => void;
+      let firstStarted!: () => void;
+      const firstAtReader = new Promise<void>((resolve) => { firstStarted = resolve; });
+      readersProcessIntentStub.callsFake(() => {
+        firstStarted();
+        return new Promise<void>((resolve) => { releaseFirst = resolve; });
+      });
+
+      const service = new TerminalPaymentService();
+      const firstStart = service.startTerminalPayment(firstPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+      await firstAtReader;
+
+      const secondStart = service.startTerminalPayment(secondPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+      let secondError: unknown;
+      try {
+        await secondStart;
+      } catch (error) {
+        secondError = error;
+      }
+      expect(secondError).to.be.instanceOf(TerminalUnavailableError);
+      expect(readersProcessIntentStub).to.have.been.calledOnce;
+
+      releaseFirst();
+      const first = await firstStart;
+      expect(first.processedByTerminal).to.equal(FAKE_READER_ID);
+      const second = await service.getTerminalPayment(secondPayment!.id);
+      expect(second!.processedByTerminal).to.be.null;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
+
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(firstPayment!.id, { processedByTerminal: null });
+    });
+
+    it('should reject a start whose claim loses a database deadlock to another start', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const deadlock = Object.assign(new Error('Deadlock found when trying to get lock'), { code: 'ER_LOCK_DEADLOCK' });
+      stubs.push(sinon.stub(ctx.connection.manager, 'insert')
+        .rejects(new QueryFailedError('INSERT INTO `terminal_reader_claim`', [], deadlock)));
+
+      const promise = new TerminalPaymentService().startTerminalPayment(terminalPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+      await expect(promise).to.eventually.be.rejectedWith(TerminalUnavailableError);
+      expect(readersListStub).to.not.have.been.called;
+      expect(readersProcessIntentStub).to.not.have.been.called;
+    });
+
+    it('should start payments on different readers at the same time', async () => {
+      const otherReaderId = 'fake_other_reader_id_do_not_use';
+      readersListStub.resolves({
+        data: [
+          { id: FAKE_READER_ID, label: 'First reader', last_seen_at: Date.now(), action: null },
+          { id: otherReaderId, label: 'Second reader', last_seen_at: Date.now(), action: null },
+        ],
+      });
+      const firstPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      const secondPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(firstPayment).to.not.be.undefined;
+      expect(secondPayment).to.not.be.undefined;
+
+      let releaseFirst!: () => void;
+      let firstStarted!: () => void;
+      const firstAtReader = new Promise<void>((resolve) => { firstStarted = resolve; });
+      readersProcessIntentStub.callsFake((terminalId: string) => {
+        if (terminalId === FAKE_READER_ID) {
+          firstStarted();
+          return new Promise<void>((resolve) => { releaseFirst = resolve; });
+        }
+        return Promise.resolve();
+      });
+
+      const service = new TerminalPaymentService();
+      const firstStart = service.startTerminalPayment(firstPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+      await firstAtReader;
+
+      const second = await service.startTerminalPayment(secondPayment!.id, {
+        stripeTerminalId: otherReaderId,
+      }, ctx.users[0]);
+      expect(second.processedByTerminal).to.equal(otherReaderId);
+      expect((await service.getTerminalPayment(firstPayment!.id))!.processedByTerminal).to.be.null;
+
+      releaseFirst();
+      const first = await firstStart;
+      expect(first.processedByTerminal).to.equal(FAKE_READER_ID);
+      expect(readersProcessIntentStub).to.have.been.calledTwice;
+
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(firstPayment!.id, { processedByTerminal: null });
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(secondPayment!.id, { processedByTerminal: null });
+    });
+
+    it('should take over an expired claim', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+      await ctx.connection.getRepository(TerminalReaderClaim).save(Object.assign(
+        new TerminalReaderClaim(),
+        {
+          stripeTerminalId: FAKE_READER_ID,
+          token: 'expired-claim-token',
+          expiresAt: new Date(Date.now() - 1000),
+        },
+      ));
+
+      const service = new TerminalPaymentService();
+      const started = await service.startTerminalPayment(terminalPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+
+      expect(started.processedByTerminal).to.equal(FAKE_READER_ID);
+      expect(readersProcessIntentStub).to.be.calledOnce;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(terminalPayment!.id, { processedByTerminal: null });
+    });
+
+    it('should not release the claim that replaced an expired start', async () => {
+      const firstPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      const secondPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.DECLINED,
+      );
+      expect(firstPayment).to.not.be.undefined;
+      expect(secondPayment).to.not.be.undefined;
+
+      let releaseFirst!: () => void;
+      let releaseSecond!: () => void;
+      let firstStarted!: () => void;
+      let secondStarted!: () => void;
+      const firstAtReader = new Promise<void>((resolve) => { firstStarted = resolve; });
+      const secondAtReader = new Promise<void>((resolve) => { secondStarted = resolve; });
+      let calls = 0;
+      readersProcessIntentStub.callsFake(() => {
+        calls += 1;
+        if (calls === 1) {
+          firstStarted();
+          return new Promise<void>((resolve) => { releaseFirst = resolve; });
+        }
+        secondStarted();
+        return new Promise<void>((resolve) => { releaseSecond = resolve; });
+      });
+
+      const service = new TerminalPaymentService();
+      const firstStart = service.startTerminalPayment(firstPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+      await firstAtReader;
+
+      await ctx.connection.getRepository(TerminalReaderClaim).update(
+        { stripeTerminalId: FAKE_READER_ID },
+        { expiresAt: new Date(Date.now() - 1000) },
+      );
+      const secondStart = service.startTerminalPayment(secondPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+      await secondAtReader;
+
+      const newerClaim = await ctx.connection.getRepository(TerminalReaderClaim)
+        .findOneBy({ stripeTerminalId: FAKE_READER_ID });
+      expect(newerClaim).to.not.be.null;
+
+      releaseFirst();
+      await firstStart;
+      const claimAfterLateRelease = await ctx.connection.getRepository(TerminalReaderClaim)
+        .findOneBy({ stripeTerminalId: FAKE_READER_ID });
+      expect(claimAfterLateRelease).to.not.be.null;
+      expect(claimAfterLateRelease!.token).to.equal(newerClaim!.token);
+
+      releaseSecond();
+      await secondStart;
+      expect(await ctx.connection.getRepository(TerminalReaderClaim)
+        .findOneBy({ stripeTerminalId: FAKE_READER_ID })).to.be.null;
+
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(firstPayment!.id, { processedByTerminal: null });
+      await ctx.connection.getRepository(TerminalPayment)
+        .update(secondPayment!.id, { processedByTerminal: null });
+    });
+
+    it('should reject when Stripe reports the terminal in use', async () => {
+      readersListStub.resolves({
+        data: [{
+          id: FAKE_READER_ID,
+          label: 'Busy reader',
+          last_seen_at: Date.now(),
+          action: { status: 'in_progress' },
+        }],
+      });
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const service = new TerminalPaymentService();
+      const promise = service.startTerminalPayment(terminalPayment!.id, {
+        stripeTerminalId: FAKE_READER_ID,
+      }, ctx.users[0]);
+      let error: unknown;
+      try {
+        await promise;
+      } catch (caught) {
+        error = caught;
+      }
+
+      expect(error).to.be.instanceOf(TerminalUnavailableError);
+      expect(readersProcessIntentStub).to.not.have.been.called;
+      expect(await TerminalReaderClaim.countBy({ stripeTerminalId: FAKE_READER_ID })).to.equal(0);
     });
   });
 
