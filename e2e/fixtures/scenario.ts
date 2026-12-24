@@ -1193,6 +1193,14 @@ export const scenario = {
       String(params.entityId),
     ]);
   },
+
+  arrangeAuditEntries(entries: readonly AuditEntryInput[]) {
+    return runScenario<ArrangedAuditEntriesResult>([
+      'arrange-audit-entries',
+      '--entries',
+      JSON.stringify(entries),
+    ]);
+  },
 };
 
 export interface ArrangedPayoutRequestResult {
@@ -1407,6 +1415,19 @@ export interface InspectedCatalogResult {
     name: string;
     parentId: number | null;
   } | null;
+}
+
+export type AuditEntryInput = {
+  action: string;
+  entityType: string;
+  entityId?: string | number;
+  changes?: Readonly<Record<string, unknown>>;
+  at: string;
+} & ({ actorId: number } | { systemActor: string } | { removedAccount: string });
+
+export interface ArrangedAuditEntriesResult {
+  ok: true;
+  ids: number[];
 }
 
 export interface ArrangedTillSalesResult {
