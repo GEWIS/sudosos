@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { usePdfDownload, type PdfEntityKind } from '../hooks/usePdfDownload';
-import { AccountPicker } from './AccountPicker';
+import { AccountPicker } from '../../../lib/AccountPicker';
 import { CorrectionDialog } from './CorrectionDialog';
 import { DeleteTransactionDialog } from './DeleteTransactionDialog';
 import { DeleteTransferDialog } from './DeleteTransferDialog';
@@ -174,6 +174,7 @@ describe('AccountPicker', () => {
       <AccountPicker
         allowedTypes={['MEMBER', 'LOCAL_USER']}
         enabled
+        keyPrefix="transactions-transfers"
         excludeIds={[2]}
         label="Buyer"
         onChange={onChange}
@@ -204,6 +205,7 @@ describe('AccountPicker', () => {
       <AccountPicker
         allowedTypes={['MEMBER']}
         enabled
+        keyPrefix="transactions-transfers"
         label="Buyer"
         onChange={onChange}
         selectedLabel="Fallback"
@@ -214,7 +216,7 @@ describe('AccountPicker', () => {
     expect(errored.value).toBe('Fallback');
     const refetch = vi.fn();
     apiMocks.useAccountLookup.mockReturnValue({ ...failed(new Error('boom')), refetch });
-    await render(<AccountPicker allowedTypes={['MEMBER']} enabled label="Buyer" onChange={onChange} value={99} />);
+    await render(<AccountPicker allowedTypes={['MEMBER']} enabled keyPrefix="transactions-transfers" label="Buyer" onChange={onChange} value={99} />);
     expect(inputByLabel('Buyer').value).toBe('#99');
     await act(async () => inputByLabel('Buyer').click());
     expect(document.body.textContent).toContain('Could not load accounts.');
@@ -229,20 +231,20 @@ describe('AccountPicker', () => {
       refetch: vi.fn(),
     });
     await render(
-      <AccountPicker allowedTypes={['MEMBER']} enabled label="Buyer" onChange={onChange} value={undefined} />,
+      <AccountPicker allowedTypes={['MEMBER']} enabled keyPrefix="transactions-transfers" label="Buyer" onChange={onChange} value={undefined} />,
     );
     await act(async () => inputByLabel('Buyer').click());
     expect(document.body.textContent).toContain('Loading accounts');
 
     apiMocks.useAccountLookup.mockReturnValue(loaded([]));
     await render(
-      <AccountPicker allowedTypes={['MEMBER']} enabled label="Buyer" onChange={onChange} value={undefined} />,
+      <AccountPicker allowedTypes={['MEMBER']} enabled keyPrefix="transactions-transfers" label="Buyer" onChange={onChange} value={undefined} />,
     );
     await act(async () => inputByLabel('Buyer').click());
     expect(document.body.textContent).toContain('No matching accounts.');
 
     await render(
-      <AccountPicker allowedTypes={['MEMBER']} enabled={false} label="Buyer" onChange={onChange} value={undefined} />,
+      <AccountPicker allowedTypes={['MEMBER']} enabled={false} keyPrefix="transactions-transfers" label="Buyer" onChange={onChange} value={undefined} />,
     );
     const disabled = inputByLabel('Buyer');
     await act(async () => disabled.click());

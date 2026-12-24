@@ -16,7 +16,7 @@ import { Link } from '@tanstack/react-router';
 import { Download, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
-import { formatDateOnly, formatDateTime, userFullName } from '../hooks/format.pure';
+import { formatDateOnly, formatDateTime, userFullName } from '../../../lib/format.pure';
 import {
   canDeleteTransfer,
   isReversal,

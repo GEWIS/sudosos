@@ -7,7 +7,7 @@ import { crumbKey } from '../../../layouts/breadcrumb.pure';
 import { DeleteTransferDialog } from '../components/DeleteTransferDialog';
 import { TransferDetailContent, type TransferDetailState } from '../components/TransferDetailContent';
 import { isNotFoundResponse } from '../hooks/correction.pure';
-import { parsePositiveId, userFullName } from '../hooks/format.pure';
+import { parsePositiveId, userFullName } from '../../../lib/format.pure';
 import { useHistoryNames } from '../hooks/useHistoryNames';
 import { usePdfDownload } from '../hooks/usePdfDownload';
 

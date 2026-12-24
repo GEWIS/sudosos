@@ -1,5 +1,5 @@
 import { useProductRevisions, useSession, useUsersById, type AuditLogEntryResponse } from '@sudosos/api';
-import { userFullName } from './format.pure';
+import { userFullName } from '../../../lib/format.pure';
 import { historyReferences, productKey, type HistoryNames } from './history.pure';
 
 export function useHistoryNames(

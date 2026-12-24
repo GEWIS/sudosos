@@ -3,7 +3,7 @@ import { Alert, Button, Dialog, DialogContent, DialogDescription, DialogHeader, 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { transactionMutationReason } from '../hooks/correction.pure';
-import { formatEurosFromCents, userFullName } from '../hooks/format.pure';
+import { formatEurosFromCents, userFullName } from '../../../lib/format.pure';
 import { SellerPayoutWarnings, type SellerPayoutWarningGroup } from './SellerPayoutWarnings';
 
 export interface DeleteTransactionDialogProps {

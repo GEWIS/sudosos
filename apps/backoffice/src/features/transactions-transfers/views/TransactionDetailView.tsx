@@ -23,7 +23,7 @@ import {
   type TransactionDetailState,
 } from '../components/TransactionDetailContent';
 import { isNotFoundResponse, transactionSellerIds } from '../hooks/correction.pure';
-import { parsePositiveId, userFullName } from '../hooks/format.pure';
+import { parsePositiveId, userFullName } from '../../../lib/format.pure';
 import type { SellerPayoutWarningGroup } from '../components/SellerPayoutWarnings';
 import { productKey } from '../hooks/history.pure';
 import { useHistoryNames } from '../hooks/useHistoryNames';

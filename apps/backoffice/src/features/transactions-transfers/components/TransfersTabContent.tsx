@@ -23,7 +23,7 @@ import {
 } from '../../../layouts/breadcrumb.pure';
 import { DateRangeFields } from '../../../lib/DateRangeFields';
 import { parseInstant } from '../../../lib/period.pure';
-import { formatDateTime, formatExactTime, searchRecord, userFullName } from '../hooks/format.pure';
+import { formatDateTime, formatExactTime, searchRecord, userFullName } from '../../../lib/format.pure';
 import { TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 import {
   hasActiveTransferFilters,
@@ -34,7 +34,7 @@ import {
 } from '../hooks/searchParams.pure';
 import { summaryGroups, summaryTotals } from '../hooks/summary.pure';
 import { transferCategory } from '../hooks/transferCategory.pure';
-import { AccountPicker } from './AccountPicker';
+import { AccountPicker } from '../../../lib/AccountPicker';
 
 export type TransfersListState = 'loading' | 'error' | 'loaded';
 export type SummaryListState = 'loading' | 'error' | 'loaded';
@@ -350,6 +350,7 @@ export function TransfersTabContent({
             />
             {canListUsers ? (
               <AccountPicker
+                keyPrefix="transactions-transfers"
                 allowedTypes={TRANSFER_ACCOUNT_TYPES}
                 className="min-w-36 flex-1"
                 enabled={canListUsers}
@@ -362,6 +363,7 @@ export function TransfersTabContent({
             ) : null}
             {canListUsers ? (
               <AccountPicker
+                keyPrefix="transactions-transfers"
                 allowedTypes={TRANSFER_ACCOUNT_TYPES}
                 className="min-w-36 flex-1"
                 enabled={canListUsers}

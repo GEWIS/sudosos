@@ -14,7 +14,7 @@ import {
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { formatEurosFromCents } from '../hooks/format.pure';
+import { formatEurosFromCents } from '../../../lib/format.pure';
 import {
   mapTransferError,
   parseEurosToCents,
@@ -23,7 +23,7 @@ import {
   type TransferDirection,
   type TransferFormValues,
 } from '../hooks/transferForm.pure';
-import { AccountPicker } from './AccountPicker';
+import { AccountPicker } from '../../../lib/AccountPicker';
 
 export interface NewTransferDialogProps {
   canListUsers: boolean;
@@ -132,6 +132,7 @@ export function NewTransferDialog({ canListUsers, onClose, onCreate }: NewTransf
           {direction === 'debit' || direction === 'between' ? (
             <div className="flex flex-col gap-1.5">
               <AccountPicker
+                keyPrefix="transactions-transfers"
                 allowedTypes={allowedTypes}
                 enabled={canListUsers}
                 excludeIds={toId !== undefined ? [toId] : []}
@@ -158,6 +159,7 @@ export function NewTransferDialog({ canListUsers, onClose, onCreate }: NewTransf
           {direction === 'credit' || direction === 'between' ? (
             <div className="flex flex-col gap-1.5">
               <AccountPicker
+                keyPrefix="transactions-transfers"
                 allowedTypes={allowedTypes}
                 enabled={canListUsers}
                 excludeIds={fromId !== undefined ? [fromId] : []}

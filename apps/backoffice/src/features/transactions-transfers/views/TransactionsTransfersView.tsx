@@ -21,7 +21,7 @@ import { TransfersTabContent } from '../components/TransfersTabContent';
 import { TransactionsTabContent } from '../components/TransactionsTabContent';
 import { TransactionsTransfersWorkspaceContent } from '../components/TransactionsTransfersWorkspaceContent';
 import { NewTransferDialog } from '../components/NewTransferDialog';
-import { searchRecord, userFullName } from '../hooks/format.pure';
+import { searchRecord, userFullName } from '../../../lib/format.pure';
 import {
   availableTransactionsTransfersTabs,
   parseTransactionsTransfersSearch,

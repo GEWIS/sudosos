@@ -1,17 +1,20 @@
 import { useAccountLookup } from '@sudosos/api';
-import { Combobox } from '@sudosos/ui';
+import { Combobox, type ComboboxStatus } from '@sudosos/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { userFullName } from '../hooks/format.pure';
+import { userFullName } from './format.pure';
 
 export interface AccountPickerProps {
+  keyPrefix: string;
   label: string;
   value: number | undefined;
   onChange: (id: number | undefined) => void;
   onPickUser?: (user: { id: number; label: string }) => void;
   enabled: boolean;
-  allowedTypes: readonly string[];
+  allowedTypes?: readonly string[];
   excludeIds?: readonly number[];
+  includeClosed?: boolean;
+  searchOnly?: boolean;
   selectedLabel?: string;
   placeholder?: string;
   id?: string;
@@ -19,6 +22,7 @@ export interface AccountPickerProps {
 }
 
 export function AccountPicker({
+  keyPrefix,
   label,
   value,
   onChange,
@@ -26,29 +30,52 @@ export function AccountPicker({
   enabled,
   allowedTypes,
   excludeIds = [],
+  includeClosed = false,
+  searchOnly = false,
   selectedLabel,
   placeholder,
   id,
   className,
 }: AccountPickerProps) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
+  const { t } = useTranslation(undefined, { keyPrefix });
   const [search, setSearch] = useState('');
   const [text, setText] = useState('');
-  const query = useAccountLookup(search, enabled);
-  const users = query.data?.records ?? [];
+  const [seenValue, setSeenValue] = useState(value);
+  if (seenValue !== value) {
+    setSeenValue(value);
+    if (value !== undefined) {
+      setText('');
+      if (searchOnly) setSearch('');
+    }
+  }
+
+  const asks = enabled && (!searchOnly || search.trim() !== '');
+  const open = useAccountLookup(search, asks);
+  const closed = useAccountLookup(search, asks && includeClosed, true);
+  const queries = includeClosed ? [open, closed] : [open];
+  const users = [
+    ...(open.data?.records ?? []).filter((user) => !user.deleted),
+    ...(includeClosed ? (closed.data?.records ?? []) : []),
+  ];
   const eligible = users.filter(
     (user) =>
-      !user.deleted && (user.type === undefined || allowedTypes.includes(user.type)) && !excludeIds.includes(user.id),
+      (user.type === undefined || !allowedTypes || allowedTypes.includes(user.type)) &&
+      !excludeIds.includes(user.id),
   );
   const options = eligible.map((user) => ({
     value: String(user.id),
     label: userFullName(user),
+    description: user.deleted ? t('pickers.closed') : undefined,
   }));
   const selected = value !== undefined ? eligible.find((user) => user.id === value) : undefined;
   const derived =
     selected !== undefined ? userFullName(selected) : (selectedLabel ?? (value !== undefined ? `#${value}` : ''));
   const inputValue = text !== '' ? text : derived;
-  const status = !enabled ? 'idle' : query.isError ? 'error' : query.isPending ? 'loading' : 'ready';
+
+  let status: ComboboxStatus = 'ready';
+  if (!asks) status = 'idle';
+  else if (queries.some((query) => query.isError)) status = 'error';
+  else if (queries.some((query) => query.isPending)) status = 'loading';
 
   return (
     <Combobox
@@ -61,9 +88,12 @@ export function AccountPicker({
       loadingText={t('pickers.loading')}
       onInputChange={(next) => {
         setText(next);
-        setSearch(next);
+        const alreadyFound = options.some((option) => option.label === next);
+        if (!searchOnly || !alreadyFound) setSearch(next);
       }}
-      onRetry={() => void query.refetch()}
+      onRetry={() => {
+        for (const query of queries) void query.refetch();
+      }}
       onValueChange={(next) => {
         if (next === null) {
           setText('');

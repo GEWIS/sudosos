@@ -36,9 +36,9 @@ import {
   unavailableQuantityKeys,
   type CorrectionLine,
 } from '../hooks/correction.pure';
-import { formatEurosFromCents, userFullName } from '../hooks/format.pure';
+import { formatEurosFromCents, userFullName } from '../../../lib/format.pure';
 import { BUYER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
-import { AccountPicker } from './AccountPicker';
+import { AccountPicker } from '../../../lib/AccountPicker';
 import { SellerPayoutWarnings, type SellerPayoutWarningGroup } from './SellerPayoutWarnings';
 
 export interface CorrectionDialogProps {
@@ -244,6 +244,7 @@ export function CorrectionDialog({
         <div className="flex flex-col gap-1.5">
           {canListUsers ? (
             <AccountPicker
+              keyPrefix="transactions-transfers"
               allowedTypes={BUYER_ACCOUNT_TYPES}
               enabled={canListUsers}
               excludeIds={sellers}

@@ -21,7 +21,7 @@ import {
 import { Download, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatDateTime, formatEurosFromCents, userFullName } from '../hooks/format.pure';
+import { formatDateTime, formatEurosFromCents, userFullName } from '../../../lib/format.pure';
 import { hasInvoicedRows } from '../hooks/correction.pure';
 import type { HistoryNames } from '../hooks/history.pure';
 import { HistoryCard, type HistoryState } from './HistoryCard';
