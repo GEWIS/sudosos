@@ -51,20 +51,27 @@ export interface PointOfSaleDetailContentProps {
 const TITLE =
   'min-w-0 text-2xl font-bold leading-tight tracking-[-0.025em] wrap-anywhere text-foreground sm:text-3xl';
 
+const FITTED = 'lg:min-h-0 lg:flex-1';
+const SCROLL_PANEL = 'relative rounded-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto';
+
 function DetailSkeleton() {
   const { t } = useTranslation();
 
   return (
-    <div aria-busy="true" className="flex flex-col gap-4" data-testid="pos-detail-skeleton">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
+    <div
+      aria-busy="true"
+      className={cn('flex flex-col gap-4', FITTED)}
+      data-testid="pos-detail-skeleton"
+    >
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
         <h1 className={TITLE}>
           <span className="sr-only">{t('points-of-sale.title')}</span>
           <Skeleton className="block h-[1lh] w-56" />
         </h1>
         <Skeleton className="h-6 w-24 rounded-full" />
       </header>
-      <div>
-        <div className="flex items-center gap-1 border-b border-border">
+      <div className={cn('flex flex-col', FITTED)}>
+        <div className="flex shrink-0 items-center gap-1 border-b border-border">
           <span className="-mb-px border-b-2 border-foreground px-3.5 py-2.5 text-sm font-medium text-foreground">
             {t('points-of-sale.detail.tabs.overview')}
           </span>
@@ -72,7 +79,12 @@ function DetailSkeleton() {
             {t('points-of-sale.detail.tabs.associates')}
           </span>
         </div>
-        <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div
+          className={cn(
+            'mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start',
+            SCROLL_PANEL,
+          )}
+        >
           <Card>
             <CardHeader className="flex min-h-17 flex-row items-center pb-3">
               <CardTitle>{t('points-of-sale.containers.title')}</CardTitle>
@@ -93,13 +105,13 @@ function DetailSkeleton() {
             <CardHeader className="flex min-h-17 flex-row items-center pb-3">
               <CardTitle>{t('points-of-sale.settings.title')}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4 pb-5">
+            <CardContent className="space-y-3 pb-5">
               <div className="space-y-1.5">
                 <Skeleton className="h-4 w-14" />
                 <Skeleton className="h-9 w-full rounded-lg" />
               </div>
               {[0, 1, 2].map((row) => (
-                <div className="space-y-2 border-t border-border/70 pt-4" key={row}>
+                <div className="space-y-2 border-t border-border/70 pt-3" key={row}>
                   <Skeleton className="h-4 w-44" />
                   <Skeleton className="h-3 w-full" />
                 </div>
@@ -130,7 +142,7 @@ export function PointOfSaleDetailContent({
   const currentKey = target ? crumbKey(target) : undefined;
   const trail = useBackofficeBreadcrumbTrail(root, currentKey);
   const activeTab = tabs.includes(search.tab) ? search.tab : 'overview';
-  const fit = state === 'loaded' && activeTab === 'transactions';
+  const fit = state === 'loaded' || state === 'loading';
   const nextTrail =
     pointOfSale && target
       ? extendBreadcrumbTrail(trail, {
@@ -142,7 +154,7 @@ export function PointOfSaleDetailContent({
 
   return (
     <div
-      className={cn('flex flex-col gap-3', fit && 'lg:min-h-0 lg:flex-1')}
+      className={cn('flex flex-col gap-3', fit && FITTED)}
       data-testid="pos-detail"
       data-viewport-fit={fit ? '' : undefined}
     >
@@ -168,7 +180,7 @@ export function PointOfSaleDetailContent({
           title={t('points-of-sale.detail.notFoundTitle')}
         />
       ) : (
-        <div className={cn('flex flex-col gap-4', fit && 'lg:min-h-0 lg:flex-1')}>
+        <div className={cn('flex flex-col gap-4', FITTED)}>
           <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:min-h-10">
             <h1 className={TITLE}>{pointOfSale.name}</h1>
             <Badge variant="neutral">
@@ -193,7 +205,7 @@ export function PointOfSaleDetailContent({
             </span>
           </header>
           <Tabs
-            className={cn(fit && 'lg:min-h-0 lg:flex-1')}
+            className={FITTED}
             onValueChange={(value) => {
               const next = tabs.find((entry) => entry === value);
               if (next) onTabChange(next);
@@ -210,7 +222,8 @@ export function PointOfSaleDetailContent({
             </TabsList>
             {tabs.map((entry) => (
               <TabsContent
-                className={cn(entry === 'transactions' && 'flex flex-col lg:min-h-0 lg:flex-1')}
+                className={entry === 'transactions' ? cn('flex flex-col', FITTED) : SCROLL_PANEL}
+                data-testid={`pos-${entry}-panel`}
                 key={entry}
                 value={entry}
               >

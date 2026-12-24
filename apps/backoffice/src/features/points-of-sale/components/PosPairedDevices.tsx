@@ -1,6 +1,10 @@
 import {
   Alert,
   Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -42,32 +46,36 @@ export function PosPairedDevices({ name, disabled, isUnpairing, onUnpair }: PosP
   }
 
   return (
-    <section aria-labelledby={titleId} className="space-y-3 border-t border-border/70 pt-4">
-      <h3 className="text-sm font-medium text-foreground" id={titleId}>
-        {t('points-of-sale.unpair.title')}
-      </h3>
-      {error ? (
-        <Alert variant="destructive">{t(`points-of-sale.errors.${posErrorKey(error)}`)}</Alert>
-      ) : null}
-      <div className="flex items-center justify-between gap-3">
-        <p
-          className={
-            unpaired ? 'text-xs font-medium text-success' : 'text-xs text-muted-foreground'
-          }
-          role="status"
-        >
-          {unpaired ? t('points-of-sale.unpair.done') : t('points-of-sale.unpair.hint')}
-        </p>
-        <Button
-          className="shrink-0"
-          disabled={disabled || isUnpairing}
-          onClick={askConfirmation}
-          size="sm"
-          variant="outline"
-        >
-          {t('points-of-sale.actions.unpair')}
-        </Button>
-      </div>
+    <section aria-labelledby={titleId} className="max-lg:order-last">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle id={titleId}>{t('points-of-sale.unpair.title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 pb-5">
+          {error ? (
+            <Alert variant="destructive">{t(`points-of-sale.errors.${posErrorKey(error)}`)}</Alert>
+          ) : null}
+          <div className="flex items-center justify-between gap-3">
+            <p
+              className={
+                unpaired ? 'text-xs font-medium text-success' : 'text-xs text-muted-foreground'
+              }
+              role="status"
+            >
+              {unpaired ? t('points-of-sale.unpair.done') : t('points-of-sale.unpair.hint')}
+            </p>
+            <Button
+              className="shrink-0"
+              disabled={disabled || isUnpairing}
+              onClick={askConfirmation}
+              size="sm"
+              variant="outline"
+            >
+              {t('points-of-sale.actions.unpair')}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <Dialog onOpenChange={setConfirmOpen} open={confirmOpen}>
         <DialogContent closeLabel={t('points-of-sale.actions.cancel')}>

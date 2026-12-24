@@ -421,6 +421,56 @@ async function expectRowsScrollInsideShell(canvas: ReturnType<typeof within>) {
   await expect(next.bottom).toBeLessThanOrEqual(doc.clientHeight);
 }
 
+export const OverviewShellFit: Story = {
+  parameters: { layout: 'fullscreen', shellFrame: true },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: 'Delete point of sale' })).toBeVisible();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+    const panel = canvas.getByTestId('pos-overview-panel');
+    await expect(panel.scrollHeight).toBe(panel.clientHeight);
+    await expect(canvas.getByTestId('pos-settings').getBoundingClientRect().top).toBeCloseTo(
+      canvas.getByTestId('pos-containers').getBoundingClientRect().top,
+      0,
+    );
+  },
+};
+
+export const OverviewWithManyContainersScrollsInsideShell: Story = {
+  parameters: { layout: 'fullscreen', shellFrame: true, maintenanceActive: true },
+  args: overview({
+    pointOfSale: {
+      ...POINT_OF_SALE,
+      containers: Array.from({ length: 30 }, (_, index) => ({
+        ...POINT_OF_SALE.containers[0]!,
+        id: index + 1,
+        name: `Container ${index + 1}`,
+      })),
+    },
+  }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole('button', { name: 'Remove Container 30' }),
+    ).toBeInTheDocument();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+    const panel = canvas.getByTestId('pos-overview-panel');
+    await expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    await expect(panel.scrollWidth).toBe(panel.clientWidth);
+    await expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(doc.clientHeight);
+  },
+};
+
+export const LoadingShellFit: Story = {
+  parameters: { layout: 'fullscreen', shellFrame: true },
+  args: { state: 'loading', pointOfSale: undefined },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId('pos-detail-skeleton')).toBeVisible();
+    const doc = document.documentElement;
+    await expect(doc.scrollHeight).toBe(doc.clientHeight);
+  },
+};
+
 export const TransactionsShellFit: Story = {
   parameters: { layout: 'fullscreen', shellFrame: true },
   args: FULL_PAGE,

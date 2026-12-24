@@ -156,55 +156,65 @@ export function PosOverviewTab({
         noValidate
         onSubmit={(event) => void submit(event)}
       >
-        <Card className="min-w-0" data-testid="pos-containers">
-          <CardHeader className="flex min-h-17 flex-row flex-wrap items-center justify-between gap-3 pb-3">
-            <CardTitle>
-              {t('points-of-sale.containers.title')}
-              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
-                {values.containers.length}
-              </span>
-            </CardTitle>
-            {values.containers.length > 0 ? addButton : null}
-          </CardHeader>
-          <CardContent className="pb-5">
-            {values.containers.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  {t('points-of-sale.containers.empty')}
-                </p>
-                {addButton}
+        <div className="contents lg:grid lg:min-w-0 lg:gap-5">
+          <Card className="min-w-0" data-testid="pos-containers">
+            <CardHeader className="flex min-h-17 flex-row flex-wrap items-center justify-between gap-3 pb-3">
+              <CardTitle>
+                {t('points-of-sale.containers.title')}
+                <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
+                  {values.containers.length}
+                </span>
+              </CardTitle>
+              {values.containers.length > 0 ? addButton : null}
+            </CardHeader>
+            <CardContent className="pb-5">
+              {values.containers.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 py-8 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {t('points-of-sale.containers.empty')}
+                  </p>
+                  {addButton}
+                </div>
+              ) : (
+                <PosContainerList
+                  canEdit={canEdit}
+                  canOpenContainers={canListContainers}
+                  canOpenProducts={canOpenProducts}
+                  canEditContainer={canEditContainer}
+                  containers={values.containers}
+                  disabled={isSaving}
+                  onRemove={(container) =>
+                    edit({ containers: toggleContainer(values.containers, container) })
+                  }
+                  onToggleOpen={onToggleContainer}
+                  openIds={openContainerIds}
+                  trail={trail}
+                />
+              )}
+              <div className="mt-3 space-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                <p>{t('points-of-sale.containers.revenueNote')}</p>
+                {canEdit && !canListContainers ? (
+                  <p>{t('points-of-sale.containers.noPermission')}</p>
+                ) : null}
               </div>
-            ) : (
-              <PosContainerList
-                canEdit={canEdit}
-                canOpenContainers={canListContainers}
-                canOpenProducts={canOpenProducts}
-                canEditContainer={canEditContainer}
-                containers={values.containers}
-                disabled={isSaving}
-                onRemove={(container) =>
-                  edit({ containers: toggleContainer(values.containers, container) })
-                }
-                onToggleOpen={onToggleContainer}
-                openIds={openContainerIds}
-                trail={trail}
-              />
-            )}
-            <div className="mt-3 space-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-              <p>{t('points-of-sale.containers.revenueNote')}</p>
-              {canEdit && !canListContainers ? (
-                <p>{t('points-of-sale.containers.noPermission')}</p>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+          {canEdit ? (
+            <PosPairedDevices
+              disabled={isDeleting}
+              isUnpairing={isUnpairing}
+              name={pointOfSale.name}
+              onUnpair={onUnpair}
+            />
+          ) : null}
+        </div>
 
-        <aside className="lg:sticky lg:top-6">
+        <aside aria-labelledby={`${id}-settings`} className="lg:sticky lg:top-0">
           <Card data-testid="pos-settings">
             <CardHeader className="flex min-h-17 flex-row items-center pb-3">
-              <CardTitle>{t('points-of-sale.settings.title')}</CardTitle>
+              <CardTitle id={`${id}-settings`}>{t('points-of-sale.settings.title')}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4 pb-5">
+            <CardContent className="space-y-3 pb-5">
               <FormField
                 error={nameError ? t(`points-of-sale.validation.${nameError}`) : undefined}
                 id={`${id}-name`}
@@ -224,7 +234,7 @@ export function PosOverviewTab({
                 />
               </FormField>
 
-              <div className="border-t border-border/70 pt-4">
+              <div className="border-t border-border/70 pt-3">
                 <ModeCheckbox
                   checked={values.useAuthentication}
                   disabled={!canEdit || isSaving}
@@ -234,7 +244,7 @@ export function PosOverviewTab({
 
               <section
                 aria-labelledby={`${id}-roles`}
-                className="space-y-1.5 border-t border-border/70 pt-4"
+                className="space-y-1.5 border-t border-border/70 pt-3"
               >
                 <h3 className="text-sm font-medium text-foreground" id={`${id}-roles`}>
                   {t('points-of-sale.roles.title')}
@@ -272,7 +282,7 @@ export function PosOverviewTab({
 
               {theme ? (
                 <Collapse open={!values.useAuthentication}>
-                  <dl className="flex items-center justify-between gap-3 border-t border-border/70 pt-4 text-sm">
+                  <dl className="flex items-center justify-between gap-3 border-t border-border/70 pt-3 text-sm">
                     <dt className="text-muted-foreground">{t('points-of-sale.settings.theme')}</dt>
                     <dd className="flex min-w-0 items-center gap-2 text-foreground">
                       <span className="flex" data-theme={theme}>
@@ -288,7 +298,7 @@ export function PosOverviewTab({
               ) : null}
 
               {canEdit ? (
-                <div className="space-y-3 border-t border-border/70 pt-4">
+                <div className="space-y-3 border-t border-border/70 pt-3">
                   {saveError ? (
                     <Alert variant="destructive">
                       {t(`points-of-sale.errors.${posErrorKey(saveError)}`)}
@@ -321,17 +331,8 @@ export function PosOverviewTab({
                 </div>
               ) : null}
 
-              {canEdit ? (
-                <PosPairedDevices
-                  disabled={isDeleting}
-                  isUnpairing={isUnpairing}
-                  name={pointOfSale.name}
-                  onUnpair={onUnpair}
-                />
-              ) : null}
-
               {canDelete ? (
-                <div className="space-y-3 border-t border-border/70 pt-4">
+                <div className="space-y-3 border-t border-border/70 pt-3">
                   {deleteError ? (
                     <Alert variant="destructive">
                       {t(`points-of-sale.errors.${posErrorKey(deleteError)}`)}
