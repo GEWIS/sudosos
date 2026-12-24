@@ -22,7 +22,6 @@
  * @module stripe
  */
 
-import { createHash } from 'crypto';
 import Stripe from 'stripe';
 import { Dinero } from 'dinero.js';
 import User from '../entity/user/user';
@@ -59,6 +58,7 @@ import {
   hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentProcessing,
 } from '../helpers/payment-intent-state';
 import { getConfiguredLogger } from '../helpers/logging';
+import { hashIdempotencyKey } from '../helpers/idempotency-key';
 
 export { STRIPE_API_VERSION };
 
@@ -560,12 +560,6 @@ export default class StripeService extends WithManager {
     return paymentIntent;
   }
 
-  private static hashIdempotencyKey(idempotencyKey: string): string {
-    // Store a fixed lowercase hex digest so MariaDB's case-insensitive collation never
-    // collapses distinct keys like "Abc" and "abc".
-    return createHash('sha256').update(idempotencyKey).digest('hex');
-  }
-
   private static async saveDeposit(
     manager: EntityManager,
     stripePaymentIntent: StripePaymentIntent,
@@ -597,7 +591,7 @@ export default class StripeService extends WithManager {
     user: User, amount: Dinero, metadata?: Record<string, any>, idempotencyKey?: string,
   ): Promise<{ deposit: StripeDeposit, clientSecret: string }> {
     // The key is not passed on to Stripe, which replays a saved 500 for the same key for a day.
-    const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
+    const storedKey = idempotencyKey === undefined ? null : hashIdempotencyKey(idempotencyKey);
     // Webhooks must only see a committed wallet intent together with its recipient.
     const { linked, clientSecret } = await this.createStripePaymentIntent(
       user, amount, 'digital', metadata,
@@ -626,7 +620,7 @@ export default class StripeService extends WithManager {
   public async startStripeDeposit(
     user: User, amount: Dinero, idempotencyKey?: string,
   ): Promise<StartStripeDepositResult> {
-    const storedKey = idempotencyKey === undefined ? null : StripeService.hashIdempotencyKey(idempotencyKey);
+    const storedKey = idempotencyKey === undefined ? null : hashIdempotencyKey(idempotencyKey);
 
     const result = await StripeService.withDepositLock(user.id, async () => {
       // Check first, so a refused start creates no intent at Stripe.

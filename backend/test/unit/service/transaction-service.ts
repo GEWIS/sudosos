@@ -22,6 +22,7 @@
 import express, { Application } from 'express';
 import { expect } from 'chai';
 import sinon from 'sinon';
+import { setImmediate as nextImmediate } from 'node:timers/promises';
 import { DataSource, Not } from 'typeorm';
 import { SwaggerSpecification } from 'swagger-model-validator';
 import log4js, { Logger } from 'log4js';
@@ -30,6 +31,7 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import { AppDataSource } from '../../../src/database/app-data-source';
 import TransactionService, {
+  InvalidTransactionError,
   InvoicedTransactionError,
   PaidOutTransactionError,
   TransactionWithValue,
@@ -67,8 +69,15 @@ import Container from '../../../src/entity/container/container';
 import Role from '../../../src/entity/rbac/role';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { SELLER_ROLE } from '../../../src/rbac/default-roles';
-import { InsufficientBalanceError, InvalidInputError } from '../../../src/errors';
+import {
+  IdempotencyKeyReusedError,
+  InsufficientBalanceError,
+  InvalidInputError,
+  TransactionDeletedError,
+} from '../../../src/errors';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
+import TransactionIdempotencyKey from '../../../src/entity/transactions/transaction-idempotency-key';
+import ProductService from '../../../src/service/product-service';
 
 function verifyTransactionWithValue(spec: SwaggerSpecification, transaction: TransactionWithValue): void {
   expect(transaction).to.be.instanceOf(Transaction);
@@ -1823,6 +1832,281 @@ describe('TransactionService', (): void => {
           );
           expect((await new TransactionService().verifyTransaction(transaction)).valid).to.be.true;
         });
+    });
+  });
+
+  describe('Purchase with idempotency keys', () => {
+    function requestFor(buyer: User): TransactionRequest {
+      return {
+        ...JSON.parse(JSON.stringify(ctx.validTransReq)),
+        from: buyer.id,
+        createdBy: buyer.id,
+      } as TransactionRequest;
+    }
+
+    /** A repeat with reordered arrays and properties, and unknown fields the request may carry. */
+    function scrambled(req: TransactionRequest): TransactionRequest {
+      return {
+        totalPriceInclVat: {
+          precision: req.totalPriceInclVat.precision,
+          currency: req.totalPriceInclVat.currency,
+          amount: req.totalPriceInclVat.amount,
+        },
+        subTransactions: [...req.subTransactions].reverse().map((sub) => ({
+          totalPriceInclVat: {
+            precision: sub.totalPriceInclVat.precision,
+            currency: sub.totalPriceInclVat.currency,
+            amount: sub.totalPriceInclVat.amount,
+          },
+          subTransactionRows: [...sub.subTransactionRows].reverse().map((row) => ({
+            totalPriceInclVat: {
+              precision: row.totalPriceInclVat.precision,
+              currency: row.totalPriceInclVat.currency,
+              amount: row.totalPriceInclVat.amount,
+            },
+            amount: row.amount,
+            product: { revision: row.product.revision, id: row.product.id },
+            ignoredExtra: 'not part of the order',
+          })),
+          container: { revision: sub.container.revision, id: sub.container.id },
+          to: sub.to,
+          ignoredExtra: 'not part of the order',
+        })),
+        pointOfSale: { revision: req.pointOfSale.revision, id: req.pointOfSale.id },
+        createdBy: req.createdBy,
+        from: req.from,
+        ignoredExtra: 'not part of the order',
+      } as TransactionRequest;
+    }
+
+    function withOneMore(req: TransactionRequest): TransactionRequest {
+      const changed = JSON.parse(JSON.stringify(req)) as TransactionRequest;
+      const sub = changed.subTransactions[0];
+      const row = sub.subTransactionRows[0];
+      const unitPrice = row.totalPriceInclVat.amount / row.amount;
+      row.amount += 1;
+      row.totalPriceInclVat.amount += unitPrice;
+      sub.totalPriceInclVat.amount += unitPrice;
+      changed.totalPriceInclVat.amount += unitPrice;
+      return changed;
+    }
+
+    it('should replay the same sale without recording another or charging again', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: false });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount * 2, buyer.id);
+
+        const first = await new TransactionService().purchase(req, buyer, undefined, 'repeat-key');
+        const replay = await new TransactionService().purchase(req, buyer, undefined, 'repeat-key');
+
+        expect(replay.id).to.equal(first.id);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+        expect(await TransactionIdempotencyKey.countBy({ transactionId: first.id })).to.equal(1);
+        expect((await new BalanceService().getBalance(buyer.id)).amount.amount)
+          .to.equal(req.totalPriceInclVat.amount);
+      });
+    });
+
+    it('should replay after the buyer spent the rest of their balance', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: false });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await generateBalance(req.totalPriceInclVat.amount, buyer.id);
+
+        const first = await new TransactionService().purchase(req, buyer, undefined, 'spent-key');
+        expect((await new BalanceService().getBalance(buyer.id)).amount.amount).to.equal(0);
+        const replay = await new TransactionService().purchase(req, buyer, undefined, 'spent-key');
+
+        expect(replay.id).to.equal(first.id);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+      });
+    });
+
+    it('should replay after the rows and sub transactions were sent in another order', async () => {
+      await inUserContext((await UserFactory()).clone(1), async (buyer: User) => {
+        const req = requestFor(buyer);
+        expect(req.subTransactions.length).to.be.greaterThan(1);
+        const first = await new TransactionService().purchase(req, buyer, undefined, 'reordered-key');
+        const replay = await new TransactionService().purchase(
+          scrambled(req), buyer, undefined, 'reordered-key',
+        );
+
+        expect(replay.id).to.equal(first.id);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+      });
+    });
+
+    it('should replay after the buyer and cashier were deactivated', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        req.createdBy = seller.id;
+        const first = await new TransactionService().purchase(req, seller, undefined, 'inactive-key');
+        await User.update(buyer.id, { active: false });
+        await User.update(seller.id, { active: false });
+
+        const replay = await new TransactionService().purchase(req, seller, undefined, 'inactive-key');
+
+        expect(replay.id).to.equal(first.id);
+      });
+    });
+
+    it('should replay after the catalogue changed', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const first = await new TransactionService().purchase(req, buyer, undefined, 'catalogue-key');
+        await new ProductService().deleteProduct(req.subTransactions[0].subTransactionRows[0].product.id, seller);
+
+        const replay = await new TransactionService().purchase(req, buyer, undefined, 'catalogue-key');
+
+        expect(replay.id).to.equal(first.id);
+      });
+    });
+
+    it('should refuse the same key for another order', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        await new TransactionService().purchase(req, buyer, undefined, 'other-order-key');
+
+        await expect(new TransactionService().purchase(
+          withOneMore(req), buyer, undefined, 'other-order-key',
+        )).to.eventually.be.rejectedWith(IdempotencyKeyReusedError);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+      });
+    });
+
+    it('should scope keys to the point of sale', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (
+        seller: User, otherSeller: User, buyer: User,
+      ) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const otherReq = await createValidTransactionRequest(buyer.id, otherSeller.id);
+
+        const first = await new TransactionService().purchase(req, buyer, undefined, 'pos-key');
+        const second = await new TransactionService().purchase(otherReq, buyer, undefined, 'pos-key');
+
+        expect(second.id).to.not.equal(first.id);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(2);
+      });
+    });
+
+    it('should not keep a key when the request is refused', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        await User.update(buyer.id, { canGoIntoDebt: false });
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+
+        await expect(new TransactionService().purchase(req, buyer, undefined, 'refused-key'))
+          .to.eventually.be.rejectedWith(InsufficientBalanceError);
+        await generateBalance(req.totalPriceInclVat.amount, buyer.id);
+        const saved = await new TransactionService().purchase(req, buyer, undefined, 'refused-key');
+
+        expect(saved).to.not.be.undefined;
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+      });
+    });
+
+    it('should reject a missing point of sale without using the key', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const missingPos = {
+          ...req,
+          pointOfSale: { id: 999999, revision: 1 },
+        } as TransactionRequest;
+
+        await expect(new TransactionService().purchase(missingPos, buyer, undefined, 'missing-pos-key'))
+          .to.eventually.be.rejectedWith(InvalidTransactionError);
+        const saved = await new TransactionService().purchase(req, buyer, undefined, 'missing-pos-key');
+
+        expect(saved).to.not.be.undefined;
+      });
+    });
+
+    it('should return the corrected sale on a replay', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await new TransactionService().purchase(req, buyer, undefined, 'corrected-key');
+        const updatedReq = withOneMore(req);
+        await new TransactionService().updateTransaction(saved.id, updatedReq, buyer);
+
+        const replay = await new TransactionService().purchase(req, buyer, undefined, 'corrected-key');
+
+        expect(replay.id).to.equal(saved.id);
+        expect(TransactionService.asTransactionResponse(replay, false).totalPriceInclVat)
+          .to.deep.equal(updatedReq.totalPriceInclVat);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+      });
+    });
+
+    it('should refuse a deleted sale without recording another', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const saved = await new TransactionService().purchase(req, buyer, undefined, 'deleted-key');
+        await new TransactionService().deleteTransaction(saved.id, buyer);
+
+        await expect(new TransactionService().purchase(req, buyer, undefined, 'deleted-key'))
+          .to.eventually.be.rejectedWith(TransactionDeletedError);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(0);
+      });
+    });
+
+    it('should create two sales without a key', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const first = await new TransactionService().purchase(req, buyer);
+        const second = await new TransactionService().purchase(req, buyer);
+
+        expect(second.id).to.not.equal(first.id);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(2);
+      });
+    });
+
+    it('should announce only the first sale when a request is replayed', async () => {
+      const emit = sinon.stub(WebSocketService, 'emitTransactionCreated').resolves();
+      try {
+        await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+          const req = await createValidTransactionRequest(buyer.id, seller.id);
+          const first = await new TransactionService().purchase(req, buyer, undefined, 'event-key');
+          const replay = await new TransactionService().purchase(req, buyer, undefined, 'event-key');
+          expect(replay.id).to.equal(first.id);
+        });
+        await nextImmediate();
+        expect(emit).to.have.been.calledOnce;
+      } finally {
+        emit.restore();
+      }
+    });
+
+    it('should record one sale for concurrent requests with the same key', async () => {
+      await inUserContext((await UserFactory()).clone(2), async (seller: User, buyer: User) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const buy = () => new TransactionService().purchase(req, buyer, undefined, 'concurrent-key');
+
+        const [first, second] = await Promise.all([buy(), buy()]);
+
+        expect(second.id).to.equal(first.id);
+        expect(await Transaction.countBy({ from: { id: buyer.id } })).to.equal(1);
+      });
+    });
+
+    it('should record one sale when concurrent requests share a key for different buyers', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (
+        seller: User, buyer: User, otherBuyer: User,
+      ) => {
+        const req = await createValidTransactionRequest(buyer.id, seller.id);
+        const otherReq = await createValidTransactionRequest(otherBuyer.id, seller.id);
+
+        const results = await Promise.allSettled([
+          new TransactionService().purchase(req, buyer, undefined, 'shared-key'),
+          new TransactionService().purchase(otherReq, otherBuyer, undefined, 'shared-key'),
+        ]);
+
+        expect(results.filter((result) => result.status === 'fulfilled')).to.have.length(1);
+        const rejected = results.find((result) => result.status === 'rejected') as PromiseRejectedResult;
+        expect(rejected.reason).to.be.instanceOf(IdempotencyKeyReusedError);
+        const count = (await Transaction.countBy({ from: { id: buyer.id } }))
+          + (await Transaction.countBy({ from: { id: otherBuyer.id } }));
+        expect(count).to.equal(1);
+      });
     });
   });
 

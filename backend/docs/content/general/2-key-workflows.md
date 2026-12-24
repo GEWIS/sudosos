@@ -17,6 +17,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 
 **Entities touched**
 - `Transaction`, `SubTransaction`, `SubTransactionRow`
+- `TransactionIdempotencyKey` when the request carries an `Idempotency-Key`
 - product/container/POS revisions referenced by rows and sub-transactions
 - `Balance` cache (updated from transaction rows and transfers)
 
@@ -30,6 +31,14 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
 - `GET /transactions/:id` allows a point of sale's own `POINT_OF_SALE` account to read a sale of that point of sale; `PUT` and `DELETE` still require the normal relation
 - unpairing a point of sale (`POST /points-of-sale/:id/unpair`) keeps the point of sale, removes the API key of its `POINT_OF_SALE` user, cancels QR sessions that are pending or can still be claimed, and closes approved till pairing sessions. Its till token and lesser tokens scoped to it are refused with `401 INVALID_TOKEN`, also over WebSocket; tokens of other points of sale and ordinary user tokens keep working
+
+**Idempotent creates**
+
+`POST /transactions` accepts an optional `Idempotency-Key` header of 1 to 255 visible ASCII characters. An invalid header answers `400 VALIDATION_ERROR`; without the header every request creates a sale as before. The key is scoped to the point of sale of the request, not to the caller, so another authorised person at the same till can repeat it. The same key at another point of sale is unrelated.
+
+A repeat with the same key and the same requested order answers `201` with the current `TransactionResponse` of the first sale. It records no sale and emits no `transaction:created` event. It is checked before the sale is verified again, so it succeeds after the buyer's balance is spent, a buyer or cashier is deactivated, or the catalogue changed. RBAC, request body validation and the POS token check still apply. The order is compared by a SHA-256 fingerprint of `from`, `createdBy`, the point of sale id and revision, each sub-transaction's `to` and container id and revision, each row's product id and revision and amount, and the totals. Property order, sub-transaction and row order, and unknown extra fields do not affect the fingerprint. A sale corrected since is returned as corrected.
+
+A repeat with the same key but another order answers `409 IDEMPOTENCY_KEY_REUSED`. A repeat of the same order whose sale was deleted answers `409 TRANSACTION_DELETED` and records nothing. A refused or rolled-back request does not keep the key.
 
 **POS checkout policy**
 

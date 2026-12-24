@@ -39,9 +39,7 @@ import {
   StripeDepositLimitResponse,
   StripeErrorResponse,
 } from './response/error-response';
-
-/** Visible ASCII, as Stripe accepts for its own idempotency keys. */
-const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
+import { IDEMPOTENCY_KEY_PATTERN } from '../helpers/idempotency-key';
 
 export default class StripeController extends BaseController {
   private logger: Logger = log4js.getLogger('StripeController');
