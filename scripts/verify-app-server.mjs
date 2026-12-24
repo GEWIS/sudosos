@@ -49,6 +49,33 @@ function proxyRequest(req, res, targetOrigin, rewrittenPath) {
   req.pipe(upstream);
 }
 
+function proxyUpgrade(req, socket, head, targetOrigin, rewrittenPath) {
+  const target = new URL(targetOrigin);
+  const upstream = http.request({
+    hostname: target.hostname,
+    port: target.port,
+    method: req.method,
+    path: rewrittenPath,
+    headers: { ...req.headers, host: target.host },
+  });
+  upstream.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
+    const lines = [`HTTP/1.1 ${upstreamRes.statusCode} ${upstreamRes.statusMessage}`];
+    for (let i = 0; i < upstreamRes.rawHeaders.length; i += 2) {
+      lines.push(`${upstreamRes.rawHeaders[i]}: ${upstreamRes.rawHeaders[i + 1]}`);
+    }
+    socket.write(`${lines.join('\r\n')}\r\n\r\n`);
+    socket.write(upstreamHead);
+    upstreamSocket.write(head);
+    upstreamSocket.on('error', () => socket.destroy());
+    upstreamSocket.on('close', () => socket.destroy());
+    socket.on('close', () => upstreamSocket.destroy());
+    socket.pipe(upstreamSocket).pipe(socket);
+  });
+  upstream.on('response', () => socket.destroy());
+  upstream.on('error', () => socket.destroy());
+  upstream.end();
+}
+
 /**
  * Resolves a request pathname inside `distDir`, stripping `basePath` when configured.
  * Returns `null` when the pathname escapes `distDir` or misses `basePath`.
@@ -98,6 +125,7 @@ export function startAppPreviewServer({
   apiTarget,
   staticTarget,
   backofficeTarget,
+  wsTarget,
 }) {
   const server = http.createServer((req, res) => {
     const rawUrl = req.url ?? '/';
@@ -157,6 +185,19 @@ export function startAppPreviewServer({
     fs.createReadStream(filePath).pipe(res);
   });
 
+  const upgraded = new Set();
+  server.on('upgrade', (req, socket, head) => {
+    upgraded.add(socket);
+    socket.on('close', () => upgraded.delete(socket));
+    socket.on('error', () => socket.destroy());
+    const url = req.url ?? '/';
+    if (!wsTarget || !url.startsWith('/ws/')) {
+      socket.destroy();
+      return;
+    }
+    proxyUpgrade(req, socket, head, wsTarget, url.slice('/ws'.length));
+  });
+
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
@@ -171,6 +212,7 @@ export function startAppPreviewServer({
         close: () =>
           new Promise((done) => {
             server.closeAllConnections();
+            upgraded.forEach((socket) => socket.destroy());
             server.close(() => done());
           }),
       });

@@ -70,3 +70,51 @@ test('startAppPreviewServer serves static SPA and proxies /api, /static, and /ba
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function upgrade(port, pathname) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: '127.0.0.1',
+      port,
+      path: pathname,
+      headers: { Connection: 'Upgrade', Upgrade: 'websocket' },
+    });
+    req.on('upgrade', (res, socket) => {
+      resolve({ status: res.statusCode, url: res.headers['x-upstream-url'] });
+      socket.destroy();
+    });
+    req.on('response', (res) => resolve({ status: res.statusCode }));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('startAppPreviewServer proxies WebSocket upgrades under /ws only', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sudosos-app-server-'));
+  const ws = http.createServer();
+  ws.on('upgrade', (req, socket) => {
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Upstream-Url: ${req.url}\r\n\r\n`,
+    );
+    socket.on('end', () => socket.end());
+  });
+  await new Promise((r) => ws.listen(0, '127.0.0.1', r));
+
+  let server;
+  try {
+    server = await startAppPreviewServer({
+      distDir: dir,
+      wsTarget: `http://127.0.0.1:${ws.address().port}`,
+    });
+
+    assert.deepEqual(await upgrade(server.port, '/ws/socket.io/?EIO=4'), {
+      status: 101,
+      url: '/socket.io/?EIO=4',
+    });
+    await assert.rejects(upgrade(server.port, '/socket.io/'), /socket hang up|ECONNRESET/);
+  } finally {
+    await server?.close();
+    ws.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

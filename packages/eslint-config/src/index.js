@@ -73,6 +73,11 @@ export function createSudososConfig(options) {
         message: 'Do not use axios in UI code. Use typed domain hooks from @sudosos/api.',
       },
       {
+        name: 'socket.io-client',
+        message:
+          'Do not open sockets in UI code. Use LiveProvider and useLiveRoom from @sudosos/api.',
+      },
+      {
         name: '@gewis/sudosos-client',
         message:
           'Do not import @gewis/sudosos-client directly in UI code. Use typed domain hooks and types from @sudosos/api.',

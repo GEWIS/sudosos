@@ -69,6 +69,7 @@ catalog:
   tailwind-merge: ^3.7.3
   jwt-decode: ^4.0.0
   qrcode.react: ^4.2.0
+  socket.io-client: 4.8.4
   '@fontsource/londrina-solid': ^5.3.1
   react-markdown: ^10.1.0
   remark-gfm: ^4.0.1

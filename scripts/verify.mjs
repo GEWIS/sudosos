@@ -452,6 +452,7 @@ async function main() {
             distDir: path.join(scratchDir, 'dist', 'pos'),
             basePath: '/',
             apiTarget: backendOrigin,
+            wsTarget: `http://127.0.0.1:${wsPort}`,
             staticTarget: staticFileServer.url,
           }),
         ]);

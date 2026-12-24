@@ -63,6 +63,15 @@ export type {
 export { ApiError, applyRotatedTokenHeader, toApiError, unwrap, type SdkResult } from './http';
 export type { QueryClient } from '@tanstack/react-query';
 export { createSudososQueryClient, shouldRetryQuery } from './query-client';
+export type {
+  LiveEvents,
+  LiveHandlers,
+  LiveSocket,
+  LiveSocketFactory,
+  LiveStatus,
+  PosRoom,
+} from './live/live-client';
+export { LiveProvider, useLiveRoom } from './live/live-provider';
 export { can, type PermissionEntry, type RbacAction, type RbacRelation } from './rbac';
 export { restoreSession, type RestoreSessionOptions } from './restore-session';
 export { isSessionScopedQuery } from './session-queries';

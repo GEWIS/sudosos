@@ -59,6 +59,14 @@ describe('@sudosos/eslint-config deslop guardrails', () => {
     expect(apiLayerMsgs).toEqual([]);
   });
 
+  it('blocks direct socket.io-client imports in apps/', async () => {
+    const msgs = await lintSnippet(
+      `import { io } from 'socket.io-client';\nexport const socket = io();\n`,
+      'apps/pos/src/features/sales/hooks/useSales.ts',
+    );
+    expect(msgs.some((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+  });
+
   it('4. blocks direct radix-ui imports in apps/ while allowing them in packages/ui', async () => {
     const appMsgs = await lintSnippet(
       `import { Dialog } from 'radix-ui';\nexport const D = Dialog;\n`,
