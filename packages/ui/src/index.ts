@@ -95,6 +95,7 @@ export {
   type PageHeaderProps,
   type SectionLabelProps,
 } from './components/PageHeader';
+export { QrCode, type QrCodeProps } from './components/QrCode';
 export { RadioGroup, type RadioGroupOption, type RadioGroupProps } from './components/RadioGroup';
 export {
   Select,
