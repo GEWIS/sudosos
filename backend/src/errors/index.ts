@@ -45,6 +45,7 @@ export { NotImplementedError } from './not-implemented-error';
 export { OpenDepositsError } from './open-deposits-error';
 export { OpenPayoutRequestError } from './open-payout-request-error';
 export { PaymentInProgressError } from './payment-in-progress-error';
+export { PayoutAmountChangedError } from './payout-amount-changed-error';
 export { PdfError } from './pdf-error';
 export { ReportedRecordError } from './reported-record-error';
 export { ReportedWaiverError } from './reported-waiver-error';

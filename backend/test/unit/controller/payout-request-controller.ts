@@ -72,19 +72,19 @@ describe('PayoutRequestController', () => {
     validPayoutRequestRequest: PayoutRequestRequest,
   };
 
-  async function getValidPayoutRequest(id: number): Promise<PayoutRequestRequest> {
-    const balance = await new BalanceService().getBalance(id);
+  function getValidPayoutRequest(id: number): PayoutRequestRequest {
     return {
-      amount: {
-        amount: balance.amount.amount,
-        precision: balance.amount.precision,
-        currency: balance.amount.currency,
-      },
       bankAccountNumber: 'NL22 ABNA 0528195913',
       bankAccountName: 'Studievereniging GEWIS',
       forId: id,
     };
   }
+
+  /** Approve a request as admin, for the amount that the admin saw. */
+  const approve = (id: number, amount: number) => request(ctx.app)
+    .post(`/payout-requests/${id}/approve`)
+    .set('Authorization', `Bearer ${ctx.adminToken}`)
+    .send({ amount: { amount, precision: 2, currency: 'EUR' } });
 
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -116,7 +116,7 @@ describe('PayoutRequestController', () => {
 
     // Every seeded user already has an open request, which blocks a new one.
     const requester = await (await (await UserFactory()).addBalance(1000)).get();
-    const validPayoutRequestRequest: PayoutRequestRequest = await getValidPayoutRequest(requester.id);
+    const validPayoutRequestRequest: PayoutRequestRequest = getValidPayoutRequest(requester.id);
 
     ctx = {
       connection,
@@ -528,6 +528,7 @@ describe('PayoutRequestController', () => {
       const validation = ctx.specification.validateModel('PayoutRequestResponse', payoutRequest, false, true);
       expect(validation.valid).to.be.true;
       expect(await PayoutRequest.count()).to.equal(countBefore + 1);
+      expect(payoutRequest.amount).to.deep.equal({ amount: 1000, precision: 2, currency: 'EUR' });
     });
 
     it('should save nothing when the audit entry fails to record', async () => {
@@ -545,28 +546,14 @@ describe('PayoutRequestController', () => {
       expect(await PayoutRequest.count()).to.equal(countBefore);
     });
 
-    it('should return 400 if the amount is not positive', async () => {
-      for (const amount of [0, -100]) {
-        const res = await request(ctx.app)
-          .post('/payout-requests')
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ ...ctx.validPayoutRequestRequest, amount: { ...ctx.validPayoutRequestRequest.amount, amount } });
-        expect(res.status, `amount ${amount}`).to.equal(400);
-        expect(res.body.code).to.equal('INVALID_AMOUNT');
-      }
-    });
-
-    it('should return 400 INVALID_AMOUNT if the currency or precision is not the system one', async () => {
+    it('should return 400 VALIDATION_ERROR if the request chooses an amount', async () => {
       const countBefore = await PayoutRequest.count();
-      const { amount } = ctx.validPayoutRequestRequest;
-      for (const override of [{ currency: 'USD' }, { precision: 0 }, { precision: 3, amount: amount.amount * 10 }]) {
-        const res = await request(ctx.app)
-          .post('/payout-requests')
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({ ...ctx.validPayoutRequestRequest, amount: { ...amount, ...override } });
-        expect(res.status, JSON.stringify(override)).to.equal(400);
-        expect(res.body.code).to.equal('INVALID_AMOUNT');
-      }
+      const res = await request(ctx.app)
+        .post('/payout-requests')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({ ...ctx.validPayoutRequestRequest, amount: { amount: 500, precision: 2, currency: 'EUR' } });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('VALIDATION_ERROR');
       expect(await PayoutRequest.count()).to.equal(countBefore);
     });
 
@@ -670,7 +657,6 @@ describe('PayoutRequestController', () => {
             .send({
               ...ctx.validPayoutRequestRequest,
               forId: user.id,
-              amount: { amount: 500, precision: 2, currency: 'EUR' },
             });
           expect(res.status).to.equal(status);
           expect(res.body.code).to.equal(code);
@@ -695,7 +681,7 @@ describe('PayoutRequestController', () => {
           algorithm: 'HS256', publicKey: 'test', privateKey: 'test', expiry: 3600,
         });
         const memberToken = await signTokenFor(user, tokenHandler);
-        const body = await getValidPayoutRequest(user.id);
+        const body = getValidPayoutRequest(user.id);
         const create = (token: string) => request(ctx.app)
           .post('/payout-requests')
           .set('Authorization', `Bearer ${token}`)
@@ -720,19 +706,17 @@ describe('PayoutRequestController', () => {
       });
     });
 
-    it('should return 409 INSUFFICIENT_BALANCE if user balance is lower than requested amount', async () => {
-      const builder = await (await UserFactory()).addBalance(100);
-      await inUserContext([await builder.get()], async (user: User) => {
-        const res = await request(ctx.app)
-          .post('/payout-requests')
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({
-            ...ctx.validPayoutRequestRequest,
-            forId: user.id,
-            amount: { amount: 500, precision: 2, currency: 'EUR' },
-          });
-        expect(res.status).to.equal(409);
-        expect(res.body.code).to.equal('INSUFFICIENT_BALANCE');
+    [0, -100].forEach((balance) => {
+      it(`should return 409 INSUFFICIENT_BALANCE for a balance of ${balance}`, async () => {
+        const builder = await (await UserFactory()).addBalance(balance);
+        await inUserContext([await builder.get()], async (user: User) => {
+          const res = await request(ctx.app)
+            .post('/payout-requests')
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send({ ...ctx.validPayoutRequestRequest, forId: user.id });
+          expect(res.status).to.equal(409);
+          expect(res.body.code).to.equal('INSUFFICIENT_BALANCE');
+        });
       });
     });
 
@@ -756,10 +740,9 @@ describe('PayoutRequestController', () => {
           requestedBy: true,
         },
       });
-      await generateBalance(before.amount.getAmount() * 2, before.requestedBy.id);
-      const res = await request(ctx.app)
-        .post(`/payout-requests/${id}/approve`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const { amount } = (await new BalanceService().getBalance(before.requestedBy.id)).amount;
+      await generateBalance(before.amount.getAmount() - amount, before.requestedBy.id);
+      const res = await approve(id, before.amount.getAmount());
       expect(res.status).to.equal(200);
 
       const payoutRequest = res.body as PayoutRequestResponse;
@@ -805,59 +788,89 @@ describe('PayoutRequestController', () => {
       const { id } = await new PayoutRequestSeeder().init(requester);
       await generateBalance(1000, requester.id);
 
-      const res = await request(ctx.app)
-        .post(`/payout-requests/${id}/approve`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const res = await approve(id, 1000);
 
       expect(res.status).to.equal(409);
       expect(res.body.code).to.equal('USER_DELETED');
       expect((await new BalanceService().getBalance(requester.id)).amount.amount).to.equal(1000);
     });
 
-    it("should return 409 if admin tries to approve someone else's payout request with insufficient balance", async () => {
-      const amount = 1000;
-      const buider = await (await UserFactory()).addBalance(amount);
-      await inUserContext([await buider.get()], async (user: User) => {
-        const req: PayoutRequestRequest = { amount: {
-          amount: amount,
-          precision: 2,
-          currency: 'EUR',
-        }, bankAccountNumber: 'NL22 ABNA 0528195913', bankAccountName: 'Studievereniging GEWIS', forId: user.id };
+    it('should return 409 INSUFFICIENT_BALANCE when approving a balance of zero or less, whatever amount was seen', async () => {
+      const builder = await (await UserFactory()).addBalance(1000);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const { id } = await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(user.id), ctx.adminUser);
 
-        let res = await request(ctx.app)
-          .post('/payout-requests')
-          .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send(req);
-        expect(res.status).to.equal(201);
+        await generateBalance(-1000, user.id);
+        for (const seen of [1000, 0, -5]) {
+          const res = await approve(id, seen);
+          expect(res.status, `${seen}`).to.equal(409);
+          expect(res.body).to.deep.equal({
+            code: 'INSUFFICIENT_BALANCE',
+            message: 'Insufficient balance.',
+          });
+        }
+      });
+    });
 
-        await generateBalance(-100, user.id);
-        const balance = await new BalanceService().getBalance(user.id);
-        expect(balance.amount.amount).to.be.lessThan(amount);
+    it('should return 409 AMOUNT_CHANGED until the approver sends the current balance', async () => {
+      const builder = await (await UserFactory()).addBalance(4250);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const { id } = await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(user.id), ctx.adminUser);
+        await generateBalance(-1000, user.id);
 
-        res = await request(ctx.app)
-          .post(`/payout-requests/${res.body.id}/approve`)
+        const refused = await approve(id, 4250);
+        expect(refused.status).to.equal(409);
+        expect(refused.body.code).to.equal('AMOUNT_CHANGED');
+
+        const single = await request(ctx.app)
+          .get(`/payout-requests/${id}`)
           .set('Authorization', `Bearer ${ctx.adminToken}`);
-        expect(res.status).to.equal(409);
-        expect(res.body).to.deep.equal({
-          code: 'INSUFFICIENT_BALANCE',
-          message: 'Insufficient balance.',
-        });
+        const list = await request(ctx.app)
+          .get('/payout-requests')
+          .query({ requestedById: user.id })
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        for (const shown of [single.body, list.body.records[0]] as BasePayoutRequestResponse[]) {
+          expect(shown.status).to.equal(PayoutRequestState.CREATED);
+          expect(shown.amount.amount).to.equal(3250);
+        }
+
+        const approved = await approve(id, 3250);
+        expect(approved.status).to.equal(200);
+        expect(approved.body.amount.amount).to.equal(3250);
+        expect((await new BalanceService().getBalance(user.id)).amount.amount).to.equal(0);
+      });
+    });
+
+    it('should return 400 INVALID_AMOUNT when approving without a valid amount', async () => {
+      const builder = await (await UserFactory()).addBalance(500);
+      await inUserContext([await builder.get()], async (user: User) => {
+        const { id } = await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(user.id), ctx.adminUser);
+        const valid = { amount: 500, precision: 2, currency: 'EUR' };
+        const bodies = [
+          undefined, {}, { amount: null }, { amount: 500 }, { amount: {} },
+          { amount: { ...valid, amount: '500' } }, { amount: { ...valid, amount: 4.5 } },
+          { amount: { ...valid, currency: 'USD' } }, { amount: { ...valid, precision: 3, amount: 5000 } },
+        ];
+        for (const body of bodies) {
+          const res = await request(ctx.app)
+            .post(`/payout-requests/${id}/approve`)
+            .set('Authorization', `Bearer ${ctx.adminToken}`)
+            .send(body);
+          expect(res.status, JSON.stringify(body)).to.equal(400);
+          expect(res.body.code).to.equal('INVALID_AMOUNT');
+        }
+        expect((await new PayoutRequestService().getSinglePayoutRequest(id)).payoutRequestStatus.length).to.equal(1);
       });
     });
 
     it('should return 409 INVALID_STATE_TRANSITION when transitioning an already finalized payout request', async () => {
       const amount = 500;
-      const builder = await (await UserFactory()).addBalance(amount * 2);
+      const builder = await (await UserFactory()).addBalance(amount);
       await inUserContext([await builder.get()], async (user: User) => {
         const created = await request(ctx.app)
           .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({
-            amount: { amount, precision: 2, currency: 'EUR' },
-            bankAccountNumber: 'NL22 ABNA 0528195913',
-            bankAccountName: 'Studievereniging GEWIS',
-            forId: user.id,
-          });
+          .send(getValidPayoutRequest(user.id));
         expect(created.status).to.equal(201);
 
         const denied = await request(ctx.app)
@@ -865,9 +878,7 @@ describe('PayoutRequestController', () => {
           .set('Authorization', `Bearer ${ctx.adminToken}`);
         expect(denied.status).to.equal(200);
 
-        const repeat = await request(ctx.app)
-          .post(`/payout-requests/${created.body.id}/approve`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        const repeat = await approve(created.body.id, amount);
         expect(repeat.status).to.equal(409);
         expect(repeat.body.code).to.equal('INVALID_STATE_TRANSITION');
       });
@@ -880,22 +891,13 @@ describe('PayoutRequestController', () => {
         const created = await request(ctx.app)
           .post('/payout-requests')
           .set('Authorization', `Bearer ${ctx.adminToken}`)
-          .send({
-            amount: { amount, precision: 2, currency: 'EUR' },
-            bankAccountNumber: 'NL22 ABNA 0528195913',
-            bankAccountName: 'Studievereniging GEWIS',
-            forId: user.id,
-          });
+          .send(getValidPayoutRequest(user.id));
         expect(created.status).to.equal(201);
 
-        const approved = await request(ctx.app)
-          .post(`/payout-requests/${created.body.id}/approve`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        const approved = await approve(created.body.id, amount);
         expect(approved.status).to.equal(200);
 
-        const repeat = await request(ctx.app)
-          .post(`/payout-requests/${created.body.id}/approve`)
-          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        const repeat = await approve(created.body.id, amount);
         expect(repeat.status).to.equal(409);
         expect(repeat.body.code).to.equal('INVALID_STATE_TRANSITION');
       });
@@ -969,9 +971,7 @@ describe('PayoutRequestController', () => {
 
     it('should return 404 for approve if payout request does not exist', async () => {
       const id = ctx.payoutRequests[ctx.payoutRequests.length - 1].id + 1000;
-      const res = await request(ctx.app)
-        .post(`/payout-requests/${id}/approve`)
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      const res = await approve(id, 500);
       expect(res.status).to.equal(404);
       expect(res.body.code).to.equal('PAYOUT_REQUEST_NOT_FOUND');
       expect(res.body.message).to.be.a('string');

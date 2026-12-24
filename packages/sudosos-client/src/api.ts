@@ -104,6 +104,19 @@ export interface AddRoleRequest {
 /**
  * 
  * @export
+ * @interface ApprovePayoutRequestRequest
+ */
+export interface ApprovePayoutRequestRequest {
+    /**
+     * 
+     * @type {DineroObject}
+     * @memberof ApprovePayoutRequestRequest
+     */
+    'amount': DineroObject;
+}
+/**
+ * 
+ * @export
  * @interface AuditErrorResponse
  */
 export interface AuditErrorResponse {
@@ -5087,6 +5100,7 @@ export const PayoutRequestErrorResponseCodeEnum = {
     UserDeleted: 'USER_DELETED',
     OpenRequestExists: 'OPEN_REQUEST_EXISTS',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
+    AmountChanged: 'AMOUNT_CHANGED',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
     PdfServiceFailed: 'PDF_SERVICE_FAILED'
@@ -5100,12 +5114,6 @@ export type PayoutRequestErrorResponseCodeEnum = typeof PayoutRequestErrorRespon
  * @interface PayoutRequestRequest
  */
 export interface PayoutRequestRequest {
-    /**
-     * 
-     * @type {DineroObject}
-     * @memberof PayoutRequestRequest
-     */
-    'amount': DineroObject;
     /**
      * The IBAN of the bank account to transfer the money to
      * @type {string}
@@ -21063,14 +21071,17 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
     return {
         /**
          * 
-         * @summary Approve a payout request
+         * @summary Approve a payout request and pay out the full balance of the requester
          * @param {number} id The ID of the payout request object that should be approved
+         * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        approvePayoutRequest: async (id: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        approvePayoutRequest: async (id: number, approvePayoutRequestRequest: ApprovePayoutRequestRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'id' is not null or undefined
             assertParamExists('approvePayoutRequest', 'id', id)
+            // verify required parameter 'approvePayoutRequestRequest' is not null or undefined
+            assertParamExists('approvePayoutRequest', 'approvePayoutRequestRequest', approvePayoutRequestRequest)
             const localVarPath = `/payout-requests/{id}/approve`
                 .replace(`{${"id"}}`, encodeURIComponent(String(id)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
@@ -21090,9 +21101,12 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
 
 
     
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(approvePayoutRequestRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -21139,7 +21153,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Create a new payout request
+         * @summary Create a new payout request for the full balance of the user
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21376,13 +21390,14 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Approve a payout request
+         * @summary Approve a payout request and pay out the full balance of the requester
          * @param {number} id The ID of the payout request object that should be approved
+         * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async approvePayoutRequest(id: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.approvePayoutRequest(id, options);
+        async approvePayoutRequest(id: number, approvePayoutRequestRequest: ApprovePayoutRequestRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.approvePayoutRequest(id, approvePayoutRequestRequest, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['PayoutRequestsApi.approvePayoutRequest']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
@@ -21402,7 +21417,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new payout request
+         * @summary Create a new payout request for the full balance of the user
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21483,13 +21498,13 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
     return {
         /**
          * 
-         * @summary Approve a payout request
+         * @summary Approve a payout request and pay out the full balance of the requester
          * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
         approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig): AxiosPromise<PayoutRequestResponse> {
-            return localVarFp.approvePayoutRequest(requestParameters.id, options).then((request) => request(axios, basePath));
+            return localVarFp.approvePayoutRequest(requestParameters.id, requestParameters.approvePayoutRequestRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -21503,7 +21518,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Create a new payout request
+         * @summary Create a new payout request for the full balance of the user
          * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21566,6 +21581,13 @@ export interface PayoutRequestsApiApprovePayoutRequestRequest {
      * @memberof PayoutRequestsApiApprovePayoutRequest
      */
     readonly id: number
+
+    /**
+     * The amount that the approver saw
+     * @type {ApprovePayoutRequestRequest}
+     * @memberof PayoutRequestsApiApprovePayoutRequest
+     */
+    readonly approvePayoutRequestRequest: ApprovePayoutRequestRequest
 }
 
 /**
@@ -21703,14 +21725,14 @@ export interface PayoutRequestsApiGetSinglePayoutRequestRequest {
 export class PayoutRequestsApi extends BaseAPI {
     /**
      * 
-     * @summary Approve a payout request
+     * @summary Approve a payout request and pay out the full balance of the requester
      * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof PayoutRequestsApi
      */
     public approvePayoutRequest(requestParameters: PayoutRequestsApiApprovePayoutRequestRequest, options?: RawAxiosRequestConfig) {
-        return PayoutRequestsApiFp(this.configuration).approvePayoutRequest(requestParameters.id, options).then((request) => request(this.axios, this.basePath));
+        return PayoutRequestsApiFp(this.configuration).approvePayoutRequest(requestParameters.id, requestParameters.approvePayoutRequestRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -21727,7 +21749,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new payout request
+     * @summary Create a new payout request for the full balance of the user
      * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

@@ -88,7 +88,8 @@ import { StripeDepositResponse } from '../../../src/controller/response/stripe-r
 import UpdateNfcRequest from '../../../src/controller/request/update-nfc-request';
 import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { truncateAllTables } from '../../helpers/database-helpers';
-import { finishTestDB } from '../../helpers/test-helpers';
+import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
+import PayoutRequestService from '../../../src/service/payout-request-service';
 import Role from '../../../src/entity/rbac/role';
 import { createTransactions, createValidTransactionRequest } from '../../helpers/transaction-factory';
 import { ReportResponse } from '../../../src/controller/response/report-response';
@@ -4874,6 +4875,27 @@ describe('UserController', (): void => {
         }));
         expect(transaction).to.deep.equal(raw);
       }));
+    });
+
+    it('should export the current balance for a waiting payout request and the stored amount for a denied one', async () => {
+      await inUserContext(await (await UserFactory()).clone(1), async (user: User) => {
+        const userToken = await signTokenFor(user, ctx.tokenHandler);
+        const service = new PayoutRequestService();
+        const create = () => service.createPayoutRequest({
+          forId: user.id, bankAccountNumber: 'NL91ABNA0417164300', bankAccountName: 'Subject Member',
+        }, user);
+        await generateBalance(500, user.id);
+        const denied = await create();
+        await service.updateStatus(denied.id, PayoutRequestState.DENIED, ctx.users[0]);
+        const waiting = await create();
+        await generateBalance(250, user.id);
+
+        const res = await getExport(user.id, userToken);
+
+        expect(res.status).to.equal(200);
+        const amounts = (res.body as UserDataExportResponse).payoutRequests.map((r) => [r.id, r.amount.amount]);
+        expect(amounts).to.deep.equalInAnyOrder([[denied.id, 500], [waiting.id, 750]]);
+      });
     });
 
     it('should not export authentication secrets', async () => {

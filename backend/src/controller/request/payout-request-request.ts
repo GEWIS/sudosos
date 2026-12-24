@@ -26,14 +26,20 @@ import { DineroObject } from '../response/dinero-object';
 
 /**
  * @typedef {object} PayoutRequestRequest
- * @property {DineroObject} amount.required - The requested amount to be paid out
  * @property {string} bankAccountNumber.required - The IBAN of the bank account to transfer the money to
  * @property {string} bankAccountName.required - The name of the owner of the bank account
  * @property {integer} forId.required - The ID of the user who requested the payout
  */
 export default interface PayoutRequestRequest {
-  amount: DineroObject;
   bankAccountNumber: string;
   bankAccountName: string;
   forId: number;
+}
+
+/**
+ * @typedef {object} ApprovePayoutRequestRequest
+ * @property {DineroObject} amount.required - The amount of the payout request that the approver saw. The approval is refused when the balance is different by now.
+ */
+export interface ApprovePayoutRequestRequest {
+  amount: DineroObject;
 }

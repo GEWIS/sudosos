@@ -24,6 +24,13 @@
  * In practice this is mostly the exit hatch for members leaving the association who want
  * their leftover credit back; active members tend to just keep spending it.
  *
+ * ### Always the full balance
+ * Nobody chooses an amount. A request needs a balance above zero, and its `amount` is the
+ * current balance for as long as it waits, also when that drops to zero or below. The moment it
+ * is approved, denied or cancelled, the balance of that moment is stored and stays.
+ * The stored `amount` of a waiting request is only the balance when it was made, so read
+ * requests through {@link PayoutRequestService}, which replaces it with the current balance.
+ *
  * ### Two-phase commit
  * Creating a payout request does not move money. `POST /payout-requests` saves a
  * {@link PayoutRequest} with status {@link PayoutRequestState.CREATED | CREATED}; the
@@ -33,7 +40,9 @@
  * Money moves only when a treasurer approves it. `POST /payout-requests/{id}/approve` runs
  * {@link PayoutRequestService.updateStatus | updateStatus} with `APPROVED`, which creates a debit
  * {@link transfers!Transfer | Transfer} (`from = requestedBy`, `to = null` because the
- * money leaves SudoSOS) and stamps `approvedBy`.
+ * money leaves SudoSOS) of the full balance and stamps `approvedBy`. The treasurer sends the
+ * amount they saw. If the balance is different by then, the approval is refused and nothing
+ * changes, so nobody approves an amount they did not see.
  *
  * ### State machine
  * Statuses live on the related {@link PayoutRequestStatus} table as an append-only history,
@@ -74,7 +83,7 @@
  * asking for their own credit back, gated on treasurer approval. A
  * {@link seller-payouts!SellerPayout | SellerPayout} is the treasurer settling sales
  * credit to an organ for a closed time window, with no approval step and an amount
- * derived from a sales report rather than declared by the user.
+ * derived from a sales report rather than from the balance.
  *
  * @module payout-requests
  * @mergeTarget

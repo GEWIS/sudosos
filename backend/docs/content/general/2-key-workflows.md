@@ -215,11 +215,11 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 ## Payout request (withdraw balance)
 
 **Trigger + actor**
-- Member requests a payout of part of their balance; admin approves and processes it.
+- Member requests a payout of their full balance; admin approves and processes it. Nobody chooses an amount.
 
 **API surface**
 - `POST /payout-requests` (create request)
-- `POST /payout-requests/:id/approve` (treasurer approves the request)
+- `POST /payout-requests/:id/approve` (treasurer approves the request, with the `amount` they saw)
 - `POST /payout-requests/:id/deny` (treasurer denies the request)
 - `POST /payout-requests/:id/cancel` (requester cancels their own request)
 - `GET /payout-requests` and `GET /payout-requests/:id` (read)
@@ -230,12 +230,13 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - payout transfers (user → void) that move money out of the user account
 
 **Critical checks**
-- the amount is positive and in the system currency and precision
 - the bank account number is a valid IBAN from any country supported by `validator`'s `isIBAN`, including its check digits
 - the bank account name is not blank and at most 255 characters
 - the requester is a member, local user or local admin; organs are paid out through seller payouts and invoice accounts are settled with invoices
 - a new request is refused while one is waiting for a decision, whoever creates it; a second one answers 409 `OPEN_REQUEST_EXISTS`. After an approval, denial or cancellation a new one is allowed.
-- user has sufficient balance at request time and at approval time
+- the balance is above zero at request time and at approval time, otherwise 409 `INSUFFICIENT_BALANCE`
+- an approval pays out the exact balance at that moment, read with the user locked, so the balance is zero afterwards. If it is not the `amount` that the treasurer sent, the answer is 409 `AMOUNT_CHANGED` and nothing changes. The order of the checks is: `INVALID_STATE_TRANSITION`, `USER_DELETED`, `INSUFFICIENT_BALANCE`, `AMOUNT_CHANGED`.
+- `amount` in every response is the current balance while the request waits, also when that is zero or negative. Approving, denying or cancelling stores the balance of that moment, and later changes of the balance no longer count.
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request
 - only an `APPROVED` request has a PDF, because the PDF states that the money was paid out; any other state answers `409`

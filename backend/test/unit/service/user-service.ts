@@ -1023,8 +1023,14 @@ describe('UserService', async (): Promise<void> => {
             where: { action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS, entityId: String(id) },
           });
           expect(entry.actor.id).to.equal(actor.id);
-          expect(entry.changes).to.deep.equal({ state: { before: CREATED, after: CANCELLED } });
+          expect(entry.changes).to.deep.include({ state: { before: CREATED, after: CANCELLED } });
         }
+
+        // Only a user without a balance is deleted, and a late deposit no longer counts.
+        await Transfer.save({
+          toId: user.id, amountInclVat: DineroTransformer.Instance.from(700), description: 'Late deposit',
+        } as Transfer);
+        for (const { id } of open) expect((await load(id)).amount.getAmount()).to.equal(0);
         expect(await statesOf(denied.id)).to.have.members([CREATED, DENIED]);
         expect(await statesOf(ofOther.id)).to.deep.equal([CREATED]);
       });
