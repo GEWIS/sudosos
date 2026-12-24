@@ -10,7 +10,10 @@ import { OrderTotal } from './OrderTotal';
 import { SalesHistory } from './SalesHistory';
 
 export interface OrderRailProps {
-  checkout: Pick<Checkout, 'pointOfSale' | 'order' | 'buyer' | 'panel' | 'left' | 'add' | 'remove'>;
+  checkout: Pick<
+    Checkout,
+    'pointOfSale' | 'order' | 'buyer' | 'panel' | 'left' | 'missingCents' | 'add' | 'remove'
+  >;
   onPickBuyer?: () => void;
   onLockBuyer?: () => void;
   onCheckout?: () => void;
@@ -18,7 +21,7 @@ export interface OrderRailProps {
 }
 
 export function OrderRail({
-  checkout: { pointOfSale, order, buyer, panel, left, add, remove },
+  checkout: { pointOfSale, order, buyer, panel, left, missingCents, add, remove },
   onPickBuyer,
   onLockBuyer,
   onCheckout,
@@ -39,11 +42,15 @@ export function OrderRail({
           />
         )}
       </div>
-      <OrderTotal buyer={buyer} totalCents={cartTotalCents(order.lines)} />
+      <OrderTotal
+        buyer={buyer}
+        missingCents={missingCents}
+        totalCents={cartTotalCents(order.lines)}
+      />
       <div className="mt-3 flex h-16 justify-between">
         {onCheckout ? (
           <CheckoutButton
-            disabled={order.lines.length === 0}
+            disabled={order.lines.length === 0 || missingCents > 0}
             hasBuyer={buyer !== null}
             onPress={onCheckout}
           />

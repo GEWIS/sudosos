@@ -818,9 +818,10 @@ export const scenario = {
     }>(['inspect-till-pair-audit', '--pos-id', String(posId)]);
   },
 
-  arrangeCheckout(params: { selfService?: boolean } = {}) {
+  arrangeCheckout(params: { selfService?: boolean; earlierSales?: boolean } = {}) {
     const args = ['arrange-checkout'];
     if (params.selfService) args.push('--self-service');
+    if (params.earlierSales) args.push('--earlier-sales');
     return runScenario<ArrangedCheckoutResult>(args);
   },
 
@@ -1246,6 +1247,7 @@ export interface InspectedPayoutRequestResult {
 export interface CheckoutPerson {
   id: number;
   name: string;
+  memberNumber: number;
   pin: string;
 }
 
@@ -1267,7 +1269,16 @@ export interface ArrangedCheckoutResult {
   >;
   cashiers: Record<'alice' | 'bob', CheckoutPerson>;
   buyers: Record<
-    'elias' | 'mila' | 'nora' | 'robin' | 'zoe' | 'zoeJanssens' | 'anna' | 'zoran',
+    | 'elias'
+    | 'mila'
+    | 'nora'
+    | 'robin'
+    | 'zoe'
+    | 'zoeJanssens'
+    | 'anna'
+    | 'zoran'
+    | 'tess'
+    | 'wilhelmina',
     CheckoutPerson
   >;
 }

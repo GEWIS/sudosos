@@ -19,6 +19,15 @@ async function openTwoTills(page: Page, browser: Browser) {
   return { till, first, second, api: new SalesApi(till), close: () => context.close() };
 }
 
+async function openTillWithEarlierSales(page: Page) {
+  await scenario.reset();
+  const till = await scenario.arrangeCheckout({ earlierSales: true });
+  const driver = new CheckoutDriver(page);
+  await driver.openAs(till.pos.id, till.cashiers.bob);
+  await expect(driver.sales().first()).toBeVisible();
+  return { till, driver, api: new SalesApi(till) };
+}
+
 test.describe('pos/checkout', () => {
   test.describe.configure({ timeout: 90_000 });
 
@@ -114,5 +123,157 @@ test.describe('pos/checkout', () => {
     expect(loads()).toEqual(loadsBefore);
     expect((await api.all()).map(({ id, value }) => [id, value.amount])).toEqual([[corrected, 220]]);
     await close();
+  });
+
+  test('S7: the cashier sees that a round was already entered', async ({ page }, testInfo) => {
+    const { till, driver, api } = await openTillWithEarlierSales(page);
+    const { elias, robin, mila, tess, zoe } = till.buyers;
+    const salesBefore = await api.all();
+    for (let tap = 0; tap < 3; tap += 1) await driver.tile('Cola Zero').click();
+
+    await driver.openPicker();
+    const newestFirst = [elias, robin, mila, tess, zoe].map(({ name }) => name);
+    expect(newestFirst).not.toEqual([...newestFirst].sort());
+    await expect(driver.buyerNames()).toHaveText(newestFirst);
+    const first = driver.buyerRows().first();
+    await expect(first).toContainText(elias.name);
+    await expect(first).toContainText(/[23] min ago/);
+    await expect(first).toContainText('3x Cola Zero');
+    await expect(first).toContainText(`by ${till.cashiers.alice.name}`);
+    await driver.saveProof(`checkout-s7-latest-buyers-${testInfo.project.name}`);
+
+    await driver.picker().getByRole('button', { name: 'Close' }).click();
+    await expect(driver.picker()).toHaveCount(0);
+    await expect(driver.buyer()).toHaveText('No one');
+    await expect(driver.lines()).toHaveCount(1);
+    await expect(driver.lines().getByTestId('line-count')).toHaveText('3');
+    expect(await api.all()).toEqual(salesBefore);
+  });
+
+  test('S8: the most likely buyer comes first, despite a typo', async ({ page }, testInfo) => {
+    const { till, driver, api } = await openTillWithEarlierSales(page);
+    const { zoe, zoeJanssens } = till.buyers;
+    await driver.openPicker();
+    await driver.searchBuyer('zoe jansn');
+    await expect(driver.buyerNames()).toHaveText([zoe.name, zoeJanssens.name]);
+    await expect(driver.buyerRows().first()).toContainText('yesterday');
+    await driver.saveProof(`checkout-s8-typo-${testInfo.project.name}`);
+
+    await api.record({
+      cashier: till.cashiers.alice,
+      buyer: zoeJanssens,
+      products: [[till.products.blond, 2]],
+    });
+    await expect(driver.buyerRows().last()).toContainText('2x Blond', PUSHED);
+    await expect(driver.buyerNames()).toHaveText([zoe.name, zoeJanssens.name]);
+  });
+
+  test("S9: the order panel goes from the till's sales, to the buyer's, to the order", async ({
+    page,
+  }) => {
+    const { till, driver } = await openTillWithEarlierSales(page);
+    const { elias, mila } = till.buyers;
+    await expect(driver.sales().filter({ hasText: elias.name })).toHaveCount(1);
+    await expect(driver.sales().filter({ hasText: mila.name })).toHaveCount(1);
+
+    const expectOnlyHisSalesHere = async () => {
+      await expect(driver.heading('Recent purchases')).toBeVisible();
+      await expect(driver.sales()).toHaveCount(1);
+      await expect(driver.sales()).toContainText('3x Cola Zero');
+    };
+    await driver.pickBuyer(elias, 'eli');
+    await expectOnlyHisSalesHere();
+
+    await driver.tile('Cola').click();
+    await expect(driver.lines()).toHaveCount(1);
+    await expect(driver.sales()).toHaveCount(0);
+
+    await driver.removeLine(till.products.cola);
+    await expect(driver.lines()).toHaveCount(0);
+    await expectOnlyHisSalesHere();
+  });
+
+  test.describe('the buyer picker under real keys and taps', () => {
+    test('one Enter picks the first result and leaves the picker closed', async ({ page }) => {
+      const { till, driver } = await openTillWithEarlierSales(page);
+      await driver.openPicker();
+      await driver.searchBuyer('robin');
+      await page.keyboard.press('Enter');
+      await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+      await expect(driver.picker()).toHaveCount(0);
+    });
+
+    test('holding Enter picks once and does not open the picker again', async ({ page }) => {
+      const { till, driver } = await openTillWithEarlierSales(page);
+      await driver.openPicker();
+      await driver.searchBuyer('robin');
+      for (let repeat = 0; repeat < 6; repeat += 1) {
+        await page.keyboard.down('Enter');
+        await expect(driver.picker()).toHaveCount(0);
+      }
+      await page.keyboard.up('Enter');
+      await expect(driver.picker()).toHaveCount(0);
+      await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+    });
+
+    test('holding Enter on a row picks once and does not open the picker again', async ({ page }) => {
+      const { till, driver } = await openTillWithEarlierSales(page);
+      await driver.openPicker();
+      await driver.buyerRows().nth(1).focus();
+      for (let repeat = 0; repeat < 4; repeat += 1) {
+        await page.keyboard.down('Enter');
+        await expect(driver.picker()).toHaveCount(0);
+      }
+      await page.keyboard.up('Enter');
+      await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+    });
+
+    test('Enter in an empty search field picks nobody', async ({ page }) => {
+      const { driver } = await openTillWithEarlierSales(page);
+      await driver.openPicker();
+      await expect(driver.buyerRows()).toHaveCount(5);
+      await page.keyboard.press('Enter');
+      await expect(driver.picker().getByRole('textbox')).toBeVisible();
+      await expect(driver.buyer()).toHaveText('No one');
+    });
+
+    test('a slow card reader sends nothing of the card code', async ({ page }) => {
+      const { driver } = await openTillWithEarlierSales(page);
+      const addresses: string[] = [];
+      page.on('request', (request) => addresses.push(request.url()));
+      await driver.openPicker();
+      await page.keyboard.type('eli');
+      await page.keyboard.type('nfc04a1b2c3', { delay: 200 });
+      await page.keyboard.press('Enter');
+      await expect(driver.picker().getByTestId('buyer-results')).toHaveAttribute('aria-busy', 'false');
+      expect(addresses.some((address) => address.includes('search=eli'))).toBe(true);
+      expect(addresses.filter((address) => /nfc|04a/i.test(address))).toEqual([]);
+      await expect(driver.buyer()).toHaveText('No one');
+    });
+
+    for (const way of ['mouse', 'touch'] as const) {
+      test(`a double ${way} tap on a row picks the buyer and adds no product`, async ({ page }) => {
+        const { till, driver } = await openTillWithEarlierSales(page);
+        const tile = await driver.tile('Blond').boundingBox();
+        await driver.openPicker();
+        const row = await driver.buyerRows().nth(1).boundingBox();
+        if (!tile || !row) throw new Error('Missing the box of the tile or the row');
+        const [x, y] = [tile.x + tile.width / 2, row.y + row.height / 2];
+        expect(y).toBeGreaterThan(tile.y);
+        expect(y).toBeLessThan(tile.y + tile.height);
+        if (way === 'mouse') {
+          await page.mouse.dblclick(x, y);
+        } else {
+          await page.touchscreen.tap(x, y);
+          await page.touchscreen.tap(x, y);
+        }
+        await expect(driver.buyer()).toHaveText(till.buyers.robin.name);
+        await expect(driver.picker()).toHaveCount(0);
+        await expect(driver.lines()).toHaveCount(0);
+
+        for (let tap = 0; tap < 3; tap += 1) await driver.tile('Cola').click();
+        await expect(driver.lines().getByTestId('line-count')).toHaveText('3');
+      });
+    }
   });
 });

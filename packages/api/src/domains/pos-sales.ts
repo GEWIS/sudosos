@@ -8,7 +8,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   getBalanceId,
   getIndividualUser,
@@ -38,10 +38,11 @@ import {
   type SaleEvent,
   type SalesList,
 } from './pos-sales.pure';
-import { tillUserKey, type TillPerson } from './till-user';
+import { CARD_PREFIX, tillUserKey, type TillPerson } from './till-user';
 
 const SALES_COUNT = 50;
 const RELOAD_INTERVAL_MS = 10_000;
+const TYPING_PAUSE_MS = 150;
 
 interface LoadedSales extends SalesList {
   room: LiveRoomState;
@@ -205,18 +206,50 @@ export function useBuyerSales({
   return { sales, failed };
 }
 
+interface FoundBuyers {
+  searched: string;
+  rows: UserSearchResponse[];
+}
+
+function useTextAfterTyping(typed: string): string {
+  const [text, setText] = useState(typed);
+  useEffect(() => {
+    if (typed === text) return;
+    const timer = setTimeout(() => setText(typed), TYPING_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [typed, text]);
+  return text;
+}
+
+function holdsCard(text: string): boolean {
+  return text.toLowerCase().includes(CARD_PREFIX);
+}
+
 export function useBuyerSearch(
   posId: number,
   search: string,
-): { buyers: UserSearchResponse[] | undefined; failed: boolean } {
-  const text = search.trim();
-  const { data: rows, isError: failed } = useQuery<UserSearchResponse[], ApiError>({
+): {
+  buyers: UserSearchResponse[] | undefined;
+  searched: string | undefined;
+  failed: boolean;
+  reload: () => void;
+} {
+  const typed = useTextAfterTyping(search.trim());
+  const text = holdsCard(typed) ? null : typed;
+  const {
+    data: found,
+    isError: failed,
+    refetch,
+  } = useQuery<FoundBuyers, ApiError>({
     ...alwaysLoad,
     queryKey: ['buyer-search', posId, text],
-    queryFn: async ({ signal }) => {
-      const query = { pointOfSaleId: posId, search: text || undefined };
-      return (await unwrap(searchUsers({ query, signal }))).records;
-    },
+    queryFn:
+      text === null
+        ? skipToken
+        : async ({ signal }) => {
+            const query = { pointOfSaleId: posId, search: text || undefined };
+            return { searched: text, rows: (await unwrap(searchUsers({ query, signal }))).records };
+          },
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -227,10 +260,12 @@ export function useBuyerSearch(
     queryFn: skipToken,
   });
   const buyers = useMemo(
-    () => (rows && list ? withLatestSales(rows, list) : rows),
-    [rows, list],
+    () => (found && list ? withLatestSales(found.rows, list) : found?.rows),
+    [found, list],
   );
-  return { buyers, failed };
+  const reload = useCallback(() => void refetch(), [refetch]);
+  if (text === null) return { buyers: [], searched: typed, failed: false, reload };
+  return { buyers, searched: found?.searched, failed, reload };
 }
 
 export function useTillBuyer(userId: number | null): {

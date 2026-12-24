@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useToday } from './use-today';
+import { useNow, useToday } from './use-today';
 
 describe('useToday', () => {
   let host: HTMLDivElement;
@@ -49,5 +49,31 @@ describe('useToday', () => {
   it('stops its timer on unmount', () => {
     act(() => root.render(null));
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('useNow', () => {
+  const seen = vi.fn<(now: number) => void>();
+  function Clock() {
+    seen(useNow());
+    return null;
+  }
+
+  it('follows the time while it is mounted, ten seconds behind at most', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 21, 0, 4) });
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Clock />));
+    expect(seen).toHaveBeenLastCalledWith(Date.now());
+    for (let minute = 0; minute < 3; minute += 1) {
+      const behind = Date.now() - seen.mock.lastCall![0];
+      expect(behind).toBeGreaterThanOrEqual(0);
+      expect(behind).toBeLessThanOrEqual(10_000);
+      act(() => vi.advanceTimersByTime(67_000));
+    }
+    act(() => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });

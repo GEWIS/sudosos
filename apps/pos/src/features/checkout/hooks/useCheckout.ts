@@ -10,6 +10,7 @@ import {
 import { useRotationTimer } from '@sudosos/ui';
 import { useRef, useState } from 'react';
 import type { TillWorkspaceProps } from '../../../layouts/workspace';
+import { fullName } from './buyers.pure';
 import { cartTotalCents, decrementCartLine, type CartLine } from './cart.pure';
 import { panelOf, type OrderPanel } from './order-panel.pure';
 import { addProduct, leftToSpendCents, type Order } from './order.pure';
@@ -21,10 +22,13 @@ const REFUSAL_MS = 5_000;
 export interface Buyer {
   id: number;
   name: string;
+  ofAge?: boolean;
   locked: boolean;
   balanceCents?: number;
   failed: boolean;
 }
+
+type PickedBuyer = Pick<Buyer, 'id' | 'name' | 'ofAge' | 'locked'>;
 
 export interface SalesPanel {
   shows: Exclude<OrderPanel, 'order'>;
@@ -48,9 +52,8 @@ interface Draft {
 
 const emptyDraft: Draft = { order: { pointOfSale: null, lines: [] }, sale: { at: 'ordering' } };
 
-function buyerFrom({ user }: TillPerson) {
-  const name = [user.firstName, user.lastName].filter(Boolean).join(' ');
-  return { id: user.id, name, locked: false };
+function buyerFrom({ user }: TillPerson): PickedBuyer {
+  return { id: user.id, name: fullName(user), locked: false };
 }
 
 function mayChangeOrder({ at }: SaleState): boolean {
@@ -67,7 +70,7 @@ export function useCheckout({
 
   const [draft, setDraft] = useState(emptyDraft);
   const latestRef = useRef(draft);
-  const [picked, setPicked] = useState<Pick<Buyer, 'id' | 'name' | 'locked'> | null>(null);
+  const [picked, setPicked] = useState<PickedBuyer | null>(null);
   const [filter, setFilter] = useState<ProductFilter>({ categoryId: null, search: '' });
   const [tooExpensive, setTooExpensive] = useState<TooExpensive | null>(null);
   useRotationTimer(
@@ -90,6 +93,9 @@ export function useCheckout({
   const buyer: Buyer | null = chosen && { ...chosen, balanceCents, failed };
   const leftAfter = ({ lines }: Order) =>
     leftToSpendCents({ balanceCents, canGoIntoDebt, orderCents: cartTotalCents(lines) });
+
+  const left = leftAfter(order);
+  const missingCents = hasProducts && left !== null ? Math.max(0, -left) : 0;
 
   const tillSales = usePosSales(current.id);
   const buyerSales = useBuyerSales({
@@ -125,7 +131,8 @@ export function useCheckout({
     categories,
     filter: { ...filter, categoryId },
     setFilter,
-    left: leftAfter(order),
+    left,
+    missingCents,
     tooExpensive,
     isSaleRunning: work === 'sale',
 
@@ -157,15 +164,15 @@ export function useCheckout({
       change(lines.length === 0 ? emptyDraft : { ...latest, order: { ...latest.order, lines } });
     },
 
-    pickBuyer: (next: Pick<Buyer, 'id' | 'name'> | null) => {
+    pickBuyer: (next: Omit<PickedBuyer, 'locked'> | null) => {
       if (!mayChangeOrder(latestRef.current.sale)) return;
       setTooExpensive(null);
-      setPicked(next && { id: next.id, name: next.name, locked: false });
+      setPicked((latest) => next && { ...next, locked: latest?.id === next.id && latest.locked });
     },
     lockBuyer: () => setPicked((latest) => latest && { ...latest, locked: !latest.locked }),
 
     checkout: () => {
-      if (hasProducts && buyer) send({ type: 'checkout' });
+      if (hasProducts && buyer && missingCents === 0) send({ type: 'checkout' });
     },
     stop: () => send({ type: 'cancel' }),
     chargeAs: (_cashierId: number): void => undefined,

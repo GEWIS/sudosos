@@ -1,6 +1,7 @@
+import { CARD_PREFIX } from '@sudosos/api';
 import { useWindowKeys } from '@sudosos/ui';
 import { useRef } from 'react';
-import { CARD_PREFIX, idleCardReader, readCard, readCardInText } from './card-reader.pure';
+import { idleCardReader, readCard, readCardInText } from './card-reader.pure';
 
 interface FieldReading {
   field: HTMLInputElement;
@@ -50,6 +51,7 @@ export function useTillKeys({
   const fieldReadingRef = useRef<FieldReading | null>(null);
 
   useWindowKeys((event) => {
+    if (event.repeat && pressesFocusedButton(event)) event.preventDefault();
     if (event.target instanceof HTMLInputElement) {
       readerRef.current = idleCardReader;
       fieldReadingRef.current = readKeyInField(fieldReadingRef.current, event.target, event);

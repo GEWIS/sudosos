@@ -3,6 +3,7 @@ import type {
   DineroObject,
   PointOfSaleWithContainersResponse,
   ProductResponse,
+  UserSearchResponse,
 } from '@sudosos/api';
 
 export function euros(amountCents: number): DineroObject {
@@ -64,5 +65,39 @@ export function pointOfSale(
     theme: null,
     containerCount: containers.length,
     containers,
+  };
+}
+
+export function foundBuyer(
+  id: number,
+  firstName: string,
+  lastName: string,
+  {
+    minutesAgo,
+    now = Date.now(),
+    products = [{ name: 'Cola Zero', amount: 3 }],
+    ...overrides
+  }: Partial<UserSearchResponse> & {
+    minutesAgo?: number;
+    now?: number;
+    products?: { name: string; amount: number }[];
+  } = {},
+): UserSearchResponse {
+  return {
+    id,
+    firstName,
+    lastName,
+    ofAge: true,
+    acceptedToS: 'ACCEPTED',
+    ...(minutesAgo !== undefined && {
+      latestTransaction: {
+        id: 1000 + id,
+        createdAt: new Date(now - minutesAgo * 60_000).toISOString(),
+        createdBy: { id: 40, firstName: 'Alice', lastName: 'Jansen' },
+        products,
+        totalPriceInclVat: euros(330),
+      },
+    }),
+    ...overrides,
   };
 }

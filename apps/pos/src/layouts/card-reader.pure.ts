@@ -1,5 +1,6 @@
+import { CARD_PREFIX } from '@sudosos/api';
+
 const CARD_TIMEOUT_MS = 1000;
-export const CARD_PREFIX = 'nfc';
 const CARD_START = 'n';
 
 export interface CardReaderState {

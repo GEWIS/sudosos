@@ -422,6 +422,10 @@ describe('the sales of a till', () => {
 
   describe('useBuyerSearch', () => {
     const SEARCH = '/users/search';
+    const typed = async () => {
+      await advance(200);
+      await advance();
+    };
     const useSearch = (search: string) => useBuyerSearch(5, search);
     const useTill = (search: string) => {
       const { add } = usePosSales(5);
@@ -433,8 +437,44 @@ describe('the sales of a till', () => {
       const hook = await mount(useSearch, '  ');
       expect(calls.map(({ query }) => query)).toEqual([{ pointOfSaleId: '5' }]);
       expect(hook.current.buyers?.map(({ id }) => id)).toEqual([1, 2]);
+      expect(hook.current.searched).toBe('');
       await hook.rerender(' eli ');
+      await typed();
       expect(calls[1]!.query).toEqual({ pointOfSaleId: '5', search: 'eli' });
+      expect(hook.current.searched).toBe('eli');
+    });
+
+    describe('a card held against the reader', () => {
+      const CODE = '04a1b2c3';
+      const evenly = (gap: number) => () => gap;
+
+      it.each([
+        ['in one go', '', 'nfc', evenly(20)],
+        ['with one long gap', '', 'nfc', (index: number) => (index === 6 ? 400 : 20)],
+        ['slower than a second', '', 'nfc', evenly(200)],
+        ['after some search text', 'eli', 'nfc', evenly(200)],
+        ['with capitals', '', 'NFC', evenly(200)],
+      ])('never reaches the server: %s', async (_how, before, prefix, gapAfter) => {
+        replies[SEARCH] = () => page([found(ELIAS)]);
+        const hook = await mount(useSearch, before);
+        const keys = [...prefix, ...CODE];
+        for (const index of keys.keys()) {
+          await hook.rerender(before + keys.slice(0, index + 1).join(''));
+          await advance(gapAfter(index));
+        }
+        await advance(5_000);
+        const sent = calls.map(({ query }) => query.search ?? '');
+        expect(sent.filter((search) => /nfc|[0-9]/i.test(search))).toEqual([]);
+        expect(JSON.stringify(client.getQueryCache().getAll().map(({ queryKey }) => queryKey))).not.toMatch(
+          /nfc/i,
+        );
+        expect(hook.current).toMatchObject({ buyers: [], searched: `${before}${prefix}${CODE}`, failed: false });
+
+        await hook.rerender(before);
+        await typed();
+        expect(hook.current).toMatchObject({ searched: before });
+        expect(hook.current.buyers).toHaveLength(1);
+      });
     });
 
     it('never replaces a newer answer by one to an older search', async () => {
@@ -442,18 +482,27 @@ describe('the sales of a till', () => {
       const hook = await mount(useSearch, '');
       const answer = slowly(SEARCH);
       await hook.rerender('eli');
+      await typed();
       expect(hook.current.buyers?.map(({ id }) => id)).toEqual([MILA.id]);
+      expect(hook.current.searched).toBe('');
       await hook.rerender('elis');
+      await typed();
       expect(calls[1]!.signal.aborted).toBe(true);
       await answer(1, page([found(ELIAS)]));
       await answer(0, page([found(MILA), found(ELIAS)]));
       expect(hook.current.buyers?.map(({ id }) => id)).toEqual([ELIAS.id]);
+      expect(hook.current.searched).toBe('elis');
     });
 
-    it('says when a search failed', async () => {
+    it('says when a search failed, and searches again on request', async () => {
       replies[SEARCH] = () => Response.json({}, { status: 400 });
       const hook = await mount(useSearch, 'eli');
-      expect(hook.current).toEqual({ buyers: undefined, failed: true });
+      expect(hook.current).toMatchObject({ buyers: undefined, searched: undefined, failed: true });
+      replies[SEARCH] = () => page([found(ELIAS)]);
+      act(() => hook.current.reload());
+      await advance();
+      expect(hook.current).toMatchObject({ searched: 'eli', failed: false });
+      expect(hook.current.buyers?.map(({ id }) => id)).toEqual([ELIAS.id]);
     });
 
     it('updates the latest sale in a row and never moves the rows', async () => {

@@ -187,6 +187,83 @@ test.describe('pos/layout contract (1280 x 1024)', () => {
       );
     });
 
+    test(`the buyer picker and the order header keep their boxes (${language})`, async ({ page }) => {
+      const checkout = new CheckoutDriver(page);
+      await checkout.setLanguage(language);
+      await checkout.openAs(borrel.pos.id, borrel.cashiers.alice);
+      await checkout.tile('Cola').click();
+
+      const { close, noOne, lock } =
+        language === 'en'
+          ? {
+              close: 'Close',
+              noOne: 'Select no one',
+              lock: 'Keep this buyer after the sale',
+            }
+          : { close: 'Sluiten', noOne: 'Kies niemand', lock: 'Houd deze koper na de verkoop' };
+
+      const expectHeader = async (label: string) => {
+        const buyer = await boxOf(checkout.buyer(), label);
+        expectClose(buyer.x + buyer.width, 1233, `${label}.right`);
+        expectClose(buyer.y, 67, `${label}.y`);
+        expectClose(buyer.height, 50, `${label}.height`);
+        expect(buyer.x, `${label}.x`).toBeGreaterThanOrEqual(955);
+        const line = await boxOf(checkout.lines().first(), 'line');
+        expectClose(line.y + line.height / 2, 167, `${label}: line.cy`);
+      };
+      const expectLock = async (label: string) =>
+        expectBox(
+          await boxOf(page.getByRole('button', { name: lock }), label),
+          { x: 883, y: 66, width: 60, height: 52 },
+          label,
+        );
+
+      await expectHeader('no buyer');
+      await checkout.openPicker();
+      const picker = checkout.picker();
+      const expectPickerControls = async () => {
+        expectBox(
+          await boxOf(picker.getByRole('button', { name: close }), 'close'),
+          { x: 67, y: 75, width: 56, height: 48 },
+          'close',
+        );
+        expectBox(
+          await boxOf(picker.getByRole('textbox'), 'search'),
+          { x: 139, y: 75, width: 195, height: 48 },
+          'search',
+        );
+        expectBox(
+          await boxOf(picker.getByRole('button', { name: noOne }), 'no-one'),
+          { x: 350, y: 75, width: 145, height: 48 },
+          'no-one',
+        );
+      };
+      await expectPickerControls();
+      await checkout.searchBuyer('zoe');
+      await expect(checkout.buyerRows()).toHaveCount(4);
+      await expectPickerControls();
+      for (const [index, row] of (await checkout.buyerRows().all()).entries()) {
+        expectBox(
+          await boxOf(row, `row-${index}`),
+          { x: 67, y: 143 + 64 * index, width: 786, height: 52 },
+          `row-${index}`,
+        );
+      }
+      await picker.getByRole('button', { name: close }).click();
+
+      const { elias, robin, wilhelmina } = borrel.buyers;
+      expect(wilhelmina.name).toHaveLength(40);
+      for (const person of [elias, robin, wilhelmina]) {
+        await checkout.pickBuyer(person);
+        await expectHeader(person.name);
+        await expectLock(`lock for ${person.name}`);
+      }
+      await page.getByRole('button', { name: lock }).click();
+      await expect(page.getByRole('button', { name: lock })).toHaveAttribute('aria-pressed', 'true');
+      await expectHeader('locked');
+      await expectLock('locked');
+    });
+
     for (const mode of ['self-service', 'staffed'] as const) {
       test(`checkout controls keep their boxes on a ${mode} till, empty and with an order (${language})`, async ({
         page,
