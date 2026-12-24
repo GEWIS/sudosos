@@ -86,11 +86,12 @@ A self-service till is locked whenever nobody is signed in. A staffed till shows
 ```
 
 - **The keypad never moves**, not for an error or a loading state. Its boxes are in the layout contract.
-- **Number, then PIN.** After the fifth digit the till moves on to the PIN. The fourth PIN digit submits. A shorter number, or one with `E`, moves on with a tap on the PIN field.
-- **`E`** only works as the first character. Backspace in an empty PIN goes back to the number.
+- **Number, then PIN.** After the fifth digit the till moves on to the PIN. Without `E` it already does so after four digits from 4001 to 9999, because a fifth digit would pass 40000. Any other number moves on with a tap on the PIN field. A number has at most five digits, and the fourth PIN digit submits.
+- **`E`** works at any moment, also during the PIN, and a second press takes it away. It shows in front of the digits and changes nothing else.
+- **Backspace** removes the last digit, or `E` when no digits are left. In an empty PIN it goes back to the number without removing anything. A four-digit number can then get a fifth digit.
 - **The PIN shows as dots** and is never stored, logged or put in an address.
 - **Taps during a sign-in request are ignored**, so a fast fifth tap does not land in the next attempt.
-- **A wrong number or PIN** says "Number or PIN is wrong", clears the PIN and keeps the number. The till says the same for every `401`, so it does not reveal who has an account. Below it: "No PIN yet? Set one in the wallet, under Profile."
+- **A wrong number or PIN** says "Number or PIN is wrong", clears the PIN and keeps the number. The till says the same for every `401`, so it does not reveal who has an account. Below it: "No PIN yet? Set one on the website, under Profile."
 - **A half-typed number** disappears after 30 seconds without activity.
 - **A keyboard works too:** digits, `E`, Backspace, and Enter to move on.
 
@@ -135,7 +136,7 @@ For a staffed till, `/pair` ends with "Bar is approved. Now sign in on the till 
 | Case | Text |
 |---|---|
 | Inactive account | "Your account is not active, so you cannot buy here. Contact the board if this is wrong." |
-| Terms not accepted | "Accept the terms of service in the wallet first. Then sign in here again." |
+| Terms not accepted | "Accept the terms of service on the website first. Then sign in here again." |
 
 The notice has a "Close" button and closes by itself after 30 seconds. The till forgets the token before it shows the notice.
 
@@ -267,6 +268,7 @@ This slice needs no backend change.
 | `N8` | On which tills a card can be linked. | Only on self-service tills. On a staffed till, people could link cards for someone else. | Approved (2026-12-24). |
 | `N9` | An admin may pair every till, but the list of a person's tills holds only those of their own organs. | At the till, an admin can unpair any till and switch only between tills of their own organs. For another till they unpair it and pair it again by phone. | Approved (2026-12-24). |
 | `N10` | A staffed till that opens without a PIN lets anyone who reaches it charge any member. | Ask for a PIN once, after pairing, a start or a switch, from someone who may ring up sales there. Then stay open without an idle lock. The phone says so after pairing. Only the till app enforces it; the backend can follow later. | Approved (2026-12-24). |
+| `N11` | When the number moves on to the PIN. | As on the old till, with its two limits: member numbers from 40010 up and `E` numbers over five digits do not fit normally. | Approved (2026-12-24): follow the old till. |
 
 ## 8. Verification Checklist (Stage B Definition of Done)
 

@@ -27,9 +27,11 @@ describe('the idle timer', () => {
   const onIdle = vi.fn<() => void>();
   const onClick = vi.fn<() => void>();
 
+  let timer: ReturnType<typeof useIdleTimer>;
+
   function Till(input: TimerInput) {
     const [locked, setLocked] = useState(false);
-    useIdleTimer({
+    timer = useIdleTimer({
       ...input,
       onIdle: () => {
         onIdle();
@@ -215,6 +217,42 @@ describe('the idle timer', () => {
     expect(onIdle).toHaveBeenCalledTimes(1);
     wait(1);
     expect(onIdle).toHaveBeenCalledTimes(2);
+  });
+
+  describe('when another listener asks before the timer has heard of an event', () => {
+    it('expires at once after the deadline, and only once', () => {
+      render({ enabled: true });
+      vi.setSystemTime(NOW.getTime() + 30_000);
+      act(() => {
+        timer.expireIfIdle();
+        expect(onIdle).toHaveBeenCalledTimes(1);
+        expect(host.querySelector('button')).toBeNull();
+      });
+      act(() => timer.expireIfIdle());
+      dispatch('keydown');
+      wait(60_000);
+      expect(onIdle).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the deadline alone before it', () => {
+      render({ enabled: true });
+      wait(29_000);
+      act(() => timer.expireIfIdle());
+      expect(onIdle).not.toHaveBeenCalled();
+      wait(1000);
+      expect(onIdle).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing while the timer is off', () => {
+      render({ enabled: false });
+      wait(60_000);
+      act(() => timer.expireIfIdle());
+      render({ enabled: true });
+      render({ enabled: false });
+      wait(60_000);
+      act(() => timer.expireIfIdle());
+      expect(onIdle).not.toHaveBeenCalled();
+    });
   });
 
   it('removes its listeners and its timeout when it unmounts', () => {

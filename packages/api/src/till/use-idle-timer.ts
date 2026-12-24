@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { idleDeadline, TILL_IDLE_MS } from './idle.pure';
 
@@ -18,6 +18,8 @@ interface Moment {
   monotonic: number;
 }
 
+const nothingToExpire = () => undefined;
+
 function currentMoment(): Moment {
   return { wall: Date.now(), monotonic: performance.now() };
 }
@@ -34,8 +36,9 @@ export function useIdleTimer({
   endsAt?: number;
   visit?: string;
   onIdle: () => void;
-}): void {
+}): { expireIfIdle: () => void } {
   const onIdleRef = useRef(onIdle);
+  const expireIfIdleRef = useRef<() => void>(nothingToExpire);
   const visitRef = useRef<{ id?: string; start: Moment; lastActivity: Moment } | null>(null);
 
   useLayoutEffect(() => {
@@ -54,6 +57,7 @@ export function useIdleTimer({
     const current = visitRef.current;
     const lifetimeMs = endsAt === undefined ? undefined : endsAt - current.start.wall;
     let timeout: ReturnType<typeof setTimeout> | undefined;
+    let running = true;
 
     const timeLeftOn = (clock: keyof Moment, now: Moment) =>
       idleDeadline({
@@ -68,6 +72,8 @@ export function useIdleTimer({
     };
 
     const stop = () => {
+      running = false;
+      expireIfIdleRef.current = nothingToExpire;
       clearTimeout(timeout);
       for (const type of ACTIVITY_EVENTS) {
         window.removeEventListener(type, onActivity, LISTENER_OPTIONS);
@@ -79,12 +85,13 @@ export function useIdleTimer({
       onIdleRef.current();
     };
 
+    const expireIfIdle = () => {
+      if (running && timeLeft() <= 0) flushSync(expire);
+    };
+
     function onActivity() {
-      if (timeLeft() <= 0) {
-        flushSync(expire);
-        return;
-      }
-      current.lastActivity = currentMoment();
+      expireIfIdle();
+      if (running) current.lastActivity = currentMoment();
     }
 
     const wake = () => {
@@ -97,7 +104,12 @@ export function useIdleTimer({
       window.addEventListener(type, onActivity, LISTENER_OPTIONS);
     }
     timeout = setTimeout(wake, Math.max(timeLeft(), 0));
+    expireIfIdleRef.current = expireIfIdle;
 
     return stop;
   }, [enabled, idleMs, endsAt, visit]);
+
+  const expireIfIdle = useCallback(() => expireIfIdleRef.current(), []);
+
+  return { expireIfIdle };
 }

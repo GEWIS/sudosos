@@ -98,7 +98,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Previous balances of warned people come from `GET /balances/all`.** `GET /fines/eligible` only returns people in debt on every date it is asked about, and warned people were not in debt on the previous one (`fineRoundCandidatesOptions` in `packages/api/src/domains/debt.ts`).
 - **Table cells are module-level components.** TanStack Table mounts `cell` functions as components, so inline ones remount on every render and drop keyboard focus from checkboxes (`components/shared/DebtListCard.tsx`).
 
-## Till unlock (`packages/api`)
+## Till unlock (`apps/pos`, `packages/api`)
 
 - **Nothing about a sign-in stays in the mutation cache.** It would keep the PIN, the card code and the person's token for five minutes, so these calls use `gcTime: 0` and a sign-in is reset when it ends. They use `networkMode: 'always'`, so a sign-in made offline fails instead of running after the person left (`till-user.ts`).
 - **A sign-in ends after the lifetime of its token, counted from when it arrived.** A till with a wrong clock would otherwise lock at once or far too late (`till-user.ts`).
@@ -108,6 +108,15 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **The idle timer locks when either the wall clock or `performance.now()` passes the limit.** A clock correction backwards would otherwise postpone the lock, and `performance.now()` can stand still while the device sleeps (`use-idle-timer.ts`).
 - **A till that wakes up renews a token older than 30 minutes at once.** Timers stand still during sleep. TanStack Query only watches `visibilitychange`, so the hook listens to window focus itself (`use-till-person.ts`).
 - **The till id comes from the till's token, not from the loaded point of sale.** The person is signed out as soon as the till switches or loses its pairing, also while the screen says "No connection" (`till-provider.tsx`).
+- **A sign-in answer counts only while its attempt is current.** An idle reset or an unmount ends the attempt, because `enter` cannot tell a late answer from a new one. A change of till remounts the screen, which also forgets what was typed (`use-attempts.ts`, `useUnlock.ts`, `LockedView.tsx`).
+- **The keypad asks the idle timer before it uses a key.** Both listen on `window`, and the one that registered first runs first. A key after the deadline would otherwise complete the number or PIN that someone else left behind. It starts a new number instead (`use-idle-timer.ts`, `useUnlock.ts`).
+- **A tap on a key takes no focus.** The card reader ends with Enter, which would press a focused key again. Enter typed on a focused button presses only that button (`Keypad.tsx`, `useTillKeys.ts`).
+- **`HIGHEST_MEMBER_NUMBER` lets a four-digit number move on by itself.** Above 4000 a fifth digit would pass 40000, so the number must be complete, as on the old till. Once member numbers reach 40010, their fifth digit lands in the PIN, so raise the limit before then. Raising it also makes more four-digit numbers wait for a tap on the PIN field (`keypad.pure.ts`).
+- **Every answer shows for its own 30 seconds,** however long the request took. A request without an answer after 30 idle seconds counts as no connection and clears the number too, because the person may have left (`useUnlock.ts`).
+- **Repeated keys and keys with Ctrl, Alt or Meta never reach the keypad.** The card reader still gets them (`useTillKeys.ts`).
+- **"Wallet" is an internal name that members do not know,** so visible text says "website" (`locales/`).
+- **The message stands beside the keypad.** The grid has fixed rows, so no text can move a key (`UnlockPad.tsx`).
+- **A tap outside a refusal does not close it, and its button lies below the keypad.** Someone who is still tapping would miss why they were refused. The next card does close it, because that is the next person (`RefusalNotice.tsx`, `useUnlock.ts`).
 
 ## Sign-in (`packages/auth`)
 

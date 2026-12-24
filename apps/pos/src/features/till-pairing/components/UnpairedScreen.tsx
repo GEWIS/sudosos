@@ -3,7 +3,7 @@ import { Alert, QrCode, Skeleton } from '@sudosos/ui';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatPairingCode, pairingAddress } from '../hooks/pairing-code.pure';
-import { TillFrame } from './TillFrame';
+import { TillFrame } from '../../../layouts/TillFrame';
 
 export interface UnpairedScreenProps {
   pairing: Exclude<TillPairingState, { state: 'failed' }>;
