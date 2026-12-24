@@ -32,6 +32,13 @@ function errorMessage(error: unknown, status: number): string {
   return `Request failed with status ${status}`;
 }
 
+export function errorDetail(error: ApiError, key: string): unknown {
+  const { details } = error;
+  return typeof details === 'object' && details !== null
+    ? (details as Record<string, unknown>)[key]
+    : undefined;
+}
+
 export function toApiError(error: unknown, response: Response | undefined): ApiError {
   if (error instanceof ApiError) return error;
   const status = response?.status ?? 0;

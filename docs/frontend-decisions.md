@@ -153,6 +153,12 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **`useBuyerSales` gets a `person` only on a self-service till.** It then loads all purchases of that person with their token, and nothing for another buyer. On a staffed till `person` is `null`, because bystanders can see the screen (`pos-sales.ts`).
 - **The latest sale in a picker row comes from the sales list of the till.** The search answer has no version, so it cannot tell a correction from an older event. A `PosSale` carries the first and last name of the cashier, so the row is right before the live event arrives. `usePosSales` must therefore be mounted while the picker is open (`pos-sales.ts`, `pos-sales.pure.ts`).
 - **The buyer search does not load again on focus or reconnect,** because that could move the rows under a finger (`pos-sales.ts`).
+- **A sale is refused only when the server says so.** Without that answer the sale may be saved, so the outcome is `no-answer` and the same key is sent again. That covers 5xx, a 201 that cannot be read and any error the till does not expect (`record-sale.ts`).
+- **A sale gets 10 seconds.** The limit covers the whole answer. An answer that is too late is `no-answer`, also when its status already looked like a refusal (`record-sale.ts`).
+- **A 4xx other than 401 is a refusal only with an error code from the backend.** A proxy can answer a 4xx of its own while the sale is already saved, and a connection can drop inside the body. Both are `no-answer`. A code the till does not know is `invalid`, so it is not sent again for ever (`record-sale.ts`).
+- **`sign-in`, `terms` and `maintenance` on a repeat say nothing about the earlier send,** so the key is kept (`record-sale.ts`).
+- **408, 425, 429 and a 503 without `MAINTENANCE_MODE` are `no-answer`.** A proxy can send them after the server saved the sale; the backend sends `MAINTENANCE_MODE` before it handles the sale (`record-sale.ts`).
+- **A sale is sent also when the browser thinks it is offline,** and the mutation is reset at once. It holds the person's token (`record-sale.ts`).
 
 ## Sign-in (`packages/auth`)
 
