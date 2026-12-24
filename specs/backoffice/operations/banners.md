@@ -54,7 +54,7 @@
   - Banner table: image thumbnail or empty placeholder, name, duration in seconds, stored active badge, start/end dates in local display, derived date status (`Scheduled`, `Current`, `Expired`) as a separate badge, created/updated metadata if useful. Filters `active`, `expired`, sort order `ASC`/`DESC` (default `DESC`), pagination (`take`/`skip`) stored in typed URL search params so reload/back navigation restores them.
   - Create banner flow (name, duration, active, start date/time, end date/time local inputs converted to ISO strings), then optional image upload on the created banner.
   - Edit banner flow (full body included because `PATCH /banners/:id` validates like POST), replace image, delete with confirmation.
-  - Image upload with client-side pre-check (PNG/JPEG/WebP/GIF, >= 512×64, 8:1 ±20%) and server error surfacing. Preview selected file locally; persisted image URL is the same-origin `/static/banners/<image>` contract (Section 5 N4).
+  - Image upload with client-side pre-check (PNG/JPEG/WebP/GIF, >= 512×64, 8:1 ±20%) and server error surfacing. The picker is one dashed box with an icon and `Upload image` (`Replace image` once there is an image): click it or drop a file on it. The preview above it shows the whole banner at 8:1. Preview selected file locally; persisted image URL is the same-origin `/static/banners/<image>` contract (Section 5 N4).
   - Empty, loading, failed, stale/refetching and loaded states for the view, with skeletons matching loaded row geometry.
 - **Deferred to later operations iterations (tracked here, not implemented now):**
   - **Server settings:** maintenance and Wrapped toggles are a sibling slice specified in [`specs/backoffice/operations/server-settings.md`](./server-settings.md).

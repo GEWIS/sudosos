@@ -1,11 +1,10 @@
 import { createSudososI18n } from '@sudosos/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { expect, fn, userEvent } from 'storybook/test';
+import { expect, fireEvent, fn, userEvent, waitFor } from 'storybook/test';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
-import { BannerImageField, type BannerImageFieldProps } from './BannerImageField';
+import { BannerImageField } from './BannerImageField';
 
 const i18n = createSudososI18n({ en: { operations: en }, nl: { operations: nl } });
 
@@ -19,24 +18,13 @@ function fileFromBase64(base64: string, name: string): File {
   return new File([bytes], name, { type: 'image/png' });
 }
 
-function FieldHarness({ onFileChange = fn() }: Partial<Pick<BannerImageFieldProps, 'onFileChange'>>) {
-  const [file, setFile] = useState<File | null>(null);
-  return (
-    <div className="flex flex-col gap-2">
-      <BannerImageField
-        description="PNG, JPEG, WebP or GIF; at least 512x64px; aspect ratio 8:1 (+/- 20%)."
-        id="story-banner-image"
-        label="Image"
-        onFileChange={(next) => {
-          setFile(next);
-          onFileChange(next);
-        }}
-      />
-      <p>Selected: {file?.name ?? 'none'}</p>
-    </div>
-  );
+function dropEvent(file: File): DragEvent {
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(file);
+  return new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer });
 }
 
+const onFileChange = fn();
 const enlargeExisting = fn();
 
 const meta: Meta<typeof BannerImageField> = {
@@ -49,27 +37,56 @@ const meta: Meta<typeof BannerImageField> = {
       </I18nextProvider>
     ),
   ],
-  render: () => <FieldHarness />,
+  args: {
+    description: en.banners.form.imageHint,
+    id: 'story-banner-image',
+    label: 'Image',
+    onFileChange,
+  },
+  beforeEach: () => {
+    onFileChange.mockClear();
+  },
 };
 
 export default meta;
 type Story = StoryObj<typeof BannerImageField>;
 
-export const A11y: Story = {
-  args: {
-    description: 'PNG, JPEG, WebP or GIF; at least 512x64px; aspect ratio 8:1 (+/- 20%).',
-    id: 'story-banner-image',
-    label: 'Image',
-    onFileChange: fn(),
-  },
-};
+export const A11y: Story = {};
 
 export const ValidUpload: Story = {
   play: async ({ canvas }) => {
+    await expect(canvas.getByText('Upload image')).toBeVisible();
     const input = canvas.getByLabelText('Image');
-    await userEvent.upload(input, fileFromBase64(VALID_PNG, 'banner.png'));
-    await expect(await canvas.findByText('Selected: banner.png')).toBeVisible();
+    const file = fileFromBase64(VALID_PNG, 'banner.png');
+    await userEvent.upload(input, file);
+    await expect(await canvas.findByText('Replace image')).toBeVisible();
     await expect(document.querySelector('img')).not.toBeNull();
+    await waitFor(() => expect(onFileChange).toHaveBeenLastCalledWith(file));
+  },
+};
+
+export const DroppedFile: Story = {
+  play: async ({ canvas }) => {
+    const dropzone = canvas.getByTestId('banner-image-dropzone');
+    const file = fileFromBase64(VALID_PNG, 'dropped.png');
+    await fireEvent(dropzone, dropEvent(file));
+    await expect(await canvas.findByText('Replace image')).toBeVisible();
+    await waitFor(() => expect(onFileChange).toHaveBeenLastCalledWith(file));
+
+    await fireEvent(dropzone, dropEvent(new File(['text'], 'notes.txt', { type: 'text/plain' })));
+    await expect(await canvas.findByRole('alert')).toBeVisible();
+    await expect(onFileChange).toHaveBeenLastCalledWith(null);
+    await expect(canvas.getByText('Upload image')).toBeVisible();
+  },
+};
+
+export const KeyboardFocus: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.tab();
+    await expect(canvas.getByLabelText('Image')).toHaveFocus();
+    await expect(getComputedStyle(canvas.getByTestId('banner-image-dropzone')).outlineStyle).toBe(
+      'solid',
+    );
   },
 };
 
@@ -78,7 +95,7 @@ export const RejectsWrongAspect: Story = {
     const input = canvas.getByLabelText('Image');
     await userEvent.upload(input, fileFromBase64(WRONG_ASPECT_PNG, 'wrong.png'));
     await expect(await canvas.findByText(/aspect ratio must be 8:1/)).toBeVisible();
-    await expect(await canvas.findByText('Selected: none')).toBeVisible();
+    await expect(onFileChange).toHaveBeenLastCalledWith(null);
   },
 };
 
@@ -96,7 +113,7 @@ export const RejectsInvalidImage: Story = {
 export const EnlargeExistingImage: Story = {
   render: () => (
     <BannerImageField
-      description="PNG, JPEG, WebP or GIF; at least 512x64px; aspect ratio 8:1 (+/- 20%)."
+      description={en.banners.form.imageHint}
       enlargeLabel="Enlarge current banner"
       existingUrl="/static/banners/current.png"
       id="story-banner-image"

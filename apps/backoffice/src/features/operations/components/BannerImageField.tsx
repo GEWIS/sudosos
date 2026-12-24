@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, FormField, Input } from '@sudosos/ui';
+import { Upload } from 'lucide-react';
+import { Alert, cn, FormField } from '@sudosos/ui';
 import {
   validateBannerImageCandidate,
   type BannerImageValidationResult,
@@ -48,6 +49,54 @@ function readPreview(file: File): Promise<string | null> {
   });
 }
 
+interface ImageDropzoneProps extends Omit<ComponentProps<'input'>, 'type' | 'onChange'> {
+  action: string;
+  preview: ReactNode;
+  onFile: (file: File) => void;
+}
+
+function ImageDropzone({ action, preview, onFile, id, ...input }: ImageDropzoneProps) {
+  const [dragging, setDragging] = useState(false);
+  return (
+    <div className="flex flex-col gap-2">
+      {preview}
+      <label
+        className={cn(
+          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border border-dashed border-muted-foreground/60 bg-card px-4 py-5 text-sm font-medium text-foreground transition-colors hover:border-foreground hover:bg-muted/45 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring motion-reduce:transition-none',
+          dragging && 'border-solid border-foreground bg-muted',
+        )}
+        data-testid="banner-image-dropzone"
+        htmlFor={id}
+        onDragLeave={() => setDragging(false)}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          const file = event.dataTransfer.files[0];
+          if (file) onFile(file);
+        }}
+      >
+        <input
+          {...input}
+          className="sr-only"
+          id={id}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) onFile(file);
+          }}
+          type="file"
+        />
+        <Upload aria-hidden="true" className="pointer-events-none size-5 text-muted-foreground" />
+        <span className="pointer-events-none">{action}</span>
+      </label>
+    </div>
+  );
+}
+
 export function BannerImageField({
   id,
   label,
@@ -62,11 +111,10 @@ export function BannerImageField({
   const [localError, setLocalError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
-  const handleFile = async (file: File | undefined) => {
+  const handleFile = async (file: File) => {
     setLocalError(null);
     setPreview(null);
     onFileChange(null);
-    if (!file) return;
     const validation = await validateImageFile(file);
     if (!validation.valid) {
       setLocalError(
@@ -82,39 +130,38 @@ export function BannerImageField({
 
   const shownError = localError ?? error ?? null;
   const shownImage = preview ?? existingUrl ?? null;
+  const image = shownImage ? (
+    <img
+      alt=""
+      className="aspect-[8/1] w-full rounded bg-muted/30 object-contain ring-1 ring-border"
+      src={shownImage}
+    />
+  ) : null;
+
   return (
     <div className="flex flex-col gap-3">
       {shownError ? <Alert variant="destructive">{shownError}</Alert> : null}
       <FormField description={description} error={undefined} id={id} label={label}>
-        <Input
+        <ImageDropzone
           accept="image/png,image/jpeg,image/webp,image/gif"
-          id={id}
-          onChange={(event) => void handleFile(event.target.files?.[0])}
-          type="file"
+          action={t(`operations.banners.form.${shownImage ? 'imageReplace' : 'imageUpload'}`)}
+          onFile={(file) => void handleFile(file)}
+          preview={
+            shownImage && onEnlarge ? (
+              <button
+                aria-label={enlargeLabel}
+                className="w-full cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                onClick={() => onEnlarge(shownImage)}
+                type="button"
+              >
+                {image}
+              </button>
+            ) : (
+              image
+            )
+          }
         />
       </FormField>
-      {shownImage ? (
-        onEnlarge ? (
-          <button
-            aria-label={enlargeLabel}
-            className="cursor-zoom-in self-start rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            onClick={() => onEnlarge(shownImage)}
-            type="button"
-          >
-            <img
-              alt=""
-              className="h-20 w-40 rounded border border-border object-cover"
-              src={shownImage}
-            />
-          </button>
-        ) : (
-          <img
-            alt=""
-            className="h-20 w-40 rounded border border-border object-cover"
-            src={shownImage}
-          />
-        )
-      ) : null}
     </div>
   );
 }
