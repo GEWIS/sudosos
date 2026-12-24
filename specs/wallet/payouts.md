@@ -28,7 +28,7 @@
 - [ ] A member has at most one waiting request at a time (`S13`)
 - [ ] Signing in through GEWIS does not reopen the account while a request waits (`S14`)
 - [ ] A top-up that is still being processed is not lost (`S15`)
-- [ ] Someone who does not agree with new terms asks for a payout and closes their account from the terms page, and can still change their mind (`S16`, `S17`, `S18`)
+- [ ] Someone who does not agree with new terms asks for a payout from the terms page, with or without closing their account, and can still change their mind (`S16` to `S19`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -71,20 +71,21 @@ Rules marked **new** do not exist in the backend yet; section 8 has the backend 
 
 ### Disagreeing with new terms
 
-Someone who has to accept new terms can refuse them on `/tos`: "Disagree, request a payout and close my account".
+Someone who has to accept new terms can refuse them on `/tos`, in two ways: "Disagree and request a payout", or "Disagree, request a payout and close my account". ToS 6.3 promises the payout without asking anyone to close their account, so closing is a choice.
 
-- It asks for the name and IBAN, and says that the account closes once the treasurer approves.
-- The request carries `closeAccount: true`. Approving it takes the balance and closes the account in the same transaction, with the existing `UserService.closeUser` (`user-service.ts:560-594`), which also removes the NFC card. Until then the account is inactive, not closed.
+- Both ask for the name and IBAN. The first says that the account stays, but cannot be used until its owner agrees with the terms. The second says that the account closes once the treasurer approves.
+- **Without closing,** the request carries no `closeAccount` and follows the rules above. After the approval the account still exists with €0.00, and `/tos` shows the terms again on every visit.
+- **With closing,** the request carries `closeAccount: true`. Approving it takes the balance and closes the account in the same transaction, with the existing `UserService.closeUser` (`user-service.ts:560-594`), which also removes the NFC card. Until then the account is inactive, not closed.
 - Approving first resolves open payments outside the transaction, like deleting a user does, and answers `409 DEPOSIT_PENDING` if one is being processed. Inside the transaction the order is: lock the user, check, save `APPROVED`, make the transfer, close the account, write the `USER_DELETE` audit entry. Closing before `APPROVED` is saved would cancel the request itself (`user-service.ts:584`).
-- While the request waits, `/tos` shows it with a Cancel button in place of the terms. Cancelling brings back the terms. Someone who wants to agree after all cancels first; the backend refuses to accept terms while such a request waits.
-- A waiting request without `closeAccount` can exist here too: the treasurer made it, or the terms changed while it waited. Then `/tos` shows the terms and the request. The member can agree while it waits, or cancel it to choose the other option.
+- While a request with `closeAccount` waits, `/tos` shows it with a Cancel button in place of the terms. Cancelling brings back the terms. Someone who wants to agree after all cancels first; the backend refuses to accept terms while such a request waits.
+- While a request without `closeAccount` waits, `/tos` shows the terms and the request, also when the treasurer made it or the terms changed while it waited. The member can agree while it waits, or cancel it to choose the other option. Agreeing does not cancel the request, and the account stays inactive until it is handled.
 - A denied request leaves the account open and restores it, so the next visit shows the terms again.
 - After closing, the member cannot sign in any more. The approval email is the last message and says that the account is closed.
 - `closeAccount` is only for people who have not accepted the current terms, for their own account. The backend checks this in the database, because the token can be out of date. Closing an account in general stays with `BE-gdpr-self-service`.
 
 ## 3. Scope & Non-Goals
 
-- **In scope:** the page `/payouts` with the balance, the request form, the list of own requests, the detail of one request, cancelling, and the PDF of an approved request. A "Payouts" item in the app menu, and a link to `/payouts` beside the sentence in the profile that an account can only be closed at €0.00. The payout choice on `/tos`.
+- **In scope:** the page `/payouts` with the balance, the request form, the list of own requests, the detail of one request, cancelling, and the PDF of an approved request. A "Payouts" item in the app menu, and a link to `/payouts` beside the sentence in the profile that an account can only be closed at €0.00. The two payout choices on `/tos`.
 - **Out of scope:**
   - Approving, denying, and requests for someone else (`backoffice/member-payouts`).
   - Payouts of organ sales (`backoffice/seller-settlements`).
@@ -107,7 +108,7 @@ Someone who has to accept new terms can refuse them on `/tos`: "Disagree, reques
 | Slice | Change |
 |---|---|
 | `backoffice/member-payouts` | The form for a new request has no amount and warns that the account becomes inactive; `LOCAL_ADMIN` stays refused. Approving sends the amount on screen and handles `AMOUNT_CHANGED`. A request with `closeAccount` says that approving closes the account, and approving it also refreshes the user. The texts that say no email is sent change. Every scenario that gives one person several waiting requests or a partial amount changes (`S1` to `S8`, `S10`). |
-| `wallet/session` | `/tos` gets the second choice, and its list of allowed requests grows (sections 1a to 1c, `S3`). Signing in through GEWIS makes an account active, except while a payout request waits. |
+| `wallet/session` | `/tos` gets the two payout choices, and its list of allowed requests grows (sections 1a to 1c, `S3`). Signing in through GEWIS makes an account active, except while a payout request waits. |
 | `wallet/balance-and-topup` | An inactive account can only pay off its exact debt, so the amount is fixed, and without debt there is no top-up. `S3` (an inactive member clears a small debt) stays. |
 | `wallet/public-pay`, `backoffice/payment-requests` | A payment link for an inactive account can only be for its exact debt (`N8`). Both specs allow any amount today. |
 | `wallet/profile` | The notices "You can still top up" for inactive accounts change. |
@@ -233,8 +234,14 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 ### S18: Without a positive balance the terms page offers no payout
 - **Actor:** Daan with €0.00, Eva with €-8.33, and a `LOCAL_ADMIN` with €10.00. None has accepted the current terms.
 - **Action:** each opens `/tos`.
-- **Visible outcome:** Daan and the local admin read whom to email to close their account. Eva reads that she has to pay her debt first, and whom to email for a payment link. Nobody sees the payout button.
+- **Visible outcome:** Daan and the local admin read whom to email to close their account. Eva reads that she has to pay her debt first, and whom to email for a payment link. Nobody sees a payout choice.
 - **Backend side effect:** a direct `POST` answers `409 INSUFFICIENT_BALANCE` for Daan and Eva, and `400 INVALID_USER_TYPE` for the local admin. All accounts stay active.
+
+### S19: Someone who does not agree with new terms gets a payout and keeps their account
+- **Actor:** Fleur, an active member with €12.50 who has not accepted the current terms.
+- **Action:** signs in, chooses "Disagree and request a payout" on `/tos`, fills in the name and IBAN, and confirms. The treasurer approves. She signs in again and agrees with the terms.
+- **Visible outcome:** while the request waits, `/tos` shows it together with the terms. Nothing else in the wallet opens. After the approval she can still sign in, and `/tos` shows the terms and no payout choice. After agreeing she is in the wallet with €0.00.
+- **Backend side effect:** one request without `closeAccount`. After the approval one transfer of 1250 cents, a balance of €0.00 and an account that is not closed. The approval email does not say that the account is closed. The `TermsOfServiceAcceptance` row exists only after she agrees.
 
 ## 5. Maintainer Nuance Questions (Stage A Sign-Off)
 
@@ -243,12 +250,12 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 | `N1` | ToS 3.5 lets every user ask for their balance back, but no default role of a member or local user holds an own `PayoutRequest` grant (`backend/src/rbac/default-roles.ts:70-118`). | Add `get`, `create` and `update` with relation `own` to the default `User` role, like `PaymentRequest`. `ORGAN` and `INVOICE` get them too, but the service refuses their requests. | Approved (maintainer, 2026-12-24) |
 | `N2` | Someone can have several waiting requests (`payout-request-service.ts:147-181`). | At most one waiting request per person, enforced by the backend. | Decided by the maintainer (2026-12-24) |
 | `N3` | Nobody is told when a request is made, approved or denied (`backend/src/notifications/notification-types.ts:45-66`), and a denial has no reason. | Email the member when a request is approved or denied, without a reason field. The approval email says that the treasurer makes the transfer by hand, not that the money was sent. | Approved (maintainer, 2026-12-24). The treasurer needs no email. The emails must be there before the wallet goes live, but do not block Stage B. |
-| `N4` | Someone who does not accept new terms "can still request their balance to be paid out" (`backend/static/terms-of-service/1.0.md:128`), but every payout endpoint refuses them (`restriction-middleware.ts:168-174`). | Open the own payout endpoints before the terms are accepted, with one choice on `/tos`: "Disagree, request a payout and close my account". | Decided by the maintainer (2026-12-24) |
+| `N4` | Someone who does not accept new terms "can still request their balance to be paid out" (`backend/static/terms-of-service/1.0.md:128`), but every payout endpoint refuses them (`restriction-middleware.ts:168-174`). | Open the own payout endpoints before the terms are accepted, with two choices on `/tos`: "Disagree and request a payout", and "Disagree, request a payout and close my account". | Decided by the maintainer (2026-12-24) |
 | `N5` | A request has its own amount, and approving only checks that the balance covers it (`payout-request-service.ts:157-163,223`), so money can stay behind. | A payout is always the full balance at the moment of approval. The account is inactive while the request waits. If the balance changed, the treasurer confirms the new amount. | Decided by the maintainer (2026-12-24) |
 | `N6` | Signing in through GEWIS and the nightly sync make a member active again (`backend/src/gewis/gewis.ts:112-114`, `backend/src/gewis/service/gewisdb-sync-service.ts:105-122`). | Both leave the account inactive while a request waits. Cancelling or denying restores what the account was before. | Approved (maintainer, 2026-12-24) |
 | `N7` | An inactive local admin cannot sign in (`token-middleware.ts:99`). | Local admins cannot request a payout. | Approved (maintainer, 2026-12-24) |
 | `N8` | "Top-ups should not be allowed on an inactive account" (maintainer, 2026-12-24). Today topping up is the one thing an inactive account can still do, so that people who left can pay their debt (`user.ts:157-160`, `backend/src/service/payment-request-service.ts:177-179`, `S3` of `wallet/balance-and-topup`). | An inactive account can only pay off its exact debt, by top-up or payment link, and can never add money. The backend checks the amount when a payment starts, and refuses it while another payment for the account is open. A link whose amount no longer matches the debt is refused. While a payout request waits, no payment can start at all. | Approved (maintainer, 2026-12-24) |
-| `N9` | A closed account cannot be reopened: `PATCH /v1/users/:id` answers `404`, and GEWIS sign-in is refused (`user-controller.ts:1039`, `gewis.ts:104-105`). A current member who refuses new terms could then never use SudoSOS again, also not after changing their mind a year later. | Let an administrator reopen a closed account, before the choice on `/tos` goes live (`BE-reopen-closed-account`). | Approved (maintainer, 2026-12-24) |
+| `N9` | A closed account cannot be reopened: `PATCH /v1/users/:id` answers `404`, and GEWIS sign-in is refused (`user-controller.ts:1039`, `gewis.ts:104-105`). A current member who refuses new terms could then never use SudoSOS again, also not after changing their mind a year later. | Let an administrator reopen a closed account, before the choice to close it on `/tos` goes live (`BE-reopen-closed-account`). | Approved (maintainer, 2026-12-24) |
 
 ## 6. API & Data Contract
 
@@ -268,7 +275,7 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
   - Never retry a create on its own. When the answer is lost, refresh the lists: a waiting request shows that it arrived.
 - **Whether top-up is offered** follows the `active` field of the user, read from the API and not from the token: the token keeps the old value until it is refreshed.
 - **Shared rules:** the IBAN check, the reference, `sortStatusHistory` (the backend does not sort `statuses`) and the error mapping live in `apps/backoffice/src/features/member-payouts/hooks/member-payouts.pure.ts`. Move them with their tests to `packages/api/src/domains/payout-requests.pure.ts`, and let the Backoffice import them. Do not copy them. The euro parsing there is no longer needed.
-- **The form** is used by `/payouts` and `/tos`, which are different features, so it lives in `apps/wallet/src/components/payouts/`, like `components/activity/`. `TermsOfServiceGate` in `packages/auth` gets an optional slot for the second choice. The Backoffice does not fill it.
+- **The form** is used by `/payouts` and `/tos`, which are different features, so it lives in `apps/wallet/src/components/payouts/`, like `components/activity/`. `TermsOfServiceGate` in `packages/auth` gets an optional slot for the payout choices. The Backoffice does not fill it.
 - **Form schema (Zod):** name trimmed, 1 to 255 characters; IBAN with a valid length and check digits. The backend also checks the format per country, so on `400 VALIDATION_ERROR` keep the form open and show the error at the IBAN. It stores the IBAN as it is sent, so send it in capitals without spaces. `forId` is always the session user.
 - **Client state:** the page number and the open request in typed search params.
 - **Access:** `canOpenPayouts` in `apps/wallet/src/layouts/route-access.pure.ts`, next to `canOpenActivity`: `MEMBER` or `LOCAL_USER`, a full wallet session, and the grants of section 2. It decides the menu item, the profile link and the page. Without `create:own` the page stays readable and has no request button; without `update:own` it has no cancel button.
@@ -282,7 +289,7 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 - [ ] The `develop` PR that removes `amount` also changes the current dashboard, which still sends it.
 - [ ] `backend/docs/content/general/2-key-workflows.md` and the module JSDoc of `payout-request.ts` and `user.ts` describe the new rules.
 - [ ] The changes to other slices in section 3 are made, with their specs and tests.
-- [ ] Playwright specs `S1` to `S18` in `e2e/specs/wallet/payouts.spec.ts`, with a driver in `e2e/drivers/`.
+- [ ] Playwright specs `S1` to `S19` in `e2e/specs/wallet/payouts.spec.ts`, with a driver in `e2e/drivers/`.
 - [ ] Unit tests cover the card states, access, the state texts and the moved helpers.
 - [ ] Stories for loading, empty, failed and loaded, and a test that loading and loaded have the same size.
 - [ ] `pnpm check` passes.
@@ -299,6 +306,6 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 | `BE-payout-request-full-balance` | Blocker | A request has its own amount, and approving pays that amount (`payout-request-service.ts:157-163,215-224,280-289`), so money can stay behind. | Remove `amount` from the request. Pay out the balance at approval, inside the user lock, and refuse with `409 AMOUNT_CHANGED` when it differs from the amount the treasurer sent. Return the current balance as `amount` while a request waits, also in the personal data export (`backend/src/service/user-data-export-service.ts:310`). |
 | `BE-payout-request-deactivate` | Blocker | A payout request leaves the account active, and GEWISWeb sign-in and the GEWISDB sync set `active: true` (`gewis.ts:112-114`, `gewisdb-sync-service.ts:105-122`). The sync and `updateUserType` save a user they loaded earlier, without a lock (`user-service.ts:836-844`). | Make the account inactive on create, without `closeUser`, because that also clears `canGoIntoDebt`. Remember on the request whether the account was active, and restore that on cancel and deny. Every path that sets `active` or saves a loaded user decides after locking the user and reading the request again. Follow the order of rule 8 for open payments. Remove `LOCAL_ADMIN` from `PayoutRequestUserTypes`. |
 | `BE-inactive-topup` | Blocker | An inactive account can top up and receive payment links (`backend/src/service/stripe-service.ts:684-704`, `payment-request-service.ts:177-194`). | Refuse both starts with `409 USER_INACTIVE`, except for the exact debt (`N8`). Check this outside the branch that SQLite skips (`stripe-service.ts:687-694`), because `pnpm verify` runs on SQLite. |
-| `BE-payout-request-decline-tos` | Blocker | Someone who has not accepted the current terms cannot use any payout endpoint, although ToS 6.3 promises them a payout (`restriction-middleware.ts:168-174`). | Open the own create, list, read and cancel endpoints and `GET /v1/balances` with `acceptedTOS: false`. That setting is per route and skips the check for everyone, so a caller who has not accepted must also need relation `own`, even with an `all` grant; otherwise answer `403 TOS_NOT_ACCEPTED`. Keep `GET /v1/balances/:id`, the PDF, approve and deny closed. Add `closeAccount`, and close the account as section 2 describes. Refuse to accept terms while such a request waits. |
-| `BE-reopen-closed-account` | Blocker for the choice on `/tos` only | Nothing in the API reopens a closed account (`user-controller.ts:525-531,1039`; `gewis.ts:104-105`). | Let an administrator reopen one, with an audit entry (`N9`). The account comes back inactive, so rule 6 decides when it becomes active. |
+| `BE-payout-request-decline-tos` | Blocker | Someone who has not accepted the current terms cannot use any payout endpoint, although ToS 6.3 promises them a payout (`restriction-middleware.ts:168-174`). | Open the own create, list, read and cancel endpoints and `GET /v1/balances` with `acceptedTOS: false`. That setting is per route and skips the check for everyone, so a caller who has not accepted must also need relation `own`, even with an `all` grant; otherwise answer `403 TOS_NOT_ACCEPTED`. Keep `GET /v1/balances/:id`, the PDF, approve and deny closed. Add `closeAccount`, and close the account as section 2 describes. Refuse to accept terms while a request with `closeAccount` waits. |
+| `BE-reopen-closed-account` | Blocker for the closing choice on `/tos` only | Nothing in the API reopens a closed account (`user-controller.ts:525-531,1039`; `gewis.ts:104-105`). | Let an administrator reopen one, with an audit entry (`N9`). The account comes back inactive, so rule 6 decides when it becomes active. |
 | `BE-payout-request-notification` | Hardening | The member gets no email when a request is approved or denied (`notification-types.ts:45-66`). | Add both emails in Dutch and English, registered as mandatory and sent with `afterCommit`. The approval email also says when the account is closed. Before the wallet goes live; does not block Stage B (`N3`). |
