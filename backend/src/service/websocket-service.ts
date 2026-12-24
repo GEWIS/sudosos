@@ -392,7 +392,7 @@ export default class WebSocketService {
       void this.handleSubscribe(client, room, ack);
     });
 
-    client.on('unsubscribe', (room: string) => {
+    client.on('unsubscribe', (room: unknown) => {
       this.handleUnsubscribe(client, room);
     });
 
@@ -400,7 +400,7 @@ export default class WebSocketService {
       void this.handleQRSessionSubscribe(client, sessionId, ack);
     });
 
-    client.on('unsubscribe-qr-session', (sessionId: string) => {
+    client.on('unsubscribe-qr-session', (sessionId: unknown) => {
       this.handleQRSessionUnsubscribe(client, sessionId);
     });
   }
@@ -491,7 +491,10 @@ export default class WebSocketService {
     }
   }
 
-  private handleUnsubscribe(client: Socket, room: string): void {
+  private handleUnsubscribe(client: Socket, room: unknown): void {
+    // Logging a deeply nested value can throw, and an error thrown in a socket listener stops the process.
+    if (typeof room !== 'string') return;
+
     this.logger.trace('websocket.room_leave', { clientId: client.id, room });
     void client.leave(room);
   }
@@ -559,7 +562,10 @@ export default class WebSocketService {
     }
   }
 
-  private handleQRSessionUnsubscribe(client: Socket, sessionId: string): void {
+  private handleQRSessionUnsubscribe(client: Socket, sessionId: unknown): void {
+    // Converting an object to a string can throw, and an error thrown in a socket listener stops the process.
+    if (typeof sessionId !== 'string') return;
+
     this.logger.trace('websocket.qr_session_unsubscribe', { clientId: client.id });
     void client.leave(`qr-session-${sessionId}`);
   }
