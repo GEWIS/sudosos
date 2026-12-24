@@ -8221,10 +8221,10 @@ export interface TransferResponse {
     'fine'?: FineResponse;
     /**
      * 
-     * @type {VatGroupResponse}
+     * @type {BaseVatGroupResponse}
      * @memberof TransferResponse
      */
-    'vat'?: VatGroupResponse;
+    'vat'?: BaseVatGroupResponse;
     /**
      * 
      * @type {BaseWriteOffResponse}
