@@ -24,6 +24,7 @@ const POINT_OF_SALE = {
 export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   {
     id: 101,
+    version: 1,
     createdAt: '2026-12-21T10:00:00.000Z',
     from: ANNA,
     createdBy: ANNA,
@@ -33,6 +34,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   },
   {
     id: 102,
+    version: 1,
     createdAt: '2026-12-21T11:00:00.000Z',
     from: BRAM,
     createdBy: BRAM,
@@ -42,6 +44,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   },
   {
     id: 103,
+    version: 1,
     createdAt: '2026-12-22T09:00:00.000Z',
     from: BRAM,
     createdBy: BRAM,
@@ -51,6 +54,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   },
   {
     id: 104,
+    version: 1,
     createdAt: '2026-12-23T12:00:00.000Z',
     from: { id: 4, firstName: 'Carla', lastName: 'Gamma' },
     createdBy: EVA,
@@ -60,6 +64,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   },
   {
     id: 105,
+    version: 1,
     createdAt: '2026-12-23T13:00:00.000Z',
     from: ANNA,
     createdBy: ANNA,
@@ -69,6 +74,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   },
   {
     id: 106,
+    version: 1,
     createdAt: '2026-12-24T14:00:00.000Z',
     from: ANNA,
     createdBy: EVA,
@@ -78,6 +84,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   },
   {
     id: 107,
+    version: 1,
     createdAt: '2026-12-24T15:00:00.000Z',
     from: BRAM,
     createdBy: BRAM,
@@ -87,6 +94,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
   },
   {
     id: 108,
+    version: 1,
     createdAt: '2026-12-24T16:00:00.000Z',
     from: ANNA,
     createdBy: ANNA,
@@ -98,6 +106,7 @@ export const SAMPLE_TRANSACTIONS: readonly BaseTransactionResponse[] = [
 
 export const SAMPLE_TRANSACTION: TransactionResponse = {
   id: 101,
+  version: 1,
   createdAt: '2026-12-21T10:00:00.000Z',
   from: ANNA,
   createdBy: EVA,
