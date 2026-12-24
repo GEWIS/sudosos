@@ -63,7 +63,6 @@ Allowed to log in (`local`, `LDAP`, `GEWIS/LDAP`, `key`, `pin`, `nfc`, `ean`), r
 ### Known backend bugs / quirks discovered during audit (do not mask in frontend)
 - `PayoutRequestController` (`payout-request-controller.ts:266`): omits `await` on `this.roleManager.can(...)` (Promise is always truthy); also blocks admins from cancelling another user's request (use `DENIED`).
 - `UserService.parseGetUsersFilters` (`user-service.ts:99-104`): `ofAge` and `deleted` query filters are ignored unless `active` query param is also sent.
-- `PATCH /v1/users/:id` (`user-controller.ts:943-951`): calls `User.update` directly, bypassing `UserService.updateUser`'s `Wrapped` deletion when `extensiveDataProcessing` becomes `false`.
 - `TransactionController` (`transaction-controller.ts:137`): validation route is registered as `/:validate` instead of `/validate`.
 
 ## 4. Production role & permission shape
