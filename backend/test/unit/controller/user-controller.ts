@@ -52,6 +52,7 @@ import RoleManager from '../../../src/rbac/role-manager';
 import { BaseTransactionResponse, TransactionResponse } from '../../../src/controller/response/transaction-response';
 import { defaultPagination, PaginationResult } from '../../../src/helpers/pagination';
 import { TransferResponse } from '../../../src/controller/response/transfer-response';
+import { PaginatedBasePayoutRequestResponse } from '../../../src/controller/response/payout-request-response';
 import Transfer, { TransferCategory } from '../../../src/entity/transactions/transfer';
 import TransferService from '../../../src/service/transfer-service';
 import OrganMembership from '../../../src/entity/organ/organ-membership';
@@ -2219,6 +2220,164 @@ describe('UserController', (): void => {
         const found = actualTransfers.find((at) => at.id === t.id);
         expect(found).to.not.be.undefined;
       });
+    });
+  });
+
+  describe('GET /users/:id/payout-requests', () => {
+    let requester: User;
+    let other: User;
+    // In creation order. The list is ordered by the last status change instead.
+    let denied: PayoutRequest;
+    let waiting: PayoutRequest;
+    let approved: PayoutRequest;
+    let othersRequest: PayoutRequest;
+    let ownToken: string;
+
+    const createPayoutRequest = async (
+      requestedBy: User, statuses: [state: PayoutRequestState, createdAt: string][],
+    ): Promise<PayoutRequest> => {
+      const payoutRequest = await PayoutRequest.save(Object.assign(new PayoutRequest(), {
+        requestedBy,
+        amount: Dinero({ amount: 1000 }),
+        bankAccountNumber: 'NL22ABNA0528195913',
+        bankAccountName: 'Synthetic Account',
+      }));
+      for (const [state, createdAt] of statuses) {
+        await PayoutRequestStatus.save(Object.assign(new PayoutRequestStatus(), {
+          payoutRequest, state, createdAt: new Date(createdAt),
+        }));
+      }
+      return payoutRequest;
+    };
+
+    const signOwnToken = (extra: { acceptedToS?: TermsOfServiceStatus, posId?: number } = {}) => ctx.tokenHandler.signToken({
+      user: requester,
+      roles: ['Own payout request reader'],
+      acceptedToS: TermsOfServiceStatus.ACCEPTED,
+      ...extra,
+    }, 'payout requests');
+
+    const list = (userId: number, token: string, query: object = {}) => request(ctx.app)
+      .get(`/users/${userId}/payout-requests`)
+      .query(query)
+      .set('Authorization', `Bearer ${token}`);
+
+    const ids = (res: { body: PaginatedBasePayoutRequestResponse }): number[] => res.body.records.map((r) => r.id);
+
+    beforeAll(async () => {
+      await new RbacSeeder().seed([{
+        name: 'Own payout request reader',
+        permissions: { PayoutRequest: { get: { own: new Set(['*']) } } },
+        assignmentCheck: async () => true,
+      }]);
+      requester = await (await UserFactory()).get();
+      other = await (await UserFactory()).get();
+      ownToken = await signOwnToken();
+
+      denied = await createPayoutRequest(requester, [
+        [PayoutRequestState.CREATED, '2024-01-01T12:00:00.000Z'],
+        [PayoutRequestState.DENIED, '2024-01-09T12:00:00.000Z'],
+      ]);
+      waiting = await createPayoutRequest(requester, [
+        [PayoutRequestState.CREATED, '2024-01-03T12:00:00.000Z'],
+      ]);
+      approved = await createPayoutRequest(requester, [
+        [PayoutRequestState.CREATED, '2024-01-04T12:00:00.000Z'],
+        [PayoutRequestState.APPROVED, '2024-01-05T12:00:00.000Z'],
+      ]);
+      othersRequest = await createPayoutRequest(other, [
+        [PayoutRequestState.CREATED, '2024-01-06T12:00:00.000Z'],
+      ]);
+    });
+
+    // The users stay, because later tests take the user count plus one as an unknown id.
+    afterAll(async () => {
+      const requestIds = [denied, waiting, approved, othersRequest].map((r) => r.id);
+      await PayoutRequestStatus.delete({ payoutRequest: { id: In(requestIds) } });
+      await PayoutRequest.delete({ id: In(requestIds) });
+    });
+
+    it('should return only the own payout requests, the last status change first', async () => {
+      const res = await list(requester.id, ownToken);
+      expect(res.status).to.equal(200);
+      expect(ctx.specification.validateModel(
+        'PaginatedBasePayoutRequestResponse', res.body, false, true,
+      ).valid).to.be.true;
+      expect(ids(res)).to.deep.equal([denied.id, approved.id, waiting.id]);
+      expect(res.body._pagination.count).to.equal(3);
+    });
+    it('should return an HTTP 403 for someone else without the all grant', async () => {
+      const res = await list(other.id, ownToken);
+      expect(res.status).to.equal(403);
+    });
+    it('should return the payout requests of someone else with the all grant', async () => {
+      const res = await list(other.id, ctx.adminToken);
+      expect(res.status).to.equal(200);
+      expect(ids(res)).to.deep.equal([othersRequest.id]);
+    });
+    it('should return the payout requests of a deleted user with the all grant', async () => {
+      await User.update(other.id, { deleted: true });
+      try {
+        const res = await list(other.id, ctx.adminToken);
+        expect(res.status).to.equal(200);
+        expect(ids(res)).to.deep.equal([othersRequest.id]);
+      } finally {
+        await User.update(other.id, { deleted: false });
+      }
+    });
+    it('should return an HTTP 404 for an unknown user', async () => {
+      const res = await list((await User.count()) + 1000, ctx.adminToken);
+      expect(res.status).to.equal(404);
+      expect(res.body.code).to.equal('USER_NOT_FOUND');
+    });
+    it('should return an HTTP 403 for an unknown user without the all grant', async () => {
+      const res = await list((await User.count()) + 1000, ownToken);
+      expect(res.status).to.equal(403);
+    });
+    it('should filter on the current status', async () => {
+      const single = await list(requester.id, ownToken, { status: PayoutRequestState.CREATED });
+      expect(single.status).to.equal(200);
+      expect(ids(single)).to.deep.equal([waiting.id]);
+      expect(single.body._pagination.count).to.equal(1);
+
+      const several = await list(requester.id, ownToken, {
+        status: [PayoutRequestState.CREATED, PayoutRequestState.DENIED],
+      });
+      expect(several.status).to.equal(200);
+      expect(ids(several)).to.deep.equal([denied.id, waiting.id]);
+    });
+    it('should return an HTTP 400 for an invalid status', async () => {
+      const res = await list(requester.id, ownToken, { status: [PayoutRequestState.CREATED, 'PAID'] });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+    });
+    it('should adhere to pagination', async () => {
+      const res = await list(requester.id, ownToken, { take: 1, skip: 1 });
+      expect(res.status).to.equal(200);
+      expect(ids(res)).to.deep.equal([approved.id]);
+      expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: 3 });
+    });
+    it('should return an HTTP 400 for invalid pagination', async () => {
+      const res = await list(requester.id, ownToken, { take: 'many' });
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
+    });
+    it('should ignore requestedById in the query', async () => {
+      for (const requestedById of [other.id, [requester.id, other.id], 'not-a-number']) {
+        const res = await list(requester.id, ownToken, { requestedById });
+        expect(res.status).to.equal(200);
+        expect(ids(res)).to.deep.equal([denied.id, approved.id, waiting.id]);
+      }
+    });
+    it('should reject a lesser token for the own account', async () => {
+      const res = await list(requester.id, await signOwnToken({ posId: 1 }));
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
+    });
+    it('should reject someone who has not accepted the terms', async () => {
+      const res = await list(requester.id, await signOwnToken({ acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED }));
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('TOS_NOT_ACCEPTED');
     });
   });
 

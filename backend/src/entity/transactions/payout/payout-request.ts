@@ -87,7 +87,9 @@
  *
  * ### Listing and PDFs
  * `GET /payout-requests` paginates with filters (status, requestedBy, date range) and lists
- * the request with the most recent status change first;
+ * the request with the most recent status change first.
+ * `GET /users/{id}/payout-requests` lists the requests of one user in the same order, and
+ * is how requesters see their own;
  * `GET /payout-requests/{id}` returns the full status history.
  * `GET /payout-requests/{id}/pdf/download` answers the printable receipt with the bank
  * details on it from `PayoutRequestPdfService`. Only an `APPROVED` request has one; any
