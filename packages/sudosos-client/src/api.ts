@@ -45,7 +45,8 @@ export interface AcceptTosErrorResponse {
 
 export const AcceptTosErrorResponseCodeEnum = {
     NotCurrentVersion: 'NOT_CURRENT_VERSION',
-    AlreadyAccepted: 'ALREADY_ACCEPTED'
+    AlreadyAccepted: 'ALREADY_ACCEPTED',
+    PayoutRequestOpen: 'PAYOUT_REQUEST_OPEN'
 } as const;
 
 export type AcceptTosErrorResponseCodeEnum = typeof AcceptTosErrorResponseCodeEnum[keyof typeof AcceptTosErrorResponseCodeEnum];
@@ -1377,6 +1378,12 @@ export interface BasePayoutRequestResponse {
      * @memberof BasePayoutRequestResponse
      */
     'status'?: BasePayoutRequestResponseStatusEnum;
+    /**
+     * Whether approving the request also closes the account of the requester
+     * @type {boolean}
+     * @memberof BasePayoutRequestResponse
+     */
+    'closeAccount': boolean;
 }
 
 export const BasePayoutRequestResponseStatusEnum = {
@@ -5097,6 +5104,7 @@ export const PayoutRequestErrorResponseCodeEnum = {
     PayoutRequestNotApproved: 'PAYOUT_REQUEST_NOT_APPROVED',
     UserNotFound: 'USER_NOT_FOUND',
     InvalidUserType: 'INVALID_USER_TYPE',
+    CloseAccountNotAllowed: 'CLOSE_ACCOUNT_NOT_ALLOWED',
     UserDeleted: 'USER_DELETED',
     OpenRequestExists: 'OPEN_REQUEST_EXISTS',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
@@ -5133,6 +5141,12 @@ export interface PayoutRequestRequest {
      * @memberof PayoutRequestRequest
      */
     'forId': number;
+    /**
+     * Whether approving the request also closes the account. Only for your own account, and only while you have not accepted the current terms of service.
+     * @type {boolean}
+     * @memberof PayoutRequestRequest
+     */
+    'closeAccount'?: boolean;
 }
 /**
  * 
@@ -5188,6 +5202,12 @@ export interface PayoutRequestResponse {
      * @memberof PayoutRequestResponse
      */
     'status'?: PayoutRequestResponseStatusEnum;
+    /**
+     * Whether approving the request also closes the account of the requester
+     * @type {boolean}
+     * @memberof PayoutRequestResponse
+     */
+    'closeAccount': boolean;
     /**
      * Statuses of this payout response over time
      * @type {Array<PayoutRequestStatusResponse>}
@@ -13137,7 +13157,7 @@ export const BalanceApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Get balance of the current user
+         * @summary Get balance of the current user, also before they accept the terms of service
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13233,7 +13253,7 @@ export const BalanceApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get balance of the current user
+         * @summary Get balance of the current user, also before they accept the terms of service
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13285,7 +13305,7 @@ export const BalanceApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @summary Get balance of the current user
+         * @summary Get balance of the current user, also before they accept the terms of service
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -13473,7 +13493,7 @@ export class BalanceApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get balance of the current user
+     * @summary Get balance of the current user, also before they accept the terms of service
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof BalanceApi
@@ -21073,7 +21093,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
     return {
         /**
          * 
-         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
          * @param {number} id The ID of the payout request object that should be approved
          * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
@@ -21117,7 +21137,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
+         * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
          * @param {number} id The ID of the payout request object that should be cancelled
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21155,7 +21175,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21344,7 +21364,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Get a single payout request
+         * @summary Get a single payout request. Your own is available before you accept the terms of service.
          * @param {number} id The ID of the payout request object that should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21392,7 +21412,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
          * @param {number} id The ID of the payout request object that should be approved
          * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
@@ -21406,7 +21426,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
+         * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
          * @param {number} id The ID of the payout request object that should be cancelled
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21419,7 +21439,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21477,7 +21497,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get a single payout request
+         * @summary Get a single payout request. Your own is available before you accept the terms of service.
          * @param {number} id The ID of the payout request object that should be returned
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21500,7 +21520,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
     return {
         /**
          * 
-         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
          * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21510,7 +21530,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
+         * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
          * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21520,7 +21540,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
          * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21560,7 +21580,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Get a single payout request
+         * @summary Get a single payout request. Your own is available before you accept the terms of service.
          * @param {PayoutRequestsApiGetSinglePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21727,7 +21747,7 @@ export interface PayoutRequestsApiGetSinglePayoutRequestRequest {
 export class PayoutRequestsApi extends BaseAPI {
     /**
      * 
-     * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
+     * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive. A request with `closeAccount` also closes the account, and first cancels unpaid top-ups and payment links.
      * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21739,7 +21759,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
+     * @summary Cancel your own payout request, also before you accept the terms of service. You become active again if the request made you inactive.
      * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21751,7 +21771,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
+     * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled. You can make your own before you accept the terms of service, and then choose with `closeAccount` to close your account too.
      * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21799,7 +21819,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get a single payout request
+     * @summary Get a single payout request. Your own is available before you accept the terms of service.
      * @param {PayoutRequestsApiGetSinglePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -31194,7 +31214,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
          * @param {number} id The id of the user who requested the payouts.
          * @param {Array<GetUsersPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
@@ -32711,7 +32731,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
          * @param {number} id The id of the user who requested the payouts.
          * @param {Array<GetUsersPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
          * @param {number} [take] How many payout requests the endpoint should return
@@ -33298,7 +33318,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
          * @param {UsersApiGetUsersPayoutRequestsRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -35062,7 +35082,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+     * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id, also before they accept the terms of service; admins can hit it for any user.
      * @param {UsersApiGetUsersPayoutRequestsRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

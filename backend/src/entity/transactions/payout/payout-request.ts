@@ -44,8 +44,19 @@
  *   sign-in or GEWISDB sync, and a local user when an administrator does it.
  * - Deleting the account cancels the request, and the account stays inactive.
  *
+ * ### Closing the account
+ * Someone who does not agree with new terms of service can still get their money back. Until they
+ * accept the terms they can create, list, read and cancel their own requests, and choose
+ * `closeAccount`. Then approving the request also closes the account, in the same transaction and
+ * with `UserService.closeUser`. Denying or cancelling closes nothing.
+ *
+ * While such a request waits, the requester cannot accept the terms: they cancel it first. A
+ * request without `closeAccount` does not stop them.
+ *
+ * ### Payments on their way
  * Money that is still on its way would be left behind, so a request first cancels the unpaid
  * top-ups and payment links of the requester at Stripe, and is refused while one is processing.
+ * Approving a request that closes the account does the same, after the checks that can refuse it.
  *
  * ### Two-phase commit
  * Creating a payout request does not move money. `POST /payout-requests` saves a
@@ -140,6 +151,13 @@ export default class PayoutRequest extends BasePayout {
    */
   @Column({ default: false })
   public requesterWasActive: boolean;
+
+  /**
+   * Whether approving the request also closes the account of the requester, who chose this instead
+   * of accepting the terms of service.
+   */
+  @Column({ default: false })
+  public closeAccount: boolean;
 
   /** Every stored version of the PDF. */
   @OneToMany(() => PayoutRequestPdf, (pdf) => pdf.payoutRequest)

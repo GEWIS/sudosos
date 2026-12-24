@@ -102,7 +102,7 @@ import sinon from 'sinon';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
 import {
-  ensureProductionRoles, signTokenFor,
+  ensureProductionRoles, signTokenFor, tokenFor,
 } from '../../helpers/user-factory';
 import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
@@ -2369,15 +2369,24 @@ describe('UserController', (): void => {
         expect(ids(res)).to.deep.equal([denied.id, approved.id, waiting.id]);
       }
     });
+    it('should only return the own list before the terms are accepted, also with the all grant', async () => {
+      const { NOT_ACCEPTED } = TermsOfServiceStatus;
+      const own = await list(requester.id, await signOwnToken({ acceptedToS: NOT_ACCEPTED }));
+      expect(own.status).to.equal(200);
+      expect(ids(own)).to.deep.equal([denied.id, approved.id, waiting.id]);
+
+      const admin = await User.findOneByOrFail({ type: UserType.LOCAL_ADMIN, deleted: false });
+      const token = await ctx.tokenHandler.signToken({ ...await tokenFor(admin), acceptedToS: NOT_ACCEPTED }, 'not accepted');
+      const refused = await list(requester.id, token);
+      expect(refused.status).to.equal(403);
+      expect(refused.body.code).to.equal('TOS_NOT_ACCEPTED');
+      const unknown = await list((await User.count()) + 1000, token);
+      expect({ status: unknown.status, body: unknown.body }).to.deep.equal({ status: refused.status, body: refused.body });
+    });
     it('should reject a lesser token for the own account', async () => {
       const res = await list(requester.id, await signOwnToken({ posId: 1 }));
       expect(res.status).to.equal(403);
       expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
-    });
-    it('should reject someone who has not accepted the terms', async () => {
-      const res = await list(requester.id, await signOwnToken({ acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED }));
-      expect(res.status).to.equal(403);
-      expect(res.body.code).to.equal('TOS_NOT_ACCEPTED');
     });
   });
 
@@ -2721,6 +2730,30 @@ describe('UserController', (): void => {
         .send({ ...body, version: '0.1' });
       expect(outdated.status).to.equal(409);
       expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
+    });
+    it('should return 409 PAYOUT_REQUEST_OPEN while a payout request that closes the account waits', async () => {
+      const user = await User.save({
+        firstName: 'Declines', lastName: 'Tos', type: UserType.MEMBER, active: true, tosRequired: true,
+      } as User);
+      await generateBalance(1250, user.id);
+      const { id } = await new PayoutRequestService().createPayoutRequest({
+        forId: user.id, bankAccountName: 'Synthetic Account', bankAccountNumber: 'NL22ABNA0528195913', closeAccount: true,
+      }, user);
+      const token = await ctx.tokenHandler.signToken({
+        ...await tokenFor(user), acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED,
+      }, 'not accepted');
+      const accept = () => request(ctx.app)
+        .post('/users/accept-tos')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+
+      const refused = await accept();
+      expect(refused.status).to.equal(409);
+      expect(refused.body.code).to.equal('PAYOUT_REQUEST_OPEN');
+      expect(ctx.specification.validateModel('AcceptTosErrorResponse', refused.body, false, true).valid).to.be.true;
+
+      await new PayoutRequestService().updateStatus(id, PayoutRequestState.CANCELLED, user);
+      expect((await accept()).status).to.equal(204);
     });
     it('should return 409 if ToS version already accepted', async () => {
       const { id } = ctx.users[0];

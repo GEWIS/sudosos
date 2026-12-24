@@ -199,6 +199,9 @@ import {
 import {
   PayoutRequestRequesterWasActive1798900000015,
 } from '../migrations/1798900000015-payout-request-requester-was-active';
+import {
+  PayoutRequestCloseAccount1798900000016,
+} from '../migrations/1798900000016-payout-request-close-account';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -295,6 +298,7 @@ function getDataSourceOptions(): DataSourceOptions {
       TerminalReaderClaim1798900000013,
       TerminalPaymentFrom1798900000014,
       PayoutRequestRequesterWasActive1798900000015,
+      PayoutRequestCloseAccount1798900000016,
     ],
     extra: {
       authPlugins: {

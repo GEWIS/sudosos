@@ -38,13 +38,16 @@ import BalanceService from '../../../src/service/balance-service';
 import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import {
-  ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
+  CloseAccountNotAllowedError, ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
   OpenDepositsError, OpenPayoutRequestError, PayoutAmountChangedError,
 } from '../../../src/errors';
-import { UserFactory } from '../../helpers/user-factory';
+import { acceptCurrentTos, UserFactory } from '../../helpers/user-factory';
 import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { toMySQLString } from '../../../src/helpers/timestamps';
-import UserService from '../../../src/service/user-service';
+import UserService, { AcceptTosResult } from '../../../src/service/user-service';
+import TermsOfServiceService from '../../../src/service/terms-of-service-service';
+import UserDataExportService from '../../../src/service/user-data-export-service';
+import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
@@ -87,6 +90,27 @@ describe('PayoutRequestService', () => {
     const { id } = await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(requester.id), requester);
     return { requester, id };
   }
+
+  /** A member with the given balance who still has to accept the current terms of service. */
+  async function declinerWithBalance(amount: number, fields: Partial<User> = {}): Promise<User> {
+    const user = await User.save({
+      firstName: 'Declines', lastName: 'Tos', type: UserType.MEMBER, active: true, tosRequired: true, canGoIntoDebt: true, ...fields,
+    } as User);
+    await generateBalance(amount, user.id);
+    return user;
+  }
+
+  const closing = (id: number): PayoutRequestRequest => ({ ...getValidPayoutRequest(id), closeAccount: true });
+
+  /** Like {@link declinerWithBalance}, with a waiting request that closes the account. */
+  async function declinerWithRequest(balance: number, fields: Partial<User> = {}): Promise<{ requester: User, id: number }> {
+    const requester = await declinerWithBalance(balance, fields);
+    const { id } = await new PayoutRequestService().createPayoutRequest(closing(requester.id), requester);
+    return { requester, id };
+  }
+
+  const statesOf = async (id: number) => (await new PayoutRequestService().getSinglePayoutRequest(id))
+    .payoutRequestStatus.map(({ state }) => state);
 
   beforeAll(async () => {
     const connection = await Database.initialize();
@@ -366,7 +390,7 @@ describe('PayoutRequestService', () => {
       const entry = await AuditLogEntry.findOneByOrFail({
         action: AuditAction.PAYOUT_REQUEST_CREATE, entityId: String(payoutRequest.id),
       });
-      expect(entry.changes).to.deep.equal({ forId: user.id, amount: euros(500) });
+      expect(entry.changes).to.deep.equal({ forId: user.id, amount: euros(500), closeAccount: false });
     });
 
     it('should refuse a request without a balance above zero', async () => {
@@ -576,6 +600,175 @@ describe('PayoutRequestService', () => {
     });
   });
 
+  describe('a request that closes the account', () => {
+    const { CREATED, APPROVED, DENIED, CANCELLED } = PayoutRequestState;
+
+    const accept = async (userId: number) => new UserService().acceptToS(userId, {
+      version: await TermsOfServiceService.getCurrentVersion(), extensiveDataProcessing: false,
+    });
+
+    const accountOf = async (id: number) => {
+      const { active, deleted, canGoIntoDebt } = await User.findOneByOrFail({ id });
+      return { active, deleted, canGoIntoDebt };
+    };
+    const open = { active: true, deleted: false, canGoIntoDebt: true };
+    const waiting = { active: false, deleted: false, canGoIntoDebt: true };
+    const closed = { active: false, deleted: true, canGoIntoDebt: false };
+
+    it('should only be possible for the own account, before accepting the current terms', async () => {
+      const decliner = await declinerWithBalance(1250);
+      const accepted = await declinerWithBalance(1250);
+      await acceptCurrentTos(accepted);
+      const notRequired = await declinerWithBalance(1250, { tosRequired: false });
+
+      for (const [requester, actor] of [[decliner, ctx.users[1]], [accepted, accepted], [notRequired, notRequired]]) {
+        await expect(new PayoutRequestService().createPayoutRequest(closing(requester.id), actor))
+          .to.eventually.be.rejectedWith(CloseAccountNotAllowedError);
+        expect(await PayoutRequest.countBy({ requestedBy: { id: requester.id } })).to.equal(0);
+        expect(await accountOf(requester.id)).to.deep.equal(open);
+      }
+
+      const { closeAccount } = await new PayoutRequestService().createPayoutRequest(closing(decliner.id), decliner);
+      expect(closeAccount).to.be.true;
+    });
+
+    it('should be checked after the user type, and before the open request and the balance', async () => {
+      const { requester } = await declinerWithRequest(500);
+      await generateBalance(-500, requester.id);
+      const create = () => new PayoutRequestService().createPayoutRequest(closing(requester.id), requester);
+
+      await expect(create()).to.eventually.be.rejectedWith(OpenPayoutRequestError);
+      await acceptCurrentTos(requester);
+      await expect(create()).to.eventually.be.rejectedWith(CloseAccountNotAllowedError);
+      await User.update(requester.id, { type: UserType.LOCAL_ADMIN });
+      const error = await create().catch((e) => e);
+      expect(error).to.be.instanceOf(InvalidInputError).and.not.instanceOf(CloseAccountNotAllowedError);
+    });
+
+    it('should pay out and close the account when it is approved, with one audit entry for each step', async () => {
+      const { requester, id } = await declinerWithRequest(1250);
+      await NfcAuthenticator.save({ userId: requester.id, nfcCode: `closing-${requester.id}` } as NfcAuthenticator);
+      expect(await accountOf(requester.id)).to.deep.equal(waiting);
+
+      const approved = await new PayoutRequestService().updateStatus(id, APPROVED, ctx.users[1], euros(1250));
+
+      expect(approved.requestedBy.deleted).to.be.true;
+      expect(await statesOf(id)).to.have.members([CREATED, APPROVED]);
+      expect(await accountOf(requester.id)).to.deep.equal(closed);
+      expect(await balanceOf(requester.id)).to.deep.equal(euros(0));
+      expect(await NfcAuthenticator.countBy({ userId: requester.id })).to.equal(0);
+      const transfers = await Transfer.find({ where: { fromId: requester.id }, relations: { payoutRequest: true } });
+      expect(transfers.map((t) => [t.payoutRequest.id, t.amountInclVat.getAmount()])).to.deep.equal([[id, 1250]]);
+
+      const entries = await AuditLogEntry.find({
+        where: [
+          { entityType: AuditEntityType.USER, entityId: String(requester.id) },
+          { entityType: AuditEntityType.PAYOUT_REQUEST, entityId: String(id) },
+        ],
+        order: { id: 'ASC' },
+      });
+      expect(entries.map(({ action, actor, changes }) => ({ action, actorId: actor.id, changes }))).to.deep.equal([
+        {
+          action: AuditAction.PAYOUT_REQUEST_CREATE,
+          actorId: requester.id,
+          changes: { forId: requester.id, amount: euros(1250), closeAccount: true },
+        },
+        { action: AuditAction.USER_UPDATE, actorId: requester.id, changes: { active: { before: true, after: false } } },
+        {
+          action: AuditAction.PAYOUT_REQUEST_UPDATE_STATUS,
+          actorId: ctx.users[1].id,
+          changes: { state: { before: CREATED, after: APPROVED } },
+        },
+        { action: AuditAction.USER_DELETE, actorId: ctx.users[1].id, changes: { type: 'MEMBER' } },
+      ]);
+
+      const user = await User.findOneOrFail(UserService.getOptions({ id: requester.id, allowDeleted: true }));
+      const { payoutRequests } = await new UserDataExportService().getUserDataExport(user, []);
+      expect(payoutRequests.map((r) => ({ id: r.id, status: r.status, closeAccount: r.closeAccount, amount: r.amount })))
+        .to.deep.equal([{ id, status: APPROVED, closeAccount: true, amount: euros(1250) }]);
+    });
+
+    it('should change nothing when the approval is refused', async () => {
+      const { requester, id } = await declinerWithRequest(1250);
+      const audit = await AuditLogEntry.count();
+      const approve = (seen: number) => new PayoutRequestService().updateStatus(id, APPROVED, ctx.users[1], euros(seen));
+
+      await expect(approve(1200)).to.eventually.be.rejectedWith(PayoutAmountChangedError);
+      const log = sinon.stub(AuditService.prototype, 'log').callThrough();
+      log.withArgs(sinon.match.any, sinon.match({ action: AuditAction.USER_DELETE })).rejects(new Error('Audit failed'));
+      try {
+        await expect(approve(1250)).to.eventually.be.rejectedWith('Audit failed');
+      } finally {
+        log.restore();
+      }
+
+      expect(await statesOf(id)).to.deep.equal([CREATED]);
+      expect(await accountOf(requester.id)).to.deep.equal(waiting);
+      expect(await balanceOf(requester.id)).to.deep.equal(euros(1250));
+      expect(await AuditLogEntry.count()).to.equal(audit);
+    });
+
+    it('should leave the account open when a request without closeAccount is approved', async () => {
+      const requester = await declinerWithBalance(500);
+      const { id } = await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(requester.id), requester);
+      await new PayoutRequestService().updateStatus(id, APPROVED, ctx.users[1], euros(500));
+      expect(await accountOf(requester.id)).to.deep.equal(waiting);
+    });
+
+    [DENIED, CANCELLED].forEach((state) => {
+      it(`should restore the account when it is ${state}, and then allow accepting the terms`, async () => {
+        const { requester, id } = await declinerWithRequest(1250);
+        await expect(accept(requester.id)).to.eventually.be.rejectedWith(OpenPayoutRequestError);
+        expect(await new TermsOfServiceService().getAcceptances(requester.id)).to.be.empty;
+
+        await new PayoutRequestService().updateStatus(id, state, state === DENIED ? ctx.users[1] : requester);
+
+        expect(await accountOf(requester.id)).to.deep.equal(open);
+        expect(await balanceOf(requester.id)).to.deep.equal(euros(1250));
+        expect(await accept(requester.id)).to.equal(AcceptTosResult.SUCCESS);
+      });
+    });
+
+    it('should not block accepting the terms without closeAccount', async () => {
+      const requester = await declinerWithBalance(500);
+      const { id } = await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(requester.id), requester);
+      expect(await accept(requester.id)).to.equal(AcceptTosResult.SUCCESS);
+      expect(await statesOf(id)).to.deep.equal([CREATED]);
+    });
+
+    it('should never exist together with accepted terms when both arrive at the same time', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const requester = await declinerWithBalance(500);
+        const [created, accepted] = await Promise.allSettled([
+          new PayoutRequestService().createPayoutRequest(closing(requester.id), requester),
+          accept(requester.id),
+        ]);
+        expect([created.status, accepted.status]).to.have.members(['fulfilled', 'rejected']);
+        const { reason } = [created, accepted].find((r): r is PromiseRejectedResult => r.status === 'rejected');
+        expect(reason).to.be.instanceOf(created.status === 'rejected' ? CloseAccountNotAllowedError : OpenPayoutRequestError);
+      }
+    });
+
+    it('should handle one of an approval, a second approval and a cancellation at the same time', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const { requester, id } = await declinerWithRequest(500);
+        const results = await Promise.allSettled([
+          new PayoutRequestService().updateStatus(id, APPROVED, ctx.users[1], euros(500)),
+          new PayoutRequestService().updateStatus(id, APPROVED, ctx.users[1], euros(500)),
+          new PayoutRequestService().updateStatus(id, CANCELLED, requester),
+        ]);
+        const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+        expect(rejected).to.have.lengthOf(2);
+        rejected.forEach(({ reason }) => expect(reason).to.be.instanceOf(InvalidStateTransitionError));
+        const states = await statesOf(id);
+        expect(states).to.have.lengthOf(2);
+        const isClosed = states.includes(APPROVED);
+        expect(await accountOf(requester.id)).to.deep.equal(isClosed ? closed : open);
+        expect(await balanceOf(requester.id)).to.deep.equal(euros(isClosed ? 0 : 500));
+      }
+    });
+  });
+
   describe('open payments of the requester', () => {
     let stripe: StripeClientStubs;
     let count = 0;
@@ -690,6 +883,81 @@ describe('PayoutRequestService', () => {
         await expect(create(requester)).to.eventually.be.rejectedWith(error);
       }
       expect(stripe.factory).to.not.have.been.called;
+    });
+
+    describe('when an approval closes the account', () => {
+      const approve = (id: number, amount: number) => new PayoutRequestService()
+        .updateStatus(id, PayoutRequestState.APPROVED, ctx.users[1], euros(amount));
+
+      async function expectStillWaiting({ requester, id }: { requester: User, id: number }, balance: number) {
+        expect(await statesOf(id)).to.deep.equal([PayoutRequestState.CREATED]);
+        expect((await User.findOneByOrFail({ id: requester.id })).deleted).to.be.false;
+        expect(await balanceOf(requester.id)).to.deep.equal(euros(balance));
+      }
+
+      it('should be cancelled at Stripe when they are unpaid', async () => {
+        const { requester, id } = await declinerWithRequest(500);
+        const intents = [await startDeposit(requester), await startPaymentLink(requester)];
+        stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+
+        await approve(id, 500);
+
+        expect(stripe.paymentIntentsCancel.args.map(([stripeId]) => stripeId)).to.have.members(intents.map((i) => i.stripeId));
+        expect((await User.findOneByOrFail({ id: requester.id })).deleted).to.be.true;
+      });
+
+      it('should refuse the approval when one is processing', async () => {
+        const waiting = await declinerWithRequest(500);
+        await startDeposit(waiting.requester);
+        stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+        await expect(approve(waiting.id, 500)).to.eventually.be.rejectedWith(OpenDepositsError);
+
+        expect(stripe.paymentIntentsCancel).to.not.have.been.called;
+        await expectStillWaiting(waiting, 500);
+      });
+
+      it('should refuse the approval when one starts between the Stripe call and the lock', async () => {
+        const waiting = await declinerWithRequest(500);
+        await startDeposit(waiting.requester);
+        stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntentsCancel.callsFake(async () => {
+          await startDeposit(waiting.requester);
+          return { status: 'canceled' };
+        });
+
+        await expect(approve(waiting.id, 500)).to.eventually.be.rejectedWith(OpenDepositsError);
+        await expectStillWaiting(waiting, 500);
+      });
+
+      it('should check the amount again after the Stripe call', async () => {
+        const waiting = await declinerWithRequest(500);
+        await startDeposit(waiting.requester);
+        stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntentsCancel.callsFake(async () => {
+          await generateBalance(-100, waiting.requester.id);
+          return { status: 'canceled' };
+        });
+
+        await expect(approve(waiting.id, 500)).to.eventually.be.rejectedWith(PayoutAmountChangedError);
+        await expectStillWaiting(waiting, 400);
+      });
+
+      it('should be left alone when something else refuses the approval, or when nothing closes', async () => {
+        const changed = await declinerWithRequest(500);
+        await startDeposit(changed.requester);
+        await expect(approve(changed.id, 400)).to.eventually.be.rejectedWith(PayoutAmountChangedError);
+        await generateBalance(-500, changed.requester.id);
+        await expect(approve(changed.id, 0)).to.eventually.be.rejectedWith(InsufficientBalanceError);
+        await new PayoutRequestService().updateStatus(changed.id, PayoutRequestState.DENIED, ctx.users[1]);
+        await expect(approve(changed.id, 0)).to.eventually.be.rejectedWith(InvalidStateTransitionError);
+
+        const staysOpen = await memberWithRequest(500);
+        await startDeposit(staysOpen.requester);
+        await approve(staysOpen.id, 500);
+
+        expect(stripe.factory).to.not.have.been.called;
+      });
     });
 
     it('should not need Stripe when there are none', async () => {
@@ -1110,6 +1378,32 @@ describe('PayoutRequestService', () => {
           }
           expect(emails[0].text).to.not.include(request.bankAccountNumber);
           expect(emails[0].html).to.not.include(request.bankAccountNumber);
+        });
+      });
+
+      [
+        { language: Language.ENGLISH, accountClosed: 'Your SudoSOS account is now closed, as you asked. You can no longer sign in.' },
+        { language: Language.DUTCH, accountClosed: 'Je SudoSOS-account is nu gesloten, zoals je had gevraagd. Je kunt niet meer inloggen.' },
+      ].forEach(({ language, accountClosed }) => {
+        it(`should say in the ${language} approval email that the account is closed, only when it is`, async () => {
+          const closes = await declinerWithRequest(1234, { email: 'closed@example.test' });
+          const staysOpen = await createRequest();
+          for (const { id, userId } of [
+            { id: closes.id, userId: closes.requester.id }, { id: staysOpen.id, userId: staysOpen.requestedBy.id },
+          ]) {
+            await new UserSettingsStore().setSetting(userId, 'language', language);
+            await new PayoutRequestService().updateStatus(id, APPROVED, ctx.users[1], euros(1234));
+          }
+
+          const emails = await sentEmails();
+          expect(emails).to.have.length(2);
+          const closedEmail = emails.find(({ to }) => to === 'closed@example.test');
+          const openEmail = emails.find(({ to }) => to === 'payout@example.test');
+          const amount = ctx.dineroTransformer.from(1234).toFormat();
+          for (const format of ['text', 'html'] as const) {
+            expect(closedEmail[format]).to.include(amount).and.include(accountClosed);
+            expect(openEmail[format]).to.include(amount).and.not.include(accountClosed);
+          }
         });
       });
 

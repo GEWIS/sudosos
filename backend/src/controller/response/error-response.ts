@@ -66,10 +66,10 @@ export type PolicyErrorResponse = ErrorResponse<'INSUFFICIENT_PERMISSIONS'>;
 
 /**
  * @typedef {object} AcceptTosErrorResponse
- * @property {string} code.required - enum:NOT_CURRENT_VERSION,ALREADY_ACCEPTED - Reason the ToS acceptance was rejected
+ * @property {string} code.required - enum:NOT_CURRENT_VERSION,ALREADY_ACCEPTED,PAYOUT_REQUEST_OPEN - Reason the ToS acceptance was rejected
  * @property {string} message.required - Human-readable error message
  */
-export type AcceptTosErrorResponse = ErrorResponse<'NOT_CURRENT_VERSION' | 'ALREADY_ACCEPTED'>;
+export type AcceptTosErrorResponse = ErrorResponse<'NOT_CURRENT_VERSION' | 'ALREADY_ACCEPTED' | 'PAYOUT_REQUEST_OPEN'>;
 
 /**
  * @typedef {object} QRErrorResponse
@@ -307,7 +307,7 @@ export type PaymentRequestErrorResponse = ErrorResponse<
 
 /**
  * @typedef {object} PayoutRequestErrorResponse
- * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,PAYOUT_REQUEST_NOT_APPROVED,USER_NOT_FOUND,INVALID_USER_TYPE,USER_DELETED,OPEN_REQUEST_EXISTS,INSUFFICIENT_BALANCE,DEPOSIT_PENDING,AMOUNT_CHANGED,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
+ * @property {string} code.required - enum:INVALID_FILTER,INVALID_AMOUNT,PAYOUT_REQUEST_NOT_FOUND,PAYOUT_REQUEST_NOT_APPROVED,USER_NOT_FOUND,INVALID_USER_TYPE,CLOSE_ACCOUNT_NOT_ALLOWED,USER_DELETED,OPEN_REQUEST_EXISTS,INSUFFICIENT_BALANCE,DEPOSIT_PENDING,AMOUNT_CHANGED,FORBIDDEN_STATE_CHANGE,INVALID_STATE_TRANSITION,PDF_SERVICE_FAILED - Reason the payout request operation was rejected
  * @property {string} message.required - Human-readable error message
  */
 export type PayoutRequestErrorResponse = ErrorResponse<
@@ -317,6 +317,7 @@ export type PayoutRequestErrorResponse = ErrorResponse<
 | 'PAYOUT_REQUEST_NOT_APPROVED'
 | 'USER_NOT_FOUND'
 | 'INVALID_USER_TYPE'
+| 'CLOSE_ACCOUNT_NOT_ALLOWED'
 | 'USER_DELETED'
 | 'OPEN_REQUEST_EXISTS'
 | 'INSUFFICIENT_BALANCE'

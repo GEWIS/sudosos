@@ -29,11 +29,13 @@ import { DineroObject } from '../response/dinero-object';
  * @property {string} bankAccountNumber.required - The IBAN of the bank account to transfer the money to
  * @property {string} bankAccountName.required - The name of the owner of the bank account
  * @property {integer} forId.required - The ID of the user who requested the payout
+ * @property {boolean} closeAccount - Whether approving the request also closes the account. Only for your own account, and only while you have not accepted the current terms of service.
  */
 export default interface PayoutRequestRequest {
   bankAccountNumber: string;
   bankAccountName: string;
   forId: number;
+  closeAccount?: boolean;
 }
 
 /**

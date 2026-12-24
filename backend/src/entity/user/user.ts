@@ -51,7 +51,7 @@
  * - `UserService.closeUser` clears `active` and `canGoIntoDebt`, and soft-deletes the user if the
  *   balance is zero and no Stripe deposit to them can still be paid. Unpaid deposits are
  *   cancelled first, and deleting cancels the open payout requests. `DELETE /users/{id}`, the
- *   GEWISDB sync and write-offs use it.
+ *   GEWISDB sync, write-offs and approving a payout request with `closeAccount` use it.
  * - `PointOfSaleService.deletePointOfSale` soft-deletes the `POINT_OF_SALE` account together with
  *   its point of sale.
  * - The LDAP sync deactivates organs and other AD-only accounts, such as integration accounts,
@@ -84,7 +84,8 @@
  *
  * ### Terms of service
  * Users of a type in {@link TOSRequired} must accept the terms of service
- * (`POST /users/accept-tos`) before they can use most endpoints.
+ * (`POST /users/accept-tos`) before they can use most endpoints. Someone who does not agree can
+ * request a payout that also closes their account, see {@link payout-requests!PayoutRequest | PayoutRequest}.
  *
  * For API interactions, refer to the [Swagger Documentation](https://sudosos.gewis.nl/api/api-docs/#/users).
  *

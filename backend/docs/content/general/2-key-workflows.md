@@ -235,20 +235,29 @@ The default `User` role grants `get`, `create` and `update` on `PayoutRequest` w
 - `User.active` of the requester
 - unpaid `StripeDeposit` and payment request intents of the requester, which are cancelled at Stripe
 
+**Someone who does not accept the terms**
+- Someone who has not accepted the current terms of service can still get their money back. For themselves, they can use `POST /payout-requests`, `GET /users/:id/payout-requests`, `GET /payout-requests/:id`, `POST /payout-requests/:id/cancel` and `GET /balances`. Anything for or of someone else answers 403 `TOS_NOT_ACCEPTED`, also with an `all` grant and also for an id that does not exist. The PDF, the full list, approving and denying stay closed.
+- With `closeAccount: true` in `POST /payout-requests`, approving the request also closes the account. This is only for your own account and only while you have not accepted the current terms, otherwise 400 `CLOSE_ACCOUNT_NOT_ALLOWED`. The service reads this from the database, because a token can be out of date.
+- While a request with `closeAccount` waits, `POST /users/accept-tos` answers 409 `PAYOUT_REQUEST_OPEN`. Cancel the request first. A request without `closeAccount` does not block it.
+- Approving a request with `closeAccount` first checks the request and the amount, then cancels unpaid deposits and payment links at Stripe, outside the transaction. If one is processing or paid but not credited yet, the answer is 409 `DEPOSIT_PENDING` and nothing changes. The transaction locks the user, checks again, saves `APPROVED`, makes the transfer, closes the account with `UserService.closeUser` and writes a `user.delete` audit entry. Closing the account before `APPROVED` is saved would cancel the request itself.
+- After that the requester cannot sign in anymore and their tokens are refused. The approved request, its PDF and the data export of the user stay available to administrators.
+- Denying or cancelling closes nothing and restores the account like any other request.
+
 **The account while a request waits**
 - Creating a request makes the requester inactive in the same transaction, so they cannot buy. Only `active` changes; `canGoIntoDebt` and the NFC card stay as they are. `PayoutRequest.requesterWasActive` stores whether the account was active.
 - Nothing makes the account active before the request is handled. A GEWIS Web sign-in, the GEWISDB sync and the LDAP sync still update the other fields (`UserService.updateAndActivate`). `PATCH /users/:id` with `active: true` answers 409 `PAYOUT_REQUEST_OPEN`.
 - Denying or cancelling makes the account active again, but only if it was active before the request. If the membership ended or the account expired in the meantime, the nightly job makes it inactive again and sends its usual email.
-- After an approval the account stays inactive. A current member becomes active at the next GEWIS Web sign-in or GEWISDB sync. A local user stays inactive until an administrator changes that.
+- After an approval the account stays inactive, unless the request also closed it. A current member becomes active at the next GEWIS Web sign-in or GEWISDB sync. A local user stays inactive until an administrator changes that.
 
 **Critical checks**
 - the bank account number is a valid IBAN from any country supported by `validator`'s `isIBAN`, including its check digits
 - the bank account name is not blank and at most 255 characters
+- creating a request checks in this order: `USER_NOT_FOUND`, `INVALID_USER_TYPE`, `CLOSE_ACCOUNT_NOT_ALLOWED`, `OPEN_REQUEST_EXISTS`, `INSUFFICIENT_BALANCE`, `DEPOSIT_PENDING`
 - the requester is a member or local user, otherwise 400 `INVALID_USER_TYPE`. An inactive local admin cannot sign in, so a request would lock them out. Organs are paid out through seller payouts and invoice accounts are settled with invoices.
 - no open top-ups: unpaid deposits and payment links of the requester are cancelled at Stripe. If one is processing or paid but not credited yet, the answer is 409 `DEPOSIT_PENDING` and the account stays active. A cancellation cannot be undone, so the order is: check the user type, the waiting request and the balance; cancel at Stripe, outside the transaction; lock the user and check everything again, also for a payment that started in between.
 - a new request is refused while one is waiting for a decision, whoever creates it; a second one answers 409 `OPEN_REQUEST_EXISTS`. After an approval, denial or cancellation a new one is allowed.
 - the balance is above zero at request time and at approval time, otherwise 409 `INSUFFICIENT_BALANCE`
-- an approval pays out the exact balance at that moment, read with the user locked, so the balance is zero afterwards. If it is not the `amount` that the treasurer sent, the answer is 409 `AMOUNT_CHANGED` and nothing changes. The order of the checks is: `INVALID_STATE_TRANSITION`, `USER_DELETED`, `INSUFFICIENT_BALANCE`, `AMOUNT_CHANGED`.
+- an approval pays out the exact balance at that moment, read with the user locked, so the balance is zero afterwards. If it is not the `amount` that the treasurer sent, the answer is 409 `AMOUNT_CHANGED` and nothing changes. The order of the checks is: `INVALID_STATE_TRANSITION`, `USER_DELETED`, `INSUFFICIENT_BALANCE`, `AMOUNT_CHANGED`, and for a request with `closeAccount` then `DEPOSIT_PENDING`.
 - `amount` in every response is the current balance while the request waits, also when that is zero or negative. Approving, denying or cancelling stores the balance of that moment, and later changes of the balance no longer count.
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request
@@ -258,7 +267,7 @@ The default `User` role grants `get`, `create` and `update` on `PayoutRequest` w
 
 **Emails**
 - The requester gets a `PayoutRequestApproved` or `PayoutRequestDenied` email, also when their account is inactive. Both are mandatory, so notification preferences cannot turn them off. Creating or cancelling a request sends no email.
-- The approval email says that the treasurer makes the bank transfer by hand. SudoSOS does not know whether that transfer was made, so the email never says that the money was sent.
+- The approval email says that the treasurer makes the bank transfer by hand. SudoSOS does not know whether that transfer was made, so the email never says that the money was sent. When the approval closed the account, the email says that too.
 - The denial email gives the address in `FINANCIAL_RESPONSIBLE` for questions. Without that setting it names the treasurer without an address.
 - The email is sent after the commit. A failed email, or a requester without an email address, does not undo the approval or denial.
 

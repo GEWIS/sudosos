@@ -22,6 +22,7 @@
  * @module internal/errors
  */
 
+export { CloseAccountNotAllowedError } from './close-account-not-allowed-error';
 export { ConfigurationError } from './configuration-error';
 export { ConflictError } from './conflict-error';
 export { ConflictingPaymentIntentStateError } from './conflicting-payment-intent-state-error';

@@ -23,8 +23,8 @@
  */
 
 /**
- * Thrown when an account cannot be deleted or get a payout request because a Stripe deposit or
- * payment link to it may still be paid.
+ * Thrown when an account cannot be deleted, or get a payout request, because a Stripe deposit or
+ * payment link to it may still be paid. Approving a payout request that closes the account deletes it too.
  */
 export class OpenDepositsError extends Error {
   public readonly paymentIntentIds: number[];

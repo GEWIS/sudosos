@@ -206,9 +206,11 @@ export class PaymentRequestCreatedOptions extends TemplateOptions {
 export class PayoutRequestApprovedOptions extends TemplateOptions {
   /**
    * @param amount - The amount that was taken off the balance.
+   * @param accountClosed - Whether the approval also closed the account of the requester.
    */
   constructor(
     public amount: DineroObject,
+    public accountClosed: boolean,
   ) {
     super();
   }
