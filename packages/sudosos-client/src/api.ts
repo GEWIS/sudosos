@@ -5364,7 +5364,7 @@ export interface PointOfSaleAssociateResponse {
     'email'?: string;
 }
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner\'s organ members, and the cashier users (users holding at least one of the POS\'s cashier roles).
+ * API Response describing who is associated with a `point of sale`: the organ that owns it and the users who may ring up a sale for someone else on it.
  * @export
  * @interface PointOfSaleAssociateUsersResponse
  */
@@ -5376,13 +5376,13 @@ export interface PointOfSaleAssociateUsersResponse {
      */
     'owner': PointOfSaleAssociateResponse;
     /**
-     * Members that belong to the owner with stable indices
+     * Active, non-deleted members of the owning organ who accepted the current terms of service when required, with stable indices
      * @type {Array<UserWithIndex>}
      * @memberof PointOfSaleAssociateUsersResponse
      */
     'ownerMembers': Array<UserWithIndex>;
     /**
-     * Users that belong to at least one cashier role of this point of sale
+     * Active, non-deleted users authorised to sell through the POS\'s cashier roles who accepted the current terms of service when required
      * @type {Array<PointOfSaleAssociateResponse>}
      * @memberof PointOfSaleAssociateUsersResponse
      */
@@ -21987,8 +21987,8 @@ export const PointsOfSaleApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
-         * @summary Returns a Point of Sale\'s associate users
-         * @param {number} id The id of the Point of Sale of which to get the associate users.
+         * @summary Returns the users who may sell on a Point of Sale
+         * @param {number} id The id of the Point of Sale of which to get the eligible sellers.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22318,8 +22318,8 @@ export const PointsOfSaleApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Returns a Point of Sale\'s associate users
-         * @param {number} id The id of the Point of Sale of which to get the associate users.
+         * @summary Returns the users who may sell on a Point of Sale
+         * @param {number} id The id of the Point of Sale of which to get the eligible sellers.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -22460,7 +22460,7 @@ export const PointsOfSaleApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
-         * @summary Returns a Point of Sale\'s associate users
+         * @summary Returns the users who may sell on a Point of Sale
          * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -22654,7 +22654,7 @@ export interface PointsOfSaleApiGetAllPointsOfSaleRequest {
  */
 export interface PointsOfSaleApiGetPointOfSaleAssociatesRequest {
     /**
-     * The id of the Point of Sale of which to get the associate users.
+     * The id of the Point of Sale of which to get the eligible sellers.
      * @type {number}
      * @memberof PointsOfSaleApiGetPointOfSaleAssociates
      */
@@ -22828,7 +22828,7 @@ export class PointsOfSaleApi extends BaseAPI {
 
     /**
      * 
-     * @summary Returns a Point of Sale\'s associate users
+     * @summary Returns the users who may sell on a Point of Sale
      * @param {PointsOfSaleApiGetPointOfSaleAssociatesRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
