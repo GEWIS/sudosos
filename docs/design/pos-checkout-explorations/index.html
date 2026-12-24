@@ -4277,7 +4277,41 @@ window.EXTRA_VARIANTS.v11 = {
   }
 
   const CLOSE_X = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+  const BACKSPACE_ICON = (size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></svg>`;
+  const KEY_ROUND_ICON = (size = 28) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".75" fill="currentColor"/></svg>`;
+  const USER_ROUND_ICON = (size = 28) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>`;
   const CHECK_CIRCLE = `<svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`;
+
+  function v12PinDots(typed = 2, length = 4) {
+    return Array.from({ length }, (_, idx) => {
+      if (idx < typed) {
+        return `<span style="width:14px;height:14px;border-radius:999px;background:var(--fg);display:inline-block"></span>`;
+      }
+      const isCurrent = idx === typed;
+      return `<span style="width:18px;height:3px;border-radius:999px;background:${isCurrent ? "var(--primary)" : "rgba(100, 116, 139, 0.38)"};display:inline-block"></span>`;
+    }).join("");
+  }
+
+  function v12CompactKeypad({ keyW = 72, keyH = 60, gap = 12, fontSize = 24 } = {}) {
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "back"];
+    return `
+      <div style="display:grid;grid-template-columns:repeat(3, ${keyW}px);grid-template-rows:repeat(4, ${keyH}px);gap:${gap}px;justify-content:center">
+        ${keys
+          .map((k) => {
+            const isAction = k === "Clear" || k === "back";
+            const label = k === "back" ? BACKSPACE_ICON(22) : k;
+            return `<button type="button" style="width:${keyW}px;height:${keyH}px;border-radius:12px;border:1px solid var(--border);background:${isAction ? "var(--card)" : "var(--muted)"};color:${isAction ? "var(--muted-fg)" : "var(--fg)"};font:inherit;font-size:${k === "Clear" ? "14.5px" : `${fontSize}px`};font-weight:${isAction ? 700 : 700};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,0.04)">${label}</button>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  function v12BarTillBackground(ctx) {
+    const left = `
+      ${v12TopRow(ctx)}
+      <div style="flex:1;overflow-y:auto;padding-right:2px">${v12ProductGrid(ctx)}</div>`;
+    return v12Frame(ctx, left, v12ReceiptDock(ctx, { selfService: false }));
+  }
   const ALERT_CIRCLE = `<svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`;
   const SPINNER = `<svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`;
 
@@ -4674,6 +4708,154 @@ window.EXTRA_VARIANTS.v11 = {
         }),
       );
     },
+
+    renderSettingsPinA(ctx) {
+      const { icon } = ctx;
+      const dark = ctx.state.theme === "dark";
+      const backdrop = dark ? "rgba(0, 0, 0, 0.62)" : "rgba(17, 24, 39, 0.35)";
+      return `
+        ${v12BarTillBackground(ctx)}
+        <div style="position:absolute;inset:0;z-index:40;background:${backdrop};backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px">
+          <div role="dialog" aria-label="Sign in to open Settings" style="width:420px;max-width:100%;border-radius:20px;background:var(--card);border:1px solid var(--border);box-shadow:0 24px 64px rgba(15,23,42,0.22),0 4px 16px rgba(15,23,42,0.08);padding:26px 32px 22px;display:flex;flex-direction:column;gap:18px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+              <h2 style="font-size:20px;font-weight:800;letter-spacing:-0.015em;color:var(--fg)">Sign in to open Settings</h2>
+              <button type="button" aria-label="Close" class="btn-ghost" style="width:40px;height:40px;border-radius:10px;background:var(--muted);color:var(--muted-fg);flex-shrink:0">${CLOSE_X}</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted-fg)">Member number</span>
+                <div style="height:50px;border-radius:12px;border:1.5px solid var(--border);background:var(--muted);padding:0 16px;display:flex;align-items:center;justify-content:space-between">
+                  <span class="tabular" style="font-size:22px;font-weight:800;letter-spacing:0.04em;color:var(--fg)">20010</span>
+                  <span style="color:var(--muted-fg);display:inline-flex">${icon("user", 18)}</span>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--accent-text)">PIN</span>
+                <div style="height:54px;border-radius:12px;border:2px solid var(--primary);box-shadow:0 0 0 3px var(--primary-soft);background:var(--card);padding:0 20px;display:flex;align-items:center;justify-content:center;gap:24px">
+                  ${v12PinDots(2, 4)}
+                </div>
+              </div>
+            </div>
+
+            <div style="padding-top:2px">
+              ${v12CompactKeypad({ keyW: 72, keyH: 60, gap: 14, fontSize: 24 })}
+            </div>
+
+            <div style="border-top:1px solid var(--border);padding-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted-fg);font-size:14px;font-weight:600">
+              <span style="color:var(--accent-text);display:inline-flex">${icon("nfc", 18)}</span>
+              <span>Or tap your card</span>
+            </div>
+          </div>
+        </div>`;
+    },
+
+    renderSettingsPinB(ctx) {
+      const { icon } = ctx;
+      const activeGear = `
+        <button aria-label="Settings" title="Settings" class="btn-ghost" style="position:relative;margin-left:auto;margin-right:-8px;margin-top:-10px;width:44px;height:44px;border-radius:10px;background:var(--primary-soft);color:var(--accent-text);border:1px solid rgba(212,0,0,0.22);flex-shrink:0">
+          ${icon("gear", 20)}
+          <span style="position:absolute;top:9px;right:9px;width:7px;height:7px;border-radius:999px;background:var(--success);box-shadow:0 0 0 2px var(--primary-soft)"></span>
+        </button>`;
+      const left = `
+        <div style="display:flex;align-items:center;gap:14px;height:48px">
+          <button class="btn-secondary" style="height:48px;padding:0 16px 0 12px;gap:6px;font-size:15px;background:var(--muted)">${BACK_ARROW}<span>Back</span></button>
+          <div style="font-size:22px;font-weight:800;letter-spacing:-0.015em">Sign in to open Settings</div>
+          ${activeGear}
+        </div>
+
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:18px">
+          <div style="width:320px;display:flex;flex-direction:column;gap:20px">
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted-fg)">Member number</span>
+                <div style="height:54px;border-radius:12px;border:1.5px solid var(--border);background:var(--muted);padding:0 18px;display:flex;align-items:center;justify-content:space-between">
+                  <span class="tabular" style="font-size:24px;font-weight:800;letter-spacing:0.04em;color:var(--fg)">20010</span>
+                  <span style="color:var(--muted-fg);display:inline-flex">${icon("user", 19)}</span>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--accent-text)">PIN</span>
+                <div style="height:58px;border-radius:12px;border:2px solid var(--primary);box-shadow:0 0 0 3px var(--primary-soft);background:var(--card);padding:0 20px;display:flex;align-items:center;justify-content:center;gap:26px">
+                  ${v12PinDots(2, 4)}
+                </div>
+              </div>
+            </div>
+
+            ${v12CompactKeypad({ keyW: 96, keyH: 68, gap: 16, fontSize: 26 })}
+
+            <div style="padding-top:4px;display:flex;align-items:center;justify-content:center;gap:9px;color:var(--muted-fg);font-size:15px;font-weight:600">
+              <span style="color:var(--accent-text);display:inline-flex">${icon("nfc", 20)}</span>
+              <span>Or tap your card</span>
+            </div>
+          </div>
+        </div>`;
+      return v12Frame(ctx, left, v12ReceiptDock(ctx, { selfService: false }));
+    },
+
+    renderSettingsPinC(ctx) {
+      const { icon } = ctx;
+      const dark = ctx.state.theme === "dark";
+      const frosted = dark ? "rgba(11, 11, 12, 0.86)" : "rgba(249, 250, 251, 0.86)";
+      const unlockKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "E", "0", "back"];
+      return `
+        ${v12BarTillBackground(ctx)}
+        <div style="position:absolute;inset:0;z-index:40;background:${frosted};backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)">
+          <button type="button" class="btn-secondary" style="position:absolute;top:24px;left:28px;height:48px;padding:0 18px 0 14px;gap:6px;border-radius:999px;background:var(--card);border:1px solid var(--border);box-shadow:0 2px 10px rgba(15,23,42,0.06);font-size:15.5px;font-weight:700;color:var(--fg)">
+            ${BACK_ARROW}<span>Back</span>
+          </button>
+
+          <h2 style="position:absolute;top:30px;left:0;right:0;text-align:center;font-size:26px;font-weight:800;letter-spacing:-0.02em;color:var(--fg);pointer-events:none">Sign in to open Settings</h2>
+
+          <div style="position:absolute;top:72px;left:50%;margin-left:-155px;width:309px;display:flex;flex-direction:column">
+            <div style="position:relative;height:180px;width:309px">
+              <div style="display:grid;width:658px;grid-template-columns:309px 309px;grid-template-rows:64px 96px;column-gap:40px;transform:translateX(-349px)">
+                <div style="display:flex;align-items:center;justify-content:center;gap:8px;align-self:end;margin-bottom:12px;color:var(--muted-fg)">
+                  ${USER_ROUND_ICON(26)}
+                  <span style="font-size:14px;font-weight:700;letter-spacing:0.03em;text-transform:uppercase">Member number</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:center;gap:8px;align-self:end;margin-bottom:12px;color:var(--accent-text)">
+                  ${KEY_ROUND_ICON(26)}
+                  <span style="font-size:14px;font-weight:700;letter-spacing:0.03em;text-transform:uppercase">PIN</span>
+                </div>
+
+                <div style="height:96px;width:309px;border-radius:10px;border:2px solid var(--border);background:var(--muted);opacity:0.62;display:flex;align-items:center;justify-content:center">
+                  <span class="tabular" style="font-size:48px;font-weight:800;letter-spacing:0.03em;color:var(--fg)">20010</span>
+                </div>
+
+                <div style="height:96px;width:309px;display:grid;grid-template-columns:repeat(4, 1fr);gap:12px">
+                  ${[0, 1, 2, 3]
+                    .map((idx) => {
+                      const filled = idx < 2;
+                      const active = idx === 2;
+                      return `<div style="height:96px;border-radius:10px;border:2px solid ${active ? "var(--primary)" : "var(--border)"};background:${active ? "var(--card)" : "var(--muted)"};${active ? "box-shadow:0 0 0 3px var(--primary-soft);" : ""}display:grid;place-items:center">
+                        ${filled ? `<span style="width:20px;height:20px;border-radius:999px;background:var(--fg);display:block"></span>` : ""}
+                      </div>`;
+                    })
+                    .join("")}
+                </div>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(3, 95px);grid-template-rows:repeat(4, 95px);gap:12px">
+              ${unlockKeys
+                .map((key) => {
+                  const digit = key !== "E" && key !== "back";
+                  const label = key === "back" ? BACKSPACE_ICON(44) : key;
+                  return `<button type="button" style="width:95px;height:95px;border-radius:10px;border:${digit ? "0" : "3px solid var(--primary)"};background:${digit ? "var(--primary)" : "var(--card)"};color:${digit ? "#fff" : "var(--accent-text)"};font:inherit;font-size:48px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(15,23,42,0.08)">${label}</button>`;
+                })
+                .join("")}
+            </div>
+          </div>
+
+          <div style="position:absolute;left:0;right:0;top:716px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:22px;font-weight:700;color:var(--fg)">
+            <span style="color:var(--accent-text);display:inline-flex">${icon("nfc", 32)}</span>
+            <span>Tap your card to sign in</span>
+          </div>
+        </div>`;
+    },
   };
 })();
 
@@ -4695,6 +4877,9 @@ const SCREENS = [
   { id: "refused", label: "Refused (S12)", hint: "Insufficient balance notice" },
   { id: "recorded", label: "Recorded (S1)", hint: "Self-service confirmation + new balance" },
   { id: "card-payment", label: "Card payment (S14)", hint: "Staffed guest card terminal dialog" },
+  { id: "settings-pin-a", label: "Option A: Compact 420px", hint: "Settings PIN Entry Option A: Compact 420 px passcode sheet", group: "settings-pin" },
+  { id: "settings-pin-b", label: "Option B: Left pane", hint: "Settings PIN Entry Option B: Left-pane V12 view (no modal)", group: "settings-pin" },
+  { id: "settings-pin-c", label: "Option C: Frosted UnlockPad", hint: "Settings PIN Entry Option C: Full-screen frosted takeover (PR #792)", group: "settings-pin" },
 ];
 
 const state = {
@@ -5413,6 +5598,9 @@ function renderVariant(id, forcedScreen) {
     refused: v12.renderRefused,
     recorded: v12.renderRecorded,
     "card-payment": v12.renderCardPayment,
+    "settings-pin-a": v12.renderSettingsPinA,
+    "settings-pin-b": v12.renderSettingsPinB,
+    "settings-pin-c": v12.renderSettingsPinC,
   };
   let body;
   if (scr !== "checkout" && id === "v12" && v12Map[scr]) {
@@ -5489,8 +5677,13 @@ function renderApp() {
 
       <div class="variant-bar" style="padding-top:10px;padding-bottom:8px;gap:6px;background:#0e1117">
         <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--studio-muted);align-self:center;padding:0 6px;white-space:nowrap">Screen state:</span>
-        ${SCREENS.map(
+        ${SCREENS.filter((s) => !s.group).map(
           (s) => `<button data-screen="${s.id}" style="border:1px solid ${state.screen === s.id ? "#38bdf8" : "var(--studio-border)"};background:${state.screen === s.id ? "rgba(56,189,248,0.16)" : "var(--studio-panel)"};color:${state.screen === s.id ? "#e0f2fe" : "#cbd5e1"};border-radius:8px;padding:7px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap" title="${s.hint}">${s.label}</button>`,
+        ).join("")}
+        <span style="width:1px;height:22px;background:var(--studio-border);align-self:center;margin:0 4px;flex-shrink:0"></span>
+        <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#f87171;align-self:center;padding:0 4px;white-space:nowrap">Settings PIN (A/B/C):</span>
+        ${SCREENS.filter((s) => s.group === "settings-pin").map(
+          (s) => `<button data-screen="${s.id}" style="border:1px solid ${state.screen === s.id ? "#ef4444" : "rgba(239,68,68,0.35)"};background:${state.screen === s.id ? "rgba(239,68,68,0.22)" : "var(--studio-panel)"};color:${state.screen === s.id ? "#fee2e2" : "#fecaca"};border-radius:8px;padding:7px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap" title="${s.hint}">${s.label}</button>`,
         ).join("")}
       </div>
       <div class="variant-bar">
