@@ -30704,7 +30704,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
+         * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct active buyers other than the caller, ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow. The latest transaction of a buyer is never included.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
@@ -32424,13 +32424,13 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
+         * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct active buyers other than the caller, ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow. The latest transaction of a buyer is never included.
          * @param {number} [take] How many users the endpoint should return
          * @param {number} [skip] How many users should be skipped (for pagination)
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getRecentlyChargedUsers(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserResponse>> {
+        async getRecentlyChargedUsers(take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedUserSearchResponse>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getRecentlyChargedUsers(take, skip, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['UsersApi.getRecentlyChargedUsers']?.[index]?.url;
@@ -33026,12 +33026,12 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
+         * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct active buyers other than the caller, ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow. The latest transaction of a buyer is never included.
          * @param {UsersApiGetRecentlyChargedUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserResponse> {
+        getRecentlyChargedUsers(requestParameters: UsersApiGetRecentlyChargedUsersRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedUserSearchResponse> {
             return localVarFp.getRecentlyChargedUsers(requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
@@ -34703,7 +34703,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct buyers ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow.
+     * @summary Get users recently charged by the caller via an authenticated point of sale. Returns distinct active buyers other than the caller, ordered by most recent transaction first, intended for quick suggestions in the authenticated POS flow. The latest transaction of a buyer is never included.
      * @param {UsersApiGetRecentlyChargedUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

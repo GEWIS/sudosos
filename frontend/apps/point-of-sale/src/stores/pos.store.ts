@@ -6,7 +6,7 @@ import {
   PointOfSaleResponse,
   PointOfSaleWithContainersResponse,
   ProductResponse,
-  UserResponse,
+  UserSearchResponse,
   UserWithIndex,
 } from '@gewis/sudosos-client';
 import { fetchAllPages } from '@sudosos/sudosos-frontend-common';
@@ -20,7 +20,7 @@ export const usePointOfSaleStore = defineStore('pointOfSale', {
     pointOfSaleAssociates: null as PointOfSaleAssociateUsersResponse | null,
     usersPointOfSales: null as PointOfSaleResponse[] | null,
     allPointOfSales: null as PointOfSaleResponse[] | null,
-    recentUsers: null as UserResponse[] | null,
+    recentUsers: null as UserSearchResponse[] | null,
   }),
   getters: {
     allProductCategories() {

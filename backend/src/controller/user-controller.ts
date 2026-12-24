@@ -196,8 +196,10 @@ export default class UserController extends BaseController {
       },
       '/recently-charged': {
         GET: {
+          // Everyone who may charge others sees whom they charged themselves, so this does not
+          // need access to all users.
           policy: async (req) => this.roleManager.can(
-            req.token.roles, 'get', 'all', 'User', ['id', 'firstName', 'lastName'],
+            req.token.roles, 'create', 'all', 'Transaction', ['*'],
           ),
           handler: this.getRecentlyChargedUsers.bind(this),
           // The POS shows recently charged users, fetched with the buyer's
@@ -2322,14 +2324,15 @@ export default class UserController extends BaseController {
   /**
    * GET /users/recently-charged
    * @summary Get users recently charged by the caller via an authenticated point of sale.
-   * Returns distinct buyers ordered by most recent transaction first, intended for
-   * quick suggestions in the authenticated POS flow.
+   * Returns distinct active buyers other than the caller, ordered by most recent transaction
+   * first, intended for quick suggestions in the authenticated POS flow. The latest
+   * transaction of a buyer is never included.
    * @operationId getRecentlyChargedUsers
    * @tags users - Operations of the user controller
    * @param {integer} take.query - How many users the endpoint should return
    * @param {integer} skip.query - How many users should be skipped (for pagination)
    * @security JWT
-   * @return {PaginatedUserResponse} 200 - List of recently charged users.
+   * @return {PaginatedUserSearchResponse} 200 - List of recently charged users.
    * @return {UserErrorResponse} 400 - Validation error (`INVALID_FILTER`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -2342,8 +2345,11 @@ export default class UserController extends BaseController {
     try {
       const [users, count] = await new TransactionService()
         .getRecentlyChargedUsers(req.token.user.id, pagination);
-      const records = users.map((u) => UserService.asUserResponse(u));
-      await this.hideForbiddenEmails(req, 'all', records);
+      const tosStatuses = await new TermsOfServiceService().getUsersTosStatus(users);
+      // Ordinary members get this list, so it has only what they need to pick a buyer.
+      const records = users.map((user) => UserSearchService.asUserSearchResponse(
+        { user }, tosStatuses.get(user.id),
+      ));
       res.status(200).json(toResponse(records, count, pagination));
     } catch (e) {
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');

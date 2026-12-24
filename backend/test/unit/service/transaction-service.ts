@@ -2297,6 +2297,23 @@ describe('TransactionService', (): void => {
       });
     });
 
+    it('should exclude the caller and inactive buyers from records and count', async () => {
+      await inUserContext((await UserFactory()).clone(3), async (cashier: User, kept: User, inactive: User) => {
+        const pointOfSale = await PointOfSaleRevision.findOneOrFail({ where: { useAuthentication: true } });
+        const transactions = await AppDataSource.manager.save(Transaction, [cashier, kept, inactive].map((from) => (
+          Object.assign(new Transaction(), { from, createdBy: cashier, pointOfSale, subTransactions: [] })
+        )));
+        try {
+          await User.update(inactive.id, { active: false });
+          const [users, count] = await new TransactionService().getRecentlyChargedUsers(cashier.id);
+          expect(users.map((u) => u.id)).to.deep.equal([kept.id]);
+          expect(count).to.equal(1);
+        } finally {
+          await AppDataSource.manager.delete(Transaction, transactions.map((t) => t.id));
+        }
+      });
+    });
+
     it('should exclude deleted buyers from records and count', async () => {
       await inUserContext((await UserFactory()).clone(3), async (cashier: User, kept: User, deleted: User) => {
         await generateBalance(1000, kept.id);

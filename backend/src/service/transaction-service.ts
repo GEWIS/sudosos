@@ -1607,8 +1607,8 @@ export default class TransactionService extends WithManager {
   }
 
   /**
-   * Returns the distinct set of users that the given user has most recently charged
-   * via an authenticated point of sale (useAuthentication = true), ordered by the
+   * Returns the distinct set of other, active users that the given user has most recently
+   * charged via an authenticated point of sale (useAuthentication = true), ordered by the
    * most recent transaction timestamp descending, then by user id ascending.
    * @param createdById - The user whose cashier history to query
    * @param pagination - Pagination parameters
@@ -1621,7 +1621,9 @@ export default class TransactionService extends WithManager {
       .innerJoin('t.pointOfSale', 'pos')
       .innerJoin('t.from', 'buyer')
       .where('t.createdById = :createdById', { createdById })
+      .andWhere('t.fromId != :createdById')
       .andWhere('pos.useAuthentication = :auth', { auth: true })
+      .andWhere('buyer.active = :active', { active: true })
       .andWhere('buyer.deleted = :deleted', { deleted: false })
       .andWhere('buyer.type != :posType', { posType: UserType.POINT_OF_SALE });
 
