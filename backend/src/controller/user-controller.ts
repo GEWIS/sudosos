@@ -24,7 +24,6 @@
 
 import { Response } from 'express';
 import validator from 'validator';
-import log4js, { Logger } from 'log4js';
 import Notifier, { ChangedPinOptions } from '../notifications';
 import { NotificationTypes } from '../notifications/notification-types';
 import BaseController, { BaseControllerOptions } from './base-controller';
@@ -41,6 +40,7 @@ import {
   parseRequestPagination, toCursorResponse, toResponse,
 } from '../helpers/pagination';
 import { decodeFinancialMutationCursor } from '../helpers/financial-mutation-cursor';
+import { getConfiguredLogger } from '../helpers/logging';
 import ProductService from '../service/product-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import TransactionService from '../service/transaction-service';
@@ -125,11 +125,10 @@ function findExpiryDateProblem(expiryDate: Date): string | undefined {
 }
 
 export default class UserController extends BaseController {
-  private logger: Logger = log4js.getLogger('UserController');
+  private logger = getConfiguredLogger('UserController');
 
   public constructor(options: BaseControllerOptions) {
     super(options);
-    this.configureLogger(this.logger);
     globalAsyncValidatorRegistry.register('CreateUserRequest', createUserRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdatePinRequest', updatePinRequestSpecFactory);
     globalAsyncValidatorRegistry.register('UpdateNfcRequest', updateNfcRequestSpecFactory);
@@ -1074,7 +1073,7 @@ export default class UserController extends BaseController {
    * @return 204 - User successfully deleted
    * @return {UserErrorResponse} 400 - Cannot delete yourself (`CANNOT_DELETE_SELF`)
    * @return {UserErrorResponse} 404 - User not found
-   * @return {OpenDepositsErrorResponse|UserErrorResponse} 409 - Open Stripe deposit (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
+   * @return {OpenDepositsErrorResponse|UserErrorResponse} 409 - Open Stripe deposit or payment link (`DEPOSIT_PENDING`) or non-zero balance (`NON_ZERO_BALANCE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async deleteUser(req: RequestWithToken, res: Response): Promise<void> {

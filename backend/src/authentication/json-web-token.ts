@@ -87,6 +87,14 @@ export default class JsonWebToken {
   public posId?: number;
 
   /**
+   * The token version of the point of sale when the token was signed. Present on
+   * tokens of a `POINT_OF_SALE` user and on lesser tokens (`posId` set). Missing
+   * counts as `0`, so tokens signed before token versions existed keep working
+   * until the first unpair.
+   */
+  public posTokenVersion?: number;
+
+  /**
    * The JWT issued-at field. Set automatically by signing the token.
    */
   public readonly iat?: number;

@@ -28,6 +28,7 @@ import TokenHandler from '../../../src/authentication/token-handler';
 import RoleManager from '../../../src/rbac/role-manager';
 import { UserType } from '../../../src/entity/user/user';
 import QRService from '../../../src/service/qr-service';
+import PointOfSaleService from '../../../src/service/point-of-sale-service';
 import UserService from '../../../src/service/user-service';
 import { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 import type { Redis } from 'ioredis';
@@ -751,9 +752,94 @@ describe('WebSocketService', () => {
 
       expect(server.listening).to.be.false;
     });
+
+    it('should ignore ERR_SERVER_NOT_RUNNING and still quit subClient', async () => {
+      const testService = new WebSocketService({
+        tokenHandler: {} as TokenHandler,
+        roleManager: {} as RoleManager,
+      });
+      const quitStub = sinon.stub().resolves('OK');
+      (testService as any).subClient = { quit: quitStub };
+      const listeningStub = sinon.stub(testService.server, 'listening').get(() => true);
+      const notRunningErr = Object.assign(new Error('Server is not running'), { code: 'ERR_SERVER_NOT_RUNNING' });
+      const ioCloseStub = sinon.stub(testService.io, 'close').rejects(notRunningErr);
+      const errorSpy = sinon.spy(testService.logger, 'error');
+      const infoSpy = sinon.spy(testService.logger, 'info');
+
+      try {
+        await testService.close();
+
+        expect(errorSpy).to.not.have.been.called;
+        expect(infoSpy).to.have.been.calledWith('websocket.closed');
+        expect(quitStub).to.have.been.calledOnce;
+        expect((testService as any).subClient).to.be.undefined;
+      } finally {
+        listeningStub.restore();
+        ioCloseStub.restore();
+        errorSpy.restore();
+        infoSpy.restore();
+      }
+    });
+
+    it('should log unexpected close errors and still quit subClient', async () => {
+      const testService = new WebSocketService({
+        tokenHandler: {} as TokenHandler,
+        roleManager: {} as RoleManager,
+      });
+      const quitStub = sinon.stub().resolves('OK');
+      (testService as any).subClient = { quit: quitStub };
+      const listeningStub = sinon.stub(testService.server, 'listening').get(() => true);
+      const unexpectedErr = new Error('close failed');
+      const ioCloseStub = sinon.stub(testService.io, 'close').rejects(unexpectedErr);
+      const errorSpy = sinon.spy(testService.logger, 'error');
+
+      try {
+        await testService.close();
+
+        expect(errorSpy).to.have.been.calledOnceWith('websocket.close.failed', unexpectedErr);
+        expect(quitStub).to.have.been.calledOnce;
+        expect((testService as any).subClient).to.be.undefined;
+      } finally {
+        listeningStub.restore();
+        ioCloseStub.restore();
+        errorSpy.restore();
+      }
+    });
   });
 
   describe('authentication handling', () => {
+    it('should reject authentication on connect for a token whose point of sale was unpaired', async () => {
+      verifyTokenStub.resolves({ user: { id: 42, type: UserType.POINT_OF_SALE }, roles: [], posTokenVersion: 0 } as any);
+      const isRevokedStub = sinon.stub(PointOfSaleService.prototype, 'isTokenRevoked').resolves(true);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 42 } as any);
+      webSocketService.registerRoom({
+        pattern: 'unpaired_connect:{id}:events',
+        policy: async () => true,
+      });
+      const authClient = io(getUrl(), {
+        auth: { token: 'revoked-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          authClient.once('connect', () => resolve());
+          authClient.once('connect_error', reject);
+        });
+        expect(findUserStub.called).to.be.false;
+
+        const error = new Promise<any>((resolve) => authClient.once('error', resolve));
+        authClient.emit('subscribe', 'unpaired_connect:42:events');
+        expect((await error)?.message).to.equal('Authentication required for this room.');
+        expect(await WebSocketService.io.in('unpaired_connect:42:events').fetchSockets()).to.have.length(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        findUserStub.restore();
+        isRevokedStub.restore();
+      }
+    });
+
     it('should allow connection without token', asPromise((done) => {
       const unauthenticatedClient = io(getUrl(), {
         query: {},
@@ -1048,6 +1134,44 @@ describe('WebSocketService', () => {
       authClient.once('connect_error', (error: Error) => cleanup(new Error(`Client connection failed: ${error.message}`)));
     }));
 
+    it('should not leave a rejection unhandled when a token is expired and the database fails', async () => {
+      verifyTokenStub.resolves({ user: { id: 1 }, roles: [], exp: Math.floor(Date.now() / 1000) + 3600 } as any);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 1 } as any);
+      const room = 'expiry_failure:1:events';
+      webSocketService.registerRoom({ pattern: 'expiry_failure:{id}:events', policy: async () => true });
+      (webSocketService as any).eventRegistry.register('expiry_failure:event', {
+        resolver: () => [{ roomName: room, entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), { auth: { token: 'test-token' }, reconnection: false, forceNew: true });
+      // An unhandled rejection shuts the whole API down, see registerShutdownHandlers.
+      const unhandledRejection = sinon.stub();
+      process.on('unhandledRejection', unhandledRejection);
+      try {
+        authClient.emit('subscribe', room);
+        await vi.waitFor(async () => {
+          expect(await WebSocketService.io.in(room).fetchSockets()).to.have.length(1);
+        });
+
+        const [socket] = await WebSocketService.io.in(room).fetchSockets();
+        socket.data.token.exp = Math.floor(Date.now() / 1000) - 1;
+        findUserStub.rejects(new Error('database down'));
+        findUserStub.resetHistory();
+        await webSocketService.emit('expiry_failure:event', {});
+        // Node reports an unhandled rejection only after the current work is done.
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(unhandledRejection).to.not.have.been.called;
+        expect(findUserStub).to.not.have.been.called;
+        expect(await WebSocketService.io.in(room).fetchSockets()).to.have.length(0);
+      } finally {
+        process.off('unhandledRejection', unhandledRejection);
+        authClient.disconnect();
+        findUserStub.restore();
+      }
+    });
+
     it('should refresh organ memberships on emit and keep sockets subscribed on transient errors', asPromise((done) => {
       const token = { user: { id: 2 }, roles: ['Seller'], organs: [{ id: 42 }] } as any;
       verifyTokenStub.resolves(token);
@@ -1129,6 +1253,7 @@ describe('WebSocketService', () => {
         exp: inAnHour + 2,
       } as any);
       const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({ id: 5, firstName: 'Fresh' } as any);
+      const isRevokedStub = sinon.stub(PointOfSaleService.prototype, 'isTokenRevoked').resolves(false);
       getRolesStub.resolves([{ id: 10, name: 'Watcher' }]);
       getUserOrgansStub.resolves([]);
 
@@ -1201,6 +1326,80 @@ describe('WebSocketService', () => {
         if (clientA.connected) clientA.disconnect();
         if (clientB.connected) clientB.disconnect();
         findUserStub.restore();
+        isRevokedStub.restore();
+      }
+    });
+
+    it('should stop room events and QR confirmations for a socket whose till was unpaired', async () => {
+      const inAnHour = Math.floor(Date.now() / 1000) + 3600;
+      let revoked = false;
+      verifyTokenStub.resolves({
+        user: { id: 3, type: UserType.POINT_OF_SALE }, roles: [], posTokenVersion: 0, exp: inAnHour,
+      } as any);
+      const isRevokedStub = sinon.stub(PointOfSaleService.prototype, 'isTokenRevoked').callsFake(async () => revoked);
+      const findUserStub = sinon.stub(UserService.prototype, 'getSingleUser').resolves({
+        id: 3, type: UserType.POINT_OF_SALE, active: true,
+      } as any);
+      const qrStub = sinon.stub(QRService.prototype, 'get').resolves({
+        sessionId: 'unpaired-session',
+        status: QRAuthenticatorStatus.PENDING,
+        pointOfSale: { id: 7, user: { id: 3 } },
+      } as any);
+
+      webSocketService.registerRoom({
+        pattern: 'unpaired_test:{id}:events',
+        policy: async () => true,
+      });
+      const eventRegistry = (webSocketService as any).eventRegistry;
+      eventRegistry.register('unpaired_test:event', {
+        resolver: () => [{ roomName: 'unpaired_test:1:events', entityId: 1 }],
+        guard: async () => true,
+      });
+
+      const authClient = io(getUrl(), {
+        auth: { token: 'till-token' },
+        reconnection: false,
+        timeout: 5000,
+        forceNew: true,
+      });
+      let roomEvents = 0;
+      let qrEvents = 0;
+      authClient.on('unpaired_test:event', () => { roomEvents += 1; });
+      authClient.on('qr-confirmed', () => { qrEvents += 1; });
+      const socketsIn = async (room: string) => (await WebSocketService.io.in(room).fetchSockets()).length;
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          authClient.once('connect', () => resolve());
+          authClient.once('connect_error', reject);
+        });
+        authClient.emit('subscribe', 'unpaired_test:1:events');
+        authClient.emit('subscribe-qr-session', 'unpaired-session');
+        await vi.waitFor(async () => {
+          expect(await socketsIn('unpaired_test:1:events')).to.equal(1);
+          expect(await socketsIn('qr-session-unpaired-session')).to.equal(1);
+        }, { timeout: 5000 });
+
+        await webSocketService.emit('unpaired_test:event', { n: 1 });
+        await webSocketService.emitQRConfirmed({ sessionId: 'unpaired-session' } as any, { user: { id: 9 } } as any);
+        await vi.waitFor(() => {
+          expect(roomEvents).to.equal(1);
+          expect(qrEvents).to.equal(1);
+        }, { timeout: 5000 });
+
+        revoked = true;
+        await webSocketService.emit('unpaired_test:event', { n: 2 });
+        await webSocketService.emitQRConfirmed({ sessionId: 'unpaired-session' } as any, { user: { id: 9 } } as any);
+        await new Promise((r) => setTimeout(r, 100));
+        expect(roomEvents).to.equal(1);
+        expect(qrEvents).to.equal(1);
+        expect(await socketsIn('unpaired_test:1:events')).to.equal(0);
+        expect(await socketsIn('qr-session-unpaired-session')).to.equal(0);
+      } finally {
+        if (authClient.connected) authClient.disconnect();
+        qrStub.restore();
+        findUserStub.restore();
+        isRevokedStub.restore();
       }
     });
 

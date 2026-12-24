@@ -161,6 +161,48 @@ describe('TokenMiddleware', (): void => {
         ctx.middleware['options']['refreshFactor'] = 0.5;
       }
     });
+    it('should give an HTTP 401 and not refresh when the token is revoked', async () => {
+      ctx.middleware['options']['refreshFactor'] = 0;
+      const original = ctx.middleware['options']['isTokenRevoked'];
+      ctx.middleware['options']['isTokenRevoked'] = async (token: JsonWebToken) => (
+        token.posId === 5 && token.posTokenVersion === 0
+      );
+      try {
+        const tokenString = await ctx.handler.signToken({ ...ctx.token, posId: 5, posTokenVersion: 0 }, '1');
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${tokenString}`);
+
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+        expect(res.header['set-authorization']).to.not.exist;
+        expect(ctx.req).to.be.undefined;
+      } finally {
+        ctx.middleware['options']['isTokenRevoked'] = original;
+        ctx.middleware['options']['refreshFactor'] = 0.5;
+      }
+    });
+    it('should give an HTTP 500 when the revocation check fails', async () => {
+      const original = ctx.middleware['options']['isTokenRevoked'];
+      ctx.middleware['options']['isTokenRevoked'] = async () => { throw new Error('Database down'); };
+      try {
+        const res = await request(ctx.app)
+          .get('/')
+          .set('Authorization', `Bearer ${ctx.tokenString}`);
+
+        expect(res.status).to.equal(500);
+        expect(res.body).to.deep.equal({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Internal server error.',
+        });
+        expect(ctx.req).to.be.undefined;
+      } finally {
+        ctx.middleware['options']['isTokenRevoked'] = original;
+      }
+    });
     it('should give an HTTP 500 when the deleted check fails', async () => {
       const original = ctx.middleware['options']['isUserDeleted'];
       ctx.middleware['options']['isUserDeleted'] = async () => { throw new Error('Database down'); };

@@ -528,6 +528,18 @@ describe('PaymentRequestController', (): void => {
       expect(res.body.code).to.equal('INVALID_EXPIRES_AT');
     });
 
+    it('should accept the minimum amount of 50 cents', async () => {
+      const res = await request(ctx.app)
+        .post('/payment-requests')
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({
+          forId: ctx.localUser.id,
+          amount: { amount: 50, precision: 2, currency: 'EUR' },
+          expiresAt: futureDate(),
+        });
+      expect(res.status).to.equal(201);
+    });
+
     describe('validation rejects without creating a request', () => {
       const validBody = () => ({
         forId: ctx.localUser.id,
@@ -558,6 +570,7 @@ describe('PaymentRequestController', (): void => {
 
       it('should reject invalid amounts with INVALID_AMOUNT', async () => {
         const invalidAmounts = [
+          { amount: 49, precision: 2, currency: 'EUR' },
           { amount: 0, precision: 2, currency: 'EUR' },
           { amount: -100, precision: 2, currency: 'EUR' },
           { amount: 1000, precision: 3, currency: 'EUR' },
@@ -668,6 +681,28 @@ describe('PaymentRequestController', (): void => {
         stripeId: 'pi_authenticated_start',
         amount: created.amount,
       });
+    });
+
+    it('should return 409 while a payment is processing', async () => {
+      const created = await createPendingRequest();
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_processing_start_${created.uuid}`,
+        amount: DineroTransformer.Instance.from(900),
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: created.uuid, paymentIntentId: intent.id });
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+      try {
+        const res = await request(ctx.app)
+          .post(`/payment-requests/${created.uuid}/start`)
+          .set('Authorization', `Bearer ${ctx.userToken}`);
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('PAYMENT_IN_PROGRESS');
+        expect(ctx.specification.validateModel('PaymentRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        stripe.factory.restore();
+      }
     });
   });
 

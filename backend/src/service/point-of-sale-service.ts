@@ -56,8 +56,10 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import ProductOrdering from '../entity/point-of-sale/product-ordering';
 import QRService from './qr-service';
+import TillPairingService from './till-pairing-service';
 import { currentRevisionSubQuery, nextRevision } from '../helpers/revisions';
 import { lockRows } from '../helpers/lock-users';
+import JsonWebToken from '../authentication/json-web-token';
 
 export interface PointOfSaleParameters {
   pointOfSaleId?: number;
@@ -289,6 +291,37 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
+   * Resolves the point of sale that applies to a token: the one named by `posId` for a
+   * lesser token, or the one a `POINT_OF_SALE` user authenticates for. Includes
+   * soft-deleted points of sale, so deleting one after unpairing cannot revive its tokens.
+   * @param posId - The point of sale scoped by a lesser token, if any.
+   * @param user - The user the token belongs to.
+   * @returns The point of sale token version, or `undefined` when the token is not
+   * related to a point of sale or no such point of sale exists.
+   */
+  public async getTokenVersion(posId: number | undefined, user: User): Promise<number | undefined> {
+    if (posId === undefined && user.type !== UserType.POINT_OF_SALE) return undefined;
+    const pointOfSale = await this.manager.findOne(PointOfSale, {
+      where: posId !== undefined ? { id: posId } : { user: { id: user.id } },
+      select: { id: true, tokenVersion: true },
+      loadEagerRelations: false,
+      withDeleted: true,
+    });
+    return pointOfSale?.tokenVersion;
+  }
+
+  /**
+   * Whether unpairing the token's point of sale revoked it. A token without the claim
+   * was signed before token versions existed and counts as version 0. When no point of
+   * sale applies or exists, this check does not revoke the token.
+   * @param token - The token to check.
+   */
+  public async isTokenRevoked(token: JsonWebToken): Promise<boolean> {
+    const version = await this.getTokenVersion(token.posId, token.user);
+    return version !== undefined && (token.posTokenVersion ?? 0) !== version;
+  }
+
+  /**
    * Returns a point of sale and its owner's organ memberships, for the associates endpoint.
    * Memberships of deleted users are left out; the rest are sorted by index.
    * @param pointOfSaleId - The point of sale to return.
@@ -452,9 +485,41 @@ export default class PointOfSaleService extends WithManager {
   }
 
   /**
-   * (Soft) delete a point of sale, and close the user it acts as. That revokes the tokens of the
-   * point of sale at once. Its API key and product order are removed, and its open QR login
-   * sessions are cancelled. The audit entry is written in the same transaction.
+   * Ends all tokens of a point of sale without deleting it: increments its token version,
+   * removes the API key of its user, cancels its pending QR login sessions and closes its
+   * approved till pairing sessions. Writes the audit entry in the same transaction.
+   *
+   * Runs in a database transaction, joining the transaction of the service's manager if there is one.
+   * @param pointOfSaleId - The point of sale to unpair.
+   * @param actor - The user unpairing the point of sale, recorded in the audit log.
+   * @throws NotFoundError when the point of sale does not exist or is soft-deleted.
+   */
+  public async unpairPointOfSale(pointOfSaleId: number, actor: User): Promise<void> {
+    return runInSerialTransaction(this.manager, async (m) => {
+      await lockRows(m, PointOfSale, [pointOfSaleId]);
+      const pointOfSale = await m.findOne(PointOfSale, {
+        where: { id: pointOfSaleId }, relations: { user: true },
+      });
+      if (pointOfSale == null) {
+        throw new NotFoundError('Point of sale not found');
+      }
+      await m.increment(PointOfSale, { id: pointOfSaleId }, 'tokenVersion', 1);
+      await new AuthenticationService(m).deleteKeyAuthenticator(pointOfSale.user.id, actor);
+      await new QRService(m).cancelPendingSessions(pointOfSaleId);
+      await new TillPairingService(m).closeSessions(pointOfSaleId);
+      await new AuditService(m).log(actor, {
+        action: AuditAction.POINT_OF_SALE_UNPAIR,
+        entityType: AuditEntityType.POINT_OF_SALE,
+        entityId: pointOfSaleId,
+      });
+    });
+  }
+
+  /**
+   * (Soft) delete a point of sale, increment its token version and close the user it acts as.
+   * That revokes the tokens of the point of sale and lesser tokens scoped to it at once. Its API
+   * key and product order are removed, its open QR login sessions are cancelled and its approved
+   * till pairing sessions are closed. The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param pointOfSaleId - The point of sale to delete
@@ -462,13 +527,16 @@ export default class PointOfSaleService extends WithManager {
    * @throws NotFoundError when the point of sale does not exist.
    */
   public async deletePointOfSale(pointOfSaleId: number, actor: User): Promise<void> {
-    return runInTransaction(this.manager, async (m) => {
+    return runInSerialTransaction(this.manager, async (m) => {
+      await lockRows(m, PointOfSale, [pointOfSaleId]);
       const pointOfSale = await m.findOne(PointOfSale, {
         where: { id: pointOfSaleId }, relations: { user: true },
       });
       if (pointOfSale == null) {
         throw new NotFoundError('Point of sale not found');
       }
+      await m.increment(PointOfSale, { id: pointOfSaleId }, 'tokenVersion', 1);
+      await new TillPairingService(m).closeSessions(pointOfSaleId);
       await m.softRemove(PointOfSale, pointOfSale);
 
       // Not UserService.closeUser: it checks the balance, which POS users do not have.
@@ -484,6 +552,24 @@ export default class PointOfSaleService extends WithManager {
         // A point of sale is soft deleted, so its last revision still says what it was.
         changes: { revision: pointOfSale.currentRevision },
       });
+    });
+  }
+
+  /**
+   * Records that a user exchanged their session for a token of the point of sale. The token itself
+   * is not stored, so this entry is the only trace of who set up a till.
+   * @param pointOfSaleId - The point of sale the token was issued for.
+   * @param actor - The user whose session was exchanged.
+   * @param authenticatedAtPointOfSaleId - The till the user signed in at, for a lesser token.
+   */
+  public async recordTokenExchange(
+    pointOfSaleId: number, actor: User, authenticatedAtPointOfSaleId?: number,
+  ): Promise<void> {
+    await new AuditService(this.manager).log(actor, {
+      action: AuditAction.POINT_OF_SALE_PAIR,
+      entityType: AuditEntityType.POINT_OF_SALE,
+      entityId: pointOfSaleId,
+      changes: { method: 'token_exchange', authenticatedAtPointOfSaleId },
     });
   }
 

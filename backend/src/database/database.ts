@@ -83,6 +83,7 @@ import SellerPayoutPdf from '../entity/file/seller-payout-pdf';
 import { InitialSQLMigration1743601882766 } from '../migrations/1743601882766-initial-database';
 import WriteOffPdf from '../entity/file/write-off-pdf';
 import QRAuthenticator from '../entity/authenticator/qr-authenticator';
+import TillPairingSession from '../entity/authenticator/till-pairing-session';
 import { QrAuthenticator1743601882766 } from '../migrations/1743601882766-qr-authenticator';
 import { MemberAuthenticator1761324427011 } from '../migrations/1761324427011-member-authenticator';
 import { AddOrganMembershipIndex1761328648026 } from '../migrations/1761328648026-add-organ-membership-index';
@@ -175,6 +176,12 @@ import { InactiveCostReports1798900000005 } from '../migrations/1798900000005-in
 import {
   StripeSettlementFailedAt1798900000006,
 } from '../migrations/1798900000006-stripe-settlement-failed-at';
+import {
+  PointOfSaleTokenVersion1798900000007,
+} from '../migrations/1798900000007-point-of-sale-token-version';
+import {
+  TillPairingSession1798900000008,
+} from '../migrations/1798900000008-till-pairing-session';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -264,6 +271,8 @@ function getDataSourceOptions(): DataSourceOptions {
       PayoutRequestStatusChangedBy1798900000004,
       InactiveCostReports1798900000005,
       StripeSettlementFailedAt1798900000006,
+      PointOfSaleTokenVersion1798900000007,
+      TillPairingSession1798900000008,
     ],
     extra: {
       authPlugins: {
@@ -336,6 +345,7 @@ function getDataSourceOptions(): DataSourceOptions {
       WriteOff,
       WriteOffPdf,
       QRAuthenticator,
+      TillPairingSession,
       NotificationLog,
       UserNotificationPreference,
       UserSetting,

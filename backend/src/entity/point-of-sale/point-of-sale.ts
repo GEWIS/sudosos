@@ -48,8 +48,11 @@
  *
  * POSs are soft-deleted via `deletedAt`; the rows remain so that historical
  * {@link transactions/sub-transactions!SubTransaction | SubTransaction} references stay valid.
- * Deleting a POS also soft-deletes its `user` and removes that user's API key, so tokens of the
- * POS stop working at once.
+ * Deleting a POS also soft-deletes its `user`, removes that user's API key and closes its
+ * approved till pairing sessions, so tokens of the POS stop working at once. Unpairing a POS keeps
+ * it, but increments `tokenVersion`, removes the API key of its `user`, cancels pending QR
+ * sessions and closes approved till pairing sessions. Tokens of the POS and lesser tokens
+ * scoped to it carry the version they were signed with, so they stop working at once.
  *
  * ### Checkout policy
  * `useAuthentication` selects the balance checkout mode:
@@ -99,6 +102,15 @@ export default class PointOfSale extends BaseEntity {
 
   @ManyToOne(() => User, { nullable: false, eager: true })
   public owner: User;
+
+  /**
+   * Incremented on unpair to revoke tokens signed for this point of sale or scoped to it.
+   * Not selected (`select: false`) so a point of sale loaded before an unpair and saved
+   * afterwards leaves the column out instead of writing a stale version back and reviving
+   * revoked tokens.
+   */
+  @Column({ type: 'integer', default: 0, nullable: false, select: false })
+  public tokenVersion: number;
 
   @OneToOne(() => User, { nullable: false })
   @JoinColumn()

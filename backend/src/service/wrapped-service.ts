@@ -70,6 +70,14 @@ interface Period {
   days: number;
 }
 
+interface Purchase {
+  userId: number;
+  createdAt: Date;
+  selfService: boolean;
+  items: number;
+  total: number;
+}
+
 interface ProductPurchase {
   userId: number;
   productId: number;
@@ -104,22 +112,15 @@ interface CountAndTotal {
   total: number;
 }
 
-interface Seller {
-  sellerId: number;
-  transactionCount: number;
-  turnover: number;
-  customerCount: number;
-}
-
 /**
- * Raw sales of one seller at the points of sale of one organ.
+ * Sales of one seller at the points of sale of one organ.
  */
-interface SellerSales {
+interface Seller {
   organId: number;
   sellerId: number;
-  transactionCount: string;
-  customerCount: string;
-  turnover: string;
+  transactionCount: number;
+  customerCount: number;
+  turnover: number;
 }
 
 const isEligible = (alias: string) => `${alias}.deleted = 0 AND ${alias}.active = 1 AND ${alias}.extensiveDataProcessing = 1`;
@@ -256,9 +257,14 @@ export default class WrappedService extends WithManager {
     });
   }
 
-  private async computeWrapped(period: Period, ids?: number[]): Promise<Wrapped[]> {
+  /**
+   * Add up the purchases of each of the given users.
+   */
+  private static collectStatistics(
+    period: Period, userIds: number[], purchases: Purchase[], productPurchases: ProductPurchase[],
+  ): Map<number, Statistics> {
     const statistics = new Map<number, Statistics>();
-    for (const userId of await this.getEligibleUserIds(ids)) {
+    for (const userId of userIds) {
       statistics.set(userId, {
         transactionCount: 0,
         totalSpent: 0,
@@ -274,7 +280,7 @@ export default class WrappedService extends WithManager {
       });
     }
 
-    for (const purchase of await this.getPurchases(period, ids)) {
+    for (const purchase of purchases) {
       const stats = statistics.get(purchase.userId);
       const { createdAt, items, total } = purchase;
       stats.transactionCount += 1;
@@ -290,7 +296,6 @@ export default class WrappedService extends WithManager {
       }
     }
 
-    const productPurchases = await this.getProductPurchases(period, ids);
     for (const purchase of productPurchases) {
       const stats = statistics.get(purchase.userId);
       const product = stats.products.get(purchase.productId) ?? { count: 0, total: 0 };
@@ -302,6 +307,15 @@ export default class WrappedService extends WithManager {
       stats.itemCount += purchase.count;
       stats.alcoholicItemCount += purchase.alcoholicCount;
     }
+
+    return statistics;
+  }
+
+  private async computeWrapped(period: Period, ids?: number[]): Promise<Wrapped[]> {
+    const userIds = await this.getEligibleUserIds(ids);
+    const purchases = await this.getPurchases(period, ids);
+    const productPurchases = await this.getProductPurchases(period, ids);
+    const statistics = WrappedService.collectStatistics(period, userIds, purchases, productPurchases);
 
     const totals = ids
       ? await this.getTotals(period)
@@ -322,8 +336,11 @@ export default class WrappedService extends WithManager {
     const fines = await this.getFines(period, ids);
 
     const syncedTo = new Date();
+    const none: CountAndTotal = { count: 0, total: 0 };
     return [...statistics].map(([userId, stats]) => {
       const transactionMaxAmount = Math.max(...stats.heatmap);
+      const topUp = topUps.get(userId) ?? none;
+      const fine = fines.get(userId) ?? none;
       return Object.assign(new Wrapped(), {
         userId,
         year: period.year,
@@ -351,10 +368,10 @@ export default class WrappedService extends WithManager {
         biggestRoundItems: stats.biggestRound?.items ?? 0,
         biggestRoundSpent: toDinero(stats.biggestRound?.total ?? 0),
         biggestRoundDate: stats.biggestRound?.date ?? null,
-        topUpCount: topUps.get(userId)?.count ?? 0,
-        topUpTotal: toDinero(topUps.get(userId)?.total ?? 0),
-        fineCount: fines.get(userId)?.count ?? 0,
-        fineTotal: toDinero(fines.get(userId)?.total ?? 0),
+        topUpCount: topUp.count,
+        topUpTotal: toDinero(topUp.total),
+        fineCount: fine.count,
+        fineTotal: toDinero(fine.total),
         syncedFrom: period.start,
         syncedTo,
       });
@@ -451,7 +468,7 @@ export default class WrappedService extends WithManager {
     return query;
   }
 
-  private async getPurchases(period: Period, userIds?: number[]) {
+  private async getPurchases(period: Period, userIds?: number[]): Promise<Purchase[]> {
     const purchases = await this.purchaseRows(period, userIds)
       .innerJoin(
         PointOfSaleRevision, 'posr',
@@ -580,12 +597,12 @@ export default class WrappedService extends WithManager {
   }
 
   /**
-   * Rank everyone who rang up transactions for others at the cashier points of sale of an organ, those without
+   * Everyone who rang up transactions for others at the cashier points of sale of an organ, those without
    * authentication. Self-service points of sale and one's own purchases do not count as helping the organ.
    * Memberships play no part, so members who left during the year keep what they contributed.
    */
-  private async computeOrganMembers(period: Period, ids?: number[]): Promise<WrappedOrganMember[]> {
-    const sales = await this.manager.createQueryBuilder(Transaction, 't')
+  private async getSellers(period: Period): Promise<Seller[]> {
+    const sellers = await this.manager.createQueryBuilder(Transaction, 't')
       .select('pos.ownerId', 'organId')
       .addSelect('t.createdById', 'sellerId')
       .addSelect('COUNT(DISTINCT t.id)', 'transactionCount')
@@ -608,38 +625,49 @@ export default class WrappedService extends WithManager {
       .andWhere('t.fromId <> t.createdById')
       .groupBy('pos.ownerId')
       .addGroupBy('t.createdById')
-      .getRawMany<SellerSales>();
+      .getRawMany<{
+      organId: number, sellerId: number, transactionCount: string, customerCount: string, turnover: string,
+    }>();
 
+    return sellers.map((seller) => ({
+      organId: seller.organId,
+      sellerId: seller.sellerId,
+      transactionCount: Number(seller.transactionCount),
+      customerCount: Number(seller.customerCount),
+      turnover: Number(seller.turnover),
+    }));
+  }
+
+  /**
+   * Rank the sellers of each organ, by transactions and by turnover. Equal sellers are ordered by id.
+   */
+  private async computeOrganMembers(period: Period, ids?: number[]): Promise<WrappedOrganMember[]> {
     const sellersByOrgan = new Map<number, Seller[]>();
-    for (const sale of sales) {
-      const sellers = sellersByOrgan.get(sale.organId) ?? [];
-      sellers.push({
-        sellerId: sale.sellerId,
-        transactionCount: Number(sale.transactionCount),
-        turnover: Number(sale.turnover),
-        customerCount: Number(sale.customerCount),
-      });
-      sellersByOrgan.set(sale.organId, sellers);
+    for (const seller of await this.getSellers(period)) {
+      const sellers = sellersByOrgan.get(seller.organId) ?? [];
+      sellers.push(seller);
+      sellersByOrgan.set(seller.organId, sellers);
     }
 
-    const ordinal = (sellers: Seller[], seller: Seller, key: 'transactionCount' | 'turnover') => sellers
-      .filter((other) => other[key] > seller[key] || (other[key] === seller[key] && other.sellerId < seller.sellerId))
-      .length;
-    const requested = ids && new Set(ids);
+    return [...sellersByOrgan].flatMap(([organId, sellers]) => {
+      const byTransactions = sellers
+        .toSorted((a, b) => b.transactionCount - a.transactionCount || a.sellerId - b.sellerId);
+      const byTurnover = sellers.toSorted((a, b) => b.turnover - a.turnover || a.sellerId - b.sellerId);
 
-    return [...sellersByOrgan].flatMap(([organId, sellers]) => sellers
-      .filter((seller) => !requested || requested.has(seller.sellerId))
-      .map((seller) => Object.assign(new WrappedOrganMember(), {
-        userId: seller.sellerId,
-        year: period.year,
-        organId,
-        ordinalTransactionCreated: ordinal(sellers, seller, 'transactionCount'),
-        ordinalTurnoverCreated: ordinal(sellers, seller, 'turnover'),
-        transactionsCreated: seller.transactionCount,
-        turnoverCreated: toDinero(seller.turnover),
-        customersServed: seller.customerCount,
-        sellerCount: sellers.length,
-      })));
+      return sellers
+        .filter((seller) => !ids || ids.includes(seller.sellerId))
+        .map((seller) => Object.assign(new WrappedOrganMember(), {
+          userId: seller.sellerId,
+          year: period.year,
+          organId,
+          ordinalTransactionCreated: byTransactions.indexOf(seller),
+          ordinalTurnoverCreated: byTurnover.indexOf(seller),
+          transactionsCreated: seller.transactionCount,
+          turnoverCreated: toDinero(seller.turnover),
+          customersServed: seller.customerCount,
+          sellerCount: sellers.length,
+        }));
+    });
   }
 
   private static async insertRows<T extends ObjectLiteral>(manager: EntityManager, entity: EntityTarget<T>, rows: T[]) {

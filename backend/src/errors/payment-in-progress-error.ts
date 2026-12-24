@@ -25,7 +25,7 @@
 import { ConflictError } from './conflict-error';
 
 /**
- * Thrown when a PaymentRequest cannot be closed because a Stripe payment for it may still succeed.
+ * Thrown when a PaymentRequest cannot be started or closed because a Stripe payment for it may still succeed.
  */
 export class PaymentInProgressError extends ConflictError {
   public constructor(paymentRequestId: string) {

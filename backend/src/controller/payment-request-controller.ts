@@ -27,14 +27,14 @@
  */
 
 import { Response } from 'express';
-import log4js, { Logger } from 'log4js';
 import Dinero from 'dinero.js';
-import BaseController, { BaseControllerOptions } from './base-controller';
+import BaseController from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
+import { getConfiguredLogger } from '../helpers/logging';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { getRequestBody } from '../helpers/request-body';
-import PaymentRequestService from '../service/payment-request-service';
+import PaymentRequestService, { PAYMENT_REQUEST_MIN_AMOUNT } from '../service/payment-request-service';
 import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
@@ -58,12 +58,7 @@ import {
 } from '../errors';
 
 export default class PaymentRequestController extends BaseController {
-  private logger: Logger = log4js.getLogger('PaymentRequestController');
-
-  public constructor(options: BaseControllerOptions) {
-    super(options);
-    this.configureLogger(this.logger);
-  }
+  private logger = getConfiguredLogger('PaymentRequestController');
 
   /**
    * @inheritDoc
@@ -264,7 +259,7 @@ export default class PaymentRequestController extends BaseController {
    * @param {CreatePaymentRequestRequest} request.body.required - The request to create
    * @security JWT
    * @return {CreatedPaymentRequestResponse} 201 - The created payment request
-   * @return {PaymentRequestErrorResponse} 400 - Validation error (`INVALID_EXPIRES_AT`, `INVALID_AMOUNT`, `DESCRIPTION_TOO_LONG`), invalid beneficiary (`INVALID_BENEFICIARY`)
+   * @return {PaymentRequestErrorResponse} 400 - Validation error (`INVALID_EXPIRES_AT`, `INVALID_AMOUNT`, `DESCRIPTION_TOO_LONG`), invalid beneficiary (`INVALID_BENEFICIARY`); the amount must be an integer of at least 50 in the system currency and precision
    * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -284,7 +279,7 @@ export default class PaymentRequestController extends BaseController {
     if (!body.amount || !PaymentRequestService.isPayableAmount(body.amount)) {
       sendError<PaymentRequestErrorResponse>(
         res, 400, 'INVALID_AMOUNT',
-        `Amount must be a positive integer in ${Dinero.defaultCurrency} with precision ${Dinero.defaultPrecision}.`,
+        `Amount must be an integer of at least ${PAYMENT_REQUEST_MIN_AMOUNT} in ${Dinero.defaultCurrency} with precision ${Dinero.defaultPrecision}.`,
       );
       return;
     }
@@ -374,7 +369,7 @@ export default class PaymentRequestController extends BaseController {
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
    * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary (`INVALID_BENEFICIARY`)
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentAuthenticated(req: RequestWithToken, res: Response): Promise<void> {
@@ -397,6 +392,10 @@ export default class PaymentRequestController extends BaseController {
       };
       res.status(200).json(response);
     } catch (e) {
+      if (e instanceof PaymentInProgressError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'PAYMENT_IN_PROGRESS', e.message);
+        return;
+      }
       if (e instanceof IllegalPaymentRequestTransitionError) {
         sendError<PaymentRequestErrorResponse>(res, 409, 'INVALID_STATE_TRANSITION', e.message);
         return;

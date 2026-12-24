@@ -76,6 +76,8 @@ import AuditService from '../../../src/service/audit-service';
 import AuthenticationService from '../../../src/service/authentication-service';
 import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticator';
 import Permission from '../../../src/entity/rbac/permission';
+import QRService from '../../../src/service/qr-service';
+import QRAuthenticator, { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
 
 /**
  * Tests if a POS response is equal to the request.
@@ -1941,13 +1943,25 @@ describe('PointOfSaleController', async () => {
         return { id: pointOfSaleId, user, token: await signTokenFor(user, ctx.tokenHandler, 'nonce till') };
       };
       const [deleted, kept] = [await create(), await create()];
+      const authService = new AuthenticationService();
+      const context = { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler };
+      const deletedLesserToken = (await authService.getSaltedToken({
+        user: ctx.adminUser, context, posId: deleted.id,
+      })).token;
+      const keptLesserToken = (await authService.getSaltedToken({
+        user: ctx.adminUser, context, posId: kept.id,
+      })).token;
       // Both tills read the kept point of sale, so only the token decides the outcome.
       const readWith = (token: string) => request(ctx.app)
         .get(`/points-of-sale/${kept.id}`)
         .set('Authorization', `Bearer ${token}`);
+      const listWith = (token: string) => request(ctx.app)
+        .get('/points-of-sale')
+        .set('Authorization', `Bearer ${token}`);
 
       try {
         expect((await readWith(deleted.token)).status).to.equal(200);
+        expect((await listWith(deletedLesserToken)).status).to.equal(200);
 
         const res = await request(ctx.app)
           .delete(`/points-of-sale/${deleted.id}`)
@@ -1957,7 +1971,11 @@ describe('PointOfSaleController', async () => {
         const revoked = await readWith(deleted.token);
         expect(revoked.status).to.equal(401);
         expect(revoked.body.code).to.equal('INVALID_TOKEN');
+        const revokedLesser = await listWith(deletedLesserToken);
+        expect(revokedLesser.status).to.equal(401);
+        expect(revokedLesser.body.code).to.equal('INVALID_TOKEN');
         expect((await readWith(kept.token)).status).to.equal(200);
+        expect((await listWith(keptLesserToken)).status).to.equal(200);
 
         const closed = await new UserService().getSingleUser(deleted.user.id, { allowPos: true, allowDeleted: true });
         expect(closed.deleted).to.be.true;
@@ -2041,6 +2059,228 @@ describe('PointOfSaleController', async () => {
         code: 'POS_NOT_FOUND',
         message: 'Point of sale not found.',
       });
+    });
+  });
+  describe('POST /points-of-sale/:id/unpair', () => {
+    const cleanupQueue: (() => Promise<void>)[] = [];
+
+    const createTill = async (name: string) => {
+      const revision = await new PointOfSaleService().createPointOfSale({
+        containers: [], name, useAuthentication: true, ownerId: ctx.organUser.id, cashierRoleIds: [],
+      }, ctx.adminUser);
+      const pointOfSale = await new PointOfSaleService().getSinglePointOfSaleWithUser(revision.pointOfSaleId);
+      const cleanup = async () => {
+        await KeyAuthenticator.delete({ userId: pointOfSale.user.id });
+        await PointOfSaleRevision.delete({ pointOfSaleId: pointOfSale.id });
+        await PointOfSale.delete({ id: pointOfSale.id });
+        await User.delete({ id: pointOfSale.user.id });
+      };
+      cleanupQueue.push(cleanup);
+      return { pointOfSale, cleanup };
+    };
+
+    afterEach(async () => {
+      while (cleanupQueue.length > 0) {
+        await cleanupQueue.pop()();
+      }
+    });
+
+    const readWith = (token: string, pointOfSaleId: number) => request(ctx.app)
+      .get(`/points-of-sale/${pointOfSaleId}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    it('should revoke the till token, lesser tokens and legacy tokens only', async () => {
+      const { pointOfSale: till } = await createTill('Till to unpair');
+      const { pointOfSale: otherTill } = await createTill('Other till');
+      const authService = new AuthenticationService();
+      const context = { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler };
+
+      const tillToken = (await authService.getSaltedToken({ user: till.user, context })).token;
+      const lesserToken = (await authService.getSaltedToken({
+        user: ctx.localUser, context, posId: till.id,
+      })).token;
+      const legacyToken = await signTokenFor(till.user, ctx.tokenHandler, 'legacy till');
+      const otherTillToken = (await authService.getSaltedToken({ user: otherTill.user, context })).token;
+
+      expect((await readWith(tillToken, till.id)).status).to.equal(200);
+      expect((await readWith(otherTillToken, otherTill.id)).status).to.equal(200);
+
+      const unpair = await request(ctx.app)
+        .post(`/points-of-sale/${till.id}/unpair`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(unpair.status).to.equal(204);
+
+      for (const token of [tillToken, lesserToken, legacyToken]) {
+        const res = await readWith(token, till.id);
+        expect(res.status).to.equal(401);
+        expect(res.body).to.deep.equal({
+          code: 'INVALID_TOKEN',
+          message: 'Invalid token supplied.',
+        });
+      }
+      expect((await readWith(otherTillToken, otherTill.id)).status).to.equal(200);
+      expect((await readWith(ctx.adminToken, otherTill.id)).status).to.equal(200);
+
+      const signedAfter = (await authService.getSaltedToken({ user: till.user, context })).token;
+      expect((await readWith(signedAfter, till.id)).status).to.equal(200);
+    });
+
+    it('should remove the API key, cancel pending QR sessions and record one audit entry', async () => {
+      const { pointOfSale: till } = await createTill('Till to clean up');
+      const { pointOfSale: otherTill } = await createTill('Other till to keep');
+      await new AuthenticationService().setUserAuthenticationHash(
+        till.user, 'api key', KeyAuthenticator, ctx.adminUser,
+      );
+      const session = await new QRService().create(till);
+      const otherSession = await new QRService().create(otherTill);
+      try {
+        const res = await request(ctx.app)
+          .post(`/points-of-sale/${till.id}/unpair`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+        expect(res.status).to.equal(204);
+        expect(res.body).to.be.empty;
+        expect(await KeyAuthenticator.exists({ where: { userId: till.user.id } })).to.be.false;
+        expect((await QRAuthenticator.findOne({ where: { sessionId: session.sessionId } })).status)
+          .to.equal(QRAuthenticatorStatus.CANCELLED);
+        expect((await QRAuthenticator.findOne({ where: { sessionId: otherSession.sessionId } })).status)
+          .to.equal(QRAuthenticatorStatus.PENDING);
+
+        const entries = await AuditLogEntry.find({
+          where: {
+            action: AuditAction.POINT_OF_SALE_UNPAIR,
+            entityType: AuditEntityType.POINT_OF_SALE,
+            entityId: String(till.id),
+          },
+        });
+        expect(entries).to.have.length(1);
+        expect(entries[0].actor.id).to.equal(ctx.adminUser.id);
+
+        const dbPointOfSale = await PointOfSale.findOne({ where: { id: till.id }, withDeleted: true });
+        expect(dbPointOfSale).to.not.be.null;
+        expect(dbPointOfSale.deletedAt).to.be.null;
+      } finally {
+        await QRAuthenticator.delete({ sessionId: session.sessionId });
+        await QRAuthenticator.delete({ sessionId: otherSession.sessionId });
+      }
+    });
+
+    it('should allow unpairing twice and increase the version each time', async () => {
+      const { pointOfSale: till } = await createTill('Till to unpair twice');
+
+      for (let i = 0; i < 2; i += 1) {
+        const res = await request(ctx.app)
+          .post(`/points-of-sale/${till.id}/unpair`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(204);
+      }
+
+      const dbPointOfSale = await PointOfSale.findOne({
+        where: { id: till.id }, select: { id: true, tokenVersion: true },
+      });
+      expect(dbPointOfSale.tokenVersion).to.equal(2);
+    });
+
+    it('should return 404 for an unknown or soft-deleted point of sale', async () => {
+      const missingId = (await PointOfSale.count({ withDeleted: true })) + 100;
+      for (const id of [missingId, ctx.deletedPointsOfSale[0].id]) {
+        const res = await request(ctx.app)
+          .post(`/points-of-sale/${id}/unpair`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(404);
+        expect(res.body).to.deep.equal({
+          code: 'POS_NOT_FOUND',
+          message: 'Point of sale not found.',
+        });
+      }
+    });
+
+    it('should return 403 without update permission, also for the till itself', async () => {
+      const { pointOfSale: till } = await createTill('Till without permission');
+      const organMember = await signTokenFor(ctx.localUser, ctx.tokenHandler, 'nonce organ', [ctx.organUser]);
+      const tillToken = (await new AuthenticationService().getSaltedToken({
+        user: till.user,
+        context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
+      })).token;
+
+      for (const token of [organMember, tillToken]) {
+        const res = await request(ctx.app)
+          .post(`/points-of-sale/${till.id}/unpair`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(403);
+      }
+    });
+
+    it('should let a till token unpair itself when its role has update permission', async () => {
+      const { pointOfSale: till } = await createTill('Till that manages itself');
+      const role = await Role.save({ name: 'Till manager', systemDefault: false } as Role);
+      await Permission.save({
+        roleId: role.id, entity: 'PointOfSale', action: 'update', relation: 'all', attributes: ['*'],
+      } as Permission);
+      try {
+        const token = await ctx.tokenHandler.signToken({
+          user: till.user,
+          roles: [role.name],
+          acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+        }, 'nonce till manager');
+
+        const res = await request(ctx.app)
+          .post(`/points-of-sale/${till.id}/unpair`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(204);
+      } finally {
+        await Permission.delete({ roleId: role.id });
+        await Role.delete({ id: role.id });
+      }
+    });
+
+    it('should reject a lesser token even for an admin', async () => {
+      const { pointOfSale: till } = await createTill('Till for lesser check');
+      const lesserAdminToken = (await new AuthenticationService().getSaltedToken({
+        user: ctx.adminUser,
+        context: { roleManager: ctx.roleManager, tokenHandler: ctx.tokenHandler },
+        posId: till.id,
+      })).token;
+
+      const res = await request(ctx.app)
+        .post(`/points-of-sale/${till.id}/unpair`)
+        .set('Authorization', `Bearer ${lesserAdminToken}`);
+      expect(res.status).to.equal(403);
+      expect(res.body.code).to.equal('LESSER_TOKEN_FORBIDDEN');
+
+      const stored = await PointOfSale.findOne({
+        where: { id: till.id }, select: { id: true, tokenVersion: true },
+      });
+      expect(stored.tokenVersion).to.equal(0);
+    });
+
+    it('should allow an organ member with update:organ:PointOfSale permission to unpair', async () => {
+      const { pointOfSale: till } = await createTill('Till for organ manager');
+      const role = await Role.save({ name: 'Organ till manager', systemDefault: false } as Role);
+      await Permission.save({
+        roleId: role.id, entity: 'PointOfSale', action: 'update', relation: 'organ', attributes: ['*'],
+      } as Permission);
+      try {
+        const token = await ctx.tokenHandler.signToken({
+          user: ctx.localUser,
+          roles: [role.name],
+          organs: [ctx.organUser],
+          acceptedToS: TermsOfServiceStatus.NOT_REQUIRED,
+        }, 'nonce organ till manager');
+
+        const res = await request(ctx.app)
+          .post(`/points-of-sale/${till.id}/unpair`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).to.equal(204);
+
+        const stored = await PointOfSale.findOne({
+          where: { id: till.id }, select: { id: true, tokenVersion: true },
+        });
+        expect(stored.tokenVersion).to.equal(1);
+      } finally {
+        await Permission.delete({ roleId: role.id });
+        await Role.delete({ id: role.id });
+      }
     });
   });
 });

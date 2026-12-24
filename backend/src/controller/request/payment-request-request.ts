@@ -27,7 +27,7 @@ import { DineroObject } from '../response/dinero-object';
 /**
  * @typedef {object} CreatePaymentRequestRequest
  * @property {integer} forId.required - The ID of the user whose balance will be credited on payment.
- * @property {DineroObject} amount.required - Fixed, immutable amount to be paid.
+ * @property {DineroObject} amount.required - Fixed, immutable amount to be paid; at least 50 cents in the system currency and precision.
  * @property {string} expiresAt.required - ISO-8601 timestamp after which the request stops accepting payments.
  * @property {string} description - Optional human-readable description (e.g. invoice reference).
  */

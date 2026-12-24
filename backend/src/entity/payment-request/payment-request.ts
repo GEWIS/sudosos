@@ -41,10 +41,11 @@
  * ## Stripe relationship (one-to-many on the inverse side)
  *
  * A request may have many {@link stripe!StripePaymentIntent | StripePaymentIntent}
- * rows over its lifetime — each call to `startPayment` mints a fresh intent
- * (the user can abandon a session and try again). When a linked intent
- * reaches `SUCCEEDED`, the webhook creates the credit `Transfer` and marks
- * the request paid.
+ * rows over its lifetime: `startPayment` resumes the open intent when it is
+ * still in `requires_payment_method`, and mints a fresh intent only when no
+ * resumable intent remains (e.g. after an earlier one was cancelled or
+ * abandoned mid-action). When a linked intent reaches `SUCCEEDED`, the webhook
+ * creates the credit `Transfer` and marks the request paid.
  *
  * ## Amount immutability
  *

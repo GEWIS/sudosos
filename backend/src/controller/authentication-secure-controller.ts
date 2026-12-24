@@ -23,7 +23,6 @@
  */
 
 import { Response } from 'express';
-import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -42,6 +41,7 @@ import { UserType } from '../entity/user/user';
 import AuthenticationController from './authentication-controller';
 import AuthenticationService, { AuthenticationContext } from '../service/authentication-service';
 import UserService from '../service/user-service';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   AuthErrorResponse,
   InternalServerErrorResponse,
@@ -54,7 +54,7 @@ import {
  * All endpoints require valid JWT tokens and build upon existing authentication.
  *
  * ## Internal Implementation Notes
- * - Token refresh maintains the same access level by preserving the posId property (if present)
+ * - Token refresh maintains the same access level by preserving the posId and posTokenVersion properties (if present)
  * - Tokens for a point-of-sale user use the `jwtExpiryPointOfSale` server setting as expiry
  * - QR confirmation claims the session once and sends a lesser token, scoped to the session's
  *   point of sale, to that point of sale's socket
@@ -64,13 +64,12 @@ import {
  * @promote
  */
 export default class AuthenticationSecureController extends BaseController {
-  private logger: Logger = log4js.getLogger('AuthenticationSecureController');
+  private logger = getConfiguredLogger('AuthenticationSecureController');
 
   protected tokenHandler: TokenHandler;
 
   public constructor(options: BaseControllerOptions, tokenHandler: TokenHandler) {
     super(options);
-    this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
   }
 
@@ -158,6 +157,7 @@ export default class AuthenticationSecureController extends BaseController {
         },
         expiry,
         posId: req.token.posId,
+        posTokenVersion: req.token.posTokenVersion ?? 0,
       });
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
@@ -197,6 +197,9 @@ export default class AuthenticationSecureController extends BaseController {
         },
         expiry,
       });
+
+      // Record before responding, so a failed audit write withholds the token.
+      await new PointOfSaleService().recordTokenExchange(pointOfSaleId, req.token.user, req.token.posId);
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.point_of_sale.failed', error);
