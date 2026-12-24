@@ -48,8 +48,7 @@ export interface UpdateWrappedParameters {
   year?: number,
 }
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const INSERT_CHUNK_SIZE = 250;
 const TOP_PRODUCT_COUNT = 5;
 
@@ -422,11 +421,12 @@ export default class WrappedService extends WithManager {
   }
 
   /**
-   * Zero-based day of the Wrapped year a moment belongs to.
+   * Zero-based day of the Wrapped year a moment belongs to. Decided by local clock time, because a
+   * day on which the clock changes does not have 24 hours.
    */
   private static dayOf(date: Date, period: Period): number {
-    const day = new Date(date.getTime() - DAY_START_HOUR * HOUR_MS);
-    return (Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) - Date.UTC(period.year, 0, 1)) / DAY_MS;
+    const day = date.getHours() < DAY_START_HOUR ? date.getDate() - 1 : date.getDate();
+    return (Date.UTC(date.getFullYear(), date.getMonth(), day) - Date.UTC(period.year, 0, 1)) / DAY_MS;
   }
 
   /**
