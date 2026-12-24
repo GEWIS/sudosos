@@ -1017,7 +1017,7 @@ test.describe('backoffice/shell', () => {
 
     await wallet.open('/does-not-exist');
     await expect(wallet.heading('Page not found')).toBeVisible();
-    await page.getByRole('link', { name: 'Back to wallet', exact: true }).click();
+    await page.getByRole('link', { name: 'Back to home', exact: true }).click();
     await expect(wallet.heading('Your balance')).toBeVisible();
     expect(backoffice.pathname()).toBe('/');
   });
