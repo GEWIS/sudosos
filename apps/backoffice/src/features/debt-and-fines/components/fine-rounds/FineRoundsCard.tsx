@@ -43,7 +43,9 @@ export function FineRoundsCard({
                 state={breadcrumbLinkState(trail)}
                 to="/debt-and-fines/fine-rounds/$handoutId"
               >
-                {formatDateTime(round.createdAt, i18n.language)}
+                <time dateTime={round.createdAt}>
+                  {formatDateTime(round.createdAt, i18n.language)}
+                </time>
               </Link>
               {round.reported ? <ReportedMark /> : null}
             </span>
@@ -56,9 +58,12 @@ export function FineRoundsCard({
           firstSort: 'desc',
           skeleton: 'w-36',
           cell: (round) => (
-            <span className="whitespace-nowrap tabular-nums text-muted-foreground">
+            <time
+              className="whitespace-nowrap tabular-nums text-muted-foreground"
+              dateTime={round.referenceDate}
+            >
               {formatDateTime(round.referenceDate, i18n.language)}
-            </span>
+            </time>
           ),
         },
         {

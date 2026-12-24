@@ -79,11 +79,17 @@ export function useDebtorColumns(
       skeleton: 'w-24',
       sortValue: ({ fineSince }) => fineSince,
       firstSort: 'desc',
-      cell: ({ fineSince }) => (
-        <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-          {formatDate(fineSince, i18n.language)}
-        </span>
-      ),
+      cell: ({ fineSince }) =>
+        fineSince ? (
+          <time
+            className="whitespace-nowrap tabular-nums text-muted-foreground"
+            dateTime={fineSince}
+          >
+            {formatDate(fineSince, i18n.language)}
+          </time>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        ),
     },
     {
       id: 'lastPurchase',
@@ -91,11 +97,17 @@ export function useDebtorColumns(
       skeleton: 'w-24',
       sortValue: ({ lastTransactionDate }) => lastTransactionDate,
       firstSort: 'desc',
-      cell: ({ lastTransactionDate }) => (
-        <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-          {formatDate(lastTransactionDate, i18n.language)}
-        </span>
-      ),
+      cell: ({ lastTransactionDate }) =>
+        lastTransactionDate ? (
+          <time
+            className="whitespace-nowrap tabular-nums text-muted-foreground"
+            dateTime={lastTransactionDate}
+          >
+            {formatDate(lastTransactionDate, i18n.language)}
+          </time>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        ),
     },
   ];
 }

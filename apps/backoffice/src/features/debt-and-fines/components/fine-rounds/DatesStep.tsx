@@ -92,9 +92,13 @@ export function DatesStep({
                 ) : (
                   <FormField
                     description={
-                      newestRoundAt
-                        ? t('fineRounds.dates.afterRound', { time: newestTime })
-                        : t('fineRounds.dates.firstRound')
+                      newestRoundAt ? (
+                        <span data-proof-mask="fixed">
+                          {t('fineRounds.dates.afterRound', { time: newestTime })}
+                        </span>
+                      ) : (
+                        t('fineRounds.dates.firstRound')
+                      )
                     }
                     error={
                       errors.previousDate
@@ -105,6 +109,7 @@ export function DatesStep({
                     label={t('fineRounds.fields.referenceDate')}
                   >
                     <DateField
+                      data-proof-mask=""
                       max={isoToAmsterdamLocal(openedAt)}
                       onValueChange={(previousDate) => onChange({ ...draft, previousDate })}
                       required
@@ -140,6 +145,7 @@ export function DatesStep({
                   }
                 >
                   <DateField
+                    data-proof-mask=""
                     max={isoToAmsterdamLocal(openedAt)}
                     onValueChange={(measurementDate) => onChange({ ...draft, measurementDate })}
                     required

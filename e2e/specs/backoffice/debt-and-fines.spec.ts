@@ -1536,7 +1536,9 @@ test.describe('backoffice/debt-and-fines', () => {
     await field.fill(await localInput(page, daysAgo(2)));
     await driver.button('Open calendar').last().click();
     await expect(page.getByRole('dialog', { name: 'Choose a date' })).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-debt-and-fines-s19-date.png');
+    await driver.saveProofScreenshot('backoffice-debt-and-fines-s19-date.png', {
+      maskSelectors: ['[role="dialog"][aria-label="Choose a date"] > *'],
+    });
     await page.keyboard.press('Escape');
 
     await reviewRound(driver);

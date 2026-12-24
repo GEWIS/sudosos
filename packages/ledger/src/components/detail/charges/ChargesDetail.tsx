@@ -173,7 +173,13 @@ function chargeFacts({ entry, transfer }: KindDetailProps, t: LedgerTranslate): 
   if (!transfer) return [];
   if (entry.kind === 'fine') {
     const details = nonEmpty(transfer.description);
-    return details ? [{ label: t('detail.fineDetails'), value: details }] : [];
+    if (!details) return [];
+    const value = (
+      <span className="block" data-proof-mask="">
+        {details}
+      </span>
+    );
+    return [{ label: t('detail.fineDetails'), value }];
   }
   if (entry.kind === 'invoice') {
     const reference = nonEmpty(transfer.invoice?.reference);

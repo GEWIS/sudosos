@@ -68,7 +68,7 @@ export function UnpairedScreen({ pairing, lostPairing }: UnpairedScreenProps) {
             </div>
           </div>
         </div>
-        <p className="min-h-7 text-center text-lg text-muted-foreground">
+        <p className="min-h-7 text-center text-lg text-muted-foreground" data-proof-mask="">
           {ready
             ? t('till-pairing.unpaired.address', { address: pairingAddress(pairing.pairUrl) })
             : null}

@@ -13,6 +13,7 @@ export interface BackofficeBreadcrumbProps {
   fallback: BreadcrumbCrumb;
   currentKey?: string;
   current?: string;
+  proofMask?: boolean;
   isLoading?: boolean;
   ariaLabel?: string;
 }
@@ -41,6 +42,7 @@ export function BackofficeBreadcrumb({
   fallback,
   currentKey,
   current,
+  proofMask = false,
   isLoading = false,
   ariaLabel = 'Breadcrumb',
 }: BackofficeBreadcrumbProps) {
@@ -98,6 +100,7 @@ export function BackofficeBreadcrumb({
               <span
                 aria-current="page"
                 className="max-w-[16rem] truncate font-medium text-foreground"
+                data-proof-mask={proofMask ? 'fixed' : undefined}
                 title={current}
               >
                 {current}

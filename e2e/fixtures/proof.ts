@@ -38,6 +38,20 @@ export async function settlePage(page: Page): Promise<void> {
   );
 }
 
+async function scrollToTop(page: Page): Promise<void> {
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+}
+
+async function relayoutTableHeaders(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const head of document.querySelectorAll('thead')) {
+      head.style.display = 'none';
+      void head.offsetHeight;
+      head.style.display = '';
+    }
+  });
+}
+
 export async function saveProof(
   page: Page,
   name: string,
@@ -55,6 +69,8 @@ export async function saveProof(
   const target = path.join(screenshots, `${base}.png`);
   const viewport = page.viewportSize();
 
+  if (fullPage) await scrollToTop(page);
+  await relayoutTableHeaders(page);
   await settlePage(page);
   const selectors = [
     ...(maskTimestamps ? TIMESTAMP_SELECTORS : []),
@@ -64,12 +80,12 @@ export async function saveProof(
     selectors.length > 0
       ? await page.evaluate((targetSelectors) => {
           const bg = document.documentElement.classList.contains('dark') ? '#27272a' : '#e4e4e7';
-          return `${targetSelectors.join(', ')} { color: transparent !important; background-color: ${bg} !important; border-radius: 4px !important; } ${targetSelectors.map((selector) => `${selector} svg`).join(', ')} { visibility: hidden !important; }`;
+          return `${targetSelectors.join(', ')} { color: transparent !important; background-color: ${bg} !important; border-radius: 4px !important; } ${targetSelectors.map((selector) => `${selector} *`).join(', ')} { visibility: hidden !important; }`;
         }, selectors)
       : undefined;
-  const styleOptions = maskStyle
-    ? { style: maskTimestamps ? `${maskStyle}\n${FIXED_WIDTH_STYLE}` : maskStyle }
-    : {};
+  const style = [maskStyle, maskTimestamps ? FIXED_WIDTH_STYLE : undefined]
+    .filter(Boolean)
+    .join('\n');
   try {
     if (expandViewport && viewport) {
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -78,7 +94,7 @@ export async function saveProof(
         await settlePage(page);
       }
     }
-    await page.screenshot({ path: target, animations: 'disabled', fullPage, scale, ...styleOptions });
+    await page.screenshot({ path: target, animations: 'disabled', fullPage, scale, style });
   } finally {
     if (expandViewport && viewport) {
       await page.setViewportSize(viewport);
@@ -94,7 +110,7 @@ export async function saveProof(
         animations: 'disabled',
         fullPage,
         scale,
-        ...styleOptions,
+        style,
       });
     } finally {
       if (viewport) await page.setViewportSize(viewport);

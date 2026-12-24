@@ -50,9 +50,12 @@ export function CostCandidatesStep({
       header: t('columns.lastActivity'),
       skeleton: 'w-24',
       cell: ({ lastActivityAt }) => (
-        <span className="whitespace-nowrap tabular-nums text-muted-foreground">
+        <time
+          className="whitespace-nowrap tabular-nums text-muted-foreground"
+          dateTime={lastActivityAt}
+        >
           {formatDate(lastActivityAt, i18n.language)}
-        </span>
+        </time>
       ),
     },
     {

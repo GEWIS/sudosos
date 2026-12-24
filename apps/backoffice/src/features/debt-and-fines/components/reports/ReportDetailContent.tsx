@@ -108,7 +108,11 @@ function ReportPage({
           actions={
             report?.cancelledAt ? (
               <Badge variant="neutral">
-                {t('reports.cancelledOn', { date: formatDate(report.cancelledAt, i18n.language) })}
+                <span data-proof-mask="fixed">
+                  {t('reports.cancelledOn', {
+                    date: formatDate(report.cancelledAt, i18n.language),
+                  })}
+                </span>
               </Badge>
             ) : undefined
           }
@@ -137,7 +141,11 @@ function ReportPage({
                   {report && formatUserName(report.createdBy)}
                 </Detail>
                 <Detail label={t('reports.table.storedOn')}>
-                  {report && formatDateTime(report.createdAt, i18n.language)}
+                  {report && (
+                    <time dateTime={report.createdAt}>
+                      {formatDateTime(report.createdAt, i18n.language)}
+                    </time>
+                  )}
                 </Detail>
               </dl>
             </CardContent>
