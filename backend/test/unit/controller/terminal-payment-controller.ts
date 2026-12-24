@@ -47,6 +47,7 @@ import { stubStripeClient } from '../../helpers/stripe-helpers';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import TerminalPaymentSeeder from '../../seed/ledger/terminal-payment-seeder';
 import { TransactionRequest } from '../../../src/controller/request/transaction-request';
+import { InvalidStateTransitionError, NotFoundError } from '../../../src/errors';
 
 const FAKE_PAYMENT_INTENT = 'fake_payment_intent_for_testing_do_not_use';
 const FAKE_READER_ID = 'fake_reader_id_do_not_use';
@@ -1021,6 +1022,51 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(res.body).to.deep.equal({
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal server error.',
+      });
+    });
+
+    it('should return HTTP 404 if the terminal payment vanished before cancellation', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const cancelStub = sinon
+        .stub(TerminalPaymentService.prototype, 'cancelTerminalPayment')
+        .rejects(new NotFoundError(`TerminalPayment with ID "${terminalPayment!.id}" not found`));
+      stubs.push(cancelStub);
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(404);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_FOUND',
+        message: `Terminal Payment with ID "${terminalPayment!.id}" not found.`,
+      });
+    });
+
+    it('should return HTTP 409 if cancellation is refused with InvalidStateTransitionError', async () => {
+      const terminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(terminalPayment).to.not.be.undefined;
+
+      const error = new InvalidStateTransitionError('Terminal Payment cannot be cancelled, because its payment intent at Stripe has status "succeeded".');
+      const cancelStub = sinon
+        .stub(TerminalPaymentService.prototype, 'cancelTerminalPayment')
+        .rejects(error);
+      stubs.push(cancelStub);
+
+      const res = await request(ctx.app)
+        .post(`/terminal-payments/${terminalPayment!.id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+
+      expect(res.status).to.equal(409);
+      expect(res.body).to.deep.equal({
+        code: 'TERMINAL_PAYMENT_NOT_CANCELLABLE',
+        message: error.message,
       });
     });
 

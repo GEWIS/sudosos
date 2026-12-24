@@ -1331,12 +1331,171 @@ describe('TerminalPaymentService', () => {
       expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.PROCESSING);
     });
 
+    it.each(['succeeded', 'processing'])('should reject without changing the terminal payment when the intent is %s', async (status) => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "CREATED"',
+      ).to.not.be.undefined;
+
+      paymentIntentsCancelStub.rejects(Object.assign(new Error(`Intent is ${status}`), {
+        code: 'payment_intent_unexpected_state',
+        payment_intent: { status },
+      }));
+      const auditsBefore = await AuditLogEntry.count({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(ctxTerminalPayment!.id) },
+      });
+
+      const promise = new TerminalPaymentService().cancelTerminalPayment(ctxTerminalPayment!.id, ctx.users[0]);
+
+      await expect(promise).to.eventually.be.rejectedWith(InvalidStateTransitionError);
+      const dbTerminalPayment = await ctx.service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CREATED);
+      expect(dbTerminalPayment!.temporaryTransaction).to.not.be.null;
+      expect(dbTerminalPayment!.stripePaymentIntent.cancelledWithAPI).to.be.false;
+      expect(await AuditLogEntry.count({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(ctxTerminalPayment!.id) },
+      })).to.equal(auditsBefore);
+    });
+
+    it('should reject without changing the terminal payment when the reader is busy', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING,
+      );
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "PROCESSING"',
+      ).to.not.be.undefined;
+
+      readersCancelActionStub.rejects(Object.assign(new Error('Reader is busy'), {
+        code: 'terminal_reader_busy',
+      }));
+      const auditsBefore = await AuditLogEntry.count({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(ctxTerminalPayment!.id) },
+      });
+
+      const promise = new TerminalPaymentService().cancelTerminalPayment(ctxTerminalPayment!.id, ctx.users[0]);
+
+      await expect(promise).to.eventually.be.rejectedWith(InvalidStateTransitionError);
+      expect(paymentIntentsCancelStub).to.not.have.been.called;
+      const dbTerminalPayment = await ctx.service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(dbTerminalPayment!.temporaryTransaction).to.not.be.null;
+      expect(dbTerminalPayment!.stripePaymentIntent.cancelledWithAPI).to.be.false;
+      expect(await AuditLogEntry.count({
+        where: { action: AuditAction.TERMINAL_PAYMENT_CANCEL, entityId: String(ctxTerminalPayment!.id) },
+      })).to.equal(auditsBefore);
+    });
+
+    it('should leave other reader failures as server errors', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING,
+      );
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "PROCESSING"',
+      ).to.not.be.undefined;
+
+      readersCancelActionStub.rejects(Object.assign(new Error('Reader is offline'), {
+        code: 'terminal_reader_offline',
+      }));
+
+      const promise = new TerminalPaymentService().cancelTerminalPayment(ctxTerminalPayment!.id, ctx.users[0]);
+
+      await expect(promise).to.eventually.be.rejectedWith('Reader is offline');
+      expect(paymentIntentsCancelStub).to.not.have.been.called;
+      const dbTerminalPayment = await ctx.service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.PROCESSING);
+      expect(dbTerminalPayment!.temporaryTransaction).to.not.be.null;
+    });
+
+    it('should complete the local cancellation when Stripe reports the intent already canceled', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.CREATED,
+      );
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "CREATED"',
+      ).to.not.be.undefined;
+
+      const tmpTransactionId = ctxTerminalPayment!.temporaryTransaction!.id;
+      const nrTmpTransactionsBefore = await ctx.connection.getRepository(TmpTransaction).count();
+      paymentIntentsCancelStub.rejects(Object.assign(new Error('Intent is canceled'), {
+        code: 'payment_intent_unexpected_state',
+        payment_intent: { status: 'canceled' },
+      }));
+
+      const service = new TerminalPaymentService();
+      const result = await service.cancelTerminalPayment(ctxTerminalPayment!.id, ctx.users[0]);
+
+      expect(result.getState()).to.equal(TerminalPaymentState.CANCELLED);
+      expect(result.temporaryTransaction).to.be.null;
+      expect(result.stripePaymentIntent.cancelledWithAPI).to.be.true;
+      const dbTerminalPayment = await service.getTerminalPayment(ctxTerminalPayment!.id);
+      expect(dbTerminalPayment!.getState()).to.equal(TerminalPaymentState.CANCELLED);
+      expect(dbTerminalPayment!.temporaryTransaction).to.be.null;
+      expect(dbTerminalPayment!.stripePaymentIntent.cancelledWithAPI).to.be.true;
+      expect(await ctx.connection.getRepository(TmpTransaction).count()).to.equal(nrTmpTransactionsBefore - 1);
+      expect(await ctx.connection.getRepository(TmpTransaction).findOne({ where: { id: tmpTransactionId } })).to.be.null;
+
+      // Cleanup: restore the seeded terminal payment.
+      ctxTerminalPayment!.stripePaymentIntent.cancelledWithAPI = false;
+      await ctx.connection.getRepository(StripePaymentIntent).save(ctxTerminalPayment!.stripePaymentIntent);
+      await ctx.connection.getRepository(TmpTransaction).save(ctxTerminalPayment!.temporaryTransaction!);
+      await ctx.connection.getRepository(TerminalPayment).save(ctxTerminalPayment!);
+    });
+
+    it('should reject with the mapped error when the payment settles before the lock', async () => {
+      const ctxTerminalPayment = ctx.terminalPayments.find(
+        (t) => t.getState() === TerminalPaymentState.PROCESSING,
+      );
+      expect(
+        ctxTerminalPayment,
+        'Precondition failed: could not find terminal payment with state "PROCESSING"',
+      ).to.not.be.undefined;
+
+      const paymentIntent = await ctx.connection.getRepository(StripePaymentIntent).findOne({
+        where: { id: ctxTerminalPayment!.stripePaymentIntent.id },
+        relations: { terminalPayment: true, paymentIntentStatuses: true },
+      });
+      expect(paymentIntent).to.not.be.null;
+      paymentIntentsCancelStub.callsFake(async () => {
+        await new TerminalPaymentService().handleTerminalPaymentSuccess(paymentIntent!);
+        return { id: paymentIntent!.stripeId, status: 'canceled' };
+      });
+
+      const promise = new TerminalPaymentService().cancelTerminalPayment(ctxTerminalPayment!.id, ctx.users[0]);
+
+      await expect(promise).to.eventually.be.rejectedWith(InvalidStateTransitionError);
+      const settled = await ctx.connection.getRepository(TerminalPayment).findOne({
+        where: { id: ctxTerminalPayment!.id },
+        relations: { finalTransaction: true, transfer: true },
+      });
+      expect(settled!.getState()).to.equal(TerminalPaymentState.PAID);
+
+      // Cleanup: undo the simulated settlement.
+      const finalTransaction = settled!.finalTransaction!;
+      const transfer = settled!.transfer!;
+      settled!.finalTransaction = null;
+      settled!.transfer = null;
+      await ctx.connection.getRepository(TerminalPayment).save(settled!);
+      await ctx.connection.getRepository(TmpTransaction).save(ctxTerminalPayment!.temporaryTransaction!);
+      await ctx.connection.getRepository(TerminalPayment).save(ctxTerminalPayment!);
+      await ctx.connection.manager.delete(Transaction, finalTransaction.id);
+      await ctx.connection.getRepository(Transfer).remove(transfer);
+      await ctx.connection.getRepository(StripePaymentIntent).update(ctxTerminalPayment!.stripePaymentIntent.id, {
+        cancelledWithAPI: false,
+      });
+    });
+
     it('should throw when terminal payment does not exist', async () => {
       const id = ctx.terminalPayments.length + 100;
 
       const promise = cancel(id, ctx.users[0]);
 
-      await expect(promise).to.eventually.be.rejectedWith(`TerminalPayment with ID "${id}" not found`);
+      await expect(promise).to.eventually.be.rejectedWith(NotFoundError, `TerminalPayment with ID "${id}" not found`);
       expect(readersCancelActionStub).to.not.have.been.called;
       expect(paymentIntentsCancelStub).to.not.have.been.called;
     });

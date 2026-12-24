@@ -48,7 +48,13 @@ import { AppDataSource } from '../database/app-data-source';
 import BalanceService from './balance-service';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
-import { ConfigurationError, ConflictError, ExternalServiceError, InvariantViolationError } from '../errors';
+import {
+  ConfigurationError,
+  ConflictError,
+  ExternalServiceError,
+  InvalidStateTransitionError,
+  InvariantViolationError,
+} from '../errors';
 import {
   hasPaymentIntentState, isPaymentIntentCancelled, isPaymentIntentProcessing,
 } from '../helpers/payment-intent-state';
@@ -781,15 +787,28 @@ export default class StripeService extends WithManager {
    * Terminal reader, freeing it up for a new payment.
    * @param readerId - The Stripe reader ID whose current action should be cancelled.
    * @returns The updated Stripe reader.
+   * @throws InvalidStateTransitionError if the reader is authorising a presented card: Stripe
+   *   answers `terminal_reader_busy` and the action cannot be cancelled until it finishes.
    */
   public async cancelTerminalAction(readerId: string) {
-    const terminal = await this.stripe.terminal.readers.cancelAction(readerId);
-    return terminal;
+    try {
+      return await this.stripe.terminal.readers.cancelAction(readerId);
+    } catch (error) {
+      const stripeError = error as { code?: string };
+      if (stripeError?.code === 'terminal_reader_busy') {
+        throw new InvalidStateTransitionError(
+          'Terminal Payment cannot be cancelled, because the terminal reader is processing a card.',
+        );
+      }
+      throw error;
+    }
   }
 
   /**
    * Cancel a payment intent on Stripe. Note that this will trigger a webhook
    * by Stripe, which should be handled correctly to prevent infinite loops.
+   * Stripe errors propagate unchanged, including `payment_intent_unexpected_state`
+   * with the current intent status, so callers can decide whether refusing is a conflict.
    */
   public async cancelPaymentIntent(paymentIntent: StripePaymentIntent) {
     paymentIntent.cancelledWithAPI = true;

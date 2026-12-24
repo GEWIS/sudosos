@@ -352,17 +352,35 @@ export default class TerminalPaymentService extends WithManager {
    * also be cancelled at Stripe. Defaults to true, but should be false when
    * Stripe is cancelling the terminalPayment.
    * @returns The cancelled TerminalPayment.
+   * @throws NotFoundError if the terminal payment does not exist.
+   * @throws InvalidStateTransitionError if the terminal payment is no longer open, or its
+   *   reader or payment intent can no longer be cancelled because payment is processing.
    */
   public async cancelTerminalPayment(
     id: number, actor: AuditActor, sendStripeCancellation = true,
   ): Promise<TerminalPayment> {
     const initial = await this.getOpenTerminalPayment(id);
+    let intentAlreadyCancelled = false;
 
     if (sendStripeCancellation) {
       if (initial.processedByTerminal) {
         await this.stripeService.cancelTerminalAction(initial.processedByTerminal);
       }
-      await this.stripeService.cancelPaymentIntent(initial.stripePaymentIntent);
+
+      try {
+        await this.stripeService.cancelPaymentIntent(initial.stripePaymentIntent);
+      } catch (error) {
+        const stripeError = error as { code?: string; payment_intent?: { status?: string } };
+        if (stripeError?.code !== 'payment_intent_unexpected_state') throw error;
+        if (stripeError.payment_intent?.status === 'canceled') {
+          intentAlreadyCancelled = true;
+        } else {
+          const status = stripeError.payment_intent?.status;
+          throw new InvalidStateTransitionError(
+            `Terminal Payment cannot be cancelled, because its payment intent at Stripe ${status ? `has status "${status}"` : 'is no longer open'}.`,
+          );
+        }
+      }
     }
 
     return runInSerialTransaction(this.manager, async (manager) => {
@@ -370,6 +388,10 @@ export default class TerminalPaymentService extends WithManager {
       await new StripeService(manager).lockPaymentIntent({ terminalPaymentId: id });
       const service = new TerminalPaymentService(manager);
       const tp = await service.getOpenTerminalPayment(id);
+      if (intentAlreadyCancelled) {
+        await manager.update(StripePaymentIntent, tp.stripePaymentIntent.id, { cancelledWithAPI: true });
+        tp.stripePaymentIntent.cancelledWithAPI = true;
+      }
       await service.saveWithoutTemporaryTransaction(tp);
       await new AuditService(manager).log(actor, {
         action: AuditAction.TERMINAL_PAYMENT_CANCEL,
