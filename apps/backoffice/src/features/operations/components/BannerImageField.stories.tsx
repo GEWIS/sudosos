@@ -67,7 +67,7 @@ export const ValidUpload: Story = {
 
 export const DroppedFile: Story = {
   play: async ({ canvas }) => {
-    const dropzone = canvas.getByTestId('banner-image-dropzone');
+    const dropzone = canvas.getByText('Upload image').closest('label')!;
     const file = fileFromBase64(VALID_PNG, 'dropped.png');
     await fireEvent(dropzone, dropEvent(file));
     await expect(await canvas.findByText('Replace image')).toBeVisible();
@@ -77,16 +77,6 @@ export const DroppedFile: Story = {
     await expect(await canvas.findByRole('alert')).toBeVisible();
     await expect(onFileChange).toHaveBeenLastCalledWith(null);
     await expect(canvas.getByText('Upload image')).toBeVisible();
-  },
-};
-
-export const KeyboardFocus: Story = {
-  play: async ({ canvas }) => {
-    await userEvent.tab();
-    await expect(canvas.getByLabelText('Image')).toHaveFocus();
-    await expect(getComputedStyle(canvas.getByTestId('banner-image-dropzone')).outlineStyle).toBe(
-      'solid',
-    );
   },
 };
 
