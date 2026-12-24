@@ -161,6 +161,10 @@ export default class WrappedService extends WithManager {
     const existing = await this.getWrappedForUser(userId, year);
     if (existing) return existing;
 
+    // Computing reads everyone's purchases, so refuse first. Checked outside the transaction,
+    // because a plain read would start its snapshot before any lock taken in it.
+    if ((await this.getEligibleUserIds([userId])).length === 0) return undefined;
+
     return runInTransaction(this.manager, async (manager) => {
       const service = new WrappedService(manager);
       await service.updateWrapped({ ids: [userId], year });
