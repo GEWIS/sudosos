@@ -3,7 +3,7 @@ import { useIsCovered } from '../../layouts/covered';
 import type { TillWorkspaceProps } from '../../layouts/workspace';
 import type { BuyerPickerProps } from './components/BuyerPicker';
 import { CardGuard } from './components/CardGuard';
-import { CheckingNotice, RefusedNotice } from './components/SaleNotice';
+import { CheckingNotice, RecordedNotice, RefusedNotice } from './components/SaleNotice';
 import { cartTotalCents } from './hooks/cart.pure';
 import { useCheckout, type Checkout } from './hooks/useCheckout';
 import { BuyerPickerView } from './views/BuyerPickerView';
@@ -51,6 +51,41 @@ function staffedSaleScreen(
   }
 }
 
+function selfServiceSaleScreen(checkout: Checkout): ReactElement | null {
+  const { sale, buyer, order, removed, newBalanceCents, close } = checkout;
+  const buyerName = buyer?.name ?? '';
+  switch (sale.at) {
+    case 'checking':
+      return (
+        <CheckingNotice
+          buyer={buyerName}
+          needsSignIn={false}
+          totalCents={cartTotalCents(order.lines)}
+        />
+      );
+    case 'recorded':
+      return (
+        <RecordedNotice
+          buyer={sale.sale.buyer.name}
+          newBalanceCents={newBalanceCents}
+          totalCents={sale.sale.totalCents}
+        />
+      );
+    case 'refused':
+      return sale.reason === 'not-cashier' ? null : (
+        <RefusedNotice
+          buyer={buyerName}
+          hasOrder={order.lines.length > 0}
+          onClose={close}
+          reason={sale.reason}
+          removed={removed}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
 export function TillWorkspace(props: TillWorkspaceProps) {
   const { id: posId, useAuthentication: selfService } = props.pointOfSale;
   const checkout = useCheckout(props);
@@ -72,11 +107,15 @@ export function TillWorkspace(props: TillWorkspaceProps) {
       const content = <BuyerPickerView onClose={closePicker} onPick={onPick} posId={posId} />;
       return { key: 'buyers', content };
     }
-    const content = selfService ? null : staffedSaleScreen(checkout, posId, props.requestSignIn);
+    const content = selfService
+      ? selfServiceSaleScreen(checkout)
+      : staffedSaleScreen(checkout, posId, props.requestSignIn);
     return content && { key: checkout.sale, content };
   };
   const mayPickBuyer = !selfService && !checkout.isSaleRunning;
   const staffedCheckout = checkout.buyer ? checkout.checkout : pickBuyer;
+  const selfServiceCheckout =
+    checkout.sale.at === 'countdown' ? checkout.stop : checkout.checkout;
 
   return (
     <>
@@ -84,7 +123,7 @@ export function TillWorkspace(props: TillWorkspaceProps) {
       <CheckoutView
         {...props}
         checkout={checkout}
-        onCheckout={selfService ? undefined : staffedCheckout}
+        onCheckout={selfService ? selfServiceCheckout : staffedCheckout}
         onPickBuyer={mayPickBuyer ? pickBuyer : undefined}
         screen={screenOnTop()}
       />

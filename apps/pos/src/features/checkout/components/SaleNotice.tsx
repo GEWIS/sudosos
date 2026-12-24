@@ -1,6 +1,6 @@
 import type { SaleRefusal } from '@sudosos/api';
 import { Button, formatMoney } from '@sudosos/ui';
-import { CircleX, LoaderCircle } from 'lucide-react';
+import { CircleCheck, CircleX, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,7 +23,7 @@ export interface RefusedNoticeProps {
   buyer: string;
   removed: string[] | null;
   hasOrder?: boolean;
-  onSignIn: () => void;
+  onSignIn?: () => void;
   onClose: () => void;
 }
 
@@ -76,7 +76,7 @@ export function RefusedNotice({
         >
           {t(reason === 'deleted' || !hasOrder ? 'checkout.sale.close' : 'checkout.sale.back')}
         </Button>
-        {needsSignIn ? (
+        {needsSignIn && onSignIn ? (
           <Button className="h-16 min-w-48 touch-manipulation px-6 text-xl" onClick={onSignIn}>
             {t('checkout.sale.signIn')}
           </Button>
@@ -90,8 +90,8 @@ export interface CheckingNoticeProps {
   buyer: string;
   totalCents: number;
   needsSignIn: boolean;
-  onSignIn: () => void;
-  onStop: () => void;
+  onSignIn?: () => void;
+  onStop?: () => void;
 }
 
 export function CheckingNotice({
@@ -119,20 +119,49 @@ export function CheckingNotice({
           <p className="text-xl font-semibold">{t('checkout.sale.checkingSignIn')}</p>
         ) : null}
       </div>
-      {needsSignIn ? (
+      {needsSignIn && onSignIn ? (
         <Button className="h-16 min-w-48 touch-manipulation px-6 text-xl" onClick={onSignIn}>
           {t('checkout.sale.signIn')}
         </Button>
       ) : null}
-      <div className="mt-8 flex max-w-xl flex-col items-center gap-4">
-        <p className="text-lg text-balance text-muted-foreground">{t('checkout.sale.stopHint')}</p>
-        <Button
-          className="h-16 min-w-48 touch-manipulation px-6 text-xl"
-          onClick={onStop}
-          variant="outline"
-        >
-          {t('checkout.sale.stop')}
-        </Button>
+      {onStop ? (
+        <div className="mt-8 flex max-w-xl flex-col items-center gap-4">
+          <p className="text-lg text-balance text-muted-foreground">{t('checkout.sale.stopHint')}</p>
+          <Button
+            className="h-16 min-w-48 touch-manipulation px-6 text-xl"
+            onClick={onStop}
+            variant="outline"
+          >
+            {t('checkout.sale.stop')}
+          </Button>
+        </div>
+      ) : null}
+    </Notice>
+  );
+}
+
+export interface RecordedNoticeProps {
+  buyer: string;
+  totalCents: number;
+  newBalanceCents: number | null;
+}
+
+export function RecordedNotice({ buyer, totalCents, newBalanceCents }: RecordedNoticeProps) {
+  const { t, i18n } = useTranslation();
+  const amount = formatMoney(totalCents, i18n.language);
+  return (
+    <Notice icon={<CircleCheck aria-hidden="true" className="size-16 shrink-0 text-success" />}>
+      <div className="flex max-w-xl flex-col gap-3 text-balance" role="status">
+        <p className="text-2xl leading-9 font-semibold">
+          {t('checkout.sale.recorded', { buyer, amount })}
+        </p>
+        {newBalanceCents !== null ? (
+          <p className="text-xl text-muted-foreground tabular-nums">
+            {t('checkout.sale.newBalance', {
+              balance: formatMoney(newBalanceCents, i18n.language),
+            })}
+          </p>
+        ) : null}
       </div>
     </Notice>
   );

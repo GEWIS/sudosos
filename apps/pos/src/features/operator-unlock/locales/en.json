@@ -23,6 +23,13 @@
     "not-a-cashier": "You cannot ring up sales on this till.",
     "close": "Close"
   },
+  "parting": {
+    "unconfirmed": "We could not confirm your purchase. Look on the website before you try again.",
+    "terms": "Accept the terms of service on the website first. Then sign in here again.",
+    "maintenance": "SudoSOS is in maintenance. Try again later.",
+    "sign-in": "Sign in again to record this sale.",
+    "close": "Close"
+  },
   "settings": {
     "title": "Settings",
     "signInTitle": "Sign in for settings",

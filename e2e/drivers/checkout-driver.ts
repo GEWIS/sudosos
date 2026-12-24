@@ -239,7 +239,7 @@ export class CheckoutDriver extends UnlockDriver {
 
   public checkoutButton(): Locator {
     return this.checkoutPage.getByRole('button', {
-      name: /^(Checkout|Afrekenen|Charge someone|Kies een koper)$/,
+      name: /^(Checkout|Afrekenen|Charge someone|Kies een koper|Cancel \(\d\)|Annuleren \(\d\))$/,
     });
   }
 

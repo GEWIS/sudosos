@@ -7,6 +7,7 @@ import { associates } from './checkout.fixtures';
 import { CashierPicker, type CashierPickerProps } from './components/CashierPicker';
 import {
   CheckingNotice,
+  RecordedNotice,
   RefusedNotice,
   type CheckingNoticeProps,
   type RefusedNoticeProps,
@@ -228,3 +229,14 @@ function checking(
 export const Checking = checking({});
 export const CheckingNeedsSignIn = checking({ needsSignIn: true });
 export const CheckingNeedsSignInOnTabletInDutch = checking({ needsSignIn: true }, 'nl', 'tillTablet');
+export const SelfServiceChecking = checking({ onStop: undefined, onSignIn: undefined });
+
+export const SelfServiceRecorded: Story = {
+  render: () =>
+    screen(<RecordedNotice buyer="Mila Visser" newBalanceCents={780} totalCents={220} />),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('status')).toHaveTextContent('€2.20');
+    await expect(canvas.getByRole('status')).toHaveTextContent('€7.80');
+  },
+};

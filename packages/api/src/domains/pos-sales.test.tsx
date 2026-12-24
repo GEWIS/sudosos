@@ -582,6 +582,21 @@ describe('the sales of a till', () => {
       expect(hook.current.balanceCents).toBe(600);
     });
 
+    it('hands over a new balance only when it was loaded', async () => {
+      const hook = await mount(useTillBuyer, 1);
+      const onBalance = vi.fn();
+
+      replies['/balances/1'] = () => Response.json({}, { status: 503 });
+      act(() => hook.current.reload(onBalance));
+      await advance();
+      expect(onBalance.mock.calls).toEqual([[undefined]]);
+
+      replies['/balances/1'] = () => Response.json({ id: 1, amount: euros(600) });
+      act(() => hook.current.reload(onBalance));
+      await advance();
+      expect(onBalance.mock.calls).toEqual([[undefined], [600]]);
+    });
+
     it('says when a part failed and keeps the other part', async () => {
       replies['/balances/1'] = () => Response.json({}, { status: 403 });
       const hook = await mount(useTillBuyer, 1);

@@ -352,7 +352,7 @@ describe('the buttons around the order', () => {
   it('shows no button that does nothing yet', () => {
     show({ selfService: true });
     click(tile('Cola'));
-    expect(queryButton('Checkout')).toBeUndefined();
+    expect(queryButton('Checkout')).toBeDefined();
     expect(queryButton('Mila Visser')).toBeUndefined();
   });
 });

@@ -32,7 +32,7 @@ function ActiveTill({
         openSettings={() => setDialog('settings')}
         person={person}
         pointOfSale={pointOfSale}
-        requestSignIn={leave}
+        requestSignIn={() => leave()}
       />
       <TillSettings onOpenChange={closeDialog} open={dialog === 'settings'} />
       {person !== null && pointOfSale.useAuthentication ? (

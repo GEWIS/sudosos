@@ -273,7 +273,7 @@ export function useTillBuyer(userId: number | null): {
   canGoIntoDebt?: boolean;
   balanceCents?: number;
   failed: boolean;
-  reload: () => void;
+  reload: (onBalance?: (balanceCents: number | undefined) => void) => void;
 } {
   const id = userId ?? 0;
   const enabled = userId !== null;
@@ -291,11 +291,16 @@ export function useTillBuyer(userId: number | null): {
   });
   const { refetch: reloadUser } = user;
   const { refetch: reloadBalance } = balance;
-  const reload = useCallback(() => {
-    if (!enabled) return;
-    void reloadUser();
-    void reloadBalance();
-  }, [enabled, reloadUser, reloadBalance]);
+  const reload = useCallback(
+    (onBalance?: (balanceCents: number | undefined) => void) => {
+      if (!enabled) return;
+      void reloadUser();
+      void reloadBalance().then(({ isSuccess, data }) =>
+        onBalance?.(isSuccess ? data.amount.amount : undefined),
+      );
+    },
+    [enabled, reloadUser, reloadBalance],
+  );
   return {
     ofAge: user.data?.ofAge,
     canGoIntoDebt: user.data?.canGoIntoDebt,

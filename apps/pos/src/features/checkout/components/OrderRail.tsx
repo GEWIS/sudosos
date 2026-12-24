@@ -15,6 +15,7 @@ export interface OrderRailProps {
     | 'pointOfSale'
     | 'order'
     | 'buyer'
+    | 'sale'
     | 'panel'
     | 'left'
     | 'missingCents'
@@ -37,8 +38,13 @@ export function OrderRail({
   onSignOut,
 }: OrderRailProps) {
   const { t } = useTranslation();
-  const { pointOfSale, order, buyer, panel, left, missingCents, mayChangeOrder, isSaleRunning } =
+  const { pointOfSale, order, buyer, sale, panel, left, missingCents, mayChangeOrder, isSaleRunning } =
     checkout;
+  const selfService = pointOfSale.useAuthentication;
+  const countdown = sale.at === 'countdown' ? sale.left : null;
+  const recording = selfService && sale.at === 'recording';
+  const checkoutDisabled =
+    order.lines.length === 0 || missingCents > 0 || isSaleRunning || (selfService && sale.at === 'recorded');
   return (
     <aside className="absolute top-[67px] right-[47px] bottom-[116px] flex w-[350px] flex-col">
       <OrderHeader buyer={buyer} onLockBuyer={onLockBuyer} onPickBuyer={onPickBuyer} />
@@ -67,15 +73,18 @@ export function OrderRail({
       <div className="mt-3 flex h-16 justify-between">
         {onCheckout ? (
           <CheckoutButton
-            disabled={order.lines.length === 0 || missingCents > 0 || isSaleRunning}
+            countdown={countdown}
+            disabled={checkoutDisabled}
             hasBuyer={buyer !== null}
             onPress={onCheckout}
+            recording={recording}
           />
         ) : null}
         {onSignOut ? (
           <Button
             aria-label={t('checkout.signOut')}
             className="ml-auto size-16 touch-manipulation p-0"
+            disabled={isSaleRunning}
             onClick={onSignOut}
             variant="secondary"
           >

@@ -33,6 +33,7 @@ export function OrderLines({ order, left, disabled, onAdd, onRemove }: OrderLine
         return (
           <li
             className="flex h-[68px] w-[350px] items-center"
+            data-line={`${line.containerId}:${line.productId}`}
             data-testid="order-line"
             key={`${line.containerId}:${line.productId}:${line.productRevision}`}
           >

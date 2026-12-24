@@ -752,6 +752,7 @@ export {
   useTill,
   useTillWork,
   type TillContextValue,
+  type TillParting,
   type TillWork,
 } from './till/till-provider';
 export { useAttempts } from './till/use-attempts';

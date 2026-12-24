@@ -26,10 +26,12 @@ export function useTillPerson({
   lifetime,
   idleLockWaits = false,
   onIdle,
+  onInvalidated,
 }: {
   lifetime: 'idle' | 'renewed';
   idleLockWaits?: boolean;
   onIdle?: () => void;
+  onInvalidated?: () => void;
 }): {
   person: TillPerson | null;
   visitId: string | null;
@@ -41,10 +43,12 @@ export function useTillPerson({
   const visitCountRef = useRef(0);
   const visitRef = useRef<Visit | null>(null);
   const onIdleRef = useRef(onIdle);
+  const onInvalidatedRef = useRef(onInvalidated);
   const [visit, setVisit] = useState<Visit | null>(null);
 
   useLayoutEffect(() => {
     onIdleRef.current = onIdle;
+    onInvalidatedRef.current = onInvalidated;
   });
 
   const change = useCallback((next: Visit | null) => {
@@ -73,7 +77,10 @@ export function useTillPerson({
   useEffect(
     () =>
       onInvalidToken((rejected) => {
-        if (rejected !== null && rejected === visitRef.current?.person.token) leave();
+        if (rejected !== null && rejected === visitRef.current?.person.token) {
+          onInvalidatedRef.current?.();
+          leave();
+        }
       }),
     [leave],
   );
