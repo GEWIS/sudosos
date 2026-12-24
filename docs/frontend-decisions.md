@@ -73,6 +73,16 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A transfer dated at midnight belongs to the day before.** A seller payout is dated exactly at the end of the window it covers, so June's payout reads 1 July 00:00. Transfer periods therefore start and end 1 ms after Dutch midnight. Purchases keep plain midnight bounds (`transferPeriodBounds` and `dateRangeBounds` in `lib/period.pure.ts`).
 - **The transfers tab also takes an instant as `since` and `until`,** so another page can link to a stretch that starts or ends in the middle of a day. The date fields show its Dutch day and the summary line shows the exact times (`TransfersTabContent.tsx`).
 
+## Financial overview (`apps/backoffice`, `packages/api`)
+
+- **The balance includes its timestamp.** Transfers include the start and exclude the end. Each balance therefore uses the millisecond before the corresponding transfer bound. For a full day this is Dutch midnight (`fetchBalanceBefore` in `financial-overview.ts`).
+- **One query reads the whole overview.** The query reads the clock once per attempt. A running period uses that cutoff for the summary, the closing balance, the seller breakdown and transfer links. It retries once if the figures disagree because a transfer can arrive between requests (`financial-overview.ts` and `OverviewTab.tsx`).
+- **A Stripe comparison keeps its fiscal year in the URL.** Otherwise the same link would compare the saved Stripe payments with another year from 1 July onwards (`search.pure.ts`).
+- **The Stripe period starts 1 ms before its first payment.** SQLite stores no milliseconds and compares dates as text, so an exact start would leave that payment out in development and tests. It ends at the next whole second, so payments in the same second stay together (`stripe-period.pure.ts`).
+- **The balance is corrected with the payments between the two edges.** A Stripe period that starts or ends earlier than the period means that the books do not have those payments yet, so they are taken off the balance. When it starts or ends later, they are added (`fetchStripeCorrection` in `financial-overview.ts`).
+- **The overview is a table made of divs with ARIA roles.** Rows have to unfold with `Collapse`, which a `tr` cannot do (`OverviewTable.tsx`).
+- **A VAT group is read again right before it is changed.** `PUT /vat-groups/:id` replaces the name, hidden and deleted together, so sending an old copy would undo someone else's change (`updateVatGroupOptions` in `vat-groups.ts`).
+
 ## Points of sale (`apps/backoffice`, `packages/api`)
 
 - **The overview form keeps a draft instead of using `react-hook-form`.** Till data is always refetched (`staleTime: 0`), and a form that resets on new data would wipe what someone is typing. `PosOverviewTab` shows server data until the first edit, then keeps a `PosDraft` until it is saved. It also has to compare containers and roles as sets, so removing and re-adding the same one is not a change (`apps/backoffice/src/features/points-of-sale/components/PosOverviewTab.tsx`, `hooks/pos.pure.ts`).
