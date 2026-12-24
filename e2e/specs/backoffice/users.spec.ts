@@ -995,7 +995,7 @@ test.describe('backoffice/users', () => {
       `/users/${localTwo.user.id}/authenticators/nfc`,
     );
     await dupNfcDialog.getByRole('button', { name: 'Link NFC card', exact: true }).click();
-    expect((await dupNfcPromise).status()).toBe(400);
+    expect((await dupNfcPromise).status()).toBe(409);
     await expect(dupNfcDialog.getByRole('alert')).toHaveText(
       'This NFC card is already linked to another account.',
     );

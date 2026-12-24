@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  ApiError,
   canOpenAccessControl,
   useGenerateUserApiKey,
   useLinkUserNfc,
@@ -74,10 +73,6 @@ export function canAccessUserAccessTab(
 interface InlineFeedback {
   tone: 'success' | 'info' | 'destructive';
   message: string;
-}
-
-function isApiErrorWithStatus(error: unknown, status: number): boolean {
-  return error instanceof ApiError && error.status === status;
 }
 
 function tosStatusBadge(status: TermsOfServiceStatus, t: (key: string) => string) {
@@ -222,7 +217,7 @@ function LinkNfcDialog({
     onOpenChange(false);
   }
 
-  const errorMessage = isApiErrorWithStatus(mutation.error, 400)
+  const errorMessage = getApiErrorCode(mutation.error) === 'NFC_ALREADY_IN_USE'
     ? t('users.access.nfcDuplicate')
     : t('users.access.nfcError');
 
