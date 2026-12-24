@@ -402,11 +402,10 @@ describe('SellerSettlements component edge branches', () => {
     expect(activeReportError.container.textContent).toContain('Kon het verkooprapport niet laden.');
   });
 
-  it('CreateSellerSettlementContent covers previewLoading, submitting, clampedToNow, field errors, and submitError', async () => {
+  it('CreateSellerSettlementContent covers previewLoading, submitting, field errors, submitError, and failed days', async () => {
     await i18n.changeLanguage('nl');
     const { container } = await mountNode(
       <CreateSellerSettlementContent
-        clampedToNow={true}
         fieldErrors={{
           organ: 'organRequired',
           period: 'periodOverlap',
@@ -414,59 +413,55 @@ describe('SellerSettlements component edge branches', () => {
           amount: 'emptyWindow',
         }}
         fromDay="2026-05-01"
-        onFromDayChange={() => {}}
-        onMonthChange={() => {}}
-        onPresetChange={() => {}}
         onReferenceChange={() => {}}
-        onSelectActivityDay={() => {}}
+        onRetryDays={() => {}}
+        onSelectDay={() => {}}
+        onSelectMonth={() => {}}
         onSubmit={() => {}}
-        onTillDayChange={() => {}}
         organBalanceCents={5000}
         organId={10}
         organInactive={true}
         organPicker={<div>BAC</div>}
         overlaps={[SAMPLE_PAYOUT]}
-        preset="custom"
         previewLoading={true}
         reference=""
-        salesDays={[]}
-        salesDaysLoading={true}
-        selectedMonth="2026-05"
         showBalance={true}
         submitError="overlappingWindow"
         submitting={true}
         tillDay="2026-05-31"
+        unsettledDays={[]}
+        unsettledDaysFailed={false}
+        unsettledDaysLoading={true}
       />,
     );
     expect(container.textContent).toContain('Inactief');
+    expect(container.querySelector('[data-testid="unsettled-days-loading"]')).not.toBeNull();
 
     const loadingPreview = await mountNode(
       <CreateSellerSettlementContent
-        clampedToNow={false}
         fieldErrors={{}}
-        fromDay=""
-        onFromDayChange={() => {}}
-        onMonthChange={() => {}}
-        onPresetChange={() => {}}
+        fromDay="2026-05-01"
         onReferenceChange={() => {}}
-        onSelectActivityDay={() => {}}
+        onRetryDays={() => {}}
+        onSelectDay={() => {}}
+        onSelectMonth={() => {}}
         onSubmit={() => {}}
-        onTillDayChange={() => {}}
         organId={10}
         organPicker={<div>BAC</div>}
         overlaps={[]}
-        preset="month"
+        period={{ startDate: '2026-04-30T22:00:00.000Z', endDate: '2026-05-31T22:00:00.000Z' }}
         previewLoading={true}
         reference="Payout May 2026"
-        salesDays={[]}
-        salesDaysLoading={false}
-        selectedMonth="2026-05"
         showBalance={false}
         submitError={null}
         submitting={false}
-        tillDay=""
+        tillDay="2026-05-31"
+        unsettledDays={[]}
+        unsettledDaysFailed={true}
+        unsettledDaysLoading={false}
       />,
     );
+    expect(loadingPreview.container.textContent).toContain('Opnieuw proberen');
     expect(loadingPreview.container.querySelector('[data-testid="settlement-preview-loading"]')).not.toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import {
   ApiError,
   SELLER_PAYOUTS_PAGE_SIZE,
   type CanCheck,
+  type SalesDayResponse,
   type SellerPayoutErrorCode,
   type SellerPayoutResponse,
   type SellerPayoutsListParams,
@@ -44,6 +45,16 @@ export type SettlementDetailTab = 'overview' | 'sales';
 
 export interface SettlementDetailSearch {
   tab: SettlementDetailTab;
+}
+
+export interface SettlementWindow {
+  startDate: string;
+  endDate: string;
+}
+
+export interface SalesMonth {
+  month: string;
+  days: SalesDayResponse[];
 }
 
 export interface NewSettlementSearch {
@@ -193,12 +204,6 @@ export function toAmsterdamMonth(input: Date | string): string {
   return day ? day.slice(0, 7) : '';
 }
 
-export function previousCalendarMonth(now = new Date()): string {
-  const wall = getAmsterdamWallParts(now);
-  const dt = new Date(Date.UTC(wall.year, wall.month - 2, 1));
-  return `${String(dt.getUTCFullYear()).padStart(4, '0')}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
 export function nextCalendarMonth(month: string): string {
   const match = MONTH_PATTERN.exec(month);
   if (!match) return month;
@@ -206,34 +211,53 @@ export function nextCalendarMonth(month: string): string {
   return `${String(dt.getUTCFullYear()).padStart(4, '0')}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-export function monthWindowIso(
-  month: string,
-  now = new Date(),
-): { startDate: string; endDate: string; clampedToNow: boolean } | null {
-  if (!isMonth(month)) return null;
-  const startDate = amsterdamDayStartIso(`${month}-01`);
-  const nextMonthFirst = `${nextCalendarMonth(month)}-01`;
-  const rawEnd = amsterdamDayStartIso(nextMonthFirst);
-  if (new Date(startDate).getTime() >= now.getTime()) return null;
-  if (new Date(rawEnd).getTime() > now.getTime()) {
-    return { startDate, endDate: now.toISOString(), clampedToNow: true };
+export function monthDaySpan(month: string): { fromDay: string; tillDay: string } {
+  return {
+    fromDay: `${month}-01`,
+    tillDay: shiftDay(`${nextCalendarMonth(month)}-01`, -1),
+  };
+}
+
+export function unsettledSalesDays(days: readonly SalesDayResponse[]): SalesDayResponse[] {
+  return days.filter((day) => day.unpaid.transactionCount > 0);
+}
+
+export function groupDaysByMonth(days: readonly SalesDayResponse[]): SalesMonth[] {
+  const months: SalesMonth[] = [];
+  for (const day of days) {
+    const month = day.date.slice(0, 7);
+    const current = months.at(-1);
+    if (current?.month === month) current.days.push(day);
+    else months.push({ month, days: [day] });
   }
-  return { startDate, endDate: rawEnd, clampedToNow: false };
+  return months;
 }
 
 export function daySpanWindowIso(
   fromDay: string,
   tillDay: string,
   now = new Date(),
-): { startDate: string; endDate: string; clampedToNow: boolean } | null {
+): SettlementWindow | null {
   if (!isDay(fromDay) || !isDay(tillDay) || fromDay > tillDay) return null;
   const startDate = amsterdamDayStartIso(fromDay);
   const rawEnd = amsterdamDayStartIso(shiftDay(tillDay, 1));
   if (new Date(startDate).getTime() >= now.getTime()) return null;
   if (new Date(rawEnd).getTime() > now.getTime()) {
-    return { startDate, endDate: now.toISOString(), clampedToNow: true };
+    return { startDate, endDate: now.toISOString() };
   }
-  return { startDate, endDate: rawEnd, clampedToNow: false };
+  return { startDate, endDate: rawEnd };
+}
+
+export function resumeAfterPayout(
+  window: SettlementWindow,
+  lastPayoutEnd: string,
+  firstUnsettledDay: string,
+): SettlementWindow {
+  const end = new Date(lastPayoutEnd).getTime();
+  const endsInside =
+    end > new Date(window.startDate).getTime() && end < new Date(window.endDate).getTime();
+  if (!endsInside || firstUnsettledDay < toAmsterdamDay(lastPayoutEnd)) return window;
+  return { ...window, startDate: lastPayoutEnd };
 }
 
 export function isAmsterdamMidnight(iso: string): boolean {
@@ -294,15 +318,20 @@ export function formatDayShort(day: string, locale: string): string {
   }).format(new Date(amsterdamDayStartIso(day)));
 }
 
-export function suggestMonthlyReference(month: string, locale: 'en' | 'nl'): string {
-  if (!isMonth(month)) return '';
+export function formatMonth(month: string, locale: string): string {
+  if (!isMonth(month)) return month;
   const [yearStr, monthStr] = month.split('-');
   const probe = new Date(Date.UTC(Number(yearStr), Number(monthStr) - 1, 15, 12, 0, 0));
-  const monthName = new Intl.DateTimeFormat(locale === 'nl' ? 'nl-NL' : 'en-GB', {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: 'UTC',
     month: 'long',
     year: 'numeric',
   }).format(probe);
+}
+
+export function suggestMonthlyReference(month: string, locale: 'en' | 'nl'): string {
+  if (!isMonth(month)) return '';
+  const monthName = formatMonth(month, locale === 'nl' ? 'nl-NL' : 'en-GB');
   return locale === 'nl' ? `Uitbetaling ${monthName}` : `Payout ${monthName}`;
 }
 

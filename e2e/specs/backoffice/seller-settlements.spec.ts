@@ -195,8 +195,7 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
     await driver.signInMock(treasurer.user.id, '/backoffice/seller-settlements/new');
 
     await driver.pickOrgan('BAC', 'BAC');
-    await driver.button('Pick month').click();
-    await driver.field('Calendar month').fill('2026-05');
+    await driver.button('Whole month May 2026').click();
 
     await expect(driver.field('Reference')).toHaveValue('Payout May 2026');
     await expect(driver.main().getByText('Hertog Jan 0.33L')).toBeVisible();
@@ -227,7 +226,7 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
     await driver.saveProofScreenshot('backoffice-seller-settlements-s2-detail-settled.png');
   });
 
-  test('S3: Per-activity I.V.V. settlement uses Since last settlement and clickable daily sales strip', async ({
+  test('S3: Per-activity I.V.V. settlement picks one of the unsettled days', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -277,21 +276,18 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
       `/backoffice/seller-settlements/new?organId=${priorSale.sellerOrganId}`,
     );
 
-    await expect(driver.main().getByText(/Sales I\.V\.V Borrel September/)).toBeVisible();
-    await driver.button('Since last settlement').click();
+    const unsettledDays = driver.main().getByTestId('unsettled-days');
+    await expect(unsettledDays.getByRole('button', { name: /14 Oct/ })).toBeVisible();
+    await expect(unsettledDays.getByRole('button', { name: /21 Oct/ })).toBeVisible();
+    await expect(unsettledDays.getByRole('button', { name: /10 Sept?/ })).toHaveCount(0);
 
-    const dayStrip = driver.main().getByTestId('sales-activity-day-strip');
-    await expect(dayStrip).toBeVisible();
-    await expect(dayStrip.getByRole('button', { name: /14 Oct/ })).toBeVisible();
-    await expect(dayStrip.getByRole('button', { name: /21 Oct/ })).toBeVisible();
-
-    await dayStrip.getByRole('button', { name: /14 Oct/ }).click();
+    await unsettledDays.getByRole('button', { name: /14 Oct/ }).click();
     await driver.field('Reference').fill('Sales I.V.V Borrel October');
 
     await expect(driver.main().getByText('October Borrel Beer')).toBeVisible();
     await expect(driver.main().getByText('Late October Snack')).toHaveCount(0);
 
-    await driver.saveProofScreenshot('backoffice-seller-settlements-s3-create-day-strip.png');
+    await driver.saveProofScreenshot('backoffice-seller-settlements-s3-create-unsettled-days.png');
 
     await driver.button('Create settlement').click();
     await expect(driver.main().getByTestId('seller-settlement-detail-ready')).toBeVisible();
@@ -304,7 +300,7 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
     expect(inspected.organBalanceCents).toBe(500);
   });
 
-  test('S4: Overlap warning blocks duplicate window creation and zero-sales windows are rejected', async ({
+  test('S4: Overlap warning blocks duplicate window creation and a settlement needs selected days', async ({
     page,
   }) => {
     const treasurer = await arrangeTreasurer(
@@ -333,6 +329,12 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
       endDate: '2026-05-31T22:00:00.000Z',
       reference: 'Payout May 2026',
     });
+    await scenario.arrangeInvoiceSale({
+      buyerEmail: buyer.user.email,
+      sellerOrganName: 'BAC',
+      createdAt: '2026-05-20T15:00:00.000Z',
+      items: [{ rate: 21, priceCents: 300, qty: 1, name: 'Late Pils' }],
+    });
 
     const driver = new BackofficeSellerSettlementsDriver(page);
     const token = await driver.signInMock(
@@ -340,8 +342,10 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
       `/backoffice/seller-settlements/new?organId=${sale.sellerOrganId}`,
     );
 
-    await driver.button('Pick month').click();
-    await driver.field('Calendar month').fill('2026-05');
+    await driver.button('Create settlement').click();
+    await expect(driver.main().getByText('Select the days to settle.', { exact: true })).toBeVisible();
+
+    await driver.main().getByRole('button', { name: /20 May/ }).click();
     await expect(driver.main().getByText(new RegExp(settlementRef(existing.payout.id)))).toBeVisible();
 
     await driver.button('Create settlement').click();
@@ -349,11 +353,6 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
       driver.main().getByText('Choose a period that does not overlap an existing active settlement.'),
     ).toBeVisible();
     expect(driver.pathname()).toBe('/backoffice/seller-settlements/new');
-
-    await driver.field('Calendar month').fill('2026-03');
-    await expect(driver.main().getByText('No sales were recorded in this period.')).toBeVisible();
-    await driver.button('Create settlement').click();
-    await expect(driver.main().getByText('This period has EUR 0.00 in sales.')).toBeVisible();
 
     const { backendUrl } = getVerifyEnv();
     const conflictRes = await fetch(`${backendUrl}/seller-payouts`, {
@@ -497,8 +496,7 @@ test.describe('Backoffice seller settlements (Stage B)', () => {
     expect(inspected.organBalanceCents).toBe(1200);
 
     await driver.openCreate(`?organId=${sale.sellerOrganId}`);
-    await driver.button('Pick month').click();
-    await driver.field('Calendar month').fill('2026-06');
+    await driver.button('Whole month June 2026').click();
     await driver.button('Create settlement').click();
     await expect(driver.main().getByTestId('seller-settlement-detail-ready')).toBeVisible();
 
