@@ -1,7 +1,7 @@
 // Preloaded by verify only. Leave the SDK's webhook verifier untouched.
 const { createRequire } = process.getBuiltinModule('node:module');
 const { join } = process.getBuiltinModule('node:path');
-const Stripe = createRequire(join(process.cwd(), 'package.json'))('stripe');
+const Stripe = createRequire(join(__dirname, '../../backend/package.json'))('stripe');
 if (process.env.NODE_ENV !== 'test' || process.env.STRIPE_PRIVATE_KEY !== 'sk_test_sudosos_verify') {
   throw new Error('Synthetic verification keys required');
 }

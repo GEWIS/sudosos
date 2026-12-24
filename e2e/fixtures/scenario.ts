@@ -17,21 +17,62 @@ export interface VerifyEnvironment {
   posUrl: string;
   backofficeUrl: string;
   gewisdbStubUrl: string;
+  mailUrl: string;
+  noStripeUrl: string;
+  stripeProcessingFile: string;
+  scenarioUrl: string;
+  dataDir: string;
   proofDir: string;
 }
 
+let cachedWorkers: VerifyEnvironment[] | null = null;
+
+function workerPool(): VerifyEnvironment[] | null {
+  if (cachedWorkers !== null) return cachedWorkers;
+  const raw = process.env.VERIFY_WORKERS_JSON;
+  if (!raw) return null;
+  cachedWorkers = JSON.parse(raw) as VerifyEnvironment[];
+  return cachedWorkers;
+}
+
 export function getVerifyEnv(): VerifyEnvironment {
+  const pool = workerPool();
+  if (pool && pool.length > 0) {
+    const rawIndex = Number(process.env.TEST_PARALLEL_INDEX ?? '0');
+    const index = Number.isInteger(rawIndex) && rawIndex >= 0 ? rawIndex % pool.length : 0;
+    const entry = pool[index];
+    if (entry) return entry;
+  }
   return {
     backendUrl: process.env.VERIFY_BACKEND_URL ?? 'http://127.0.0.1:3100/v1',
     walletUrl: process.env.VERIFY_WALLET_URL ?? 'http://127.0.0.1:5373',
     posUrl: process.env.VERIFY_POS_URL ?? 'http://127.0.0.1:5374',
     backofficeUrl: process.env.VERIFY_BACKOFFICE_URL ?? 'http://127.0.0.1:5375/backoffice/',
     gewisdbStubUrl: process.env.VERIFY_GEWISDB_STUB_URL ?? '',
+    mailUrl: process.env.VERIFY_MAIL_URL ?? '',
+    noStripeUrl: process.env.VERIFY_NO_STRIPE ?? '',
+    stripeProcessingFile: process.env.VERIFY_STRIPE_PROCESSING_FILE ?? '',
+    scenarioUrl: process.env.VERIFY_SCENARIO_URL ?? '',
+    dataDir: process.env.VERIFY_DATA_DIR ?? path.join(backendDir, 'data'),
     proofDir: process.env.VERIFY_PROOF_DIR ?? path.join(e2eDir, 'proof', 'latest'),
   };
 }
 
 export async function runScenario<T>(args: string[]): Promise<T> {
+  const { scenarioUrl } = getVerifyEnv();
+  if (scenarioUrl) {
+    const response = await fetch(scenarioUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ args }),
+    });
+    const body = (await response.json()) as { ok?: boolean; payload?: T; error?: string };
+    if (!response.ok || body.ok !== true) {
+      throw new Error(body.error ?? `Scenario server failed for args: ${args.join(' ')}`);
+    }
+    return body.payload as T;
+  }
+
   const compiled = process.env.VERIFY_SCENARIO_JS;
   const [command, prefix] = compiled ? [process.execPath, [compiled]] : [tsNodeBin, ['-T', 'cli/scenario.ts']];
   const { stdout } = await execFileAsync(command, [...prefix, ...args], {

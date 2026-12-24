@@ -7,7 +7,7 @@ import {
   paymentApi,
   startCheckout,
 } from '../../drivers/backoffice-payment-requests-driver';
-import { loginLocalViaApi, loginMockViaApi, scenario } from '../../fixtures/scenario';
+import { getVerifyEnv, loginLocalViaApi, loginMockViaApi, scenario } from '../../fixtures/scenario';
 
 const TREASURER_PERMISSIONS = [
   'get:all:PaymentRequest:*',
@@ -557,7 +557,7 @@ test.describe('backoffice/payment-requests', () => {
     const annaToken = (await loginMockViaApi(anna.user.id)).token;
     const startedIntent = await startCheckout(started, annaToken);
     const busyIntent = await startCheckout(busy, annaToken);
-    await appendFile(process.env.VERIFY_STRIPE_PROCESSING_FILE ?? '', `${busyIntent}\n`);
+    await appendFile(getVerifyEnv().stripeProcessingFile, `${busyIntent}\n`);
 
     const driver = new BackofficePaymentRequestsDriver(page);
     await driver.signInMock(treasurer.user.id, `/backoffice/payment-requests/${started}`);
@@ -849,7 +849,7 @@ test.describe('backoffice/payment-requests', () => {
     page,
   }) => {
     await wide(page);
-    const noStripe = process.env.VERIFY_NO_STRIPE ?? '';
+    const noStripe = getVerifyEnv().noStripeUrl;
     expect(noStripe).not.toBe('');
     const treasurer = await arrangeTreasurer('pr-s11-treasurer@sudosos.test', 'PrEleven');
     await page.route('**/api/v1/**', async (route) => {

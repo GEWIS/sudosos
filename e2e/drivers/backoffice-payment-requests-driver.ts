@@ -119,7 +119,7 @@ export interface SentMail {
 }
 
 export async function mailsTo(email: string): Promise<SentMail[]> {
-  const response = await fetch(process.env.VERIFY_MAIL_URL ?? '');
+  const response = await fetch(getVerifyEnv().mailUrl);
   const messages = (await response.json()) as SentMail[];
   return messages.filter((message) => message.to.includes(email));
 }
