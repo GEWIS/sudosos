@@ -66,7 +66,7 @@ import {
   INVALID_PIN,
   ZERO_LENGTH_STRING,
 } from '../../../src/controller/request/validators/validation-errors';
-import { PaginatedUserResponse, UserResponse } from '../../../src/controller/response/user-response';
+import { PaginatedUserResponse, UserResponse, UserSearchResponse } from '../../../src/controller/response/user-response';
 import RoleResponse from '../../../src/controller/response/rbac/role-response';
 import {
   FinancialMutationResponse,
@@ -100,7 +100,7 @@ import sinon from 'sinon';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
 import {
-  ADMIN_USER, acceptCurrentTos, ensureProductionRoles, signTokenFor,
+  ensureProductionRoles, signTokenFor,
 } from '../../helpers/user-factory';
 import Dinero from 'dinero.js';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
@@ -6027,19 +6027,39 @@ describe('UserController', (): void => {
       });
     });
 
-    it('should return 200 for POS token', async () => {
+    it('should return 403 for a caller that may not charge others', async () => {
       const res = await request(ctx.app)
         .get('/users/recently-charged')
         .set('Authorization', `Bearer ${ctx.posToken}`);
-      expect(res.status).to.equal(200);
-      expect(res.body.records).to.be.an('array');
+      expect(res.status).to.equal(403);
     });
 
-    it('should return 403 for regular user token', async () => {
-      const res = await request(ctx.app)
-        .get('/users/recently-charged')
-        .set('Authorization', `Bearer ${ctx.userToken}`);
-      expect(res.status).to.equal(403);
+    it('should show an ordinary member only what is needed to pick a buyer', async () => {
+      await inUserContext(await (await UserFactory()).clone(3), async (member: User, accepted: User, notAccepted: User) => {
+        let transactionIds: number[] = [];
+        try {
+          await TermsOfServiceAcceptance.delete({ userId: notAccepted.id });
+          transactionIds = await chargeBuyers(member, [accepted, notAccepted]);
+
+          const res = await request(ctx.app)
+            .get('/users/recently-charged')
+            .set('Authorization', `Bearer ${await signTokenFor(member, ctx.tokenHandler)}`);
+          expect(res.status).to.equal(200);
+          expect(ctx.specification.validateModel('PaginatedUserSearchResponse', res.body, false, true).valid)
+            .to.be.true;
+
+          const records = res.body.records as UserSearchResponse[];
+          expect(new Map(records.map((u) => [u.id, u.acceptedToS]))).to.deep.equal(new Map([
+            [accepted.id, TermsOfServiceStatus.ACCEPTED],
+            [notAccepted.id, TermsOfServiceStatus.NOT_ACCEPTED],
+          ]));
+          records.forEach((u) => expect(u).to.not.have.any.keys(
+            'email', 'canGoIntoDebt', 'expiryDate', 'extensiveDataProcessing', 'latestTransaction',
+          ));
+        } finally {
+          if (transactionIds.length > 0) await AppDataSource.manager.delete(Transaction, transactionIds);
+        }
+      });
     });
 
     it('should return 400 for invalid take parameter', async () => {
@@ -6048,15 +6068,6 @@ describe('UserController', (): void => {
         .set('Authorization', `Bearer ${ctx.adminToken}`);
       expect(res.status).to.equal(400);
       expect(res.body.code).to.equal('INVALID_FILTER');
-    });
-
-    it('should return correct user shapes', async () => {
-      const spec = await Swagger.importSpecification();
-      const res = await request(ctx.app)
-        .get('/users/recently-charged')
-        .set('Authorization', `Bearer ${ctx.adminToken}`);
-      expect(res.status).to.equal(200);
-      (res.body.records as UserResponse[]).forEach((u) => verifyUserResponse(spec, u));
     });
 
     it('should respect the take query parameter', async () => {
@@ -6068,11 +6079,9 @@ describe('UserController', (): void => {
     });
 
     it('should paginate recently charged users and return the full count', async () => {
-      const cashier = await (await UserFactory(await ADMIN_USER())).get();
-      await acceptCurrentTos(cashier);
-      const cashierToken = await signTokenFor(cashier, ctx.tokenHandler);
       let transactionIds: number[] = [];
-      await inUserContext(await (await UserFactory()).clone(3), async (...buyers: User[]) => {
+      await inUserContext(await (await UserFactory()).clone(4), async (cashier: User, ...buyers: User[]) => {
+        const cashierToken = await signTokenFor(cashier, ctx.tokenHandler);
         try {
           transactionIds = await chargeBuyers(cashier, buyers);
 
@@ -6093,17 +6102,14 @@ describe('UserController', (): void => {
           expect(res.body._pagination).to.deep.equal({ take: 1, skip: 1, count: 3 });
         } finally {
           if (transactionIds.length > 0) await AppDataSource.manager.delete(Transaction, transactionIds);
-          await User.delete(cashier.id);
         }
       });
     });
 
     it('should exclude deleted buyers from records and count', async () => {
-      const cashier = await (await UserFactory(await ADMIN_USER())).get();
-      await acceptCurrentTos(cashier);
-      const cashierToken = await signTokenFor(cashier, ctx.tokenHandler);
       let transactionIds: number[] = [];
-      await inUserContext(await (await UserFactory()).clone(2), async (kept: User, deleted: User) => {
+      await inUserContext(await (await UserFactory()).clone(3), async (cashier: User, kept: User, deleted: User) => {
+        const cashierToken = await signTokenFor(cashier, ctx.tokenHandler);
         try {
           transactionIds = await chargeBuyers(cashier, [kept, deleted]);
           await User.update(deleted.id, { deleted: true });
@@ -6117,7 +6123,6 @@ describe('UserController', (): void => {
         } finally {
           await User.update(deleted.id, { deleted: false });
           if (transactionIds.length > 0) await AppDataSource.manager.delete(Transaction, transactionIds);
-          await User.delete(cashier.id);
         }
       });
     });

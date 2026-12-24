@@ -38,6 +38,7 @@ import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-inten
 import AuditLogEntry, { AuditAction, AuditEntityType } from '../../../src/entity/audit/audit-log-entry';
 import TerminalReaderClaim from '../../../src/entity/transactions/terminal/terminal-reader-claim';
 import User, { UserType } from '../../../src/entity/user/user';
+import { getTerminalPaymentRelation } from '../../../src/service/websocket/terminal-payment-relation-helper';
 import Config from '../../../src/config';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
@@ -1160,6 +1161,40 @@ describe('TerminalPaymentController', async (): Promise<void> => {
       expect(paymentIntentsCancelStub).to.be.calledOnceWith(
         terminalPayment!.stripePaymentIntent.stripeId,
       );
+    });
+
+    it('should keep the till related to a payment of a cashier after it is cancelled', async () => {
+      const tillUserId = ctx.validTransactionRequest.from;
+      const createRes = await request(ctx.app)
+        .post('/terminal-payments')
+        .set('Authorization', `Bearer ${ctx.barPosToken}`)
+        .send({ transaction: { ...ctx.validTransactionRequest, createdBy: ctx.adminUser.id } });
+      expect(createRes.status).to.equal(201);
+      const { id } = createRes.body;
+      expect(createRes.body.createdBy.id).to.equal(ctx.adminUser.id);
+
+      const cancelRes = await request(ctx.app)
+        .post(`/terminal-payments/${id}/cancel`)
+        .set('Authorization', `Bearer ${ctx.barPosToken}`);
+      expect(cancelRes.status).to.equal(200);
+
+      const getRes = await request(ctx.app)
+        .get(`/terminal-payments/${id}`)
+        .set('Authorization', `Bearer ${ctx.barPosToken}`);
+      expect(getRes.status).to.equal(200);
+      expect(getRes.body.state).to.equal(TerminalPaymentState.CANCELLED);
+      // The WebSocket room checks the relation again before it delivers the cancelled event.
+      expect(await getTerminalPaymentRelation(tillUserId, id)).to.equal('own');
+
+      const otherTillRes = await request(ctx.app)
+        .get(`/terminal-payments/${id}`)
+        .set('Authorization', `Bearer ${ctx.selfServiceToken}`);
+      expect(otherTillRes.status).to.equal(403);
+      expect(await getTerminalPaymentRelation(ctx.selfServicePos.userId, id)).to.equal('all');
+
+      const { stripePaymentIntent } = await TerminalPayment.findOneByOrFail({ id });
+      await TerminalPayment.delete(id);
+      await StripePaymentIntent.delete(stripePaymentIntent.id);
     });
 
     it('should return HTTP 200 if the POS user cancels their own terminal payment', async () => {

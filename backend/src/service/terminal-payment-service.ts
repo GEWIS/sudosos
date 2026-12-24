@@ -106,6 +106,7 @@ const TERMINAL_PAYMENT_RELATIONS: FindOptionsRelations<TerminalPayment> = {
   transfer: true,
   stripePaymentIntent: { paymentIntentStatuses: true },
   createdBy: true,
+  from: true,
 };
 
 export default class TerminalPaymentService extends WithManager {
@@ -253,8 +254,8 @@ export default class TerminalPaymentService extends WithManager {
   /**
    * Determine whether the given user is connected to the TerminalPayment with
    * the given ID:
-   *   - `own` if they created it, or are the buyer or creator of its
-   *     transaction
+   *   - `own` if they created it, it is booked on them, or they are the buyer
+   *     or creator of its final transaction
    *   - `all` otherwise, and when the TerminalPayment does not exist
    * @param id - Database ID of the TerminalPayment, which does not have to exist.
    * @param userId - ID of the user whose relation to it is being determined.
@@ -302,6 +303,7 @@ export default class TerminalPaymentService extends WithManager {
           stripePaymentIntent,
           temporaryTransaction: savedTmpTransaction,
           createdBy: savedTmpTransaction.createdBy,
+          from: savedTmpTransaction.from,
         } as TerminalPayment);
         await new AuditService(manager).log(actor, {
           action: AuditAction.TERMINAL_PAYMENT_CREATE,
