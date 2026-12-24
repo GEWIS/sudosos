@@ -116,13 +116,16 @@ export interface UserWithIndex extends PointOfSaleAssociateResponse {
 }
 
 /**
- * API Response describing who is associated with a `point of sale`: its owner, the owner's
- * organ members, and the cashier users (users holding at least one of the POS's cashier roles).
+ * API Response describing who is associated with a `point of sale`: the organ that owns it
+ * and the users who may ring up a sale for someone else on it.
  * @typedef {object} PointOfSaleAssociateUsersResponse
- * @property {PointOfSaleAssociateResponse} owner.required - Owner of the POS
- * @property {Array<UserWithIndex>} ownerMembers.required - Members that belong to the owner with stable indices
- * @property {Array<PointOfSaleAssociateResponse>} cashiers.required - Users that belong to at least one
- * cashier role of this point of sale
+ * @property {PointOfSaleAssociateResponse} owner.required - The organ that owns the POS, always
+ * included; it identifies the owner and is not itself a seller
+ * @property {Array<UserWithIndex>} ownerMembers.required - Active, non-deleted members of the
+ * owning organ who accepted the current terms of service when required, with stable indices
+ * @property {Array<PointOfSaleAssociateResponse>} cashiers.required - Active, non-deleted users
+ * authorised to sell through the POS's cashier roles who accepted the current terms of service
+ * when required
  */
 export interface PointOfSaleAssociateUsersResponse {
   owner: PointOfSaleAssociateResponse,

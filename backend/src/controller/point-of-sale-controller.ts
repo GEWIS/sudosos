@@ -478,12 +478,12 @@ export default class PointOfSaleController extends BaseController {
 
   /**
    * GET /points-of-sale/{id}/associates
-   * @summary Returns a Point of Sale's associate users
+   * @summary Returns the users who may sell on a Point of Sale
    * @operationId getPointOfSaleAssociates
    * @tags pointsOfSale - Operations of the point of sale controller
-   * @param {integer} id.path.required - The id of the Point of Sale of which to get the associate users.
+   * @param {integer} id.path.required - The id of the Point of Sale of which to get the eligible sellers.
    * @security JWT
-   * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, owner members and cashiers of the Point of Sale
+   * @return {PointOfSaleAssociateUsersResponse} 200 - The owner, eligible owner members and eligible cashiers of the Point of Sale
    * @return {PointOfSaleErrorResponse} 404 - Not found error
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
@@ -499,13 +499,8 @@ export default class PointOfSaleController extends BaseController {
         return;
       }
 
-      const { pointOfSale: pos, ownerMembers: organMemberships } = associates;
+      const { pointOfSale: pos, ownerMembers: organMemberships, cashiers } = associates;
       const { owner } = pos;
-
-      // Cashiers have no membership index, unlike owner members.
-      const [cashierUsers] = await new UserService().getUsers({
-        assignedRoleIds: pos.cashierRoles.map((r) => r.id),
-      });
 
       const canSeeEmail = await this.roleManager.can(req.token.roles, 'get', 'all', 'User', ['email']);
       const asAssociate = (user: User): PointOfSaleAssociateResponse => ({
@@ -516,7 +511,7 @@ export default class PointOfSaleController extends BaseController {
       const response: PointOfSaleAssociateUsersResponse = {
         owner: asAssociate(owner),
         ownerMembers: organMemberships.map((om) => ({ ...asAssociate(om.user), index: om.index })),
-        cashiers: cashierUsers.map(asAssociate),
+        cashiers: cashiers.map(asAssociate),
       };
       res.json(response);
     } catch (error) {
