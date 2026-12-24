@@ -7,11 +7,9 @@ import { formatDate, formatUserName, moneyLocale, sumCents } from '../../hooks/d
 import { Amount } from '../shared/Amount';
 import { DebtListCard, type DebtColumn, type DebtListState } from '../shared/DebtListCard';
 import { NameSearch } from '../shared/NameSearch';
-import { ReportedMark, ReportedReason } from '../shared/ReportedMark';
+import { ReportedMark } from '../shared/ReportedMark';
 import type { DebtTabProps } from '../shared/tab-props';
 import { PersonName } from './PersonName';
-
-const HANDED_OUT_PAGE_SIZE = 20;
 
 export interface HandedOutCostsCardProps extends DebtTabProps {
   state: DebtListState;
@@ -106,6 +104,9 @@ export function HandedOutCostsCard({
     <DebtListCard
       actions={
         <>
+          <p className="sr-only" id={reasonId}>
+            {t('common.reported.reason')}
+          </p>
           <NameSearch onChange={(name) => onSearchChange({ name })} value={search.name} />
           <Button
             disabled={!filtered}
@@ -127,20 +128,7 @@ export function HandedOutCostsCard({
           : 'administrativeCosts.handedOut.empty',
       )}
       errorMessage={t('administrativeCosts.handedOut.loadError')}
-      fill={false}
-      footer={
-        canDelete && state === 'loaded' && fees.some(({ reported }) => reported) ? (
-          <ReportedReason id={reasonId} />
-        ) : undefined
-      }
       onRetry={onRetry}
-      paging={{
-        page: search.page,
-        pageSize: HANDED_OUT_PAGE_SIZE,
-        onPageChange: (page) => onSearchChange({ page }),
-      }}
-      onSortChange={(sort) => onSearchChange({ sort })}
-      sort={search.sort}
       rowContent="control"
       rows={fees}
       state={state}
@@ -148,6 +136,7 @@ export function HandedOutCostsCard({
         count: fees.length,
         amount: formatMoney(sumCents(fees.map(({ amount }) => amount)), locale),
       })}
+      tab={{ search, onSearchChange }}
       testId="administrative-costs-handed-out"
       title={t('administrativeCosts.handedOut.title')}
     />

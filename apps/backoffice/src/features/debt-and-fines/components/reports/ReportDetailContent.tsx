@@ -16,7 +16,8 @@ import { Ban, Download, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackofficeBreadcrumb } from '../../../../layouts/BackofficeBreadcrumb';
-import { REPORT_TAB, type DebtTab } from '../../hooks/access.pure';
+import { REPORT_SCREEN } from '../../hooks/access.pure';
+import { useScreenCrumb } from '../../hooks/useScreenCrumb';
 import {
   formatDate,
   formatDateTime,
@@ -50,10 +51,6 @@ export type ReportDetailContentProps =
   | { state: 'notFound' | 'noAccess'; kind: DebtReportKind }
   | { state: 'failed'; kind: DebtReportKind; onRetry: () => void };
 
-function reportsCrumb(label: string, tab: DebtTab) {
-  return { label, to: '/debt-and-fines', search: { tab } };
-}
-
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid content-start gap-0.5">
@@ -83,6 +80,7 @@ function ReportPage({
   const [error, setError] = useState<DebtErrorKey | null>(null);
   const number = formatReportNumber(kind, reportId);
   const cancelled = Boolean(report?.cancelledAt);
+  const crumb = useScreenCrumb(REPORT_SCREEN[kind], 'reports');
 
   function showDialog(next: 'edit' | 'cancel' | null) {
     setError(null);
@@ -105,10 +103,7 @@ function ReportPage({
       data-testid={report ? 'report-detail' : 'report-detail-loading'}
     >
       <div className="grid gap-2">
-        <BackofficeBreadcrumb
-          current={number}
-          fallback={reportsCrumb(t(`tabs.${REPORT_TAB[kind]}`), REPORT_TAB[kind])}
-        />
+        <BackofficeBreadcrumb current={number} fallback={crumb} />
         <PageHeader
           actions={
             report?.cancelledAt ? (
@@ -242,10 +237,8 @@ function ReportPage({
 
 export function ReportDetailContent(props: ReportDetailContentProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines' });
+  const crumb = useScreenCrumb(REPORT_SCREEN[props.kind], 'reports');
   if (props.state === 'report') return <ReportPage {...props} />;
-
-  const tab = REPORT_TAB[props.kind];
-  const crumb = reportsCrumb(t(`tabs.${tab}`), tab);
   return (
     <div className="grid gap-4">
       <BackofficeBreadcrumb current={t(`reports.detail.title.${props.kind}`)} fallback={crumb} />
@@ -264,7 +257,7 @@ export function ReportDetailContent(props: ReportDetailContentProps) {
             <EmptyState
               action={
                 <Button asChild variant="outline">
-                  <Link search={crumb.search as never} to="/debt-and-fines">
+                  <Link search={crumb.search as never} to={crumb.to}>
                     {t('reports.detail.backToList')}
                   </Link>
                 </Button>

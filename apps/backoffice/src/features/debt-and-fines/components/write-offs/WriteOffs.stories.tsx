@@ -28,8 +28,8 @@ const meta: Meta<typeof WriteOffsCard> = {
   args: {
     state: 'loaded',
     writeOffs: WRITE_OFFS,
-    search: parseDebtSearch({ tab: 'write-offs' }),
-    trail: [{ label: 'Write-offs', to: '/debt-and-fines' }],
+    search: parseDebtSearch({ tab: 'history' }),
+    trail: [{ label: 'Write-offs', to: '/write-offs' }],
     onSearchChange: fn(),
     onRetry: fn(),
     onOpen: fn(),
@@ -134,14 +134,12 @@ export const Confirmation: Story = {
 const inactiveArgs: InactiveDebtorsCardProps = {
   state: 'loaded',
   debtors: [CAS, makeDebtor(1, 'Tess', -500, { active: false })],
-  page: 1,
-  sort: undefined,
-  onSortChange: fn(),
+  search: parseDebtSearch({ tab: 'inactive' }),
+  onSearchChange: fn(),
   ownUserId: 1,
   canOpenUser: true,
   canWriteOff: true,
   trail: [],
-  onPageChange: fn(),
   onRetry: fn(),
   onWriteOff: fn(),
 };

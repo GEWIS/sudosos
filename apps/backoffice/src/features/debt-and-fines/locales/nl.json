@@ -1,14 +1,20 @@
 {
-  "nav": "Schulden & boetes",
-  "title": "Schulden & boetes",
-  "noAccess": {
-    "title": "Geen toegang tot schulden & boetes",
-    "description": "Je account mag geen schulden, boetes, afschrijvingen of administratiekosten bekijken."
-  },
-  "tabs": {
-    "fines": "Boetes",
+  "screens": {
+    "debt-and-fines": "Schulden & boetes",
     "write-offs": "Afschrijvingen",
     "administrative-costs": "Administratiekosten"
+  },
+  "noAccess": {
+    "title": "Geen toegang tot {{screen}}",
+    "description": "Je account mag deze pagina niet bekijken."
+  },
+  "tabs": {
+    "debtors": "Actieve schuldenaren",
+    "rounds": "Boeterondes",
+    "reports": "Rapporten",
+    "inactive": "Inactieve schuldenaren",
+    "history": "Eerdere afschrijvingen",
+    "handed-out": "Uitgedeeld"
   },
   "common": {
     "retry": "Probeer opnieuw",
@@ -105,8 +111,8 @@
       "allTypes": "Alle accounttypes",
       "members": "Leden",
       "localUsers": "Lokale gebruikers",
-      "hasFine": "Heeft onbetaalde boetes",
-      "hideSmall": "Verberg schulden onder €5"
+      "hasFine": "Onbetaalde boetes",
+      "hideSmall": "Verberg onder €5"
     },
     "empty": "Geen actief account heeft schuld.",
     "noMatches": "Geen actieve schuldenaar past bij deze filters.",
@@ -330,9 +336,6 @@
   },
   "administrativeCosts": {
     "start": "Administratiekosten starten",
-    "waiting": "{{notification}} voor een notificatie, {{handout}} om uit te delen ({{amount}})",
-    "nobodyWaiting": "Er zijn nu geen notificaties of kosten om uit te delen.",
-    "waitingLoadError": "Kon de wachtende accounts niet laden.",
     "wizard": {
       "steps": {
         "notification": "Notificatie",
@@ -429,6 +432,8 @@
     }
   },
   "reports": {
+    "summary_one": "{{count}} rapport",
+    "summary_other": "{{count}} rapporten",
     "listTitle": {
       "fines": "Boeterapporten",
       "administrativeCosts": "Rapporten administratiekosten"

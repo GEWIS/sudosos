@@ -1,14 +1,20 @@
 {
-  "nav": "Debt & fines",
-  "title": "Debt & fines",
-  "noAccess": {
-    "title": "No access to debt & fines",
-    "description": "Your account has no permission to see debts, fines, write-offs or administrative costs."
-  },
-  "tabs": {
-    "fines": "Fines",
+  "screens": {
+    "debt-and-fines": "Debt & fines",
     "write-offs": "Write-offs",
     "administrative-costs": "Administrative costs"
+  },
+  "noAccess": {
+    "title": "No access to {{screen}}",
+    "description": "Your account has no permission to see this page."
+  },
+  "tabs": {
+    "debtors": "Active debtors",
+    "rounds": "Fine rounds",
+    "reports": "Reports",
+    "inactive": "Inactive debtors",
+    "history": "Past write-offs",
+    "handed-out": "Handed out"
   },
   "common": {
     "retry": "Try again",
@@ -330,9 +336,6 @@
   },
   "administrativeCosts": {
     "start": "Start administrative costs",
-    "waiting": "{{notification}} to notify, {{handout}} for the handout ({{amount}})",
-    "nobodyWaiting": "Nobody needs a notification or a handout now.",
-    "waitingLoadError": "Could not load waiting accounts.",
     "wizard": {
       "steps": {
         "notification": "Notification",
@@ -429,6 +432,8 @@
     }
   },
   "reports": {
+    "summary_one": "{{count}} report",
+    "summary_other": "{{count}} reports",
     "listTitle": {
       "fines": "Fine reports",
       "administrativeCosts": "Administrative cost reports"

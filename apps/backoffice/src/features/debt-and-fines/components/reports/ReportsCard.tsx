@@ -3,7 +3,7 @@ import { Badge } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
+import { breadcrumbLinkState } from '../../../../layouts/breadcrumb.pure';
 import {
   formatDate,
   formatPeriod,
@@ -13,19 +13,13 @@ import {
 import { REPORT_ROUTE } from '../../hooks/report-form.pure';
 import { Amount } from '../shared/Amount';
 import { DebtListCard, type DebtColumn, type DebtListState } from '../shared/DebtListCard';
+import type { DebtTabProps } from '../shared/tab-props';
 
-const REPORTS_PAGE_SIZE = 5;
-
-export interface ReportsCardProps {
+export interface ReportsCardProps extends DebtTabProps {
   state: DebtListState;
   kind: DebtReportKind;
   reports: readonly DebtReport[];
-  page: number;
-  sort: string | undefined;
-  trail: readonly BreadcrumbCrumb[];
   actions?: ReactNode;
-  onPageChange: (page: number) => void;
-  onSortChange: (sort: string) => void;
   onRetry: () => void;
   onOpenReport: (reportId: number) => void;
 }
@@ -34,12 +28,10 @@ export function ReportsCard({
   state,
   kind,
   reports,
-  page,
-  sort,
+  search,
   trail,
   actions,
-  onPageChange,
-  onSortChange,
+  onSearchChange,
   onRetry,
   onOpenReport,
 }: ReportsCardProps) {
@@ -140,15 +132,12 @@ export function ReportsCard({
       defaultSort="-number"
       emptyMessage={t(`table.empty.${kind}`)}
       errorMessage={t('table.loadError')}
-      fill={false}
       onRetry={onRetry}
       onRowClick={(report) => onOpenReport(report.id)}
-      onSortChange={onSortChange}
-      paging={{ page, pageSize: REPORTS_PAGE_SIZE, onPageChange }}
       rows={reports}
-      skeletonRows={3}
-      sort={sort}
       state={state}
+      summary={t('summary', { count: reports.length })}
+      tab={{ search, onSearchChange }}
       testId="debt-reports"
       title={t(`listTitle.${kind}`)}
     />

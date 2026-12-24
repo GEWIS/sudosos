@@ -91,6 +91,8 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 ## Debt and fines (`apps/backoffice`, `packages/api`)
 
+- **Debts have three screens with one table per tab.** One workspace stacked up to three tables per tab, which cannot fit a 1280 x 800 window. `DebtScreen` holds the header, tabs, URL state and `data-viewport-fit` for all three, and `DebtListCard` takes the tab's search, so each list has the same `sort`, `page` and `pageSize` (`components/shared/DebtScreen.tsx`, `components/shared/DebtListCard.tsx`).
+- **The reason a reported cost cannot be deleted is only read out.** Every such row already shows "In a report", so a line under the table only cost space. The disabled button keeps the full reason as its description for screen readers (`components/administrative-costs/HandedOutCostsCard.tsx`).
 - **The default previous date keeps its exact time.** The input shows minutes, but the server refuses a round whose `referenceDate` is even a second before the newest one. While the field still shows the default, the wizard sends the newest round's exact `createdAt` (`hooks/fine-round.pure.ts`).
 - **The confirm step uses the people as reviewed.** The candidate lists refetch on focus, so a live list could fine someone the treasurer never saw. Going back to the review shows fresh numbers (`views/FineRoundWizardView.tsx`).
 - **A lost answer is not a failure.** A dropped connection, a 502 or a 504 does not say whether the round was handed out, so the wizard says so and links to the list. Any other error means nothing was handed out (`debtErrorKey` in `hooks/debt.pure.ts`).

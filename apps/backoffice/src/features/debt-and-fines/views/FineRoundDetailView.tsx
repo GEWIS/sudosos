@@ -9,12 +9,12 @@ import {
 } from '@sudosos/api';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useBackofficeBreadcrumbTrail } from '../../../layouts/BackofficeBreadcrumb';
 import { crumbKey } from '../../../layouts/breadcrumb.pure';
 import { FineRoundDetailContent } from '../components/fine-rounds/FineRoundDetailContent';
 import { debtErrorKey, parseId } from '../hooks/debt.pure';
 import { readFineRoundOutcome } from '../hooks/fine-round.pure';
+import { useScreenCrumb } from '../hooks/useScreenCrumb';
 
 const DETAIL_ROUTE = '/debt-and-fines/fine-rounds/$handoutId';
 
@@ -28,12 +28,11 @@ export function FineRoundDetailView() {
 }
 
 function FineRoundDetail({ id }: { id: number }) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'debt-and-fines.fineRounds' });
   const { can } = useSession();
   const navigate = useNavigate();
   const params = { handoutId: String(id) };
   const trail = useBackofficeBreadcrumbTrail(
-    { label: t('title'), to: '/debt-and-fines', search: { tab: 'fines' } },
+    useScreenCrumb('debt-and-fines', 'rounds'),
     crumbKey({ to: DETAIL_ROUTE, params }),
   );
   const outcome = readFineRoundOutcome(useLocation({ select: (location) => location.state }));
@@ -73,7 +72,7 @@ function FineRoundDetail({ id }: { id: number }) {
     }
     await navigate({
       to: '/debt-and-fines',
-      search: { tab: 'fines' } as never,
+      search: { tab: 'rounds' } as never,
       replace: true,
     });
     return true;

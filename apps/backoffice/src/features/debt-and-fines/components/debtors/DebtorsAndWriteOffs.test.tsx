@@ -4,9 +4,9 @@ import { act, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DebtTabProps } from '../shared/tab-props';
+import { InactiveDebtorsTab } from '../write-offs/InactiveDebtorsTab';
 import { WriteOffsTab } from '../write-offs/WriteOffsTab';
-import { FinesTab } from '../fines/FinesTab';
-import { makeRound } from '../fine-rounds/test-kit';
+import { ActiveDebtorsTab } from './ActiveDebtorsTab';
 import {
   ANNA,
   BRAM,
@@ -130,10 +130,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('FinesTab', () => {
+describe('ActiveDebtorsTab', () => {
   it('lists only active debtors with the filters of the URL and shows fines minus waivers', async () => {
     startServer(() => page([ANNA]));
-    await open(FinesTab, TREASURER, '/debt-and-fines?type=MEMBER&hasFine=true&page=1');
+    await open(ActiveDebtorsTab, TREASURER, '/debt-and-fines?type=MEMBER&hasFine=true&page=1');
     await shows('Anna Berg');
     const { query } = calls[0]!;
     expect(query.getAll('userTypes')).toEqual(['MEMBER']);
@@ -145,7 +145,7 @@ describe('FinesTab', () => {
 
   it('shows the last page when the page is past the end', async () => {
     startServer(() => page([ANNA]));
-    await open(FinesTab, TREASURER, '/debt-and-fines?page=4');
+    await open(ActiveDebtorsTab, TREASURER, '/debt-and-fines?page=4');
     await shows('Anna Berg');
     await shows('Page 1 of 1 (1 total)');
   });
@@ -155,7 +155,7 @@ describe('FinesTab', () => {
       makeDebtor(50 + index, `Piet${index}`, -2000 - index),
     );
     startServer(() => page([...others, makeDebtor(13, 'Aad', -100)]));
-    const router = await open(FinesTab);
+    const router = await open(ActiveDebtorsTab);
     await shows('Piet19 Berg');
     expect(document.body.textContent).not.toContain('Aad Berg');
     await click('button', 'Name');
@@ -168,29 +168,12 @@ describe('FinesTab', () => {
     expect(document.body.textContent).not.toContain('Aad Berg');
   });
 
-  it('pages the rounds without moving the debtors', async () => {
-    const rounds = Array.from({ length: 12 }, (_, index) => makeRound(index + 1, []));
-    const replies: Record<string, object> = {
-      '/fines/handouts': page(rounds as never),
-      '/fines/reports': page([]),
-    };
-    startServer(({ path }) => replies[path] ?? page([ANNA]));
-    const router = await open(FinesTab, [...TREASURER, 'get:Fine'], '/debt-and-fines?page=2');
-    await shows('Page 1 of 3 (12 total)');
-    await act(async () =>
-      document
-        .querySelector<HTMLElement>('nav[aria-label="Fine rounds"] button:last-child')!
-        .click(),
-    );
-    await until(() => expect(router.state.location.search).toEqual({ page: '2', roundsPage: '2' }));
-  });
-
   it('hides the actions, selection and name links without the grants', async () => {
     startServer(() => page([ANNA]));
-    await open(FinesTab, ['get:Balance']);
+    await open(ActiveDebtorsTab, ['get:Balance']);
     await shows('Anna Berg');
     expect(document.querySelector('[role="checkbox"]')).toBeNull();
-    expect(document.querySelector('[data-testid="fines-actions"]')).toBeNull();
+    expect(element('button', 'Email 1 debtor')).toBeUndefined();
     expect(element('link', 'Anna Berg')).toBeUndefined();
     expect(calls.every(({ path }) => path === '/balances/all')).toBe(true);
   });
@@ -201,7 +184,7 @@ describe('FinesTab', () => {
     startServer(({ method }) =>
       method === 'POST' ? new Response(null, { status: 204 }) : page([ANNA, BRAM, ...others, dora]),
     );
-    await open(FinesTab);
+    await open(ActiveDebtorsTab);
     await click('checkbox', 'Select Anna Berg');
     await click('button', 'Next');
     await click('checkbox', 'Select Dora Berg');
@@ -222,7 +205,7 @@ describe('FinesTab', () => {
     startServer(({ method }) =>
       method === 'POST' ? new Response(null, { status: 204 }) : page([ANNA, BRAM]),
     );
-    await open(FinesTab, TREASURER, '/debt-and-fines?hasFine=true');
+    await open(ActiveDebtorsTab, TREASURER, '/debt-and-fines?hasFine=true');
     await click('button', 'Email all 2 debtors');
     expect(dialog()?.textContent).toContain('This goes to every active debtor in the list');
     await act(async () => dialogButton('Send email')!.click());
@@ -243,7 +226,7 @@ describe('FinesTab', () => {
             makeDebtor(34, 'Cent', -1),
           ]),
     );
-    const router = await open(FinesTab);
+    const router = await open(ActiveDebtorsTab);
     await click('checkbox', 'Select Cent Berg');
     await act(async () =>
       [...document.querySelectorAll('label')]
@@ -262,7 +245,7 @@ describe('FinesTab', () => {
 
   it('forgets the selection when a filter changes', async () => {
     startServer(() => page([ANNA]));
-    await open(FinesTab);
+    await open(ActiveDebtorsTab);
     await click('checkbox', 'Select Anna Berg');
     expect(element('button', 'Email 1 selected debtor')).toBeDefined();
     await act(async () => document.querySelector<HTMLElement>('[role="switch"]')!.click());
@@ -273,9 +256,7 @@ describe('FinesTab', () => {
   });
 });
 
-describe('WriteOffsTab', () => {
-  const path = '/debt-and-fines?tab=write-offs';
-
+describe('InactiveDebtorsTab', () => {
   it('writes off an inactive debtor after the checkbox, never the signed-in user', async () => {
     let writtenOff = false;
     startServer(({ method, path: asked }) => {
@@ -283,10 +264,10 @@ describe('WriteOffsTab', () => {
         writtenOff = true;
         return makeWriteOff(7, 'Cas', 4800);
       }
-      if (asked === '/write-offs') return page([]);
+      expect(asked).toBe('/balances/all');
       return page(writtenOff ? [OWN_ROW] : [CAS, OWN_ROW]);
     });
-    await open(WriteOffsTab, ['get:WriteOff', 'create:WriteOff', 'get:Balance'], path);
+    await open(InactiveDebtorsTab, ['create:WriteOff'], '/write-offs');
     await click('button', 'Write off debt of Cas Berg');
     expect(calls.find((call) => call.path === '/balances/all')!.query.get('active')).toBe('false');
     expect(element('button', 'Write off debt of Tess Berg')).toBeUndefined();
@@ -303,15 +284,13 @@ describe('WriteOffsTab', () => {
     });
     expect(dialog()).toBeNull();
     await until(() => expect(element('button', 'Write off debt of Cas Berg')).toBeUndefined());
-    expect(element('link', 'Open the write-off')?.getAttribute('href')).toBe(
-      '/debt-and-fines/write-offs/7',
-    );
+    expect(element('link', 'Open the write-off')?.getAttribute('href')).toBe('/write-offs/7');
     expect(calls.filter((call) => call.path.startsWith('/users'))).toEqual([]);
   });
 
   it('keeps the dialog open and explains a pending top-up', async () => {
     startServer(({ method }) => (method === 'GET' ? page([CAS]) : fail(409, 'DEPOSIT_PENDING')));
-    await open(WriteOffsTab, ['get:WriteOff', 'create:WriteOff', 'get:Balance'], path);
+    await open(InactiveDebtorsTab, ['create:WriteOff'], '/write-offs');
     await click('button', 'Write off debt of Cas Berg');
     await click('checkbox', 'I understand this cannot be undone');
     await act(async () => dialogButton('Write off debt')!.click());
@@ -320,25 +299,24 @@ describe('WriteOffsTab', () => {
     );
   });
 
-  it('shows only past write-offs without the balance grant, and sends whole Amsterdam days', async () => {
+  it('hides the action when the user may not write off', async () => {
+    startServer(() => page([CAS]));
+    await open(InactiveDebtorsTab, ['get:WriteOff'], '/write-offs');
+    await shows('Cas Berg');
+    expect(element('button', 'Write off debt of Cas Berg')).toBeUndefined();
+  });
+});
+
+describe('WriteOffsTab', () => {
+  const path = '/write-offs?tab=history';
+
+  it('sends whole Amsterdam days', async () => {
     startServer(() => page([makeWriteOff(7, 'Cas', 4800)]));
-    await open(
-      WriteOffsTab,
-      ['get:WriteOff', 'create:WriteOff'],
-      `${path}&from=2026-01-01&till=2026-01-31`,
-    );
+    await open(WriteOffsTab, ['get:WriteOff'], `${path}&from=2026-01-01&till=2026-01-31`);
     await shows('SDS-WR-0007');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.query.get('fromDate')).toBe('2025-12-31T23:00:00.000Z');
     expect(calls[0]!.query.get('tillDate')).toBe('2026-01-31T23:00:00.000Z');
-    expect(document.body.textContent).not.toContain('Inactive debtors');
-  });
-
-  it('shows inactive debtors without the action when the user may not write off', async () => {
-    startServer(({ path: asked }) => page(asked === '/balances/all' ? [CAS] : []));
-    await open(WriteOffsTab, ['get:WriteOff', 'get:Balance'], path);
-    await shows('Cas Berg');
-    expect(element('button', 'Write off debt of Cas Berg')).toBeUndefined();
   });
 
   it('downloads the PDF of the chosen person from the list and explains a failure', async () => {
@@ -354,17 +332,11 @@ describe('WriteOffsTab', () => {
     expect(calls.filter(({ path: asked }) => asked.includes('/pdf')).map((c) => c.path)).toEqual([
       '/write-offs/8/pdf/download',
     ]);
-    expect(router.state.location.pathname).toBe('/debt-and-fines');
+    expect(router.state.location.pathname).toBe('/write-offs');
   });
 
   it('finds past write-offs by name', async () => {
-    startServer(({ path }) =>
-      page(
-        path === '/balances/all'
-          ? []
-          : [makeWriteOff(7, 'Cas', 4800), makeWriteOff(8, 'Gert', 2000)],
-      ),
-    );
+    startServer(() => page([makeWriteOff(7, 'Cas', 4800), makeWriteOff(8, 'Gert', 2000)]));
     const router = await open(WriteOffsTab, TREASURER, path);
     await shows('2 write-offs, €68,00 in total');
     await type(document.querySelector('input[aria-label="Search by name"]')!, 'gert');
@@ -376,7 +348,7 @@ describe('WriteOffsTab', () => {
 
 describe('WriteOffDetailView', () => {
   const detail = (grants: readonly Grant[], id = '7') =>
-    open(WriteOffsTab, grants, `/debt-and-fines/write-offs/${id}`);
+    open(WriteOffsTab, grants, `/write-offs/${id}`);
 
   it('shows the write-off, links the transfer only with the grant and explains a failed PDF', async () => {
     startServer(({ path }) =>

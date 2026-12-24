@@ -104,9 +104,7 @@ export function CostsDoneStep({
         {handout ? <HandoutOutcome handout={handout} /> : null}
         <div className="flex justify-end">
           <Button asChild>
-            <Link search={{ tab: 'administrative-costs' } as never} to="/debt-and-fines">
-              {t('wizard.backToList')}
-            </Link>
+            <Link to="/administrative-costs">{t('wizard.backToList')}</Link>
           </Button>
         </div>
       </CardContent>

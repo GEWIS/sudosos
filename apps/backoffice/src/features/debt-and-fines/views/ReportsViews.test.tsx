@@ -6,6 +6,7 @@ import {
   setTokenInStorage,
   SudososApiProvider,
   type AuthenticationResponse,
+  type DebtReportKind,
 } from '@sudosos/api';
 import {
   createMemoryHistory,
@@ -14,7 +15,6 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
-  useNavigate,
   useSearch,
 } from '@tanstack/react-router';
 import { act } from 'react';
@@ -22,8 +22,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { euros, MARCH, reportsI18n } from '../components/reports/report-fixtures';
-import { ReportsSection } from '../components/reports/ReportsSection';
-import { parseDebtSearch, toDebtSearchParams } from '../hooks/search.pure';
+import { ReportsTab } from '../components/reports/ReportsTab';
+import { parseDebtSearch } from '../hooks/search.pure';
 import { ReportDetailView } from './ReportDetailView';
 
 const ADA = { id: 1, firstName: 'Ada', lastName: 'Treasurer' };
@@ -53,9 +53,15 @@ const STORED = {
 };
 
 const KINDS = [
-  { kind: 'fines', path: '/fines', figures: FINES, total: '€8,00', number: 'SDS-FR-0012' },
   {
-    kind: 'administrative-costs',
+    screen: '/debt-and-fines',
+    path: '/fines',
+    figures: FINES,
+    total: '€8,00',
+    number: 'SDS-FR-0012',
+  },
+  {
+    screen: '/administrative-costs',
     path: '/inactive-administrative-costs',
     figures: FEES,
     total: '€14,00',
@@ -133,24 +139,9 @@ function session(grants: Record<string, readonly string[]>): AuthenticationRespo
 const ALL = ['get', 'create', 'update', 'notify', 'delete'];
 const TREASURER = { Fine: ALL, InactiveAdministrativeCost: ALL };
 
-function ReportsPage() {
-  const navigate = useNavigate();
+function ReportsPage({ kind }: { kind: DebtReportKind }) {
   const search = parseDebtSearch(useSearch({ strict: false }) as Record<string, unknown>);
-  const kind = search.tab === 'administrative-costs' ? 'administrativeCosts' : 'fines';
-  const trail = [{ label: 'Fines', to: '/debt-and-fines' }];
-  return (
-    <ReportsSection
-      kind={kind}
-      onSearchChange={(patch) =>
-        void navigate({
-          to: '/debt-and-fines',
-          search: toDebtSearchParams({ ...search, page: 1, ...patch }) as never,
-        })
-      }
-      search={search}
-      trail={trail}
-    />
-  );
+  return <ReportsTab kind={kind} onSearchChange={() => {}} search={search} trail={[]} />;
 }
 
 async function open(path: string, grants: Record<string, readonly string[]> = TREASURER) {
@@ -161,9 +152,10 @@ async function open(path: string, grants: Record<string, readonly string[]> = TR
     createRoute({ getParentRoute: () => rootRoute, path: routePath, component });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      route('/debt-and-fines', ReportsPage),
-      route('/debt-and-fines/reports/fines/$reportId', () => <ReportDetailView kind="fines" />),
-      route('/debt-and-fines/reports/administrative-costs/$reportId', () => (
+      route('/debt-and-fines', () => <ReportsPage kind="fines" />),
+      route('/administrative-costs', () => <ReportsPage kind="administrativeCosts" />),
+      route('/debt-and-fines/reports/$reportId', () => <ReportDetailView kind="fines" />),
+      route('/administrative-costs/reports/$reportId', () => (
         <ReportDetailView kind="administrativeCosts" />
       )),
     ]),
@@ -240,7 +232,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe.each(KINDS)('previewing and storing $kind', ({ kind, path, figures, total, number }) => {
+describe.each(KINDS)('storing on $screen', ({ screen, path, figures, total, number }) => {
   it('sends March in Amsterdam time to its own endpoints and opens the stored report', async () => {
     stubApi((request) => {
       const { pathname } = new URL(request.url);
@@ -250,7 +242,7 @@ describe.each(KINDS)('previewing and storing $kind', ({ kind, path, figures, tot
       if (pathname.endsWith('/reports/12')) return Response.json({ ...figures, ...STORED });
       return undefined;
     });
-    const router = await open(`/debt-and-fines?tab=${kind}`);
+    const router = await open(screen);
     await previewPeriod('2025-03-01T00:00', '2025-04-01T00:00');
     await sees(total);
     expect(callsTo('GET', `${path}/report`)[0]!.query).toEqual({
@@ -261,13 +253,13 @@ describe.each(KINDS)('previewing and storing $kind', ({ kind, path, figures, tot
     await fill('Reference', '  March  ');
     await click('Store report');
     await vi.waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/debt-and-fines/reports/${kind}/12`),
+      expect(router.state.location.pathname).toBe(`${screen}/reports/12`),
     );
     expect(callsTo('POST', `${path}/reports`).map(({ body }) => body)).toEqual([
       { ...MARCH, reference: 'March' },
     ]);
     await vi.waitFor(() => expect(container.querySelector('h1')?.textContent).toBe(number));
-    const other = KINDS.find((candidate) => candidate.kind !== kind)!;
+    const other = KINDS.find((candidate) => candidate.screen !== screen)!;
     expect(calls.filter((call) => call.path.startsWith(other.path))).toEqual([]);
   });
 });
@@ -398,16 +390,14 @@ describe('the report list', () => {
           })
         : undefined,
     );
-    const router = await open('/debt-and-fines?tab=administrative-costs');
+    const router = await open('/administrative-costs');
     await sees('SDS-IC-0012');
     const row = container.querySelector('tbody tr')!;
     expect(row.textContent).toContain('Mar 1, 2025 – Mar 31, 2025');
     expect(row.textContent).toContain('Cancelled');
     await act(async () => (row.lastElementChild as HTMLElement).click());
     await vi.waitFor(() =>
-      expect(router.state.location.pathname).toBe(
-        '/debt-and-fines/reports/administrative-costs/12',
-      ),
+      expect(router.state.location.pathname).toBe('/administrative-costs/reports/12'),
     );
   });
 
@@ -419,7 +409,7 @@ describe('the report list', () => {
         _pagination: { take: 20, skip, count: 1 },
       });
     });
-    await open('/debt-and-fines?reportsPage=9');
+    await open('/debt-and-fines?page=9');
     await sees('SDS-FR-0012');
   });
 });
@@ -450,7 +440,7 @@ describe('the report page', () => {
 
   it('changes the reference, then cancels and drops both actions', async () => {
     stubReport();
-    await open('/debt-and-fines/reports/fines/12');
+    await open('/debt-and-fines/reports/12');
     await click('Edit reference');
     await fill('Reference', 'March fines');
     await click('Save reference');
@@ -479,7 +469,7 @@ describe('the report page', () => {
       state.cancelledAt = '2025-05-03T10:00:00.000Z';
       return Response.json({ code: 'FINE_REPORT_CANCELLED' }, { status: 409 });
     });
-    await open('/debt-and-fines/reports/fines/12');
+    await open('/debt-and-fines/reports/12');
     await click('Edit reference');
     await fill('Reference', 'Too late');
     await click('Save reference');
@@ -492,7 +482,7 @@ describe('the report page', () => {
     stubReport((request) =>
       request.method === 'PATCH' ? Response.json({}, { status: 500 }) : undefined,
     );
-    await open('/debt-and-fines/reports/fines/12');
+    await open('/debt-and-fines/reports/12');
     await click('Edit reference');
     await fill('Reference', 'Try me');
     await click('Save reference');
@@ -515,7 +505,7 @@ describe('the report page', () => {
     ) {
       names.push(this.download);
     });
-    await open('/debt-and-fines/reports/fines/12');
+    await open('/debt-and-fines/reports/12');
     await click('Download version 1');
     await vi.waitFor(() => expect(names).toEqual(['SDS-FR-0012-v1.pdf']));
     expect(calls.some((call) => /\/fines\/reports\/12\/pdf.*41/.test(call.path))).toBe(true);
@@ -525,7 +515,7 @@ describe('the report page', () => {
 
   it('offers only the PDF to someone who can only read', async () => {
     stubReport();
-    await open('/debt-and-fines/reports/fines/12', { Fine: ['get'] });
+    await open('/debt-and-fines/reports/12', { Fine: ['get'] });
     await sees('Ada Treasurer');
     expect(button('Download PDF')).toBeDefined();
     expect(button('Edit reference')).toBeUndefined();
@@ -536,20 +526,20 @@ describe('the report page', () => {
     stubReport((request) =>
       request.url.endsWith('/pdfs') ? Response.json({}, { status: 500 }) : undefined,
     );
-    await open('/debt-and-fines/reports/fines/12');
+    await open('/debt-and-fines/reports/12');
     await sees('Could not load the PDF versions.');
     await sees('€8,00');
   });
 
   it('shows not found for an unknown report', async () => {
     stubReport(() => Response.json({ code: 'FINE_REPORT_NOT_FOUND' }, { status: 404 }));
-    await open('/debt-and-fines/reports/fines/99');
+    await open('/debt-and-fines/reports/99');
     await sees('Report not found');
   });
 
   it.each([
-    ['/debt-and-fines/reports/fines/abc', TREASURER, 'Report not found'],
-    ['/debt-and-fines/reports/administrative-costs/12', { Fine: ALL }, 'No access to this report'],
+    ['/debt-and-fines/reports/abc', TREASURER, 'Report not found'],
+    ['/administrative-costs/reports/12', { Fine: ALL }, 'No access to this report'],
   ])('asks the server nothing for %s', async (path, grants, message) => {
     stubReport();
     await open(path, grants);

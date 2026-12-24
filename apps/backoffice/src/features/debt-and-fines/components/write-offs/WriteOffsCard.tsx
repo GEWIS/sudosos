@@ -13,8 +13,6 @@ import { NameSearch } from '../shared/NameSearch';
 import type { DebtTabProps } from '../shared/tab-props';
 import { formatWriteOffNumber } from './write-off.pure';
 
-const WRITE_OFFS_PAGE_SIZE = 20;
-
 export interface WriteOffsCardProps extends DebtTabProps {
   state: DebtListState;
   writeOffs: readonly WriteOffResponse[];
@@ -51,7 +49,7 @@ export function WriteOffsCard({
           className="whitespace-nowrap font-medium tabular-nums underline-offset-4 group-hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           params={{ writeOffId: String(writeOff.id) }}
           state={breadcrumbLinkState(trail)}
-          to="/debt-and-fines/write-offs/$writeOffId"
+          to="/write-offs/$writeOffId"
         >
           {formatWriteOffNumber(writeOff.id)}
         </Link>
@@ -148,20 +146,12 @@ export function WriteOffsCard({
       defaultSort="-date"
       emptyMessage={t(filtered ? 'writeOffs.noMatches' : 'writeOffs.empty')}
       errorMessage={t('writeOffs.loadError')}
-      fill={false}
       onRetry={onRetry}
       onRowClick={({ id: writeOffId }) => onOpen(writeOffId)}
       rowContent="control"
-      paging={{
-        page: search.page,
-        pageSize: WRITE_OFFS_PAGE_SIZE,
-        onPageChange: (page) => onSearchChange({ page }),
-      }}
-      onSortChange={(sort) => onSearchChange({ sort })}
       rows={writeOffs}
-      sort={search.sort}
-      skeletonRows={3}
       state={state}
+      tab={{ search, onSearchChange }}
       summary={t('writeOffs.summary', {
         count: writeOffs.length,
         amount: formatMoney(

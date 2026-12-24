@@ -12,7 +12,7 @@ import {
   Switch,
 } from '@sudosos/ui';
 import { useId } from 'react';
-import { X } from 'lucide-react';
+import { Mail, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatUserName, moneyLocale, sumCents } from '../../hooks/debt.pure';
 import { DebtListCard, type DebtColumn, type DebtListState } from '../shared/DebtListCard';
@@ -24,8 +24,9 @@ export interface ActiveDebtorsCardProps extends DebtTabProps {
   state: DebtListState;
   debtors: readonly BalanceResponse[];
   canOpenUser: boolean;
-  selectable: boolean;
+  canRemind: boolean;
   selected: ReadonlyMap<number, string>;
+  onRemind: () => void;
   onSelectedChange: (selected: ReadonlyMap<number, string>) => void;
   onRetry: () => void;
 }
@@ -36,8 +37,9 @@ export function ActiveDebtorsCard({
   search,
   trail,
   canOpenUser,
-  selectable,
+  canRemind,
   selected,
+  onRemind,
   onSearchChange,
   onSelectedChange,
   onRetry,
@@ -84,10 +86,43 @@ export function ActiveDebtorsCard({
 
   return (
     <DebtListCard
+      actions={
+        canRemind ? (
+          <>
+            {selected.size > 0 ? (
+              <Button
+                onClick={() => onSelectedChange(new Map())}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {t('debtors.selection.clear')}
+              </Button>
+            ) : null}
+            <Button
+              disabled={selected.size === 0 && debtors.length === 0}
+              onClick={onRemind}
+              type="button"
+              variant="outline"
+            >
+              <Mail aria-hidden="true" className="size-4" />
+              {selected.size > 0
+                ? t('debtors.reminder.open.selected', { count: selected.size })
+                : debtors.length > 0
+                  ? t('debtors.reminder.open.all', { count: debtors.length })
+                  : t('debtors.reminder.open.none')}
+            </Button>
+          </>
+        ) : undefined
+      }
       description={
         <div className="flex flex-wrap items-center gap-2 text-foreground">
-          <NameSearch onChange={(name) => onSearchChange({ name })} value={search.name} />
-          <div className="mx-2 flex items-center gap-2.5">
+          <NameSearch
+            className="max-w-52 grow basis-40"
+            onChange={(name) => onSearchChange({ name })}
+            value={search.name}
+          />
+          <div className="mx-1 flex items-center gap-2.5">
             <Switch
               checked={search.hasFine}
               id={`${id}-fines`}
@@ -95,7 +130,7 @@ export function ActiveDebtorsCard({
             />
             <Label htmlFor={`${id}-fines`}>{t('debtors.filters.hasFine')}</Label>
           </div>
-          <div className="mx-2 flex items-center gap-2.5">
+          <div className="mx-1 flex items-center gap-2.5">
             <Switch
               checked={search.hideSmall}
               id={`${id}-small`}
@@ -137,22 +172,14 @@ export function ActiveDebtorsCard({
           </Button>
         </div>
       }
-      columns={selectable ? [selection, ...columns] : columns}
+      columns={canRemind ? [selection, ...columns] : columns}
       defaultSort="balance"
       emptyMessage={t(filtered ? 'debtors.noMatches' : 'debtors.empty')}
       errorMessage={t('debtors.loadError')}
-      fill={false}
       onRetry={onRetry}
-      paging={{
-        page: search.page,
-        pageSize: search.pageSize,
-        onPageChange: (page) => onSearchChange({ page }),
-        onPageSizeChange: (pageSize) => onSearchChange({ pageSize }),
-      }}
-      onSortChange={(sort) => onSearchChange({ sort })}
       rows={debtors}
-      sort={search.sort}
       state={state}
+      tab={{ search, onSearchChange }}
       testId="active-debtors"
       summary={t('debtors.summary', {
         count: debtors.length,

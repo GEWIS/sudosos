@@ -8,6 +8,7 @@ export {
 export {
   activeOrgans,
   canOpenAccessControl,
+  canOpenAdministrativeCosts,
   canOpenBackoffice,
   canOpenCatalog,
   canOpenDebtAndFines,
@@ -24,6 +25,7 @@ export {
   canOpenServerSettings,
   canOpenTransactionsTransfers,
   canOpenUsers,
+  canOpenWriteOffs,
   hasAnyBackofficeCapability,
   isBackofficeSession,
   type BackofficeAccessInput,

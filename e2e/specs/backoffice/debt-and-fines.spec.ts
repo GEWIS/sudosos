@@ -198,10 +198,21 @@ test.describe('backoffice/debt-and-fines', () => {
     await arrangeDebtor('Cas', [[daysAgo(5), -4800]], { type: 'LOCAL_USER', inactive: true });
     await arrangeDebtor('Dirk', [[daysAgo(5), 500]]);
     await arrangeDebtor('Ghost', [[daysAgo(5), -700]], { deleted: true });
+    for (let index = 0; index < 4; index += 1) {
+      await arrangeDebtor(`Extra${index}`, [[daysAgo(5), -200 - index]]);
+    }
 
+    await page.setViewportSize({ width: 1280, height: 800 });
     const driver = new BackofficeDebtAndFinesDriver(page);
     const requests = driver.recordRequests();
-    await driver.signInMock(treasurer.id);
+    await driver.signInMock(treasurer.id, '/backoffice/');
+    await driver.sidebarNav().getByRole('link', { name: 'Write-offs' }).click();
+    await expect(driver.row('inactive-debtors', 'DfCas')).toContainText('-€48,00');
+    await expect(driver.row('inactive-debtors', 'DfAnna')).toHaveCount(0);
+    await driver.expectFitsWindow('inactive-debtors');
+    await driver.saveProofScreenshot('backoffice-debt-and-fines-s1-inactive-debtors.png');
+
+    await driver.sidebarNav().getByRole('link', { name: 'Debt & fines' }).click();
     const list = driver.card('active-debtors');
 
     await expect(list.getByText('DfAnna Tester')).toBeVisible();
@@ -211,14 +222,15 @@ test.describe('backoffice/debt-and-fines', () => {
     await expect(driver.row('active-debtors', 'DfAnna')).toContainText('€1,00');
     await expect(driver.row('active-debtors', 'DfAnna')).toContainText('-€12,40');
     await expect(page.getByRole('button', { name: /^Write off debt/ })).toHaveCount(0);
-    await expect(driver.card('fine-rounds').getByRole('row').nth(1)).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-debt-and-fines-s1-fines.png');
+    await driver.expectFitsWindow('active-debtors');
+    await driver.saveProofScreenshot('backoffice-debt-and-fines-s1-active-debtors.png');
 
-    await driver.tab('Write-offs').click();
-    await expect(driver.row('inactive-debtors', 'DfCas')).toContainText('-€48,00');
-    await expect(driver.row('inactive-debtors', 'DfAnna')).toHaveCount(0);
-    await driver.saveProofScreenshot('backoffice-debt-and-fines-s1-write-offs.png');
-    await driver.tab('Fines').click();
+    await driver.tab('Fine rounds').click();
+    await expect(driver.card('fine-rounds').getByRole('row').nth(1)).toBeVisible();
+    await expect(list).toHaveCount(0);
+    await driver.expectFitsWindow('fine-rounds');
+    await driver.saveProofScreenshot('backoffice-debt-and-fines-s1-fine-rounds.png');
+    await driver.tab('Active debtors').click();
 
     await page.getByRole('combobox', { name: 'Account type' }).click();
     await page.getByRole('option', { name: 'Local users', exact: true }).click();
@@ -246,10 +258,7 @@ test.describe('backoffice/debt-and-fines', () => {
     await expect(driver.row('active-debtors', 'DfBram')).toHaveCount(0);
     await expect(driver.row('active-debtors', 'DfAnna')).toBeVisible();
 
-    for (let index = 0; index < 4; index += 1) {
-      await arrangeDebtor(`Extra${index}`, [[daysAgo(5), -200 - index]]);
-    }
-    await driver.openTab('fines', '&type=MEMBER&pageSize=5');
+    await driver.openTab('Active debtors', '&type=MEMBER&pageSize=5');
     await expect(driver.card('active-debtors').getByText(/^Page 1 of/)).toBeVisible();
     await driver.card('active-debtors').getByRole('button', { name: 'Next' }).click();
     await expect(driver.card('active-debtors').getByText(/^Page 2 of/)).toBeVisible();
@@ -293,7 +302,7 @@ test.describe('backoffice/debt-and-fines', () => {
 
     const driver = new BackofficeDebtAndFinesDriver(page);
     const requests = driver.recordRequests();
-    await driver.signInMock(treasurer.id, '/backoffice/debt-and-fines?tab=fines');
+    await driver.signInMock(treasurer.id);
     await driver.link('Start fine round').click();
     await reviewRound(driver);
 
@@ -414,7 +423,7 @@ test.describe('backoffice/debt-and-fines', () => {
     expect(round.fines).toHaveLength(0);
     expect(sentCount(await scenario.inspectDebt(email('Eva')), 'UserWillGetFined')).toBe(1);
 
-    await driver.openTab('fines');
+    await driver.openTab('Fine rounds');
     await expect(driver.card('fine-rounds').getByRole('row').nth(1)).toContainText('€0,00');
     await driver.link('Start fine round').click();
     await expect(driver.field('Previous measurement date')).toHaveValue(
@@ -615,7 +624,7 @@ test.describe('backoffice/debt-and-fines', () => {
     const token = await driver.signInMock(treasurer.id);
     await expect(driver.row('active-debtors', 'DfTreasurer')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Write off debt/ })).toHaveCount(0);
-    await driver.tab('Write-offs').click();
+    await driver.openTab('Inactive debtors');
 
     await driver.button('Write off debt of DfCas Tester').click();
     const dialog = driver.dialog('Write off debt');
@@ -629,7 +638,13 @@ test.describe('backoffice/debt-and-fines', () => {
     await submit.click();
     await expect(dialog).toHaveCount(0);
     await expect(driver.row('inactive-debtors', 'DfCas')).toHaveCount(0);
+    await expect(driver.link('Open the write-off')).toHaveAttribute(
+      'href',
+      /\/backoffice\/write-offs\/\d+$/,
+    );
+    await driver.tab('Past write-offs').click();
     await expect(driver.row('write-offs-list', 'DfCas')).toContainText('€48,00');
+    await driver.tab('Inactive debtors').click();
 
     await page.route('**/v1/write-offs', (route) =>
       route.request().method() === 'POST'
@@ -683,7 +698,7 @@ test.describe('backoffice/debt-and-fines', () => {
     const cas = await scenario.arrangeWriteOff({ email: email('Cas') });
     const driver = new BackofficeDebtAndFinesDriver(page);
     const requests = driver.recordRequests();
-    await driver.signInMock(treasurer.id, '/backoffice/debt-and-fines?tab=write-offs');
+    await driver.signInMock(treasurer.id, '/backoffice/write-offs?tab=history');
     await expect(driver.row('write-offs-list', 'DfOld')).toBeVisible();
     await driver.field('From').fill(`${THIS_YEAR}-01-01`);
     await expect(driver.row('write-offs-list', 'DfOld')).toHaveCount(0);
@@ -732,9 +747,10 @@ test.describe('backoffice/debt-and-fines', () => {
     const keesBefore = await scenario.inspectDebt(email('Kees'));
 
     const driver = new BackofficeDebtAndFinesDriver(page);
-    await driver.signInMock(treasurer.id, '/backoffice/debt-and-fines?tab=administrative-costs');
+    await driver.signInMock(treasurer.id, '/backoffice/administrative-costs');
     const requests = driver.recordRequests();
-    await expect(page.getByText('2 to notify, 3 for the handout (€20,00)')).toBeVisible();
+    await expect(driver.row('administrative-costs-handed-out', 'DfMila')).toBeVisible();
+    await driver.expectFitsWindow('administrative-costs-handed-out');
     await driver.saveProofScreenshot('backoffice-debt-and-fines-s11-tab.png');
     await driver.link('Start administrative costs').click();
     const notification = driver.card('administrative-costs-notification');
@@ -781,8 +797,12 @@ test.describe('backoffice/debt-and-fines', () => {
         amount,
       );
     }
-    await page.reload();
-    await expect(page.getByText('Nobody needs a notification or a handout now.')).toBeVisible();
+    await driver.link('Start administrative costs').click();
+    for (const step of [notification, handout]) {
+      await expect(step.locator('[aria-busy="false"]')).toBeVisible();
+      await expect(step.getByRole('checkbox', { name: /^Select Df/ })).toHaveCount(0);
+      await driver.button('Continue').click();
+    }
 
     for (const name of ['Hanna', 'Olaf']) {
       const debt = await scenario.inspectDebt(email(name));
@@ -843,7 +863,7 @@ test.describe('backoffice/debt-and-fines', () => {
     });
     const before = await scenario.inspectDebt(email('Kees'));
     const driver = new BackofficeDebtAndFinesDriver(page);
-    await driver.signInMock(treasurer.id, '/backoffice/debt-and-fines?tab=administrative-costs');
+    await driver.signInMock(treasurer.id, '/backoffice/administrative-costs');
     await driver.button('Delete costs of €10,00 for DfKees Tester').click();
     const dialog = driver.dialog('Delete these costs?');
     await expect(dialog).toContainText('DfKees Tester');
@@ -917,7 +937,7 @@ test.describe('backoffice/debt-and-fines', () => {
 
     const driver = new BackofficeDebtAndFinesDriver(page);
     const requests = driver.recordRequests();
-    await driver.signInMock(treasurer.id);
+    await driver.signInMock(treasurer.id, '/backoffice/debt-and-fines?tab=reports');
     const march = [`${LAST_YEAR}-03-01`, `${LAST_YEAR}-03-31`] as const;
     const from = new Date(`${LAST_YEAR}-03-01T00:00:00+01:00`).toISOString();
     const to = new Date(`${LAST_YEAR}-04-01T00:00:00+02:00`).toISOString();
@@ -936,7 +956,7 @@ test.describe('backoffice/debt-and-fines', () => {
     expect(finePdf.suggestedFilename()).toBe(`SDS-FR-${String(fineReportId).padStart(4, '0')}.pdf`);
     await driver.saveProofScreenshot('backoffice-debt-and-fines-s13-report.png');
 
-    await driver.openTab('administrative-costs');
+    await driver.openTab('Cost reports');
     const feeDialog = await previewPeriod(driver, ...march);
     for (const text of ['2', '€14,00', '€11,57', '€2,43']) {
       await expect(feeDialog.getByTestId('report-figures')).toContainText(text);
@@ -945,7 +965,7 @@ test.describe('backoffice/debt-and-fines', () => {
     const feeReportId = await expectReportPage(page, 'SDS-IC');
     await driver.capture(driver.button('Download PDF'));
 
-    await driver.openTab('fines');
+    await driver.openTab('Fine reports');
     await expect(driver.row('debt-reports', 'March fines')).toBeVisible();
     await expect(driver.row('debt-reports', 'March fees')).toHaveCount(0);
     await driver.saveProofScreenshot('backoffice-debt-and-fines-s13-fines.png');
@@ -964,12 +984,12 @@ test.describe('backoffice/debt-and-fines', () => {
     const aprilId = await expectReportPage(page, 'SDS-FR');
     expect(aprilId).not.toBe(fineReportId);
 
-    await driver.openTab('fines');
+    await driver.openTab('Fine reports');
     const today = await localInput(page, new Date().toISOString());
     const refused = await previewPeriod(driver, `${LAST_YEAR}-05-01`, today.slice(0, 10));
     await expect(refused.getByText('The period cannot end in the future.')).toBeVisible();
 
-    await driver.openTab('fines');
+    await driver.openTab('Fine reports');
     await driver.button('Make report').click();
     const rest = driver.dialog('Make report');
     await expect(rest.getByLabel('From', { exact: true })).toHaveValue(`01/05/${LAST_YEAR} 00:00`);
@@ -987,7 +1007,7 @@ test.describe('backoffice/debt-and-fines', () => {
     );
     expect(Date.now() - Date.parse(restReport.report!.toDate)).toBeLessThan(120_000);
 
-    await driver.openTab('fines');
+    await driver.openTab('Fine reports');
     await driver.button('Make report').click();
     await driver
       .dialog('Make report')
@@ -1076,25 +1096,37 @@ test.describe('backoffice/debt-and-fines', () => {
     const nobody = await viewer('Nobody', []);
     const driver = new BackofficeDebtAndFinesDriver(page);
 
+    async function expectScreens(names: readonly string[]) {
+      for (const name of ['Debt & fines', 'Write-offs', 'Administrative costs']) {
+        await expect(driver.sidebarNav().getByRole('link', { name })).toHaveCount(
+          names.includes(name) ? 1 : 0,
+        );
+      }
+    }
     await driver.signInMock(writeOffViewer.id, '/backoffice/');
-    await driver.sidebarNav().getByRole('link', { name: 'Debt & fines' }).click();
+    await driver.sidebarNav().getByRole('link', { name: 'Write-offs' }).click();
     await expect(driver.row('write-offs-list', 'DfCas')).toBeVisible();
-    await expect(driver.tabs()).toHaveText(['Write-offs']);
+    await expectScreens(['Write-offs']);
+    await expect(driver.tabs()).toHaveText(['Past write-offs']);
     await expect(driver.card('inactive-debtors')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Write off debt/ })).toHaveCount(0);
+    await driver.open('/backoffice/debt-and-fines');
+    await expect(page.getByText('No access to Debt & fines')).toBeVisible();
 
     const fineToken = await driver.signInMock(fineViewer.id);
-    await expect(driver.tabs()).toHaveText(['Fines']);
+    await expect(driver.tabs()).toHaveText(['Active debtors', 'Fine rounds', 'Reports']);
+    await expectScreens(['Debt & fines']);
     await page.getByRole('checkbox', { name: 'Select DfAnna Tester' }).check();
     await expect(driver.button('Email 1 selected debtor')).toBeEnabled();
     await expect(page.getByRole('button', { name: /^Write off debt/ })).toHaveCount(0);
+    await driver.tab('Fine rounds').click();
     await expect(driver.row('fine-rounds', 'Admin SudoSOS')).toBeVisible();
     await expect(driver.link('Start fine round')).toHaveCount(0);
     await driver.open(`/backoffice/debt-and-fines/fine-rounds/${round.roundId}`);
     await expect(driver.row('fine-round-fines', 'DfAnna')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Delete/ })).toHaveCount(0);
-    await driver.openTab('fines');
-    await expect(driver.heading('Fine reports')).toBeVisible();
+    await driver.openTab('Fine reports');
+    await expect(driver.row('debt-reports', 'February')).toBeVisible();
     await expect(driver.button('Make report')).toHaveCount(0);
     const dialog = await previewPeriod(
       driver,
@@ -1104,7 +1136,7 @@ test.describe('backoffice/debt-and-fines', () => {
     );
     await expect(dialog.getByTestId('report-figures')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Store report' })).toHaveCount(0);
-    await driver.open(`/backoffice/debt-and-fines/reports/fines/${storedReport.report.id}`);
+    await driver.open(`/backoffice/debt-and-fines/reports/${storedReport.report.id}`);
     await expect(driver.button('Download PDF')).toBeVisible();
     await expect(driver.button('Edit reference')).toHaveCount(0);
     await expect(driver.button('Cancel report')).toHaveCount(0);
@@ -1202,7 +1234,7 @@ test.describe('backoffice/debt-and-fines', () => {
       const auth = await loginLocalViaApi(admin.credentials.email, admin.credentials.password);
       await driver.open('/backoffice/login');
       await driver.storeToken(auth.token);
-      await driver.openTab('fines');
+      await driver.openTab('Active debtors');
       await expect(page.getByText(/maintenance/i).first()).toBeVisible();
       await page.getByRole('checkbox', { name: 'Select DfAnna Tester' }).check();
       await driver.button('Email 1 selected debtor').click();
@@ -1291,7 +1323,7 @@ test.describe('backoffice/debt-and-fines', () => {
     const driver = new BackofficeDebtAndFinesDriver(page);
     const token = await driver.signInMock(
       treasurer.id,
-      `/backoffice/debt-and-fines/reports/fines/${report.id}`,
+      `/backoffice/debt-and-fines/reports/${report.id}`,
     );
     await driver.button('Edit reference').click();
     await driver
@@ -1314,7 +1346,7 @@ test.describe('backoffice/debt-and-fines', () => {
     const firstVersion = await driver.capture(driver.button('Download version 1'));
     expect(firstVersion.suggestedFilename()).toBe(`${number}-v1.pdf`);
 
-    await driver.openTab('fines');
+    await driver.openTab('Fine reports');
     await expect(driver.row('debt-reports', number)).toContainText('Cancelled');
     await storePeriod(driver, ...may, 'May fines again');
     await expect(driver.dialog('Make report')).toHaveCount(0);
@@ -1404,9 +1436,9 @@ test.describe('backoffice/debt-and-fines', () => {
     await expect(driver.button('Delete fine of DfAnna Tester')).toBeDisabled();
     await expect(driver.button('Delete fine round')).toBeDisabled();
     await expect(page.getByText(/This is in a stored report/).first()).toBeVisible();
-    await expect(driver.link('Go to reports').first()).toHaveAttribute('href', /tab=fines/);
+    await expect(driver.link('Go to reports').first()).toHaveAttribute('href', /tab=reports/);
     await driver.saveProofScreenshot('backoffice-debt-and-fines-s18-reported.png');
-    await driver.openTab('administrative-costs');
+    await driver.openTab('Handed out costs');
     await expect(driver.row('administrative-costs-handed-out', 'DfKees')).toContainText(
       'In a report',
     );
@@ -1426,13 +1458,13 @@ test.describe('backoffice/debt-and-fines', () => {
     );
     expect((await scenario.inspectDebt(email('Anna'))).balanceCents).toBe(before.anna.balanceCents);
 
-    async function cancelReport(path: string, id: number) {
-      await driver.open(`/backoffice/debt-and-fines/reports/${path}/${id}`);
+    async function cancelReport(screen: string, id: number) {
+      await driver.open(`/backoffice/${screen}/reports/${id}`);
       await driver.button('Cancel report').click();
       await driver.confirm(/^Cancel SDS-/, 'Cancel report');
       await expect(page.getByText(/^Cancelled on/).first()).toBeVisible();
     }
-    await cancelReport('fines', fineReport.report.id);
+    await cancelReport('debt-and-fines', fineReport.report.id);
     for (const [roundId, name] of [
       [june.roundId, 'DfAnna'],
       [may.roundId, 'DfDirk'],
@@ -1445,7 +1477,7 @@ test.describe('backoffice/debt-and-fines', () => {
       await expect(driver.row('fine-round-fines', name)).toHaveCount(0);
     }
     await cancelReport('administrative-costs', feeReport.report.id);
-    await driver.openTab('administrative-costs');
+    await driver.openTab('Handed out costs');
     await driver.button('Delete costs of €10,00 for DfKees Tester').click();
     await driver.confirm('Delete these costs?', 'Delete costs');
     await expect(driver.dialog('Delete these costs?')).toHaveCount(0);

@@ -9,7 +9,7 @@ import {
 const READY: WriteOffDetailContentProps = {
   state: 'ready',
   writeOff: makeWriteOff(7, 'Cas', 4800),
-  trail: [{ label: 'Write-offs', to: '/debt-and-fines', search: { tab: 'write-offs' } }],
+  trail: [{ label: 'Write-offs', to: '/write-offs', search: { tab: 'history' } }],
   canOpenTransfer: true,
   pdfPending: false,
   pdfError: null,
@@ -41,7 +41,7 @@ export const Ready: Story = {
     await expect(canvas.getByRole('link', { name: '#97' })).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'Write-offs' })).toHaveAttribute(
       'href',
-      '/debt-and-fines?tab=write-offs',
+      '/write-offs?tab=history',
     );
   },
 };

@@ -128,7 +128,8 @@ function makeRouter(initialPath: string, workspace: RouteComponent) {
   return createRouter({
     routeTree: root.addChildren([
       route('/debt-and-fines', workspace),
-      route('/debt-and-fines/write-offs/$writeOffId', WriteOffDetailView),
+      route('/write-offs', workspace),
+      route('/write-offs/$writeOffId', WriteOffDetailView),
       route('/users/$userId', () => <p>User page</p>),
       route('/transactions-transfers/transfers/$transferId', () => <p>Transfer page</p>),
     ]),
@@ -152,7 +153,7 @@ export function makeConnectedApp(
       <Tab
         onSearchChange={(patch) =>
           void router.navigate({
-            to: '/debt-and-fines',
+            to: router.state.location.pathname,
             search: toDebtSearchParams({ ...search, page: 1, ...patch }),
           })
         }

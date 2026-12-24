@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeOrgans,
+  canOpenAdministrativeCosts,
+  canOpenWriteOffs,
   can,
   canManageMaintenance,
   canManageWrapped,
@@ -438,17 +440,17 @@ describe('per-slice narrow capability predicates', () => {
     ).toBe(false);
   });
 
-  it('gates DebtAndFines on the reads that each open a tab', () => {
-    const validGrants: PermissionEntry[] = [
-      { action: 'get', relation: 'all', resource: 'Fine', attributes: ['*'] },
-      { action: 'get', relation: 'all', resource: 'Balance', attributes: ['*'] },
-      { action: 'get', relation: 'all', resource: 'WriteOff', attributes: ['*'] },
-      { action: 'get', relation: 'all', resource: 'InactiveAdministrativeCost', attributes: ['*'] },
-    ];
-    for (const grant of validGrants) {
-      const check = checkerFor([grant]);
-      expect(canOpenDebtAndFines(check)).toBe(true);
-      expect(hasAnyBackofficeCapability(check)).toBe(true);
+  it('opens each debt screen on the reads of its own tabs', () => {
+    const screens = [canOpenDebtAndFines, canOpenWriteOffs, canOpenAdministrativeCosts];
+    for (const [resource, screen] of [
+      ['Fine', canOpenDebtAndFines],
+      ['Balance', canOpenDebtAndFines],
+      ['WriteOff', canOpenWriteOffs],
+      ['InactiveAdministrativeCost', canOpenAdministrativeCosts],
+    ] as const) {
+      const check = checkerFor([{ action: 'get', relation: 'all', resource, attributes: ['*'] }]);
+      expect(screens.filter((canOpen) => canOpen(check)), resource).toEqual([screen]);
+      expect(hasAnyBackofficeCapability(check), resource).toBe(true);
     }
     expect(
       canOpenDebtAndFines(

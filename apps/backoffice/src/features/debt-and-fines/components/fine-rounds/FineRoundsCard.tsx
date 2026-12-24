@@ -1,22 +1,16 @@
 import type { BaseFineHandoutEventResponse } from '@sudosos/api';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { breadcrumbLinkState, type BreadcrumbCrumb } from '../../../../layouts/breadcrumb.pure';
+import { breadcrumbLinkState } from '../../../../layouts/breadcrumb.pure';
 import { formatDateTime, formatUserName } from '../../hooks/debt.pure';
 import { Amount } from '../shared/Amount';
 import { DebtListCard, type DebtListState } from '../shared/DebtListCard';
 import { ReportedMark } from '../shared/ReportedMark';
+import type { DebtTabProps } from '../shared/tab-props';
 
-const FINE_ROUNDS_PAGE_SIZE = 5;
-
-export interface FineRoundsCardProps {
+export interface FineRoundsCardProps extends DebtTabProps {
   state: DebtListState;
   rounds: readonly BaseFineHandoutEventResponse[];
-  trail: readonly BreadcrumbCrumb[];
-  page: number;
-  sort: string | undefined;
-  onSortChange: (sort: string) => void;
-  onPageChange: (page: number) => void;
   onRetry: () => void;
   onOpenRound: (handoutId: number) => void;
 }
@@ -25,10 +19,8 @@ export function FineRoundsCard({
   state,
   rounds,
   trail,
-  page,
-  sort,
-  onSortChange,
-  onPageChange,
+  search,
+  onSearchChange,
   onRetry,
   onOpenRound,
 }: FineRoundsCardProps) {
@@ -100,13 +92,9 @@ export function FineRoundsCard({
       errorMessage={t('list.failed')}
       onRetry={onRetry}
       onRowClick={(round) => onOpenRound(round.id)}
-      fill={false}
-      onSortChange={onSortChange}
-      paging={{ page, pageSize: FINE_ROUNDS_PAGE_SIZE, onPageChange }}
       rows={rounds}
-      skeletonRows={FINE_ROUNDS_PAGE_SIZE}
-      sort={sort}
       state={state}
+      tab={{ search, onSearchChange }}
       testId="fine-rounds"
       title={t('title')}
     />

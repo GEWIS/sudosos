@@ -1,6 +1,8 @@
 import {
+  canOpenUsers,
   useAdministrativeCosts,
   useDeleteAdministrativeCost,
+  useSession,
   type InactiveAdministrativeCostResponse,
 } from '@sudosos/api';
 import { formatMoney } from '@sudosos/ui';
@@ -21,21 +23,11 @@ import { HandedOutCostsCard } from './HandedOutCostsCard';
 
 const FINAL_ERRORS: readonly DebtErrorKey[] = ['REPORTED_COST', 'USER_DELETED', 'COST_NOT_FOUND'];
 
-export interface HandedOutSectionProps extends DebtTabProps {
-  canDelete: boolean;
-  linkUsers: boolean;
-}
-
-export function HandedOutSection({
-  search,
-  trail,
-  onSearchChange,
-  canDelete,
-  linkUsers,
-}: HandedOutSectionProps) {
+export function HandedOutTab(props: DebtTabProps) {
   const { t, i18n } = useTranslation(undefined, {
     keyPrefix: 'debt-and-fines.administrativeCosts',
   });
+  const { can } = useSession();
   const fees = useAdministrativeCosts();
   const deletion = useDeleteAdministrativeCost();
   const [chosen, setChosen] = useState<InactiveAdministrativeCostResponse | null>(null);
@@ -54,21 +46,19 @@ export function HandedOutSection({
         {deleted}
       </p>
       <HandedOutCostsCard
-        canDelete={canDelete}
+        {...props}
+        canDelete={can('delete', 'all', 'InactiveAdministrativeCost', '*')}
         fees={(fees.data ?? []).filter(({ from }) =>
-          matchesName(formatUserName(from), search.name),
+          matchesName(formatUserName(from), props.search.name),
         )}
-        linkUsers={linkUsers}
-        onSearchChange={onSearchChange}
+        linkUsers={canOpenUsers(can)}
         onDelete={(fee) => {
           deletion.reset();
           setDeleted('');
           setChosen(fee);
         }}
         onRetry={() => void fees.refetch()}
-        search={search}
         state={listState(fees)}
-        trail={trail}
       />
       {chosen ? (
         <ConfirmDialog
