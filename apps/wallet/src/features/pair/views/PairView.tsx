@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { createFeatureRouteApi } from '../../../route-trees';
 import { PairForm, type PairFormProps } from '../components/PairForm';
 import type { PairableTill } from '../hooks/till-groups.pure';
-import { useTillApproval } from '../hooks/useTillApproval';
+import { useTillApproval, type ApprovedTill } from '../hooks/useTillApproval';
 import type { PairRouter } from '../routes';
 
 const pairRoute = createFeatureRouteApi<PairRouter>()('/authenticated/pair');
@@ -36,7 +36,7 @@ export type PairPageProps =
   | { state: 'failed'; onRetry: () => void }
   | { state: 'empty' }
   | { state: 'ready'; tills: readonly PairableTill[]; onSubmit: PairFormProps['onSubmit'] }
-  | { state: 'approved'; till: string };
+  | { state: 'approved'; till: ApprovedTill };
 
 export function PairPage(props: PairPageProps) {
   const { t } = useTranslation(undefined, { keyPrefix: 'pair' });
@@ -80,6 +80,10 @@ function PairPageContent(props: PairPageProps) {
     case 'ready':
       return <PairForm key="ready" onSubmit={props.onSubmit} tills={props.tills} />;
     case 'approved':
-      return <Alert variant="success">{t('approved', { till: props.till })}</Alert>;
+      return (
+        <Alert variant="success">
+          {t(props.till.selfService ? 'approved' : 'approvedStaffed', { till: props.till.name })}
+        </Alert>
+      );
   }
 }

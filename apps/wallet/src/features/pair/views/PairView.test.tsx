@@ -22,7 +22,7 @@ vi.mock('@sudosos/api', async (original) => ({
 
 const i18n = createSudososI18n({ en: { pair: en }, nl: { pair: nl } });
 const borrel: PairableTill = { id: 7, name: 'Borrel', useAuthentication: false, owner: { id: 1, firstName: 'BAC' } };
-const terrace: PairableTill = { ...borrel, id: 8, name: 'Terrace' };
+const terrace: PairableTill = { ...borrel, id: 8, name: 'Terrace', useAuthentication: true };
 const refusal = (status: number, code: string) => new ApiError(status, code, { code });
 
 let host: HTMLDivElement;
@@ -101,11 +101,13 @@ describe('approving a till', () => {
     expect(hooks.pair).toHaveBeenLastCalledWith({ code: 'ABCDEF', pointOfSaleId: 7, sessionId: 'session' });
   });
 
-  it('works without a linked session and preselects the only till', async () => {
+  it('works without a linked session, preselects the only till, and tells a staffed till to sign in', async () => {
+    hooks.pair.mockResolvedValue(undefined);
     hooks.tills.mockReturnValue(listed([borrel]));
     await render();
     await submitCode('k7m-4px');
     expect(hooks.pair).toHaveBeenCalledWith({ code: 'K7M4PX', pointOfSaleId: 7 });
+    expect(host.textContent).toContain('Borrel is approved. Now sign in on the till to open it.');
   });
 
   it('reloads the tills when the chosen one is gone, and asks for another', async () => {
