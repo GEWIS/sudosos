@@ -227,7 +227,7 @@ Tests live in `e2e/specs/pos/till-pairing.spec.ts` and run in both POS profiles.
 - [x] `pnpm check` and `pnpm verify pos/till-pairing` pass, with proof screenshots.
 - [ ] GitHub Project Draft card moved to `In Review`.
 
-**Before the new POS goes live** (not needed for this slice's PR): "Unpair all devices" works in the backoffice (`N3`).
+**Before the new POS goes live:** "Unpair all devices" works in the backoffice (`N3`). Shipped in #713.
 
 ## 9. Backend Defects Observed
 
@@ -235,6 +235,6 @@ Tests live in `e2e/specs/pos/till-pairing.spec.ts` and run in both POS profiles.
 |---|---|---|---|
 | `BE-till-pairing-session` | Blocker | A till without a token could not start a pairing. | Shipped in #708. |
 | `BE-till-claim-token-pos` | Blocker | The claimed token did not name its point of sale, so the POS refused it. | Shipped in #710. |
-| `BE-till-unpair-all` | Hardening, required before go-live | No endpoint revoked the tokens of one point of sale. | Endpoint shipped in #706. The button in `backoffice/points-of-sale` is still to do. |
+| `BE-till-unpair-all` | Hardening, required before go-live | No endpoint revoked the tokens of one point of sale. | Endpoint shipped in #706, the button in `backoffice/points-of-sale` in #713. |
 | `BE-till-token-exchange-audit` | Hardening | `GET /authentication/points-of-sale/:id` handed out a till token without an audit entry. | Shipped in #705. |
 | `BE-06` | Hardening | No rate limiting on authentication endpoints. | Existing row; the new public endpoint needs it. |
