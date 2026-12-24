@@ -305,8 +305,14 @@ export function InvoiceDetailFrame(props: InvoiceDetailFrameProps) {
     <div className="flex flex-col gap-3" data-testid="invoice-detail-root">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackofficeBreadcrumb
+          current={
+            props.state === 'ready'
+              ? props.invoice.reference || `#${props.invoice.id}`
+              : undefined
+          }
           currentKey={props.state === 'ready' ? invoiceCrumbKey(props.invoice.id) : undefined}
           fallback={fallback}
+          isLoading={props.state === 'loading'}
         />
         {fromTodo ? (
           <Button asChild size="sm" variant="outline">
