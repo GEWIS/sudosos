@@ -1,8 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  isEligiblePayoutRequesterType,
+  payoutErrorKey,
   useCreatePayoutRequest,
   useUserBalance,
   useUsersList,
+  type PayoutErrorKey,
   type PayoutRequestResponse,
   type UserResponse,
 } from '@sudosos/api';
@@ -19,6 +22,7 @@ import {
   FormField,
   Input,
   Money,
+  Skeleton,
   type ComboboxStatus,
 } from '@sudosos/ui';
 import { useId, useState } from 'react';
@@ -26,13 +30,9 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
   createPayoutFormSchema,
-  formatCentsForInput,
   formatUserName,
-  isEligiblePayoutRequesterType,
-  parseEuroCents,
-  payoutErrorKey,
+  type CreatePayoutFormInput,
   type CreatePayoutFormValues,
-  type PayoutErrorKey,
 } from '../hooks/member-payouts.pure';
 
 const MATCHES_LIMIT = 15;
@@ -59,15 +59,16 @@ export function CreatePayoutDialog({
   const [selectedUser, setSelectedUser] = useState<UserResponse | null>(null);
   const [serverError, setServerError] = useState<PayoutErrorKey | null>(null);
 
-  const form = useForm<CreatePayoutFormValues>({
+  const form = useForm<CreatePayoutFormInput, unknown, CreatePayoutFormValues>({
     resolver: zodResolver(createPayoutFormSchema),
     defaultValues: {
       forId: 0,
-      amount: '',
       bankAccountName: '',
       bankAccountNumber: '',
     },
   });
+
+  const nameEdited = form.formState.dirtyFields.bankAccountName === true;
 
   const search = selectedUser === null ? typed.trim() : '';
   const usersQuery = useUsersList(
@@ -86,10 +87,11 @@ export function CreatePayoutDialog({
     else comboStatus = usersQuery.isFetching ? 'loading' : 'error';
   }
 
-  const liveBalanceCents = balanceQuery.data?.amount.amount;
+  const balanceCents = selectedUser ? balanceQuery.data?.amount.amount : undefined;
+  const nothingToPayOut = balanceCents !== undefined && balanceCents <= 0;
 
   function resetAll() {
-    form.reset({ forId: 0, amount: '', bankAccountName: '', bankAccountNumber: '' });
+    form.reset({ forId: 0, bankAccountName: '', bankAccountNumber: '' });
     setTyped('');
     setSelectedUser(null);
     setServerError(null);
@@ -103,17 +105,10 @@ export function CreatePayoutDialog({
   }
 
   async function onSubmit(values: CreatePayoutFormValues) {
-    const cents = parseEuroCents(values.amount);
-    if (cents === null) return;
     setServerError(null);
     try {
       const created = await createMutation.mutateAsync({
-        body: {
-          forId: values.forId,
-          amount: { amount: cents, currency: 'EUR', precision: 2 },
-          bankAccountName: values.bankAccountName.trim(),
-          bankAccountNumber: values.bankAccountNumber.trim(),
-        },
+        body: values,
       });
       resetAll();
       onCreated(created);
@@ -126,13 +121,6 @@ export function CreatePayoutDialog({
     if (!message) return undefined;
     return t(`create.validation.${message}`);
   }
-
-  const fullBalanceLabel =
-    liveBalanceCents !== undefined && liveBalanceCents > 0
-      ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(
-          liveBalanceCents / 100,
-        )
-      : null;
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
@@ -170,7 +158,7 @@ export function CreatePayoutDialog({
                 setSelectedUser(picked);
                 setTyped(picked ? formatUserName(picked) : '');
                 form.setValue('forId', picked?.id ?? 0, { shouldValidate: true });
-                if (picked && !form.getValues('bankAccountName').trim()) {
+                if (picked && !nameEdited) {
                   form.setValue('bankAccountName', formatUserName(picked), {
                     shouldValidate: false,
                   });
@@ -204,45 +192,31 @@ export function CreatePayoutDialog({
                 {!selectedUser.active ? (
                   <Badge variant="neutral">{t('create.inactive')}</Badge>
                 ) : null}
-                {canReadBalance && liveBalanceCents !== undefined ? (
-                  <span className="text-muted-foreground">
-                    {t('create.balanceLabel')}:{' '}
-                    <Money cents={liveBalanceCents} locale={locale} />
-                  </span>
-                ) : null}
               </div>
-              {fullBalanceLabel && liveBalanceCents !== undefined ? (
-                <Button
-                  onClick={() =>
-                    form.setValue('amount', formatCentsForInput(liveBalanceCents), {
-                      shouldValidate: true,
-                    })
-                  }
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {t('actions.useFullBalance', { amount: fullBalanceLabel })}
-                </Button>
-              ) : canReadBalance && liveBalanceCents !== undefined && liveBalanceCents <= 0 ? (
-                <span className="text-xs text-muted-foreground">
-                  {t('create.noPositiveBalance')}
-                </span>
+              {canReadBalance ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">{t('create.payoutLabel')}</span>
+                  {balanceCents !== undefined ? (
+                    <span className="font-semibold">
+                      <Money cents={balanceCents} locale={locale} />
+                    </span>
+                  ) : balanceQuery.isError ? (
+                    <span className="text-destructive">{t('create.balanceError')}</span>
+                  ) : (
+                    <Skeleton className="h-5 w-16" />
+                  )}
+                </div>
               ) : null}
             </div>
           ) : null}
 
-          <FormField
-            error={fieldError(form.formState.errors.amount?.message)}
-            id={`${id}-amount`}
-            label={t('create.amountLabel')}
-          >
-            <Input
-              inputMode="decimal"
-              placeholder={t('create.amountPlaceholder')}
-              {...form.register('amount')}
-            />
-          </FormField>
+          {nothingToPayOut ? (
+            <Alert role="alert" variant="warning">
+              {t('create.noPositiveBalance')}
+            </Alert>
+          ) : selectedUser?.active ? (
+            <Alert variant="warning">{t('create.becomesInactive')}</Alert>
+          ) : null}
 
           <FormField
             error={fieldError(form.formState.errors.bankAccountName?.message)}
@@ -276,7 +250,11 @@ export function CreatePayoutDialog({
             >
               {t('actions.keep')}
             </Button>
-            <Button disabled={createMutation.isPending} type="submit" variant="primary">
+            <Button
+              disabled={createMutation.isPending || nothingToPayOut}
+              type="submit"
+              variant="primary"
+            >
               {createMutation.isPending ? t('actions.creating') : t('actions.create')}
             </Button>
           </div>

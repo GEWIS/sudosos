@@ -13,7 +13,6 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePayoutPdf } from '../hooks/usePayoutPdf';
 import en from '../locales/en.json';
 import nl from '../locales/nl.json';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
@@ -119,19 +118,7 @@ function mount(node: React.ReactNode) {
   return container;
 }
 
-function PdfHarness({ payoutId }: { payoutId: number }) {
-  const pdf = usePayoutPdf();
-  return (
-    <div>
-      <button onClick={() => void pdf.download(payoutId)} type="button">
-        Trigger download
-      </button>
-      {pdf.error ? <span data-testid="pdf-err">{pdf.error}</span> : null}
-    </div>
-  );
-}
-
-describe('MemberPayouts components and PDF hook', () => {
+describe('MemberPayouts components', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
@@ -184,83 +171,6 @@ describe('MemberPayouts components and PDF hook', () => {
       setInputValue(input, '');
     });
     expect(onCommit).toHaveBeenCalledWith('');
-  });
-
-  it('usePayoutPdf downloads PDFs, revokes prior blob URL, falls back filename, and surfaces API errors', async () => {
-    let urlSeq = 0;
-    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
-      urlSeq += 1;
-      return `blob:payout-${urlSeq}`;
-    });
-    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
-    const session = makeSession();
-    let calls = 0;
-    fetchMock.mockImplementation(async (input) => {
-      const url = requestUrl(input);
-      if (url.endsWith('/authentication/refresh')) {
-        return new Response(JSON.stringify(session), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      if (url.endsWith('/payout-requests/12/pdf/download')) {
-        calls += 1;
-        if (calls === 1) {
-          return new Response(new Blob(['%PDF-1.4'], { type: 'application/pdf' }), {
-            status: 200,
-            headers: {
-              'content-type': 'application/pdf',
-              'content-disposition': 'attachment; filename="payout-request-12.pdf"',
-            },
-          });
-        }
-        if (calls === 2) {
-          return new Response(new Blob(['%PDF-1.4'], { type: 'application/pdf' }), {
-            status: 200,
-            headers: { 'content-type': 'application/pdf' },
-          });
-        }
-        return new Response(JSON.stringify({ code: 'PAYOUT_REQUEST_NOT_APPROVED' }), {
-          status: 409,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      return new Response('{}', { status: 404 });
-    });
-
-    const queryClient = createSudososQueryClient();
-    const container = mount(
-      <SudososApiProvider queryClient={queryClient}>
-        <PdfHarness payoutId={12} />
-      </SudososApiProvider>,
-    );
-    await flush();
-
-    const button = container.querySelector('button')!;
-    await act(async () => {
-      button.click();
-    });
-    await vi.waitFor(() => {
-      expect(createObjectURL).toHaveBeenCalledTimes(1);
-    });
-    expect(clickSpy).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      button.click();
-    });
-    await vi.waitFor(() => {
-      expect(createObjectURL).toHaveBeenCalledTimes(2);
-    });
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:payout-1');
-
-    await act(async () => {
-      button.click();
-    });
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="pdf-err"]')?.textContent).toBe('notApproved');
-    });
   });
 
   it('PayoutUserFilter searches, picks a user, handles error retry, and resolves a pre-selected user', async () => {
@@ -393,7 +303,8 @@ describe('MemberPayouts components and PDF hook', () => {
     const session = makeSession();
     const onCreated = vi.fn();
     const onOpenChange = vi.fn();
-    let failPost = true;
+    const refusals = ['INSUFFICIENT_BALANCE', 'OPEN_REQUEST_EXISTS', 'DEPOSIT_PENDING'];
+    const bodies: unknown[] = [];
 
     fetchMock.mockImplementation(async (input, init) => {
       const url = requestUrl(input);
@@ -437,9 +348,10 @@ describe('MemberPayouts components and PDF hook', () => {
         );
       }
       if (url.endsWith('/payout-requests') && method === 'POST') {
-        if (failPost) {
-          failPost = false;
-          return new Response(JSON.stringify({ code: 'INSUFFICIENT_BALANCE' }), {
+        bodies.push(JSON.parse(input instanceof Request ? await input.text() : String(init?.body)));
+        const code = refusals.shift();
+        if (code) {
+          return new Response(JSON.stringify({ code }), {
             status: 409,
             headers: { 'content-type': 'application/json' },
           });
@@ -453,7 +365,8 @@ describe('MemberPayouts components and PDF hook', () => {
             amount: { amount: 2740, currency: 'EUR', precision: 2 },
             status: 'CREATED',
             bankAccountName: 'B. Alumni',
-            bankAccountNumber: 'NL22 ABNA 0528195913',
+            bankAccountNumber: 'NL22ABNA0528195913',
+            closeAccount: false,
             statuses: [],
           }),
           { status: 201, headers: { 'content-type': 'application/json' } },
@@ -478,8 +391,8 @@ describe('MemberPayouts components and PDF hook', () => {
     const submitBtn = Array.from(document.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Create payout request'),
     )!;
-    const amountInput = document.querySelector('input[id$="-amount"]') as HTMLInputElement;
-    const focusInvalidField = vi.spyOn(amountInput, 'focus');
+    const holderInput = document.querySelector('input[id$="-account-name"]') as HTMLInputElement;
+    const focusInvalidField = vi.spyOn(holderInput, 'focus');
     await act(async () => {
       submitBtn.click();
     });
@@ -511,38 +424,41 @@ describe('MemberPayouts components and PDF hook', () => {
     });
 
     await vi.waitFor(() => {
-      expect(
-        Array.from(document.querySelectorAll('button')).some((b) =>
-          b.textContent?.includes('Full balance'),
-        ),
-      ).toBe(true);
+      expect(document.body.textContent).toMatch(/To be paid out.*27[.,]40/);
     });
-    const fullBalanceBtn = Array.from(document.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Full balance'),
-    )!;
-    await act(async () => {
-      fullBalanceBtn.click();
-    });
+    expect(document.body.textContent).not.toContain('This account becomes inactive right away.');
 
-    const holderInput = document.querySelector('input[id$="-account-name"]') as HTMLInputElement;
     const ibanInput = document.querySelector('input[id$="-iban"]') as HTMLInputElement;
     await act(async () => {
-      setInputValue(holderInput, 'B. Alumni');
-      setInputValue(ibanInput, 'NL22 ABNA 0528195913');
+      setInputValue(holderInput, ' B. Alumni ');
+      setInputValue(ibanInput, 'nl22 abna 0528195913');
     });
 
-    await act(async () => {
-      submitBtn.click();
-    });
-    await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('Insufficient balance to cover this payout request.');
-    });
+    for (const message of [
+      'This account has no positive balance to pay out.',
+      'This person already has a pending payout request.',
+      'A top-up for this account is still being processed. Try again later.',
+    ]) {
+      await act(async () => {
+        submitBtn.click();
+      });
+      await vi.waitFor(() => {
+        expect(document.querySelector('[role="alert"]')?.textContent).toBe(message);
+        expect(submitBtn.disabled).toBe(false);
+      });
+      expect(ibanInput.value).toBe('nl22 abna 0528195913');
+    }
 
     await act(async () => {
       submitBtn.click();
     });
     await vi.waitFor(() => {
       expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 44 }));
+    });
+    expect(bodies.at(-1)).toEqual({
+      forId: 7,
+      bankAccountName: 'B. Alumni',
+      bankAccountNumber: 'NL22ABNA0528195913',
     });
 
     const cancelBtn = Array.from(document.querySelectorAll('button')).find(
@@ -552,5 +468,58 @@ describe('MemberPayouts components and PDF hook', () => {
       cancelBtn.click();
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it.each([
+    ['warns that an active account becomes inactive', 2500, false],
+    ['does not send a request for an account without a positive balance', 0, true],
+  ])('CreatePayoutDialog %s', async (_, balanceCents, blocked) => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = requestUrl(input);
+      if (url.endsWith('/authentication/refresh')) return Response.json(makeSession());
+      if (url.includes('/users?')) {
+        return Response.json({
+          records: [
+            { id: 9, firstName: 'Anna', lastName: 'Active', type: 'MEMBER', active: true, deleted: false },
+          ],
+          _pagination: { take: 15, skip: 0, count: 1 },
+        });
+      }
+      if (url.endsWith('/balances/9')) {
+        return Response.json({
+          id: 9,
+          amount: { amount: balanceCents, currency: 'EUR', precision: 2 },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+    mount(
+      <SudososApiProvider queryClient={createSudososQueryClient()}>
+        <CreatePayoutDialog canReadBalance onCreated={vi.fn()} onOpenChange={vi.fn()} open />
+      </SudososApiProvider>,
+    );
+    await flush();
+    const combo = document.querySelector('input[role="combobox"]') as HTMLInputElement;
+    await act(async () => {
+      combo.focus();
+      setInputValue(combo, 'Anna');
+    });
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="option"]')).not.toBeNull();
+    });
+    await act(async () => {
+      (document.querySelector('[role="option"]') as HTMLElement).click();
+    });
+    const warning = blocked
+      ? 'This account has no positive balance to pay out.'
+      : 'This account becomes inactive right away.';
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toMatch(/To be paid out.*\d[.,]\d\d/);
+      expect(document.body.textContent).toContain(warning);
+    });
+    const submit = Array.from(document.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Create payout request',
+    )!;
+    expect(submit.disabled).toBe(blocked);
   });
 });

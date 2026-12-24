@@ -153,10 +153,10 @@ describe('WrappedService', (): void => {
 
   const LOSING_ELIGIBILITY: [string, (user: User, manager?: EntityManager) => Promise<unknown>][] = [
     ['withdraws their consent', (user, manager) => (
-      new UserService(manager).updateUser(user.id, { extensiveDataProcessing: false }, ctx.alice)
+      new UserService(manager).patchUser(user.id, { extensiveDataProcessing: false }, ctx.alice)
     )],
     ['is deactivated', (user, manager) => (
-      new UserService(manager).updateUser(user.id, { active: false }, ctx.alice)
+      new UserService(manager).patchUser(user.id, { active: false }, ctx.alice)
     )],
     ['is deleted', (user, manager) => new UserService(manager).deleteUser(user.id, ctx.alice)],
   ];
@@ -285,7 +285,7 @@ describe('WrappedService', (): void => {
       process.env.WRAPPED_YEAR = String(YEAR);
       const user = await createUser('Newcomer', { extensiveDataProcessing: false });
       changeBeforeSave(async (manager) => {
-        await new UserService(manager).updateUser(user.id, { extensiveDataProcessing: true }, ctx.alice);
+        await new UserService(manager).patchUser(user.id, { extensiveDataProcessing: true }, ctx.alice);
         await new WrappedService(manager).ensureWrappedForUser(user.id, user);
       });
 
@@ -296,7 +296,7 @@ describe('WrappedService', (): void => {
         expect(await wrappedOf(ctx.alice)).to.not.be.undefined;
       } finally {
         delete process.env.WRAPPED_YEAR;
-        await new UserService().updateUser(user.id, { extensiveDataProcessing: false }, ctx.alice);
+        await new UserService().patchUser(user.id, { extensiveDataProcessing: false }, ctx.alice);
       }
     });
 
@@ -767,14 +767,14 @@ describe('WrappedService', (): void => {
       await update({ year: YEAR - 1 });
       await update();
 
-      await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: false }, ctx.alice);
+      await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: false }, ctx.alice);
 
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect(await WrappedOrganMember.countBy({ userId: ctx.bob.id })).to.equal(0);
         expect((await wrappedOf(ctx.carol)).transactionCount).to.equal(1);
       } finally {
-        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
+        await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
       }
     });
 
@@ -789,7 +789,7 @@ describe('WrappedService', (): void => {
       try {
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
       } finally {
-        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
+        await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
       }
     });
 
@@ -809,14 +809,14 @@ describe('WrappedService', (): void => {
         expect(await accepting).to.equal(AcceptTosResult.SUCCESS);
         expect(await Wrapped.countBy({ userId: ctx.bob.id })).to.equal(0);
       } finally {
-        await new UserService().updateUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
+        await new UserService().patchUser(ctx.bob.id, { extensiveDataProcessing: true }, ctx.alice);
       }
     });
 
     it('should keep the Wrapped when other properties of the user change', async () => {
       await update();
 
-      await new UserService().updateUser(ctx.bob.id, { nickname: 'Bobby' }, ctx.alice);
+      await new UserService().patchUser(ctx.bob.id, { nickname: 'Bobby' }, ctx.alice);
 
       expect(await wrappedOf(ctx.bob)).to.not.be.null;
     });

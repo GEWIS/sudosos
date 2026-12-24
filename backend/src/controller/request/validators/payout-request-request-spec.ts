@@ -42,8 +42,8 @@ const validIban = (p: string) => {
 /**
  * Specification for a PayoutRequestRequest.
  * Registered with the async validator middleware; checks the bank details against their
- * non-empty varchar(255) columns and the account number as an IBAN. The controller checks
- * the amount and the service the requester, because those answer with their own error codes.
+ * non-empty varchar(255) columns and the account number as an IBAN. The service checks the
+ * requester, because that answers with its own error codes.
  */
 export function payoutRequestRequestSpec(): Specification<PayoutRequestRequest, ValidationError> {
   return [

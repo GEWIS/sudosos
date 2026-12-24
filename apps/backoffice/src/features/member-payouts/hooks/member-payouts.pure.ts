@@ -1,11 +1,9 @@
 import {
-  ApiError,
+  payoutBankAccountFields,
   type BaseUserResponse,
   type CanCheck,
-  type PayoutRequestErrorCode,
   type PayoutRequestsListParams,
   type PayoutRequestState,
-  type PayoutRequestStatusResponse,
 } from '@sudosos/api';
 import { z } from 'zod';
 
@@ -22,18 +20,6 @@ export type MemberPayoutsPageSize = (typeof PAYOUT_PAGE_SIZES)[number];
 export const USER_LOOKUP_ATTRIBUTES = ['id', 'firstName', 'lastName'] as const;
 
 const EARLIEST_DAY = '1900-01-01';
-const MAX_COLUMN_LENGTH = 255;
-
-const IBAN_LENGTHS: Readonly<Record<string, number>> = {
-  AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22, BH: 22, BR: 29,
-  BY: 28, CH: 21, CR: 22, CY: 28, CZ: 24, DE: 22, DK: 18, DO: 28, EE: 20, EG: 29,
-  ES: 24, FI: 18, FO: 18, FR: 27, GB: 22, GE: 22, GI: 23, GL: 18, GR: 27, GT: 28,
-  HR: 21, HU: 28, IE: 22, IL: 23, IQ: 23, IS: 26, IT: 27, JO: 30, KW: 30, KZ: 20,
-  LB: 28, LC: 32, LI: 21, LT: 20, LU: 20, LV: 21, MC: 27, MD: 24, ME: 22, MK: 19,
-  MR: 27, MT: 31, MU: 30, NL: 18, NO: 15, PK: 24, PL: 28, PS: 29, PT: 25, QA: 29,
-  RO: 24, RS: 22, SA: 24, SC: 31, SE: 24, SI: 19, SK: 24, SM: 27, ST: 25, SV: 28,
-  TL: 23, TN: 24, TR: 26, UA: 29, VA: 22, VG: 24, XK: 20,
-};
 
 const AMSTERDAM = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Europe/Amsterdam',
@@ -55,37 +41,6 @@ export interface MemberPayoutsSearch {
   page: number;
   pageSize: MemberPayoutsPageSize;
 }
-
-export type PayoutErrorKey =
-  | 'invalidFilter'
-  | 'invalidAmount'
-  | 'notFound'
-  | 'notApproved'
-  | 'userNotFound'
-  | 'invalidUserType'
-  | 'userDeleted'
-  | 'insufficientBalance'
-  | 'forbiddenStateChange'
-  | 'invalidStateTransition'
-  | 'pdfFailed'
-  | 'validation'
-  | 'forbidden'
-  | 'maintenance'
-  | 'generic';
-
-const ERROR_CODE_MAP: Readonly<Record<PayoutRequestErrorCode, PayoutErrorKey>> = {
-  INVALID_FILTER: 'invalidFilter',
-  INVALID_AMOUNT: 'invalidAmount',
-  PAYOUT_REQUEST_NOT_FOUND: 'notFound',
-  PAYOUT_REQUEST_NOT_APPROVED: 'notApproved',
-  USER_NOT_FOUND: 'userNotFound',
-  INVALID_USER_TYPE: 'invalidUserType',
-  USER_DELETED: 'userDeleted',
-  INSUFFICIENT_BALANCE: 'insufficientBalance',
-  FORBIDDEN_STATE_CHANGE: 'forbiddenStateChange',
-  INVALID_STATE_TRANSITION: 'invalidStateTransition',
-  PDF_SERVICE_FAILED: 'pdfFailed',
-};
 
 function amsterdamWallClock(instant: Date): number {
   const parts = new Map(
@@ -153,10 +108,6 @@ export function formatDateTime(iso: string | undefined, locale: string): string 
     minute: '2-digit',
     timeZone: 'Europe/Amsterdam',
   }).format(new Date(iso));
-}
-
-export function formatPayoutReference(id: number): string {
-  return `SDS-PR-${String(id).padStart(4, '0')}`;
 }
 
 export function formatUserName(
@@ -256,79 +207,20 @@ export function togglePayoutStatus(
   return PAYOUT_STATES.filter((state) => current.includes(state) || state === target);
 }
 
-export function sortStatusHistory(
-  statuses: readonly PayoutRequestStatusResponse[],
-): PayoutRequestStatusResponse[] {
-  return [...statuses].sort((a, b) => {
-    const diff = Date.parse(a.createdAt ?? '') - Date.parse(b.createdAt ?? '');
-    return diff !== 0 ? diff : a.id - b.id;
-  });
-}
-
-export function normalizeIban(raw: string): string {
-  return raw.replace(/[\s-]+/g, '').toUpperCase();
-}
-
-export function isValidIban(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_COLUMN_LENGTH) return false;
-  const compact = normalizeIban(trimmed);
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
-  const country = compact.slice(0, 2);
-  const expectedLength = IBAN_LENGTHS[country];
-  if (expectedLength !== undefined && compact.length !== expectedLength) return false;
-  const rearranged = `${compact.slice(4)}${compact.slice(0, 4)}`;
-  let remainder = 0;
-  for (const ch of rearranged) {
-    const code = ch.charCodeAt(0);
-    if (code >= 48 && code <= 57) {
-      remainder = (remainder * 10 + (code - 48)) % 97;
-    } else {
-      const value = code - 55;
-      remainder = (remainder * 100 + value) % 97;
-    }
-  }
-  return remainder === 1;
-}
-
-export function parseEuroCents(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed === '') return null;
-  const normalized = trimmed.replace(',', '.');
-  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
-  const [eurosPart, centsPart = ''] = normalized.split('.');
-  const cents = Number(eurosPart) * 100 + Number(centsPart.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents < 1) return null;
-  return cents;
-}
-
-export function formatCentsForInput(cents: number): string {
-  return (cents / 100).toFixed(2);
-}
-
-export function isEligiblePayoutRequesterType(type: string | undefined): boolean {
-  return type === 'MEMBER' || type === 'LOCAL_USER';
-}
-
 export function canLookUpPayoutUsers(can: CanCheck): boolean {
   return USER_LOOKUP_ATTRIBUTES.every((attribute) => can('get', 'all', 'User', attribute));
 }
 
-export function detailSecondaryAccess(
+export function canReadRequester(
   can: CanCheck,
   sessionUserId: number | undefined,
   requestedById: number | undefined,
-): { canReadUser: boolean; canReadBalance: boolean } {
+): boolean {
   const relation =
-    sessionUserId !== undefined && requestedById !== undefined && sessionUserId === requestedById
+    sessionUserId !== undefined && sessionUserId === requestedById
       ? (['own', 'all'] as const)
       : 'all';
-  return {
-    canReadUser: USER_LOOKUP_ATTRIBUTES.every((attribute) =>
-      can('get', relation, 'User', attribute),
-    ),
-    canReadBalance: can('get', relation, 'Balance', '*'),
-  };
+  return USER_LOOKUP_ATTRIBUTES.every((attribute) => can('get', relation, 'User', attribute));
 }
 
 export interface PayoutActionEligibilityInput {
@@ -337,57 +229,34 @@ export interface PayoutActionEligibilityInput {
   canUpdateOwn: boolean;
   isOwnRequest: boolean;
   requesterDeleted?: boolean;
-  liveBalanceCents?: number;
   amountCents: number;
 }
 
 export interface PayoutActionEligibility {
   canApprove: boolean;
-  approveDisabled: boolean;
   canDeny: boolean;
   canCancel: boolean;
   canDownloadPdf: boolean;
-  insufficientBalance: boolean;
-  requesterDeleted: boolean;
+  nothingToPayOut: boolean;
 }
 
-export function getPayoutActionEligibility(
-  input: PayoutActionEligibilityInput,
-): PayoutActionEligibility {
-  const isPending = input.status === 'CREATED';
-  const isApproved = input.status === 'APPROVED';
-  const requesterDeleted = input.requesterDeleted === true;
-  const insufficientBalance =
-    isPending &&
-    input.liveBalanceCents !== undefined &&
-    input.liveBalanceCents < input.amountCents;
-  const canApprove = isPending && input.canUpdateAll && !requesterDeleted;
+export function getPayoutActionEligibility({
+  status,
+  canUpdateAll,
+  canUpdateOwn,
+  isOwnRequest,
+  requesterDeleted = false,
+  amountCents,
+}: PayoutActionEligibilityInput): PayoutActionEligibility {
+  const isPending = status === 'CREATED';
+  const nothingToPayOut = isPending && amountCents <= 0;
   return {
-    canApprove,
-    approveDisabled: !canApprove || insufficientBalance,
-    canDeny: isPending && input.canUpdateAll,
-    canCancel: isPending && input.isOwnRequest && (input.canUpdateOwn || input.canUpdateAll),
-    canDownloadPdf: isApproved,
-    insufficientBalance,
-    requesterDeleted,
+    canApprove: isPending && canUpdateAll && !requesterDeleted && !nothingToPayOut,
+    canDeny: isPending && canUpdateAll,
+    canCancel: isPending && isOwnRequest && (canUpdateOwn || canUpdateAll),
+    canDownloadPdf: status === 'APPROVED',
+    nothingToPayOut,
   };
-}
-
-export function payoutErrorKey(error: unknown): PayoutErrorKey {
-  if (!(error instanceof ApiError)) return 'generic';
-  if (error.status === 503) return 'maintenance';
-  const details =
-    typeof error.details === 'object' && error.details !== null
-      ? (error.details as Record<string, unknown>)
-      : null;
-  const code = typeof details?.code === 'string' ? details.code : null;
-  if (code === 'VALIDATION_ERROR') return 'validation';
-  if (code && code in ERROR_CODE_MAP) {
-    return ERROR_CODE_MAP[code as PayoutRequestErrorCode];
-  }
-  if (error.status === 403) return 'forbidden';
-  if (error.status === 404) return 'notFound';
-  return 'generic';
 }
 
 export const createPayoutFormSchema = z.object({
@@ -395,20 +264,8 @@ export const createPayoutFormSchema = z.object({
     .number({ message: 'requesterRequired' })
     .int()
     .positive({ message: 'requesterRequired' }),
-  amount: z
-    .string()
-    .refine((value) => parseEuroCents(value) !== null, { message: 'amountInvalid' }),
-  bankAccountName: z
-    .string()
-    .transform((value) => value.trim())
-    .refine((value) => value.length > 0, { message: 'accountNameRequired' })
-    .refine((value) => value.length <= MAX_COLUMN_LENGTH, { message: 'accountNameTooLong' }),
-  bankAccountNumber: z
-    .string()
-    .transform((value) => value.trim())
-    .refine((value) => value.length > 0, { message: 'ibanRequired' })
-    .refine((value) => value.length <= MAX_COLUMN_LENGTH, { message: 'ibanTooLong' })
-    .refine((value) => isValidIban(value), { message: 'ibanInvalid' }),
+  ...payoutBankAccountFields,
 });
 
-export type CreatePayoutFormValues = z.input<typeof createPayoutFormSchema>;
+export type CreatePayoutFormInput = z.input<typeof createPayoutFormSchema>;
+export type CreatePayoutFormValues = z.output<typeof createPayoutFormSchema>;

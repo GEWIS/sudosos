@@ -222,6 +222,8 @@ export function useAcceptTermsOfService() {
     onError: (error) => {
       if (error instanceof TermsVersionChangedError) {
         void queryClient.invalidateQueries({ queryKey: getLatestTermsOfServiceQueryKey() });
+      } else if (error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: [{ _id: 'getUsersPayoutRequests' }] });
       }
     },
   });

@@ -35,7 +35,7 @@ import Role from '../../src/entity/rbac/role';
 import DebtorService from '../../src/service/debtor-service';
 import RBACService from '../../src/service/rbac-service';
 import RoleManager from '../../src/rbac/role-manager';
-import { emitJson, parseIntOption, withBackend, findScenarioActor, findUserByEmail, getUserBalanceCents } from './core';
+import { emitJson, parseIntOption, patchUser, withBackend, findScenarioActor, findUserByEmail, getUserBalanceCents } from './core';
 
 /** Users, balances and account state. */
 export function register(program: Command): void {
@@ -98,7 +98,7 @@ export function register(program: Command): void {
           throw new Error(`Failed to arrange user for email "${opts.email}".`);
         }
         // createUser leaves users inactive; real members are active unless --inactive.
-        user = await new UserService().updateUser(user.id, { active: !opts.inactive }, actor) ?? user;
+        user = await patchUser(connection.manager, user.id, { active: !opts.inactive }, actor);
 
         if (opts.testGrant) {
           // INTEGRATION has no default grants. Exercise the real controller policy, not a simulated session.
@@ -248,11 +248,11 @@ export function register(program: Command): void {
         const user = await findUserByEmail(connection.manager, opts.email);
         if (!user) throw new Error(`User not found (${opts.email}).`);
         const actor = await findScenarioActor(connection.manager);
-        const updated = await new UserService().updateUser(user.id, {
+        const updated = await patchUser(connection.manager, user.id, {
           ...(opts.firstName !== undefined ? { firstName: opts.firstName } : {}),
           ...(opts.lastName !== undefined ? { lastName: opts.lastName } : {}),
         }, actor);
-        return { ok: true, user: { id: user.id, firstName: updated?.firstName, lastName: updated?.lastName } };
+        return { ok: true, user: { id: user.id, firstName: updated.firstName, lastName: updated.lastName } };
       });
       emitJson(result);
     });

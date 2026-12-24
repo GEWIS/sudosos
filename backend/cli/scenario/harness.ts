@@ -147,7 +147,7 @@ export function register(program: Command): void {
             active: user.active, warned, fined: !!user.currentFines,
             intents: (await manager.find(StripePaymentIntent)).filter((pi) => pi.stripeId.startsWith('pi_verify_')).length, credits: credits.length,
             deposits: deposits.map(({ id, stripePaymentIntent: intent, transfer }) => ({
-              id, stripeId: intent.stripeId, states: intent.paymentIntentStatuses.map((s) => s.state).sort(),
+              id, stripeId: intent.stripeId, cancelledWithApi: intent.cancelledWithAPI, states: intent.paymentIntentStatuses.map((s) => s.state).sort(),
               amount: intent.amount.getAmount(), transfer: transfer?.id ?? null,
               matching: credits.filter((tr) => !tr.from && tr.description === intent.stripeId
                 && tr.amountInclVat.getAmount() === intent.amount.getAmount()).map((tr) => tr.id),

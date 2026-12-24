@@ -28,7 +28,7 @@ import Transaction from '../../../src/entity/transactions/transaction';
 import Database from '../../../src/database/database';
 import Swagger from '../../../src/start/swagger';
 import TokenHandler from '../../../src/authentication/token-handler';
-import User, { UserType } from '../../../src/entity/user/user';
+import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenMiddleware from '../../../src/middleware/token-middleware';
 import RoleManager from '../../../src/rbac/role-manager';
 import BalanceController from '../../../src/controller/balance-controller';
@@ -46,7 +46,7 @@ import UserFineGroup from '../../../src/entity/fine/userFineGroup';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import { finishTestDB } from '../../helpers/test-helpers';
 import { FineSeeder, TransactionSeeder, TransferSeeder, UserSeeder } from '../../seed';
-import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
+import { ensureProductionRoles, signTokenFor, tokenFor } from '../../helpers/user-factory';
 
 describe('BalanceController', (): void => {
   let ctx: {
@@ -56,6 +56,7 @@ describe('BalanceController', (): void => {
     controller: BalanceController,
     userToken: string,
     adminToken: string,
+    tokenHandler: TokenHandler,
     users: User[],
     transactions: Transaction[],
     subTransactions: SubTransaction[],
@@ -102,6 +103,7 @@ describe('BalanceController', (): void => {
       controller,
       userToken,
       adminToken,
+      tokenHandler,
       users: usersWithFines,
       transactions,
       subTransactions,
@@ -123,6 +125,22 @@ describe('BalanceController', (): void => {
       expect(validation.valid).to.be.true;
     });
 
+    it('should only return the own balance without an id before the terms are accepted, also with the all grant', async () => {
+      const admin = await User.findOneByOrFail({ id: ctx.users[6].id });
+      const token = await ctx.tokenHandler.signToken({
+        ...await tokenFor(admin), acceptedToS: TermsOfServiceStatus.NOT_ACCEPTED,
+      }, 'not accepted');
+      const get = (path: string) => request(ctx.app).get(`/balances${path}`).set('Authorization', `Bearer ${token}`);
+
+      const own = await get('');
+      expect(own.status).to.equal(200);
+      expect(own.body.id).to.equal(admin.id);
+      for (const path of [`/${admin.id}`, `/${ctx.users[0].id}`, '/all', '/summary?date=2022-01-01']) {
+        const res = await get(path);
+        expect(res.status, path).to.equal(403);
+        expect(res.body.code).to.equal('TOS_NOT_ACCEPTED');
+      }
+    });
     it('should return forbidden when user is not admin', async () => {
       const res = await request(ctx.app)
         .get('/balances/2')

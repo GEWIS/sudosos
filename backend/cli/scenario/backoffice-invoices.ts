@@ -49,6 +49,7 @@ import {
   findUserByEmail,
   getUserBalanceCents,
   parseIntOption,
+  patchUser,
   setCreatedAt,
   withBackend,
 } from './core';
@@ -126,10 +127,10 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
     if (!created) {
       throw new Error(`Failed to create organ "${organName}".`);
     }
-    organ = (await new UserService().updateUser(created.id, { active: true }, actor)) ?? created;
+    organ = await patchUser(manager, created.id, { active: true }, actor);
   } else if (!organ.active) {
     const actor = await findAdminActor(manager);
-    organ = (await new UserService().updateUser(organ.id, { active: true }, actor)) ?? organ;
+    organ = await patchUser(manager, organ.id, { active: true }, actor);
   }
   return organ;
 }
@@ -185,7 +186,7 @@ async function createInvoiceSale(
   const actor = await findAdminActor(manager);
   const wasInactive = !buyer.active;
   if (wasInactive) {
-    buyer = (await new UserService().updateUser(buyer.id, { active: true }, actor)) ?? buyer;
+    buyer = await patchUser(manager, buyer.id, { active: true }, actor);
   }
   if (buyer.tosRequired) {
     const accepted = await new TermsOfServiceService(manager).haveUsersAcceptedCurrent([buyer]);
@@ -204,7 +205,7 @@ async function createInvoiceSale(
   const totalCents = params.items.reduce((sum, item) => sum + item.priceCents * item.qty, 0);
   const buyerBalanceCents = await getUserBalanceCents(manager, buyer.id);
   if (buyerBalanceCents < totalCents && !buyer.canGoIntoDebt) {
-    buyer = (await new UserService().updateUser(buyer.id, { canGoIntoDebt: true }, actor)) ?? buyer;
+    buyer = await patchUser(manager, buyer.id, { canGoIntoDebt: true }, actor);
   }
 
   const sellerOrgan = await findOrCreateOrgan(manager, params.sellerOrganName);
@@ -313,7 +314,7 @@ async function createInvoiceSale(
   }
 
   if (wasInactive) {
-    await new UserService().updateUser(buyer.id, { active: false }, actor);
+    await patchUser(manager, buyer.id, { active: false }, actor);
   }
 
   await new BalanceService(manager).updateBalances({ ids: [buyer.id, sellerOrgan.id] });

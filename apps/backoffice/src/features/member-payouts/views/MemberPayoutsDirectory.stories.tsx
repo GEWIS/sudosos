@@ -76,6 +76,7 @@ function payout(
     approvedBy:
       status === 'APPROVED' ? { id: 2, firstName: 'Ada', lastName: 'Admin' } : undefined,
     amount: { amount: id * 1500, currency: 'EUR', precision: 2 },
+    closeAccount: false,
     status,
     ...overrides,
   };

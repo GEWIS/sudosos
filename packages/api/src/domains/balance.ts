@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { getBalanceIdOptions, getBalancesOptions } from '../generated/@tanstack/react-query.gen';
 
-export function useBalance() {
-  return useQuery({ ...getBalancesOptions(), staleTime: 0, retry: false });
+export function useBalance({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...getBalancesOptions(), staleTime: 0, retry: false, enabled });
 }
 
 export function userBalanceOptions(id: number) {

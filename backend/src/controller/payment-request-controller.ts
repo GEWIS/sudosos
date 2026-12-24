@@ -34,7 +34,8 @@ import { RequestWithToken } from '../middleware/token-middleware';
 import { getConfiguredLogger } from '../helpers/logging';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { getRequestBody } from '../helpers/request-body';
-import PaymentRequestService, { PAYMENT_REQUEST_MIN_AMOUNT } from '../service/payment-request-service';
+import PaymentRequestService from '../service/payment-request-service';
+import { STRIPE_MIN_AMOUNT } from '../entity/stripe/stripe-payment-intent';
 import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
 import PaymentRequestCheckoutService from '../service/payment-request-checkout-service';
 import PaymentRequest from '../entity/payment-request/payment-request';
@@ -55,6 +56,7 @@ import {
   InvalidPaymentRequestBeneficiaryError,
   InvalidPaymentRequestError,
   PaymentInProgressError,
+  UserInactiveError,
 } from '../errors';
 
 export default class PaymentRequestController extends BaseController {
@@ -261,6 +263,7 @@ export default class PaymentRequestController extends BaseController {
    * @return {CreatedPaymentRequestResponse} 201 - The created payment request
    * @return {PaymentRequestErrorResponse} 400 - Validation error (`INVALID_EXPIRES_AT`, `INVALID_AMOUNT`, `DESCRIPTION_TOO_LONG`), invalid beneficiary (`INVALID_BENEFICIARY`); the amount must be an integer of at least 50 in the system currency and precision
    * @return {PaymentRequestErrorResponse} 404 - Beneficiary user not found
+   * @return {PaymentRequestErrorResponse} 409 - The beneficiary is inactive and the amount is not their exact debt or another payment is open, or their payout request waits (`USER_INACTIVE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPaymentRequest(req: RequestWithToken, res: Response): Promise<void> {
@@ -279,7 +282,7 @@ export default class PaymentRequestController extends BaseController {
     if (!body.amount || !PaymentRequestService.isPayableAmount(body.amount)) {
       sendError<PaymentRequestErrorResponse>(
         res, 400, 'INVALID_AMOUNT',
-        `Amount must be an integer of at least ${PAYMENT_REQUEST_MIN_AMOUNT} in ${Dinero.defaultCurrency} with precision ${Dinero.defaultPrecision}.`,
+        `Amount must be an integer of at least ${STRIPE_MIN_AMOUNT} in ${Dinero.defaultCurrency} with precision ${Dinero.defaultPrecision}.`,
       );
       return;
     }
@@ -313,6 +316,10 @@ export default class PaymentRequestController extends BaseController {
       }
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
         sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
+        return;
+      }
+      if (e instanceof UserInactiveError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'USER_INACTIVE', e.message);
         return;
       }
       this.logger.error('payment_request.create.failed', e);
@@ -369,7 +376,7 @@ export default class PaymentRequestController extends BaseController {
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
    * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary (`INVALID_BENEFICIARY`)
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`), a payment is in progress (`PAYMENT_IN_PROGRESS`), or the beneficiary is inactive and the amount is not their exact debt or another payment is open, or their payout request waits (`USER_INACTIVE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentAuthenticated(req: RequestWithToken, res: Response): Promise<void> {
@@ -402,6 +409,10 @@ export default class PaymentRequestController extends BaseController {
       }
       if (e instanceof InvalidPaymentRequestBeneficiaryError) {
         sendError<PaymentRequestErrorResponse>(res, 400, 'INVALID_BENEFICIARY', e.message);
+        return;
+      }
+      if (e instanceof UserInactiveError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'USER_INACTIVE', e.message);
         return;
       }
       this.logger.error('payment_request.start_payment.failed', e);

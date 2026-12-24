@@ -31,7 +31,11 @@ import PaymentRequestService from '../../../src/service/payment-request-service'
 import PaymentRequestCheckoutService from '../../../src/service/payment-request-checkout-service';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import UserService from '../../../src/service/user-service';
-import { STRIPE_API_VERSION, StripeFactory } from '../../../src/service/stripe-service';
+import StripeService, {
+  DEPOSIT_RESERVATION_WINDOW_MS, STRIPE_API_VERSION, StripeFactory,
+} from '../../../src/service/stripe-service';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import { PayoutRequestSeeder } from '../../seed';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import StripePaymentIntentStatus, { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
@@ -49,6 +53,7 @@ import {
   InvalidStateTransitionError,
   OpenDepositsError,
   PaymentInProgressError,
+  UserInactiveError,
 } from '../../../src/errors';
 
 describe('PaymentRequestCheckoutService', async (): Promise<void> => {
@@ -546,6 +551,187 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
     });
   });
 
+  describe('startPayment for inactive accounts and waiting payout requests', () => {
+    let debtor: User;
+
+    const charge = (amount: number) => Transfer.save({
+      fromId: debtor.id, amountInclVat: DineroTransformer.Instance.from(amount),
+    });
+
+    beforeEach(async () => {
+      debtor = await User.save({ firstName: 'Alumnus', type: UserType.MEMBER, active: false } as User);
+      await charge(1500);
+    });
+
+    const createRequest = () => ctx.service.createPaymentRequest({
+      for: debtor,
+      createdBy: ctx.admin,
+      amount: DineroTransformer.Instance.from(1500),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    const start = (request: PaymentRequest) => ctx.checkoutService.startPayment(request, ctx.admin);
+
+    async function saveOpenDeposit(createdAt = new Date()): Promise<StripePaymentIntent> {
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: `pi_deposit_${debtor.id}`,
+        amount: DineroTransformer.Instance.from(1500),
+        createdAt,
+      } as StripePaymentIntent);
+      await StripeDeposit.save({ to: debtor, stripePaymentIntent } as StripeDeposit);
+      return stripePaymentIntent;
+    }
+
+    it('starts a link for the exact debt and resumes the same intent', async () => {
+      const request = await createRequest();
+      const first = await start(request);
+      expect(await start(request)).to.deep.equal(first);
+      expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+      expect(paymentIntentsCancelStub.called).to.equal(false);
+    });
+
+    [
+      { change: 'one cent higher', update: () => charge(1) },
+      {
+        change: 'one cent lower',
+        update: () => Transfer.save({ toId: debtor.id, amountInclVat: DineroTransformer.Instance.from(1) }),
+      },
+      {
+        change: 'paid off',
+        update: () => Transfer.save({ toId: debtor.id, amountInclVat: DineroTransformer.Instance.from(1500) }),
+      },
+    ].forEach(({ change, update }) => {
+      it(`refuses a link when the debt is now ${change}, also when its checkout is open`, async () => {
+        const request = await createRequest();
+        const started = await createRequest();
+        await start(started);
+        await update();
+
+        await expect(start(request)).to.be.rejectedWith(UserInactiveError);
+        await expect(start(started)).to.be.rejectedWith(UserInactiveError);
+        expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+        expect(paymentIntentsRetrieveStub.called).to.equal(false);
+      });
+    });
+
+    it('leaves nothing to pay when the debt changes while Stripe creates the intent', async () => {
+      const request = await createRequest();
+      paymentIntentsCreateStub.callsFake(async () => {
+        await charge(1);
+        return { id: 'pi_debt_changed', client_secret: 'secret_test' };
+      });
+
+      await expect(start(request)).to.be.rejectedWith(UserInactiveError);
+      expect(paymentIntentsCancelStub).to.have.been.calledOnceWith('pi_debt_changed');
+      expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(0);
+    });
+
+    it('refuses a link while a deposit or another link of the account is open', async () => {
+      const first = await createRequest();
+      const second = await createRequest();
+      const deposit = await saveOpenDeposit();
+      await expect(start(first)).to.be.rejectedWith(UserInactiveError);
+
+      await StripePaymentIntentStatus.save({
+        stripePaymentIntent: deposit, state: StripePaymentIntentState.CANCELLED,
+      } as StripePaymentIntentStatus);
+      await start(first);
+      await expect(start(second)).to.be.rejectedWith(UserInactiveError);
+    });
+
+    it('starts only one of two links that race for the same debt', async () => {
+      const requests = [await createRequest(), await createRequest()];
+
+      const results = await Promise.allSettled(requests.map(start));
+
+      const refused = results.filter((result) => result.status === 'rejected');
+      expect(refused).to.have.length(1);
+      expect(refused[0].reason).to.be.instanceOf(UserInactiveError);
+      expect(await ctx.service.getOpenPaymentIntentsOfUser(debtor.id)).to.have.length(1);
+    });
+
+    it('starts only one of a link and a deposit that race for the same debt', async () => {
+      const request = await createRequest();
+
+      const results = await Promise.allSettled([
+        start(request),
+        new StripeService().startStripeDeposit(debtor, request.amount),
+      ]);
+
+      const refused = results.filter((result) => result.status === 'rejected');
+      expect(refused).to.have.length(1);
+      expect(refused[0].reason).to.be.instanceOf(UserInactiveError);
+      expect(await UserService.collectOpenIntents(debtor.id, ctx.connection.manager)).to.have.length(1);
+    });
+
+    it('refuses the save when the account becomes inactive with an old checkout still payable', async () => {
+      await User.update(debtor.id, { active: true });
+      const request = await createRequest();
+      const deposit = await saveOpenDeposit(new Date(Date.now() - DEPOSIT_RESERVATION_WINDOW_MS - 60000));
+      paymentIntentsCreateStub.onFirstCall().callsFake(async () => {
+        await User.update(debtor.id, { active: false });
+        return { id: 'pi_deactivated', client_secret: 'secret_test' };
+      });
+
+      await expect(start(request)).to.be.rejectedWith(UserInactiveError);
+      expect(paymentIntentsCancelStub).to.have.been.calledOnceWith('pi_deactivated');
+      expect(await StripePaymentIntent.countBy({ stripeId: 'pi_deactivated' })).to.equal(0);
+      expect(await PaymentRequestAttempt.countBy({ paymentRequestUuid: request.id })).to.equal(0);
+
+      const { intentId } = await start(request);
+      expect(paymentIntentsCancelStub.calledTwice).to.equal(true);
+      expect(paymentIntentsCancelStub.secondCall.args[0]).to.equal(deposit.stripeId);
+      const open = await UserService.collectOpenIntents(debtor.id, ctx.connection.manager);
+      expect(open.map((intent) => intent.stripeId)).to.deep.equal([intentId]);
+    });
+
+    it('starts the link when Stripe cancelled the old checkout but the webhook has not arrived', async () => {
+      const request = await createRequest();
+      await saveOpenDeposit(new Date(Date.now() - DEPOSIT_RESERVATION_WINDOW_MS - 60000));
+      paymentIntentsRetrieveStub.resolves({ status: 'canceled' });
+
+      await start(request);
+      expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+      expect(paymentIntentsCancelStub.called).to.equal(false);
+    });
+
+    it('cancels an abandoned deposit at Stripe before it starts the link', async () => {
+      const request = await createRequest();
+      const deposit = await saveOpenDeposit(new Date(Date.now() - DEPOSIT_RESERVATION_WINDOW_MS - 60000));
+
+      await start(request);
+
+      expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(deposit.stripeId);
+      expect(paymentIntentsCreateStub.calledAfter(paymentIntentsCancelStub)).to.equal(true);
+    });
+
+    [true, false].forEach((active) => {
+      it(`refuses to start or resume a link while a payout request waits, with active ${active}`, async () => {
+        await User.update(debtor.id, { active });
+        const started = await createRequest();
+        await start(started);
+        const request = await Object.assign(new PaymentRequest(), {
+          for: debtor, createdBy: ctx.admin, amount: started.amount, expiresAt: started.expiresAt,
+        }).save();
+        await new PayoutRequestSeeder().init(debtor);
+
+        await expect(start(request)).to.be.rejectedWith(UserInactiveError);
+        await expect(start(started)).to.be.rejectedWith(UserInactiveError);
+        expect(paymentIntentsCreateStub.calledOnce).to.equal(true);
+      });
+    });
+
+    it('does not limit an active account to its debt or to one open payment', async () => {
+      await User.update(debtor.id, { active: true });
+      const requests = [await createRequest(), await createRequest()];
+      await charge(1);
+      await saveOpenDeposit();
+
+      for (const request of requests) await start(request);
+      expect(paymentIntentsCreateStub.calledTwice).to.equal(true);
+      expect(paymentIntentsCancelStub.called).to.equal(false);
+    });
+  });
+
   [
     {
       name: 'cancelPaymentRequest',
@@ -715,7 +901,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
           expect(openIntents).to.be.empty;
           if (startResult.status === 'rejected') {
             expect(startResult.reason).to.be.instanceOf(InvalidPaymentRequestBeneficiaryError);
-            expect(paymentIntentsCancelStub.calledOnce).to.equal(true);
+            expect(paymentIntentsCancelStub.callCount).to.equal(paymentIntentsCreateStub.callCount);
           } else {
             expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(startResult.value.intentId);
           }
@@ -759,7 +945,7 @@ describe('PaymentRequestCheckoutService', async (): Promise<void> => {
         expect(openIntents).to.be.empty;
         if (startResult.status === 'rejected') {
           expect(startResult.reason).to.be.instanceOf(IllegalPaymentRequestTransitionError);
-          expect(paymentIntentsCancelStub.calledOnce).to.equal(true);
+          expect(paymentIntentsCancelStub.callCount).to.equal(paymentIntentsCreateStub.callCount);
         } else {
           expect(paymentIntentsCancelStub).to.have.been.calledOnceWith(startResult.value.intentId);
         }

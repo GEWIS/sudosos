@@ -119,8 +119,8 @@ export class BalanceDriver extends WalletSessionDriver {
     await this.tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
     return balances;
   }
-  async create(cents: number | 'custom' = 2000, double = false): Promise<Attempt> {
-    if (cents !== 'custom') await this.custom((cents / 100).toFixed(2));
+  async create(cents: number | 'prefilled' = 2000, double = false): Promise<Attempt> {
+    if (cents !== 'prefilled') await this.custom((cents / 100).toFixed(2));
     this.expectedPosts++;
     const button = this.button('Top up');
     const response = this.tab.waitForResponse('**/stripe/deposits');
@@ -137,7 +137,7 @@ export class BalanceDriver extends WalletSessionDriver {
     await this.button('Confirm payment').click();
     await expect(this.tab).toHaveURL(`${walletUrl}/?depositId=${attempt.id}`);
   }
-  async start(cents: number | 'custom' = 2000, double = false) {
+  async start(cents = 2000, double = false) {
     const attempt = await this.create(cents, double);
     await this.confirm(attempt);
     return attempt;

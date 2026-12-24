@@ -34,7 +34,7 @@ import { PaymentRequestStatus } from '../../../src/entity/payment-request/paymen
 import Transfer from '../../../src/entity/transactions/transfer';
 import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
-import { PaymentRequestSeeder } from '../../seed';
+import { PaymentRequestSeeder, PayoutRequestSeeder } from '../../seed';
 import StripeWebhookService from '../../../src/service/stripe-webhook-service';
 import { StripePaymentIntentState } from '../../../src/entity/stripe/stripe-payment-intent-status';
 import {
@@ -42,6 +42,7 @@ import {
   IllegalPaymentRequestTransitionError,
   InvalidPaymentRequestBeneficiaryError,
   InvalidPaymentRequestError,
+  UserInactiveError,
 } from '../../../src/errors';
 import { getConfiguredLogger } from '../../../src/helpers/logging';
 import { toMySQLString } from '../../../src/helpers/timestamps';
@@ -274,6 +275,67 @@ describe('PaymentRequestService', async (): Promise<void> => {
         amount: DineroTransformer.Instance.from(500),
         expiresAt: futureDate(),
       })).to.be.rejectedWith(InvalidPaymentRequestBeneficiaryError);
+    });
+  });
+
+  describe('createPaymentRequest for inactive accounts and waiting payout requests', () => {
+    const saveUser = (active: boolean, balance: number) => User.save({
+      firstName: 'Alumnus', type: UserType.MEMBER, active,
+    } as User).then(async (user) => {
+      const amountInclVat = DineroTransformer.Instance.from(Math.abs(balance));
+      if (balance < 0) await Transfer.save({ fromId: user.id, amountInclVat });
+      if (balance > 0) await Transfer.save({ toId: user.id, amountInclVat });
+      return user;
+    });
+    const create = (user: User, amount: number) => ctx.service.createPaymentRequest({
+      for: user,
+      createdBy: ctx.admin,
+      amount: DineroTransformer.Instance.from(amount),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+
+    it('accepts only the exact debt of an inactive account', async () => {
+      const user = await saveUser(false, -833);
+
+      await expect(create(user, 832)).to.be.rejectedWith(UserInactiveError);
+      await expect(create(user, 834)).to.be.rejectedWith(UserInactiveError);
+      expect(await PaymentRequest.countBy({ for: { id: user.id } })).to.equal(0);
+      expect((await create(user, 833)).status).to.equal(PaymentRequestStatus.PENDING);
+    });
+
+    it.each([0, 833])('refuses an inactive account with a balance of %i cents', async (balance) => {
+      const user = await saveUser(false, balance);
+      await expect(create(user, 833)).to.be.rejectedWith(UserInactiveError);
+    });
+
+    it('reads whether the account is active again instead of trusting the given user', async () => {
+      const user = await saveUser(true, 0);
+      await User.update(user.id, { active: false });
+      expect(user.active).to.be.true;
+      await expect(create(user, 833)).to.be.rejectedWith(UserInactiveError);
+    });
+
+    it('refuses an inactive account while the payment of another link is open', async () => {
+      const user = await saveUser(false, -833);
+      const first = await create(user, 833);
+      const intent = await StripePaymentIntent.save({
+        stripeId: `pi_first_${first.id}`, amount: first.amount,
+      } as StripePaymentIntent);
+      await PaymentRequestAttempt.save({ paymentRequestUuid: first.id, paymentIntentId: intent.id });
+
+      await expect(create(user, 833)).to.be.rejectedWith(UserInactiveError);
+    });
+
+    it.each([true, false])('refuses any amount while a payout request waits, with active %s', async (active) => {
+      const user = await saveUser(active, -833);
+      await new PayoutRequestSeeder().init(user);
+      await expect(create(user, 833)).to.be.rejectedWith(UserInactiveError);
+      await expect(create(user, 1000)).to.be.rejectedWith(UserInactiveError);
+    });
+
+    it('accepts any amount for an active account in debt', async () => {
+      const user = await saveUser(true, -833);
+      expect((await create(user, 5000)).status).to.equal(PaymentRequestStatus.PENDING);
     });
   });
 

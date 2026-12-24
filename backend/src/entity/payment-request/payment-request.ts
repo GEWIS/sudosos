@@ -32,7 +32,8 @@
  * - `PAID` — a linked {@link stripe!StripePaymentIntent | StripePaymentIntent}
  *   succeeded and the corresponding void->user `Transfer` was created.
  * - `CANCELLED` — explicitly cancelled by an authorized user (e.g. a wrong
- *   amount was issued and a fresh request will be created instead).
+ *   amount was issued and a fresh request will be created instead), or
+ *   cancelled because an administrator reopened the closed account it is for.
  * - `EXPIRED` — `expiresAt` has passed without payment.
  *
  * Status is **derived**, not stored — see {@link PaymentRequest.status}. The
@@ -54,6 +55,17 @@
  * recompute the figure at pay-time (against a moving balance), the email
  * and the actual charge would diverge. To correct a wrong amount, cancel
  * the request and create a new one — never mutate.
+ *
+ * ## Inactive beneficiaries and waiting payout requests
+ *
+ * An inactive user can only pay off their exact debt, so a request for them
+ * must be for that amount and is refused while another payment for them is
+ * open. {@link stripe!PaymentStartService.assertMayStart | PaymentStartService.assertMayStart}
+ * checks this when the request is created and again whenever its payment
+ * starts or resumes. A request that no longer matches the debt cannot be
+ * paid. Nothing can be created or started for a user whose payout request
+ * waits for a decision. Marking a request as fulfilled does not start a
+ * payment, so it stays possible.
  *
  * ## Always credits balance on success
  *

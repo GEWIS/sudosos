@@ -12,6 +12,7 @@ import {
   getUserRolesOptions,
   getUserTosOptions,
   patchUserTypeMutation,
+  reopenUserMutation,
   updateUserKeyMutation,
   updateUserLocalPasswordMutation,
   updateUserMutation,
@@ -154,6 +155,21 @@ export const deleteUserOptions = (client: QueryClient) => ({
 
 export function useDeleteUser() {
   return useMutation(deleteUserOptions(useQueryClient()));
+}
+
+export const reopenUserOptions = (client: QueryClient, id: number) => ({
+  ...reopenUserMutation(),
+  retry: false,
+  networkMode: 'always' as const,
+  onSuccess: () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: getIndividualUserQueryKey({ path: { id } }) }),
+      client.invalidateQueries({ queryKey: USERS_LIST_PREFIX }),
+    ]),
+});
+
+export function useReopenUser(id: number) {
+  return useMutation(reopenUserOptions(useQueryClient(), id));
 }
 
 export const patchUserTypeOptions = (client: QueryClient, id: number) => ({

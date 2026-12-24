@@ -44,7 +44,8 @@ import TransferService from '../../src/service/transfer-service';
 import UserService, { AcceptTosResult } from '../../src/service/user-service';
 import WriteOffService from '../../src/service/write-off-service';
 import {
-  emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, parseIntOption, setCreatedAt, withBackend,
+  emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, parseIntOption, patchUser, setCreatedAt,
+  withBackend,
 } from './core';
 
 const HOUR = 60 * 60 * 1000;
@@ -143,7 +144,7 @@ async function arrangeAccount(manager: EntityManager, options: AccountOptions): 
     ofAge: true,
     canGoIntoDebt: true,
   }, actor);
-  const user = await service.updateUser(account.id, { active: options.active, canGoIntoDebt: true }, actor);
+  const user = await patchUser(manager, account.id, { active: options.active, canGoIntoDebt: true }, actor);
   if (user.tosRequired) {
     const version = await TermsOfServiceService.getCurrentVersion();
     const result = await service.acceptToS(user.id, { version, extensiveDataProcessing: true });

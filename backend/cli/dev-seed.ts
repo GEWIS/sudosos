@@ -84,10 +84,10 @@ export default async function devSeed() {
   await new DepositSeeder().init(user, 2000);
   logger.info('Stripe deposits created: alice +EUR 50.00, user +EUR 20.00');
 
-  // Payout requests - alice has a pending request, user's has been approved by admin
+  // Payout requests - alice has a pending request, so her account is inactive; user's has been approved by admin
   await new PayoutRequestSeeder().init(alice);
   await new PayoutRequestSeeder().init(user, 1500, admin);
-  logger.info('Payout requests created: alice requests EUR 10.00 (pending), user requests EUR 15.00 (approved)');
+  logger.info('Payout requests created: alice requests her full balance (pending, so she is inactive), user got EUR 15.00 (approved)');
 
   // Fines - bob's is still outstanding, alice's gets waived
   await new FineSeeder().init(bob);

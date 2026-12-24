@@ -112,15 +112,17 @@
         "details": "Payout details #{payoutId}",
         "approvedBy": "Approved by {approvedBy}",
         "approve": "Approve",
-        "deny": "Deny"
+        "deny": "Deny",
+        "closesAccount": "This user does not agree with the terms of service. Approving also closes their account.",
+        "amountChanged": "The amount has changed",
+        "amountChangedDetail": "The balance of this user changed while the request was open. Nothing was paid out. Check the new amount and approve again."
       },
       "forms": {
         "payout": {
           "for": "For",
           "currentBalance": "User has a current balance of {balance}",
           "bankAccountNumber": "Bank account number",
-          "bankAccountName": "Bank account name",
-          "amountTooHigh": "Amount is higher than the user's balance"
+          "bankAccountName": "Bank account name"
         },
         "invoice": {
           "reference": "Reference",

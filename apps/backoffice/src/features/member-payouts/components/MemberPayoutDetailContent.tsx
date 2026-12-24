@@ -1,4 +1,12 @@
-import type { PayoutRequestResponse, UserResponse } from '@sudosos/api';
+import {
+  formatPayoutReference,
+  groupIban,
+  sortStatusHistory,
+  type PayoutErrorKey,
+  type PayoutPdfControl,
+  type PayoutRequestResponse,
+  type UserResponse,
+} from '@sudosos/api';
 import {
   Alert,
   Badge,
@@ -25,13 +33,9 @@ import {
 } from '../../../layouts/breadcrumb.pure';
 import {
   formatDateTime,
-  formatPayoutReference,
   formatUserName,
   getPayoutActionEligibility,
-  sortStatusHistory,
-  type PayoutErrorKey,
 } from '../hooks/member-payouts.pure';
-import type { PayoutPdfControl } from '../hooks/usePayoutPdf';
 import {
   ConfirmPayoutActionDialog,
   type PayoutConfirmAction,
@@ -46,14 +50,17 @@ export interface MemberPayoutDetailReadyProps {
   canUpdateOwn: boolean;
   isOwnRequest: boolean;
   canReadUser: boolean;
-  canReadBalance: boolean;
   requesterAccount?: UserResponse;
-  liveBalanceState: 'hidden' | 'loading' | 'error' | 'loaded';
-  liveBalanceCents?: number;
   busyAction: PayoutConfirmAction | null;
   actionError: PayoutErrorKey | null;
   pdf: PayoutPdfControl;
-  onAction: (action: PayoutConfirmAction) => Promise<boolean>;
+  onAction: (action: PayoutConfirmAction) => Promise<PayoutErrorKey | null>;
+}
+
+interface Confirming {
+  action: PayoutConfirmAction;
+  seenCents: number;
+  refused: boolean;
 }
 
 export type MemberPayoutDetailContentProps =
@@ -141,12 +148,6 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
                 </span>
                 <Skeleton className="h-5 w-40" />
               </div>
-              <div className="grid gap-1">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t('detail.liveBalance')}
-                </span>
-                <Skeleton className="h-6 w-24" />
-              </div>
             </CardContent>
           </Card>
 
@@ -168,7 +169,7 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
 export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'member-payouts' });
   const [copiedField, setCopiedField] = useState<'reference' | 'accountName' | 'iban' | null>(null);
-  const [confirmAction, setConfirmAction] = useState<PayoutConfirmAction | null>(null);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
 
   const fallbackCrumb: BreadcrumbCrumb = { label: t('title'), to: '/member-payouts' };
 
@@ -243,10 +244,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
     canUpdateOwn,
     isOwnRequest,
     canReadUser,
-    canReadBalance,
     requesterAccount,
-    liveBalanceState,
-    liveBalanceCents,
     busyAction,
     actionError,
     pdf,
@@ -264,9 +262,15 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
     canUpdateOwn,
     isOwnRequest,
     requesterDeleted: requesterAccount?.deleted,
-    liveBalanceCents: liveBalanceState === 'loaded' ? liveBalanceCents : undefined,
     amountCents,
   });
+
+  const allowed: Record<PayoutConfirmAction, boolean> = {
+    approve: eligibility.canApprove,
+    deny: eligibility.canDeny,
+    cancel: eligibility.canCancel,
+  };
+  if (confirming && !allowed[confirming.action]) setConfirming(null);
 
   const userTrail = extendBreadcrumbTrail(trail, {
     label: reference,
@@ -288,9 +292,15 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
     };
   }
 
+  function startConfirming(action: PayoutConfirmAction) {
+    setConfirming({ action, seenCents: amountCents, refused: false });
+  }
+
   async function handleConfirm(action: PayoutConfirmAction) {
-    await onAction(action);
-    setConfirmAction(null);
+    const error = await onAction(action);
+    setConfirming((current) =>
+      current && error === 'amountChanged' ? { ...current, refused: true } : null,
+    );
   }
 
   return (
@@ -303,7 +313,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
         />
       </div>
 
-      {actionError ? (
+      {actionError && !confirming ? (
         <Alert role="alert" variant="destructive">
           {t(`errors.${actionError}`)}
         </Alert>
@@ -315,16 +325,20 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
         </Alert>
       ) : null}
 
-      {payout.status === 'CREATED' && eligibility.requesterDeleted ? (
+      {payout.status === 'CREATED' && requesterAccount?.deleted ? (
         <Alert role="alert" variant="destructive">
           {t('detail.deletedWarning')}
         </Alert>
       ) : null}
 
-      {payout.status === 'CREATED' && !eligibility.requesterDeleted && eligibility.insufficientBalance ? (
+      {!requesterAccount?.deleted && eligibility.nothingToPayOut ? (
         <Alert role="alert" variant="warning">
-          {t('detail.insufficientBalanceWarning')}
+          {t('detail.nothingToPayOutWarning')}
         </Alert>
+      ) : null}
+
+      {payout.status === 'CREATED' && payout.closeAccount ? (
+        <Alert variant="warning">{t('detail.closesAccount')}</Alert>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
@@ -363,7 +377,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                   labels={copyLabels(t('detail.iban'))}
                   mono
                   onCopy={() => setCopiedField('iban')}
-                  value={payout.bankAccountNumber}
+                  value={groupIban(payout.bankAccountNumber)}
                 />
 
                 <div className="grid gap-3 pt-3 sm:grid-cols-2">
@@ -464,37 +478,6 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                   ) : null}
                 </div>
               </div>
-
-              {canReadBalance && liveBalanceState !== 'hidden' ? (
-                <div className="grid gap-2 border-t border-border pt-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {t('detail.liveBalance')}
-                    </span>
-                    {liveBalanceState === 'loading' ? (
-                      <Skeleton className="h-5 w-20" />
-                    ) : liveBalanceState === 'error' ? (
-                      <span className="text-xs text-destructive">{t('detail.balanceError')}</span>
-                    ) : liveBalanceCents !== undefined ? (
-                      <span className="font-semibold">
-                        <Money cents={liveBalanceCents} locale={locale} />
-                      </span>
-                    ) : null}
-                  </div>
-                  {payout.status === 'CREATED' &&
-                  liveBalanceState === 'loaded' &&
-                  liveBalanceCents !== undefined ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {t('detail.projectedBalance')}
-                      </span>
-                      <span className="font-medium">
-                        <Money cents={liveBalanceCents - amountCents} locale={locale} />
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
             </CardContent>
           </Card>
 
@@ -506,8 +489,8 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
               <CardContent className="grid gap-2.5 pt-0">
                 {eligibility.canApprove ? (
                   <Button
-                    disabled={eligibility.approveDisabled || busyAction !== null}
-                    onClick={() => setConfirmAction('approve')}
+                    disabled={busyAction !== null}
+                    onClick={() => startConfirming('approve')}
                     type="button"
                     variant="primary"
                   >
@@ -519,7 +502,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                 {eligibility.canDeny ? (
                   <Button
                     disabled={busyAction !== null}
-                    onClick={() => setConfirmAction('deny')}
+                    onClick={() => startConfirming('deny')}
                     type="button"
                     variant="outline"
                   >
@@ -531,7 +514,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                 {eligibility.canCancel ? (
                   <Button
                     disabled={busyAction !== null}
-                    onClick={() => setConfirmAction('cancel')}
+                    onClick={() => startConfirming('cancel')}
                     type="button"
                     variant="outline"
                   >
@@ -557,12 +540,14 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
       </div>
 
       <ConfirmPayoutActionDialog
-        action={confirmAction}
+        action={confirming?.action ?? null}
+        amountChanged={
+          confirming !== null && (confirming.refused || confirming.seenCents !== amountCents)
+        }
         busy={busyAction !== null}
-        liveBalanceCents={liveBalanceState === 'loaded' ? liveBalanceCents : undefined}
         onConfirm={(action) => void handleConfirm(action)}
         onOpenChange={(open) => {
-          if (!open && busyAction === null) setConfirmAction(null);
+          if (!open && busyAction === null) setConfirming(null);
         }}
         payout={payout}
       />

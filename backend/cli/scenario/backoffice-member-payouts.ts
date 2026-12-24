@@ -18,7 +18,11 @@
  *  @license
  */
 
+import * as fs from 'node:fs';
 import type { Command } from 'commander';
+import dinero from 'dinero.js';
+import Stripe from 'stripe';
+import type { EntityManager } from 'typeorm';
 import Config from '../../src/config';
 import AuditLogEntry, { AuditEntityType } from '../../src/entity/audit/audit-log-entry';
 import PayoutRequestPdf from '../../src/entity/file/payout-request-pdf';
@@ -62,37 +66,75 @@ function parseState(raw: string): PayoutRequestState {
   return mapped;
 }
 
+/**
+ * The real Stripe SDK would call Stripe to cancel unpaid top-ups and payment links. Answer like
+ * `e2e/fixtures/stripe.cjs` does for the backend of `pnpm verify`, with the same list of payments that are being processed.
+ */
+function stubStripeCancellation(): void {
+  const sdk = Stripe as unknown as { resources: { PaymentIntents: { prototype: Record<string, unknown> } } };
+  const intents = sdk.resources.PaymentIntents.prototype;
+  intents.retrieve = async (id: string) => {
+    const file = process.env.VERIFY_STRIPE_PROCESSING_FILE;
+    const processing = Boolean(file) && fs.existsSync(file)
+      && fs.readFileSync(file, 'utf8').split('\n').includes(id);
+    return { id, status: processing ? 'processing' : 'requires_payment_method' };
+  };
+  intents.cancel = async (id: string) => ({ id, status: 'canceled' });
+}
+
+async function requireUser(manager: EntityManager, id: number): Promise<User> {
+  const user = await manager.findOne(User, UserService.getOptions({ id }));
+  if (!user) throw new Error(`User ${id} not found.`);
+  return user;
+}
+
+/** Change the state like the API does. An approval sends `seenAmountCents`, by default the current balance. */
+async function transition(
+  manager: EntityManager, id: number, state: PayoutRequestState, actor: User, seenAmountCents?: number,
+): Promise<PayoutRequest> {
+  const service = new PayoutRequestService(manager);
+  const current = await service.getSinglePayoutRequest(id);
+  if (!current) throw new Error(`PayoutRequest ${id} not found.`);
+  const seenAmount = seenAmountCents === undefined ? current.amount : dinero({ amount: seenAmountCents });
+  const updated = await service.updateStatus(
+    id, state, actor, state === PayoutRequestState.APPROVED ? seenAmount.toObject() : undefined,
+  );
+  if (state === PayoutRequestState.APPROVED) {
+    await new BalanceService(manager).updateBalances({ ids: [updated.requestedBy.id] });
+  }
+  return updated;
+}
+
 /** Backoffice member-payouts slice fixtures. */
 export function register(program: Command): void {
   program
     .command('arrange-payout-request')
-    .description('Create one or more PayoutRequests through PayoutRequestService and optionally transition them')
+    .description('Create a PayoutRequest for the full balance through PayoutRequestService and optionally transition it')
     .requiredOption('--for-user <userId>', 'Requester user ID')
-    .option('--actor-user <userId>', 'Actor user ID for creation/status transition (defaults to scenario admin or requester)')
-    .requiredOption('--amount <cents>', 'Requested amount in positive integer cents')
+    .option('--created-by <userId>', 'Who creates the request (defaults to the requester)')
+    .option('--actor-user <userId>', 'Who approves or denies the request (defaults to the scenario admin)')
     .option('--bank-account-name <name>', 'Account holder name', 'B. van den Berg')
-    .option('--bank-account-number <iban>', 'IBAN', 'NL22 ABNA 0528195913')
+    .option('--bank-account-number <iban>', 'IBAN', 'NL22ABNA0528195913')
     .option('--state <state>', 'Target state: created|approved|denied|cancelled', 'created')
     .option('--created-at <iso>', 'Optional ISO timestamp to pin createdAt on the request and initial status')
     .option('--mark-requester-deleted', 'Mark the requester soft-deleted directly after creating a pending request (historical row test)')
-    .option('--count <n>', 'Number of payout requests to create', '1')
+    .option('--close-account', 'Approving the request also closes the account (only for a requester who did not accept the current terms)')
     .action(async (opts: {
       forUser: string;
+      createdBy?: string;
       actorUser?: string;
-      amount: string;
       bankAccountName: string;
       bankAccountNumber: string;
       state: string;
       createdAt?: string;
       markRequesterDeleted?: boolean;
-      count: string;
+      closeAccount?: boolean;
     }) => {
       requireTest();
       const forId = parseIntOption(opts.forUser, '--for-user');
+      const createdById = opts.createdBy ? parseIntOption(opts.createdBy, '--created-by') : forId;
       const actorId = opts.actorUser ? parseIntOption(opts.actorUser, '--actor-user') : undefined;
-      const amountCents = parseIntOption(opts.amount, '--amount');
       const targetState = parseState(opts.state);
-      const count = parseIntOption(opts.count, '--count');
       const pinnedDate = opts.createdAt ? new Date(opts.createdAt) : undefined;
       if (pinnedDate && Number.isNaN(pinnedDate.getTime())) {
         throw new Error(`Invalid --created-at "${opts.createdAt}".`);
@@ -100,66 +142,46 @@ export function register(program: Command): void {
 
       const result = await withBackend(async (connection) => {
         const { manager } = connection;
-        const requester = await manager.findOne(User, UserService.getOptions({ id: forId }));
-        if (!requester) throw new Error(`Requester user ${forId} not found.`);
-
-        const actor = actorId !== undefined
-          ? await manager.findOne(User, UserService.getOptions({ id: actorId }))
-          : await findScenarioActor(manager);
-        if (!actor) throw new Error(`Actor user ${actorId ?? 'default'} not found.`);
+        stubStripeCancellation();
+        const requester = await requireUser(manager, forId);
+        const createdBy = await requireUser(manager, createdById);
+        const actor = actorId !== undefined ? await requireUser(manager, actorId) : await findScenarioActor(manager);
 
         const service = new PayoutRequestService(manager);
-        const createdIds: number[] = [];
-        let lastResponse: ReturnType<typeof PayoutRequestService.asPayoutRequestResponse> | undefined;
+        const { id, payoutRequestStatus } = await service.createPayoutRequest({
+          forId,
+          bankAccountName: opts.bankAccountName,
+          bankAccountNumber: opts.bankAccountNumber,
+          closeAccount: opts.closeAccount,
+        }, createdBy);
 
-        for (let idx = 0; idx < count; idx += 1) {
-          let pr = await service.createPayoutRequest(
-            {
-              forId,
-              amount: { amount: amountCents, currency: 'EUR', precision: 2 },
-              bankAccountName: opts.bankAccountName,
-              bankAccountNumber: opts.bankAccountNumber,
-            },
-            requester,
-          );
-
-          if (pinnedDate) {
-            const stepDate = new Date(pinnedDate.getTime() + idx * 1000);
-            await setCreatedAt(manager, PayoutRequest, pr.id, stepDate);
-            for (const st of pr.payoutRequestStatus) {
-              await setCreatedAt(manager, PayoutRequestStatus, st.id, stepDate);
-            }
+        if (pinnedDate) {
+          await setCreatedAt(manager, PayoutRequest, id, pinnedDate);
+          for (const status of payoutRequestStatus) {
+            await setCreatedAt(manager, PayoutRequestStatus, status.id, pinnedDate);
           }
-
-          if (targetState !== PayoutRequestState.CREATED) {
-            const transitionActor = targetState === PayoutRequestState.CANCELLED ? requester : actor;
-            pr = await service.updateStatus(pr.id, targetState, transitionActor);
-            if (pinnedDate) {
-              const stepDate = new Date(pinnedDate.getTime() + idx * 1000 + 500);
-              const latest = pr.payoutRequestStatus.find((s) => s.state === targetState);
-              if (latest) {
-                await setCreatedAt(manager, PayoutRequestStatus, latest.id, stepDate);
-              }
-            }
-            if (targetState === PayoutRequestState.APPROVED) {
-              await new BalanceService(manager).updateBalances({ ids: [forId] });
-            }
-          }
-
-          if (opts.markRequesterDeleted) {
-            await manager.update(User, { id: forId }, { deleted: true, active: false });
-          }
-
-          const refreshed = await service.getSinglePayoutRequest(pr.id);
-          if (!refreshed) throw new Error(`PayoutRequest ${pr.id} disappeared after arrangement.`);
-          createdIds.push(refreshed.id);
-          lastResponse = PayoutRequestService.asPayoutRequestResponse(refreshed);
         }
 
+        if (targetState !== PayoutRequestState.CREATED) {
+          const updated = await transition(
+            manager, id, targetState, targetState === PayoutRequestState.CANCELLED ? requester : actor,
+          );
+          const latest = updated.payoutRequestStatus.find((status) => status.state === targetState);
+          if (pinnedDate && latest) {
+            await setCreatedAt(manager, PayoutRequestStatus, latest.id, new Date(pinnedDate.getTime() + 500));
+          }
+        }
+
+        if (opts.markRequesterDeleted) {
+          await manager.update(User, { id: forId }, { deleted: true, active: false });
+        }
+
+        const payoutRequest = await service.getSinglePayoutRequest(id);
+        if (!payoutRequest) throw new Error(`PayoutRequest ${id} disappeared after arrangement.`);
         return {
           ok: true,
-          ids: createdIds,
-          payoutRequest: lastResponse,
+          id,
+          payoutRequest: PayoutRequestService.asPayoutRequestResponse(payoutRequest),
           requesterBalanceCents: await getUserBalanceCents(manager, forId),
         };
       });
@@ -172,20 +194,19 @@ export function register(program: Command): void {
     .requiredOption('--id <id>', 'PayoutRequest ID')
     .requiredOption('--state <state>', 'Target state: approved|denied|cancelled')
     .requiredOption('--actor-user <userId>', 'Actor user ID')
-    .action(async (opts: { id: string; state: string; actorUser: string }) => {
+    .option('--seen-amount <cents>', 'The amount the approver saw (defaults to the current balance)')
+    .action(async (opts: { id: string; state: string; actorUser: string; seenAmount?: string }) => {
       requireTest();
       const id = parseIntOption(opts.id, '--id');
       const actorId = parseIntOption(opts.actorUser, '--actor-user');
       const targetState = parseState(opts.state);
+      const seenAmountCents = opts.seenAmount ? parseIntOption(opts.seenAmount, '--seen-amount') : undefined;
 
       const result = await withBackend(async (connection) => {
         const { manager } = connection;
-        const actor = await manager.findOne(User, UserService.getOptions({ id: actorId }));
-        if (!actor) throw new Error(`Actor user ${actorId} not found.`);
-        const updated = await new PayoutRequestService(manager).updateStatus(id, targetState, actor);
-        if (targetState === PayoutRequestState.APPROVED) {
-          await new BalanceService(manager).updateBalances({ ids: [updated.requestedBy.id] });
-        }
+        stubStripeCancellation();
+        const actor = await requireUser(manager, actorId);
+        const updated = await transition(manager, id, targetState, actor, seenAmountCents);
         return {
           ok: true,
           payoutRequest: PayoutRequestService.asPayoutRequestResponse(updated),
@@ -197,7 +218,7 @@ export function register(program: Command): void {
 
   program
     .command('inspect-payout-request')
-    .description('Inspect a PayoutRequest, its statuses, transfer, PDFs, requester balance, and audit entries')
+    .description('Inspect a PayoutRequest, its statuses, transfer, PDFs, requester balance and account state, and audit entries')
     .requiredOption('--id <id>', 'PayoutRequest ID')
     .action(async (opts: { id: string }) => {
       requireTest();
@@ -205,15 +226,7 @@ export function register(program: Command): void {
 
       const result = await withBackend(async (connection) => {
         const { manager } = connection;
-        const pr = await manager.findOne(PayoutRequest, {
-          where: { id },
-          relations: {
-            requestedBy: true,
-            approvedBy: true,
-            transfer: true,
-            payoutRequestStatus: { changedBy: true },
-          },
-        });
+        const pr = await new PayoutRequestService(manager).getSinglePayoutRequest(id);
         if (!pr) {
           return {
             ok: true,
@@ -221,6 +234,9 @@ export function register(program: Command): void {
             payoutRequest: null as ReturnType<typeof PayoutRequestService.asPayoutRequestResponse> | null,
           };
         }
+        const { transfer } = await manager.findOneOrFail(PayoutRequest, {
+          where: { id }, relations: { transfer: true },
+        });
         const pdfCount = await manager.count(PayoutRequestPdf, {
           where: { payoutRequest: { id } },
         });
@@ -228,15 +244,17 @@ export function register(program: Command): void {
           where: { entityType: AuditEntityType.PAYOUT_REQUEST, entityId: String(id) },
           order: { id: 'ASC' },
         });
-        const response = PayoutRequestService.asPayoutRequestResponse(pr);
         return {
           ok: true,
           found: true,
-          payoutRequest: response,
-          transferId: pr.transfer?.id ?? null,
-          transferAmountCents: pr.transfer?.amountInclVat.getAmount() ?? null,
-          transferDescription: pr.transfer?.description ?? null,
+          payoutRequest: PayoutRequestService.asPayoutRequestResponse(pr),
+          transferId: transfer?.id ?? null,
+          transferAmountCents: transfer?.amountInclVat.getAmount() ?? null,
+          transferDescription: transfer?.description ?? null,
           requesterBalanceCents: await getUserBalanceCents(manager, pr.requestedBy.id),
+          requesterActive: pr.requestedBy.active,
+          requesterDeleted: pr.requestedBy.deleted,
+          closeAccount: pr.closeAccount,
           pdfCount,
           auditActions: audits.map((entry) => entry.action),
         };

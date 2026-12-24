@@ -258,6 +258,14 @@ export async function findScenarioActor(manager: EntityManager): Promise<User> {
   return actor;
 }
 
+/** Change fields of a user through UserService, and return the user as stored now. */
+export async function patchUser(
+  manager: EntityManager, userId: number, changes: Parameters<UserService['patchUser']>[1], actor: User,
+): Promise<User> {
+  await new UserService(manager).patchUser(userId, changes, actor);
+  return manager.findOneOrFail(User, UserService.getOptions({ id: userId, allowDeleted: true }));
+}
+
 export async function getUserBalanceCents(
   manager: Awaited<ReturnType<typeof Database.initialize>>['manager'],
   userId: number,

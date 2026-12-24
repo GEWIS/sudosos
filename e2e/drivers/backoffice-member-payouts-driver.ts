@@ -91,6 +91,10 @@ export class BackofficeMemberPayoutsDriver extends BackofficeDriver {
     return this.payoutsPage.getByRole('button', { name: 'Approve payout', exact: true });
   }
 
+  public confirmApprovalButton(): Locator {
+    return this.payoutsPage.getByRole('button', { name: 'Confirm approval', exact: true });
+  }
+
   public denyButton(): Locator {
     return this.payoutsPage.getByRole('button', { name: 'Deny payout', exact: true });
   }

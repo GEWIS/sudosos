@@ -54,7 +54,7 @@ import InvoiceService from '../../src/service/invoice-service';
 import PayoutRequestService from '../../src/service/payout-request-service';
 import DebtorService from '../../src/service/debtor-service';
 import InactiveAdministrativeCostService from '../../src/service/inactive-administrative-cost-service';
-import { emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, parseIntOption, setCreatedAt, withBackend } from './core';
+import { emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, parseIntOption, patchUser, setCreatedAt, withBackend } from './core';
 
 export const READER_ID = 'tmr_scenario';
 const POINT_OF_SALE = 'Scenario Bar';
@@ -102,7 +102,7 @@ async function arrangeUser(
   if (existing) return existing;
   const actor = await findScenarioActor(manager);
   const created = await new UserService().createUser({ firstName, lastName, email, type, ofAge: true, canGoIntoDebt: true }, actor);
-  const user = await new UserService().updateUser(created.id, { active: true }, actor);
+  const user = await patchUser(manager, created.id, { active: true }, actor);
   if (user.tosRequired) {
     const version = await TermsOfServiceService.getCurrentVersion();
     const result = await new UserService().acceptToS(user.id, { version, extensiveDataProcessing: true });
@@ -294,16 +294,18 @@ class History {
     this.add('invoiceCredit', invoice.creditTransfer, -cents);
   }
 
-  async payout(cents: number): Promise<void> {
-    const request = await new PayoutRequestService().createPayoutRequest({
-      amount: dinero({ amount: cents }).toObject(), bankAccountNumber: 'NL00TEST0000000000',
-      bankAccountName: User.fullName(this.account), forId: this.account.id,
+  /** Pay out the full balance. That leaves the account inactive, so an admin makes it active again. */
+  async payout(): Promise<void> {
+    const service = new PayoutRequestService();
+    const request = await service.createPayoutRequest({
+      bankAccountNumber: 'NL00TEST0000000000', bankAccountName: User.fullName(this.account), forId: this.account.id,
     }, this.account);
-    await new PayoutRequestService().updateStatus(request.id, PayoutRequestState.APPROVED, this.admin);
+    await service.updateStatus(request.id, PayoutRequestState.APPROVED, this.admin, request.amount.toObject());
     const { transfer } = await this.manager.findOneOrFail(PayoutRequest, {
       where: { id: request.id }, relations: { transfer: true },
     });
-    this.add('payout', transfer, -cents);
+    this.add('payout', transfer, -transfer.amountInclVat.getAmount());
+    await patchUser(this.manager, this.account.id, { active: true }, this.admin);
   }
 
   async inactivityFee(): Promise<void> {
@@ -340,14 +342,14 @@ class History {
 
   /** One entry of every kind a member can reach. */
   async everyKind(): Promise<void> {
+    await this.topUp(2000);
+    await this.payout();
     await this.manual(10000, 'Opening correction');
-    await this.topUp(1500);
     const purchase = await this.purchase([['Cola', 1]]);
     await this.purchase([['Crisps', 1]], this.other.id);
     await this.cardPayment([['Cola', 3]]);
     await this.paymentRequest(1250, 'Borrel ticket');
     await this.invoice(purchase, 150, 'SCN-INV-1');
-    await this.payout(2000);
     await this.inactivityFee();
     await this.between(300, 'Thanks for the drinks');
     await this.between(-200, 'Your share of the pizza');
@@ -452,7 +454,7 @@ export function register(program: Command): void {
           await manager.delete(Transfer, deletedTransfer);
           await new BalanceService(manager).clearBalanceCache([id]);
         }
-        if (opts.deactivate) await new UserService().updateUser(id, { active: false }, admin);
+        if (opts.deactivate) await patchUser(manager, id, { active: false }, admin);
 
         return {
           ok: true,

@@ -37,7 +37,7 @@ import UserService from '../../src/service/user-service';
 import AuthenticationService from '../../src/service/authentication-service';
 import RBACService from '../../src/service/rbac-service';
 import PointOfSaleService from '../../src/service/point-of-sale-service';
-import { emitJson, findUserByEmail, withBackend } from './core';
+import { emitJson, findUserByEmail, patchUser, withBackend } from './core';
 
 function requireTest(): void {
   if (!Config.get().app.isTest) {
@@ -117,9 +117,9 @@ export function register(program: Command): void {
           if (!created) {
             throw new Error(`Failed to create organ "${opts.organName}".`);
           }
-          organ = (await new UserService().updateUser(created.id, { active: true }, user)) ?? created;
+          organ = await patchUser(manager, created.id, { active: true }, user);
         } else if (!opts.deletedOrgan && !organ.active && !organ.deleted) {
-          organ = (await new UserService().updateUser(organ.id, { active: true }, user)) ?? organ;
+          organ = await patchUser(manager, organ.id, { active: true }, user);
         }
 
         const existingMemberships = await manager.find(OrganMembership, {

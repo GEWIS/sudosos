@@ -50,6 +50,7 @@ import {
   IllegalPaymentRequestTransitionError,
   InvalidPaymentRequestBeneficiaryError,
   PaymentInProgressError,
+  UserInactiveError,
 } from '../errors';
 
 export default class PaymentRequestPublicController extends BaseController {
@@ -114,7 +115,7 @@ export default class PaymentRequestPublicController extends BaseController {
    * @return {PaymentRequestStartResponse} 200 - Stripe client secret
    * @return {PaymentRequestErrorResponse} 400 - Invalid beneficiary
    * @return {PaymentRequestErrorResponse} 404 - Unknown id
-   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`) or a payment is in progress (`PAYMENT_IN_PROGRESS`)
+   * @return {PaymentRequestErrorResponse} 409 - Request is not in PENDING state (`INVALID_STATE_TRANSITION`), a payment is in progress (`PAYMENT_IN_PROGRESS`), or the beneficiary is inactive and the amount is not their exact debt or another payment is open, or their payout request waits (`USER_INACTIVE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async startPaymentPublic(req: RequestWithToken, res: Response): Promise<void> {
@@ -138,6 +139,10 @@ export default class PaymentRequestPublicController extends BaseController {
     } catch (e) {
       if (e instanceof PaymentInProgressError) {
         sendError<PaymentRequestErrorResponse>(res, 409, 'PAYMENT_IN_PROGRESS', e.message);
+        return;
+      }
+      if (e instanceof UserInactiveError) {
+        sendError<PaymentRequestErrorResponse>(res, 409, 'USER_INACTIVE', e.message);
         return;
       }
       if (e instanceof IllegalPaymentRequestTransitionError) {

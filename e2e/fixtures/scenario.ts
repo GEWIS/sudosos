@@ -164,6 +164,7 @@ export interface InspectedUserResult {
     lastSeen: string | null;
     tosStatus: 'ACCEPTED' | 'NOT_ACCEPTED' | 'NOT_REQUIRED';
   };
+  balanceCents: number;
 }
 
 export interface ArrangedResetTokenResult {
@@ -916,22 +917,17 @@ export const scenario = {
 
   arrangePayoutRequest(params: {
     forUserId: number;
-    amountCents: number;
+    createdById?: number;
     actorUserId?: number;
     bankAccountName?: string;
     bankAccountNumber?: string;
     state?: 'created' | 'approved' | 'denied' | 'cancelled';
     createdAt?: string;
     markRequesterDeleted?: boolean;
-    count?: number;
+    closeAccount?: boolean;
   }) {
-    const args = [
-      'arrange-payout-request',
-      '--for-user',
-      String(params.forUserId),
-      '--amount',
-      String(params.amountCents),
-    ];
+    const args = ['arrange-payout-request', '--for-user', String(params.forUserId)];
+    if (params.createdById !== undefined) args.push('--created-by', String(params.createdById));
     if (params.actorUserId !== undefined) args.push('--actor-user', String(params.actorUserId));
     if (params.bankAccountName !== undefined) args.push('--bank-account-name', params.bankAccountName);
     if (params.bankAccountNumber !== undefined)
@@ -939,7 +935,7 @@ export const scenario = {
     if (params.state !== undefined) args.push('--state', params.state);
     if (params.createdAt !== undefined) args.push('--created-at', params.createdAt);
     if (params.markRequesterDeleted) args.push('--mark-requester-deleted');
-    if (params.count !== undefined) args.push('--count', String(params.count));
+    if (params.closeAccount) args.push('--close-account');
     return runScenario<ArrangedPayoutRequestResult>(args);
   },
 
@@ -947,8 +943,9 @@ export const scenario = {
     id: number;
     state: 'approved' | 'denied' | 'cancelled';
     actorUserId: number;
+    seenAmountCents?: number;
   }) {
-    return runScenario<TransitionedPayoutRequestResult>([
+    const args = [
       'transition-payout-request',
       '--id',
       String(params.id),
@@ -956,7 +953,10 @@ export const scenario = {
       params.state,
       '--actor-user',
       String(params.actorUserId),
-    ]);
+    ];
+    if (params.seenAmountCents !== undefined)
+      args.push('--seen-amount', String(params.seenAmountCents));
+    return runScenario<TransitionedPayoutRequestResult>(args);
   },
 
   inspectPayoutRequest(id: number) {
@@ -1197,13 +1197,14 @@ export const scenario = {
 
 export interface ArrangedPayoutRequestResult {
   ok: true;
-  ids: number[];
+  id: number;
   payoutRequest: {
     id: number;
     status: 'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED';
     amount: { amount: number; currency: string; precision: number };
     bankAccountName: string;
     bankAccountNumber: string;
+    closeAccount: boolean;
     requestedBy: { id: number; firstName: string; lastName: string };
     approvedBy?: { id: number; firstName: string; lastName: string };
     statuses: Array<{
@@ -1229,6 +1230,9 @@ export interface InspectedPayoutRequestResult {
   transferAmountCents?: number | null;
   transferDescription?: string | null;
   requesterBalanceCents?: number;
+  requesterActive?: boolean;
+  requesterDeleted?: boolean;
+  closeAccount?: boolean;
   pdfCount?: number;
   auditActions?: string[];
 }

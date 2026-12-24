@@ -112,9 +112,10 @@
       :draggable="false"
       :header="t('modules.financial.payout.details', { payoutId })"
       modal
+      @hide="reloadOutdatedAmounts"
       @show="addListenerOnDialogueOverlay(payoutDialog)"
     >
-      <PayoutInfo :payout-id="payoutId" @close="showModal = false" />
+      <PayoutInfo :payout-id="payoutId" @close="showModal = false" @payout:amount-changed="amountsOutdated = true" />
     </Dialog>
 
     <FormDialog v-model="showDialog" :form="form" :header="t('modules.financial.payout.create')" :is-editable="true">
@@ -154,6 +155,7 @@ const showModal = ref(false);
 const payoutDialog = ref();
 const payoutId = ref(0);
 const downloadingPdf = ref(false);
+const amountsOutdated = ref(false);
 
 const states = ref([
   { name: BasePayoutRequestResponseStatusEnum.Created, value: BasePayoutRequestResponseStatusEnum.Created },
@@ -247,8 +249,18 @@ const filters = ref({
 
 watch(
   () => payoutStore.getUpdatedAt,
-  () => void reload(),
+  () => {
+    amountsOutdated.value = false;
+    void reload();
+  },
 );
+
+// Waits until the dialog closes: the list has no bank details, and loading it replaces the payout in the store.
+const reloadOutdatedAmounts = () => {
+  if (!amountsOutdated.value) return;
+  amountsOutdated.value = false;
+  void reload();
+};
 
 watch(
   () => entityFilters.value.state,

@@ -28,8 +28,7 @@
     "create": "Create payout request",
     "creating": "Creating...",
     "working": "Working...",
-    "keep": "Cancel",
-    "useFullBalance": "Full balance ({{amount}})"
+    "keep": "Cancel"
   },
   "filters": {
     "statusLabel": "Status",
@@ -74,70 +73,70 @@
     "historySystem": "by system",
     "requesterCard": "Requester",
     "requesterName": "Account",
-    "openUser": "View account",
-    "liveBalance": "Current balance",
-    "projectedBalance": "Balance after payout",
-    "balanceLoading": "Loading balance...",
-    "balanceError": "Could not load balance.",
     "actionsCard": "Actions",
     "inactiveBadge": "Inactive",
     "deletedBadge": "Deleted",
     "deletedWarning": "This account has been soft-deleted. Approving is blocked; you can still deny this request to close it.",
-    "insufficientBalanceWarning": "The requester's current balance is below the requested payout amount. Deny the request or wait until funds are available.",
     "notFoundTitle": "Payout request not found",
     "notFoundDescription": "This payout request does not exist or the link is invalid.",
     "noAccessTitle": "No access to member payouts",
     "noAccessDescription": "Your account does not have permission to view member payout requests.",
-    "loadError": "Could not load this payout request."
+    "loadError": "Could not load this payout request.",
+    "nothingToPayOutWarning": "This account has no positive balance to pay out. You can only deny this request.",
+    "closesAccount": "Approving this request also closes the account."
   },
   "confirm": {
     "approveTitle": "Approve payout request",
-    "approveDescription": "Approving debits {{requester}}'s SudoSOS balance immediately. SudoSOS does not execute the SEPA bank transfer or email the member.",
+    "approveDescription": "This takes the full balance off {{requester}}'s account. SudoSOS does not transfer the money: you do that by hand. The member gets an email that says so.",
     "denyTitle": "Deny payout request",
-    "denyDescription": "Deny {{requester}}'s payout request of {{amount}}. Their SudoSOS balance will not change and no email will be sent.",
+    "denyDescription": "{{requester}}'s balance does not change. Their account becomes active again if it was active before the request. The member gets an email.",
     "cancelTitle": "Cancel payout request",
-    "cancelDescription": "Cancel your payout request of {{amount}}. Your SudoSOS balance will not change."
+    "cancelDescription": "Your balance does not change. Your account becomes active again if it was active before the request.",
+    "amountChanged": "The balance changed. Check the new amount and confirm again.",
+    "closesAccount": "This also closes the account."
   },
   "create": {
     "title": "New payout request",
-    "description": "Create a pending payout request on behalf of a member or local user. No money moves until the request is approved.",
+    "description": "Request a payout for a member or local user. It is always the full balance at the moment of approval.",
     "requesterLabel": "Requester",
     "requesterPlaceholder": "Search member or local user...",
     "ineligible": "Not eligible for member payouts",
     "inactive": "Inactive",
-    "balanceLabel": "Current balance",
     "noPositiveBalance": "This account has no positive balance to pay out.",
-    "amountLabel": "Amount (EUR)",
-    "amountPlaceholder": "0.00",
     "accountNameLabel": "Account holder name",
     "accountNamePlaceholder": "Name on the bank account",
     "ibanLabel": "IBAN",
     "ibanPlaceholder": "NL00 BANK 0123 4567 89",
     "validation": {
       "requesterRequired": "Select an eligible requester.",
-      "amountInvalid": "Enter a positive euro amount with at most two decimals.",
       "accountNameRequired": "Enter the bank account holder name.",
       "accountNameTooLong": "Account holder name must be 255 characters or fewer.",
       "ibanRequired": "Enter an IBAN.",
-      "ibanTooLong": "IBAN must be 255 characters or fewer.",
       "ibanInvalid": "Enter a valid IBAN."
-    }
+    },
+    "payoutLabel": "To be paid out",
+    "balanceError": "Could not load the balance.",
+    "becomesInactive": "This account becomes inactive right away. It cannot be used to buy or top up while the request is pending."
   },
   "errors": {
     "invalidFilter": "One or more filter values are invalid.",
-    "invalidAmount": "Amount must be a positive euro value with two decimals.",
+    "invalidAmount": "The amount is not valid. Reload the page and try again.",
     "notFound": "Payout request not found.",
     "notApproved": "Only approved payout requests have a PDF.",
     "userNotFound": "Selected user could not be found.",
     "invalidUserType": "Only members and local users can request payouts.",
     "userDeleted": "Cannot approve a payout request for a deleted user.",
-    "insufficientBalance": "Insufficient balance to cover this payout request.",
+    "insufficientBalance": "This account has no positive balance to pay out.",
     "forbiddenStateChange": "You can only cancel your own payout requests.",
     "invalidStateTransition": "This payout request is no longer pending.",
     "pdfFailed": "Could not generate the payout PDF. Try again later.",
     "validation": "Please check the bank details and try again.",
     "forbidden": "You do not have permission to perform this action.",
     "maintenance": "SudoSOS is in maintenance mode.",
-    "generic": "Something went wrong. Try again."
+    "generic": "Something went wrong. Try again.",
+    "closeAccountNotAllowed": "This request cannot close the account.",
+    "openRequestExists": "This person already has a pending payout request.",
+    "depositPending": "A top-up for this account is still being processed. Try again later.",
+    "amountChanged": "The balance changed. Check the new amount before you approve."
   }
 }

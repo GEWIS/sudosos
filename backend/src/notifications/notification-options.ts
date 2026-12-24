@@ -47,10 +47,12 @@ export class InactiveAdministrativeCostNotificationOptions extends TemplateOptio
   /**
    * @param administrativeCostValue - The configured administrative cost value.
    * @param currentUserBalance - The balance that the cost will be deducted from.
+   * @param accountActive - Whether the user can still buy and top up to avoid the cost.
    */
   constructor(
     public administrativeCostValue: Dinero,
     public currentUserBalance: Dinero,
+    public accountActive: boolean,
   ) {
     super();
   }
@@ -154,10 +156,12 @@ export class UserGotInactiveAdministrativeCostOptions extends TemplateOptions {
   /**
    * @param amount - The cost that was deducted.
    * @param currentUserBalance - The balance after the deduction.
+   * @param accountActive - Whether the user can still buy and top up to avoid the next cost.
    */
   constructor(
     public amount: Dinero,
     public currentUserBalance: Dinero,
+    public accountActive: boolean,
   ) {
     super();
   }
@@ -201,6 +205,22 @@ export class PaymentRequestCreatedOptions extends TemplateOptions {
   ) {
     super();
   }
+}
+
+export class PayoutRequestApprovedOptions extends TemplateOptions {
+  /**
+   * @param amount - The amount that was taken off the balance.
+   * @param accountClosed - Whether the approval also closed the account of the requester.
+   */
+  constructor(
+    public amount: DineroObject,
+    public accountClosed: boolean,
+  ) {
+    super();
+  }
+}
+
+export class PayoutRequestDeniedOptions extends TemplateOptions {
 }
 
 export class UserNearExpirationOptions extends TemplateOptions {
