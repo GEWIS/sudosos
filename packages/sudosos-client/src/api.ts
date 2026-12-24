@@ -31194,6 +31194,59 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @param {number} id The id of the user who requested the payouts.
+         * @param {Array<GetUsersPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
+         * @param {number} [take] How many payout requests the endpoint should return
+         * @param {number} [skip] How many payout requests should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUsersPayoutRequests: async (id: number, status?: Array<GetUsersPayoutRequestsStatusEnum>, take?: number, skip?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('getUsersPayoutRequests', 'id', id)
+            const localVarPath = `/users/{id}/payout-requests`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (status) {
+                localVarQueryParameter['status'] = status;
+            }
+
+            if (take !== undefined) {
+                localVarQueryParameter['take'] = take;
+            }
+
+            if (skip !== undefined) {
+                localVarQueryParameter['skip'] = skip;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Returns the user\'s Points of Sale
          * @param {number} id The id of the user
          * @param {number} [take] How many points of sale the endpoint should return
@@ -32658,6 +32711,22 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @param {number} id The id of the user who requested the payouts.
+         * @param {Array<GetUsersPayoutRequestsStatusEnum>} [status] Current status of the payout requests (OR relation)
+         * @param {number} [take] How many payout requests the endpoint should return
+         * @param {number} [skip] How many payout requests should be skipped (for pagination)
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getUsersPayoutRequests(id: number, status?: Array<GetUsersPayoutRequestsStatusEnum>, take?: number, skip?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PaginatedBasePayoutRequestResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getUsersPayoutRequests(id, status, take, skip, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['UsersApi.getUsersPayoutRequests']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Returns the user\'s Points of Sale
          * @param {number} id The id of the user
          * @param {number} [take] How many points of sale the endpoint should return
@@ -33226,6 +33295,16 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
          */
         getUsersPaymentRequests(requestParameters: UsersApiGetUsersPaymentRequestsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBasePaymentRequestResponse> {
             return localVarFp.getUsersPaymentRequests(requestParameters.id, requestParameters.createdById, requestParameters.status, requestParameters.fromDate, requestParameters.tillDate, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+         * @param {UsersApiGetUsersPayoutRequestsRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getUsersPayoutRequests(requestParameters: UsersApiGetUsersPayoutRequestsRequest, options?: RawAxiosRequestConfig): AxiosPromise<PaginatedBasePayoutRequestResponse> {
+            return localVarFp.getUsersPayoutRequests(requestParameters.id, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -33978,6 +34057,41 @@ export interface UsersApiGetUsersPaymentRequestsRequest {
      * How many rows to skip (for pagination)
      * @type {number}
      * @memberof UsersApiGetUsersPaymentRequests
+     */
+    readonly skip?: number
+}
+
+/**
+ * Request parameters for getUsersPayoutRequests operation in UsersApi.
+ * @export
+ * @interface UsersApiGetUsersPayoutRequestsRequest
+ */
+export interface UsersApiGetUsersPayoutRequestsRequest {
+    /**
+     * The id of the user who requested the payouts.
+     * @type {number}
+     * @memberof UsersApiGetUsersPayoutRequests
+     */
+    readonly id: number
+
+    /**
+     * Current status of the payout requests (OR relation)
+     * @type {Array<'CREATED' | 'APPROVED' | 'DENIED' | 'CANCELLED'>}
+     * @memberof UsersApiGetUsersPayoutRequests
+     */
+    readonly status?: Array<GetUsersPayoutRequestsStatusEnum>
+
+    /**
+     * How many payout requests the endpoint should return
+     * @type {number}
+     * @memberof UsersApiGetUsersPayoutRequests
+     */
+    readonly take?: number
+
+    /**
+     * How many payout requests should be skipped (for pagination)
+     * @type {number}
+     * @memberof UsersApiGetUsersPayoutRequests
      */
     readonly skip?: number
 }
@@ -34948,6 +35062,18 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Get the payout requests of the given user, the most recent status change first.   Regular users can hit this for their own id; admins can hit it for any user.
+     * @param {UsersApiGetUsersPayoutRequestsRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof UsersApi
+     */
+    public getUsersPayoutRequests(requestParameters: UsersApiGetUsersPayoutRequestsRequest, options?: RawAxiosRequestConfig) {
+        return UsersApiFp(this.configuration).getUsersPayoutRequests(requestParameters.id, requestParameters.status, requestParameters.take, requestParameters.skip, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Returns the user\'s Points of Sale
      * @param {UsersApiGetUsersPointsOfSaleRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -35257,6 +35383,16 @@ export const GetUsersPaymentRequestsStatusEnum = {
     Cancelled: 'CANCELLED'
 } as const;
 export type GetUsersPaymentRequestsStatusEnum = typeof GetUsersPaymentRequestsStatusEnum[keyof typeof GetUsersPaymentRequestsStatusEnum];
+/**
+ * @export
+ */
+export const GetUsersPayoutRequestsStatusEnum = {
+    Created: 'CREATED',
+    Approved: 'APPROVED',
+    Denied: 'DENIED',
+    Cancelled: 'CANCELLED'
+} as const;
+export type GetUsersPayoutRequestsStatusEnum = typeof GetUsersPayoutRequestsStatusEnum[keyof typeof GetUsersPayoutRequestsStatusEnum];
 /**
  * @export
  */

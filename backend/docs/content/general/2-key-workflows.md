@@ -222,7 +222,9 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - `POST /payout-requests/:id/approve` (treasurer approves the request, with the `amount` they saw)
 - `POST /payout-requests/:id/deny` (treasurer denies the request)
 - `POST /payout-requests/:id/cancel` (requester cancels their own request)
-- `GET /payout-requests` and `GET /payout-requests/:id` (read)
+- `GET /payout-requests` (admin only: list all)
+- `GET /users/:id/payout-requests` (admin for any user, others only for themselves with an `own` grant)
+- `GET /payout-requests/:id` (read a single request; admin sees all, user sees own)
 - `GET /payout-requests/:id/pdf/download` (download the PDF of an approved request)
 
 The default `User` role grants `get`, `create` and `update` on `PayoutRequest` with relation `own`. With these, members can create, read and cancel their own request and download its PDF. The full list, approving, denying and creating a request for someone else need relation `all`. A login at a point of sale cannot use any of these endpoints. Organs and invoice accounts have the `User` role too, but their own request is refused (see the checks below).

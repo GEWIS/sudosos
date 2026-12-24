@@ -47,6 +47,7 @@ import TransactionService from '../service/transaction-service';
 import ContainerService from '../service/container-service';
 import TransferService from '../service/transfer-service';
 import PaymentRequestService from '../service/payment-request-service';
+import PayoutRequestService from '../service/payout-request-service';
 import AuthenticationService from '../service/authentication-service';
 import RBACService from '../service/rbac-service';
 import { updatePinRequestSpecFactory } from './request/validators/update-pin-request-spec';
@@ -56,6 +57,7 @@ import UserSearchService from '../service/user-search-service';
 import { getPointOfSaleRelation } from '../service/websocket/pos-relation-helper';
 import { parseGetContainerFilters } from './request/filters/container-filters';
 import { parseGetPaymentRequestsFilters } from './request/filters/payment-request-filters';
+import { parsePayoutRequestStatuses } from './request/filters/payout-request-filters';
 import { parseGetProductFilters } from './request/filters/product-filters';
 import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
 import { parseGetTransferFilters } from './request/filters/transfer-filters';
@@ -429,6 +431,14 @@ export default class UserController extends BaseController {
             req.token.roles, 'get', UserController.getRelation(req), 'PaymentRequest', ['*'],
           ),
           handler: this.getUsersPaymentRequests.bind(this),
+        },
+      },
+      '/:id(\\d+)/payout-requests': {
+        GET: {
+          policy: async (req) => this.roleManager.can(
+            req.token.roles, 'get', UserController.getRelation(req), 'PayoutRequest', ['*'],
+          ),
+          handler: this.getUsersPayoutRequests.bind(this),
         },
       },
       '/:id(\\d+)/financial-mutations': {
@@ -1760,6 +1770,49 @@ export default class UserController extends BaseController {
       res.json(toResponse(records, count, pagination));
     } catch (e) {
       this.logger.error('user.get_payment_requests.failed', e);
+      sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
+    }
+  }
+
+  /**
+   * GET /users/{id}/payout-requests
+   * @summary Get the payout requests of the given user, the most recent status change first.
+   *   Regular users can hit this for their own id; admins can hit it for any user.
+   * @operationId getUsersPayoutRequests
+   * @tags users - Operations of the user controller
+   * @param {integer} id.path.required - The id of the user who requested the payouts.
+   * @param {Array<string>} status.query - enum:CREATED,APPROVED,DENIED,CANCELLED - Current status of the payout requests (OR relation)
+   * @param {integer} take.query - How many payout requests the endpoint should return
+   * @param {integer} skip.query - How many payout requests should be skipped (for pagination)
+   * @security JWT
+   * @return {PaginatedBasePayoutRequestResponse} 200 - Payout requests of the user
+   * @return {UserErrorResponse} 400 - Validation error
+   * @return {UserErrorResponse} 404 - Unknown user id
+   * @return {InternalServerErrorResponse} 500 - Internal server error
+   */
+  public async getUsersPayoutRequests(req: RequestWithToken, res: Response): Promise<void> {
+    const { id } = req.params;
+    this.logger.trace('user.get_payout_requests', { id });
+
+    const query = this.parseQueryOrRespond(res, () => ({
+      status: parsePayoutRequestStatuses(req),
+      pagination: parseRequestPagination(req),
+    }));
+    if (!query) return;
+    const { status, pagination } = query;
+
+    try {
+      // Include deleted users so admins can audit closed accounts.
+      const user = await this.findUserOrRespond(parseInt(id, 10), res, { allowDeleted: true });
+      if (!user) return;
+
+      const [rows, count] = await new PayoutRequestService().getPayoutRequests(
+        { requestedById: user.id, status }, pagination,
+      );
+      const records = rows.map((r) => PayoutRequestService.asBasePayoutRequestResponse(r));
+      res.json(toResponse(records, count, pagination));
+    } catch (e) {
+      this.logger.error('user.get_payout_requests.failed', e);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
   }
