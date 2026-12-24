@@ -112,6 +112,12 @@ export {
 } from './components/Select';
 export { Skeleton, type SkeletonProps } from './components/Skeleton';
 export { Collapse, collapseEase, type CollapseProps } from './components/Collapse';
+export {
+  StoryDeck,
+  type StoryDeckCard,
+  type StoryDeckLabels,
+  type StoryDeckProps,
+} from './components/StoryDeck';
 export { Switch, type SwitchProps } from './components/Switch';
 export { ThemeSwatchGroup, type ThemeSwatchGroupProps } from './components/ThemeSwatchGroup';
 export {

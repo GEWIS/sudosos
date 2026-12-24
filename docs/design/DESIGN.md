@@ -34,6 +34,7 @@ Keep seller and container structure in seller tools. Buyer receipts show what th
 ## Make state changes clear
 
 - Acknowledge a press immediately. Show progress while work is pending and prevent accidental repeats. Keep motion brief and respect reduced motion and transparency preferences.
+- SudoSOS Wrapped is the one exception to brief motion: its cards may be loud, colourful and playful. Contrast, touch targets, keyboard use and reduced motion follow this charter there too ([spec](../../specs/wallet/wrapped.md#look)).
 - Let content that opens in place unfold, never jump: use `Collapse`. Opening grows the height on a decelerating curve while the content fades in a beat later. Closing is quicker and fades the content first. The chevron turns on the same curve. Motion follows the hand; it never bounces or delays the next action.
 - Distinguish loading, empty, stale and failed states. Never replace unknown data with zero. Explain how to recover without discarding user input.
 - Design every state a view can be in before it ships: loading, empty, failed, stale and loaded, plus long text and the narrowest width. Each state has a Storybook story.

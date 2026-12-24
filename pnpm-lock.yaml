@@ -167,6 +167,9 @@ catalogs:
     '@eslint-community/eslint-plugin-eslint-comments':
       specifier: ^4.8.1
       version: 4.8.1
+    '@fontsource/londrina-solid':
+      specifier: ^5.3.1
+      version: 5.3.1
     '@gewis/eslint-config-typescript':
       specifier: ^2.4.0
       version: 2.4.0
@@ -1500,6 +1503,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@fontsource/londrina-solid':
+        specifier: 'catalog:'
+        version: 5.3.1
       '@tanstack/react-table':
         specifier: 'catalog:'
         version: 8.21.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2329,6 +2335,9 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource/londrina-solid@5.3.1':
+    resolution: {integrity: sha512-3xfqjmF9qRgIRhcgISy+jLp95y4d8w/j/N0yNuxJaFEWwUScy7TeH6LA6guJRuc29MWtrryostJa4UiH6i5djw==}
 
   '@gerrit0/mini-shiki@3.23.0':
     resolution: {integrity: sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg==}
@@ -11758,6 +11767,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@fontsource/londrina-solid@5.3.1': {}
 
   '@gerrit0/mini-shiki@3.23.0':
     dependencies:
