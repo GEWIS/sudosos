@@ -330,10 +330,11 @@ test("S8b: someone else's return link shows nothing of the first account", async
 test('S9: a deleted account is signed out on refresh', async ({ wallet: w }) => {
   const id = await w.login();
   await w.tab.reload({ waitUntil: 'networkidle' });
+  const token = (await w.storedToken()) ?? '';
+  expect(await getWithToken('/balances', token)).toBe(200);
   await scenario.deleteUser(email);
-  const denied = w.tab.waitForResponse('**/balances');
+  expect(await getWithToken('/balances', token)).toBe(401);
   await w.refresh();
-  expect((await denied).status()).toBe(401);
   await expect(w.heading('Sign in to SudoSOS')).toBeVisible();
   expect(await w.storedToken()).toBeNull();
   await ledger(id, 0);
