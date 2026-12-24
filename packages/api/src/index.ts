@@ -606,3 +606,18 @@ export type {
   TransferRequest,
   TransferSummaryResponse,
 } from './generated/types.gen';
+export {
+  mayPairTill,
+  tillPairingFailure,
+  usePairableTills,
+  usePairTill,
+  useTillPairingSession,
+  type TillPairingFailure,
+  type TillPairingState,
+} from './domains/till-pairing';
+export {
+  resolvePosSession,
+  TILL_PING_INTERVAL_MS,
+  usePosSession,
+  type PosSession,
+} from './domains/pos-session';

@@ -84,6 +84,7 @@ export interface SessionProviderProps {
   tokenKey?: TokenKey;
   initialSession?: AuthenticationResponse | null;
   onSessionChange?: (state: SessionState) => void;
+  hydrationRetryIntervalMs?: number;
 }
 
 export function SessionProvider({
@@ -91,6 +92,7 @@ export function SessionProvider({
   tokenKey = 'jwt_token',
   initialSession,
   onSessionChange,
+  hydrationRetryIntervalMs,
 }: SessionProviderProps) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<SessionState>(() =>
@@ -313,6 +315,9 @@ export function SessionProvider({
     staleTime: 0,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
+    refetchInterval: (query) =>
+      query.state.status === 'error' ? (hydrationRetryIntervalMs ?? false) : false,
+    refetchIntervalInBackground: true,
   });
 
   const hydrationStatus = resolveHydrationStatus({
@@ -377,6 +382,7 @@ export interface SudososApiProviderProps {
   baseUrl?: string;
   initialSession?: SessionProviderProps['initialSession'];
   onSessionChange?: SessionProviderProps['onSessionChange'];
+  hydrationRetryIntervalMs?: SessionProviderProps['hydrationRetryIntervalMs'];
 }
 
 export function SudososApiProvider({
@@ -386,6 +392,7 @@ export function SudososApiProvider({
   baseUrl = '/api/v1',
   initialSession,
   onSessionChange,
+  hydrationRetryIntervalMs,
 }: SudososApiProviderProps) {
   const [client] = useState(() => {
     configureApiClient({ baseUrl, tokenKey });
@@ -394,6 +401,7 @@ export function SudososApiProvider({
   return (
     <QueryClientProvider client={client}>
       <SessionProvider
+        hydrationRetryIntervalMs={hydrationRetryIntervalMs}
         initialSession={initialSession}
         onSessionChange={onSessionChange}
         tokenKey={tokenKey}

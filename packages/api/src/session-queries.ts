@@ -5,10 +5,16 @@ import {
   pingQueryKey,
 } from './generated/@tanstack/react-query.gen';
 
+export const TILL_PAIRING_QUERY_IDS = {
+  session: 'tillPairingSession',
+  claim: 'tillPairingClaim',
+} as const;
+
 const SESSION_INDEPENDENT_QUERY_IDS: ReadonlySet<string> = new Set([
   pingQueryKey()[0]._id,
   getLatestTermsOfServiceQueryKey()[0]._id,
   getGewisWebPublicQueryKey()[0]._id,
+  ...Object.values(TILL_PAIRING_QUERY_IDS),
 ]);
 
 export function isSessionScopedQuery(queryKey: QueryKey): boolean {
