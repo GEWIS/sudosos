@@ -238,10 +238,12 @@ describe('RolesListView', () => {
     typeInto(dialog()?.querySelector('input') ?? null, 'Treasury');
     await click(findButton('Create role', dialog() ?? undefined));
     await vi.waitFor(() => expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(findButton('Cancel', dialog() ?? undefined)?.disabled).toBe(true),
+    );
     await click(findButton('Close', dialog() ?? undefined));
 
     expect(dialog()).not.toBeNull();
-    expect(findButton('Cancel', dialog() ?? undefined)?.disabled).toBe(true);
   });
 
   it('closes the new role dialog from its close button', async () => {
