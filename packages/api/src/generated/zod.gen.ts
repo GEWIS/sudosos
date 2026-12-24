@@ -255,6 +255,16 @@ export const zStartTerminalPaymentRequest = z.object({
     stripeTerminalId: z.string()
 });
 
+export const zTillPairingClaimRequest = z.object({
+    deviceSecret: z.string()
+});
+
+export const zTillPairingConfirmRequest = z.object({
+    code: z.string(),
+    pointOfSaleId: z.int(),
+    sessionId: z.string().optional()
+});
+
 export const zUpdateLocalRequest = z.object({
     password: z.string(),
     currentPassword: z.string().optional()
@@ -605,6 +615,19 @@ export const zQrErrorResponse = z.object({
         'USER_NOT_FOUND',
         'NOT_POINT_OF_SALE',
         'SESSION_OWNER_MISMATCH'
+    ]),
+    message: z.string()
+});
+
+export const zTillPairingErrorResponse = z.object({
+    code: z.enum([
+        'INVALID_CODE',
+        'POS_NOT_FOUND',
+        'SESSION_NOT_FOUND',
+        'SESSION_ALREADY_APPROVED',
+        'SESSION_EXPIRED',
+        'SESSION_CLOSED',
+        'INVALID_DEVICE_SECRET'
     ]),
     message: z.string()
 });
@@ -1274,6 +1297,26 @@ export const zUserTosResponse = z.object({
     acceptances: z.array(zUserTosAcceptanceResponse)
 });
 
+/**
+ * The response when a till starts a pairing session. The device secret and code are only sent
+ * here, to the till itself.
+ */
+export const zTillPairingSessionResponse = z.object({
+    sessionId: z.string(),
+    deviceSecret: z.string(),
+    code: z.string(),
+    pairUrl: z.string(),
+    expiresAt: z.string()
+});
+
+/**
+ * The response while the till waits for approval.
+ */
+export const zTillPairingPendingResponse = z.object({
+    status: z.enum(['PENDING']),
+    expiresAt: z.string()
+});
+
 export const zTransferTerminalPaymentResponse = z.object({
     id: z.int(),
     transactionId: z.int().nullish()
@@ -1341,7 +1384,9 @@ export const zExportedAuditLogEntryResponse = z.object({
         'vat_group.update',
         'point_of_sale.create',
         'point_of_sale.update',
+        'point_of_sale.unpair',
         'point_of_sale.delete',
+        'point_of_sale.pair',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -1508,7 +1553,9 @@ export const zAuditLogEntryResponse = zBaseResponse.and(z.object({
         'vat_group.update',
         'point_of_sale.create',
         'point_of_sale.update',
+        'point_of_sale.unpair',
         'point_of_sale.delete',
+        'point_of_sale.pair',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -2441,7 +2488,9 @@ export const zGetAllAuditLogEntriesQuery = z.object({
         'vat_group.update',
         'point_of_sale.create',
         'point_of_sale.update',
+        'point_of_sale.unpair',
         'point_of_sale.delete',
+        'point_of_sale.pair',
         'fine.handout',
         'fine.delete',
         'fine.delete_handout',
@@ -3569,6 +3618,15 @@ export const zGetPointOfSaleAssociatesPath = z.object({
  */
 export const zGetPointOfSaleAssociatesResponse = zPointOfSaleAssociateUsersResponse;
 
+export const zUnpairPointOfSalePath = z.object({
+    id: z.int()
+});
+
+/**
+ * Success
+ */
+export const zUnpairPointOfSaleResponse = z.void();
+
 export const zGetAllProductCategoriesQuery = z.object({
     onlyRoot: z.boolean().optional(),
     onlyLeaf: z.boolean().optional(),
@@ -4054,6 +4112,35 @@ export const zGetTermsOfServiceResponse = zTermsOfServiceResponse;
  * Success
  */
 export const zHelloworldResponse = z.void();
+
+/**
+ * The pairing session, with the secret and code shown only here
+ */
+export const zCreateTillPairingSessionResponse = zTillPairingSessionResponse;
+
+/**
+ * The secret returned when the session was created
+ */
+export const zClaimTillPairingSessionBody = zTillPairingClaimRequest;
+
+export const zClaimTillPairingSessionPath = z.object({
+    sessionId: z.string()
+});
+
+export const zClaimTillPairingSessionResponse = z.union([
+    zAuthenticationResponse,
+    zTillPairingPendingResponse
+]);
+
+/**
+ * The code and point of sale to pair
+ */
+export const zConfirmTillPairingBody = zTillPairingConfirmRequest;
+
+/**
+ * Successfully approved
+ */
+export const zConfirmTillPairingResponse = z.void();
 
 export const zGetAllTransactionsQuery = z.object({
     fromId: z.int().optional(),
