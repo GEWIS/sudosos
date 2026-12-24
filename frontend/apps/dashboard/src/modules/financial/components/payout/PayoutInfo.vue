@@ -5,20 +5,6 @@
         {{ t('modules.financial.payout.requestedBy') }}
         <UserLink :user="payout.requestedBy" />
       </span>
-      <div v-if="isCreated">
-        <skeleton v-if="userBalance === null" class="h-0.5rem my-1 surface-300 w-6" />
-        <div v-else :class="{ 'text-sm text-gray-700': !overBalance, 'text-red-500 font-bold': overBalance }">
-          <div class="flex flex-row gap-1">
-            <span v-if="overBalance"><i class="pi pi-exclamation-triangle"></i></span>
-            <span v-if="userBalance">
-              {{ t('modules.financial.forms.payout.currentBalance', { balance: formatPrice(userBalance.amount) }) }}
-            </span>
-            <span v-else>
-              {{ t('modules.financial.forms.payout.currentBalance', { balance: '-' }) }}
-            </span>
-          </div>
-        </div>
-      </div>
       <table class="my-1 table text-left">
         <thead>
           <tr>
@@ -57,6 +43,7 @@
     <div class="flex flex-row gap-2 justify-end mt-3 w-full">
       <div v-if="isCreated" class="flex flex-row gap-2">
         <Button
+          :disabled="loading || payout.amount.amount <= 0"
           icon="pi pi-check"
           :label="t('modules.financial.payout.approve')"
           severity="success"
@@ -79,21 +66,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, type ComputedRef, onMounted, type Ref, ref } from 'vue';
-import type { BalanceResponse, PayoutRequestResponse } from '@gewis/sudosos-client';
+import { computed, type ComputedRef, onMounted, ref } from 'vue';
+import { type AxiosError, isAxiosError } from 'axios';
+import type { PayoutRequestErrorResponse, PayoutRequestResponse } from '@gewis/sudosos-client';
 import { BasePayoutRequestResponseStatusEnum } from '@gewis/sudosos-client';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'openvue/usetoast';
 import { handleError } from '@/utils/errorUtils';
 import { formatDateFromString, formatPrice } from 'sudosos-dashboard/src/utils/formatterUtils';
-import apiService from '@/services/ApiService';
 import { type PayoutResponse, usePayoutStore } from '@/stores/payout.store';
 import UserLink from '@/components/UserLink.vue';
 
 const { t } = useI18n();
 const toast = useToast();
 
-const emits = defineEmits(['close', 'payout:approved', 'payout:denied']);
+const emits = defineEmits(['close', 'payout:approved', 'payout:denied', 'payout:amountChanged']);
 
 const props = defineProps({
   payoutId: {
@@ -105,9 +92,6 @@ const props = defineProps({
 // Retrieve all payouts with the given state
 const payoutStore = usePayoutStore();
 const payout: ComputedRef<PayoutResponse | null> = computed(() => payoutStore.getPayout(props.payoutId));
-
-// null if the balance has not been fetched yet
-const userBalance: Ref<BalanceResponse | null | undefined> = ref(null);
 
 const loading = ref<boolean>(true);
 const downloadingPdf = ref<boolean>(false);
@@ -122,16 +106,9 @@ const isCreated = computed(() => {
   return payout.value.status === BasePayoutRequestResponseStatusEnum.Created;
 });
 
-const overBalance = computed(() => {
-  if (!payout.value) return false;
-  if (!userBalance.value) return false;
-  return userBalance.value.amount < payout.value.amount;
-});
-
-// fetch payout details and user balance
-onMounted(() => {
+const fetchPayout = async () => {
   loading.value = true;
-  payoutStore
+  await payoutStore
     .fetchPayout(props.payoutId)
     .catch((err) => {
       handleError(err, toast);
@@ -139,27 +116,37 @@ onMounted(() => {
     .finally(() => {
       loading.value = false;
     });
-  if (!payout.value) return;
-  apiService.balance
-    .getBalanceId({ id: payout.value.requestedBy.id })
-    .then((res) => {
-      userBalance.value = res.data;
-    })
-    .catch(() => {
-      userBalance.value = undefined;
-    });
-});
+};
+
+onMounted(fetchPayout);
 
 const approvePayout = async () => {
   if (!payout.value) return;
   await payoutStore
-    .approvePayout(payout.value.id)
+    .approvePayout(payout.value.id, payout.value.amount)
     .then(() => {
       toast.add({ severity: 'success', summary: 'Success', detail: 'Payout approved successfully.', life: 3000 });
       emits('payout:approved');
       emits('close');
     })
-    .catch((err) => handleError(err, toast));
+    .catch(async (err: AxiosError<PayoutRequestErrorResponse>) => {
+      const code = isAxiosError(err) ? err.response?.data?.code : undefined;
+      if (code === 'AMOUNT_CHANGED') {
+        toast.add({
+          severity: 'warn',
+          summary: t('modules.financial.payout.amountChanged'),
+          detail: t('modules.financial.payout.amountChangedDetail'),
+          life: 8000,
+        });
+      } else {
+        handleError(err, toast);
+      }
+      // Both mean that the balance is not the amount on screen, or can no longer be paid out.
+      if (code === 'AMOUNT_CHANGED' || code === 'INSUFFICIENT_BALANCE') {
+        emits('payout:amountChanged');
+        await fetchPayout();
+      }
+    });
 };
 
 const denyPayout = async () => {
