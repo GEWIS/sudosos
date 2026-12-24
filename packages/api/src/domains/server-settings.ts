@@ -18,8 +18,8 @@ export function wrappedEnabledOptions() {
   });
 }
 
-export function useWrappedEnabled() {
-  return useQuery(wrappedEnabledOptions());
+export function useWrappedEnabled({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...wrappedEnabledOptions(), enabled });
 }
 
 export async function invalidateMaintenanceQuery(client: QueryClient): Promise<void> {

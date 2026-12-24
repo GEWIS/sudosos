@@ -14,6 +14,8 @@ const hooks = vi.hoisted(() => ({
   transaction: vi.fn(),
   navigate: vi.fn(),
   search: vi.fn(),
+  enabled: vi.fn(),
+  preview: vi.fn(),
 }));
 export const mock = hooks;
 vi.mock('@sudosos/api', async (original) => ({
@@ -28,6 +30,8 @@ vi.mock('@sudosos/api', async (original) => ({
   useProcessingDeposits: () => ({ data: [] }),
   useRefreshWallet: () => vi.fn(),
   useMaintenance: () => ({ active: true }),
+  useWrappedEnabled: hooks.enabled,
+  useWrappedPreview: hooks.preview,
 }));
 vi.mock('../src/route-trees', () => ({ createFeatureRouteApi: () => () => ({ useSearch: hooks.search }) }));
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -85,6 +89,8 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   session();
+  mock.enabled.mockReturnValue({ data: { enabled: false } });
+  mock.preview.mockReturnValue({ data: undefined });
   mock.transaction.mockReturnValue({ data: 'notFound' });
   mock.search.mockReturnValue({ page: 1 });
   mock.page.mockReturnValue({ isSuccess: true, data: { records, _pagination: { count: 21 } } });

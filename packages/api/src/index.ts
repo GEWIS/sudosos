@@ -195,6 +195,18 @@ export {
   useWrappedEnabled,
   wrappedEnabledOptions,
 } from './domains/server-settings';
+export {
+  forgetWrapped,
+  myWrappedOptions,
+  myWrappedQueryKey,
+  useMyWrapped,
+  useWrappedOfYear,
+  useWrappedPreview,
+  wrappedOfYearOptions,
+  wrappedPreviewOptions,
+  wrappedPreviewQueryKey,
+} from './domains/wrapped';
+export type { WrappedProductResponse, WrappedResponse } from './generated/types.gen';
 export type {
   BaseTransactionResponse,
   BaseUserResponse,
@@ -308,6 +320,7 @@ export {
   deleteProductImageOptions,
   deleteProductOptions,
   productDetailOptions,
+  productImageUrl,
   productsListOptions,
   updateContainerOptions,
   updateProductCategoryOptions,

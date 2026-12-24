@@ -1,9 +1,10 @@
 import { useMaintenance, useSession } from '@sudosos/api';
 import { MaintenanceNotice } from '@sudosos/auth';
 import { BrandLockup, Topbar } from '@sudosos/ui';
-import { Link, Outlet } from '@tanstack/react-router';
+import { Link, Outlet, useLocation } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WRAPPED_PATH } from '../components/wrapped/wrapped-access.pure';
 import { WalletFooter } from './WalletFooter';
 import { WalletMenu } from './WalletMenu';
 
@@ -15,7 +16,11 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
   const { t } = useTranslation();
   const { user, status } = useSession();
   const maintenance = useMaintenance();
+  const pathname = useLocation({ select: (location) => location.pathname });
   if (!user || status !== 'authenticated') return null;
+  if (pathname === WRAPPED_PATH && !maintenance.blocksSession) {
+    return <main data-sudosos-page-main="">{children ?? <Outlet />}</main>;
+  }
   return (
     <div className="flex min-h-screen flex-col">
       <Topbar

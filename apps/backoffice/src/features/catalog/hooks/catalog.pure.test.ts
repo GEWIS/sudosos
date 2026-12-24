@@ -1,11 +1,11 @@
 import {
   ApiError,
+  productImageUrl,
   type ProductCategoryResponse,
   type UserResponse,
   type VatGroupResponse,
 } from '@sudosos/api';
 import { describe, expect, it } from 'vitest';
-import { productImageUrl } from '../../../lib/product-image.pure';
 import {
   availableCatalogTabs,
   buildCategoryTree,

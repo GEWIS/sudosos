@@ -112,6 +112,17 @@ export const LastCard: Story = {
   },
 };
 
+export const SingleCard: Story = {
+  args: { cards: [toneCard('cobalt')] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button', { name: 'Next' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Previous' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Close' }));
+    await expect(onClose).toHaveBeenCalledOnce();
+  },
+};
+
 export const MovesOnByItself: Story = {
   args: { defaultPaused: false, cardDurationMs: 300, cards: [toneCard('tomato'), toneCard('amber')] },
   play: async ({ canvasElement }) => {
@@ -137,13 +148,15 @@ export const KeepsKeyboardAfterMovingOn: Story = {
   },
 };
 
+const deckOf = (element: HTMLElement) => element.closest<HTMLElement>('[data-sudosos-story-deck]')!;
+
 export const TapSwipeAndHold: Story = {
   args: { defaultPaused: false, cardDurationMs: 60_000 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const card = (name: string) => canvas.getByRole('region', { name });
     const press = async (target: HTMLElement, from: number, to: number) => {
-      const bounds = target.getBoundingClientRect();
+      const bounds = deckOf(target).getBoundingClientRect();
       const at = (ratio: number) => ({
         pointerId: 1,
         isPrimary: true,
@@ -151,7 +164,7 @@ export const TapSwipeAndHold: Story = {
         clientX: bounds.left + bounds.width * ratio,
         clientY: bounds.top + bounds.height / 2,
       });
-      target.setPointerCapture = () => {};
+      deckOf(target).setPointerCapture = () => {};
       await fireEvent.pointerDown(target, at(from));
       await expect(canvas.getByTestId('story-progress')).toHaveStyle({ animationPlayState: 'paused' });
       await fireEvent.pointerUp(target, at(to));
@@ -162,6 +175,22 @@ export const TapSwipeAndHold: Story = {
     await press(card('Tone amber, 2 of 8'), 0.3, 0.8);
     await expect(card('Tone tomato, 1 of 8')).toBeVisible();
     await expect(canvas.getByTestId('story-progress')).toHaveStyle({ animationPlayState: 'running' });
+  },
+};
+
+export const FastTapsDuringTheTransition: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const deck = canvas.getByRole('group', { name: 'Example deck' });
+    deck.setPointerCapture = () => {};
+    const { left, top, width, height } = deck.getBoundingClientRect();
+    const at = { pointerId: 1, isPrimary: true, button: 0, clientX: left + width * 0.8, clientY: top + height / 2 };
+    for (const name of ['Tone amber, 2 of 8', 'Tone bottle, 3 of 8', 'Tone cobalt, 4 of 8']) {
+      const hit = document.elementFromPoint(at.clientX, at.clientY) ?? deck;
+      await fireEvent.pointerDown(hit, at);
+      await fireEvent.pointerUp(hit, at);
+      await expect(canvas.getByRole('region', { name })).toBeInTheDocument();
+    }
   },
 };
 

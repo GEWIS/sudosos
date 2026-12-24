@@ -12,6 +12,7 @@ import { PreTosLayout } from './PreTosLayout';
 const hooks = vi.hoisted(() => ({
   session: vi.fn(),
   maintenance: vi.fn(),
+  wrappedEnabled: vi.fn((_options: { enabled?: boolean }) => ({ data: undefined })),
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
@@ -19,6 +20,8 @@ vi.mock('@sudosos/api', async (original) => ({
   useSession: hooks.session,
   useMaintenance: hooks.maintenance,
   useLogout: () => vi.fn(),
+  useWrappedEnabled: hooks.wrappedEnabled,
+  useWrappedPreview: () => ({ data: undefined }),
 }));
 
 vi.mock('@tanstack/react-router', async (original) => ({
@@ -97,6 +100,12 @@ describe('PreTosLayout', () => {
     expect(host.textContent).toContain('SudoSOS is in maintenance');
     expect(host.querySelector('[data-testid="pre-tos-outlet"]')).toBeNull();
     expect(host.textContent).not.toContain('Loading...');
+  });
+
+  it('never asks whether Wrapped is on, because a pre-ToS token may not read it', () => {
+    hooks.maintenance.mockReturnValue({ active: false, blocksSession: false, isPending: false });
+    renderLayout();
+    expect(hooks.wrappedEnabled.mock.calls.every(([options]) => options.enabled === false)).toBe(true);
   });
 
   it('renders Outlet when maintenance is off', () => {

@@ -179,6 +179,8 @@ function buildBackendEnv({
     JWT_KEY_PATH: jwtKeyPath,
     FILE_STORAGE_METHOD: 'disk',
     NAME: 'sudosos-verify',
+    // Pins the Wrapped year, so the scenarios give the same result in every month.
+    WRAPPED_YEAR: '2027',
     CURRENCY_CODE: 'EUR',
     CURRENCY_PRECISION: '2',
     MIN_TOPUP: '1000',

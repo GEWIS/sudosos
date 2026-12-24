@@ -14,6 +14,7 @@ import { WalletNotFound } from './WalletNotFound';
 const hooks = vi.hoisted(() => ({
   session: vi.fn(),
   maintenance: vi.fn(),
+  wrappedEnabled: vi.fn((_options: { enabled?: boolean }) => ({ data: undefined })),
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
@@ -21,11 +22,14 @@ vi.mock('@sudosos/api', async (original) => ({
   useSession: hooks.session,
   useMaintenance: hooks.maintenance,
   useLogout: () => vi.fn(),
+  useWrappedEnabled: hooks.wrappedEnabled,
+  useWrappedPreview: () => ({ data: undefined }),
 }));
 
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>,
+  useLocation: () => '/unknown',
   Outlet: () => <div data-testid="wallet-outlet">Wallet outlet</div>,
 }));
 

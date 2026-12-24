@@ -329,6 +329,7 @@ test("S8b: someone else's return link shows nothing of the first account", async
 });
 test('S9: a deleted account is signed out on refresh', async ({ wallet: w }) => {
   const id = await w.login();
+  await w.tab.reload({ waitUntil: 'networkidle' });
   await scenario.deleteUser(email);
   const denied = w.tab.waitForResponse('**/balances');
   await w.refresh();

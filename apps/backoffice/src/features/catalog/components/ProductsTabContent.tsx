@@ -1,7 +1,8 @@
-import type {
-  ProductCategoryResponse,
-  ProductResponse,
-  VatGroupResponse,
+import {
+  productImageUrl,
+  type ProductCategoryResponse,
+  type ProductResponse,
+  type VatGroupResponse,
 } from '@sudosos/api';
 import {
   Alert,
@@ -27,7 +28,6 @@ import { ChevronRight, Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
-import { productImageUrl } from '../../../lib/product-image.pure';
 import {
   buildCategoryTree,
   CATALOG_PAGE_SIZE_OPTIONS,
