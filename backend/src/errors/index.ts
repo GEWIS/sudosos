@@ -54,7 +54,9 @@ export {
   RbacError,
 } from './rbac-error';
 export type { RbacAssignmentErrorCode, RbacErrorCode } from './rbac-error';
+export { TerminalNotFoundError } from './terminal-not-found-error';
 export { TerminalPaidTransactionError } from './terminal-paid-transaction-error';
+export { TerminalUnavailableError } from './terminal-unavailable-error';
 export { SellerPayoutNotAllowedError } from './seller-payout-not-allowed-error';
 export { TransferNotReversibleError } from './transfer-not-reversible-error';
 export { UnknownFinancialMutationCursorError } from './unknown-financial-mutation-cursor-error';

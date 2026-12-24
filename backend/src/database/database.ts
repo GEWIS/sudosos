@@ -84,6 +84,7 @@ import { InitialSQLMigration1743601882766 } from '../migrations/1743601882766-in
 import WriteOffPdf from '../entity/file/write-off-pdf';
 import QRAuthenticator from '../entity/authenticator/qr-authenticator';
 import TillPairingSession from '../entity/authenticator/till-pairing-session';
+import TerminalReaderClaim from '../entity/transactions/terminal/terminal-reader-claim';
 import { QrAuthenticator1743601882766 } from '../migrations/1743601882766-qr-authenticator';
 import { MemberAuthenticator1761324427011 } from '../migrations/1761324427011-member-authenticator';
 import { AddOrganMembershipIndex1761328648026 } from '../migrations/1761328648026-add-organ-membership-index';
@@ -185,6 +186,9 @@ import {
 import {
   RemoveDeletedUserNfcCards1798900000009,
 } from '../migrations/1798900000009-remove-deleted-user-nfc-cards';
+import {
+  TerminalReaderClaim1798900000013,
+} from '../migrations/1798900000013-terminal-reader-claim';
 import FineReport from '../entity/report/fine-report';
 import FineReportPdf from '../entity/file/fine-report-pdf';
 import InactiveAdministrativeCostReport from '../entity/report/inactive-administrative-cost-report';
@@ -277,6 +281,7 @@ function getDataSourceOptions(): DataSourceOptions {
       PointOfSaleTokenVersion1798900000007,
       TillPairingSession1798900000008,
       RemoveDeletedUserNfcCards1798900000009,
+      TerminalReaderClaim1798900000013,
     ],
     extra: {
       authPlugins: {
@@ -350,6 +355,7 @@ function getDataSourceOptions(): DataSourceOptions {
       WriteOffPdf,
       QRAuthenticator,
       TillPairingSession,
+      TerminalReaderClaim,
       NotificationLog,
       UserNotificationPreference,
       UserSetting,

@@ -842,8 +842,9 @@ export default class StripeService extends WithManager {
    * Instruct a Stripe Terminal reader to start collecting payment for the
    * given payment intent.
    * WATCH OUT: when a terminal is already processing a payment, this "new"
-   * payment will silently override the existing payment! Only call this
-   * method when you are sure that the reader is available.
+   * payment will silently override the existing payment. Only call this while
+   * holding the reader's TerminalReaderClaim and after confirming the reader
+   * is available; TerminalPaymentService.startTerminalPayment does both.
    * @param terminalId - The Stripe reader ID that should process the payment.
    * @param paymentIntent - The Stripe ID of the payment intent to collect.
    */

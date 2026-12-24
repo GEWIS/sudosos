@@ -22,7 +22,8 @@
  * @module stripe/terminal-payment
  */
 
-import { EntityManager, FindOptionsRelations } from 'typeorm';
+import { EntityManager, FindOptionsRelations, QueryFailedError } from 'typeorm';
+import { randomUUID } from 'node:crypto';
 import { CreateTerminalPaymentRequest, StartTerminalPaymentRequest } from '../controller/request/terminal-payment-request';
 import WithManager, { runInSerialTransaction, runInTransaction } from '../database/with-manager';
 import TmpTransaction from '../entity/transactions/terminal/tmp-transaction';
@@ -39,10 +40,20 @@ import TransferService from './transfer-service';
 import { TerminalPaymentResponse } from '../controller/response/terminal-payment-response';
 import User, { UserType } from '../entity/user/user';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
+import TerminalReaderClaim from '../entity/transactions/terminal/terminal-reader-claim';
 import UserService from './user-service';
 import AuditService, { AuditActor } from './audit-service';
+import { getConfiguredLogger } from '../helpers/logging';
 import { AuditAction, AuditEntityType, SystemActor } from '../entity/audit/audit-log-entry';
-import { ConflictError, InvalidInputError, InvalidStateTransitionError, InvariantViolationError, NotFoundError } from '../errors';
+import {
+  ConflictError,
+  InvalidInputError,
+  InvalidStateTransitionError,
+  InvariantViolationError,
+  NotFoundError,
+  TerminalNotFoundError,
+  TerminalUnavailableError,
+} from '../errors';
 
 export type TerminalPaymentVerificationFailureReason =
   | TransactionVerificationFailureReason
@@ -54,6 +65,17 @@ export interface TerminalPaymentVerificationResult {
   context?: TransactionContext;
   reason?: TerminalPaymentVerificationFailureReason;
 }
+
+/**
+ * How long a terminal reader stays claimed when its start never releases the
+ * claim. Inside the claim a start makes two Stripe requests: list the readers
+ * and process the payment intent. The Stripe client is used with its default
+ * configuration: an 80 s timeout per request and two network retries (three
+ * attempts), so each request can take about 240 s and the two together about
+ * 480 s. Fifteen minutes leaves room for retry backoff and the database write
+ * around them.
+ */
+export const TERMINAL_READER_CLAIM_TTL_MS = 15 * 60 * 1000;
 
 /**
  * The relations needed to turn a TerminalPayment into a
@@ -300,15 +322,19 @@ export default class TerminalPaymentService extends WithManager {
   }
 
   /**
-   * Send the payment to the terminal: instruct Stripe to start collecting the
-   * payment, then record which reader is handling it. A declined payment is sent
-   * again with the same payment intent, as Stripe advises. Stripe is called before
-   * anything is saved, so no transaction is open during the call, and a
-   * failed start leaves no reader recorded. Call this outside a transaction.
+   * Send the payment to the terminal: claim the reader, instruct Stripe to
+   * start collecting the payment, then record which reader is handling it. A
+   * declined payment is sent again with the same payment intent, as Stripe
+   * advises. The claim is taken before the reader lookup and released in
+   * `finally`, so Stripe is called with no transaction open and a failed start
+   * leaves neither a reader nor a claim. Call this outside a transaction: the
+   * claim must be visible to other server processes while it is held.
    * @param id - ID of the TerminalPayment to process.
    * @param params - Request holding the Stripe terminal ID to process with.
    * @param actor - The user starting the terminal payment, recorded in the audit log.
    * @returns The updated TerminalPayment.
+   * @throws TerminalNotFoundError when the Stripe terminal does not exist.
+   * @throws TerminalUnavailableError when the terminal is claimed or in use.
    */
   public async startTerminalPayment(
     id: number, params: StartTerminalPaymentRequest, actor: User,
@@ -318,24 +344,105 @@ export default class TerminalPaymentService extends WithManager {
       throw new NotFoundError(`TerminalPayment with ID "${id}" not found`);
     }
 
-    const terminal = await this.stripeService.getSingleTerminal(params.stripeTerminalId);
-    if (!terminal) {
-      throw new NotFoundError(`Stripe Terminal with ID "${params.stripeTerminalId}" not found`);
-    }
+    const claimToken = await this.claimTerminalReader(params.stripeTerminalId);
+    try {
+      const terminal = await this.stripeService.getSingleTerminal(params.stripeTerminalId);
+      if (!terminal) {
+        throw new TerminalNotFoundError(params.stripeTerminalId);
+      }
+      if (!terminal.available) {
+        throw new TerminalUnavailableError();
+      }
 
-    await this.stripeService.startTerminalPayment(terminal.id, tp.stripePaymentIntent.stripeId);
+      await this.stripeService.startTerminalPayment(terminal.id, tp.stripePaymentIntent.stripeId);
 
-    return runInTransaction(this.manager, async (manager) => {
-      tp.processedByTerminal = terminal.id;
-      const saved = await manager.save(tp);
-      await new AuditService(manager).log(actor, {
-        action: AuditAction.TERMINAL_PAYMENT_START,
-        entityType: AuditEntityType.TERMINAL_PAYMENT,
-        entityId: saved.id,
-        changes: { stripeTerminalId: terminal.id },
+      return await runInTransaction(this.manager, async (manager) => {
+        tp.processedByTerminal = terminal.id;
+        const saved = await manager.save(tp);
+        await new AuditService(manager).log(actor, {
+          action: AuditAction.TERMINAL_PAYMENT_START,
+          entityType: AuditEntityType.TERMINAL_PAYMENT,
+          entityId: saved.id,
+          changes: { stripeTerminalId: terminal.id },
+        });
+        return saved;
       });
-      return saved;
-    });
+    } finally {
+      await this.releaseTerminalReaderClaim(params.stripeTerminalId, claimToken);
+    }
+  }
+
+  private static isUniqueViolation(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false;
+    const { driverError } = error;
+    return typeof driverError === 'object' && driverError !== null && 'code' in driverError
+      && (driverError.code === 'ER_DUP_ENTRY'
+        || driverError.code === 'SQLITE_CONSTRAINT_UNIQUE'
+        || driverError.code === 'SQLITE_CONSTRAINT_PRIMARYKEY');
+  }
+
+  private static isDeadlock(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false;
+    const { driverError } = error;
+    return typeof driverError === 'object' && driverError !== null && 'code' in driverError
+      && driverError.code === 'ER_LOCK_DEADLOCK';
+  }
+
+  /**
+   * Claims one Stripe Terminal reader for this start. The conditional update
+   * replaces an expired claim; when it updates no row, the insert decides, and
+   * a duplicate primary key means another start holds the reader. MariaDB can
+   * also answer a deadlock when several inserts wait for the same release: it
+   * rolls this insert back and lets another start take the reader.
+   * @param stripeTerminalId - Stripe ID of the reader to claim.
+   * @returns The token used to release only this start's claim.
+   * @throws TerminalUnavailableError when another start holds the reader.
+   */
+  private async claimTerminalReader(stripeTerminalId: string): Promise<string> {
+    const token = randomUUID();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + TERMINAL_READER_CLAIM_TTL_MS);
+    const updated = await this.manager.createQueryBuilder()
+      .update(TerminalReaderClaim)
+      .set({ token, expiresAt })
+      .where('stripeTerminalId = :stripeTerminalId', { stripeTerminalId })
+      .andWhere('expiresAt <= :now', { now })
+      .execute();
+    if (updated.affected === 1) return token;
+
+    try {
+      await this.manager.insert(TerminalReaderClaim, { stripeTerminalId, token, expiresAt });
+      return token;
+    } catch (error) {
+      if (TerminalPaymentService.isUniqueViolation(error) || TerminalPaymentService.isDeadlock(error)) {
+        throw new TerminalUnavailableError();
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Releases a reader claim only when it still carries this start's token, so
+   * a start that outlived its expiry cannot free the claim that replaced it.
+   * A failed release is logged and swallowed; the claim expires on its own.
+   * @param stripeTerminalId - Stripe ID of the claimed reader.
+   * @param token - Token returned by {@link claimTerminalReader}.
+   */
+  private async releaseTerminalReaderClaim(stripeTerminalId: string, token: string): Promise<void> {
+    try {
+      await this.manager.createQueryBuilder()
+        .delete()
+        .from(TerminalReaderClaim)
+        .where('stripeTerminalId = :stripeTerminalId', { stripeTerminalId })
+        .andWhere('token = :token', { token })
+        .execute();
+    } catch (error) {
+      getConfiguredLogger('TerminalPaymentService').error(
+        'terminal_payment.release_reader_claim.failed',
+        { stripeTerminalId },
+        error,
+      );
+    }
   }
 
   /**
