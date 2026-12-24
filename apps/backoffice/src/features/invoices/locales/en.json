@@ -185,10 +185,10 @@
     "actions": {
       "download": "Download PDF",
       "mark": {
-        "SENT": "Mark as sent",
-        "PAID": "Mark as paid"
+        "SENT": "Sent",
+        "PAID": "Paid"
       },
-      "cancel": "Cancel invoice",
+      "cancel": "Cancel",
       "saveFirst": "Save or undo your changes first."
     },
     "pdf": {

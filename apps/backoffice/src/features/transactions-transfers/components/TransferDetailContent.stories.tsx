@@ -113,7 +113,7 @@ export const LoadedManual: Story = {
     const deleteBox = deleteButton.getBoundingClientRect();
     const pdfBox = pdfButton.getBoundingClientRect();
     expect(Math.abs(deleteBox.y - pdfBox.y)).toBeLessThanOrEqual(1);
-    expect(deleteBox.right).toBeLessThanOrEqual(pdfBox.left);
+    expect(pdfBox.right).toBeLessThanOrEqual(deleteBox.left);
     await userEvent.click(deleteButton);
     await expect(onOpenDelete).toHaveBeenCalledTimes(1);
   },

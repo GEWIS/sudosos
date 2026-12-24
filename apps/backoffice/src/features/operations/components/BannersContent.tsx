@@ -16,6 +16,7 @@ import {
   Skeleton,
   type DataTableProps,
 } from '@sudosos/ui';
+import { Plus } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -257,6 +258,7 @@ export function BannersContent({
         actions={
           canCreate ? (
             <Button onClick={onCreate} type="button">
+              <Plus aria-hidden="true" className="size-4" />
               {t('operations.banners.new')}
             </Button>
           ) : undefined

@@ -225,8 +225,8 @@ function InvoiceDetailSkeleton() {
 
   return (
     <div aria-busy="true" className="flex flex-col gap-3" data-testid="invoice-detail-skeleton">
-      <header className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 lg:min-h-8">
+      <header className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 lg:min-h-10 lg:flex-1 lg:basis-72">
           <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
             <span className="sr-only">{t('invoices.detail.title')}</span>
             <Skeleton className="block h-[1lh] w-48" />
@@ -239,7 +239,7 @@ function InvoiceDetailSkeleton() {
               <Skeleton className="rounded-lg" key={label}>
                 <span
                   className={cn(
-                    'invisible flex h-8 items-center px-3 text-xs font-medium',
+                    'invisible flex h-10 items-center pr-4 pl-10 text-sm font-medium',
                     bordered && 'border',
                   )}
                 >

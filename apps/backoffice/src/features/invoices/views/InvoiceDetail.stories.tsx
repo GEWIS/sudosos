@@ -232,7 +232,7 @@ export const Created: Story = {
       await canvas.findByRole('heading', { name: 'BAC-2026-007', level: 1 }),
     ).toBeInTheDocument();
     await expect(canvas.getByRole('textbox', { name: 'Reference' })).toBeEnabled();
-    await expect(canvas.getByRole('button', { name: 'Mark as sent' })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: 'Sent' })).toBeEnabled();
     await noPageScroll();
   },
 };
@@ -241,7 +241,7 @@ export const UnsavedEdits: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Description' }), '!');
-    await expect(canvas.getByRole('button', { name: 'Mark as sent' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: 'Sent' })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: 'Save changes' })).toBeEnabled();
     await expect(canvas.getByText('Save or undo your changes first.')).toBeVisible();
   },
@@ -250,7 +250,7 @@ export const UnsavedEdits: Story = {
 export const CancelConfirm: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'Cancel invoice' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Cancel' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(dialog).toHaveTextContent('Ada Lovelace');
   },
@@ -262,7 +262,7 @@ export const Sent: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('textbox', { name: 'Reference' })).toBeDisabled();
     await expect(canvas.queryByRole('button', { name: 'Save changes' })).toBeNull();
-    await expect(canvas.getByRole('button', { name: 'Cancel invoice' })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     await expect(canvas.queryByTestId('invoice-overdue')).toBeNull();
   },
 };
@@ -283,7 +283,7 @@ export const Paid: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('textbox', { name: 'Reference' })).toBeDisabled();
-    await expect(canvas.queryByRole('button', { name: 'Cancel invoice' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Cancel' })).toBeNull();
   },
 };
 
@@ -463,7 +463,7 @@ export const ReadOnlyRole: Story = {
     await expect(
       await canvas.findByText('You can view this invoice, but not change it.'),
     ).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Mark as sent' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Sent' })).toBeNull();
     await expect(canvas.queryByRole('link', { name: 'Ada Lovelace' })).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
   },
@@ -488,7 +488,7 @@ export const Phone: Story = {
   globals: { viewport: { value: 'phone' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('button', { name: 'Cancel invoice' })).toBeVisible();
+    await expect(await canvas.findByRole('button', { name: 'Cancel' })).toBeVisible();
     await noPageScroll();
   },
 };
@@ -541,5 +541,6 @@ function stability(width: 'desktop' | 'phone', language: 'en' | 'nl'): Story {
 }
 
 export const LoadingToLoadedStability = stability('desktop', 'en');
+export const LoadingToLoadedStabilityDutch = stability('desktop', 'nl');
 export const LoadingToLoadedStabilityPhone = stability('phone', 'en');
 export const LoadingToLoadedStabilityPhoneDutch = stability('phone', 'nl');

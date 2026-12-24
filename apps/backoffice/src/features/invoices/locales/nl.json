@@ -185,10 +185,10 @@
     "actions": {
       "download": "PDF downloaden",
       "mark": {
-        "SENT": "Markeer als verzonden",
-        "PAID": "Markeer als betaald"
+        "SENT": "Verstuurd",
+        "PAID": "Betaald"
       },
-      "cancel": "Factuur annuleren",
+      "cancel": "Annuleren",
       "saveFirst": "Sla je wijzigingen eerst op of maak ze ongedaan."
     },
     "pdf": {
@@ -212,7 +212,7 @@
       "close": "Sluiten"
     },
     "readOnly": {
-      "SENT": "Deze factuur is verzonden, dus de gegevens kunnen niet meer worden gewijzigd.",
+      "SENT": "Deze factuur is verstuurd, dus de gegevens kunnen niet meer worden gewijzigd.",
       "PAID": "Deze factuur is betaald, dus de gegevens kunnen niet meer worden gewijzigd.",
       "DELETED": "Deze factuur is geannuleerd, dus de gegevens kunnen niet meer worden gewijzigd.",
       "permission": "Je mag deze factuur bekijken, maar niet wijzigen."

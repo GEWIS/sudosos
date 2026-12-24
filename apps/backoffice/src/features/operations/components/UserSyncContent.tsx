@@ -274,7 +274,7 @@ function UserSyncExplanation({ disabled = false }: { disabled?: boolean }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button disabled={disabled} size="sm" variant="outline">
+        <Button disabled={disabled} variant="outline">
           <CircleHelp aria-hidden="true" className="size-4" />
           {t('operations.userSync.explanation.trigger')}
         </Button>

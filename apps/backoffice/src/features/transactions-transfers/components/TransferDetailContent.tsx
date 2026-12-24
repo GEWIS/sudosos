@@ -13,7 +13,7 @@ import {
   Skeleton,
 } from '@sudosos/ui';
 import { Link } from '@tanstack/react-router';
-import { Download } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
 import { formatDateOnly, formatDateTime, userFullName } from '../hooks/format.pure';
@@ -43,11 +43,12 @@ export interface TransferDetailContentProps {
   onOpenDelete: () => void;
 }
 
-function DetailSkeleton() {
+function DetailSkeleton({ canDownloadPdf }: { canDownloadPdf: boolean }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
   return (
     <div aria-busy="true" className="flex flex-col gap-4" data-testid="transfer-detail-skeleton">
       <PageHeader
+        actions={canDownloadPdf ? <Skeleton className="h-10 w-38.5" /> : null}
         title={
           <>
             <span className="sr-only">{t('transferDetail.heading', { id: '' })}</span>
@@ -270,7 +271,7 @@ export function TransferDetailContent({
 }: TransferDetailContentProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'transactions-transfers' });
 
-  if (state === 'loading') return <DetailSkeleton />;
+  if (state === 'loading') return <DetailSkeleton canDownloadPdf={canDownloadPdf} />;
   if (state === 'notFound') {
     return (
       <div className="flex flex-col gap-4" data-testid="transfer-detail-not-found">
@@ -305,15 +306,16 @@ export function TransferDetailContent({
         actions={
           showDelete || showPdf ? (
             <div className="flex flex-wrap items-center gap-2">
-              {showDelete ? (
-                <Button onClick={onOpenDelete} variant="destructive">
-                  {t('transferDetail.delete')}
-                </Button>
-              ) : null}
               {showPdf ? (
                 <Button disabled={pdfPending} onClick={onDownloadPdf} variant="outline">
                   <Download aria-hidden="true" className="size-4" />
                   {pdfPending ? t('actions.downloading') : t('actions.downloadPdf')}
+                </Button>
+              ) : null}
+              {showDelete ? (
+                <Button onClick={onOpenDelete} variant="outline">
+                  <Trash2 aria-hidden="true" className="size-4 text-destructive" />
+                  {t('transferDetail.delete')}
                 </Button>
               ) : null}
             </div>

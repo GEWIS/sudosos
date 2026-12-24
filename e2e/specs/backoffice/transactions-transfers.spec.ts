@@ -797,7 +797,7 @@ test.describe('backoffice/transactions-transfers', () => {
     expect(deleteButtonBox).not.toBeNull();
     expect(pdfButtonBox).not.toBeNull();
     expect(Math.abs((deleteButtonBox?.y ?? 0) - (pdfButtonBox?.y ?? 0))).toBeLessThanOrEqual(1);
-    expect((deleteButtonBox?.x ?? 0) + (deleteButtonBox?.width ?? 0)).toBeLessThanOrEqual(pdfButtonBox?.x ?? 0);
+    expect((pdfButtonBox?.x ?? 0) + (pdfButtonBox?.width ?? 0)).toBeLessThanOrEqual(deleteButtonBox?.x ?? 0);
 
     await driver.button('Delete transfer').click();
     const deleteDialog = driver.deleteTransferDialog();
