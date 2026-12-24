@@ -1,4 +1,4 @@
-name: Publish wallet image
+name: Apps Docker
 
 on:
   push:
@@ -18,12 +18,12 @@ on:
       - 'pnpm-workspace.yaml'
       - '.npmrc'
       - 'tsconfig.react.json'
-      - '.github/workflows/wallet-image.yml'
+      - '.github/workflows/apps-docker.yml'
 
 permissions: {}
 
 concurrency:
-  group: wallet-image-${{ github.ref }}
+  group: apps-docker-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
