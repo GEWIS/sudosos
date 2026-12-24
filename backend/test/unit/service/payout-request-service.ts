@@ -50,6 +50,10 @@ import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-inten
 import PaymentRequest from '../../../src/entity/payment-request/payment-request';
 import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
 import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
+import Mailer from '../../../src/mailer';
+import MailMessage, { Language } from '../../../src/mailer/mail-message';
+import Notifier from '../../../src/notifications';
+import UserSettingsStore from '../../../src/user-settings/user-settings-store';
 
 describe('PayoutRequestService', () => {
   let ctx: {
@@ -1039,6 +1043,121 @@ describe('PayoutRequestService', () => {
 
       await expect(new PayoutRequestService().updateStatus(id, PayoutRequestState.CREATED, user))
         .to.eventually.be.rejectedWith(`PayoutRequest with ID ${id} does not exist`);
+    });
+
+    describe('emails', () => {
+      const { APPROVED, DENIED, CANCELLED, CREATED } = PayoutRequestState;
+      let send: sinon.SinonStub;
+      let notify: sinon.SinonSpy;
+      let originalFR: string | undefined;
+
+      beforeEach(() => {
+        originalFR = process.env.FINANCIAL_RESPONSIBLE;
+        process.env.FINANCIAL_RESPONSIBLE = 'treasurer@example.test';
+        send = sinon.stub().resolves();
+        sinon.stub(Mailer, 'getInstance').returns({ send } as unknown as Mailer);
+        notify = sinon.spy(Notifier.prototype, 'notify');
+      });
+
+      afterEach(() => {
+        sinon.restore();
+        if (originalFR === undefined) delete process.env.FINANCIAL_RESPONSIBLE;
+        else process.env.FINANCIAL_RESPONSIBLE = originalFR;
+      });
+
+      /**
+       * A waiting request of EUR 12.34 by a new member with exactly that balance.
+       */
+      async function createRequest(member: Partial<User> = {}): Promise<PayoutRequest> {
+        const requester = await User.save({
+          firstName: 'Payout', lastName: 'Mail', type: UserType.MEMBER, active: true, email: 'payout@example.test', ...member,
+        } as User);
+        await generateBalance(1234, requester.id);
+        return new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(requester.id), requester);
+      }
+
+      const stateOf = async (id: number) => PayoutRequestService.asBasePayoutRequestResponse(
+        await new PayoutRequestService().getSinglePayoutRequest(id)).status;
+
+      /**
+       * Wait for every notification that was started, and render the emails they sent.
+       */
+      async function sentEmails() {
+        await Promise.all(notify.returnValues);
+        return send.args.map(([to, message, language]: [User, MailMessage<unknown>, Language]) => ({
+          userId: to.id, ...message.getOptions(to, language),
+        }));
+      }
+
+      [
+        { state: APPROVED, language: Language.ENGLISH, subject: 'Your payout request was approved', parts: () => [ctx.dineroTransformer.from(1234).toFormat(), 'was taken off your SudoSOS balance', 'The Treasurer of the BAr Committee transfers this amount to your bank account by hand, so it can take a few days'] },
+        { state: APPROVED, language: Language.DUTCH, subject: 'Je uitbetalingsverzoek is goedgekeurd', parts: () => [ctx.dineroTransformer.from(1234).toFormat(), 'van je SudoSOS-saldo afgeschreven', 'De penningmeester van de BAr Commissie maakt dit bedrag handmatig over naar je bankrekening', 'een paar dagen duren'] },
+        { state: DENIED, language: Language.ENGLISH, subject: 'Your payout request was denied', parts: () => ['Your SudoSOS balance has not changed', 'treasurer@example.test'] },
+        { state: DENIED, language: Language.DUTCH, subject: 'Je uitbetalingsverzoek is afgewezen', parts: () => ['Je SudoSOS-saldo is niet veranderd', 'treasurer@example.test'] },
+      ].forEach(({ state, language, subject, parts }) => {
+        it(`should send the requester one ${language} email when the request is ${state}`, async () => {
+          const request = await createRequest();
+          await new UserSettingsStore().setSetting(request.requestedBy.id, 'language', language);
+
+          await new PayoutRequestService().updateStatus(request.id, state, ctx.users[1], euros(1234));
+
+          const emails = await sentEmails();
+          expect(emails).to.have.length(1);
+          expect(emails[0]).to.include({ userId: request.requestedBy.id, to: 'payout@example.test', subject });
+          for (const part of parts()) {
+            expect(emails[0].text).to.include(part);
+            expect(emails[0].html).to.include(part);
+          }
+          expect(emails[0].text).to.not.include(request.bankAccountNumber);
+          expect(emails[0].html).to.not.include(request.bankAccountNumber);
+        });
+      });
+
+      [APPROVED, DENIED].forEach((state) => {
+        it(`should email an inactive requester when the request is ${state}`, async () => {
+          const request = await createRequest({ active: false });
+          await new PayoutRequestService().updateStatus(request.id, state, ctx.users[1], euros(1234));
+          expect((await sentEmails()).map((mail) => mail.userId)).to.deep.equal([request.requestedBy.id]);
+        });
+
+        it(`should send nothing when the transaction that sets ${state} rolls back`, async () => {
+          const request = await createRequest();
+          await expect(ctx.connection.transaction(async (manager) => {
+            await new PayoutRequestService(manager).updateStatus(request.id, state, ctx.users[1], euros(1234));
+            throw new Error('Rolled back');
+          })).to.eventually.be.rejectedWith('Rolled back');
+
+          expect(await stateOf(request.id)).to.equal(CREATED);
+          expect(notify).to.not.have.been.called;
+        });
+      });
+
+      it('should send nothing when a request is created or cancelled', async () => {
+        const { id, requestedBy } = await createRequest();
+        await new PayoutRequestService().updateStatus(id, CANCELLED, requestedBy);
+        expect(await stateOf(id)).to.equal(CANCELLED);
+        expect(notify).to.not.have.been.called;
+      });
+
+      it('should approve without an email when the requester has no email address', async () => {
+        const request = await createRequest({ email: '' });
+        await new PayoutRequestService().updateStatus(request.id, APPROVED, ctx.users[1], euros(1234));
+        expect(await stateOf(request.id)).to.equal(APPROVED);
+        expect(notify).to.not.have.been.called;
+      });
+
+      it('should keep the request approved when the email fails', async () => {
+        send.rejects(new Error('SMTP is down'));
+        const request = await createRequest();
+
+        const updated = await new PayoutRequestService().updateStatus(request.id, APPROVED, ctx.users[1], euros(1234));
+
+        await sentEmails();
+        expect(send).to.have.been.calledOnce;
+        expect(updated.approvedBy.id).to.equal(ctx.users[1].id);
+        expect(await stateOf(request.id)).to.equal(APPROVED);
+        expect((await new BalanceService().getBalance(request.requestedBy.id)).amount.amount).to.equal(0);
+      });
     });
   });
 });

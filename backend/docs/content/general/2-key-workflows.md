@@ -256,6 +256,12 @@ The default `User` role grants `get`, `create` and `update` on `PayoutRequest` w
 - account closure: `UserService.closeUser` cancels the open requests of a user it deletes, in the same transaction, and the account stays inactive. Approving a request of a deleted user answers 409 `USER_DELETED`, also when a late deposit credited the account. Denying it is still possible.
 - every status in `GET /payout-requests/:id` names who set it in `changedBy`. It is absent when a sync deleted the requester, or for older statuses that are not in the audit log.
 
+**Emails**
+- The requester gets a `PayoutRequestApproved` or `PayoutRequestDenied` email, also when their account is inactive. Both are mandatory, so notification preferences cannot turn them off. Creating or cancelling a request sends no email.
+- The approval email says that the treasurer makes the bank transfer by hand. SudoSOS does not know whether that transfer was made, so the email never says that the money was sent.
+- The denial email gives the address in `FINANCIAL_RESPONSIBLE` for questions. Without that setting it names the treasurer without an address.
+- The email is sent after the commit. A failed email, or a requester without an email address, does not undo the approval or denial.
+
 ## Fine round (debt warnings and fines)
 
 **Trigger + actor**

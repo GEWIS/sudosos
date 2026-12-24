@@ -203,6 +203,20 @@ export class PaymentRequestCreatedOptions extends TemplateOptions {
   }
 }
 
+export class PayoutRequestApprovedOptions extends TemplateOptions {
+  /**
+   * @param amount - The amount that was taken off the balance.
+   */
+  constructor(
+    public amount: DineroObject,
+  ) {
+    super();
+  }
+}
+
+export class PayoutRequestDeniedOptions extends TemplateOptions {
+}
+
 export class UserNearExpirationOptions extends TemplateOptions {
   constructor(
     public expiryDate: Date,

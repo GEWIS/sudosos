@@ -79,6 +79,9 @@
  *
  * Each status stores who set it in `changedBy`.
  *
+ * The requester gets an email when their request is approved or denied, sent after the commit.
+ * Creating or cancelling a request sends nothing.
+ *
  * ### Bank details on the entity
  * Unlike most money movement in SudoSOS, the destination here is outside the system, so
  * `bankAccountNumber` and `bankAccountName` are columns on `PayoutRequest` itself. They
