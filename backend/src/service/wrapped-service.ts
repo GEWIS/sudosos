@@ -17,9 +17,9 @@
  *
  *  @license
  */
-import { EntityManager, EntityTarget, In, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { And, EntityManager, EntityTarget, In, Not, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import WrappedResponse from '../controller/response/wrapped-response';
-import WithManager, { runInTransaction } from '../database/with-manager';
+import WithManager, { runInSerialTransaction } from '../database/with-manager';
 import Wrapped, { WrappedProduct } from '../entity/wrapped';
 import User, { UserType } from '../entity/user/user';
 import Transaction from '../entity/transactions/transaction';
@@ -106,6 +106,11 @@ interface Statistics {
   categories: Map<number, number>;
 }
 
+interface ComputedWrapped {
+  rows: Wrapped[];
+  organMembers: WrappedOrganMember[];
+}
+
 interface CountAndTotal {
   count: number;
   total: number;
@@ -160,23 +165,29 @@ export default class WrappedService extends WithManager {
     const existing = await this.getWrappedForUser(userId, year);
     if (existing) return existing;
 
-    // Computing reads everyone's purchases, so refuse first. Checked outside the transaction,
-    // because a plain read would start its snapshot before any lock taken in it.
+    // Computing reads everyone's purchases, so refuse first.
     if ((await this.getEligibleUserIds([userId])).length === 0) return undefined;
 
-    return runInTransaction(this.manager, async (manager) => {
+    const { rows, organMembers } = await this.compute(WrappedService.getPeriod(year), [userId]);
+    if (rows.length === 0) return undefined;
+
+    return runInSerialTransaction(this.manager, async (manager) => {
       const service = new WrappedService(manager);
-      await service.updateWrapped({ ids: [userId], year });
-      const wrapped = await service.getWrappedForUser(userId, year);
-      if (wrapped) {
-        await new AuditService(manager).log(actor, {
-          action: AuditAction.USER_COMPUTE_WRAPPED,
-          entityType: AuditEntityType.USER,
-          entityId: userId,
-          changes: { year },
-        });
-      }
-      return wrapped;
+      // An exclusive lock, so the second of two simultaneous requests finds the row of the first.
+      const eligibleIds = await service.getEligibleUserIds([userId], 'pessimistic_write');
+      if (eligibleIds.length === 0) return undefined;
+      const madeMeanwhile = await service.getWrappedForUser(userId, year);
+      if (madeMeanwhile) return madeMeanwhile;
+
+      await WrappedService.insertRows(manager, Wrapped, rows);
+      await WrappedService.insertRows(manager, WrappedOrganMember, organMembers);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_COMPUTE_WRAPPED,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: { year },
+      });
+      return service.getWrappedForUser(userId, year);
     });
   }
 
@@ -242,21 +253,43 @@ export default class WrappedService extends WithManager {
   /**
    * Recompute the Wrapped of all eligible users, or only of the users in `params.ids`.
    * Percentiles and seller rankings are always relative to all eligible users.
+   *
+   * Users can withdraw their consent while this computes, so it checks again who is eligible when
+   * it saves. Call it outside a transaction: inside one, MariaDB may refuse that check because a
+   * user changed since the transaction's first read.
    */
   public async updateWrapped(params: UpdateWrappedParameters = {}): Promise<void> {
     const ids = params.ids?.length ? params.ids : undefined;
     const period = WrappedService.getPeriod(params.year ?? WrappedService.currentYear());
-    const scope = { year: period.year, ...(ids && { userId: In(ids) }) };
+    const { rows, organMembers } = await this.compute(period, ids);
 
-    await runInTransaction(this.manager, async (manager) => {
-      const service = new WrappedService(manager);
-      const rows = await service.computeWrapped(period, ids);
-      const organMembers = await service.computeOrganMembers(period, ids);
+    await runInSerialTransaction(this.manager, async (manager) => {
+      // A shared lock blocks changes to the users, but not purchases that only refer to them.
+      const eligibleIds = new Set(await new WrappedService(manager).getEligibleUserIds(ids, 'pessimistic_read'));
+      const computedIds = new Set(rows.map((row) => row.userId));
+      // Users who became eligible after the computation may have requested their Wrapped already.
+      const newlyEligible = [...eligibleIds].filter((id) => !computedIds.has(id));
+      const scope = { year: period.year, userId: And(Not(In(newlyEligible)), ...(ids ? [In(ids)] : [])) };
 
       await manager.delete(WrappedOrganMember, scope);
       await manager.delete(Wrapped, scope);
-      await WrappedService.insertRows(manager, Wrapped, rows);
-      await WrappedService.insertRows(manager, WrappedOrganMember, organMembers);
+      await WrappedService.insertRows(manager, Wrapped, rows.filter((row) => eligibleIds.has(row.userId)));
+      await WrappedService.insertRows(
+        manager, WrappedOrganMember, organMembers.filter((member) => eligibleIds.has(member.userId)),
+      );
+    });
+  }
+
+  /**
+   * Compute without saving. The transaction makes all queries see the same data and locks no users.
+   */
+  private compute(period: Period, ids?: number[]): Promise<ComputedWrapped> {
+    return runInSerialTransaction(this.manager, async (manager) => {
+      const service = new WrappedService(manager);
+      return {
+        rows: await service.computeWrapped(period, ids),
+        organMembers: await service.computeOrganMembers(period, ids),
+      };
     });
   }
 
@@ -448,11 +481,21 @@ export default class WrappedService extends WithManager {
     )));
   }
 
-  private async getEligibleUserIds(ids?: number[]): Promise<number[]> {
+  /**
+   * The eligible users, in ascending id order.
+   * @param ids - Only return users with one of these ids.
+   * @param lock - Lock the users for the rest of the open transaction, in the same order as
+   * `lockRows`. Lock before any other read in that transaction, for the reason given there.
+   */
+  private async getEligibleUserIds(
+    ids?: number[], lock?: 'pessimistic_read' | 'pessimistic_write',
+  ): Promise<number[]> {
     const query = this.manager.createQueryBuilder(User, 'user')
       .select('user.id', 'id')
-      .where(isEligible('user'));
+      .where(isEligible('user'))
+      .orderBy('user.id', 'ASC');
     if (ids) query.andWhere('user.id IN (:...ids)', { ids });
+    if (lock && !Config.get().database.isSqlite) query.setLock(lock);
 
     return (await query.getRawMany<{ id: number }>()).map((user) => user.id);
   }
