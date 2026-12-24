@@ -789,3 +789,12 @@ export {
   type TillRefusal,
   type TillSignInFailure,
 } from './domains/till-user';
+export type { UserSearchResponse } from './generated/types.gen';
+export type { PosSale } from './domains/pos-sales.pure';
+export {
+  useBuyerSales,
+  useBuyerSearch,
+  useCashiers,
+  usePosSales,
+  useTillBuyer,
+} from './domains/pos-sales';

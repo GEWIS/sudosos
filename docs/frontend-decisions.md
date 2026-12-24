@@ -145,6 +145,20 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - The socket uses `/ws/socket.io` on the app's own origin, because test and production serve it there and strip `/ws`.
 - Only the WebSocket transport is used, so no proxy needs sticky sessions for polling.
 
+## POS checkout (`apps/pos`, `packages/api`)
+
+- **A sales list is live only when it was loaded after the current join.** The cached list keeps the room state object it was loaded with. That object is new on every join, while `joins` can start again at 1, so the object is compared and not the number (`pos-sales.ts`).
+- **A list that is not live loads at once and then every 10 seconds.** This also covers a load that failed after joining. Nothing is loaded before the first join. A till that joins again, for example with a new token, loads every 10 seconds after that. A new load cancels the one before it, because a request from before the join can miss a sale (`pos-sales.ts`).
+- **Events that arrive during a request are kept apart and put on top of its answer.** Everything else comes from the answer. A sale that was deleted while the till was not connected disappears that way, also when it was the newest one (`pos-sales.ts`).
+- **`gone` remembers the version of a removed sale.** A create that arrives after the delete stays away. For a buyer, a correction that gives the sale to someone else counts as a removal, and a later correction can bring it back (`pos-sales.pure.ts`).
+- **`structuralSharing` is off for sales lists.** It would copy the room state object, and the list would never be live (`pos-sales.ts`).
+- **Sales, buyers and balances use `gcTime: 0`.** Nobody follows them while they are not on screen, so an old list or balance must not come back (`pos-sales.ts`).
+- **`failed` stays true while a list tries again,** so the screen does not switch between loading and failed every 10 seconds. The last sales stay available (`pos-sales.ts`).
+- **Only the server moves `updatedAt`.** A load does, and a live event while the list is live. The till's own sale does not, and neither does an event on a list that missed its load. Either would hide that loading fails (`pos-sales.ts`).
+- **`useBuyerSales` gets a `person` only on a self-service till.** It then loads all purchases of that person with their token, and nothing for another buyer. On a staffed till `person` is `null`, because bystanders can see the screen (`pos-sales.ts`).
+- **The latest sale in a picker row comes from the sales list of the till.** The search answer has no version, so it cannot tell a correction from an older event. A `PosSale` carries the first and last name of the cashier, so the row is right before the live event arrives. `usePosSales` must therefore be mounted while the picker is open (`pos-sales.ts`, `pos-sales.pure.ts`).
+- **The buyer search does not load again on focus or reconnect,** because that could move the rows under a finger (`pos-sales.ts`).
+
 ## Sign-in (`packages/auth`)
 
 - **GEWIS Web.** The app sends the member to `https://gewis.nl/user/token/<app>?nonce=<nonce>`, with a nonce of at most 128 characters.
