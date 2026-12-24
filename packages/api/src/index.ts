@@ -715,3 +715,22 @@ export {
 export type { FineRoundCandidate } from './domains/fine-round.pure';
 export { idleDeadline, TILL_IDLE_MS } from './till/idle.pure';
 export { useIdleTimer } from './till/use-idle-timer';
+export {
+  isTillAdmin,
+  linkCardFailure,
+  mayUnpairTill,
+  tillPersonFrom,
+  tillRefusal,
+  tillSignInFailure,
+  tillUserKey,
+  useLinkCard,
+  useOwnTills,
+  useSwitchTill,
+  useTillAssociates,
+  useTillSignIn,
+  type LinkCardFailure,
+  type TillCredentials,
+  type TillPerson,
+  type TillRefusal,
+  type TillSignInFailure,
+} from './domains/till-user';
