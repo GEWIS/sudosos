@@ -893,7 +893,7 @@ describe.skipIf(shouldSkipStripe)('StripeWebhookService', async (): Promise<void
       const { cancelPaymentIntentStub } = stubStripeCancellation();
       const startStub = sinon.stub(StripeService.prototype, 'startTerminalPayment').resolves();
       const getTerminalStub = sinon.stub(StripeService.prototype, 'getSingleTerminal')
-        .resolves({ id: readerId } as StripePaymentTerminal);
+        .resolves({ id: readerId, available: true } as StripePaymentTerminal);
       stubs.push(startStub, getTerminalStub);
       const retry = () => AppDataSource.manager.transaction(async (manager) => new TerminalPaymentService(manager)
         .startTerminalPayment(id, { stripeTerminalId: readerId }, ctx.users[0]));

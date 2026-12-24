@@ -33,6 +33,7 @@ import TransactionService, {
   PaidOutTransactionError,
   TransactionVerificationFailureReason,
 } from '../service/transaction-service';
+import Transaction from '../entity/transactions/transaction';
 import { parseGetTransactionsFilters } from './request/filters/transaction-filters';
 import { parseRequestPagination, toResponse } from '../helpers/pagination';
 import { TransactionRequest } from './request/transaction-request';
@@ -42,13 +43,22 @@ import UserService from '../service/user-service';
 import InvoiceService from '../service/invoice-service';
 import POSTokenVerifier from '../helpers/pos-token-verifier';
 import { getRequestBody } from '../helpers/request-body';
-import { InsufficientBalanceError, NotFoundError, PdfError, TerminalPaidTransactionError } from '../errors';
+import {
+  IdempotencyKeyReusedError,
+  InsufficientBalanceError,
+  NotFoundError,
+  PdfError,
+  TerminalPaidTransactionError,
+  TransactionDeletedError,
+} from '../errors';
 import TransactionPdfService from '../service/pdf/transaction-pdf-service';
 import {
   InternalServerErrorResponse,
   sendError,
   TransactionErrorResponse,
 } from './response/error-response';
+import { sendValidationError } from './response/validation-response';
+import { IDEMPOTENCY_KEY_PATTERN } from '../helpers/idempotency-key';
 
 /**
  * Maps a {@link TransactionVerificationFailureReason} to the error message returned with HTTP 403.
@@ -97,7 +107,7 @@ export default class TransactionController extends BaseController {
       },
       '/:id(\\d+)': {
         GET: {
-          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await TransactionController.getRelation(req), 'Transaction', ['*']),
+          policy: async (req) => this.roleManager.can(req.token.roles, 'get', await TransactionController.getReadRelation(req), 'Transaction', ['*']),
           handler: this.getTransaction.bind(this),
           restrictions: { lesser: true },
         },
@@ -194,16 +204,23 @@ export default class TransactionController extends BaseController {
    * @tags transactions - Operations of the transaction controller
    * @param {TransactionRequest} request.body.required -
    * The transaction which should be created
+   * @param {string} Idempotency-Key.header - Optional key, 1 to 255 visible ASCII characters, unique per point of sale. A repeat with the same key and order returns the same transaction.
    * @security JWT
-   * @return {TransactionResponse} 201 - The created transaction entity
-   * @return {TransactionErrorResponse} 400 - Validation error (`INVALID_TRANSACTION`)
+   * @return {TransactionResponse} 201 - The created or replayed transaction entity
+   * @return {ValidationResponse|TransactionErrorResponse} 400 - Validation error, including an invalid Idempotency-Key (`INVALID_TRANSACTION`)
    * @return {TransactionErrorResponse} 403 - Invalid POS token or POS authorization error (`INVALID_POS_TOKEN`, `POS_REQUIRES_AUTHENTICATION`, `NOT_POS_CASHIER`)
-   * @return {TransactionErrorResponse} 409 - Insufficient balance (`INSUFFICIENT_BALANCE`)
+   * @return {TransactionErrorResponse} 409 - Insufficient balance, the Idempotency-Key was used for another order, or the order's transaction was deleted (`INSUFFICIENT_BALANCE`, `IDEMPOTENCY_KEY_REUSED`, `TRANSACTION_DELETED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async createTransaction(req: RequestWithToken, res: Response): Promise<void> {
     const body = req.body as TransactionRequest;
     this.logger.trace('transaction.create', { request: body });
+
+    const idempotencyKey = req.get('Idempotency-Key');
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+      sendValidationError(res, ['Invalid Idempotency-Key header.']);
+      return;
+    }
 
     try {
       // Verify POS token for lesser tokens
@@ -214,7 +231,11 @@ export default class TransactionController extends BaseController {
         }
       }
 
-      const transaction = await new TransactionService().purchase(body, req.token.user, req.token.posId);
+      const transaction = await new TransactionService().purchase(
+        body, req.token.user, req.token.posId, idempotencyKey,
+      );
+      // Only terminal payments create terminal-paid sales, on their own path: a sale created or
+      // replayed by a purchase was never paid by a card terminal.
       res.status(201).json(TransactionService.asTransactionResponse(transaction, false));
     } catch (error) {
       if (error instanceof InvalidTransactionError) {
@@ -227,6 +248,16 @@ export default class TransactionController extends BaseController {
       }
       if (error instanceof InsufficientBalanceError) {
         sendError<TransactionErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
+        return;
+      }
+      if (error instanceof IdempotencyKeyReusedError) {
+        sendError<TransactionErrorResponse>(
+          res, 409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency-Key was already used for another order.',
+        );
+        return;
+      }
+      if (error instanceof TransactionDeletedError) {
+        sendError<TransactionErrorResponse>(res, 409, 'TRANSACTION_DELETED', 'Transaction was deleted.');
         return;
       }
       this.logger.error('transaction.create.failed', error);
@@ -547,6 +578,28 @@ export default class TransactionController extends BaseController {
     const transaction = id === undefined ? undefined
       : await new TransactionService().getSingleTransaction(id, { includePointOfSaleOwner: true });
     if (!transaction) return 'all';
+    return TransactionController.relationTo(req, transaction);
+  }
+
+  /**
+   * Determines the relation for reading a single transaction. Returns `'own'` for the account
+   * of the sale's point of sale, and otherwise the same relation as {@link getRelation}.
+   * @param req - Request with the transaction id as param.
+   * @returns The relation to the transaction: `'organ'`, `'own'` or `'all'`.
+   */
+  static async getReadRelation(req: RequestWithToken): Promise<string> {
+    const id = asNumber(req.params.id);
+    const transaction = id === undefined ? undefined
+      : await new TransactionService().getSingleTransaction(id, {
+        includePointOfSaleOwner: true,
+        includePointOfSaleUser: true,
+      });
+    if (!transaction) return 'all';
+    if (transaction.pointOfSale?.pointOfSale?.user?.id === req.token.user.id) return 'own';
+    return TransactionController.relationTo(req, transaction);
+  }
+
+  private static relationTo(req: RequestWithToken, transaction: Transaction): string {
     const subTransactions = transaction.subTransactions ?? [];
     const posOwnerId = transaction.pointOfSale?.pointOfSale?.owner?.id;
     if (userTokenInOrgan(req, transaction.from.id)

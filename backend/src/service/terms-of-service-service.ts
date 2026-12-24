@@ -95,18 +95,42 @@ export default class TermsOfServiceService extends WithManager {
   }
 
   /**
+   * The ids of the given users that accepted the current terms of service, or did not
+   * have to. Users who must accept them are left out until they have.
+   * @param users - The users to check.
+   * @returns The ids of the users who accepted the current terms or need not accept them.
+   */
+  public async getUsersAcceptedCurrent(
+    users: Pick<User, 'id' | 'tosRequired'>[],
+  ): Promise<Set<number>> {
+    const requiredIds = [...new Set(users.filter((u) => u.tosRequired).map((u) => u.id))];
+    const accepted = await this.getAcceptedCurrentIds(requiredIds);
+    users.filter((u) => !u.tosRequired).forEach((u) => accepted.add(u.id));
+    return accepted;
+  }
+
+  /**
    * Whether all given users that are required to accept the TOS
    * have accepted the current version.
    * @param users - The users to check.
    */
   public async haveUsersAcceptedCurrent(users: Pick<User, 'id' | 'tosRequired'>[]): Promise<boolean> {
     const requiredIds = [...new Set(users.filter((u) => u.tosRequired).map((u) => u.id))];
-    if (requiredIds.length === 0) return true;
+    const accepted = await this.getAcceptedCurrentIds(requiredIds);
+    return requiredIds.every((id) => accepted.has(id));
+  }
+
+  /**
+   * The ids among the given required users that have a current acceptance record.
+   * @param userIds - The users that are required to accept the terms of service.
+   */
+  private async getAcceptedCurrentIds(userIds: number[]): Promise<Set<number>> {
+    if (userIds.length === 0) return new Set();
     const versionNumber = await TermsOfServiceService.getCurrentVersion();
-    const count = await this.manager.count(TermsOfServiceAcceptance, {
-      where: { userId: In(requiredIds), versionNumber },
+    const acceptances = await this.manager.find(TermsOfServiceAcceptance, {
+      where: { userId: In(userIds), versionNumber },
     });
-    return count === requiredIds.length;
+    return new Set(acceptances.map((acceptance) => acceptance.userId));
   }
 
   /**

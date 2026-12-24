@@ -13,9 +13,11 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - `POST /transactions` (create)
 - `POST /transactions/validate` (validate without creating; used by some clients)
 - `GET /transactions` and `GET /transactions/:id` (read)
+- `GET /points-of-sale/:id/transactions` and `GET /users/:id/transactions` list sales without products by default; `includeProducts=true` adds the same `subTransactions` as `GET /transactions/:id`. The point of sale list also takes `fromId` to filter on buyer.
 
 **Entities touched**
 - `Transaction`, `SubTransaction`, `SubTransactionRow`
+- `TransactionIdempotencyKey` when the request carries an `Idempotency-Key`
 - product/container/POS revisions referenced by rows and sub-transactions
 - `Balance` cache (updated from transaction rows and transfers)
 
@@ -27,7 +29,16 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - the buyer is not a `POINT_OF_SALE` account, which has no balance. Only a terminal payment books a sale on one. Creating, validating and correcting a transaction answer `400 INVALID_TRANSACTION`
 - POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
 - POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
+- `GET /transactions/:id` allows a point of sale's own `POINT_OF_SALE` account to read a sale of that point of sale; `PUT` and `DELETE` still require the normal relation
 - unpairing a point of sale (`POST /points-of-sale/:id/unpair`) keeps the point of sale, removes the API key of its `POINT_OF_SALE` user, cancels QR sessions that are pending or can still be claimed, and closes approved till pairing sessions. Its till token and lesser tokens scoped to it are refused with `401 INVALID_TOKEN`, also over WebSocket; tokens of other points of sale and ordinary user tokens keep working
+
+**Idempotent creates**
+
+`POST /transactions` accepts an optional `Idempotency-Key` header of 1 to 255 visible ASCII characters. An invalid header answers `400 VALIDATION_ERROR`; without the header every request creates a sale as before. The key is scoped to the point of sale of the request, not to the caller, so another authorised person at the same till can repeat it. The same key at another point of sale is unrelated.
+
+A repeat with the same key and the same requested order answers `201` with the current `TransactionResponse` of the first sale. It records no sale and emits no `transaction:created` event. It is checked before the sale is verified again, so it succeeds after the buyer's balance is spent, a buyer or cashier is deactivated, or the catalogue changed. RBAC, request body validation and the POS token check still apply. The order is compared by a SHA-256 fingerprint of `from`, `createdBy`, the point of sale id and revision, each sub-transaction's `to` and container id and revision, each row's product id and revision and amount, and the totals. Property order, sub-transaction and row order, and unknown extra fields do not affect the fingerprint. A sale corrected since is returned as corrected.
+
+A repeat with the same key but another order answers `409 IDEMPOTENCY_KEY_REUSED`. A repeat of the same order whose sale was deleted answers `409 TRANSACTION_DELETED` and records nothing. A refused or rolled-back request does not keep the key.
 
 **POS checkout policy**
 
@@ -36,7 +47,9 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 | `useAuthentication` | Mode | Intended checkout | Backend enforcement |
 |---|---|---|---|
 | `true` | Self-service | The buyer authenticates at the POS (PIN, NFC, EAN or QR) and charges their own balance. An `AuthorizedBuyer` can charge another account with a token bound to that POS. | A self-purchase (`from = createdBy = caller`) passes. A non-self purchase requires a POS-bound token (`posId` equals the POS id) with `createdBy` equal to the caller, or the POS's dedicated `POINT_OF_SALE` account. Otherwise `TransactionService.verifyPosAuthorization` rejects it with `403 POS_REQUIRES_AUTHENTICATION`. |
-| `false` | Staffed (borrel mode) | An authorised cashier selects the buyer and rings up the purchase without the buyer authenticating. | A self-purchase (`from = createdBy = caller`) passes. For a non-self purchase, `createdBy`, and the caller when different, must pass `TransactionService.isAuthorizedForPos`: the POS owner, the POS's dedicated `POINT_OF_SALE` account, a member of the owning organ, or a holder of one of the POS's `cashierRoles` (when those include the default `Seller` role, any member of a non-deleted organ). Otherwise `403 NOT_POS_CASHIER`. |
+| `false` | Staffed (borrel mode) | An authorised cashier selects the buyer and rings up the purchase without the buyer authenticating. | A self-purchase (`from = createdBy = caller`) passes. For a non-self purchase, `createdBy`, and the caller when different, must pass `TransactionService.isAuthorizedForPos`: the POS owner, the POS's dedicated `POINT_OF_SALE` account, a member of the owning organ, a holder of one of the POS's `cashierRoles`, a user whose type is bound to one of those roles, or, when those include the default `Seller` role, a member of any non-deleted organ. Otherwise `403 NOT_POS_CASHIER`. The involved users must also be active and have accepted the current terms of service when required (`TransactionService.loadVerifiedUsers`), or the transaction is invalid (`400 INVALID_TRANSACTION`). |
+
+`GET /points-of-sale/{id}/associates` returns the users who may sell for someone else at the POS: eligible members of the owning organ as `ownerMembers` and eligible users authorised through the cashier roles as `cashiers`. Its `owner` is always the owning organ and is not itself a seller.
 
 Pairing a till is separate from buyer sign-in. An unpaired till shows a code; an organ member confirms it in the wallet and the till claims its own `POINT_OF_SALE` token. See [Pairing a till](#pairing-a-till).
 
@@ -148,7 +161,8 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - Terminal payments are only allowed at a staffed point of sale (`useAuthentication: false`). The payer (`from`) must be the point of sale's own dedicated `POINT_OF_SALE` account, and the transaction creator and authenticated caller must be authorised for that point of sale.
 - A guest payment booked on the POS's own `POINT_OF_SALE` account is balance-neutral: the transaction debits that account and its transfer credits the same amount.
 - Once the card is charged, the sale is always booked: deleting the point of sale, a container or a product, or deactivating a user, after the payment started does not block the settlement.
-- Terminal can only process one TerminalPayment at a time.
+- A Stripe Terminal reader can process only one TerminalPayment at a time. A start claims the reader in the database before asking Stripe, so a second start while another start is in flight or the reader is in use answers 409 `TERMINAL_UNAVAILABLE`.
+- Cancelling answers 409 `TERMINAL_PAYMENT_NOT_CANCELLABLE` also when the card was or is being charged, and the client loads the TerminalPayment to see its state.
 - A failed reader action (`terminal.reader.action_failed`) takes a TerminalPayment off its reader. A decline (`card_declined`, `expired_card` or `processing_error`) makes it `declined`: it keeps its temporary transaction and its payment intent, so the cashier sends it to a reader again or cancels it. A late `payment_intent.succeeded` still pays it. A lost connection or an unknown failure code leaves it `processing` for the cashier to cancel. A customer cancel on the reader makes it `cancelled` and also cancels the intent at Stripe. `payment_intent.payment_failed` alone does not change it: a soft decline (PIN required) fails the intent while the reader continues.
 
 **Simplified flow**

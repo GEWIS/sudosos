@@ -23,7 +23,8 @@
  */
 
 import {
-  Brackets, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull, SelectQueryBuilder,
+  Brackets, EntityManager, FindManyOptions, FindOptionsRelations, FindOptionsWhere, In, IsNull,
+  SelectQueryBuilder,
 } from 'typeorm';
 import dinero from 'dinero.js';
 import {
@@ -33,6 +34,7 @@ import {
   TransactionResponse,
 } from '../controller/response/transaction-response';
 import Transaction from '../entity/transactions/transaction';
+import TransactionIdempotencyKey from '../entity/transactions/transaction-idempotency-key';
 import SubTransaction from '../entity/transactions/sub-transaction';
 import Config from '../config';
 import DineroTransformer from '../entity/transformer/dinero-transformer';
@@ -44,18 +46,15 @@ import {
   SubTransactionRowRequest,
   TransactionRequest,
 } from '../controller/request/transaction-request';
-import User, { UserType } from '../entity/user/user';
+import User, { BuyerUserTypes, UserType } from '../entity/user/user';
 import TermsOfServiceService from './terms-of-service-service';
 import ContainerRevision from '../entity/container/container-revision';
 import SubTransactionRow from '../entity/transactions/sub-transaction-row';
 import ProductRevision from '../entity/product/product-revision';
 import PointOfSale from '../entity/point-of-sale/point-of-sale';
 import PointOfSaleRevision from '../entity/point-of-sale/point-of-sale-revision';
-import OrganMembership from '../entity/organ/organ-membership';
-import AssignedRole from '../entity/rbac/assigned-role';
-import RoleUserType from '../entity/rbac/role-user-type';
-import { SELLER_ROLE } from '../rbac/default-roles';
 import { DineroObject } from '../controller/response/dinero-object';
+import { applyPosAuthorization } from '../helpers/pos-authorization';
 import BalanceService from './balance-service';
 import DebtorService from './debtor-service';
 import { PaginationParameters } from '../helpers/pagination';
@@ -71,10 +70,19 @@ import {
 } from '../helpers/financial-mutation-cursor';
 import UserService from './user-service';
 import DineroFactory from 'dinero.js';
-import { InsufficientBalanceError, NotFoundError, TerminalPaidTransactionError } from '../errors';
+import {
+  IdempotencyKeyReusedError,
+  InsufficientBalanceError,
+  NotFoundError,
+  TerminalPaidTransactionError,
+  TransactionDeletedError,
+} from '../errors';
 import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
+import { hashIdempotencyKey } from '../helpers/idempotency-key';
+import { isUniqueViolation } from '../helpers/database';
+import { hashJSON } from '../helpers/hash';
 
 export interface TransactionFilterParameters {
   transactionId?: number | number[],
@@ -151,6 +159,18 @@ export interface TransactionOptions {
   fromId?: number;
   includeInvoice?: boolean;
   includePointOfSaleOwner?: boolean;
+  includePointOfSaleUser?: boolean;
+}
+
+/**
+ * Extra data to load for a page of transactions returned by {@link TransactionService.getTransactions}.
+ */
+export interface TransactionListOptions {
+  /**
+   * Load each transaction's sub transactions with their sellers, containers and product rows.
+   * Off by default, because it costs extra queries and joins.
+   */
+  includeProducts?: boolean;
 }
 
 /**
@@ -347,50 +367,9 @@ export default class TransactionService extends WithManager {
    * members of any organ that is not deleted are authorized too.
    */
   public async isAuthorizedForPos(user: User, pos: PointOfSale): Promise<boolean> {
-    if (user.id === pos.owner.id) {
-      return true;
-    }
-
-    if (pos.user && user.id === pos.user.id) {
-      return true;
-    }
-
-    const organMembership = await this.manager.findOne(OrganMembership, {
-      where: { organId: pos.owner.id, userId: user.id },
-    });
-    if (organMembership) {
-      return true;
-    }
-
-    if (!pos.cashierRoles || pos.cashierRoles.length === 0) {
-      return false;
-    }
-
-    const cashierRoleIds = pos.cashierRoles.map((role) => role.id);
-    const assignedRole = await this.manager.findOne(AssignedRole, {
-      where: { userId: user.id, roleId: In(cashierRoleIds) },
-    });
-    if (assignedRole) {
-      return true;
-    }
-
-    const roleUserType = await this.manager.findOne(RoleUserType, {
-      where: { userType: user.type, roleId: In(cashierRoleIds) },
-    });
-    if (roleUserType) {
-      return true;
-    }
-
-    if (pos.cashierRoles.some((role) => role.systemDefault && role.name === SELLER_ROLE)) {
-      const anyOrganMembership = await this.manager.findOne(OrganMembership, {
-        where: { userId: user.id, organ: { deleted: false, type: UserType.ORGAN } },
-      });
-      if (anyOrganMembership) {
-        return true;
-      }
-    }
-
-    return false;
+    const query = this.manager.createQueryBuilder(User, 'user')
+      .where('user.id = :userId', { userId: user.id });
+    return applyPosAuthorization(query, 'user', pos).getExists();
   }
 
   /**
@@ -493,10 +472,7 @@ export default class TransactionService extends WithManager {
 
     const fromUser = usersById.get(req.from);
     const allowedBuyerTypes = [
-      UserType.MEMBER,
-      UserType.LOCAL_USER,
-      UserType.LOCAL_ADMIN,
-      UserType.INVOICE,
+      ...BuyerUserTypes,
       ...(allowPointOfSaleBuyer ? [UserType.POINT_OF_SALE] : []),
     ];
     // Organs, integration accounts and (outside terminal payments) till accounts cannot buy.
@@ -728,6 +704,7 @@ export default class TransactionService extends WithManager {
       id: transaction.id,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
+      version: transaction.version,
       from: UserService.asBaseUserResponse(transaction.from, false),
       createdBy: UserService.asBaseUserResponse(transaction.createdBy, false),
       subTransactions,
@@ -920,10 +897,57 @@ export default class TransactionService extends WithManager {
   }
 
   /**
+   * Sorts a transaction's sub transactions and their rows by id, because the database returns
+   * them in no fixed order.
+   * @param transaction - The transaction, with its sub transactions and their rows loaded
+   */
+  public static sortSubTransactions(transaction: Transaction): void {
+    transaction.subTransactions.sort((a, b) => a.id - b.id);
+    transaction.subTransactions.forEach((subTransaction) => {
+      subTransaction.subTransactionRows.sort((a, b) => a.id - b.id);
+    });
+  }
+
+  /**
+   * Loads the sub transactions of transactions on one page, including soft-deleted products
+   * and containers.
+   * @param transactionIds - The transactions whose sub transactions to load
+   */
+  private async loadSubTransactions(transactionIds: number[]): Promise<Map<number, SubTransaction[]>> {
+    if (transactionIds.length === 0) return new Map();
+
+    const subTransactions = await this.manager.createQueryBuilder(SubTransaction, 'subTransaction')
+      .withDeleted()
+      .innerJoinAndSelect('subTransaction.transaction', 'transaction')
+      .leftJoinAndSelect('subTransaction.to', 'to')
+      .leftJoinAndSelect('subTransaction.container', 'containerRev')
+      .leftJoinAndSelect('containerRev.container', 'container')
+      .leftJoinAndSelect('subTransaction.subTransactionRows', 'subTransactionRow')
+      .leftJoinAndSelect('subTransactionRow.product', 'productRev')
+      .leftJoinAndSelect('productRev.product', 'product')
+      .leftJoinAndSelect('productRev.vat', 'vat')
+      .where('transaction.id IN (:...ids)', { ids: transactionIds })
+      .getMany();
+
+    const byTransaction = new Map<number, SubTransaction[]>();
+    subTransactions.forEach((subTransaction) => {
+      const transactionId = subTransaction.transaction.id;
+      const list = byTransaction.get(transactionId);
+      if (list) list.push(subTransaction);
+      else byTransaction.set(transactionId, [subTransaction]);
+    });
+    return byTransaction;
+  }
+
+  /**
    * Loads the transactions of a page, in the order of its rows.
    * @param rows - The rows of the page query
+   * @param includeProducts - Whether to attach each transaction's sub transactions
    */
-  private async loadTransactions(rows: RawTransactionPageRow[]): Promise<TransactionWithValue[]> {
+  private async loadTransactions(
+    rows: RawTransactionPageRow[],
+    includeProducts = false,
+  ): Promise<TransactionWithValue[]> {
     if (rows.length === 0) return [];
 
     const transactions = await this.manager.createQueryBuilder(Transaction, 'transaction')
@@ -935,11 +959,18 @@ export default class TransactionService extends WithManager {
       .where('transaction.id IN (:...ids)', { ids: rows.map((row) => row.transaction_id) })
       .getMany();
     const byId = new Map(transactions.map((transaction) => [transaction.id, transaction]));
+    const subTransactions = includeProducts
+      ? await this.loadSubTransactions(transactions.map((transaction) => transaction.id))
+      : undefined;
 
     return rows.flatMap((row) => {
       const transaction = byId.get(row.transaction_id);
       // Deleted since the page query ran.
       if (!transaction) return [];
+      if (subTransactions) {
+        transaction.subTransactions = subTransactions.get(transaction.id) ?? [];
+        TransactionService.sortSubTransactions(transaction);
+      }
       return [Object.assign(transaction, {
         value: DineroTransformer.Instance.from(row.value || 0),
         paidByTerminal: row.terminalPaymentId != null,
@@ -956,6 +987,7 @@ export default class TransactionService extends WithManager {
       id: transaction.id,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
+      version: transaction.version,
       from: UserService.asBaseUserResponse(transaction.from, true),
       createdBy: UserService.asBaseUserResponse(transaction.createdBy, true),
       pointOfSale: {
@@ -966,6 +998,11 @@ export default class TransactionService extends WithManager {
       },
       value: transaction.value.toObject(),
       paidByTerminal: transaction.paidByTerminal,
+      ...(transaction.subTransactions !== undefined ? {
+        subTransactions: transaction.subTransactions.map(
+          (subTransaction) => TransactionService.asSubTransactionResponse(subTransaction),
+        ) as SubTransactionResponse[],
+      } : {}),
     };
   }
 
@@ -999,6 +1036,7 @@ export default class TransactionService extends WithManager {
     pagination: PaginationParameters,
     user: User,
     after?: FinancialMutationCursor,
+    options: TransactionListOptions = {},
   ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
@@ -1033,7 +1071,7 @@ export default class TransactionService extends WithManager {
     );
     const [{ total }] = await this.manager.query(countSql, all.values);
 
-    return [await this.loadTransactions(rows), Number(total)];
+    return [await this.loadTransactions(rows, options.includeProducts), Number(total)];
   }
 
   /**
@@ -1042,16 +1080,17 @@ export default class TransactionService extends WithManager {
    * @param pagination - Page to return; the count covers all pages.
    * @param user - A user that is involved in all transactions
    * @param after - Only return transactions that sort after this cursor; the count ignores it
-   * @returns the transactions without sub transactions, and the total count
+   * @param options - Extra data to load for the page
+   * @returns the transactions and the total count
    */
   public async getTransactions(
     params: TransactionFilterParameters, pagination: PaginationParameters = {}, user?: User,
-    after?: FinancialMutationCursor,
+    after?: FinancialMutationCursor, options: TransactionListOptions = {},
   ): Promise<[TransactionWithValue[], number]> {
     const { take, skip } = pagination;
 
     if (user) {
-      return this.getUsersTransactionQuery(params, pagination, user, after);
+      return this.getUsersTransactionQuery(params, pagination, user, after, options);
     }
 
     const builder = this.buildGetTransactionsQuery(params);
@@ -1063,33 +1102,142 @@ export default class TransactionService extends WithManager {
       builder.getCount(),
     ]);
 
-    return [await this.loadTransactions(rows), count];
+    return [await this.loadTransactions(rows, options.includeProducts), count];
+  }
+
+  /**
+   * Fingerprints what a purchase request asks for, so a repeat with the same `Idempotency-Key`
+   * can tell the same order from a changed one. Property and list order are normalised, extra
+   * request fields are ignored, and every amount is included so a changed price is another order.
+   */
+  private static requestFingerprint(req: TransactionRequest): string {
+    const dineroValue = (value: DineroObject): unknown => [
+      value.amount, value.currency, value.precision,
+    ];
+    const subTransactions = req.subTransactions.map((sub) => JSON.stringify([
+      sub.to,
+      sub.container.id,
+      sub.container.revision,
+      sub.subTransactionRows.map((row) => JSON.stringify([
+        row.product.id,
+        row.product.revision,
+        row.amount,
+        dineroValue(row.totalPriceInclVat),
+      ])).sort(),
+      dineroValue(sub.totalPriceInclVat),
+    ])).sort();
+    return hashJSON([
+      req.from,
+      req.createdBy,
+      req.pointOfSale.id,
+      req.pointOfSale.revision,
+      subTransactions,
+      dineroValue(req.totalPriceInclVat),
+    ]);
+  }
+
+  /**
+   * Returns the sale stored for this key and order, or `undefined` when the point of sale has
+   * not seen the key. Runs before the purchase is verified, so a repeat succeeds after the buyer,
+   * catalogue or balance changed.
+   * @throws IdempotencyKeyReusedError when the key was used for another order at this point of sale
+   * @throws TransactionDeletedError when the sale stored for this key has been deleted
+   */
+  private async replayIdempotentPurchase(
+    req: TransactionRequest, storedKey: string,
+  ): Promise<Transaction | undefined> {
+    const existing = await this.manager.findOne(TransactionIdempotencyKey, {
+      where: { idempotencyKey: storedKey, pointOfSaleId: req.pointOfSale.id },
+    });
+    if (!existing) return undefined;
+    if (existing.requestFingerprint !== TransactionService.requestFingerprint(req)) {
+      throw new IdempotencyKeyReusedError();
+    }
+    if (existing.transactionId == null) throw new TransactionDeletedError();
+    const transaction = await this.getSingleTransaction(existing.transactionId);
+    if (!transaction) throw new TransactionDeletedError();
+    return transaction;
   }
 
   /**
    * Verify and save a purchase. The buyer is locked first, so concurrent purchases
    * cannot all pass the same balance check.
+   *
+   * An `Idempotency-Key` is scoped to the point of sale of the request. A repeat with the same
+   * key and order returns the stored sale as it is now without verifying it again, recording a
+   * second sale or emitting `transaction:created`. A refused request stores no key; the key is
+   * inserted in the same transaction as the sale, so only a committed sale keeps it.
    * @param req - the transaction request to save
    * @param actor - the authenticated caller creating the transaction
    * @param posTokenPosId - the `posId` claim of a POS-bound lesser JWT, if any
+   * @param idempotencyKey - optional key from the client, unique per point of sale and order
    * @throws InvalidTransactionError when the request fails verification
    * @throws InsufficientBalanceError when a buyer who cannot go into debt cannot pay
+   * @throws IdempotencyKeyReusedError when the key was already used for another order at the point of sale
+   * @throws TransactionDeletedError when the key belongs to an order whose sale was deleted
    */
-  public async purchase(req: TransactionRequest, actor: User, posTokenPosId?: number): Promise<Transaction> {
-    return runInTransactionWithLockedUsers(this.manager, [req.from], async (manager) => {
-      const service = new TransactionService(manager);
-      const verification = await service.verifyTransaction(req, false, actor, posTokenPosId);
-      if (!verification.valid || !verification.context) {
-        throw new InvalidTransactionError(verification.reason);
-      }
+  public async purchase(
+    req: TransactionRequest, actor: User, posTokenPosId?: number, idempotencyKey?: string,
+  ): Promise<Transaction> {
+    const storedKey = idempotencyKey === undefined ? null : hashIdempotencyKey(idempotencyKey);
+    const ownsTransaction = !this.manager.queryRunner?.isTransactionActive;
 
-      const { context } = verification;
-      const fromUser = context.users.get(req.from)!;
-      if (!fromUser.canGoIntoDebt && !(await service.verifyBalance(req, context.totalCost))) {
-        throw new InsufficientBalanceError(fromUser.id);
-      }
+    try {
+      return await runInTransactionWithLockedUsers(this.manager, [req.from], async (manager) => {
+        const service = new TransactionService(manager);
+        if (storedKey !== null) {
+          const replay = await service.replayIdempotentPurchase(req, storedKey);
+          if (replay) return replay;
+        }
 
-      return service.createTransaction(req, context);
+        const verification = await service.verifyTransaction(req, false, actor, posTokenPosId);
+        if (!verification.valid || !verification.context) {
+          throw new InvalidTransactionError(verification.reason);
+        }
+
+        const { context } = verification;
+        const fromUser = context.users.get(req.from)!;
+        if (!fromUser.canGoIntoDebt && !(await service.verifyBalance(req, context.totalCost))) {
+          throw new InsufficientBalanceError(fromUser.id);
+        }
+
+        const transaction = await service.createTransaction(req, context);
+        if (storedKey !== null) {
+          await manager.save(TransactionIdempotencyKey, {
+            pointOfSaleId: context.pointOfSale.pointOfSaleId,
+            idempotencyKey: storedKey,
+            requestFingerprint: TransactionService.requestFingerprint(req),
+            transactionId: transaction.id,
+          });
+        }
+        return transaction;
+      });
+    } catch (error) {
+      // A request with the same key and a different buyer is not serialised by the buyer lock:
+      // the unique index picks the winner. After this transaction rolled back, read its row.
+      if (storedKey === null || !ownsTransaction || !isUniqueViolation(error)) throw error;
+      const replay = await this.replayIdempotentPurchase(req, storedKey);
+      if (replay) return replay;
+      throw error;
+    }
+  }
+
+  /**
+   * Sends WebSocket events once the transaction they describe commits, so listeners never
+   * see a change that rolls back. A failed emission is logged and never fails the change.
+   * @param manager - The manager of the transaction the change was made in.
+   * @param events - The events to send, each with the dot key logged if it fails.
+   */
+  private static async announceAfterCommit(
+    manager: EntityManager,
+    events: { logKey: string; emit: () => Promise<void> }[],
+  ): Promise<void> {
+    await afterCommit(manager, () => {
+      for (const { logKey, emit } of events) {
+        void emit().catch((error) => {
+          getConfiguredLogger('TransactionService').error(logKey, error);
+        });
+      }
     });
   }
 
@@ -1113,12 +1261,10 @@ export default class TransactionService extends WithManager {
     // A terminal payment links its final transaction only after creation, so it cannot be paid by terminal yet.
     const transactionResponse = TransactionService.asTransactionResponse(savedTransaction, false);
     if (transactionResponse) {
-      await afterCommit(this.manager, () => {
-        // Fire-and-forget: a failed emission must not fail transaction creation.
-        void WebSocketService.emitTransactionCreated(transactionResponse).catch((error) => {
-          getConfiguredLogger('TransactionService').error('transaction.emit_created.failed', error);
-        });
-      });
+      await TransactionService.announceAfterCommit(this.manager, [{
+        logKey: 'transaction.emit_created.failed',
+        emit: () => WebSocketService.emitTransactionCreated(transactionResponse),
+      }]);
     }
 
     return savedTransaction;
@@ -1155,7 +1301,12 @@ export default class TransactionService extends WithManager {
       },
 
       pointOfSale: {
-        pointOfSale: params.includePointOfSaleOwner ? { owner: true } : true,
+        pointOfSale: params.includePointOfSaleOwner || params.includePointOfSaleUser
+          ? {
+            ...(params.includePointOfSaleOwner ? { owner: true } : {}),
+            ...(params.includePointOfSaleUser ? { user: true } : {}),
+          }
+          : true,
       },
     };
 
@@ -1169,14 +1320,16 @@ export default class TransactionService extends WithManager {
    * @returns the transaction, or `undefined` when it does not exist
    */
   public async getSingleTransaction(
-    id: number, options?: Pick<TransactionOptions, 'includeInvoice' | 'includePointOfSaleOwner'>,
+    id: number,
+    options?: Pick<TransactionOptions, 'includeInvoice' | 'includePointOfSaleOwner' | 'includePointOfSaleUser'>,
   ): Promise<Transaction | undefined> {
     const transaction = await this.manager.findOne(Transaction, {
       ...TransactionService.getOptions({ id, ...options }),
       withDeleted: true,
     });
-
-    return transaction ?? undefined;
+    if (!transaction) return undefined;
+    TransactionService.sortSubTransactions(transaction);
+    return transaction;
   }
 
   private static assertNotInvoiced(transaction: Transaction): void {
@@ -1295,6 +1448,25 @@ export default class TransactionService extends WithManager {
           entityId: id,
           changes: AuditService.diff(previousFields, TransactionService.auditedFields(updated)),
         });
+        const response = TransactionService.asTransactionResponse(updated, false);
+        if (response) {
+          const events = [{
+            logKey: 'transaction.emit_updated.failed',
+            emit: () => WebSocketService.emitTransactionUpdated(response),
+          }];
+          if (updated.from.id !== previous.from.id) {
+            const reassigned = {
+              id: updated.id,
+              version: updated.version,
+              from: { id: previous.from.id },
+            };
+            events.push({
+              logKey: 'transaction.emit_reassigned.failed',
+              emit: () => WebSocketService.emitTransactionReassigned(reassigned),
+            });
+          }
+          await TransactionService.announceAfterCommit(manager, events);
+        }
       }
       return updated;
     });
@@ -1356,7 +1528,13 @@ export default class TransactionService extends WithManager {
       throw new InsufficientBalanceError(buyer.id);
     }
 
-    const transaction = Object.assign(await this.asTransaction(req, context), { id });
+    const transaction = Object.assign(await this.asTransaction(req, context), {
+      id,
+      // SubjectExecutor only updates the row when one of its own columns changes, so a
+      // correction that only replaces the sub transactions would keep the version and updatedAt.
+      version: existing.version + 1,
+      updatedAt: new Date(),
+    });
     await this.manager.save(Transaction, transaction);
 
     const updatedTransaction = await this.getSingleTransaction(id);
@@ -1405,6 +1583,12 @@ export default class TransactionService extends WithManager {
       await service.assertNotPaidOut(id);
       // A deleted transaction leaves nothing to look up later, so keep what it was on the entry itself.
       const fields = TransactionService.auditedFields(transaction);
+      const deleted = {
+        id: transaction.id,
+        version: transaction.version + 1,
+        pointOfSale: { id: transaction.pointOfSale.pointOfSaleId },
+        from: { id: transaction.from.id },
+      };
       await manager.delete(Transaction, id);
       await service.invalidateBalanceCache(transaction);
       await new DebtorService(manager).clearSettledFines(TransactionService.involvedUserIds(transaction));
@@ -1414,6 +1598,10 @@ export default class TransactionService extends WithManager {
         entityId: id,
         changes: fields,
       });
+      await TransactionService.announceAfterCommit(manager, [{
+        logKey: 'transaction.emit_deleted.failed',
+        emit: () => WebSocketService.emitTransactionDeleted(deleted),
+      }]);
       return transaction;
     });
   }

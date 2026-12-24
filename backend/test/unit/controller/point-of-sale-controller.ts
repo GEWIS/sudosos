@@ -24,6 +24,7 @@ import { request } from '../../helpers/request';
 import sinon from 'sinon';
 
 import PointOfSaleController from '../../../src/controller/point-of-sale-controller';
+import TransactionController from '../../../src/controller/transaction-controller';
 import User, { TermsOfServiceStatus, UserType } from '../../../src/entity/user/user';
 import TokenMiddleware, { RequestWithToken } from '../../../src/middleware/token-middleware';
 import OrganSetting from '../../../src/entity/organ-setting';
@@ -68,6 +69,7 @@ import OrganMembership from '../../../src/entity/organ/organ-membership';
 import { ContainerSeeder, PointOfSaleSeeder, UserSeeder } from '../../seed';
 import Role from '../../../src/entity/rbac/role';
 import AssignedRole from '../../../src/entity/rbac/assigned-role';
+import RoleUserType from '../../../src/entity/rbac/role-user-type';
 import { ensureProductionRoles, signTokenFor } from '../../helpers/user-factory';
 import MemberUser from '../../../src/entity/user/member-user';
 import UserService from '../../../src/service/user-service';
@@ -78,6 +80,10 @@ import KeyAuthenticator from '../../../src/entity/authenticator/key-authenticato
 import Permission from '../../../src/entity/rbac/permission';
 import QRService from '../../../src/service/qr-service';
 import QRAuthenticator, { QRAuthenticatorStatus } from '../../../src/entity/authenticator/qr-authenticator';
+import Transaction from '../../../src/entity/transactions/transaction';
+import SubTransaction from '../../../src/entity/transactions/sub-transaction';
+import SubTransactionRow from '../../../src/entity/transactions/sub-transaction-row';
+import { BaseTransactionResponse } from '../../../src/controller/response/transaction-response';
 
 /**
  * Tests if a POS response is equal to the request.
@@ -173,10 +179,12 @@ describe('PointOfSaleController', async () => {
 
     const controller = new PointOfSaleController({ specification: specification, roleManager });
     const containerController = new ContainerController({ specification: specification, roleManager });
+    const transactionController = new TransactionController({ specification: specification, roleManager });
     app.use(express.json());
     app.use(new TokenMiddleware({ tokenHandler, refreshFactor: 0.5 }).getMiddleware());
     app.use('/points-of-sale', controller.getRouter());
     app.use('/containers', containerController.getRouter());
+    app.use('/transactions', transactionController.getRouter());
 
     ctx = {
       connection,
@@ -696,7 +704,10 @@ describe('PointOfSaleController', async () => {
       const pos = res.body as PointOfSaleAssociateUsersResponse;
       expect(pos.owner.id).to.equal(pointOfSale.owner.id);
 
-      const members = await OrganMembership.find({ where: { organId: pos.owner.id } });
+      const memberships = await OrganMembership.find({
+        where: { organId: pos.owner.id }, relations: { user: true },
+      });
+      const members = memberships.filter((membership) => membership.user.active && !membership.user.deleted);
       expect(pos.ownerMembers.length).to.be.at.least(1);
       expect(pos.ownerMembers).to.be.lengthOf(members.length);
       expect(pos.ownerMembers.map((r) => r.id)).to.deep.equalInAnyOrder(members.map((m) => m.userId));
@@ -758,10 +769,13 @@ describe('PointOfSaleController', async () => {
             email: withEmail ? user.email : undefined,
           }));
         };
-        const members = original
-          .map((m, i) => ({ userId: m.userId, index: original.length - 1 - i }))
-          .filter((m) => m.userId !== deletedId)
-          .reverse();
+        const current = await OrganMembership.find({
+          where: { organId: ctx.organUser.id },
+          relations: { user: true },
+        });
+        const members = current
+          .filter((m) => m.user.active && !m.user.deleted)
+          .sort((a, b) => a.index - b.index);
 
         expect(res.body.owner).to.deep.equal(await serialize(ctx.organUser.id));
         expect(res.body.ownerMembers).to.deep.equal(await Promise.all(
@@ -803,6 +817,30 @@ describe('PointOfSaleController', async () => {
         await expectAssociates(posToken, { withEmail: false });
       });
     });
+    it('should list a user whose type is bound to a cashier role', async () => {
+      const user = await User.save(Object.assign(new User(), {
+        firstName: 'Type bound cashier',
+        lastName: 'Associates',
+        type: UserType.INTEGRATION,
+        active: true,
+        tosRequired: false,
+      }));
+      await RoleUserType.save({ roleId: ctx.bacFeutenRole.id, userType: UserType.INTEGRATION } as RoleUserType);
+      try {
+        const res = await request(ctx.app)
+          .get(`/points-of-sale/${pointOfSale.id}/associates`)
+          .set('Authorization', `Bearer ${ctx.adminToken}`);
+        expect(res.status).to.equal(200);
+        const pos = res.body as PointOfSaleAssociateUsersResponse;
+        expect(pos.cashiers.map((r) => r.id)).to.include(user.id);
+        expect(pos.cashiers.map((r) => r.id)).to.deep.equalInAnyOrder(
+          [ctx.feut1.id, ctx.feut2.id, user.id],
+        );
+      } finally {
+        await RoleUserType.delete({ roleId: ctx.bacFeutenRole.id, userType: UserType.INTEGRATION });
+        await User.delete({ id: user.id });
+      }
+    });
     it('should return an HTTP 403 if not admin and not connected via organ', async () => {
       const pos = await PointOfSale.findOne({ where: { owner: { id: ctx.organUser.id } } });
       const res = await request(ctx.app)
@@ -834,6 +872,68 @@ describe('PointOfSaleController', async () => {
     });
   });
   describe('GET /points-of-sale/:id/transactions', () => {
+    let posRevision: PointOfSaleRevision;
+    let saleForBuyerOne: Transaction;
+    let saleForBuyerTwo: Transaction;
+    let saleForBuyerOneAgain: Transaction;
+    let deletedProduct: ProductRevision;
+    let containerRevision: ContainerRevision;
+    let seller: User;
+
+    beforeAll(async () => {
+      posRevision = ctx.pointOfSaleRevisions.find((p) => p.pointOfSale.deletedAt == null
+        && p.containers.some((c) => c.products.some((product) => product.product.deletedAt != null)
+          && c.products.some((product) => product.product.deletedAt == null)));
+      expect(posRevision).to.not.be.undefined;
+      containerRevision = posRevision.containers.find((c) => c.products
+        .some((product) => product.product.deletedAt != null)
+        && c.products.some((product) => product.product.deletedAt == null));
+      expect(containerRevision).to.not.be.undefined;
+      const activeProduct = containerRevision.products
+        .find((product) => product.product.deletedAt == null);
+      deletedProduct = containerRevision.products
+        .find((product) => product.product.deletedAt != null);
+      expect(activeProduct).to.not.be.undefined;
+      expect(deletedProduct).to.not.be.undefined;
+      seller = containerRevision.container.owner;
+
+      const saveSale = async (
+        from: User, createdBy: User, rows: { product: ProductRevision, amount: number }[],
+      ): Promise<Transaction> => Transaction.save(Object.assign(new Transaction(), {
+        from,
+        createdBy,
+        pointOfSale: posRevision,
+        subTransactions: [Object.assign(new SubTransaction(), {
+          to: seller,
+          container: containerRevision,
+          subTransactionRows: rows.map((row) => Object.assign(new SubTransactionRow(), row)),
+        })],
+      }));
+
+      saleForBuyerOne = await saveSale(ctx.feut1, ctx.feut1, [
+        { product: activeProduct, amount: 2 },
+        { product: deletedProduct, amount: 1 },
+      ]);
+      saleForBuyerTwo = await saveSale(ctx.feut2, ctx.feut1, [
+        { product: activeProduct, amount: 3 },
+      ]);
+      saleForBuyerOneAgain = await saveSale(ctx.feut1, ctx.feut2, [
+        { product: activeProduct, amount: 1 },
+      ]);
+    });
+
+    afterAll(async () => {
+      const ids = [saleForBuyerOne, saleForBuyerTwo, saleForBuyerOneAgain]
+        .filter((sale): sale is Transaction => sale !== undefined)
+        .map((sale) => sale.id);
+      if (ids.length > 0) await Transaction.delete({ id: In(ids) });
+    });
+
+    const fetchTransactions = (query: Record<string, string | number | boolean> = {}) => request(ctx.app)
+      .get(`/points-of-sale/${posRevision.pointOfSale.id}/transactions`)
+      .query({ take: 100, ...query })
+      .set('Authorization', `Bearer ${ctx.adminToken}`);
+
     it('should return correct model', async () => {
       const res = await request(ctx.app)
         .get('/points-of-sale/1/transactions')
@@ -903,6 +1003,105 @@ describe('PointOfSaleController', async () => {
         code: 'INSUFFICIENT_PERMISSIONS',
         message: 'You have insufficient permissions for the requested action.',
       });
+    });
+    it('omits subTransactions without includeProducts and keeps the other fields unchanged with it', async () => {
+      const plain = await fetchTransactions();
+      const withProducts = await fetchTransactions({ includeProducts: true });
+      expect(plain.status).to.equal(200);
+      expect(withProducts.status).to.equal(200);
+
+      const plainRecords = plain.body.records as BaseTransactionResponse[];
+      const productRecords = withProducts.body.records as BaseTransactionResponse[];
+      expect(ctx.specification.validateModel(
+        'PaginatedBaseTransactionResponse',
+        withProducts.body,
+        false,
+        true,
+      ).valid).to.be.true;
+      expect(plainRecords.some((record) => record.id === saleForBuyerOne.id)).to.be.true;
+      plainRecords.forEach((record) => {
+        expect(record).to.not.have.property('subTransactions');
+      });
+      productRecords.forEach((record) => {
+        expect(record.subTransactions).to.be.an('array');
+      });
+
+      const unchanged = productRecords.map(({ subTransactions, ...record }) => record);
+      expect(unchanged).to.deep.equal(plainRecords);
+      expect(withProducts.body._pagination).to.deep.equal(plain.body._pagination);
+    });
+    it('returns the same products, amounts, sellers and totals as GET /transactions/:id', async () => {
+      const res = await fetchTransactions({ includeProducts: true });
+      expect(res.status).to.equal(200);
+      const record = (res.body.records as BaseTransactionResponse[])
+        .find((transaction) => transaction.id === saleForBuyerOne.id);
+      expect(record).to.not.be.undefined;
+
+      const single = await request(ctx.app)
+        .get(`/transactions/${saleForBuyerOne.id}`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`);
+      expect(single.status).to.equal(200);
+
+      expect(record.subTransactions).to.deep.equal(single.body.subTransactions);
+      expect(record.value).to.deep.equal(single.body.totalPriceInclVat);
+      const rows = record.subTransactions.flatMap((sub) => sub.subTransactionRows);
+      const deletedRow = rows.find((row) => row.product.id === deletedProduct.productId
+        && row.product.revision === deletedProduct.revision);
+      expect(deletedRow).to.not.be.undefined;
+      expect(deletedRow.amount).to.equal(1);
+      expect(deletedRow.product.name).to.equal(deletedProduct.name);
+      expect(record.subTransactions.every((sub) => sub.to.id === seller.id)).to.be.true;
+      expect(record.subTransactions.every((sub) => sub.container.id === containerRevision.containerId)).to.be.true;
+      const subIds = record.subTransactions.map((sub) => sub.id);
+      expect(subIds).to.deep.equal([...subIds].sort((a, b) => a - b));
+      record.subTransactions.forEach((sub) => {
+        const rowIds = sub.subTransactionRows.map((row) => row.id);
+        expect(rowIds).to.deep.equal([...rowIds].sort((a, b) => a - b));
+      });
+    });
+    it('keeps ids, order, value and count the same with take and skip', async () => {
+      const plain = await fetchTransactions({ take: 2, skip: 1 });
+      const withProducts = await fetchTransactions({ take: 2, skip: 1, includeProducts: true });
+      expect(plain.status).to.equal(200);
+      expect(withProducts.status).to.equal(200);
+
+      const plainRecords = plain.body.records as BaseTransactionResponse[];
+      const productRecords = withProducts.body.records as BaseTransactionResponse[];
+      expect(productRecords.map((record) => record.id)).to.deep.equal(plainRecords.map((record) => record.id));
+      expect(productRecords.map((record) => record.value)).to.deep.equal(plainRecords.map((record) => record.value));
+      expect(withProducts.body._pagination).to.deep.equal(plain.body._pagination);
+    });
+    it('filters by fromId and follows the count with and without includeProducts', async () => {
+      const filtered = await fetchTransactions({ fromId: ctx.feut1.id });
+      const filteredWithProducts = await fetchTransactions({ fromId: ctx.feut1.id, includeProducts: true });
+      expect(filtered.status).to.equal(200);
+      expect(filteredWithProducts.status).to.equal(200);
+
+      const records = filtered.body.records as BaseTransactionResponse[];
+      expect(records.map((record) => record.id)).to.have.members(
+        [saleForBuyerOne.id, saleForBuyerOneAgain.id],
+      );
+      expect(records.every((record) => record.from.id === ctx.feut1.id)).to.be.true;
+      expect(filtered.body._pagination.count).to.equal(2);
+      expect((filteredWithProducts.body.records as BaseTransactionResponse[]).map((record) => record.id))
+        .to.deep.equal(records.map((record) => record.id));
+      expect((filteredWithProducts.body.records as BaseTransactionResponse[])
+        .every((record) => Array.isArray(record.subTransactions))).to.be.true;
+      expect(filteredWithProducts.body._pagination.count).to.equal(2);
+
+      const unknownBuyer = await fetchTransactions({ fromId: ctx.feut1.id + 100000 });
+      expect(unknownBuyer.status).to.equal(200);
+      expect(unknownBuyer.body.records).to.deep.equal([]);
+      expect(unknownBuyer.body._pagination.count).to.equal(0);
+    });
+    it.each([
+      { includeProducts: 'maybe' },
+      { fromId: 'not-a-number' },
+      { fromId: '1.5' },
+    ])('returns HTTP 400 INVALID_FILTER for invalid query %j', async (query) => {
+      const res = await fetchTransactions(query);
+      expect(res.status).to.equal(400);
+      expect(res.body.code).to.equal('INVALID_FILTER');
     });
   });
   describe('GET /points-of-sale/:id/containers', async () => {

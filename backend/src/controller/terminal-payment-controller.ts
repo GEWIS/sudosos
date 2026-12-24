@@ -39,6 +39,9 @@ import {
   sendError,
   TerminalPaymentErrorResponse,
 } from './response/error-response';
+import {
+  InvalidStateTransitionError, NotFoundError, TerminalNotFoundError, TerminalUnavailableError,
+} from '../errors';
 
 export default class TerminalPaymentController extends BaseController {
   private logger: Logger = log4js.getLogger('TerminalPaymentController');
@@ -216,17 +219,16 @@ export default class TerminalPaymentController extends BaseController {
    * @return 204 - Success
    * @return {ValidationResponse} 400 - Validation failure
    * @return {TerminalPaymentErrorResponse} 404 - Terminal Payment or terminal not found (`TERMINAL_PAYMENT_NOT_FOUND`, `TERMINAL_NOT_FOUND`)
-   * @return {TerminalPaymentErrorResponse} 409 - Terminal unavailable or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
+   * @return {TerminalPaymentErrorResponse} 409 - Terminal reader claimed or in use, or invalid payment state (`TERMINAL_UNAVAILABLE`, `TERMINAL_PAYMENT_ALREADY_PAID`, `TERMINAL_PAYMENT_CANCELLED`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async startTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.start', { id: req.params.id });
     const rawId = req.params.id;
     const request = req.body as StartTerminalPaymentRequest;
+    const id = Number.parseInt(rawId, 10);
 
     try {
-      const id = Number.parseInt(rawId, 10);
-
       const service = new TerminalPaymentService();
       const terminalPayment = await service.getTerminalPayment(id);
 
@@ -256,26 +258,33 @@ export default class TerminalPaymentController extends BaseController {
       // terminal reader and payment is not yet done. SudoSOS does not get
       // events like these. A declined payment is restarted the same way.
 
-      const terminal = await new StripeService().getSingleTerminal(request.stripeTerminalId);
-      if (!terminal) {
-        sendError<TerminalPaymentErrorResponse>(
-          res, 404, 'TERMINAL_NOT_FOUND', `Stripe terminal with ID "${request.stripeTerminalId}" not found.`,
-        );
-        return;
-      }
-
-      if (!terminal.available) {
+      // Not wrapped in a transaction: the service claims the reader and calls
+      // Stripe before saving, so no database lock is held during the call.
+      await service.startTerminalPayment(id, request, req.token.user);
+      runInBackground(this.emitStateChange(id));
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof TerminalUnavailableError) {
         sendError<TerminalPaymentErrorResponse>(
           res, 409, 'TERMINAL_UNAVAILABLE', 'Terminal unavailable (is it in use?)',
         );
         return;
       }
 
-      // Not wrapped in a transaction: the service calls Stripe, which must not hold a database lock.
-      await service.startTerminalPayment(id, request, req.token.user);
-      runInBackground(this.emitStateChange(id));
-      res.status(204).send();
-    } catch (error) {
+      if (error instanceof TerminalNotFoundError) {
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_NOT_FOUND', error.message,
+        );
+        return;
+      }
+
+      if (error instanceof NotFoundError) {
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_PAYMENT_NOT_FOUND', `Terminal Payment with ID "${id}" not found.`,
+        );
+        return;
+      }
+
       this.logger.error('terminal_payment.start.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
@@ -290,16 +299,15 @@ export default class TerminalPaymentController extends BaseController {
    * @param {integer} id.path.required - The ID of the terminal payment
    * @return {TerminalPaymentResponse} 200 - Terminal Payment
    * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-   * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+   * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment cannot be cancelled because its state is not created/processing/declined, or because it was or is being charged; load the TerminalPayment to see its state (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.cancel', { id: req.params.id });
     const rawId = req.params.id;
+    const id = Number.parseInt(rawId, 10);
 
     try {
-      const id = Number.parseInt(rawId, 10);
-
       const service = new TerminalPaymentService();
       let terminalPayment = await service.getTerminalPayment(id);
 
@@ -325,6 +333,18 @@ export default class TerminalPaymentController extends BaseController {
       runInBackground(this.emitStateChange(id));
       res.status(200).json(response);
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_PAYMENT_NOT_FOUND', `Terminal Payment with ID "${id}" not found.`,
+        );
+        return;
+      }
+      if (error instanceof InvalidStateTransitionError) {
+        sendError<TerminalPaymentErrorResponse>(
+          res, 409, 'TERMINAL_PAYMENT_NOT_CANCELLABLE', error.message,
+        );
+        return;
+      }
       this.logger.error('terminal_payment.cancel.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }

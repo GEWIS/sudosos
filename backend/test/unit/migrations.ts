@@ -21,6 +21,7 @@
 import { expect } from 'chai';
 import { DataSource } from 'typeorm';
 import Database from '../../src/database/database';
+import TransactionIdempotencyKey from '../../src/entity/transactions/transaction-idempotency-key';
 
 // The MariaDB job in CI already prepares its databases with the migrations.
 describe.skipIf(process.env.TYPEORM_CONNECTION !== 'better-sqlite3')('Migrations on SQLite', () => {
@@ -49,9 +50,19 @@ describe.skipIf(process.env.TYPEORM_CONNECTION !== 'better-sqlite3')('Migrations
     await runner.release();
   }
 
+  async function expectIdempotencyKeyIndices() {
+    const { tableName, indices } = db.getMetadata(TransactionIdempotencyKey);
+    const runner = db.createQueryRunner();
+    const table = await runner.getTable(tableName);
+    await runner.release();
+    expect(table?.indices.map((i) => i.columnNames.join()))
+      .to.include.members(indices.map((i) => i.columns.map((c) => c.databaseName).join()));
+  }
+
   it('run, roll back and run again', async () => {
     await db.runMigrations({ transaction: 'all' });
     await expectSchemaOfEntities();
+    await expectIdempotencyKeyIndices();
 
     // The first migration refuses to roll back, because that would remove the whole database.
     for (let i = db.migrations.length; i > 1; i -= 1) {
