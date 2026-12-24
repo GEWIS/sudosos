@@ -31824,7 +31824,7 @@ export const UsersApiAxiosParamCreator = function (configuration?: Configuration
         },
         /**
          * 
-         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
          * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
          * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
          * @param {number} [take] How many users the endpoint should return, at most 100
@@ -32715,7 +32715,7 @@ export const UsersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
          * @param {string} [search] The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
          * @param {number} [pointOfSaleId] The point of sale where the user is buying. Ranks by the purchases made there and adds the latest one of each user. Requires permission to get its transactions
          * @param {number} [take] How many users the endpoint should return, at most 100
@@ -33187,7 +33187,7 @@ export const UsersApiFactory = function (configuration?: Configuration, basePath
         },
         /**
          * 
-         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+         * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
          * @param {UsersApiSearchUsersRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -34901,7 +34901,7 @@ export class UsersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, and equal matches are ordered by how recently and often they bought something in the last 90 days. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
+     * @summary Search for the person who is buying, with the most likely buyer first. Only returns active users that can buy. Every word in the search has to match the first name, last name, nickname or member number; accents, case and small typos are ignored. The best matching names come first, but someone who bought recently and often in the last 90 days can pass a slightly better match. A complete name always comes first. Without a search, returns the buyers of the last 90 days at the point of sale, latest first.
      * @param {UsersApiSearchUsersRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

@@ -81,6 +81,15 @@ describe('user search ranking', () => {
       expect(score('annemarie', user('Anne-Marie', 'Smit'))).to.equal(match.exact);
     });
 
+    it('should match a complete name that is typed without spaces', () => {
+      expect(score('janberg', user('Jan', 'Berg'))).to.equal(match.exact + fullNameBonus);
+      expect(score('eliasdewit', user('Elias', 'de Wit'))).to.equal(match.exact + fullNameBonus);
+      expect(score('johanneshansiesmit', user('Johannes', 'Smit', { nickname: 'Hansie' })))
+        .to.equal(match.exact + fullNameBonus);
+      // The end of one name and the start of the next do not form a name.
+      expect(score('anna', user('Johan', 'Naber'))).to.equal(0);
+    });
+
     it('should tolerate more typos in longer words', () => {
       expect(score('jhon', user('John'))).to.equal(match.oneTypo);
       expect(score('jon', user('Jan'))).to.equal(0);

@@ -189,8 +189,8 @@ export default class UserController extends BaseController {
         GET: {
           policy: this.canSearchUsers.bind(this),
           handler: this.searchUsers.bind(this),
-          // Only the till itself searches for a buyer, with its own full token. Someone who signed
-          // in at the till with a PIN, card or QR code only buys for themselves.
+          // The till searches with its own full token, also when someone who signed in there
+          // charges another person. The lesser token of that person is never needed.
           restrictions: { lesser: false },
         },
       },
@@ -2269,9 +2269,9 @@ export default class UserController extends BaseController {
    * @summary Search for the person who is buying, with the most likely buyer first.
    * Only returns active users that can buy. Every word in the search has to match the first name,
    * last name, nickname or member number; accents, case and small typos are ignored. The best
-   * matching names come first, and equal matches are ordered by how recently and often they bought
-   * something in the last 90 days. Without a search, returns the buyers of the last 90 days at the
-   * point of sale, latest first.
+   * matching names come first, but someone who bought recently and often in the last 90 days can
+   * pass a slightly better match. A complete name always comes first. Without a search, returns the
+   * buyers of the last 90 days at the point of sale, latest first.
    * @operationId searchUsers
    * @tags users - Operations of the user controller
    * @param {string} search.query - The name or member number to search for, at most 100 characters. Required without a pointOfSaleId
