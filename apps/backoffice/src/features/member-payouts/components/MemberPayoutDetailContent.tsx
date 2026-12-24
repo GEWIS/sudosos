@@ -73,7 +73,7 @@ export type MemberPayoutDetailContentProps =
 function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'member-payouts' });
   return (
-    <div aria-busy="true" className="grid gap-6" data-testid="member-payout-detail-loading">
+    <div aria-busy="true" className="grid gap-4" data-testid="member-payout-detail-loading">
       <div className="grid gap-2">
         <BackofficeBreadcrumb fallback={fallback} isLoading />
         <PageHeader
@@ -82,10 +82,10 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="grid gap-6">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="grid gap-4">
           <Card data-testid="payout-transfer-card">
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{t('detail.transferCard')}</CardTitle>
             </CardHeader>
             <CardContent className="divide-y divide-border pt-0">
@@ -124,7 +124,7 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
           </Card>
 
           <Card data-testid="payout-history-card">
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{t('detail.historyCard')}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3 pt-0">
@@ -136,9 +136,9 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
           </Card>
         </div>
 
-        <div className="grid gap-6">
+        <div className="grid gap-4">
           <Card data-testid="payout-requester-card">
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{t('detail.requesterCard')}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3 pt-0">
@@ -152,7 +152,7 @@ function DetailLoadingFrame({ fallback }: { fallback: BreadcrumbCrumb }) {
           </Card>
 
           <Card data-testid="payout-actions-card">
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{t('detail.actionsCard')}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-2.5 pt-0">
@@ -304,7 +304,7 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
   }
 
   return (
-    <div className="grid gap-6" data-testid="member-payout-detail-ready">
+    <div className="grid gap-4" data-testid="member-payout-detail-ready">
       <div className="grid gap-2">
         <BackofficeBreadcrumb current={reference} fallback={fallbackCrumb} />
         <PageHeader
@@ -325,35 +325,33 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
         </Alert>
       ) : null}
 
-      {payout.status === 'CREATED' && requesterAccount?.deleted ? (
-        <Alert role="alert" variant="destructive">
-          {t('detail.deletedWarning')}
-        </Alert>
-      ) : null}
-
-      {!requesterAccount?.deleted && eligibility.nothingToPayOut ? (
-        <Alert role="alert" variant="warning">
-          {t('detail.nothingToPayOutWarning')}
-        </Alert>
-      ) : null}
-
-      {payout.status === 'CREATED' && payout.closeAccount ? (
-        <Alert variant="warning">{t('detail.closesAccount')}</Alert>
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-        <div className="grid gap-6">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="grid gap-4">
           <Card data-testid="payout-transfer-card">
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{t('detail.transferCard')}</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
               <div className="divide-y divide-border">
-                <div className="py-2.5">
-                  <div className="text-xs font-medium text-muted-foreground">{t('detail.amount')}</div>
-                  <div className="mt-0.5 text-xl font-bold tabular-nums">
-                    <Money cents={amountCents} locale={locale} />
+                <div className="grid gap-3 py-2.5 sm:grid-cols-2">
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      {t('detail.amount')}
+                    </div>
+                    <div className="mt-0.5 text-xl font-bold tabular-nums">
+                      <Money cents={amountCents} locale={locale} />
+                    </div>
                   </div>
+                  {payout.approvedBy ? (
+                    <div>
+                      <div className="text-xs font-medium text-muted-foreground">
+                        {t('detail.approvedBy')}
+                      </div>
+                      <div className="mt-0.5 text-sm font-medium text-foreground">
+                        {formatUserName(payout.approvedBy)}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
 
                 <CopyableField
@@ -401,23 +399,13 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                       </time>
                     </div>
                   </div>
-                  {payout.approvedBy ? (
-                    <div className="sm:col-span-2">
-                      <div className="text-xs font-medium text-muted-foreground">
-                        {t('detail.approvedBy')}
-                      </div>
-                      <div className="mt-0.5 text-sm font-medium text-foreground">
-                        {formatUserName(payout.approvedBy)}
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
               </div>
             </CardContent>
           </Card>
 
           <Card data-testid="payout-history-card">
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{t('detail.historyCard')}</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
@@ -448,9 +436,9 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
           </Card>
         </div>
 
-        <div className="grid gap-6">
+        <div className="grid gap-4">
           <Card data-testid="payout-requester-card">
-            <CardHeader>
+            <CardHeader className="pb-3">
               <CardTitle>{t('detail.requesterCard')}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3 pt-0 text-sm">
@@ -478,12 +466,28 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                   ) : null}
                 </div>
               </div>
+
+              {payout.status === 'CREATED' && requesterAccount?.deleted ? (
+                <Alert role="alert" variant="destructive">
+                  {t('detail.deletedWarning')}
+                </Alert>
+              ) : null}
+
+              {!requesterAccount?.deleted && eligibility.nothingToPayOut ? (
+                <Alert role="alert" variant="warning">
+                  {t('detail.nothingToPayOutWarning')}
+                </Alert>
+              ) : null}
+
+              {payout.status === 'CREATED' && payout.closeAccount ? (
+                <Alert variant="warning">{t('detail.closesAccount')}</Alert>
+              ) : null}
             </CardContent>
           </Card>
 
           {hasAnyAction ? (
             <Card data-testid="payout-actions-card">
-              <CardHeader>
+              <CardHeader className="pb-3">
                 <CardTitle>{t('detail.actionsCard')}</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-2.5 pt-0">
