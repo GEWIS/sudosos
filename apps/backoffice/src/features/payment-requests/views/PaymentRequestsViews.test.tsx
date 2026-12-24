@@ -95,6 +95,8 @@ const ALUMNUS = {
   email: 'anna@example.com',
 };
 
+const ANNA = { ...ALUMNUS, active: true };
+
 function page(records: unknown[]) {
   return { _pagination: { take: 20, skip: 0, count: records.length }, records };
 }
@@ -325,13 +327,13 @@ describe('a failed refetch', () => {
 });
 
 describe('changing the beneficiary', () => {
-  const BRAM = { ...ALUMNUS, id: 8, firstName: 'Bram', lastName: 'Bakker' };
+  const BRAM = { ...ANNA, id: 8, firstName: 'Bram', lastName: 'Bakker' };
 
   function stubTwo(bramCents: number) {
     stubApi((url) => {
       if (url.pathname.endsWith('/payment-requests')) return Response.json(page([]));
       if (url.pathname.endsWith('/users')) {
-        return Response.json(page([url.searchParams.get('search') === 'Bram' ? BRAM : ALUMNUS]));
+        return Response.json(page([url.searchParams.get('search') === 'Bram' ? BRAM : ANNA]));
       }
       if (url.pathname.endsWith('/balances/8')) {
         return Response.json({ id: 8, amount: { amount: bramCents, currency: 'EUR', precision: 2 } });
@@ -414,7 +416,9 @@ describe('creating a payment request', () => {
   });
 
   it('sends nothing for invalid input', async () => {
-    stubApi(list);
+    stubApi((url, method, body) =>
+      url.pathname.endsWith('/users') ? Response.json(page([ANNA])) : list(url, method, body),
+    );
     await render('/payment-requests');
     await pickAnna();
     await vi.waitFor(() => expect(field('Amount (EUR)').value).toBe('42.75'));
@@ -442,6 +446,86 @@ describe('creating a payment request', () => {
     await tick();
     await click('Create payment request');
     await vi.waitFor(() => expect(posts()).toHaveLength(2));
+  });
+});
+
+describe('an inactive beneficiary', () => {
+  const EXACT_DEBT = 'so the link can only be for its exact debt.';
+  let balanceCents: number;
+  let refuse: () => void;
+
+  beforeEach(() => {
+    balanceCents = -4275;
+    refuse = () => undefined;
+  });
+
+  function stubInactive() {
+    stubApi((url, method) => {
+      if (method === 'POST') {
+        refuse();
+        return Response.json({ code: 'USER_INACTIVE', message: 'Refused.' }, { status: 409 });
+      }
+      if (url.pathname.endsWith('/payment-requests')) return Response.json(page([]));
+      if (url.pathname.endsWith('/balances/7')) {
+        return Response.json({
+          id: 7,
+          amount: { amount: balanceCents, currency: 'EUR', precision: 2 },
+        });
+      }
+      return undefined;
+    });
+  }
+
+  it('gets the exact debt as a fixed amount, also after a description was typed', async () => {
+    stubInactive();
+    await render('/payment-requests');
+    await click('New payment request');
+    await type(field('Amount (EUR)'), '10');
+    await type(field('Description (optional)'), 'Drinks');
+    await pick('Anna');
+    await vi.waitFor(() => expect(field('Amount (EUR)').value).toBe('42.75'));
+    expect(field('Amount (EUR)').readOnly).toBe(true);
+    expect(field('Description (optional)').value).toBe('Drinks');
+    await seen(EXACT_DEBT);
+  });
+
+  it('cannot get a link without debt', async () => {
+    balanceCents = 300;
+    stubInactive();
+    await render('/payment-requests');
+    await pickAnna();
+    await seen('This account is inactive and has no debt, so it cannot get a payment link.');
+    expect(document.body.textContent).not.toContain(EXACT_DEBT);
+    expect(button('Create payment request')!.disabled).toBe(true);
+  });
+
+  it('leaves the amount open when the balance may not be read', async () => {
+    stubInactive();
+    await render(
+      '/payment-requests',
+      PERMISSIONS.filter((entry) => entry.resource !== 'Balance'),
+    );
+    await pickAnna();
+    await seen(EXACT_DEBT);
+    expect(field('Amount (EUR)').readOnly).toBe(false);
+    await type(field('Amount (EUR)'), '10');
+    await click('Create payment request');
+    await seen('not while another payment is open or a payout request waits.');
+    expect(calls.some((call) => call.url.pathname.includes('/balances/'))).toBe(false);
+  });
+
+  it('gets the new debt after a link for the old one was refused', async () => {
+    refuse = () => {
+      balanceCents = -5275;
+    };
+    stubInactive();
+    await render('/payment-requests');
+    await pickAnna();
+    await vi.waitFor(() => expect(field('Amount (EUR)').value).toBe('42.75'));
+    await click('Create payment request');
+    await seen('This account is inactive. A link can only be for its exact debt');
+    await vi.waitFor(() => expect(field('Amount (EUR)').value).toBe('52.75'));
+    expect(field('Description (optional)').value).toBe('Debt payoff');
   });
 });
 

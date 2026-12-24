@@ -45,7 +45,10 @@ export type ActionProblem =
   | { kind: 'maintenance' }
   | { kind: 'unknown-outcome' }
   | { kind: 'message'; message: string }
-  | { kind: 'translated'; key: 'notPending' | 'paymentInProgress' | 'forbidden' | 'generic' };
+  | {
+      kind: 'translated';
+      key: 'notPending' | 'paymentInProgress' | 'userInactive' | 'forbidden' | 'generic';
+    };
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -149,6 +152,9 @@ export function actionProblem(error: unknown): ActionProblem {
       }
       if (failure.code === 'PAYMENT_IN_PROGRESS') {
         return { kind: 'translated', key: 'paymentInProgress' };
+      }
+      if (failure.code === 'USER_INACTIVE') {
+        return { kind: 'translated', key: 'userInactive' };
       }
       return { kind: 'message', message: failure.message };
     case 'validation':

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { BalanceResponse, UserResponse } from '@sudosos/api';
+import { ApiError, type BalanceResponse, type UserResponse } from '@sudosos/api';
 import { createSudososI18n } from '@sudosos/i18n';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -12,19 +12,28 @@ import { UserBalanceCard } from './UserBalanceCard';
 import { UserOverviewTab, type UserOverviewTabProps } from './UserOverviewTab';
 import { WaiveFinesDialog } from './WaiveFinesDialog';
 
+interface MutationState {
+  isPending: boolean;
+  isError: boolean;
+  error?: unknown;
+}
+
 const mocks = vi.hoisted(() => ({
   waiveMutateAsync: vi.fn(),
   waiveReset: vi.fn(),
   waiveState: { isPending: false, isError: false },
   updateMutateAsync: vi.fn(),
   updateReset: vi.fn(),
-  updateState: { isPending: false, isError: false },
+  updateState: { isPending: false, isError: false } as MutationState,
   patchTypeMutateAsync: vi.fn(),
   patchTypeReset: vi.fn(),
   patchTypeState: { isPending: false, isError: false },
   deleteMutateAsync: vi.fn(),
   deleteReset: vi.fn(),
   deleteState: { isPending: false, isError: false },
+  reopenMutateAsync: vi.fn(),
+  reopenReset: vi.fn(),
+  reopenState: { isPending: false, isError: false } as MutationState,
 }));
 
 vi.mock('@sudosos/api', async (original) => ({
@@ -40,6 +49,7 @@ vi.mock('@sudosos/api', async (original) => ({
     reset: mocks.updateReset,
     isPending: mocks.updateState.isPending,
     isError: mocks.updateState.isError,
+    error: mocks.updateState.error,
   }),
   usePatchUserType: () => ({
     mutateAsync: mocks.patchTypeMutateAsync,
@@ -52,6 +62,11 @@ vi.mock('@sudosos/api', async (original) => ({
     reset: mocks.deleteReset,
     isPending: mocks.deleteState.isPending,
     isError: mocks.deleteState.isError,
+  }),
+  useReopenUser: () => ({
+    mutateAsync: mocks.reopenMutateAsync,
+    reset: mocks.reopenReset,
+    ...mocks.reopenState,
   }),
 }));
 
@@ -166,7 +181,9 @@ function makeOverviewProps(overrides: Partial<UserOverviewTabProps> = {}): UserO
     canUpdateField: () => true,
     canConvertType: true,
     canDelete: true,
+    canReopen: false,
     onDeleted: vi.fn(),
+    onOutdated: vi.fn(),
     ...overrides,
   };
 }
@@ -178,10 +195,12 @@ beforeEach(() => {
   mocks.updateState = { isPending: false, isError: false };
   mocks.patchTypeState = { isPending: false, isError: false };
   mocks.deleteState = { isPending: false, isError: false };
+  mocks.reopenState = { isPending: false, isError: false };
   mocks.waiveMutateAsync.mockResolvedValue(undefined);
   mocks.updateMutateAsync.mockResolvedValue(makeUser());
   mocks.patchTypeMutateAsync.mockResolvedValue(makeUser({ type: 'MEMBER' }));
   mocks.deleteMutateAsync.mockResolvedValue(undefined);
+  mocks.reopenMutateAsync.mockResolvedValue(undefined);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -798,6 +817,83 @@ describe('UserOverviewTab', () => {
       body: { firstName: 'Grace', email: 'grace@sudosos.nl' },
     });
     expect(host.textContent).toContain('Could not save changes. Check the fields and try again.');
+  });
+
+  it('explains why an account with a waiting payout request cannot be made active', () => {
+    mocks.updateState = {
+      isPending: false,
+      isError: true,
+      error: new ApiError(409, 'Refused.', { code: 'PAYOUT_REQUEST_OPEN' }),
+    };
+    render(<UserOverviewTab {...makeOverviewProps({ user: makeUser({ active: false }) })} />);
+    expect(host.textContent).toContain(
+      'It becomes active again when the request is cancelled or denied',
+    );
+    expect(host.textContent).not.toContain('Could not save changes.');
+  });
+
+  describe('reopening a deleted account', () => {
+    const deleted = makeUser({ type: 'MEMBER', active: false, deleted: true });
+    const props = makeOverviewProps({
+      user: deleted,
+      canUpdateField: () => false,
+      canConvertType: false,
+      canDelete: false,
+      canReopen: true,
+    });
+    const dialog = () => document.body.querySelector('[role="dialog"]')!;
+
+    it('says what comes back, sends nothing on cancel and reports the open account', async () => {
+      render(<UserOverviewTab {...props} />);
+      act(() => findButton('Reopen account', host).click());
+      expect(dialog().textContent).toContain('Reopen Ada "Ace" Lovelace?');
+      expect(dialog().textContent).toContain('The account comes back inactive.');
+      expect(dialog().textContent).toContain('at the next GEWIS sign-in, at the nightly sync');
+      expect(dialog().textContent).toContain('Going into debt stays off.');
+      expect(dialog().textContent).toContain('An NFC card has to be linked again.');
+
+      act(() => findButton('Cancel', dialog()).click());
+      expect(dialog()).toBeNull();
+      expect(mocks.reopenMutateAsync).not.toHaveBeenCalled();
+
+      act(() => findButton('Reopen account', host).click());
+      await act(async () => findButton('Reopen account', dialog()).click());
+      expect(mocks.reopenMutateAsync).toHaveBeenCalledWith({ path: { id: 42 } });
+      expect(dialog()).toBeNull();
+
+      const open = { ...props, canReopen: false };
+      render(<UserOverviewTab {...open} user={{ ...deleted, deleted: false }} />);
+      expect(host.textContent).toContain('The account is open again. It is still inactive.');
+      expect(queryButton('Reopen account')).toBeUndefined();
+
+      render(<UserOverviewTab {...open} user={{ ...deleted, deleted: false, active: true }} />);
+      expect(host.textContent).not.toContain('The account is open again.');
+    });
+
+    it('stays open while the request runs', () => {
+      render(<UserOverviewTab {...props} />);
+      act(() => findButton('Reopen account', host).click());
+      mocks.reopenState = { isPending: true, isError: false };
+      render(<UserOverviewTab {...props} />);
+      expect(findButton('Reopening...', dialog()).disabled).toBe(true);
+      act(() => dialog().querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+      expect(dialog()).not.toBeNull();
+    });
+
+    it('loads the account again when someone else already reopened it', async () => {
+      const error = new ApiError(409, 'Refused.', { code: 'USER_NOT_DELETED' });
+      const onOutdated = vi.fn();
+      mocks.reopenMutateAsync.mockRejectedValueOnce(error);
+      render(<UserOverviewTab {...props} onOutdated={onOutdated} />);
+      act(() => findButton('Reopen account', host).click());
+      await act(async () => findButton('Reopen account', dialog()).click());
+      expect(onOutdated).toHaveBeenCalledOnce();
+
+      mocks.reopenState = { isPending: false, isError: true, error };
+      render(<UserOverviewTab {...props} canReopen={false} user={{ ...deleted, deleted: false }} />);
+      expect(dialog().textContent).toContain('This account is already open.');
+      expect(findButton('Reopen account', dialog()).disabled).toBe(true);
+    });
   });
 
   it('validates max field lengths, clears field errors on edit, and resets updateUser error state', async () => {

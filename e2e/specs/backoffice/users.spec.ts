@@ -1355,4 +1355,102 @@ test.describe('backoffice/users', () => {
     ).toBeLessThanOrEqual(2);
     await page.unroute(detailMatcher);
   });
+
+  test('S11: An admin reopens a closed account, which comes back inactive', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const admin = await scenario.arrangeUser({
+      email: 'u-s11-admin@sudosos.test',
+      firstName: 'S11Ada',
+      lastName: 'Admin',
+      type: 'LOCAL_ADMIN',
+    });
+    const viewer = await scenario.arrangeUser({
+      email: 'u-s11-viewer@sudosos.test',
+      firstName: 'S11Vera',
+      lastName: 'Viewer',
+      type: 'LOCAL_USER',
+    });
+    await scenario.arrangeCustomRole({
+      email: viewer.user.email,
+      roleName: 'S11 User Viewer',
+      permissions: ['get:all:User:*'],
+    });
+    const carla = await scenario.arrangeUser({
+      email: 'u-s11-carla@sudosos.test',
+      firstName: 'S11Carla',
+      lastName: 'Closed',
+      type: 'MEMBER',
+      balanceCents: 0,
+    });
+    await scenario.deleteUser(carla.user.email);
+
+    const driver = new BackofficeUsersDriver(page);
+    const carlaPath = `/backoffice/users/${carla.user.id}`;
+    const viewerToken = await driver.signInAs(
+      viewer.credentials.email,
+      viewer.credentials.password,
+      carlaPath,
+    );
+    await expect(driver.heading('S11Carla Closed', { level: 1 })).toBeVisible();
+    await expect(driver.detailBadges().getByText('Deleted', { exact: true })).toBeVisible();
+    await expect(driver.button('Reopen account')).toHaveCount(0);
+    const refused = await fetch(`${getVerifyEnv().backendUrl}/users/${carla.user.id}/reopen`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${viewerToken}` },
+    });
+    expect(refused.status).toBe(403);
+
+    await driver.signInAs(
+      admin.credentials.email,
+      admin.credentials.password,
+      '/backoffice/users?q=S11Carla&deleted=true',
+    );
+    await driver.userLink('S11Carla Closed').click();
+    await expect(driver.heading('S11Carla Closed', { level: 1 })).toBeVisible();
+
+    const traffic = driver.recordDetailedApiTraffic();
+    await driver.button('Reopen account').click();
+    const dialog = driver.reopenDialog('S11Carla Closed');
+    await expect(dialog.getByText('The account comes back inactive.')).toBeVisible();
+    await expect(dialog.getByText('Going into debt stays off.')).toBeVisible();
+    await expect(dialog.getByText('An NFC card has to be linked again.')).toBeVisible();
+    await driver.saveProofScreenshot('backoffice-users-s11-reopen.png');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(driver.detailBadges().getByText('Deleted', { exact: true })).toBeVisible();
+    expect(traffic.requests.filter((request) => request.method !== 'GET')).toEqual([]);
+
+    await driver.button('Reopen account').click();
+    const reopened = driver.waitForApiResponse('POST', `/users/${carla.user.id}/reopen`);
+    await dialog.getByRole('button', { name: 'Reopen account', exact: true }).click();
+    expect((await reopened).status()).toBe(200);
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByText('The account is open again. It is still inactive.', { exact: true }),
+    ).toBeVisible();
+    await expect(driver.detailBadges().getByText('Inactive', { exact: true })).toBeVisible();
+    await expect(driver.detailBadges().getByText('Deleted', { exact: true })).toHaveCount(0);
+    await expect(driver.button('Reopen account')).toHaveCount(0);
+    await expect(driver.switchControl('Allow negative balance')).not.toBeChecked();
+    expect((await scenario.inspectUser(carla.user.email)).user).toMatchObject({
+      active: false,
+      deleted: false,
+    });
+
+    await driver.setCheckbox(driver.switchControl('Active'), true);
+    const saved = driver.waitForApiResponse('PATCH', `/users/${carla.user.id}`);
+    await driver.saveChangesButton().click();
+    expect((await saved).status()).toBe(200);
+    await expect(driver.detailBadges().getByText('Active', { exact: true })).toBeVisible();
+    traffic.stop();
+    expect(
+      traffic.requests
+        .filter((request) => request.method !== 'GET')
+        .map((request) => `${request.method} ${request.path}`),
+    ).toEqual([`POST /users/${carla.user.id}/reopen`, `PATCH /users/${carla.user.id}`]);
+    expect((await scenario.inspectUser(carla.user.email)).user).toMatchObject({
+      active: true,
+      deleted: false,
+    });
+  });
 });

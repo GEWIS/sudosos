@@ -79,7 +79,7 @@ export function CreatePaymentRequestDialog({
   const [failedAt, setFailedAt] = useState(0);
   const [created, setCreated] = useState<Created | null>(null);
   const sending = useRef(false);
-  const prefilledFor = useRef<number | null>(null);
+  const prefilledFor = useRef<string | null>(null);
   const prefilledDescription = useRef<string | null>(null);
 
   const form = useForm<CreateFormValues>({
@@ -113,6 +113,9 @@ export function CreatePaymentRequestDialog({
   const balanceIsFresh = balanceQuery.isFetchedAfterMount && !balanceQuery.isError;
   const balanceCents = balanceIsFresh ? balanceQuery.data?.amount.amount : undefined;
   const debtCents = debtPrefillCents(balanceCents);
+  const inactive = selected !== null && !selected.active;
+  const amountFixed = inactive && debtCents !== null;
+  const nothingToPay = inactive && balanceCents !== undefined && debtCents === null;
   const uncertain = problem?.kind === 'unknown-outcome';
   const listRefreshed = listFetchedAt >= failedAt;
   const confirmed = checked && listRefreshed;
@@ -135,9 +138,12 @@ export function CreatePaymentRequestDialog({
 
   function prefillOnce(node: HTMLButtonElement | null) {
     if (!node || !selected || debtCents === null) return;
-    if (prefilledFor.current === selected.id) return;
-    prefilledFor.current = selected.id;
-    if (!form.getValues('amount') && !form.getValues('description')) fillDebt(debtCents);
+    const prefill = inactive ? `${selected.id}:${debtCents}` : String(selected.id);
+    if (prefilledFor.current === prefill) return;
+    prefilledFor.current = prefill;
+    const { amount, description } = form.getValues();
+    if (!description && (inactive || !amount)) fillDebt(debtCents);
+    else if (inactive) form.setValue('amount', formatCentsForInput(debtCents));
   }
 
   function handleOpenChange(next: boolean) {
@@ -167,6 +173,9 @@ export function CreatePaymentRequestDialog({
       onUnknownOutcome(next.kind === 'unknown-outcome');
       setProblem(next);
       setFailedAt(Date.now());
+      if (canReadBalance && next.kind === 'translated' && next.key === 'userInactive') {
+        void balanceQuery.refetch();
+      }
     } finally {
       setChecked(false);
       sending.current = false;
@@ -325,14 +334,23 @@ export function CreatePaymentRequestDialog({
                 </Alert>
               ) : null}
 
+              {nothingToPay ? (
+                <Alert variant="warning">{t('create.inactiveWithoutDebt')}</Alert>
+              ) : null}
+
               <FormField
+                description={
+                  inactive && !nothingToPay ? t('create.inactiveExactDebt') : undefined
+                }
                 error={fieldError(errors.amount?.message)}
                 id={`${id}-amount`}
                 label={t('create.amountLabel')}
               >
                 <Input
+                  className={amountFixed ? 'bg-muted/50' : undefined}
                   inputMode="decimal"
                   placeholder={t('create.amountPlaceholder')}
+                  readOnly={amountFixed}
                   {...form.register('amount')}
                 />
               </FormField>
@@ -394,7 +412,7 @@ export function CreatePaymentRequestDialog({
                   {t('actions.dialogCancel')}
                 </Button>
                 <Button
-                  disabled={createMutation.isPending || (uncertain && !confirmed)}
+                  disabled={createMutation.isPending || nothingToPay || (uncertain && !confirmed)}
                   type="submit"
                 >
                   {createMutation.isPending ? t('actions.submitting') : t('actions.submit')}

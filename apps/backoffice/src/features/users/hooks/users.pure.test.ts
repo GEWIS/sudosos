@@ -1,4 +1,9 @@
-import { type BalanceResponse, type SessionOrgan, type UserResponse } from '@sudosos/api';
+import {
+  ApiError,
+  type BalanceResponse,
+  type SessionOrgan,
+  type UserResponse,
+} from '@sudosos/api';
 import { describe, expect, it } from 'vitest';
 import {
   buildUpdateUserDiff,
@@ -24,7 +29,10 @@ import {
   parseUserDetailSearch,
   parseUsersSearch,
   pinFormSchema,
+  reopenActivation,
+  reopenProblem,
   resolveUserRelation,
+  saveProblem,
   toDateInputValue,
   toUserDetailSearchParams,
   toUsersListParams,
@@ -540,5 +548,37 @@ describe('fine calculations, currency parsing, and validation schemas', () => {
     expect(nfcFormSchema.safeParse({ nfcCode: '   ' }).success).toBe(false);
     expect(localPasswordFormSchema.safeParse({ password: 'Str0ng!Password' }).success).toBe(true);
     expect(localPasswordFormSchema.safeParse({ password: 'weak' }).success).toBe(false);
+  });
+});
+
+describe('reopening an account', () => {
+  it('names what makes each kind of account active again', () => {
+    expect(reopenActivation({ type: 'MEMBER' })).toBe('gewis');
+    expect(reopenActivation({ type: 'LOCAL_USER', memberId: 7702 })).toBe('gewis');
+    expect(reopenActivation({ type: 'LOCAL_USER' })).toBe('manual');
+    expect(reopenActivation({ type: 'INVOICE' })).toBe('manual');
+    expect(reopenActivation({ type: 'ORGAN' })).toBe('directory');
+    expect(reopenActivation({ type: 'INTEGRATION' })).toBe('directory');
+  });
+
+  it.each([
+    [409, 'EMAIL_ALREADY_IN_USE', 'emailInUse'],
+    [409, 'USER_NOT_DELETED', 'notDeleted'],
+    [400, 'INVALID_USER_TYPE', 'invalidType'],
+    [404, 'USER_NOT_FOUND', 'failed'],
+  ])('explains %i %s', (status, code, problem) => {
+    expect(reopenProblem(new ApiError(status, 'x', { code }))).toBe(problem);
+  });
+});
+
+describe('saveProblem', () => {
+  it('tells a waiting payout request and a taken email address from other failures', () => {
+    expect(saveProblem(new ApiError(409, 'x', { code: 'PAYOUT_REQUEST_OPEN' }))).toBe(
+      'payoutRequestOpenError',
+    );
+    expect(saveProblem(new ApiError(409, 'x', { code: 'EMAIL_ALREADY_IN_USE' }))).toBe(
+      'emailInUseError',
+    );
+    expect(saveProblem(new Error('offline'))).toBe('saveError');
   });
 });

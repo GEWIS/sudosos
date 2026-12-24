@@ -437,6 +437,7 @@ export function UserDetailView() {
     can('update', relation, 'User', field);
   const canConvertType = can('update', relation, 'User', 'type');
   const canDelete = can('delete', relation, 'User', '*');
+  const canReopen = can('delete', 'all', 'User', '*');
 
   const userQuery = useUser(userId ?? 0, userId !== null);
   const user = userQuery.data;
@@ -533,11 +534,13 @@ export function UserDetailView() {
               canConvertType={canConvertType && !isDeleted}
               canDelete={canDelete && !isDeleted}
               canReadBalance={canReadBalance}
+              canReopen={canReopen && isDeleted && user.type !== 'POINT_OF_SALE'}
               canUpdateField={(field) => !isDeleted && canUpdateField(field)}
               isSelf={isSelf}
               onDeleted={() => {
                 void navigate({ to: '/users' });
               }}
+              onOutdated={() => void userQuery.refetch()}
               relation={relation}
               user={user}
             />

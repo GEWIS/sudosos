@@ -322,7 +322,10 @@ test.describe('backoffice/payment-requests', () => {
     await expect(dialog.getByText('Inactive', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Pay off debt (€42,75)' })).toBeVisible();
     await expect(dialog.getByLabel('Amount (EUR)')).toHaveValue('42.75');
-    await expect(dialog.getByLabel('Amount (EUR)')).toBeEditable();
+    await expect(dialog.getByLabel('Amount (EUR)')).not.toBeEditable();
+    await expect(
+      dialog.getByText('This account is inactive, so the link can only be for its exact debt.'),
+    ).toBeVisible();
     await expect(dialog.getByLabel('Description (optional)')).toHaveValue('Debt payoff');
     await expect(dialog.getByLabel('Description (optional)')).toBeEditable();
     await driver.saveProofScreenshot('backoffice-payment-requests-s3-prefill.png');
@@ -335,6 +338,10 @@ test.describe('backoffice/payment-requests', () => {
     await expect(dialog.getByText(/Current balance/)).toContainText('€3,00');
     await expect(dialog.getByRole('button', { name: /Pay off debt/ })).toHaveCount(0);
     await expect(dialog.getByLabel('Amount (EUR)')).toHaveValue('');
+    await expect(
+      dialog.getByText('This account is inactive and has no debt, so it cannot get a payment link.'),
+    ).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Create payment request' })).toBeDisabled();
 
     const beneficiary = dialog.getByRole('combobox', { name: 'Beneficiary' });
     await beneficiary.fill('PrCommittee');
@@ -356,9 +363,11 @@ test.describe('backoffice/payment-requests', () => {
     await expect.poll(async () => (await mailsTo(debtor.user.email)).length).toBe(1);
     expect((await mailsTo(debtor.user.email))[0]!.raw).toContain('/pay/');
 
-    for (const [forId, status, code] of [
-      [organ.id, 400, 'INVALID_BENEFICIARY'],
-      [deleted.user.id, 400, 'INVALID_BENEFICIARY'],
+    for (const [forId, status, code, stored] of [
+      [organ.id, 400, 'INVALID_BENEFICIARY', 0],
+      [deleted.user.id, 400, 'INVALID_BENEFICIARY', 0],
+      [credit.user.id, 409, 'USER_INACTIVE', 0],
+      [debtor.user.id, 409, 'USER_INACTIVE', 1],
     ] as const) {
       const probe = await paymentApi('/payment-requests', {
         token,
@@ -371,7 +380,7 @@ test.describe('backoffice/payment-requests', () => {
       });
       expect(probe.status).toBe(status);
       expect(await probe.json()).toMatchObject({ code });
-      expect(await listCount(token, forId)).toBe(0);
+      expect(await listCount(token, forId)).toBe(stored);
     }
   });
 

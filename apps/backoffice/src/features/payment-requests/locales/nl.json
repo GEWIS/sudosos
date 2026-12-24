@@ -95,7 +95,9 @@
       "expiryPast": "De vervaldatum moet in de toekomst liggen.",
       "descriptionTooLong": "De omschrijving mag maximaal 255 tekens zijn."
     },
-    "balanceError": "Het saldo kon niet worden geladen, dus de schuld kan niet worden ingevuld."
+    "balanceError": "Het saldo kon niet worden geladen, dus de schuld kan niet worden ingevuld.",
+    "inactiveExactDebt": "Dit account is inactief, dus de link kan alleen voor de precieze schuld zijn.",
+    "inactiveWithoutDebt": "Dit account is inactief en heeft geen schuld, dus het kan geen betaallink krijgen."
   },
   "share": {
     "label": "Betaallink",
@@ -154,6 +156,7 @@
   "errors": {
     "notPending": "Dit verzoek is niet meer open.",
     "paymentInProgress": "Er wordt een betaling verwerkt. Probeer het over een paar minuten opnieuw.",
+    "userInactive": "Dit account is inactief. Een link kan alleen voor de precieze schuld zijn, en niet zolang er een andere betaling of een uitbetalingsverzoek openstaat.",
     "forbidden": "Je hebt geen rechten om dit te doen.",
     "generic": "Er ging iets mis. Probeer het opnieuw."
   }

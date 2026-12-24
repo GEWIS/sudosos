@@ -15,6 +15,7 @@
     "waiveFines": "Boetes kwijtschelden",
     "convertType": "Accounttype omzetten",
     "deleteAccount": "Account verwijderen",
+    "reopenAccount": "Account heropenen",
     "manageInAccessControl": "Beheren in Toegangsbeheer"
   },
   "types": {
@@ -164,6 +165,7 @@
     "saved": "Wijzigingen opgeslagen.",
     "saveError": "Kan wijzigingen niet opslaan. Controleer de velden en probeer opnieuw.",
     "emailInUseError": "Dit e-mailadres is al in gebruik bij een ander lokaal account.",
+    "payoutRequestOpenError": "Er is niets opgeslagen. Dit account blijft inactief zolang er een uitbetalingsverzoek openstaat. Het wordt weer actief als het verzoek wordt geannuleerd of afgewezen, tenzij het voor het verzoek al inactief was.",
     "actionsTitle": "Accountacties",
     "convertHint": "Wissel tussen een GEWIS-lid en een lokaal gebruikersaccount.",
     "convertToLocal": "Omzetten naar Lokale gebruiker",
@@ -175,14 +177,35 @@
     "convertSuccess": "Accounttype bijgewerkt.",
     "convertError": "Kan het accounttype niet wijzigen. Probeer opnieuw.",
     "deleteRowTitle": "Account archiveren",
-    "deleteHint": "Archiveert dit account definitief zodra het saldo EUR 0,00 is.",
+    "deleteHint": "Sluit dit account. Het saldo moet EUR 0,00 zijn.",
     "deleteSelfBlocked": "Je kunt je eigen account niet verwijderen.",
     "deleteNonZeroBlocked": "Het saldo moet EUR 0,00 zijn voordat je kunt verwijderen.",
     "deleteBalanceUnknown": "Controleer of het saldo EUR 0,00 is voordat je verwijdert.",
     "deleteConfirmTitle": "{{name}} verwijderen?",
-    "deleteConfirmBody": "Dit archiveert het account definitief. Ontkoppel eerst een eventuele NFC-kaart zodat de kaart hergebruikt kan worden. Dit kan niet ongedaan worden gemaakt.",
+    "deleteConfirmBody": "Dit sluit het account en ontkoppelt de NFC-kaart. Een beheerder kan het account later heropenen.",
     "deleteDepositPendingError": "Dit account heeft een openstaande Stripe-storting. Wacht tot deze is verwerkt of geannuleerd voordat je verwijdert.",
     "deleteError": "Kan dit account niet verwijderen. Controleer of het saldo EUR 0,00 is en probeer opnieuw."
+  },
+  "reopen": {
+    "rowTitle": "Account heropenen",
+    "hint": "Opent dit verwijderde account opnieuw.",
+    "confirmTitle": "{{name}} heropenen?",
+    "confirmBody": "Het account komt inactief terug.",
+    "activation": {
+      "gewis": "Het wordt actief bij de volgende keer inloggen via GEWIS, bij de nachtelijke sync, of als een beheerder het actief maakt.",
+      "directory": "Het wordt actief bij de volgende AD-sync, of als een beheerder het actief maakt.",
+      "manual": "Het wordt actief als een beheerder het actief maakt."
+    },
+    "debt": "Rood staan blijft uitgeschakeld.",
+    "nfc": "Een NFC-kaart moet opnieuw worden gekoppeld.",
+    "pending": "Heropenen...",
+    "success": "Het account is weer open. Het is nog inactief.",
+    "errors": {
+      "emailInUse": "Een ander lokaal account gebruikt dit e-mailadres nu. Wijzig eerst het e-mailadres van dat account.",
+      "notDeleted": "Dit account is al open.",
+      "invalidType": "Het account van een kassa kan niet worden heropend.",
+      "failed": "Kan dit account niet heropenen. Probeer opnieuw."
+    }
   },
   "ledger": {
     "title": "Financiele historie",

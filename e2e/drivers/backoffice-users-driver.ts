@@ -322,6 +322,10 @@ export class BackofficeUsersDriver extends BackofficeDriver {
     return this.dialog(`Delete ${fullName}?`);
   }
 
+  public reopenDialog(fullName: string): Locator {
+    return this.dialog(`Reopen ${fullName}?`);
+  }
+
   public ledgerList(): Locator {
     return this.usersPage.getByRole('group', { name: 'Financial history', exact: true });
   }
