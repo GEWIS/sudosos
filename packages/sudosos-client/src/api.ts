@@ -1829,6 +1829,12 @@ export interface BaseWriteOffResponse {
     'amount': DineroObject;
 }
 /**
+ * @type ConfirmTillPairing400Response
+ * @export
+ */
+export type ConfirmTillPairing400Response = TillPairingErrorResponse | ValidationResponse;
+
+/**
  * 
  * @export
  * @interface ContainerErrorResponse
@@ -7678,6 +7684,139 @@ export type ThemeChoiceModeEnum = typeof ThemeChoiceModeEnum[keyof typeof ThemeC
 /**
  * 
  * @export
+ * @interface TillPairingClaimRequest
+ */
+export interface TillPairingClaimRequest {
+    /**
+     * The secret returned when the pairing session was created
+     * @type {string}
+     * @memberof TillPairingClaimRequest
+     */
+    'deviceSecret': string;
+}
+/**
+ * 
+ * @export
+ * @interface TillPairingConfirmRequest
+ */
+export interface TillPairingConfirmRequest {
+    /**
+     * The pairing code shown on the till
+     * @type {string}
+     * @memberof TillPairingConfirmRequest
+     */
+    'code': string;
+    /**
+     * The point of sale to pair
+     * @type {number}
+     * @memberof TillPairingConfirmRequest
+     */
+    'pointOfSaleId': number;
+    /**
+     * The session from the pairing link, when the wallet opened it
+     * @type {string}
+     * @memberof TillPairingConfirmRequest
+     */
+    'sessionId'?: string;
+}
+/**
+ * 
+ * @export
+ * @interface TillPairingErrorResponse
+ */
+export interface TillPairingErrorResponse {
+    /**
+     * Reason the till pairing request was rejected
+     * @type {string}
+     * @memberof TillPairingErrorResponse
+     */
+    'code': TillPairingErrorResponseCodeEnum;
+    /**
+     * Human-readable error message
+     * @type {string}
+     * @memberof TillPairingErrorResponse
+     */
+    'message': string;
+}
+
+export const TillPairingErrorResponseCodeEnum = {
+    InvalidCode: 'INVALID_CODE',
+    PosNotFound: 'POS_NOT_FOUND',
+    SessionNotFound: 'SESSION_NOT_FOUND',
+    SessionAlreadyApproved: 'SESSION_ALREADY_APPROVED',
+    SessionExpired: 'SESSION_EXPIRED',
+    SessionClosed: 'SESSION_CLOSED',
+    InvalidDeviceSecret: 'INVALID_DEVICE_SECRET'
+} as const;
+
+export type TillPairingErrorResponseCodeEnum = typeof TillPairingErrorResponseCodeEnum[keyof typeof TillPairingErrorResponseCodeEnum];
+
+/**
+ * The response while the till waits for approval.
+ * @export
+ * @interface TillPairingPendingResponse
+ */
+export interface TillPairingPendingResponse {
+    /**
+     * The pairing session is still waiting for approval
+     * @type {string}
+     * @memberof TillPairingPendingResponse
+     */
+    'status': TillPairingPendingResponseStatusEnum;
+    /**
+     * When the pairing session expires
+     * @type {string}
+     * @memberof TillPairingPendingResponse
+     */
+    'expiresAt': string;
+}
+
+export const TillPairingPendingResponseStatusEnum = {
+    Pending: 'PENDING'
+} as const;
+
+export type TillPairingPendingResponseStatusEnum = typeof TillPairingPendingResponseStatusEnum[keyof typeof TillPairingPendingResponseStatusEnum];
+
+/**
+ * The response when a till starts a pairing session. The device secret and code are only sent here, to the till itself.
+ * @export
+ * @interface TillPairingSessionResponse
+ */
+export interface TillPairingSessionResponse {
+    /**
+     * The pairing session ID
+     * @type {string}
+     * @memberof TillPairingSessionResponse
+     */
+    'sessionId': string;
+    /**
+     * The secret the till uses to claim its token
+     * @type {string}
+     * @memberof TillPairingSessionResponse
+     */
+    'deviceSecret': string;
+    /**
+     * The six-character code shown on the till
+     * @type {string}
+     * @memberof TillPairingSessionResponse
+     */
+    'code': string;
+    /**
+     * The wallet link to approve this session
+     * @type {string}
+     * @memberof TillPairingSessionResponse
+     */
+    'pairUrl': string;
+    /**
+     * When the pairing session expires
+     * @type {string}
+     * @memberof TillPairingSessionResponse
+     */
+    'expiresAt': string;
+}
+/**
+ * 
+ * @export
  * @interface TokenErrorResponse
  */
 export interface TokenErrorResponse {
@@ -10575,6 +10714,46 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
         },
         /**
          * 
+         * @summary Claim the token of an approved pairing session
+         * @param {string} sessionId The pairing session ID
+         * @param {TillPairingClaimRequest} tillPairingClaimRequest The secret returned when the session was created
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        claimTillPairingSession: async (sessionId: string, tillPairingClaimRequest: TillPairingClaimRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'sessionId' is not null or undefined
+            assertParamExists('claimTillPairingSession', 'sessionId', sessionId)
+            // verify required parameter 'tillPairingClaimRequest' is not null or undefined
+            assertParamExists('claimTillPairingSession', 'tillPairingClaimRequest', tillPairingClaimRequest)
+            const localVarPath = `/authentication/till-pairing/sessions/{sessionId}/claim`
+                .replace(`{${"sessionId"}}`, encodeURIComponent(String(sessionId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(tillPairingClaimRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
@@ -10599,6 +10778,76 @@ export const AuthenticateApiAxiosParamCreator = function (configuration?: Config
             // authentication JWT required
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Approve a pairing session with the code shown on the till
+         * @param {TillPairingConfirmRequest} tillPairingConfirmRequest The code and point of sale to pair
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        confirmTillPairing: async (tillPairingConfirmRequest: TillPairingConfirmRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'tillPairingConfirmRequest' is not null or undefined
+            assertParamExists('confirmTillPairing', 'tillPairingConfirmRequest', tillPairingConfirmRequest)
+            const localVarPath = `/authentication/till-pairing/confirm`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication JWT required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(tillPairingConfirmRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Start a pairing session for an unpaired till
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createTillPairingSession: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/authentication/till-pairing/sessions`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
 
 
     
@@ -11293,6 +11542,20 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Claim the token of an approved pairing session
+         * @param {string} sessionId The pairing session ID
+         * @param {TillPairingClaimRequest} tillPairingClaimRequest The secret returned when the session was created
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async claimTillPairingSession(sessionId: string, tillPairingClaimRequest: TillPairingClaimRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AuthenticationResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.claimTillPairingSession(sessionId, tillPairingClaimRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['AuthenticateApi.claimTillPairingSession']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
          * @param {string} sessionId The session ID
          * @param {*} [options] Override http request option.
@@ -11302,6 +11565,31 @@ export const AuthenticateApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.confirmQRCode(sessionId, options);
             const index = configuration?.serverIndex ?? 0;
             const operationBasePath = operationServerMap['AuthenticateApi.confirmQRCode']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Approve a pairing session with the code shown on the till
+         * @param {TillPairingConfirmRequest} tillPairingConfirmRequest The code and point of sale to pair
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async confirmTillPairing(tillPairingConfirmRequest: TillPairingConfirmRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.confirmTillPairing(tillPairingConfirmRequest, options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['AuthenticateApi.confirmTillPairing']?.[index]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Start a pairing session for an unpaired till
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async createTillPairingSession(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TillPairingSessionResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createTillPairingSession(options);
+            const index = configuration?.serverIndex ?? 0;
+            const operationBasePath = operationServerMap['AuthenticateApi.createTillPairingSession']?.[index]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, operationBasePath || basePath);
         },
         /**
@@ -11565,6 +11853,16 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
         },
         /**
          * 
+         * @summary Claim the token of an approved pairing session
+         * @param {AuthenticateApiClaimTillPairingSessionRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        claimTillPairingSession(requestParameters: AuthenticateApiClaimTillPairingSessionRequest, options?: RawAxiosRequestConfig): AxiosPromise<AuthenticationResponse> {
+            return localVarFp.claimTillPairingSession(requestParameters.sessionId, requestParameters.tillPairingClaimRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
          * @param {AuthenticateApiConfirmQRCodeRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -11572,6 +11870,25 @@ export const AuthenticateApiFactory = function (configuration?: Configuration, b
          */
         confirmQRCode(requestParameters: AuthenticateApiConfirmQRCodeRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.confirmQRCode(requestParameters.sessionId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Approve a pairing session with the code shown on the till
+         * @param {AuthenticateApiConfirmTillPairingRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        confirmTillPairing(requestParameters: AuthenticateApiConfirmTillPairingRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.confirmTillPairing(requestParameters.tillPairingConfirmRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Start a pairing session for an unpaired till
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createTillPairingSession(options?: RawAxiosRequestConfig): AxiosPromise<TillPairingSessionResponse> {
+            return localVarFp.createTillPairingSession(options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -11780,6 +12097,27 @@ export interface AuthenticateApiCancelQRCodeRequest {
 }
 
 /**
+ * Request parameters for claimTillPairingSession operation in AuthenticateApi.
+ * @export
+ * @interface AuthenticateApiClaimTillPairingSessionRequest
+ */
+export interface AuthenticateApiClaimTillPairingSessionRequest {
+    /**
+     * The pairing session ID
+     * @type {string}
+     * @memberof AuthenticateApiClaimTillPairingSession
+     */
+    readonly sessionId: string
+
+    /**
+     * The secret returned when the session was created
+     * @type {TillPairingClaimRequest}
+     * @memberof AuthenticateApiClaimTillPairingSession
+     */
+    readonly tillPairingClaimRequest: TillPairingClaimRequest
+}
+
+/**
  * Request parameters for confirmQRCode operation in AuthenticateApi.
  * @export
  * @interface AuthenticateApiConfirmQRCodeRequest
@@ -11791,6 +12129,20 @@ export interface AuthenticateApiConfirmQRCodeRequest {
      * @memberof AuthenticateApiConfirmQRCode
      */
     readonly sessionId: string
+}
+
+/**
+ * Request parameters for confirmTillPairing operation in AuthenticateApi.
+ * @export
+ * @interface AuthenticateApiConfirmTillPairingRequest
+ */
+export interface AuthenticateApiConfirmTillPairingRequest {
+    /**
+     * The code and point of sale to pair
+     * @type {TillPairingConfirmRequest}
+     * @memberof AuthenticateApiConfirmTillPairing
+     */
+    readonly tillPairingConfirmRequest: TillPairingConfirmRequest
 }
 
 /**
@@ -12008,6 +12360,18 @@ export class AuthenticateApi extends BaseAPI {
 
     /**
      * 
+     * @summary Claim the token of an approved pairing session
+     * @param {AuthenticateApiClaimTillPairingSessionRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuthenticateApi
+     */
+    public claimTillPairingSession(requestParameters: AuthenticateApiClaimTillPairingSessionRequest, options?: RawAxiosRequestConfig) {
+        return AuthenticateApiFp(this.configuration).claimTillPairingSession(requestParameters.sessionId, requestParameters.tillPairingClaimRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Confirm a point of sale\'s QR code session from the wallet. The point of sale receives a lesser token for the confirming user, scoped to that point of sale.
      * @param {AuthenticateApiConfirmQRCodeRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
@@ -12016,6 +12380,29 @@ export class AuthenticateApi extends BaseAPI {
      */
     public confirmQRCode(requestParameters: AuthenticateApiConfirmQRCodeRequest, options?: RawAxiosRequestConfig) {
         return AuthenticateApiFp(this.configuration).confirmQRCode(requestParameters.sessionId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Approve a pairing session with the code shown on the till
+     * @param {AuthenticateApiConfirmTillPairingRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuthenticateApi
+     */
+    public confirmTillPairing(requestParameters: AuthenticateApiConfirmTillPairingRequest, options?: RawAxiosRequestConfig) {
+        return AuthenticateApiFp(this.configuration).confirmTillPairing(requestParameters.tillPairingConfirmRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Start a pairing session for an unpaired till
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AuthenticateApi
+     */
+    public createTillPairingSession(options?: RawAxiosRequestConfig) {
+        return AuthenticateApiFp(this.configuration).createTillPairingSession(options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
