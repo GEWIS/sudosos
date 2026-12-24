@@ -268,13 +268,61 @@ describe('WrappedService', (): void => {
       expect(transactionHeatmap[364]).to.equal(1);
     });
 
+    describe('when the clock changes', () => {
+      let originalTimeZone: string | undefined;
+
+      beforeAll(() => {
+        // CI runs in UTC, which has no clock changes.
+        originalTimeZone = process.env.TZ;
+        process.env.TZ = 'Europe/Amsterdam';
+      });
+
+      afterAll(() => {
+        if (originalTimeZone === undefined) delete process.env.TZ;
+        else process.env.TZ = originalTimeZone;
+      });
+
+      const heatmapOf2027 = async (...moments: string[]) => {
+        for (const moment of moments) await buy(ctx.alice, new Date(moment), [[ctx.beer, 1]]);
+        await update({ year: 2027 });
+        return (await ctx.service.getWrappedForUser(ctx.alice.id, 2027)).transactionHeatmap;
+      };
+
+      it('should start the day at 06:00 when summer time begins', async () => {
+        const heatmap = await heatmapOf2027('2027-03-28T05:30:00+02:00', '2027-03-28T06:30:00+02:00');
+
+        // 27 and 28 March.
+        expect(heatmap.slice(85, 87)).to.deep.equal([1, 1]);
+      });
+
+      it('should start the day at 06:00 when summer time ends', async () => {
+        const heatmap = await heatmapOf2027('2027-10-31T05:00:00+01:00', '2027-10-31T06:00:00+01:00');
+
+        // 30 and 31 October.
+        expect(heatmap.slice(302, 304)).to.deep.equal([1, 1]);
+      });
+
+      it('should start and end the year at 06:00', async () => {
+        const heatmap = await heatmapOf2027(
+          '2027-01-01T05:59:00+01:00', '2027-01-01T06:00:00+01:00', '2028-01-01T05:59:00+01:00', '2028-01-01T06:00:00+01:00',
+        );
+
+        expect(heatmap).to.have.length(365);
+        expect(heatmap[0]).to.equal(1);
+        expect(heatmap[364]).to.equal(1);
+      });
+    });
+
     it('should give a leap year 366 days', async () => {
+      await buy(ctx.alice, new Date(2024, 2, 1, 3), [[ctx.beer, 1]]);
       await buy(ctx.alice, new Date(2024, 11, 31, 12), [[ctx.beer, 1]]);
 
       await update({ year: 2024 });
 
       const { transactionHeatmap } = await ctx.service.getWrappedForUser(ctx.alice.id, 2024);
       expect(transactionHeatmap).to.have.length(366);
+      // 29 February.
+      expect(transactionHeatmap[59]).to.equal(1);
       expect(transactionHeatmap[365]).to.equal(1);
     });
 
