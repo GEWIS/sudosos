@@ -36,7 +36,7 @@ import PayoutRequestRequest, { ApprovePayoutRequestRequest } from './request/pay
 import { DineroObject } from './response/dinero-object';
 import {
   ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
-  OpenPayoutRequestError, PayoutAmountChangedError, PdfError,
+  OpenDepositsError, OpenPayoutRequestError, PayoutAmountChangedError, PdfError,
 } from '../errors';
 import { globalAsyncValidatorRegistry } from '../middleware/async-validator-registry';
 import { payoutRequestRequestSpec } from './request/validators/payout-request-request-spec';
@@ -200,7 +200,7 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * POST /payout-requests
-   * @summary Create a new payout request for the full balance of the user
+   * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
    * @operationId createPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {PayoutRequestRequest} request.body.required - New payout request
@@ -208,7 +208,7 @@ export default class PayoutRequestController extends BaseController {
    * @return {PayoutRequestResponse} 201 - The created payout request.
    * @return {ValidationResponse|PayoutRequestErrorResponse} 400 - Validation error, or user type cannot request payouts (`INVALID_USER_TYPE`)
    * @return {PayoutRequestErrorResponse} 404 - User does not exist (`USER_NOT_FOUND`)
-   * @return {PayoutRequestErrorResponse} 409 - The user already has a request waiting for a decision (`OPEN_REQUEST_EXISTS`), or their balance is zero or less (`INSUFFICIENT_BALANCE`)
+   * @return {PayoutRequestErrorResponse} 409 - The user already has a request waiting for a decision (`OPEN_REQUEST_EXISTS`), their balance is zero or less (`INSUFFICIENT_BALANCE`), or a top-up or payment link to them is still being processed (`DEPOSIT_PENDING`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async createPayoutRequest(req: RequestWithToken, res: Response): Promise<void> {
@@ -235,6 +235,10 @@ export default class PayoutRequestController extends BaseController {
         sendError<PayoutRequestErrorResponse>(res, 409, 'INSUFFICIENT_BALANCE', 'Insufficient balance.');
         return;
       }
+      if (e instanceof OpenDepositsError) {
+        sendError<PayoutRequestErrorResponse>(res, 409, 'DEPOSIT_PENDING', e.message);
+        return;
+      }
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
       this.logger.error('payout_request.create.failed', e);
     }
@@ -242,7 +246,7 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * POST /payout-requests/{id}/approve
-   * @summary Approve a payout request and pay out the full balance of the requester
+   * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
    * @operationId approvePayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {integer} id.path.required - The ID of the payout request object that should be approved
@@ -270,7 +274,7 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * POST /payout-requests/{id}/deny
-   * @summary Deny a payout request
+   * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
    * @operationId denyPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {integer} id.path.required - The ID of the payout request object that should be denied
@@ -286,7 +290,7 @@ export default class PayoutRequestController extends BaseController {
 
   /**
    * POST /payout-requests/{id}/cancel
-   * @summary Cancel a payout request
+   * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
    * @operationId cancelPayoutRequest
    * @tags payoutRequests - Operations of the payout request controller
    * @param {integer} id.path.required - The ID of the payout request object that should be cancelled

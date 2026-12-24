@@ -55,6 +55,10 @@ import { getLatestStatus } from '../../../src/helpers/latest-status';
 import PayoutRequestPdf from '../../../src/entity/file/payout-request-pdf';
 import { PAYOUT_REQUEST_PDF_LOCATION } from '../../../src/files/storage';
 import AuditService from '../../../src/service/audit-service';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
+import { stubStripeClient } from '../../helpers/stripe-helpers';
 import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
 
 describe('PayoutRequestController', () => {
@@ -640,7 +644,7 @@ describe('PayoutRequestController', () => {
     const requesterTypes: [UserType, number, string | undefined][] = [
       [UserType.MEMBER, 201, undefined],
       [UserType.LOCAL_USER, 201, undefined],
-      [UserType.LOCAL_ADMIN, 201, undefined],
+      [UserType.LOCAL_ADMIN, 400, 'INVALID_USER_TYPE'],
       [UserType.INVOICE, 400, 'INVALID_USER_TYPE'],
       [UserType.ORGAN, 400, 'INVALID_USER_TYPE'],
       [UserType.INTEGRATION, 400, 'INVALID_USER_TYPE'],
@@ -660,8 +664,32 @@ describe('PayoutRequestController', () => {
             });
           expect(res.status).to.equal(status);
           expect(res.body.code).to.equal(code);
+          expect((await User.findOneByOrFail({ id: user.id })).active).to.equal(status !== 201);
         });
       });
+    });
+
+    it('should return 409 DEPOSIT_PENDING while a top-up is processing', async () => {
+      const requester = await (await (await UserFactory()).addBalance(500)).get();
+      const stripePaymentIntent = await StripePaymentIntent.save({
+        stripeId: 'pi_payout_processing', amount: DineroTransformer.Instance.from(1000),
+      } as StripePaymentIntent);
+      await StripeDeposit.save({ stripePaymentIntent, to: requester } as StripeDeposit);
+      const stripe = stubStripeClient();
+      stripe.paymentIntentsRetrieve.resolves({ status: 'processing' });
+
+      try {
+        const res = await request(ctx.app)
+          .post('/payout-requests')
+          .set('Authorization', `Bearer ${ctx.adminToken}`)
+          .send(getValidPayoutRequest(requester.id));
+        expect(res.status).to.equal(409);
+        expect(res.body.code).to.equal('DEPOSIT_PENDING');
+        expect(ctx.specification.validateModel('PayoutRequestErrorResponse', res.body, false, true).valid).to.be.true;
+      } finally {
+        stripe.factory.restore();
+      }
+      expect((await User.findOneByOrFail({ id: requester.id })).active).to.be.true;
     });
 
     it('should return 404 if forId does not exist', async () => {

@@ -38,9 +38,7 @@ import Notifier, { MembershipExpiryNotificationOptions } from '../../notificatio
 import { NotificationTypes } from '../../notifications/notification-types';
 import Config from '../../config';
 import { ExternalServiceError, NotFoundError } from '../../errors';
-import AuditService from '../../service/audit-service';
-import { AuditAction, AuditEntityType, SystemActor } from '../../entity/audit/audit-log-entry';
-import { runInTransaction } from '../../database/with-manager';
+import { SystemActor } from '../../entity/audit/audit-log-entry';
 import { afterCommit } from '../../subscriber/after-commit-subscriber';
 
 export default class GewisDBSyncService extends UserSyncService {
@@ -104,30 +102,10 @@ export default class GewisDBSyncService extends UserSyncService {
     }
 
     const update = webResponseToUpdate(dbMember);
-    if (GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
-      if (!isDryRun) {
-        const user = memberUser.user;
-        // Holds the mapped GEWISDB fields plus `active`, so a missing field is not recorded as cleared.
-        const after = { ...update, active: true };
-        const before = Object.fromEntries(
-          Object.keys(after).map((field) => [field, user[field as keyof typeof after]]),
-        );
-        const changes = UserService.diffForAudit(before, after);
-        if (changes) {
-          this.logger.info('gewisdb_sync.update_user', { userId: memberUser.userId });
-          await runInTransaction(this.manager, async (manager) => {
-            Object.assign(user, after);
-            await manager.save(user);
-            await new AuditService(manager).log(SystemActor.GEWISDB_SYNC, {
-              action: AuditAction.USER_UPDATE,
-              entityType: AuditEntityType.USER,
-              entityId: user.id,
-              changes,
-            });
-          });
-        }
-      }
-      return true;
+    if (!isDryRun && GewisDBSyncService.isUpdateNeeded(memberUser, update)) {
+      this.logger.trace('gewisdb_sync.update_user', { userId: memberUser.userId });
+      await new UserService(this.manager)
+        .updateAndActivate(memberUser.userId, update, SystemActor.GEWISDB_SYNC);
     }
     return true;
   }
@@ -152,13 +130,12 @@ export default class GewisDBSyncService extends UserSyncService {
       this.logger.trace('gewisdb_sync.down', { id: entity.id, balance: currentBalance.amount.amount, shouldDelete });
       
       if (!isDryRun) {
-        const wasActive = entity.active;
         const closed = await this.closeOrDeactivateUser(entity, shouldDelete, SystemActor.GEWISDB_SYNC);
         // The user was removed after this sync loaded them, so there is nobody to notify.
         if (!closed) return;
 
-        if (wasActive && !closed.deleted) {
-          this.logger.trace('gewisdb_sync.user_closed', { id: closed.id });
+        if (closed.wasActive && !closed.user.deleted) {
+          this.logger.trace('gewisdb_sync.user_closed', { id: entity.id });
           await afterCommit(this.manager, () => Notifier.getInstance().notify({
             type: NotificationTypes.MembershipExpiryNotification,
             userId: entity.id,

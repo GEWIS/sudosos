@@ -161,9 +161,57 @@ export default class PayoutRequestService extends WithManager {
   }
 
   /**
-   * Create a new payout request for the full balance, together with its CREATED status and the
-   * audit entry, in one transaction. The requester is locked first, so concurrent requests cannot
-   * both pass the checks.
+   * Whether a payout request of the user waits for a decision. While it does, nothing may make the
+   * account active or start a payment to it, so call this with the user locked before you do.
+   */
+  public async hasOpenPayoutRequest(requestedById: number): Promise<boolean> {
+    return this.manager.exists(PayoutRequest, PayoutRequestService.getOptions({
+      requestedById, status: [PayoutRequestState.CREATED],
+    }));
+  }
+
+  /**
+   * Checks whether the user can get a payout request now, apart from open Stripe payments.
+   * @returns the user and the balance that would be paid out.
+   * @throws NotFoundError when the user does not exist.
+   * @throws InvalidInputError when the user's type cannot request payouts.
+   * @throws OpenPayoutRequestError when the user already has a request waiting for a decision,
+   * whoever created it.
+   * @throws InsufficientBalanceError when the user's balance is zero or less.
+   */
+  private async assertCanRequest(forId: number): Promise<{ requestedBy: User, amount: DineroObject }> {
+    const requestedBy = await this.manager.findOne(User, UserService.getOptions({ id: forId }));
+    if (!requestedBy) throw new NotFoundError(`User with ID ${forId} does not exist`);
+    if (!PayoutRequestUserTypes.includes(requestedBy.type)) {
+      throw new InvalidInputError(`Users of type ${requestedBy.type} cannot request a payout.`);
+    }
+    if (await this.hasOpenPayoutRequest(forId)) throw new OpenPayoutRequestError(forId);
+    const { amount } = await new BalanceService(this.manager).getBalance(forId);
+    if (amount.amount <= 0) throw new InsufficientBalanceError(forId);
+    return { requestedBy, amount };
+  }
+
+  /**
+   * Change only `active` of a user and record it. Call it with the user locked, and only when the
+   * value differs.
+   */
+  private async setActive(userId: number, active: boolean, actor: AuditActor): Promise<void> {
+    await this.manager.update(User, userId, { active });
+    await new AuditService(this.manager).log(actor, {
+      action: AuditAction.USER_UPDATE,
+      entityType: AuditEntityType.USER,
+      entityId: userId,
+      changes: { active: { before: !active, after: active } },
+    });
+  }
+
+  /**
+   * Create a new payout request for the full balance and make the requester inactive, together
+   * with the CREATED status and the audit entries, in one transaction. The requester is locked
+   * first, so concurrent requests cannot both pass the checks.
+   *
+   * Unpaid deposits and payment links of the requester are cancelled at Stripe before that
+   * transaction, so do not call this inside another one.
    * @param payoutRequestRequest - The requester (`forId`) and the bank account to pay out to
    * @param actor - The user creating the request, recorded in the audit log
    * @returns the created payout request entity
@@ -172,29 +220,29 @@ export default class PayoutRequestService extends WithManager {
    * @throws OpenPayoutRequestError when the requester already has a request waiting for a decision,
    * whoever created it.
    * @throws InsufficientBalanceError when the requester's balance is zero or less.
+   * @throws OpenDepositsError when a deposit or payment link to the requester is processing or paid,
+   * or was started during this call.
    */
   public async createPayoutRequest(
     payoutRequestRequest: PayoutRequestRequest, actor: User,
   ): Promise<PayoutRequest> {
     const { forId } = payoutRequestRequest;
+    // Cancelling a payment at Stripe cannot be undone, so first check what else can refuse the
+    // request. The transaction checks it again, with the user locked.
+    await this.assertCanRequest(forId);
+    const resolvedIntentIds = await new UserService(this.manager).resolveOpenDeposits(forId);
+
     return runInTransactionWithLockedUsers(this.manager, [forId], async (m) => {
-      const requestedBy = await m.findOne(User, UserService.getOptions({ id: forId }));
-      if (!requestedBy) throw new NotFoundError(`User with ID ${forId} does not exist`);
-      if (!PayoutRequestUserTypes.includes(requestedBy.type)) {
-        throw new InvalidInputError(`Users of type ${requestedBy.type} cannot request a payout.`);
-      }
-      const hasOpenRequest = await m.exists(PayoutRequest, PayoutRequestService.getOptions({
-        requestedById: forId, status: [PayoutRequestState.CREATED],
-      }));
-      if (hasOpenRequest) throw new OpenPayoutRequestError(forId);
-      const { amount } = await new BalanceService(m).getBalance(forId);
-      if (amount.amount <= 0) throw new InsufficientBalanceError(forId);
+      const service = new PayoutRequestService(m);
+      const { requestedBy, amount } = await service.assertCanRequest(forId);
+      await new UserService(m).assertNoOpenDeposits(forId, resolvedIntentIds);
 
       const payoutRequest = await m.save(PayoutRequest, Object.assign(new PayoutRequest(), {
         requestedBy,
         amount: dinero(amount),
         bankAccountNumber: payoutRequestRequest.bankAccountNumber,
         bankAccountName: payoutRequestRequest.bankAccountName,
+        requesterWasActive: requestedBy.active,
       }));
       await m.save(PayoutRequestStatus, Object.assign(new PayoutRequestStatus(), {
         state: PayoutRequestState.CREATED,
@@ -207,8 +255,9 @@ export default class PayoutRequestService extends WithManager {
         entityId: payoutRequest.id,
         changes: { forId, amount },
       });
+      if (requestedBy.active) await service.setActive(forId, false, actor);
 
-      return new PayoutRequestService(m).getSinglePayoutRequest(payoutRequest.id);
+      return service.getSinglePayoutRequest(payoutRequest.id);
     });
   }
 
@@ -265,7 +314,8 @@ export default class PayoutRequestService extends WithManager {
    * Change the status of the payout request. The new status, on approval the payout
    * transfer, and the audit entry are written in one transaction, so an approved request
    * always has its transfer. An approval pays out the full balance, and every final state stores
-   * the balance of that moment as the amount of the request. The requester is locked, so
+   * the balance of that moment as the amount of the request. Denying and cancelling make the
+   * requester active again if the request made them inactive. The requester is locked, so
    * concurrent approvals cannot both spend the same balance, and the transition is checked
    * inside that transaction, with the request row locked where the database supports it, so
    * concurrent updates cannot both pass the check.
@@ -274,6 +324,7 @@ export default class PayoutRequestService extends WithManager {
    * @param actor - Who performs the update: a user is recorded on the new status and in the audit log,
    * a system actor only in the audit log
    * @param seenAmount - The amount that the approver saw, needed only to approve
+   * @param closesAccount - Whether the caller is closing the account, so it must stay inactive
    * @returns the updated payout request entity
    * @throws NotFoundError when the payout request does not exist.
    * @throws InvalidStateTransitionError when the request cannot move to the given state.
@@ -282,7 +333,7 @@ export default class PayoutRequestService extends WithManager {
    * @throws PayoutAmountChangedError when approving while the balance is not `seenAmount`.
    */
   public async updateStatus(
-    id: number, state: PayoutRequestState, actor: AuditActor, seenAmount?: DineroObject,
+    id: number, state: PayoutRequestState, actor: AuditActor, seenAmount?: DineroObject, closesAccount = false,
   ): Promise<PayoutRequest> {
     const existing = await this.manager.findOne(PayoutRequest, { where: { id }, relations: { requestedBy: true } });
     if (existing == null) throw new NotFoundError(`PayoutRequest with ID ${id} does not exist`);
@@ -344,6 +395,12 @@ export default class PayoutRequestService extends WithManager {
           { state, amount: payoutRequest.amount.toObject() },
         ),
       });
+
+      const { requestedBy, requesterWasActive } = payoutRequest;
+      if ((state === PayoutRequestState.DENIED || state === PayoutRequestState.CANCELLED)
+        && requesterWasActive && !requestedBy.active && !requestedBy.deleted && !closesAccount) {
+        await service.setActive(requestedBy.id, true, actor);
+      }
       return service.getSinglePayoutRequest(payoutRequest.id);
     });
   }
@@ -351,7 +408,7 @@ export default class PayoutRequestService extends WithManager {
   /**
    * Cancel every payout request of a user that is still waiting for a decision, each with its
    * own audit entry. Call it in the transaction that deletes the user, with the user locked, so
-   * no request can be created or approved in the meantime.
+   * no request can be created or approved in the meantime. The account stays inactive.
    * @param requestedById - The user whose requests to cancel.
    * @param actor - Who closes the account: a user is recorded on the statuses and in the audit log,
    * a system actor only in the audit log.
@@ -359,7 +416,7 @@ export default class PayoutRequestService extends WithManager {
   public async cancelOpenPayoutRequests(requestedById: number, actor: AuditActor): Promise<void> {
     const [open] = await this.getPayoutRequests({ requestedById, status: [PayoutRequestState.CREATED] });
     for (const { id } of open) {
-      await this.updateStatus(id, PayoutRequestState.CANCELLED, actor);
+      await this.updateStatus(id, PayoutRequestState.CANCELLED, actor, undefined, true);
     }
   }
 

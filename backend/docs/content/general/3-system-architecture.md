@@ -147,7 +147,8 @@ failed insert answers 500 and leaves nothing changed. That covers:
 - seller payouts: create, update, delete by reversing the transfer (`SellerPayoutService`)
 - payout requests: create, status update (`PayoutRequestService`, including the open
   requests that are cancelled when their requester is deleted). The create entry holds the
-  balance at that moment, and a final status also records the amount when the balance changed since
+  balance at that moment, and a final status also records the amount when the balance changed since.
+  When a request makes its requester inactive or active again, that is a separate `user.update` entry
 - write-offs: create (`WriteOffService`, including closing the user; the transaction
   starts after open Stripe deposits are resolved)
 - transactions: update, delete (`TransactionService`)
@@ -251,7 +252,7 @@ A JWT is a snapshot. `AuthenticationService.getSaltedToken` signs the user, role
 
 **Maintenance.** Maintenance mode is read from the database on every request (`ServerSettingsStore.getSettingFromDatabase`). Authenticated routes return `503` unless the token has `overrideMaintenance`. Routes mounted before `TokenMiddleware` have no token, so they ignore `overrideMaintenance`: in maintenance only `POST /authentication/local` and `POST /authentication/gewis/ldap` still answer there. A login in maintenance succeeds, but a token without `overrideMaintenance` cannot be used.
 
-**Inactive is not deleted.** `active: false` users (for example alumni) can sign in and see their own account, but they cannot buy, and the only payment they can start is one for their exact debt. Deleted users cannot sign in, until an administrator reopens the account with `POST /users/:id/reopen`. See "Deletion and audit trail" in [Core Concepts](/general/1-core-concepts).
+**Inactive is not deleted.** `active: false` users (for example alumni) can sign in and see their own account, but they cannot buy, and the only payment they can start is one for their exact debt. An account is also inactive while its payout request waits. Then no payment can start at all, and nothing makes the account active before the request is handled. Deleted users cannot sign in, until an administrator reopens the account with `POST /users/:id/reopen`. See "Deletion and audit trail" in [Core Concepts](/general/1-core-concepts).
 
 **QR sign-in at a till.** Only a point of sale starts a session (`POST /authentication/qr/generate` with a `POINT_OF_SALE` token); the session records that point of sale. A user confirms it in the wallet with `POST /authentication/qr/:sessionId/confirm`. The confirm claims the session with one conditional update and signs a lesser token scoped to that point of sale, like PIN, NFC and EAN login. Only a WebSocket client authenticated as that point of sale can subscribe to the session and receive the token. The point of sale can also collect the token with `POST /authentication/qr/:sessionId/claim`, which answers `202` until the session is confirmed. It may repeat the claim until a minute after the confirmation, so a lost connection does not lose the sign-in. A cancelled session never gives a token through a claim, also when it was confirmed first. Unpairing or deleting the point of sale cancels its sessions that are pending or can still be claimed.
 

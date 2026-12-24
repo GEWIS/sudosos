@@ -33,16 +33,23 @@ import { DineroObject } from '../../../src/controller/response/dinero-object';
 import Transfer from '../../../src/entity/transactions/transfer';
 import { truncateAllTables } from '../../helpers/database-helpers';
 import generateBalance, { finishTestDB } from '../../helpers/test-helpers';
+import AuditService from '../../../src/service/audit-service';
 import BalanceService from '../../../src/service/balance-service';
 import TransferService from '../../../src/service/transfer-service';
 import { PayoutRequestSeeder, UserSeeder } from '../../seed';
 import {
   ConflictError, InsufficientBalanceError, InvalidInputError, InvalidStateTransitionError, NotFoundError,
-  OpenPayoutRequestError, PayoutAmountChangedError,
+  OpenDepositsError, OpenPayoutRequestError, PayoutAmountChangedError,
 } from '../../../src/errors';
 import { UserFactory } from '../../helpers/user-factory';
-import AuditLogEntry, { AuditAction } from '../../../src/entity/audit/audit-log-entry';
+import AuditLogEntry, { AuditAction, AuditEntityType, SystemActor } from '../../../src/entity/audit/audit-log-entry';
 import { toMySQLString } from '../../../src/helpers/timestamps';
+import UserService from '../../../src/service/user-service';
+import StripeDeposit from '../../../src/entity/stripe/stripe-deposit';
+import StripePaymentIntent from '../../../src/entity/stripe/stripe-payment-intent';
+import PaymentRequest from '../../../src/entity/payment-request/payment-request';
+import PaymentRequestAttempt from '../../../src/entity/payment-request/payment-request-attempt';
+import { StripeClientStubs, stubStripeClient } from '../../helpers/stripe-helpers';
 
 describe('PayoutRequestService', () => {
   let ctx: {
@@ -427,6 +434,263 @@ describe('PayoutRequestService', () => {
       expect(rejected.length).to.equal(1);
       expect(rejected[0].reason).to.be.instanceOf(OpenPayoutRequestError);
       expect((await new PayoutRequestService().getPayoutRequests({ requestedById: requester.id }))[1]).to.equal(1);
+    });
+  });
+
+  describe('the account of the requester', () => {
+    const { APPROVED, DENIED, CANCELLED } = PayoutRequestState;
+
+    const load = (id: number) => User.findOneByOrFail({ id });
+    const isActive = async (id: number) => (await load(id)).active;
+    /** Every recorded change of the user, oldest first. */
+    const userChanges = async (id: number) => (await AuditLogEntry.find({
+      where: { action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: String(id) },
+      order: { id: 'ASC' },
+    })).map(({ actor, changes }) => ({ actorId: actor.id, changes }));
+
+    it('should become inactive with the request, and only that', async () => {
+      const requester = await memberWithBalance(500);
+      const treasurer = ctx.users[1];
+      const before = await load(requester.id);
+
+      const { requestedBy } = await new PayoutRequestService()
+        .createPayoutRequest(getValidPayoutRequest(requester.id), treasurer);
+
+      expect(requestedBy.active).to.be.false;
+      const { active, canGoIntoDebt, deleted } = await load(requester.id);
+      expect({ active, canGoIntoDebt, deleted })
+        .to.deep.equal({ active: false, canGoIntoDebt: before.canGoIntoDebt, deleted: false });
+      expect(await userChanges(requester.id)).to.deep.equal([
+        { actorId: treasurer.id, changes: { active: { before: true, after: false } } },
+      ]);
+    });
+
+    [DENIED, CANCELLED].forEach((state) => {
+      it(`should become active again when the request is ${state}`, async () => {
+        const { requester, id } = await memberWithRequest(500);
+
+        const updated = await new PayoutRequestService().updateStatus(id, state, ctx.users[1]);
+
+        expect(updated.requestedBy.active).to.be.true;
+        expect(await isActive(requester.id)).to.be.true;
+        expect((await userChanges(requester.id))[1]).to.deep.equal(
+          { actorId: ctx.users[1].id, changes: { active: { before: false, after: true } } },
+        );
+      });
+
+      it(`should stay inactive when the request is ${state} but the account was inactive before it`, async () => {
+        const requester = await memberWithBalance(500);
+        await User.update(requester.id, { active: false });
+        const { id } = await new PayoutRequestService()
+          .createPayoutRequest(getValidPayoutRequest(requester.id), requester);
+
+        await new PayoutRequestService().updateStatus(id, state, ctx.users[1]);
+
+        expect(await isActive(requester.id)).to.be.false;
+        expect(await userChanges(requester.id)).to.deep.equal([]);
+      });
+    });
+
+    it('should stay inactive when the request is approved', async () => {
+      const { requester, id } = await memberWithRequest(500);
+      await new PayoutRequestService().updateStatus(id, APPROVED, ctx.users[1], euros(500));
+      expect(await isActive(requester.id)).to.be.false;
+      expect(await userChanges(requester.id)).to.have.lengthOf(1);
+    });
+
+    it('should stay inactive when the request of a deleted user is denied', async () => {
+      const { requester, id } = await memberWithRequest(500);
+      await User.update(requester.id, { deleted: true });
+      await new PayoutRequestService().updateStatus(id, DENIED, ctx.users[1]);
+      expect(await isActive(requester.id)).to.be.false;
+    });
+
+    it('should not change for a request from before a request made the account inactive', async () => {
+      for (const active of [true, false]) {
+        const { requester, id } = await memberWithRequest(500);
+        await PayoutRequest.update(id, { requesterWasActive: false });
+        await User.update(requester.id, { active });
+        await new PayoutRequestService().updateStatus(id, CANCELLED, ctx.users[1]);
+        expect(await isActive(requester.id)).to.equal(active);
+      }
+    });
+
+    it('should roll back with a request that cannot be saved', async () => {
+      const requester = await memberWithBalance(500);
+      const log = sinon.stub(AuditService.prototype, 'log').callThrough();
+      log.withArgs(sinon.match.any, sinon.match({ action: AuditAction.USER_UPDATE })).rejects(new Error('Audit failed'));
+      try {
+        await expect(new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(requester.id), requester))
+          .to.eventually.be.rejectedWith('Audit failed');
+      } finally {
+        log.restore();
+      }
+      expect(await isActive(requester.id)).to.be.true;
+      expect(await PayoutRequest.countBy({ requestedBy: { id: requester.id } })).to.equal(0);
+    });
+
+    it('should stay inactive when a sync runs at the same time as the request', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const requester = await memberWithBalance(500);
+        const firstName = `Round ${round}`;
+        await Promise.all([
+          new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(requester.id), requester),
+          new UserService().updateAndActivate(requester.id, { firstName }, SystemActor.GEWISDB_SYNC),
+        ]);
+        const stored = await load(requester.id);
+        expect({ active: stored.active, firstName: stored.firstName }).to.deep.equal({ active: false, firstName });
+      }
+    });
+
+    it('should stay inactive when a user from before the request changes type', async () => {
+      const outdated = await load((await memberWithBalance(500)).id);
+      expect(outdated.active).to.be.true;
+      await new PayoutRequestService().createPayoutRequest(getValidPayoutRequest(outdated.id), outdated);
+
+      await new UserService().updateUserType(outdated, UserType.LOCAL_USER, ctx.users[1]);
+
+      const stored = await load(outdated.id);
+      expect({ active: stored.active, type: stored.type }).to.deep.equal({ active: false, type: UserType.LOCAL_USER });
+    });
+
+    it('should stay inactive when it is deleted, and be restored when it is only deactivated', async () => {
+      const deactivated = await memberWithRequest(500);
+      await new UserService().closeUser(deactivated.requester.id, ctx.users[1]);
+      expect((await new PayoutRequestService().getSinglePayoutRequest(deactivated.id)).payoutRequestStatus)
+        .to.have.lengthOf(1);
+      // A nightly job that closed the account runs again and closes it then.
+      await new PayoutRequestService().updateStatus(deactivated.id, CANCELLED, deactivated.requester);
+      expect(await isActive(deactivated.requester.id)).to.be.true;
+
+      const { requester, id } = await memberWithRequest(500);
+      await generateBalance(-500, requester.id);
+      const closed = await new UserService().closeUser(requester.id, ctx.users[1], true);
+      expect({ active: closed.active, deleted: closed.deleted }).to.deep.equal({ active: false, deleted: true });
+      expect((await new PayoutRequestService().getSinglePayoutRequest(id)).payoutRequestStatus.map((s) => s.state))
+        .to.have.members([PayoutRequestState.CREATED, CANCELLED]);
+      expect(await userChanges(requester.id), 'never active in between').to.have.lengthOf(1);
+    });
+  });
+
+  describe('open payments of the requester', () => {
+    let stripe: StripeClientStubs;
+    let count = 0;
+
+    beforeEach(() => {
+      stripe = stubStripeClient();
+      stripe.paymentIntentsCancel.resolves({ status: 'canceled' });
+    });
+
+    afterEach(() => {
+      stripe.factory.restore();
+    });
+
+    async function createIntent(): Promise<StripePaymentIntent> {
+      count += 1;
+      return StripePaymentIntent.save({
+        stripeId: `pi_payout_${count}`, amount: DineroTransformer.Instance.from(2000),
+      } as StripePaymentIntent);
+    }
+
+    async function startDeposit(to: User): Promise<StripePaymentIntent> {
+      const stripePaymentIntent = await createIntent();
+      await StripeDeposit.save({ stripePaymentIntent, to } as StripeDeposit);
+      return stripePaymentIntent;
+    }
+
+    async function startPaymentLink(to: User): Promise<StripePaymentIntent> {
+      const intent = await createIntent();
+      const paymentRequest = await PaymentRequest.save(Object.assign(new PaymentRequest(), {
+        for: to, createdBy: to, amount: DineroTransformer.Instance.from(2000), expiresAt: new Date(Date.now() + 86400000),
+      }));
+      await PaymentRequestAttempt.save({ paymentRequestUuid: paymentRequest.id, paymentIntentId: intent.id });
+      return intent;
+    }
+
+    const create = (requester: User) => new PayoutRequestService()
+      .createPayoutRequest(getValidPayoutRequest(requester.id), requester);
+
+    async function expectNoRequest(requester: User) {
+      expect(await PayoutRequest.countBy({ requestedBy: { id: requester.id } })).to.equal(0);
+      expect((await User.findOneByOrFail({ id: requester.id })).active).to.be.true;
+    }
+
+    it('should be cancelled at Stripe when they are unpaid', async () => {
+      const requester = await memberWithBalance(500);
+      const intents = [await startDeposit(requester), await startPaymentLink(requester)];
+      stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+
+      const { amount } = await create(requester);
+
+      expect(amount.getAmount()).to.equal(500);
+      expect(stripe.paymentIntentsCancel.args.map(([id]) => id)).to.have.members(intents.map((i) => i.stripeId));
+      expect((await User.findOneByOrFail({ id: requester.id })).active).to.be.false;
+    });
+
+    ['processing', 'succeeded'].forEach((status) => {
+      it(`should refuse the request when one is ${status}, and leave the account active`, async () => {
+        const requester = await memberWithBalance(500);
+        await startDeposit(requester);
+        const paid = await startPaymentLink(requester);
+        stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+        stripe.paymentIntentsRetrieve.withArgs(paid.stripeId).resolves({ status });
+
+        const error = await create(requester).catch((e) => e);
+
+        expect(error).to.be.instanceOf(OpenDepositsError);
+        expect(error.paymentIntentIds).to.deep.equal([paid.id]);
+        expect(stripe.paymentIntentsCancel).to.not.have.been.called;
+        await expectNoRequest(requester);
+      });
+    });
+
+    it('should refuse the request when one starts between the Stripe call and the lock', async () => {
+      const requester = await memberWithBalance(500);
+      await startDeposit(requester);
+      stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+      let later: StripePaymentIntent;
+      stripe.paymentIntentsCancel.callsFake(async () => {
+        later = await startDeposit(requester);
+        return { status: 'canceled' };
+      });
+
+      const error = await create(requester).catch((e) => e);
+
+      expect(error).to.be.instanceOf(OpenDepositsError);
+      expect(error.paymentIntentIds).to.deep.equal([later.id]);
+      await expectNoRequest(requester);
+    });
+
+    it('should check the request again after the Stripe call', async () => {
+      const requester = await memberWithBalance(500);
+      await startDeposit(requester);
+      stripe.paymentIntentsRetrieve.resolves({ status: 'requires_payment_method' });
+      stripe.paymentIntentsCancel.callsFake(async () => {
+        await generateBalance(-500, requester.id);
+        return { status: 'canceled' };
+      });
+
+      await expect(create(requester)).to.eventually.be.rejectedWith(InsufficientBalanceError);
+      await expectNoRequest(requester);
+    });
+
+    it('should be left alone when something else refuses the request', async () => {
+      const withoutBalance = await memberWithBalance(0);
+      const organ = await memberWithBalance(500);
+      await User.update(organ.id, { type: UserType.ORGAN });
+      const { requester: waiting } = await memberWithRequest(500);
+      for (const [requester, error] of [
+        [withoutBalance, InsufficientBalanceError], [organ, InvalidInputError], [waiting, OpenPayoutRequestError],
+      ] as const) {
+        await startDeposit(requester);
+        await expect(create(requester)).to.eventually.be.rejectedWith(error);
+      }
+      expect(stripe.factory).to.not.have.been.called;
+    });
+
+    it('should not need Stripe when there are none', async () => {
+      await create(await memberWithBalance(500));
+      expect(stripe.factory).to.not.have.been.called;
     });
   });
 

@@ -65,7 +65,7 @@ import Config from '../config';
 import WithManager, { runInTransaction } from '../database/with-manager';
 import {
   ConflictError, InvalidInputError, InvalidStateTransitionError, NotFoundError, OpenDepositsError,
-  UnknownFinancialMutationCursorError,
+  OpenPayoutRequestError, UnknownFinancialMutationCursorError,
 } from '../errors';
 import { runInTransactionWithLockedUsers } from '../helpers/lock-users';
 import AuditService, { AuditActor, AuditFieldChange } from './audit-service';
@@ -481,13 +481,13 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Resolve open Stripe deposits and payment-link intents of the user before deleting
-   * them: unpaid intents are cancelled at Stripe, so they cannot credit the deleted
-   * account later.
+   * Resolve open Stripe deposits and payment-link intents of the user before deleting them or
+   * creating their payout request: unpaid intents are cancelled at Stripe, so they cannot credit
+   * the account later.
    *
-   * This talks to Stripe, so call it before opening the transaction that closes the user, then
-   * pass the returned IDs to {@link closeUser}.
-   * @param userId - The ID of the user that is about to be deleted.
+   * This talks to Stripe, so call it before opening the transaction that changes the user, then
+   * pass the returned IDs to {@link closeUser} or {@link assertNoOpenDeposits}.
+   * @param userId - The ID of the user whose deposits to resolve.
    * @throws OpenDepositsError if a deposit or payment-link intent to the user is processing or paid.
    * @returns The IDs of the open payment intents that can no longer credit the user.
    */
@@ -498,6 +498,19 @@ export default class UserService extends WithManager {
     const payable = await new StripeService(this.manager).cancelOpenPaymentIntents(openIntents);
     if (payable.length > 0) throw new OpenDepositsError(payable.map((intent) => intent.id));
     return openIntents.map((intent) => intent.id);
+  }
+
+  /**
+   * Check that no deposit or payment-link intent can still credit the user. Call it in a
+   * transaction with the user locked, so that none can start before the commit.
+   * @param userId - The user whose intents to check.
+   * @param resolvedIntentIds - Open payment intents that {@link resolveOpenDeposits} resolved.
+   * @throws OpenDepositsError if any other intent is open, such as one started since.
+   */
+  public async assertNoOpenDeposits(userId: number, resolvedIntentIds: number[]): Promise<void> {
+    const unresolved = (await UserService.collectOpenIntents(userId, this.manager))
+      .filter((intent) => !resolvedIntentIds.includes(intent.id));
+    if (unresolved.length > 0) throw new OpenDepositsError(unresolved.map((intent) => intent.id));
   }
 
   /**
@@ -580,10 +593,7 @@ export default class UserService extends WithManager {
         throw new ConflictError('Cannot delete user with non-zero balance.');
       }
 
-      const unresolved = (await UserService.collectOpenIntents(userId, manager))
-        .filter((intent) => !resolvedIntentIds.includes(intent.id));
-      if (unresolved.length > 0) throw new OpenDepositsError(unresolved.map((intent) => intent.id));
-
+      await this.assertNoOpenDeposits(userId, resolvedIntentIds);
       await new PayoutRequestService(manager).cancelOpenPayoutRequests(userId, actor);
       await manager.delete(NfcAuthenticator, userId);
     }
@@ -655,66 +665,79 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal.
+   * Apply the supplied account fields, including Wrapped cleanup on consent withdrawal. Nothing is
+   * written when no field differs.
    * @param userId - The user to update.
    * @param changes - The fields to update.
-   * @param actor - The user making the change, recorded in the audit log.
+   * @param actor - Who makes the change, recorded in the audit log.
+   * @throws OpenPayoutRequestError when this would make the user active while a payout request of
+   * theirs waits for a decision.
    */
   public async patchUser(
     userId: number,
-    changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent'>>,
-    actor: User,
+    changes: Partial<Pick<User, keyof UpdateUserRequest | 'expiryNotificationSent' | 'tosRequired'>>,
+    actor: AuditActor,
   ): Promise<void> {
     if (Object.keys(changes).length === 0) return;
     await runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
       const user = await manager.findOne(User, UserService.getOptions({
         id: userId, allowDeleted: true, allowPos: true,
       }));
+      if (!user) return;
+
+      if (changes.active && !user.active
+        && await new PayoutRequestService(manager).hasOpenPayoutRequest(userId)) {
+        throw new OpenPayoutRequestError(userId);
+      }
 
       const before: Record<string, unknown> = {};
       const after: Record<string, unknown> = {};
-      if (user) {
-        for (const [key, value] of Object.entries(changes)) {
-          if (value === undefined) continue;
-          before[key] = (user as unknown as Record<string, unknown>)[key];
-          after[key] = value;
-        }
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === undefined) continue;
+        before[key] = (user as unknown as Record<string, unknown>)[key];
+        after[key] = value;
       }
 
-      await manager.update(User, userId, changes);
       if (changes.extensiveDataProcessing === false) {
         await new WrappedService(manager).deleteWrappedForUser(userId);
       }
 
-      if (user) {
-        const diff = UserService.diffForAudit(before, after);
-        if (diff) {
-          await new AuditService(manager).log(actor, {
-            action: AuditAction.USER_UPDATE,
-            entityType: AuditEntityType.USER,
-            entityId: userId,
-            changes: diff,
-          });
-        }
-      }
+      const diff = UserService.diffForAudit(before, after);
+      if (!diff) return;
+      await manager.update(User, userId, after as typeof changes);
+      await new AuditService(manager).log(actor, {
+        action: AuditAction.USER_UPDATE,
+        entityType: AuditEntityType.USER,
+        entityId: userId,
+        changes: diff,
+      });
     });
   }
 
   /**
-   * Update a user and record the change.
+   * Update a user with the data of an outside source, such as GEWISDB, and make the account active.
+   * While a payout request of the user waits for a decision, `active` keeps its value and only the
+   * other fields change.
    * @param userId - The user to update.
-   * @param updateUserRequest - The fields to update.
-   * @param actor - The user making the change, recorded in the audit log.
+   * @param fields - The fields to update.
+   * @param actor - Who makes the change, recorded in the audit log.
+   * @returns The user as stored now, or undefined when they do not exist or are deleted.
    */
-  public async updateUser(userId: number, updateUserRequest: UpdateUserRequest, actor: User):
-  Promise<User | undefined> {
-    const user = await this.manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true }));
-    if (!user) return undefined;
-    const { expiryDate, ...fields } = updateUserRequest;
-    await this.patchUser(userId, {
-      ...fields, expiryDate: typeof expiryDate === 'string' ? new Date(expiryDate) : expiryDate,
-    }, actor);
-    return (await this.manager.findOne(User, UserService.getOptions({ id: userId, allowDeleted: true }))) ?? undefined;
+  public async updateAndActivate(
+    userId: number,
+    fields: Pick<UpdateUserRequest, 'firstName' | 'lastName' | 'email' | 'ofAge' | 'canGoIntoDebt'>
+    & Partial<Pick<User, 'tosRequired'>>,
+    actor: AuditActor,
+  ): Promise<User | undefined> {
+    return runInTransactionWithLockedUsers(this.manager, [userId], async (manager) => {
+      const user = await manager.findOne(User, UserService.getOptions({ id: userId }));
+      if (!user) return undefined;
+      const staysInactive = !user.active
+        && await new PayoutRequestService(manager).hasOpenPayoutRequest(userId);
+      await new UserService(manager)
+        .patchUser(userId, staysInactive ? fields : { ...fields, active: true }, actor);
+      return manager.findOne(User, UserService.getOptions({ id: userId }));
+    });
   }
 
   /**
@@ -871,20 +894,21 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Change a user's type and record it.
-   * @param user - The user to change.
+   * Change a user's type and record it. Only the columns that depend on the type are written, so an
+   * outdated `user` cannot undo other changes, such as becoming inactive for a payout request.
+   * @param user - The user to change. Its type and expiry are updated in place.
    * @param toType - The new user type.
    * @param actor - The user making the change, recorded in the audit log.
    */
   public async updateUserType(user: User, toType: UserType, actor: User) {
     const fromType = user.type;
+    const changes = {
+      type: toType,
+      ...(toType === UserType.MEMBER ? { expiryDate: null, expiryNotificationSent: false } : {}),
+    };
     await runInTransaction(this.manager, async (manager) => {
-      user.type = toType;
-      if (toType === UserType.MEMBER) {
-        user.expiryDate = null;
-        user.expiryNotificationSent = false;
-      }
-      await manager.save(user);
+      await manager.update(User, user.id, changes);
+      Object.assign(user, changes);
 
       let removedLocalAuthenticator = false;
       if (toType === UserType.MEMBER) {

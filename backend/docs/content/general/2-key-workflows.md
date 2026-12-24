@@ -228,11 +228,20 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 **Entities touched**
 - `PayoutRequest` and `PayoutRequestStatus` records
 - payout transfers (user → void) that move money out of the user account
+- `User.active` of the requester
+- unpaid `StripeDeposit` and payment request intents of the requester, which are cancelled at Stripe
+
+**The account while a request waits**
+- Creating a request makes the requester inactive in the same transaction, so they cannot buy. Only `active` changes; `canGoIntoDebt` and the NFC card stay as they are. `PayoutRequest.requesterWasActive` stores whether the account was active.
+- Nothing makes the account active before the request is handled. A GEWIS Web sign-in, the GEWISDB sync and the LDAP sync still update the other fields (`UserService.updateAndActivate`). `PATCH /users/:id` with `active: true` answers 409 `PAYOUT_REQUEST_OPEN`.
+- Denying or cancelling makes the account active again, but only if it was active before the request. If the membership ended or the account expired in the meantime, the nightly job makes it inactive again and sends its usual email.
+- After an approval the account stays inactive. A current member becomes active at the next GEWIS Web sign-in or GEWISDB sync. A local user stays inactive until an administrator changes that.
 
 **Critical checks**
 - the bank account number is a valid IBAN from any country supported by `validator`'s `isIBAN`, including its check digits
 - the bank account name is not blank and at most 255 characters
-- the requester is a member, local user or local admin; organs are paid out through seller payouts and invoice accounts are settled with invoices
+- the requester is a member or local user, otherwise 400 `INVALID_USER_TYPE`. An inactive local admin cannot sign in, so a request would lock them out. Organs are paid out through seller payouts and invoice accounts are settled with invoices.
+- no open top-ups: unpaid deposits and payment links of the requester are cancelled at Stripe. If one is processing or paid but not credited yet, the answer is 409 `DEPOSIT_PENDING` and the account stays active. A cancellation cannot be undone, so the order is: check the user type, the waiting request and the balance; cancel at Stripe, outside the transaction; lock the user and check everything again, also for a payment that started in between.
 - a new request is refused while one is waiting for a decision, whoever creates it; a second one answers 409 `OPEN_REQUEST_EXISTS`. After an approval, denial or cancellation a new one is allowed.
 - the balance is above zero at request time and at approval time, otherwise 409 `INSUFFICIENT_BALANCE`
 - an approval pays out the exact balance at that moment, read with the user locked, so the balance is zero afterwards. If it is not the `amount` that the treasurer sent, the answer is 409 `AMOUNT_CHANGED` and nothing changes. The order of the checks is: `INVALID_STATE_TRANSITION`, `USER_DELETED`, `INSUFFICIENT_BALANCE`, `AMOUNT_CHANGED`.
@@ -240,7 +249,7 @@ A `CREATED` invoice is rendered live and never stored. Sending, changing or dele
 - only admins can move a request to non-cancel states
 - only the requesting user can cancel their own request
 - only an `APPROVED` request has a PDF, because the PDF states that the money was paid out; any other state answers `409`
-- account closure: `UserService.closeUser` cancels the open requests of a user it deletes, in the same transaction. Approving a request of a deleted user answers 409 `USER_DELETED`, also when a late deposit credited the account. Denying it is still possible.
+- account closure: `UserService.closeUser` cancels the open requests of a user it deletes, in the same transaction, and the account stays inactive. Approving a request of a deleted user answers 409 `USER_DELETED`, also when a late deposit credited the account. Denying it is still possible.
 - every status in `GET /payout-requests/:id` names who set it in `changedBy`. It is absent when a sync deleted the requester, or for older statuses that are not in the audit log.
 
 ## Fine round (debt warnings and fines)

@@ -19,7 +19,7 @@
  */
 
 import WithManager from '../../../src/database/with-manager';
-import User, { UserType } from '../../../src/entity/user/user';
+import User, { PayoutRequestUserTypes, UserType } from '../../../src/entity/user/user';
 import PayoutRequest from '../../../src/entity/transactions/payout/payout-request';
 import Transfer from '../../../src/entity/transactions/transfer';
 import DineroTransformer from '../../../src/entity/transformer/dinero-transformer';
@@ -29,8 +29,9 @@ import dinero from 'dinero.js';
 export default class PayoutRequestSeeder extends WithManager {
   /**
    * Creates a single payout request for dev seeding.
-   * The member requests money back to their bank account. Pass an admin to also
-   * approve the request, which settles it with a linked transfer.
+   * The member requests money back to their bank account, which makes them inactive while the
+   * request waits. Pass an admin to also approve the request, which settles it with a linked
+   * transfer and leaves the member as they are.
    *
    * @param member - The MEMBER user who requests the payout.
    * @param amountInCents - The stored amount in cents (defaults to EUR 10.00). For an approved request
@@ -44,6 +45,7 @@ export default class PayoutRequestSeeder extends WithManager {
       amount,
       bankAccountNumber: 'NL00TEST0000000000',
       bankAccountName: `${member.firstName} ${member.lastName}`,
+      requesterWasActive: member.active,
     });
 
     const saved = await this.manager.save(PayoutRequest, payoutRequest);
@@ -68,6 +70,9 @@ export default class PayoutRequestSeeder extends WithManager {
       saved.approvedBy = approvedBy;
       transfer.payoutRequest = saved;
       saved.transfer = transfer;
+    } else {
+      await this.manager.update(User, member.id, { active: false });
+      member.active = false;
     }
 
     await this.manager.save(PayoutRequestStatus, statuses);
@@ -77,6 +82,12 @@ export default class PayoutRequestSeeder extends WithManager {
     return saved;
   }
 
+  /**
+   * Creates three payout requests for every user of a type that can request a payout: one without a
+   * status, one that waits and one that is handled. The users stay active, like the requesters of
+   * requests from before a request made them inactive.
+   * @param users - The possible requesters. The local admins among them approve the requests.
+   */
   public async seed(users: User[]): Promise<{
     payoutRequests: PayoutRequest[], payoutRequestTransfers: Transfer[],
   }> {
@@ -86,11 +97,13 @@ export default class PayoutRequestSeeder extends WithManager {
     const admins = users.filter((u) => u.type === UserType.LOCAL_ADMIN);
     admins.push(undefined);
 
+    const requesters = users.filter((u) => PayoutRequestUserTypes.includes(u.type));
+
     const totalNrOfStatuses = 3;
     let finalState = 0;
 
-    for (let i = 0; i < users.length * 3; i += 1) {
-      const requestedBy = users[Math.floor(i / totalNrOfStatuses)];
+    for (let i = 0; i < requesters.length * totalNrOfStatuses; i += 1) {
+      const requestedBy = requesters[Math.floor(i / totalNrOfStatuses)];
       const amount = DineroTransformer.Instance.from(3900);
       const newPayoutReq = Object.assign(new PayoutRequest(), {
         requestedBy,

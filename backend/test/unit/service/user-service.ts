@@ -1593,7 +1593,7 @@ describe('UserService', async (): Promise<void> => {
     });
   });
 
-  describe('updateUser', () => {
+  describe('patchUser', () => {
     it('should record an update with the caller as actor and skip unchanged updates', async () => {
       const actor = ctx.users[0];
       const user = await User.save(Object.assign(new User(), {
@@ -1604,7 +1604,7 @@ describe('UserService', async (): Promise<void> => {
         tosRequired: false,
       } as User));
       try {
-        await new UserService().updateUser(user.id, { firstName: 'Changed' }, actor);
+        await new UserService().patchUser(user.id, { firstName: 'Changed' }, actor);
 
         const filter = {
           action: AuditAction.USER_UPDATE,
@@ -1618,10 +1618,10 @@ describe('UserService', async (): Promise<void> => {
           firstName: { changed: true },
         });
 
-        await new UserService().updateUser(user.id, { firstName: 'Changed' }, actor);
+        await new UserService().patchUser(user.id, { firstName: 'Changed' }, actor);
         expect(await AuditLogEntry.count({ where: filter })).to.equal(1);
 
-        await new UserService().updateUser(user.id, {
+        await new UserService().patchUser(user.id, {
           lastName: 'Secretname', nickname: 'Secretnick', email: 'secret@example.com', canGoIntoDebt: !user.canGoIntoDebt,
         }, actor);
         const [entry] = await AuditLogEntry.find({ where: filter, order: { id: 'DESC' } });
@@ -1645,20 +1645,19 @@ describe('UserService', async (): Promise<void> => {
         active: true,
       };
 
-      const result = await new UserService().updateUser(user.id, updateData, ctx.users[0]);
-
-      expect(result.firstName).to.equal('Updated');
-      expect(result.lastName).to.equal('Name');
-      expect(result.nickname).to.equal('UpdatedNick');
-      expect(result.active).to.be.true;
+      await new UserService().patchUser(user.id, updateData, ctx.users[0]);
 
       const updatedUser = await User.findOne({ where: { id: user.id } });
-      expect(updatedUser.firstName).to.equal('Updated');
+      expect(updatedUser).to.deep.include(updateData);
     });
 
-    it('should return undefined for non-existent user', async () => {
-      const result = await new UserService().updateUser(999999, { firstName: 'Test' }, ctx.users[0]);
-      expect(result).to.be.undefined;
+    it('should be a no-op when called with an empty changes object', async () => {
+      const user = ctx.users[0];
+      await expect(new UserService().patchUser(user.id, {}, ctx.users[0])).to.be.fulfilled;
+    });
+
+    it('should write nothing for a non-existent user', async () => {
+      await new UserService().patchUser(999999, { firstName: 'Test' }, ctx.users[0]);
       expect(await AuditLogEntry.count({
         where: { action: AuditAction.USER_UPDATE, entityType: AuditEntityType.USER, entityId: '999999' },
       })).to.equal(0);
@@ -2374,13 +2373,6 @@ describe('UserService', async (): Promise<void> => {
         expect(user.expiryDate).to.be.null;
         expect(user.expiryNotificationSent).to.be.false;
       });
-    });
-  });
-
-  describe('patchUser', () => {
-    it('should be a no-op when called with an empty changes object', async () => {
-      const user = ctx.users[0];
-      await expect(new UserService().patchUser(user.id, {}, ctx.users[0])).to.be.fulfilled;
     });
   });
 });

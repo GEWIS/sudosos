@@ -5100,6 +5100,7 @@ export const PayoutRequestErrorResponseCodeEnum = {
     UserDeleted: 'USER_DELETED',
     OpenRequestExists: 'OPEN_REQUEST_EXISTS',
     InsufficientBalance: 'INSUFFICIENT_BALANCE',
+    DepositPending: 'DEPOSIT_PENDING',
     AmountChanged: 'AMOUNT_CHANGED',
     ForbiddenStateChange: 'FORBIDDEN_STATE_CHANGE',
     InvalidStateTransition: 'INVALID_STATE_TRANSITION',
@@ -9114,6 +9115,7 @@ export const UserErrorResponseCodeEnum = {
     InvalidExpiryDate: 'INVALID_EXPIRY_DATE',
     CannotDeleteSelf: 'CANNOT_DELETE_SELF',
     NonZeroBalance: 'NON_ZERO_BALANCE',
+    PayoutRequestOpen: 'PAYOUT_REQUEST_OPEN',
     UserNotDeleted: 'USER_NOT_DELETED',
     NoFines: 'NO_FINES',
     InvalidWaiveAmount: 'INVALID_WAIVE_AMOUNT',
@@ -21071,7 +21073,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
     return {
         /**
          * 
-         * @summary Approve a payout request and pay out the full balance of the requester
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
          * @param {number} id The ID of the payout request object that should be approved
          * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
@@ -21115,7 +21117,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Cancel a payout request
+         * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
          * @param {number} id The ID of the payout request object that should be cancelled
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21153,7 +21155,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Create a new payout request for the full balance of the user
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21193,7 +21195,7 @@ export const PayoutRequestsApiAxiosParamCreator = function (configuration?: Conf
         },
         /**
          * 
-         * @summary Deny a payout request
+         * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
          * @param {number} id The ID of the payout request object that should be denied
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21390,7 +21392,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Approve a payout request and pay out the full balance of the requester
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
          * @param {number} id The ID of the payout request object that should be approved
          * @param {ApprovePayoutRequestRequest} approvePayoutRequestRequest The amount that the approver saw
          * @param {*} [options] Override http request option.
@@ -21404,7 +21406,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Cancel a payout request
+         * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
          * @param {number} id The ID of the payout request object that should be cancelled
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21417,7 +21419,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Create a new payout request for the full balance of the user
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
          * @param {PayoutRequestRequest} payoutRequestRequest New payout request
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21430,7 +21432,7 @@ export const PayoutRequestsApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Deny a payout request
+         * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
          * @param {number} id The ID of the payout request object that should be denied
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21498,7 +21500,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
     return {
         /**
          * 
-         * @summary Approve a payout request and pay out the full balance of the requester
+         * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
          * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21508,7 +21510,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Cancel a payout request
+         * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
          * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21518,7 +21520,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Create a new payout request for the full balance of the user
+         * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
          * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21528,7 +21530,7 @@ export const PayoutRequestsApiFactory = function (configuration?: Configuration,
         },
         /**
          * 
-         * @summary Deny a payout request
+         * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
          * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -21725,7 +21727,7 @@ export interface PayoutRequestsApiGetSinglePayoutRequestRequest {
 export class PayoutRequestsApi extends BaseAPI {
     /**
      * 
-     * @summary Approve a payout request and pay out the full balance of the requester
+     * @summary Approve a payout request and pay out the full balance of the requester, whose account stays inactive
      * @param {PayoutRequestsApiApprovePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21737,7 +21739,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Cancel a payout request
+     * @summary Cancel a payout request. The requester becomes active again if the request made them inactive.
      * @param {PayoutRequestsApiCancelPayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21749,7 +21751,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Create a new payout request for the full balance of the user
+     * @summary Create a new payout request for the full balance of the user. The account becomes inactive until the request is denied or cancelled, and unpaid top-ups and payment links are cancelled.
      * @param {PayoutRequestsApiCreatePayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -21761,7 +21763,7 @@ export class PayoutRequestsApi extends BaseAPI {
 
     /**
      * 
-     * @summary Deny a payout request
+     * @summary Deny a payout request. The requester becomes active again if the request made them inactive.
      * @param {PayoutRequestsApiDenyPayoutRequestRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

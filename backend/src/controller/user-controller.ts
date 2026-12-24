@@ -96,7 +96,7 @@ import { reportPDFhelper } from '../helpers/express-pdf';
 import { getRequestBody } from '../helpers/request-body';
 import {
   ConflictError, InvalidInputError, InvalidStateTransitionError, isRbacAssignmentError, NotFoundError, OpenDepositsError,
-  PdfError, ReportedRecordError, UnknownFinancialMutationCursorError,
+  OpenPayoutRequestError, PdfError, ReportedRecordError, UnknownFinancialMutationCursorError,
 } from '../errors';
 import { WaiveFinesRequest } from './request/debtor-request';
 import Dinero from 'dinero.js';
@@ -1032,7 +1032,7 @@ export default class UserController extends BaseController {
    * @return {UserResponse} 200 - New user
    * @return {UserErrorResponse} 400 - Bad request
    * @return {UserErrorResponse} 404 - User not found
-   * @return {UserErrorResponse} 409 - Email already in use by another local account
+   * @return {UserErrorResponse} 409 - Email already in use by another local account (`EMAIL_ALREADY_IN_USE`), or `active: true` while a payout request of the user waits for a decision (`PAYOUT_REQUEST_OPEN`)
    * @return {InternalServerErrorResponse} 500 - Internal server error
    */
   public async updateUser(req: RequestWithToken, res: Response): Promise<void> {
@@ -1092,6 +1092,10 @@ export default class UserController extends BaseController {
       await this.hideForbiddenEmails(req, UserController.getRelation(req), [response]);
       res.status(200).json(response);
     } catch (error) {
+      if (error instanceof OpenPayoutRequestError) {
+        sendError<UserErrorResponse>(res, 409, 'PAYOUT_REQUEST_OPEN', 'Cannot make a user active while their payout request is open.');
+        return;
+      }
       this.logger.error('user.update.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
