@@ -4,14 +4,10 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import en from '../locales/en.json';
-import nl from '../locales/nl.json';
 import { DateRangeFields } from './DateRangeFields';
 
-const i18n = createSudososI18n({
-  en: { 'transactions-transfers': en },
-  nl: { 'transactions-transfers': nl },
-});
+const filters = { since: 'From', until: 'Until', periodReversed: 'From must be on or before Until.' };
+const i18n = createSudososI18n({ en: { period: filters }, nl: { period: filters } });
 
 interface Period {
   since?: string;
@@ -26,6 +22,7 @@ function Harness({ initial }: { initial: Period }) {
   const [period, setPeriod] = useState(initial);
   return (
     <DateRangeFields
+      keyPrefix="period"
       onChange={(patch) => {
         onChange(patch);
         setPeriod((current) => ({ ...current, ...patch }));
@@ -100,6 +97,13 @@ describe('DateRangeFields', () => {
     await type(field('From'), '');
     expect(onChange).toHaveBeenLastCalledWith({ since: undefined });
     expect(field('Until').value).toBe('15/11/2026');
+  });
+
+  it('shows an exact instant as its Dutch day', async () => {
+    await render({ since: '2026-09-30T22:30:00.000Z', until: '2026-10-22T10:00:01.000Z' });
+    expect(field('From').value).toBe('01/10/2026');
+    expect(field('Until').value).toBe('22/10/2026');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('explains a reversed period without rewriting it, and accepts a single day', async () => {

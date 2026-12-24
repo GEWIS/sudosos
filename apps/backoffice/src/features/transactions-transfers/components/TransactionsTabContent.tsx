@@ -23,6 +23,7 @@ import { Search } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
+import { DateRangeFields } from '../../../lib/DateRangeFields';
 import { formatDateTime, searchRecord, userFullName } from '../hooks/format.pure';
 import {
   hasActiveTransactionFilters,
@@ -30,7 +31,6 @@ import {
   type TransactionsTransfersSearch,
 } from '../hooks/searchParams.pure';
 import { AccountPicker } from './AccountPicker';
-import { DateRangeFields } from './DateRangeFields';
 import { BUYER_ACCOUNT_TYPES, TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 
 export type TransactionsListState = 'loading' | 'error' | 'loaded';
@@ -253,6 +253,7 @@ export function TransactionsTabContent({
             data-testid="transactions-filters-row"
           >
             <DateRangeFields
+              keyPrefix="transactions-transfers.filters"
               onChange={(patch) => onSearchChange({ ...patch, page: 1 })}
               since={search.since}
               until={search.until}

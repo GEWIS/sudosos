@@ -222,6 +222,33 @@ describe('transactions-transfers views', () => {
     return container.querySelector('nav[aria-label="Breadcrumb"]')?.textContent;
   }
 
+  it('keeps the way back to the page that linked here while filters change', async () => {
+    mocks.useSession.mockReturnValue({ organs: [], can: () => true });
+    const router = await renderAt('/transactions-transfers');
+    const overview = { label: 'Financial overview', to: '/transactions-transfers', search: { tab: 'transactions' } };
+    await act(async () => {
+      await router.navigate({
+        to: '/transactions-transfers',
+        search: { tab: 'transfers', since: '2026-09-30T10:00:00.000Z', until: '2026-10-22T10:00:01.000Z' } as never,
+        state: { breadcrumbTrail: [overview] },
+      });
+    });
+    const back = () => container.querySelector('nav[aria-label="Breadcrumb"] a');
+    expect(back()?.textContent).toBe('Financial overview');
+    expect(container.querySelector('[data-testid="transfers-exact-period"]')?.textContent).toContain('Exactly');
+    expect(mocks.useTransfers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fromDate: '2026-09-30T10:00:00.000Z', tillDate: '2026-10-22T10:00:01.000Z' }),
+      true,
+    );
+
+    const deposits = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('[data-testid="transfers-category-filter"] button'),
+    )[1]!;
+    await act(async () => deposits.click());
+    expect(router.state.location.search).toMatchObject({ category: 'deposit' });
+    expect(back()?.textContent).toBe('Financial overview');
+  });
+
   it('narrow Transaction-only role sees only transaction filters and disables other lookups', async () => {
     mocks.useSession.mockReturnValue({
       organs: [],

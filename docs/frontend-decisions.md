@@ -27,7 +27,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **No implicit `all` on the request side.** The backend's `RoleManager.can()` adds `all` to the requested relations before querying; the client does not. A caller names every relation it accepts, while a granted `all` satisfies any of them (`rbac.ts`).
 - **No wildcards besides attributes.** `RoleManager.can()` matches `action`, `entity` and `relation` exactly, so a stored `*` there grants nothing; the client does the same. Only `"*"` in `attributes` means every field. Tests use the real `Super admin` grants from `@sudosos/api/testing` instead of a fake `*:*:*` grant, so they cannot pass on access the backend would refuse (`rbac.ts`, `testing.ts`).
 - **Role names carry no semantics.** `flattenPermissions` discards role identity and flattens `rolesWithPermissions` into `(action, relation, resource, attributes)` entries, so UI code must never branch on a role name such as `SudoSOS - Admin`; roles without permissions flatten to nothing (`session-state.ts`).
-- **Backoffice entry is the exact union of slice predicates, not an `organ`/`all` scan.** Every regular `User` holds `get:all:VatGroup:*` and `authenticate:organ:User:pointOfSale`, and every `AuthorizedBuyer` holds `create:all:Transaction:*` and `create:all:StripeDeposit:*` (`backend/src/rbac/default-roles.ts`). Scanning for any `organ` or `all` grant would expose the backoffice to all members, so `canOpenBackoffice` evaluates the exact union of the twelve slice predicates (`backoffice-access.ts`).
+- **Backoffice entry is the exact union of slice predicates, not an `organ`/`all` scan.** Every regular `User` holds `get:all:VatGroup:*` and `authenticate:organ:User:pointOfSale`, and every `AuthorizedBuyer` holds `create:all:Transaction:*` and `create:all:StripeDeposit:*` (`backend/src/rbac/default-roles.ts`). Scanning for any `organ` or `all` grant would expose the backoffice to all members, so `canOpenBackoffice` evaluates the exact union of the thirteen slice predicates (`backoffice-access.ts`).
 
 ## Terms of Service (`packages/api`, `packages/auth`)
 
@@ -67,6 +67,11 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **User sync keeps its run controls above the results and puts the dry-run rules in a dialog.** The source selector and `Run preview` sit in a compact card directly above the result summary so the action stays next to its output, while the longer classification explanation opens from `How this works`, keeping the results table on one page (`apps/backoffice/src/features/operations/components/UserSyncContent.tsx`).
 - **User sync is gated behind a WIP frame until the backend supports long-running tasks.** Running the full sync for roughly 3,000 members exceeds the HTTP request timeout, so `UserSyncView` keeps the preview in an inert, greyed-out frame and shows a warning linking [PR #54](https://github.com/GEWIS/sudosos/pull/54) (`apps/backoffice/src/features/operations/views/UserSyncView.tsx`).
 - **The backoffice sidebar never makes a page taller.** A full admin menu is about 845px high, so it made every shorter page scroll. The desktop sidebar has `contain-size`: it takes the height of the page next to it and scrolls its own menu when that is too short (`apps/backoffice/src/layouts/BackofficeLayout.tsx`).
+
+## Periods (`apps/backoffice`)
+
+- **A transfer dated at midnight belongs to the day before.** A seller payout is dated exactly at the end of the window it covers, so June's payout reads 1 July 00:00. Transfer periods therefore start and end 1 ms after Dutch midnight. Purchases keep plain midnight bounds (`transferPeriodBounds` and `dateRangeBounds` in `lib/period.pure.ts`).
+- **The transfers tab also takes an instant as `since` and `until`,** so another page can link to a stretch that starts or ends in the middle of a day. The date fields show its Dutch day and the summary line shows the exact times (`TransfersTabContent.tsx`).
 
 ## Points of sale (`apps/backoffice`, `packages/api`)
 

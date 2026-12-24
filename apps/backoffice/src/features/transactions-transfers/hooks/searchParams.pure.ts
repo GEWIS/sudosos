@@ -1,4 +1,5 @@
 import type { CanCheck } from '@sudosos/api';
+import { dateRangeBounds, parsePeriodEdge, transferPeriodBounds } from '../../../lib/period.pure';
 
 export type TransactionsTransfersTab = 'transactions' | 'transfers';
 
@@ -39,8 +40,6 @@ export interface TransactionsTransfersSearch {
   to?: number;
 }
 
-export const AMSTERDAM_TIME_ZONE = 'Europe/Amsterdam';
-
 function isPositiveInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
@@ -54,23 +53,6 @@ function parsePositiveInt(value: unknown): number | undefined {
   return undefined;
 }
 
-function validDateParts(year: number, month: number, day: number): boolean {
-  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
-function parseLocalDate(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) return undefined;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  return validDateParts(year, month, day) ? `${match[1]}-${match[2]}-${match[3]}` : undefined;
-}
-
 function isTransferCategory(value: unknown): value is TransferCategoryFilter {
   return typeof value === 'string' && (TRANSFER_CATEGORY_FILTERS as readonly string[]).includes(value);
 }
@@ -80,8 +62,8 @@ export function parseTransactionsTransfersSearch(raw: Record<string, unknown>): 
   return {
     tab,
     page: parsePositiveInt(raw.page) ?? 1,
-    since: parseLocalDate(raw.since),
-    until: parseLocalDate(raw.until),
+    since: parsePeriodEdge(raw.since),
+    until: parsePeriodEdge(raw.until),
     buyer: parsePositiveInt(raw.buyer),
     seller: parsePositiveInt(raw.seller),
     cashier: parsePositiveInt(raw.cashier),
@@ -132,61 +114,6 @@ export function resolveTransactionsTransfersTab(
   return tabs[0] ?? null;
 }
 
-function timeZoneOffsetMs(date: Date, timeZone: string): number {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  const parts = formatter.formatToParts(date);
-  const value = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value ?? '0');
-  const asUtc = Date.UTC(
-    value('year'),
-    value('month') - 1,
-    value('day'),
-    value('hour'),
-    value('minute'),
-    value('second'),
-  );
-  return asUtc - date.getTime();
-}
-
-export function amsterdamDayStartIso(dateValue: string): string | undefined {
-  const valid = parseLocalDate(dateValue);
-  if (!valid) return undefined;
-  const [year, month, day] = valid.split('-').map(Number) as [number, number, number];
-  const utcMidnight = Date.UTC(year, month - 1, day, 0, 0, 0, 0);
-  let offset = timeZoneOffsetMs(new Date(utcMidnight), AMSTERDAM_TIME_ZONE);
-  let instant = utcMidnight - offset;
-  const corrected = timeZoneOffsetMs(new Date(instant), AMSTERDAM_TIME_ZONE);
-  if (corrected !== offset) instant = utcMidnight - corrected;
-  offset = corrected;
-  return new Date(instant).toISOString();
-}
-
-function addOneLocalDate(dateValue: string): string | undefined {
-  const valid = parseLocalDate(dateValue);
-  if (!valid) return undefined;
-  const [year, month, day] = valid.split('-').map(Number) as [number, number, number];
-  const next = new Date(Date.UTC(year, month - 1, day + 1));
-  const nextYear = next.getUTCFullYear();
-  const nextMonth = String(next.getUTCMonth() + 1).padStart(2, '0');
-  const nextDay = String(next.getUTCDate()).padStart(2, '0');
-  return `${nextYear}-${nextMonth}-${nextDay}`;
-}
-
-export function dateRangeBounds(since?: string, until?: string): { fromDate?: string; tillDate?: string } {
-  const fromDate = since ? amsterdamDayStartIso(since) : undefined;
-  const untilNext = until ? addOneLocalDate(until) : undefined;
-  const tillDate = untilNext ? amsterdamDayStartIso(untilNext) : undefined;
-  return { fromDate, tillDate };
-}
-
 export interface TransactionsListQuery {
   page: number;
   pageSize?: number;
@@ -228,7 +155,7 @@ export interface TransfersListQuery {
 }
 
 export function toTransfersListQuery(search: TransactionsTransfersSearch): TransfersListQuery {
-  const range = dateRangeBounds(search.since, search.until);
+  const range = transferPeriodBounds(search.since, search.until);
   return {
     page: search.page,
     category: search.category,
@@ -245,7 +172,7 @@ export function toTransferSummaryQuery(search: TransactionsTransfersSearch): {
   fromDate?: string;
   tillDate?: string;
 } {
-  const range = dateRangeBounds(search.since, search.until);
+  const range = transferPeriodBounds(search.since, search.until);
   return {
     fromId: search.from,
     toId: search.to,
