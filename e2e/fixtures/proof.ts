@@ -60,7 +60,7 @@ export async function saveProof(
     selectors.length > 0
       ? await page.evaluate((targetSelectors) => {
           const bg = document.documentElement.classList.contains('dark') ? '#27272a' : '#e4e4e7';
-          return `${targetSelectors.join(', ')} { color: transparent !important; background-color: ${bg} !important; border-radius: 4px !important; }`;
+          return `${targetSelectors.join(', ')} { color: transparent !important; background-color: ${bg} !important; border-radius: 4px !important; } ${targetSelectors.map((selector) => `${selector} svg`).join(', ')} { visibility: hidden !important; }`;
         }, selectors)
       : undefined;
   const styleOptions = screenshotStyle ? { style: screenshotStyle } : {};

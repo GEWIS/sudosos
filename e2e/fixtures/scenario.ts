@@ -746,6 +746,26 @@ export const scenario = {
     return runScenario<InspectedPosResult>(['inspect-pos', '--pos-id', String(posId)]);
   },
 
+  deletePos(posId: number) {
+    return runScenario<{ ok: true; posId: number }>(['delete-pos', '--pos-id', String(posId)]);
+  },
+
+  arrangeTillToken(params: { posId: number; expiresInDays?: number }) {
+    const args = ['arrange-till-token', '--pos-id', String(params.posId)];
+    if (params.expiresInDays !== undefined) {
+      args.push('--expires-in-days', String(params.expiresInDays));
+    }
+    return runScenario<ArrangedTillTokenResult>(args);
+  },
+
+  expireTillPairing(sessionId: string) {
+    return runScenario<TillPairingResult>(['expire-till-pairing', '--session-id', sessionId]);
+  },
+
+  inspectTillPairing(sessionId: string) {
+    return runScenario<TillPairingResult>(['inspect-till-pairing', '--session-id', sessionId]);
+  },
+
   arrangeInvoiceSale(params: {
     buyerEmail: string;
     items: ReadonlyArray<{ rate: number; priceCents: number; qty?: number; name?: string }>;
@@ -1033,6 +1053,25 @@ export interface InspectedPosResult {
     containerIds: number[];
     cashierRoles: string[];
     auditActions: string[];
+  };
+}
+
+export interface ArrangedTillTokenResult {
+  ok: true;
+  posId: number;
+  posUserId: number;
+  token: string;
+}
+
+export interface TillPairingResult {
+  ok: true;
+  session: {
+    sessionId: string;
+    status: 'PENDING' | 'APPROVED' | 'EXPIRED' | 'CLOSED';
+    failedAttempts: number;
+    pointOfSaleId: number | null;
+    approvedById: number | null;
+    expiresAt: string;
   };
 }
 
