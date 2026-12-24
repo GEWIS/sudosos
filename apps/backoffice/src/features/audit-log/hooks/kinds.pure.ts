@@ -1,0 +1,106 @@
+import type { AuditLogAction, AuditLogEntityType } from '@sudosos/api';
+
+export type AuditKind = AuditLogEntityType;
+export type AuditAction = AuditLogAction;
+
+export const KIND_OF_ACTION: Readonly<Record<AuditAction, AuditKind>> = {
+  'invoice.create': 'Invoice',
+  'invoice.update': 'Invoice',
+  'invoice.delete': 'Invoice',
+  'invoice_user.update': 'InvoiceUser',
+  'invoice_user.delete': 'InvoiceUser',
+  'seller_payout.create': 'SellerPayout',
+  'seller_payout.update': 'SellerPayout',
+  'seller_payout.delete': 'SellerPayout',
+  'payout_request.create': 'PayoutRequest',
+  'payout_request.update_status': 'PayoutRequest',
+  'write_off.create': 'WriteOff',
+  'transaction.update': 'Transaction',
+  'transaction.delete': 'Transaction',
+  'transfer.create': 'Transfer',
+  'transfer.delete': 'Transfer',
+  'product.create': 'Product',
+  'product.update': 'Product',
+  'product.delete': 'Product',
+  'product_category.create': 'ProductCategory',
+  'product_category.update': 'ProductCategory',
+  'product_category.delete': 'ProductCategory',
+  'container.create': 'Container',
+  'container.update': 'Container',
+  'container.delete': 'Container',
+  'vat_group.create': 'VatGroup',
+  'vat_group.update': 'VatGroup',
+  'point_of_sale.create': 'PointOfSale',
+  'point_of_sale.update': 'PointOfSale',
+  'point_of_sale.unpair': 'PointOfSale',
+  'point_of_sale.delete': 'PointOfSale',
+  'point_of_sale.pair': 'PointOfSale',
+  'fine.handout': 'FineHandoutEvent',
+  'fine.delete': 'Fine',
+  'fine.delete_handout': 'FineHandoutEvent',
+  'fine.waive': 'UserFineGroup',
+  'fine_report.create': 'FineReport',
+  'fine_report.update': 'FineReport',
+  'fine_report.delete': 'FineReport',
+  'inactive_administrative_cost_report.create': 'InactiveAdministrativeCostReport',
+  'inactive_administrative_cost_report.update': 'InactiveAdministrativeCostReport',
+  'inactive_administrative_cost_report.delete': 'InactiveAdministrativeCostReport',
+  'payment_request.create': 'PaymentRequest',
+  'payment_request.cancel': 'PaymentRequest',
+  'payment_request.mark_fulfilled': 'PaymentRequest',
+  'inactive_administrative_cost.create': 'InactiveAdministrativeCost',
+  'inactive_administrative_cost.delete': 'InactiveAdministrativeCost',
+  'role.create': 'Role',
+  'role.update': 'Role',
+  'role.delete': 'Role',
+  'role.add_permissions': 'Role',
+  'role.delete_permission': 'Role',
+  'role.assign': 'Role',
+  'role.unassign': 'Role',
+  'user.create': 'User',
+  'user.update': 'User',
+  'user.update_type': 'User',
+  'user.delete': 'User',
+  'user.reopen': 'User',
+  'user.set_authenticator': 'User',
+  'user.delete_authenticator': 'User',
+  'user.request_password_reset': 'User',
+  'user.reset_password': 'User',
+  'user.accept_tos': 'User',
+  'user.update_settings': 'User',
+  'user.update_notification_preference': 'User',
+  'user.compute_wrapped': 'User',
+  'organ.update_settings': 'User',
+  'organ.update_members': 'User',
+  'server_setting.update': 'ServerSetting',
+  'banner.create': 'Banner',
+  'banner.update': 'Banner',
+  'banner.delete': 'Banner',
+  'terminal_payment.create': 'TerminalPayment',
+  'terminal_payment.start': 'TerminalPayment',
+  'terminal_payment.decline': 'TerminalPayment',
+  'terminal_payment.cancel': 'TerminalPayment',
+  'terminal_payment.settle': 'TerminalPayment',
+  'stripe_deposit.create': 'StripeDeposit',
+  'stripe_deposit.cancel': 'StripeDeposit',
+  'stripe_deposit.settle': 'StripeDeposit',
+  'payment_request.start': 'PaymentRequest',
+  'payment_request.settle': 'PaymentRequest',
+  'payment_request.settle_refused': 'PaymentRequest',
+  'stripe_deposit.settle_failed': 'StripeDeposit',
+  'terminal_payment.settle_failed': 'TerminalPayment',
+  'payment_request.settle_failed': 'PaymentRequest',
+};
+
+export function isAuditAction(value: string): value is AuditAction {
+  return Object.hasOwn(KIND_OF_ACTION, value);
+}
+
+export const ALL_ACTIONS: readonly AuditAction[] = Object.keys(KIND_OF_ACTION).filter(isAuditAction);
+
+export const ALL_KINDS: readonly AuditKind[] = [...new Set(Object.values(KIND_OF_ACTION))];
+
+export function actionsOfKinds(kinds: readonly AuditKind[]): readonly AuditAction[] {
+  if (kinds.length === 0) return ALL_ACTIONS;
+  return ALL_ACTIONS.filter((action) => kinds.includes(KIND_OF_ACTION[action]));
+}
