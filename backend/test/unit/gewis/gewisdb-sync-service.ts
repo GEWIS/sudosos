@@ -27,6 +27,8 @@ import { expect } from 'chai';
 import { rootStubs } from '../../root-hooks';
 import MemberUser from '../../../src/entity/user/member-user';
 import User from '../../../src/entity/user/user';
+import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
+import AuthenticationService from '../../../src/service/authentication-service';
 import { inUserContext, UserFactory } from '../../helpers/user-factory';
 import ServerSettingsStore from '../../../src/server-settings/server-settings-store';
 import UserService from '../../../src/service/user-service';
@@ -359,6 +361,24 @@ describe('GewisDBSyncService', () => {
             expect(entry).to.not.be.null;
             expect(entry.systemActor).to.equal(SystemActor.GEWISDB_SYNC);
             expect(entry.changes).to.deep.equal({ type: 'MEMBER' });
+          },
+        );
+      });
+      it('should free the NFC card of the deleted user', async () => {
+        await serverSettingsStore.setSetting('allowGewisSyncDelete', true);
+        await inUserContext(
+          await (await UserFactory()).clone(2),
+          async (user: User, nextHolder: User) => {
+            const nfcCode = 'syncDeletedUserNfc';
+            const memberUser = await createMemberUser(user, user.id);
+            await NfcAuthenticator.save({ userId: user.id, nfcCode });
+
+            await syncService.down(memberUser.user);
+            expect(await NfcAuthenticator.existsBy({ userId: user.id })).to.be.false;
+
+            await new AuthenticationService()
+              .setUserAuthenticationNfc(nextHolder, nfcCode, NfcAuthenticator, nextHolder);
+            expect(await NfcAuthenticator.existsBy({ userId: nextHolder.id, nfcCode })).to.be.true;
           },
         );
       });

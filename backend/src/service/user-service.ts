@@ -498,9 +498,8 @@ export default class UserService extends WithManager {
   }
 
   /**
-   * Delete a user whose balance is zero: close the account and remove its NFC
-   * authenticator. Open Stripe deposits and payment-link intents are resolved first, then
-   * the user is locked for the rest of the work.
+   * Delete a user whose balance is zero. Open Stripe deposits and payment-link intents are
+   * resolved first, then the user is locked for the rest of the work.
    * @param userId - The user to delete.
    * @param actor - The user deleting the account, recorded in the audit log.
    * @throws NotFoundError when the user does not exist or is already deleted.
@@ -524,7 +523,6 @@ export default class UserService extends WithManager {
       if (!current) throw new NotFoundError(`User ${userId} does not exist.`);
 
       await new UserService(manager).closeUser(userId, actor, true, resolvedIntentIds);
-      await manager.delete(NfcAuthenticator, userId);
       await new AuditService(manager).log(actor, {
         action: AuditAction.USER_DELETE,
         entityType: AuditEntityType.USER,
@@ -546,7 +544,8 @@ export default class UserService extends WithManager {
    * until it commits.
    *
    * Deleting also cancels the payout requests of the user that are still open, so none can be
-   * approved for the closed account.
+   * approved for the closed account. It also removes the user's NFC card, so the card can be
+   * linked to someone else.
    *
    * @param userId - The ID of the user to close the account for.
    * @param actor - Who closes the account, recorded on the payout requests it cancels. The caller
@@ -583,6 +582,7 @@ export default class UserService extends WithManager {
       if (unresolved.length > 0) throw new OpenDepositsError(unresolved.map((intent) => intent.id));
 
       await new PayoutRequestService(manager).cancelOpenPayoutRequests(userId, actor);
+      await manager.delete(NfcAuthenticator, userId);
     }
 
     user.deleted = deleted;
