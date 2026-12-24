@@ -15,6 +15,7 @@ import { readStoryGesture } from '../lib/story-gesture.pure';
 import { prefersReducedMotion } from '../lib/view-transitions';
 
 const DEFAULT_CARD_DURATION_MS = 8000;
+const CONTROLS_SELECTOR = '[data-story-controls]';
 const INTERACTIVE_SELECTOR = 'a, button, input, select, textarea, [data-story-interactive]';
 
 export interface StoryDeckCard {
@@ -117,6 +118,7 @@ export function StoryDeck({
   const stopped = paused || interacting;
   const isFirst = index === 0;
   const isLast = index === cards.length - 1;
+  const isAlone = cards.length === 1;
 
   function open(nextIndex: number) {
     if (nextIndex < 0 || nextIndex >= cards.length) return;
@@ -150,7 +152,9 @@ export function StoryDeck({
 
   function handlePointerDown(event: PointerEvent<HTMLElement>) {
     if (!event.isPrimary || event.button !== 0) return;
-    if (event.target instanceof Element && event.target.closest(INTERACTIVE_SELECTOR)) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(CONTROLS_SELECTOR)) return;
+    if (target?.closest(INTERACTIVE_SELECTOR)) {
       setInteracting(true);
       return;
     }
@@ -190,17 +194,23 @@ export function StoryDeck({
     <div
       aria-label={label}
       className={cn(
-        'relative isolate size-full overflow-hidden outline-none select-none [-webkit-touch-callout:none]',
+        'relative isolate size-full touch-pan-y overflow-hidden outline-none select-none [-webkit-touch-callout:none]',
         current.className,
         className,
       )}
       data-sudosos-story-deck=""
+      onPointerCancel={releasePress}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
       ref={rootRef}
       role="group"
       tabIndex={-1}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-end gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <div aria-hidden="true" className="flex w-full gap-1">
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-end gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]"
+        data-story-controls=""
+      >
+        <div aria-hidden="true" className={cn('flex w-full gap-1', isAlone && 'invisible')}>
           {cards.map((card, position) => (
             <span className="h-1 flex-1 overflow-hidden rounded-full bg-current/25" key={card.id}>
               {position === index && !isLast && !reducedMotion ? (
@@ -246,9 +256,6 @@ export function StoryDeck({
             onFocus={(event) => {
               if (event.target !== event.currentTarget) setInteracting(true);
             }}
-            onPointerCancel={releasePress}
-            onPointerDown={handlePointerDown}
-            onPointerUp={handlePointerUp}
             ref={isCurrent ? cardRef : undefined}
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a tall card scrolls, so the keyboard must be able to reach it
             tabIndex={isCurrent ? 0 : -1}
@@ -258,7 +265,13 @@ export function StoryDeck({
         );
       })}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div
+        className={cn(
+          'pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between px-4 pb-[max(1rem,env(safe-area-inset-bottom))]',
+          isAlone && 'hidden',
+        )}
+        data-story-controls=""
+      >
         <DeckButton aria-disabled={isFirst} aria-label={labels.previous} onClick={() => open(index - 1)}>
           <ChevronLeft aria-hidden="true" className="size-6" strokeWidth={2.75} />
         </DeckButton>
