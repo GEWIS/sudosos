@@ -39,6 +39,7 @@ import {
   sendError,
   TerminalPaymentErrorResponse,
 } from './response/error-response';
+import { InvalidStateTransitionError, NotFoundError } from '../errors';
 
 export default class TerminalPaymentController extends BaseController {
   private logger: Logger = log4js.getLogger('TerminalPaymentController');
@@ -290,16 +291,15 @@ export default class TerminalPaymentController extends BaseController {
    * @param {integer} id.path.required - The ID of the terminal payment
    * @return {TerminalPaymentResponse} 200 - Terminal Payment
    * @return {TerminalPaymentErrorResponse} 404 - TerminalPayment not found (`TERMINAL_PAYMENT_NOT_FOUND`)
-   * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment not created/processing/declined (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
+   * @return {TerminalPaymentErrorResponse} 409 - TerminalPayment cannot be cancelled because its state is not created/processing/declined, or because it was or is being charged; load the TerminalPayment to see its state (`TERMINAL_PAYMENT_NOT_CANCELLABLE`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   public async cancelTerminalPayment(req: RequestWithToken, res: Response): Promise<void> {
     this.logger.trace('terminal_payment.cancel', { id: req.params.id });
     const rawId = req.params.id;
+    const id = Number.parseInt(rawId, 10);
 
     try {
-      const id = Number.parseInt(rawId, 10);
-
       const service = new TerminalPaymentService();
       let terminalPayment = await service.getTerminalPayment(id);
 
@@ -325,6 +325,18 @@ export default class TerminalPaymentController extends BaseController {
       runInBackground(this.emitStateChange(id));
       res.status(200).json(response);
     } catch (error) {
+      if (error instanceof NotFoundError) {
+        sendError<TerminalPaymentErrorResponse>(
+          res, 404, 'TERMINAL_PAYMENT_NOT_FOUND', `Terminal Payment with ID "${id}" not found.`,
+        );
+        return;
+      }
+      if (error instanceof InvalidStateTransitionError) {
+        sendError<TerminalPaymentErrorResponse>(
+          res, 409, 'TERMINAL_PAYMENT_NOT_CANCELLABLE', error.message,
+        );
+        return;
+      }
       this.logger.error('terminal_payment.cancel.failed', error);
       sendError<InternalServerErrorResponse>(res, 500, 'INTERNAL_SERVER_ERROR', 'Internal server error.');
     }
