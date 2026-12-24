@@ -48,9 +48,10 @@
  *
  * POSs are soft-deleted via `deletedAt`; the rows remain so that historical
  * {@link transactions/sub-transactions!SubTransaction | SubTransaction} references stay valid.
- * Deleting a POS also soft-deletes its `user` and removes that user's API key, so tokens of the
- * POS stop working at once. Unpairing a POS keeps it, but increments `tokenVersion`, removes the
- * API key of its `user` and cancels pending QR sessions. Tokens of the POS and lesser tokens
+ * Deleting a POS also soft-deletes its `user`, removes that user's API key and closes its
+ * approved till pairing sessions, so tokens of the POS stop working at once. Unpairing a POS keeps
+ * it, but increments `tokenVersion`, removes the API key of its `user`, cancels pending QR
+ * sessions and closes approved till pairing sessions. Tokens of the POS and lesser tokens
  * scoped to it carry the version they were signed with, so they stop working at once.
  *
  * ### Checkout policy

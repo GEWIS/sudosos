@@ -27,7 +27,7 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 - the buyer is not a `POINT_OF_SALE` account, which has no balance. Only a terminal payment books a sale on one. Creating, validating and correcting a transaction answer `400 INVALID_TRANSACTION`
 - POS mode and cashier authorisation (`TransactionService.verifyPosAuthorization`)
 - POS token restrictions for “lesser” POS tokens (a token carrying `posId` must match the transaction's POS)
-- unpairing a point of sale (`POST /points-of-sale/:id/unpair`) keeps the point of sale, removes the API key of its `POINT_OF_SALE` user and cancels pending QR sessions. Its till token and lesser tokens scoped to it are refused with `401 INVALID_TOKEN`, also over WebSocket; tokens of other points of sale and ordinary user tokens keep working
+- unpairing a point of sale (`POST /points-of-sale/:id/unpair`) keeps the point of sale, removes the API key of its `POINT_OF_SALE` user, cancels pending QR sessions and closes approved till pairing sessions. Its till token and lesser tokens scoped to it are refused with `401 INVALID_TOKEN`, also over WebSocket; tokens of other points of sale and ordinary user tokens keep working
 
 **POS checkout policy**
 
@@ -37,6 +37,8 @@ This chapter shows how SudoSOS behaves in practice. It does not try to document 
 |---|---|---|---|
 | `true` | Self-service | The buyer authenticates at the POS (PIN, NFC, EAN or QR) and charges their own balance. An `AuthorizedBuyer` can charge another account with a token bound to that POS. | A self-purchase (`from = createdBy = caller`) passes. A non-self purchase requires a POS-bound token (`posId` equals the POS id) with `createdBy` equal to the caller, or the POS's dedicated `POINT_OF_SALE` account. Otherwise `TransactionService.verifyPosAuthorization` rejects it with `403 POS_REQUIRES_AUTHENTICATION`. |
 | `false` | Staffed (borrel mode) | An authorised cashier selects the buyer and rings up the purchase without the buyer authenticating. | A self-purchase (`from = createdBy = caller`) passes. For a non-self purchase, `createdBy`, and the caller when different, must pass `TransactionService.isAuthorizedForPos`: the POS owner, the POS's dedicated `POINT_OF_SALE` account, a member of the owning organ, or a holder of one of the POS's `cashierRoles` (when those include the default `Seller` role, any member of a non-deleted organ). Otherwise `403 NOT_POS_CASHIER`. |
+
+Pairing a till is separate from buyer sign-in. An unpaired till shows a code; an organ member confirms it in the wallet and the till claims its own `POINT_OF_SALE` token. See [Pairing a till](#pairing-a-till).
 
 - **Guest card-reader exception.** A visitor without a SudoSOS account can pay by card at a staffed till through the **Terminal Payment** flow. The sale is booked on the POS's dedicated `POINT_OF_SALE` account (`from` and `createdBy` are both that account). When the payment succeeds, the terminal payment creates a transfer from outside SudoSOS to that account for the same amount, so the transaction debit and transfer credit cancel out and the POS balance is unchanged.
 - **Current enforcement.** `POST /transactions` and `POST /transactions/validate` apply the matrix above (`POST /transactions/validate` only accepts full tokens; lesser `posId` tokens receive `403 LESSER_TOKEN_FORBIDDEN`), and `LOCAL_ADMIN` callers bypass `verifyPosAuthorization`. RBAC still applies first: by default `Buyer` may create `own` transactions and `AuthorizedBuyer` may create `all` transactions. `POST /terminal-payments` requires `create:own:TerminalPayment` (the `Point of Sale` role or an admin), rejects lesser `posId` tokens, and enforces the staffed guest card-reader exception: the POS must have `useAuthentication: false` (`403 POS_REQUIRES_AUTHENTICATION`), `from` must be that POS's own `POINT_OF_SALE` account (`400 UNSUPPORTED_USER_TYPE` or `400 INVALID_TERMINAL_PAYMENT`), and both `createdBy` and the authenticated caller must be authorised cashiers for that POS or `LOCAL_ADMIN` (`403 NOT_POS_CASHIER`).
@@ -57,6 +59,14 @@ flowchart TD
   Persist --> Response[Transaction_response]
   Response --> Client
 ```
+
+## Pairing a till
+
+A till without a token starts a pairing session with `POST /authentication/till-pairing/sessions`. The response holds the session ID, a device secret and a six-character code. The till shows the code, and `pairUrl` as a QR code. The code is not in `pairUrl`, so a forwarded link alone pairs nothing.
+
+The signed-in user picks the point of sale and confirms the code at `POST /authentication/till-pairing/confirm`. A user who owns the point of sale or is a member of its owning organ may confirm it; admins may confirm any. Approval extends the session by ten minutes and records `point_of_sale.pair` in the audit log.
+
+The till collects its `POINT_OF_SALE` token at `POST /authentication/till-pairing/sessions/:sessionId/claim` with the device secret. The user's token never reaches the till. A wrong code counts toward five attempts; the fifth closes the session. After approval the till may claim its token again with the same secret. Unpairing or deleting the point of sale closes approved sessions.
 
 ## Invoice
 

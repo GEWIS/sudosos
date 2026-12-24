@@ -56,6 +56,8 @@ import BalanceController from './controller/balance-controller';
 import RbacController from './controller/rbac-controller';
 import GewisAuthenticationController from './gewis/controller/gewis-authentication-controller';
 import AuthenticationQRController from './controller/authentication-qr-controller';
+import TillPairingController from './controller/till-pairing-controller';
+import TillPairingSecureController from './controller/till-pairing-secure-controller';
 import TransferController from './controller/transfer-controller';
 import PointOfSaleController from './controller/point-of-sale-controller';
 import ContainerController from './controller/container-controller';
@@ -209,6 +211,9 @@ function setupAuthentication(application: Application, options: BaseControllerOp
   application.app.use('/v1/authentication', new GewisAuthenticationController(
     options, tokenHandler, Config.get().gewis.gewiswebJwtSecret,
   ).getRouter());
+  application.app.use('/v1/authentication/till-pairing/sessions', new TillPairingController(
+    options, tokenHandler,
+  ).getRouter());
 
   // Requires a valid token on every route registered after this point.
   const tokenMiddleware = new TokenMiddleware({
@@ -245,6 +250,7 @@ function registerRoutes(app: express.Express, options: BaseControllerOptions, to
   app.use('/v1/rbac', new RbacController(options).getRouter());
   app.use('/v1/authentication', new AuthenticationSecureController(options, tokenHandler).getRouter());
   app.use('/v1/authentication/qr', new AuthenticationQRController(options, tokenHandler).getRouter());
+  app.use('/v1/authentication/till-pairing', new TillPairingSecureController(options).getRouter());
   app.use('/v1/authentication', new MemberAuthenticationSecureController(options, tokenHandler).getRouter());
   app.use('/v1/balances', new BalanceController(options).getRouter());
   app.use('/v1/banners', new BannerController(options).getRouter());

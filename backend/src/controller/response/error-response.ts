@@ -86,6 +86,21 @@ export type QRErrorResponse = ErrorResponse<
 >;
 
 /**
+ * @typedef {object} TillPairingErrorResponse
+ * @property {string} code.required - enum:INVALID_CODE,POS_NOT_FOUND,SESSION_NOT_FOUND,SESSION_ALREADY_APPROVED,SESSION_EXPIRED,SESSION_CLOSED,INVALID_DEVICE_SECRET - Reason the till pairing request was rejected
+ * @property {string} message.required - Human-readable error message
+ */
+export type TillPairingErrorResponse = ErrorResponse<
+| 'INVALID_CODE'
+| 'POS_NOT_FOUND'
+| 'SESSION_NOT_FOUND'
+| 'SESSION_ALREADY_APPROVED'
+| 'SESSION_EXPIRED'
+| 'SESSION_CLOSED'
+| 'INVALID_DEVICE_SECRET'
+>;
+
+/**
  * @typedef {object} TokenErrorResponse
  * @property {string} code.required - enum:MISSING_TOKEN,INVALID_TOKEN - Reason the JWT authorization header was rejected
  * @property {string} message.required - Human-readable error message

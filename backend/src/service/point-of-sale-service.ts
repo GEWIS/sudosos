@@ -56,6 +56,7 @@ import AuditService from './audit-service';
 import { AuditAction, AuditEntityType } from '../entity/audit/audit-log-entry';
 import ProductOrdering from '../entity/point-of-sale/product-ordering';
 import QRService from './qr-service';
+import TillPairingService from './till-pairing-service';
 import { currentRevisionSubQuery, nextRevision } from '../helpers/revisions';
 import { lockRows } from '../helpers/lock-users';
 import JsonWebToken from '../authentication/json-web-token';
@@ -485,8 +486,8 @@ export default class PointOfSaleService extends WithManager {
 
   /**
    * Ends all tokens of a point of sale without deleting it: increments its token version,
-   * removes the API key of its user and cancels its pending QR login sessions. Writes the
-   * audit entry in the same transaction.
+   * removes the API key of its user, cancels its pending QR login sessions and closes its
+   * approved till pairing sessions. Writes the audit entry in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param pointOfSaleId - The point of sale to unpair.
@@ -505,6 +506,7 @@ export default class PointOfSaleService extends WithManager {
       await m.increment(PointOfSale, { id: pointOfSaleId }, 'tokenVersion', 1);
       await new AuthenticationService(m).deleteKeyAuthenticator(pointOfSale.user.id, actor);
       await new QRService(m).cancelPendingSessions(pointOfSaleId);
+      await new TillPairingService(m).closeSessions(pointOfSaleId);
       await new AuditService(m).log(actor, {
         action: AuditAction.POINT_OF_SALE_UNPAIR,
         entityType: AuditEntityType.POINT_OF_SALE,
@@ -516,8 +518,8 @@ export default class PointOfSaleService extends WithManager {
   /**
    * (Soft) delete a point of sale, increment its token version and close the user it acts as.
    * That revokes the tokens of the point of sale and lesser tokens scoped to it at once. Its API
-   * key and product order are removed, and its open QR login sessions are cancelled. The audit
-   * entry is written in the same transaction.
+   * key and product order are removed, its open QR login sessions are cancelled and its approved
+   * till pairing sessions are closed. The audit entry is written in the same transaction.
    *
    * Runs in a database transaction, joining the transaction of the service's manager if there is one.
    * @param pointOfSaleId - The point of sale to delete
@@ -534,6 +536,7 @@ export default class PointOfSaleService extends WithManager {
         throw new NotFoundError('Point of sale not found');
       }
       await m.increment(PointOfSale, { id: pointOfSaleId }, 'tokenVersion', 1);
+      await new TillPairingService(m).closeSessions(pointOfSaleId);
       await m.softRemove(PointOfSale, pointOfSale);
 
       // Not UserService.closeUser: it checks the balance, which POS users do not have.
