@@ -266,6 +266,18 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A page number past the end shows the last page.** The count of the requested page decides which page is shown, so removing the last person on a page never leaves an empty table (`RolePeoplePanel.tsx`).
 - **One dialog per action.** When removing a permission or deleting a role would take away the admin's own access, the self-lockout warning replaces the remove copy, or is added to the delete body, and the confirm button reads "Remove my access". The lockout is computed when the dialog opens, so a destructive change never needs two confirms and the copy cannot change while the request runs (`RoleDetailView.tsx`, `RemovePermissionDialog.tsx`, `DeleteRoleDialog.tsx`).
 
+## Audit log (`apps/backoffice`, `packages/api`)
+
+- **The kind of an action is written down, not derived from its name.** `organ.update_members` is stored under `User` and `fine.waive` under `UserFineGroup`. `KIND_OF_ACTION` is a `Record` over the generated actions, so a new action breaks the typecheck until it has a kind (`features/audit-log/hooks/kinds.pure.ts`).
+- **A change is read by its shape, and only known options are translated.** One entry can mix shapes, and free text in it comes from people. Text only goes through the translations when the field and value are both in `CHANGE_OPTIONS`; anything else shows as it is stored (`features/audit-log/hooks/changes.pure.ts`). The history card of a transaction or transfer keeps its own list, because it looks up names for the few fields it can get.
+- **"Select all" puts every kind in the URL instead of clearing the filter,** so that one kind can be cleared again to leave it out. No kinds means no filter.
+- **Ticks made while a menu is open share one history entry.** The first tick adds it and the next ones replace it, so Back undoes the whole choice (`MultiSelectFilter.tsx`).
+- **Opening an entry replaces the URL.** `open=` survives Back from a product or account page, but Back never just closes an entry (`AuditLogView.tsx`).
+- **The actor of a `terminal_payment.*` entry is never a link.** It can be a till, the response does not say so, and `GET /users/:id` answers `404` for tills (`BE-audit-till-actor`, `hooks/entry.pure.ts`).
+- **The person filter asks nothing until someone types.** It needs one request for open and one for closed accounts, and most visits do not use it (`searchOnly` and `includeClosed` in `lib/AccountPicker.tsx`).
+- **A person opened from an entry keeps the name in that entry.** The name is held in memory, so a reload asks for the current one, or shows the account number when that is not allowed or not found (`AuditLogView.tsx`).
+- **The table is not a `DataTable`,** because each entry unfolds in a row of its own under it (`AuditLogTable.tsx`).
+
 ## UI (`packages/ui`)
 
 - **`Money`** stretches a generated space, so copying an amount adds no characters (`Money.tsx`).

@@ -3,7 +3,7 @@
 - **App:** `backoffice`
 - **Domain:** Operations (`operations`, order 6 in `backoffice/shell`)
 - **Wave:** `3`
-- **Status:** `Draft`
+- **Status:** `Approved`
 - **Baseline:** `next` (`4ba1ebfd`). Backend citations are relative to `backend/src/` unless noted.
 - **Backend controllers:** `controller/audit-controller.ts` (`GET /v1/audit-logs`), `controller/user-controller.ts` (`GET /v1/users`, `GET /v1/users/:id`, person filter only).
 - **Domain docs:** `backend/docs/content/general/3-system-architecture.md` (Audit log), module JSDoc in `entity/audit/audit-log-entry.ts`.
@@ -33,11 +33,11 @@ Two ways in: "what happened to this thing?" and "what did this person do?".
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] Someone with access finds out who changed an object and what it was before (`S1: the log shows who changed a price`)
-- [ ] They see everything one person did in a period, also when the account is closed (`S2: the log shows what one person did`)
-- [ ] They narrow a busy log down to the entries that matter (`S3: filters narrow down a busy log`)
-- [ ] They understand every kind of entry, also without details or with hidden personal data (`S4: every kind of entry is readable`)
-- [ ] Only people with the permission see the log (`S5: only permitted people see the log`)
+- [x] Someone with access finds out who changed an object and what it was before (`S1: the log shows who changed a price`)
+- [x] They see everything one person did in a period, also when the account is closed (`S2: the log shows what one person did`)
+- [x] They narrow a busy log down to the entries that matter (`S3: filters narrow down a busy log`)
+- [x] They understand every kind of entry, also without details or with hidden personal data (`S4: every kind of entry is readable`)
+- [x] Only people with the permission see the log (`S5: only permitted people see the log`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -64,15 +64,15 @@ Sidebar entry `"Audit log"` / `"Auditlog"` in the `operations` domain. Follows `
 - **Filters stay in view above the table,** each with its current value, plus `"Clear filters"`:
   - Period (`?since=`, `?until=`, the last day that counts), with `"Today"`, `"Last 7 days"` and `"Last 30 days"`.
   - Who (`?by=`): everyone, people, or automatic.
-  - Person (`?actor=`). Searches open and closed accounts, which takes two requests because `GET /users` returns one or the other.
+  - Person (`?actor=`). Searches open and closed accounts, which takes two requests because `GET /users` returns one or the other. Without access to users, an active person filter shows as a label that can be cleared.
   - Kinds (`?kind=`), several at once, with `"Select all"`. Leaving out card payments is: select all, then clear `"Terminal payment"`.
   - Actions (`?action=`), several at once, grouped by the chosen kinds.
   - Number (`?id=`), only with exactly one kind.
   - Changing the kinds clears actions that no longer fit and the number. Invalid values in the URL are dropped, because the backend answers them with `400`.
 - **Table:** time, who, what (the action in words), and the object with its number. 25 entries per page, with the total count.
 - **Object links** follow a rule per kind: only kinds with a page the viewer may open. The page itself handles an object that no longer exists. Kinds without a page show the number.
-- **An entry opens in place** and shows each field as `before → after`, as a plain value, as a list, or as `"Changed"`. Money shows as euros. Without details it says `"No details recorded"`. An unknown field, action or shape shows its raw name and value.
-- **From an entry:** `"All changes to this object"` sets the kind and number and clears the rest. `"All changes by this person"` shows only when the entry has an `actor`, and takes the name from the entry. On a reload the name comes from `GET /users/:id`, or stays `"Account 12"` when that is not allowed or not found.
+- **An entry opens in place** (`?open=`) and shows each field as `before → after`, as a plain value, as a list, or as `"Changed"`. Money shows as euros. Without details it says `"No details recorded"`. An unknown field, action or shape shows its raw name and value.
+- **From an entry:** `"All changes to this object"` sets the kind and number and clears the rest. `"All changes by this person"` clears the rest too. It shows only when the entry has an `actor`, and takes the name from the entry. On a reload the name comes from `GET /users/:id`, or stays `"Account 12"` when that is not allowed or not found.
 - **Who:** the name at the time, a link with `get:all:User`; the system's name with an `"Automatic"` badge; `"Removed account"` next to the name when the person is gone.
 
 ## 4. Acceptance Scenarios
@@ -128,7 +128,7 @@ Proof screenshots: S1 with an open entry (light and dark, `1280x800`), S3, and S
 - **`BE-audit-multi-filter` contract (PR #727):** `entityType` and `action` accept repeated values (one of these). One value keeps working, an unknown value answers `400`, and `entityId` is only accepted with exactly one `entityType`.
 - **`packages/api/src/backoffice-access.ts`:** new `canOpenAuditLog` (`get:all:AuditLog:*`), added to the capability union, with the row in `specs/backoffice/shell.md` §3.
 - **Pure logic (unit-tested):** the map from kind to actions, with a test that every generated action has a kind; formatting of a change by its shape, with the fallback for unknown ones; links from kind and id to a page; search params; the period (`tillDate` is exclusive, so the request sends the start of the next day in Dutch time).
-- **Shared code:** the change list of `features/transactions-transfers/components/HistoryCard.tsx`, `DateRangePicker` and `AccountPicker` move to `apps/backoffice/src/lib/`, because features may not import each other.
+- **Shared code:** `DateRangeFields` and `AccountPicker` move to `apps/backoffice/src/lib/`, because features may not import each other. `components/AuditChangeList.tsx` reads any change by its shape. `HistoryCard` in `transactions-transfers` keeps its own list, which looks up the names behind its ids.
 - **Client state:** TanStack Router search params only. No new `@sudosos/ui` primitives.
 - **Scenario CLI (`backend/cli/scenario/backoffice-audit-log.ts`):** `arrange-audit-entries` writes entries through `AuditService` with given actors, including system actors and a removed account, and dates them with `setCreatedAt`, because `AuditService.log` takes no time.
 
@@ -137,9 +137,9 @@ Proof screenshots: S1 with an open entry (light and dark, `1280x800`), S3, and S
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] `N1`-`N3` settled (2026-12-24).
 - [x] `BE-audit-multi-filter` merged on `develop` (PR #727), synced to `next` (PR #732), `@sudosos/api` regenerated. No backend blockers left.
-- [ ] Playwright specs cover `S1`-`S5` with ARIA handles under `NODE_ENV=test`.
-- [ ] Unit tests cover every `*.pure.ts` and the domain wrapper.
-- [ ] The page has loading, empty, failed and loaded stories, and a test that loading and loaded have the same size.
+- [x] Playwright specs cover `S1`-`S5` with ARIA handles under `NODE_ENV=test`.
+- [x] Unit tests cover every `*.pure.ts` and the domain wrapper.
+- [x] The page has loading, empty, failed and loaded stories, and a test that loading and loaded have the same size.
 - [ ] `pnpm check` and `pnpm verify backoffice/audit-log` pass, with proof in `e2e/proof/`.
 - [ ] Project #14 Draft card moved to `In Review`.
 
