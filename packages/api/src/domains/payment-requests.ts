@@ -40,6 +40,7 @@ const ERROR_CODES: Record<PaymentRequestErrorCode, true> = {
   REASON_REQUIRED: true,
   REASON_TOO_LONG: true,
   USER_DELETED: true,
+  USER_INACTIVE: true,
   PAYMENT_IN_PROGRESS: true,
 };
 

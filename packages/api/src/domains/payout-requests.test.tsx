@@ -10,13 +10,18 @@ import {
   getAllPayoutRequestsQueryKey,
   getAllProductsQueryKey,
   getAllTransfersQueryKey,
+  getAllUsersQueryKey,
   getBalanceIdQueryKey,
   getBalancesQueryKey,
+  getIndividualUserQueryKey,
   getSinglePayoutRequestQueryKey,
   getSingleTransferQueryKey,
   getTransferAggregateQueryKey,
   getTransferSummaryQueryKey,
   getUsersFinancialMutationsQueryKey,
+  getUsersPaymentRequestsQueryKey,
+  getUsersPayoutRequestsQueryKey,
+  getUsersProcessingDepositsQueryKey,
   getUsersTransfersQueryKey,
 } from '../generated/@tanstack/react-query.gen';
 import type { PayoutRequestRequest } from '../generated/types.gen';
@@ -29,6 +34,8 @@ import {
   createPayoutRequestOptions,
   denyPayoutRequestOptions,
   downloadPayoutRequestPdfOptions,
+  ownOpenPayoutRequestOptions,
+  ownPayoutRequestsOptions,
   PAYOUT_REQUESTS_PAGE_SIZE,
   payoutRequestDetailOptions,
   payoutRequestsListOptions,
@@ -37,15 +44,15 @@ import {
   useCreatePayoutRequest,
   useDenyPayoutRequest,
   useDownloadPayoutRequestPdf,
+  usePayoutPdf,
   usePayoutRequest,
   usePayoutRequestsList,
 } from './payout-requests';
 
 const draft: PayoutRequestRequest = {
   forId: 7,
-  amount: { amount: 2500, currency: 'EUR', precision: 2 },
   bankAccountName: 'B. van den Berg',
-  bankAccountNumber: 'NL22 ABNA 0528195913',
+  bankAccountNumber: 'NL22ABNA0528195913',
 };
 
 function stubFetch(handler: (url: URL, request: Request) => Response) {
@@ -173,11 +180,46 @@ describe('payout requests query options', () => {
   });
 });
 
+describe('own payout requests', () => {
+  const waiting = { id: 14, status: 'CREATED' };
+
+  it('reads one page of the own list from the path of the user', async () => {
+    const calls = stubFetch(() => Response.json({ _pagination: { take: 20, skip: 20, count: 21 }, records: [waiting] }));
+    const options = ownPayoutRequestsOptions(7, { page: 2 });
+    expect(options.staleTime).toBe(0);
+
+    await createSudososQueryClient().fetchQuery(options);
+
+    expect(calls[0]!.url.pathname).toBe('/users/7/payout-requests');
+    expect(calls[0]!.url.search).toBe('?take=20&skip=20');
+  });
+
+  it.each([
+    ['the waiting request', [waiting], waiting],
+    ['null when nothing waits', [], null],
+  ])('asks for a single waiting request and gives %s', async (_, records, expected) => {
+    const calls = stubFetch(() => Response.json({ _pagination: { take: 1, skip: 0, count: records.length }, records }));
+    const { select, ...options } = ownOpenPayoutRequestOptions(7);
+    expect(options.staleTime).toBe(0);
+
+    const page = await createSudososQueryClient().fetchQuery(options);
+
+    expect(calls[0]!.url.searchParams.getAll('status')).toEqual(['CREATED']);
+    expect(calls[0]!.url.searchParams.get('take')).toBe('1');
+    expect(select(page)).toEqual(expected);
+  });
+});
+
 describe('payout requests mutations and invalidation', () => {
   function seedKeys(client: QueryClient) {
     const keys = {
       list: getAllPayoutRequestsQueryKey({ query: { take: 20, skip: 0 } }),
       detail: getSinglePayoutRequestQueryKey({ path: { id: 14 } }),
+      ownList: getUsersPayoutRequestsQueryKey({ path: { id: 7 }, query: { take: 20, skip: 0 } }),
+      user: getIndividualUserQueryKey({ path: { id: 7 } }),
+      users: getAllUsersQueryKey(),
+      deposits: getUsersProcessingDepositsQueryKey({ path: { id: 7 } }),
+      paymentRequests: getUsersPaymentRequestsQueryKey({ path: { id: 7 } }),
       userBalance: getBalanceIdQueryKey({ path: { id: 7 } }),
       ownBalance: getBalancesQueryKey(),
       allBalances: getAllBalanceQueryKey(),
@@ -196,7 +238,15 @@ describe('payout requests mutations and invalidation', () => {
     return keys;
   }
 
-  it('invalidates payout list and detail on create', async () => {
+  function accountKeys(keys: ReturnType<typeof seedKeys>) {
+    return [keys.list, keys.detail, keys.ownList, keys.user, keys.users, keys.userBalance, keys.ownBalance];
+  }
+
+  function expectInvalidated(client: QueryClient, keys: QueryKey[], expected: boolean) {
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(expected);
+  }
+
+  it('refreshes the requests, the account, the balance and the payments that a create cancels', async () => {
     const calls = stubFetch(() => Response.json({ id: 14 }, { status: 201 }));
     const client = createSudososQueryClient();
     const keys = seedKeys(client);
@@ -205,10 +255,36 @@ describe('payout requests mutations and invalidation', () => {
 
     expect(calls[0]!.method).toBe('POST');
     expect(calls[0]!.url.pathname).toBe('/payout-requests');
-    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(keys.userBalance)?.isInvalidated).toBe(false);
-    expect(client.getQueryState(keys.unrelated)?.isInvalidated).toBe(false);
+    expectInvalidated(client, [...accountKeys(keys), keys.deposits, keys.paymentRequests], true);
+    expectInvalidated(client, [keys.unrelated], false);
+  });
+
+  it.each([
+    [409, 'OPEN_REQUEST_EXISTS', true],
+    [409, 'DEPOSIT_PENDING', true],
+    [500, 'INTERNAL_SERVER_ERROR', true],
+    [400, 'VALIDATION_ERROR', false],
+  ])('after a create fails with %i %s, refreshes: %s', async (status, code, refreshed) => {
+    const calls = stubFetch(() => errorResponse(status, code));
+    const client = createSudososQueryClient();
+    const keys = seedKeys(client);
+
+    await expect(mutate(client, createPayoutRequestOptions(client), { body: draft })).rejects.toBeInstanceOf(ApiError);
+
+    expect(calls).toHaveLength(1);
+    expectInvalidated(client, accountKeys(keys), refreshed);
+  });
+
+  it('refreshes after a create whose answer was lost, without sending it again', async () => {
+    const send = vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')));
+    vi.stubGlobal('fetch', send);
+    const client = createSudososQueryClient();
+    const keys = seedKeys(client);
+
+    await expect(mutate(client, createPayoutRequestOptions(client), { body: draft })).rejects.toMatchObject({ status: 0 });
+
+    expect(send).toHaveBeenCalledOnce();
+    expectInvalidated(client, accountKeys(keys), true);
   });
 
   it('invalidates payout, balance, ledger, and transfer keys on approve', async () => {
@@ -216,13 +292,16 @@ describe('payout requests mutations and invalidation', () => {
     const client = createSudososQueryClient();
     const keys = seedKeys(client);
 
-    await mutate(client, approvePayoutRequestOptions(client, 14), {});
+    await mutate(client, approvePayoutRequestOptions(client, 14), { body: { amount: { amount: 2500, currency: 'EUR', precision: 2 } } });
 
     expect(calls[0]!.method).toBe('POST');
     expect(calls[0]!.url.pathname).toBe('/payout-requests/14/approve');
     const expectedInvalidated = [
       keys.list,
       keys.detail,
+      keys.ownList,
+      keys.user,
+      keys.users,
       keys.userBalance,
       keys.ownBalance,
       keys.allBalances,
@@ -245,7 +324,7 @@ describe('payout requests mutations and invalidation', () => {
     const client = createSudososQueryClient();
     const keys = seedKeys(client);
 
-    await expect(mutate(client, approvePayoutRequestOptions(client, 14), {})).rejects.toBeInstanceOf(
+    await expect(mutate(client, approvePayoutRequestOptions(client, 14), { body: { amount: { amount: 2500, currency: 'EUR', precision: 2 } } })).rejects.toBeInstanceOf(
       ApiError,
     );
 
@@ -261,7 +340,7 @@ describe('payout requests mutations and invalidation', () => {
     const client = createSudososQueryClient();
     const keys = seedKeys(client);
 
-    await expect(mutate(client, approvePayoutRequestOptions(client, 14), {})).rejects.toBeInstanceOf(
+    await expect(mutate(client, approvePayoutRequestOptions(client, 14), { body: { amount: { amount: 2500, currency: 'EUR', precision: 2 } } })).rejects.toBeInstanceOf(
       ApiError,
     );
 
@@ -276,9 +355,7 @@ describe('payout requests mutations and invalidation', () => {
 
     await mutate(client, denyPayoutRequestOptions(client, 14), {});
     expect(calls[0]!.url.pathname).toBe('/payout-requests/14/deny');
-    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(keys.userBalance)?.isInvalidated).toBe(false);
+    expectInvalidated(client, accountKeys(keys), true);
 
     stubFetch(() => errorResponse(409, 'INVALID_STATE_TRANSITION'));
     const conflictClient = createSudososQueryClient();
@@ -305,8 +382,7 @@ describe('payout requests mutations and invalidation', () => {
 
     await mutate(client, cancelPayoutRequestOptions(client, 14), {});
     expect(calls[0]!.url.pathname).toBe('/payout-requests/14/cancel');
-    expect(client.getQueryState(keys.list)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(keys.detail)?.isInvalidated).toBe(true);
+    expectInvalidated(client, accountKeys(keys), true);
 
     stubFetch(() => errorResponse(409, 'INVALID_STATE_TRANSITION'));
     const conflictClient = createSudososQueryClient();
@@ -382,5 +458,42 @@ describe('payout requests React hooks', () => {
     act(() => {
       root.unmount();
     });
+  });
+
+  it('saves the PDF once per press, frees the previous file and reports a refusal', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const calls = stubFetch(() => (calls.length < 3 ? pdfResponse() : errorResponse(409, 'PAYOUT_REQUEST_NOT_APPROVED')));
+    let files = 0;
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:payout-${(files += 1)}`);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    const root = createRoot(document.createElement('div'));
+    let pdf!: ReturnType<typeof usePayoutPdf>;
+    function Probe() {
+      pdf = usePayoutPdf();
+      return null;
+    }
+    await act(async () =>
+      root.render(
+        <SudososApiProvider initialSession={null} queryClient={createSudososQueryClient()}>
+          <Probe />
+        </SudososApiProvider>,
+      ),
+    );
+
+    await act(async () => {
+      await Promise.all([pdf.download(14), pdf.download(14)]);
+    });
+    expect(saved).toEqual(['payout-request-14.pdf']);
+    await act(() => pdf.download(14));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(revoke).toHaveBeenCalledWith('blob:payout-1');
+    expect(pdf).toMatchObject({ pending: false, error: null });
+    await act(() => pdf.download(14));
+    expect(pdf).toMatchObject({ pending: false, error: 'notApproved' });
+    act(() => root.unmount());
   });
 });
