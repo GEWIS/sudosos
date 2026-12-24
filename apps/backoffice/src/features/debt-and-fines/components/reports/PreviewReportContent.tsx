@@ -111,6 +111,7 @@ export function PreviewReportContent({
             }
           >
             <DateField
+              data-proof-mask={draft.until === null ? '' : undefined}
               disabled={storing}
               max={isoToAmsterdamLocal(openedAt)}
               onValueChange={(until) => onDraftChange({ ...draft, until })}

@@ -151,7 +151,12 @@ function RoundPage(
       data-viewport-fit=""
     >
       <div className="grid shrink-0 gap-2">
-        <BackofficeBreadcrumb current={title} fallback={fallback} isLoading={!round} />
+        <BackofficeBreadcrumb
+          current={title}
+          fallback={fallback}
+          isLoading={!round}
+          proofMask
+        />
         <PageHeader
           actions={
             canDelete ? (
@@ -166,7 +171,13 @@ function RoundPage(
               </Button>
             ) : undefined
           }
-          title={title ?? t('fineRounds.detail.fallbackTitle')}
+          title={
+            title ? (
+              <span data-proof-mask="fixed">{title}</span>
+            ) : (
+              t('fineRounds.detail.fallbackTitle')
+            )
+          }
         />
       </div>
 
@@ -213,10 +224,20 @@ function RoundPage(
         <CardContent className="grid gap-4 p-6">
           <dl className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             <SummaryItem label={t('fineRounds.fields.createdAt')}>
-              {value(formatDateTime(round?.createdAt, i18n.language), 'w-36')}
+              {value(
+                <time dateTime={round?.createdAt}>
+                  {formatDateTime(round?.createdAt, i18n.language)}
+                </time>,
+                'w-36',
+              )}
             </SummaryItem>
             <SummaryItem label={t('fineRounds.fields.referenceDate')}>
-              {value(formatDateTime(round?.referenceDate, i18n.language), 'w-36')}
+              {value(
+                <time dateTime={round?.referenceDate}>
+                  {formatDateTime(round?.referenceDate, i18n.language)}
+                </time>,
+                'w-36',
+              )}
             </SummaryItem>
             <SummaryItem label={t('fineRounds.fields.createdBy')}>
               {value(round && formatUserName(round.createdBy), 'w-28')}

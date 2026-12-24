@@ -162,10 +162,12 @@ export class TillDriver {
     return this.text('This till is no longer paired.');
   }
 
-  public async expectCode({ code }: CreatedPairing): Promise<void> {
+  public async expectCode({ code, pairUrl }: CreatedPairing): Promise<void> {
+    const { host, pathname } = new URL(pairUrl);
     await expect(this.heading('Pair this till')).toBeVisible();
     await expect(this.qrCode()).toBeVisible();
     await expect(this.code()).toHaveText(displayedAs(code));
+    await expect(this.text(`No camera? Open ${host}${pathname}`)).toBeVisible();
   }
 
   public async storedToken(): Promise<StoredTillToken | null> {
@@ -183,7 +185,11 @@ export class TillDriver {
     await saveProof(this.page, name, {
       fullPage: false,
       scale: 'css',
-      maskSelectors: ['[data-testid="pairing-code"]', '[data-testid="pairing-qr"]'],
+      maskSelectors: [
+        '[data-testid="pairing-code"]',
+        '[data-testid="pairing-qr"]',
+        '[data-proof-mask]',
+      ],
     });
   }
 }

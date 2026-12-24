@@ -181,6 +181,10 @@ export class ActivityDriver extends WalletSessionDriver {
   }
 
   async proof(name: string, { currentWidthOnly = false } = {}) {
-    await saveProof(this.tab, name, { fullPage: false, phone: !currentWidthOnly });
+    await saveProof(this.tab, name, {
+      fullPage: false,
+      phone: !currentWidthOnly,
+      maskSelectors: ['[data-proof-mask]'],
+    });
   }
 }

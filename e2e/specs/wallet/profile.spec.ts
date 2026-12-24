@@ -276,7 +276,7 @@ test('S8: Withdrawing consent asks first, and giving it again does not', async (
   const keep = p.recordApiRequests();
   await p.consentSwitch().click();
   await expect(p.consentDialog()).toContainText('Your SudoSOS Wrapped will be deleted. You can turn this on again later.');
-  await p.proof('profile-s8-consent-confirm', { fullPage: false });
+  await p.proof('profile-s8-consent-confirm', { fullPage: false, maskTimestamps: true });
   await p.consentDialog().getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(p.consentDialog()).toHaveCount(0);
   await expect(p.consentSwitch()).toBeChecked();

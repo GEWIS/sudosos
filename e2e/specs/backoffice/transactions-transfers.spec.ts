@@ -700,7 +700,8 @@ test.describe('backoffice/transactions-transfers', () => {
     await driver.transferCheckbox(arranged.lastMonth.fineTransferId).click();
     await expect(driver.summaryLine()).toContainText('2 transfers');
     await expect(driver.summaryLine()).toContainText('€25.00');
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-transfers.png');
+    const maskSelectors = ['input[placeholder="dd/mm/yyyy"]'];
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-transfers.png', { maskSelectors });
     await driver.clearSelectionButton().click();
     await expect(driver.summaryLine()).toContainText('Total volume');
     await expect(driver.summaryLine()).toContainText('5 transfers');
@@ -724,7 +725,7 @@ test.describe('backoffice/transactions-transfers', () => {
     await expect(driver.summaryLine()).toContainText('Total volume');
     await expect(driver.summaryLine()).toContainText('1 transfer');
     await expect(driver.summaryLine()).toContainText('€20.00');
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-category.png');
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-category.png', { maskSelectors });
     await driver.transferLink(arranged.lastMonth.depositTransferId).click();
     await expect(driver.heading(`Transfer #${arranged.lastMonth.depositTransferId}`, { level: 1 })).toBeVisible();
     await expect(driver.main().getByTestId('transfer-source-card')).toContainText('Deposit');
