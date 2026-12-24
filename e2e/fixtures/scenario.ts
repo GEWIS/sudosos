@@ -818,11 +818,22 @@ export const scenario = {
     }>(['inspect-till-pair-audit', '--pos-id', String(posId)]);
   },
 
-  arrangeCheckout(params: { selfService?: boolean; earlierSales?: boolean } = {}) {
+  arrangeCheckout(
+    params: { selfService?: boolean; earlierSales?: boolean; lowBalance?: boolean } = {},
+  ) {
     const args = ['arrange-checkout'];
     if (params.selfService) args.push('--self-service');
     if (params.earlierSales) args.push('--earlier-sales');
+    if (params.lowBalance) args.push('--low-balance');
     return runScenario<ArrangedCheckoutResult>(args);
+  },
+
+  arrangeCheckoutMembers(params: { posId: number; keep: number; count: number; left?: number[] }) {
+    const { posId, keep, count, left = [] } = params;
+    const args = ['arrange-checkout-members'];
+    args.push('--pos-id', String(posId), '--keep', String(keep), '--count', String(count));
+    if (left.length > 0) args.push('--left', left.join(','));
+    return runScenario<{ ok: true }>(args);
   },
 
   arrangePosBanners(params: { prefix?: string } = {}) {

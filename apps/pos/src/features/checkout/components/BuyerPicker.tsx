@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { fullName, isRecent, mayBuy, saleAge } from '../hooks/buyers.pure';
 import type { Checkout } from '../hooks/useCheckout';
 import { AgeMark } from './AgeMark';
+import { focusWhileOpen } from './focus-while-open';
 
 const SKELETON_ROWS = 8;
 const MAX_SEARCH_LENGTH = 100;
@@ -15,14 +16,6 @@ export interface BuyerPickerProps extends ReturnType<typeof useBuyerSearch> {
   onSearch: (search: string) => void;
   onPick: Checkout['pickBuyer'];
   onClose: () => void;
-}
-
-function focusWhileOpen(field: HTMLInputElement) {
-  const before = document.activeElement;
-  field.focus();
-  return () => {
-    if (before instanceof HTMLElement) before.focus();
-  };
 }
 
 function LatestSale({

@@ -18,7 +18,7 @@ export type SaleStateEvent =
   | { type: 'tick' }
   | { type: 'send'; attempt: SaleAttempt }
   | { type: 'answer'; key: string; outcome: SaleOutcome; now: number }
-  | { type: 'signed-in' }
+  | { type: 'uncovered' }
   | { type: 'time'; now: number }
   | { type: 'stop-checking' }
   | { type: 'close' };
@@ -62,6 +62,15 @@ function afterTick(state: SaleState): SaleState {
   return { at: 'countdown', left: state.left === 3 ? 2 : 1 };
 }
 
+function afterCover(state: SaleState): SaleState {
+  if (state.at === 'checking' && state.signIn) return { ...state, signIn: false };
+  const waitedForPerson =
+    state.at === 'picking-cashier' ||
+    (state.at === 'refused' &&
+      ['sign-in', 'terms', 'not-cashier', 'maintenance'].includes(state.reason));
+  return waitedForPerson ? { at: 'ordering' } : state;
+}
+
 function maySend(state: SaleState): boolean {
   return state.at === 'picking-cashier' || (state.at === 'countdown' && state.left === 1);
 }
@@ -85,8 +94,8 @@ export function nextSaleState(
       return maySend(state) ? { at: 'recording', attempt: event.attempt } : state;
     case 'answer':
       return afterAnswer(state, event, selfService);
-    case 'signed-in':
-      return state.at === 'checking' && state.signIn ? { ...state, signIn: false } : state;
+    case 'uncovered':
+      return afterCover(state);
     case 'time':
       return selfService &&
         state.at === 'checking' &&

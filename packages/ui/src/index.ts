@@ -143,8 +143,10 @@ export {
   type TabsVariant,
 } from './components/Tabs';
 export { cn } from './lib/cn';
+export { useCountdown, useLatest, useRepeat } from './lib/use-countdown';
 export { useMediaQuery } from './lib/use-media-query';
 export { useRotationTimer } from './lib/use-rotation-timer';
+export { useSound } from './lib/use-sound';
 export { useNow, useToday } from './lib/use-today';
 export { useWindowKeys } from './lib/use-window-keys';
 export {

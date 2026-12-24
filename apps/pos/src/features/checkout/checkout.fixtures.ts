@@ -1,6 +1,7 @@
 import type {
   ContainerWithProductsResponse,
   DineroObject,
+  PointOfSaleAssociateUsersResponse,
   PointOfSaleWithContainersResponse,
   ProductResponse,
   UserSearchResponse,
@@ -99,5 +100,19 @@ export function foundBuyer(
       },
     }),
     ...overrides,
+  };
+}
+
+type Member = [id: number, firstName: string, lastName: string, index: number];
+type Cashier = [id: number, firstName: string, lastName: string];
+
+export function associates(
+  members: Member[],
+  cashiers: Cashier[] = [],
+): PointOfSaleAssociateUsersResponse {
+  return {
+    owner: { id: 900, firstName: 'Borrelcommissie', lastName: '' },
+    ownerMembers: members.map(([id, firstName, lastName, index]) => ({ id, firstName, lastName, index })),
+    cashiers: cashiers.map(([id, firstName, lastName]) => ({ id, firstName, lastName })),
   };
 }

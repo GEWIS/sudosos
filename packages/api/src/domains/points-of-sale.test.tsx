@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { MutationObserver, QueryObserver } from '@tanstack/react-query';
+import { MutationObserver, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +36,7 @@ import {
   usePointOfSaleAssociates,
   usePointOfSaleTransactions,
   usePointsOfSaleList,
+  useReloadPointOfSale,
   useUnpairPointOfSale,
   useUpdatePointOfSale,
 } from './points-of-sale';
@@ -264,5 +265,58 @@ describe('points of sale hooks', () => {
   it('keeps equal names in a stable order', () => {
     const named = (id: number) => ({ id, name: 'Bar' }) as ContainerResponse;
     expect(mergeAttachableContainers([named(9)], [named(3)]).map(({ id }) => id)).toEqual([3, 9]);
+  });
+});
+
+describe('useReloadPointOfSale', () => {
+  let root: Root;
+  let reload: () => Promise<PointOfSaleWithContainersResponse | null>;
+  const answers: Array<() => Response | Promise<Response>> = [];
+  const client = createSudososQueryClient();
+  const cached = () => client.getQueryData(getSinglePointOfSaleQueryKey({ path: { id: 4 } }));
+
+  beforeEach(() => {
+    configureApiClient({ baseUrl: 'http://api.test' });
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('fetch', vi.fn(async () => answers.shift()!()));
+    client.clear();
+    answers.length = 0;
+    function Probe() {
+      reload = useReloadPointOfSale(4);
+      return null;
+    }
+    root = createRoot(document.createElement('div'));
+    act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Probe />
+        </QueryClientProvider>,
+      ),
+    );
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
+  it('gives what the server has now, and not the answer to an older request', async () => {
+    let answerOld!: (response: Response) => void;
+    answers.push(
+      () => new Promise<Response>((resolve) => { answerOld = resolve; }),
+      () => Response.json({ id: 4, revision: 2 }),
+    );
+    const old = client.fetchQuery(pointOfSaleDetailOptions(4)).catch(() => undefined);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const fresh = reload();
+    await expect(fresh).resolves.toEqual({ id: 4, revision: 2 });
+    answerOld(Response.json({ id: 4, revision: 1 }));
+    await old;
+    expect(cached()).toEqual({ id: 4, revision: 2 });
+  });
+
+  it('gives nothing when loading fails', async () => {
+    answers.push(() => new Response(null, { status: 404 }));
+    await expect(reload()).resolves.toBeNull();
   });
 });

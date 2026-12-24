@@ -23,6 +23,7 @@ import dinero from 'dinero.js';
 import type { EntityManager } from 'typeorm';
 import Config from '../../src/config';
 import PinAuthenticator from '../../src/entity/authenticator/pin-authenticator';
+import PointOfSale from '../../src/entity/point-of-sale/point-of-sale';
 import ContainerRevision from '../../src/entity/container/container-revision';
 import Transaction from '../../src/entity/transactions/transaction';
 import MemberUser from '../../src/entity/user/member-user';
@@ -40,7 +41,7 @@ import TransferService from '../../src/service/transfer-service';
 import UserService, { AcceptTosResult } from '../../src/service/user-service';
 import { findOrCreateCatalogOrgan } from './backoffice-catalog';
 import {
-  emitJson, findScenarioActor, setCreatedAt, withBackend,
+  emitJson, findScenarioActor, patchUser, setCreatedAt, withBackend,
 } from './core';
 
 const PIN = '2468';
@@ -52,7 +53,7 @@ const PRODUCTS = [
   { key: 'blond', name: 'Blond', cents: 225, alcohol: 6.6, category: 'Beer' },
   { key: 'weizen', name: 'Weizen', cents: 200, alcohol: 5, category: 'Beer', featured: true },
   { key: 'bitterballen', name: 'Bitterballen', cents: 425, alcohol: 0, category: 'Snacks' },
-  { key: 'toastie', name: 'Toastie', cents: 250, alcohol: 0, category: 'Snacks' },
+  { key: 'toastie', name: 'Toastie', cents: 300, alcohol: 0, category: 'Snacks' },
 ] as const;
 
 type ProductKey = typeof PRODUCTS[number]['key'];
@@ -113,6 +114,27 @@ function requireTest(): void {
   }
 }
 
+async function acceptTerms(users: UserService, user: User): Promise<void> {
+  if (!user.tosRequired) return;
+  const version = await TermsOfServiceService.getCurrentVersion();
+  const result = await users.acceptToS(user.id, { version, extensiveDataProcessing: true });
+  if (result !== AcceptTosResult.SUCCESS) throw new Error(`Could not accept the terms for ${user.firstName} ${user.lastName}`);
+}
+
+/** Gives the member whose last name is their index, and creates them only once. */
+async function arrangeOrganMember(manager: EntityManager, index: number, actor: User): Promise<User> {
+  const email = `checkout-member-${index}@sudosos.test`;
+  const existing = await manager.findOne(User, { where: { email } });
+  if (existing) return existing;
+  const users = new UserService(manager);
+  const created = await users.createUser({
+    firstName: 'Member', lastName: `Number ${index}`, email, type: UserType.MEMBER, ofAge: true, canGoIntoDebt: true,
+  }, actor);
+  const user = await patchUser(manager, created.id, { active: true }, actor);
+  await acceptTerms(users, user);
+  return user;
+}
+
 async function arrangePerson(manager: EntityManager, key: string, till: string, person: Person): Promise<User> {
   const actor = await findScenarioActor(manager);
   const {
@@ -129,16 +151,12 @@ async function arrangePerson(manager: EntityManager, key: string, till: string, 
     ofAge,
     canGoIntoDebt,
   }, actor);
-  const user = await users.updateUser(created.id, { active }, actor);
+  const user = await patchUser(manager, created.id, { active }, actor);
   await new AuthenticationService(manager).setUserAuthenticationHash(user, PIN, PinAuthenticator, actor);
   await manager.save(Object.assign(new MemberUser(), {
     user, userId: user.id, memberId: memberNumberOf(user),
   }));
-  if (user.tosRequired && acceptsTerms) {
-    const version = await TermsOfServiceService.getCurrentVersion();
-    const result = await users.acceptToS(user.id, { version, extensiveDataProcessing: true });
-    if (result !== AcceptTosResult.SUCCESS) throw new Error(`Could not accept the terms for ${key}`);
-  }
+  if (acceptsTerms) await acceptTerms(users, user);
   if (balanceCents > 0) {
     await new TransferService(manager).createTransfer({
       fromId: undefined,
@@ -232,7 +250,8 @@ export function register(program: Command): void {
     .description('Create the point of sale, products, cashiers and buyers of the checkout stories, after a reset')
     .option('--self-service', 'The self-service till "Bar" instead of the staffed till "Borrel"', false)
     .option('--earlier-sales', 'Record sales of the last day, one of them at another point of sale', false)
-    .action(async (opts: { selfService: boolean; earlierSales: boolean }) => {
+    .option('--low-balance', 'Give Nora, who may not go into debt, EUR 2.60 instead of EUR 6', false)
+    .action(async (opts: { selfService: boolean; earlierSales: boolean; lowBalance: boolean }) => {
       requireTest();
       const till = opts.selfService ? 'Bar' : 'Borrel';
       emitJson(await withBackend(async ({ manager }) => {
@@ -240,7 +259,10 @@ export function register(program: Command): void {
         const owner = await findOrCreateCatalogOrgan(manager, `${till}commissie`, false, false);
         const cashiers = await arrangePeople(manager, till, CASHIERS);
         await new AuthenticationService(manager).setMemberAuthenticator(Object.values(cashiers), owner, admin);
-        const buyers = await arrangePeople(manager, till, BUYERS);
+        const buyers = await arrangePeople(manager, till, {
+          ...BUYERS,
+          nora: { ...BUYERS.nora, balanceCents: opts.lowBalance ? 260 : BUYERS.nora.balanceCents },
+        });
 
         const productIds = await arrangeProducts(manager, owner);
         const container = await new ContainerService(manager).createContainer({
@@ -285,6 +307,35 @@ export function register(program: Command): void {
           cashiers: describePeople(cashiers),
           buyers: describePeople(buyers),
         };
+      }));
+    });
+
+  program
+    .command('arrange-checkout-members')
+    .description('Fill the organ of a point of sale with members in order, then let some of them leave')
+    .requiredOption('--pos-id <id>', 'The staffed point of sale', (value) => parseInt(value, 10))
+    .requiredOption('--keep <id>', 'The member who comes last and can open the till', (value) => parseInt(value, 10))
+    .requiredOption('--count <count>', 'How many members the organ gets', (value) => parseInt(value, 10))
+    .option('--left <indexes>', 'The indexes of the members who leave, for example 4,9', '')
+    .action(async (opts: { posId: number; keep: number; count: number; left: string }) => {
+      requireTest();
+      const left = new Set(opts.left.split(',').filter(Boolean).map(Number));
+      emitJson(await withBackend(async ({ manager }) => {
+        const admin = await findScenarioActor(manager);
+        const { owner } = await manager.findOneOrFail(PointOfSale, {
+          where: { id: opts.posId }, relations: { owner: true },
+        });
+        const members: User[] = [];
+        for (let index = 0; index < opts.count - 1; index += 1) {
+          members.push(await arrangeOrganMember(manager, index, admin));
+        }
+        members.push(await manager.findOneOrFail(User, { where: { id: opts.keep } }));
+
+        const authentication = new AuthenticationService(manager);
+        await authentication.setMemberAuthenticator([], owner, admin);
+        await authentication.setMemberAuthenticator(members, owner, admin);
+        await authentication.setMemberAuthenticator(members.filter((_, index) => !left.has(index)), owner, admin);
+        return { ok: true };
       }));
     });
 }

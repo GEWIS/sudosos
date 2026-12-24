@@ -41,6 +41,10 @@ const states = {
   'checking, sign in': { at: 'checking', attempt, since: SINCE, signIn: true },
   recorded: { at: 'recorded', sale },
   refused: { at: 'refused', reason: 'insufficient-balance' },
+  'refused, sign in': { at: 'refused', reason: 'sign-in' },
+  'refused, terms': { at: 'refused', reason: 'terms' },
+  'refused, not a cashier': { at: 'refused', reason: 'not-cashier' },
+  'refused, maintenance': { at: 'refused', reason: 'maintenance' },
   unconfirmed: { at: 'unconfirmed' },
 } satisfies Record<string, SaleState>;
 
@@ -72,7 +76,7 @@ const events = {
   'other attempt no-answer': answer({ kind: 'no-answer' }, 'other'),
   'other attempt refused': refusal('insufficient-balance', 'other'),
   'other attempt sign-in': refusal('sign-in', 'other'),
-  'signed-in': { type: 'signed-in' },
+  uncovered: { type: 'uncovered' },
   'time, too early': { type: 'time', now: SINCE + 14_999 },
   'time, 15 s': { type: 'time', now: SINCE + 15_000 },
   'stop-checking': { type: 'stop-checking' },
@@ -99,7 +103,7 @@ const onEveryTill = {
   'countdown 3': { cancel: ordering, tick: { at: 'countdown', left: 2 } },
   'countdown 2': { cancel: ordering, tick: { at: 'countdown', left: 1 } },
   'countdown 1': { cancel: ordering, send: next },
-  'picking-cashier': { cancel: ordering, send: next },
+  'picking-cashier': { cancel: ordering, send: next, uncovered: ordering },
   recording: {
     ...finalAnswers,
     'no-answer': { at: 'checking', attempt, since: LATER, signIn: false },
@@ -108,9 +112,13 @@ const onEveryTill = {
     maintenance: refused('maintenance'),
   },
   checking: finalAnswers,
-  'checking, sign in': { ...finalAnswers, 'signed-in': states.checking },
+  'checking, sign in': { ...finalAnswers, uncovered: states.checking },
   recorded: { close: ordering },
   refused: { close: ordering },
+  'refused, sign in': { close: ordering, uncovered: ordering },
+  'refused, terms': { close: ordering, uncovered: ordering },
+  'refused, not a cashier': { close: ordering, uncovered: ordering },
+  'refused, maintenance': { close: ordering, uncovered: ordering },
   unconfirmed: { close: ordering },
 } satisfies Changes;
 
@@ -118,6 +126,10 @@ const staffed: Changes = {
   ...onEveryTill,
   ordering: { checkout: { at: 'picking-cashier' } },
   refused: { ...onEveryTill.refused, checkout: { at: 'picking-cashier' } },
+  'refused, sign in': { ...onEveryTill['refused, sign in'], checkout: { at: 'picking-cashier' } },
+  'refused, terms': { ...onEveryTill['refused, terms'], checkout: { at: 'picking-cashier' } },
+  'refused, not a cashier': { ...onEveryTill['refused, not a cashier'], checkout: { at: 'picking-cashier' } },
+  'refused, maintenance': { ...onEveryTill['refused, maintenance'], checkout: { at: 'picking-cashier' } },
   checking: {
     ...onEveryTill.checking,
     'sign-in': states['checking, sign in'],
@@ -131,6 +143,10 @@ const selfService: Changes = {
   ...onEveryTill,
   ordering: { checkout: { at: 'countdown', left: 3 } },
   refused: { ...onEveryTill.refused, checkout: { at: 'countdown', left: 3 } },
+  'refused, sign in': { ...onEveryTill['refused, sign in'], checkout: { at: 'countdown', left: 3 } },
+  'refused, terms': { ...onEveryTill['refused, terms'], checkout: { at: 'countdown', left: 3 } },
+  'refused, not a cashier': { ...onEveryTill['refused, not a cashier'], checkout: { at: 'countdown', left: 3 } },
+  'refused, maintenance': { ...onEveryTill['refused, maintenance'], checkout: { at: 'countdown', left: 3 } },
   checking: { ...onEveryTill.checking, 'time, 15 s': { at: 'unconfirmed' } },
   'checking, sign in': {
     ...onEveryTill['checking, sign in'],
@@ -171,7 +187,7 @@ describe('nextSaleState over a whole sale', () => {
       send,
       events['no-answer'],
       events['sign-in'],
-      events['signed-in'],
+      events.uncovered,
     );
     expect(state).toEqual({ at: 'checking', attempt, since: LATER, signIn: false });
     expect(state.at === 'checking' && state.attempt).toBe(attempt);

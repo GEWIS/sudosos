@@ -24,6 +24,8 @@ vi.mock('@sudosos/api', async (original) => ({
   usePosSales: () => ({ sales: [], failed: false, live: true, updatedAt: 0, add: () => undefined }),
   useBuyerSales: () => ({ sales: [], failed: false }),
   useTillBuyer: api.buyer,
+  useReloadPointOfSale: () => vi.fn(),
+  useRecordSale: () => vi.fn(),
   useBuyerSearch: api.search,
 }));
 

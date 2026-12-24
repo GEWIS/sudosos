@@ -3,21 +3,23 @@ import {
   usePosSales,
   useTill,
   useTillBuyer,
-  useTillWork,
   type PosSale,
   type TillPerson,
 } from '@sudosos/api';
-import { useRotationTimer } from '@sudosos/ui';
-import { useRef, useState } from 'react';
+import { useLatest, useRotationTimer } from '@sudosos/ui';
+import { useState } from 'react';
 import type { TillWorkspaceProps } from '../../../layouts/workspace';
 import { fullName } from './buyers.pure';
 import { cartTotalCents, decrementCartLine, type CartLine } from './cart.pure';
+import { emptyDraft, isRunning, mayChangeOrder } from './draft.pure';
 import { panelOf, type OrderPanel } from './order-panel.pure';
 import { addProduct, leftToSpendCents, type Order } from './order.pure';
 import { categoriesOf, visibleProducts, type ProductFilter } from './products.pure';
-import { nextSaleState, type SaleState, type SaleStateEvent } from './sale-state.pure';
+import { nextSaleState, type SaleState } from './sale-state.pure';
+import { useDraft } from './useDraft';
+import { useSale } from './useSale';
 
-const REFUSAL_MS = 5_000;
+const MESSAGE_MS = 5_000;
 
 export interface Buyer {
   id: number;
@@ -45,19 +47,12 @@ export interface TooExpensive {
   leftCents: number;
 }
 
-interface Draft {
-  order: Order;
-  sale: SaleState;
-}
-
-const emptyDraft: Draft = { order: { pointOfSale: null, lines: [] }, sale: { at: 'ordering' } };
-
 function buyerFrom({ user }: TillPerson): PickedBuyer {
   return { id: user.id, name: fullName(user), locked: false };
 }
 
-function mayChangeOrder({ at }: SaleState): boolean {
-  return at === 'ordering' || at === 'refused';
+function orderingAfter(sale: SaleState): SaleState {
+  return nextSaleState(sale, { type: 'close' }, false);
 }
 
 export function useCheckout({
@@ -66,20 +61,18 @@ export function useCheckout({
 }: Pick<TillWorkspaceProps, 'pointOfSale' | 'person'>) {
   const selfService = current.useAuthentication;
   const { work } = useTill();
-  const setWork = useTillWork();
-
-  const [draft, setDraft] = useState(emptyDraft);
-  const latestRef = useRef(draft);
   const [picked, setPicked] = useState<PickedBuyer | null>(null);
   const [filter, setFilter] = useState<ProductFilter>({ categoryId: null, search: '' });
   const [tooExpensive, setTooExpensive] = useState<TooExpensive | null>(null);
+  const drafts = useDraft(selfService, () => setTooExpensive(null));
   useRotationTimer(
-    tooExpensive ? REFUSAL_MS : null,
+    tooExpensive ? MESSAGE_MS : null,
     () => setTooExpensive(null),
     tooExpensive?.tap,
   );
 
-  const { order, sale } = draft;
+  const { latest: latestDraft, change, send } = drafts;
+  const { order, sale, attempt, cashierName, removed, stopped } = drafts.draft;
   const hasProducts = order.lines.length > 0;
   const pointOfSale = hasProducts && order.pointOfSale ? order.pointOfSale : current;
   const categories = categoriesOf(pointOfSale);
@@ -89,7 +82,7 @@ export function useCheckout({
 
   const chosen = picked ?? (selfService && person ? buyerFrom(person) : null);
   const buyerId = chosen?.id ?? null;
-  const { balanceCents, canGoIntoDebt, failed } = useTillBuyer(buyerId);
+  const { balanceCents, canGoIntoDebt, failed, reload: reloadBuyer } = useTillBuyer(buyerId);
   const buyer: Buyer | null = chosen && { ...chosen, balanceCents, failed };
   const leftAfter = ({ lines }: Order) =>
     leftToSpendCents({ balanceCents, canGoIntoDebt, orderCents: cartTotalCents(lines) });
@@ -109,17 +102,33 @@ export function useCheckout({
   const panel: SalesPanel | { shows: 'order' } =
     shows === 'order' ? { shows } : { shows, sales, failed: salesFailed, live, updatedAt };
 
-  const change = (next: Draft) => {
-    latestRef.current = next;
-    setDraft(next);
-    setTooExpensive(null);
-    setWork(next.order.lines.length > 0 ? 'order' : 'none');
-  };
+  const close = () => send({ type: 'close' });
+  const readBuyer = useLatest({ picked, buyerId, reloadBuyer });
 
-  const send = (event: SaleStateEvent) => {
-    const latest = latestRef.current;
-    change({ ...latest, sale: nextSaleState(latest.sale, event, selfService) });
-  };
+  const { startSale, stopChecking } = useSale({
+    drafts,
+    posId: current.id,
+    person,
+    buyer,
+    addSale: tillSales.add,
+    reloadBuyer: (onlyForId) => {
+      const currentBuyer = readBuyer();
+      if (onlyForId === undefined || currentBuyer.buyerId === onlyForId) {
+        currentBuyer.reloadBuyer();
+      }
+    },
+    releaseBuyer: () => {
+      const kept = selfService || Boolean(readBuyer().picked?.locked);
+      setPicked((latest) => (latest?.locked ? latest : null));
+      return kept;
+    },
+  });
+
+  useRotationTimer(
+    sale.at === 'recorded' ? MESSAGE_MS : null,
+    close,
+    sale.at === 'recorded' ? sale.sale.id : undefined,
+  );
 
   return {
     pointOfSale,
@@ -134,10 +143,15 @@ export function useCheckout({
     left,
     missingCents,
     tooExpensive,
-    isSaleRunning: work === 'sale',
+    isSaleRunning: work === 'sale' || isRunning(sale),
+    mayChangeOrder: mayChangeOrder(sale),
+    cashierId: attempt?.request.createdBy ?? null,
+    cashierName,
+    removed,
+    stopped,
 
     add: ({ containerId, productId }: Pick<CartLine, 'containerId' | 'productId'>) => {
-      const latest = latestRef.current;
+      const latest = latestDraft();
       if (!mayChangeOrder(latest.sale)) return;
       const next = addProduct(latest.order, current, containerId, productId);
       const line = next.lines.find(
@@ -154,18 +168,27 @@ export function useCheckout({
         }));
         return;
       }
-      change({ ...latest, order: next });
+      change({ ...latest, order: next, sale: orderingAfter(latest.sale), stopped: null });
     },
 
     remove: (line: Pick<CartLine, 'containerId' | 'productId' | 'productRevision'>) => {
-      const latest = latestRef.current;
+      const latest = latestDraft();
       if (!mayChangeOrder(latest.sale)) return;
       const lines = decrementCartLine(latest.order.lines, line);
-      change(lines.length === 0 ? emptyDraft : { ...latest, order: { ...latest.order, lines } });
+      change(
+        lines.length === 0
+          ? emptyDraft(latest.cover)
+          : {
+              ...latest,
+              order: { ...latest.order, lines },
+              sale: orderingAfter(latest.sale),
+            },
+      );
     },
 
     pickBuyer: (next: Omit<PickedBuyer, 'locked'> | null) => {
-      if (!mayChangeOrder(latestRef.current.sale)) return;
+      if (!mayChangeOrder(latestDraft().sale)) return;
+      close();
       setTooExpensive(null);
       setPicked((latest) => next && { ...next, locked: latest?.id === next.id && latest.locked });
     },
@@ -175,8 +198,19 @@ export function useCheckout({
       if (hasProducts && buyer && missingCents === 0) send({ type: 'checkout' });
     },
     stop: () => send({ type: 'cancel' }),
-    chargeAs: (_cashierId: number): void => undefined,
-    stopChecking: () => send({ type: 'stop-checking' }),
+    close,
+    chargeAs: (cashierId: number, name?: string) => {
+      if (missingCents > 0) {
+        send({ type: 'cancel' });
+        close();
+        return;
+      }
+      const latest = latestDraft();
+      const isRetry = latest.sale.at === 'refused' && latest.sale.reason === 'not-cashier';
+      if (isRetry) send({ type: 'checkout' });
+      startSale(cashierId, name);
+    },
+    stopChecking,
   };
 }
 

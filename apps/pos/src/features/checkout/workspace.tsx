@@ -1,10 +1,55 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useIsCovered } from '../../layouts/covered';
 import type { TillWorkspaceProps } from '../../layouts/workspace';
+import type { BuyerPickerProps } from './components/BuyerPicker';
 import { CardGuard } from './components/CardGuard';
-import { useCheckout } from './hooks/useCheckout';
+import { CheckingNotice, RefusedNotice } from './components/SaleNotice';
+import { cartTotalCents } from './hooks/cart.pure';
+import { useCheckout, type Checkout } from './hooks/useCheckout';
 import { BuyerPickerView } from './views/BuyerPickerView';
-import { CheckoutView } from './views/CheckoutView';
+import { CashierPickerView } from './views/CashierPickerView';
+import { CheckoutView, type CheckoutViewProps } from './views/CheckoutView';
+
+function staffedSaleScreen(
+  checkout: Checkout,
+  posId: number,
+  onSignIn: () => void,
+): ReactElement | null {
+  const { sale, buyer, order, removed, stop, close, stopChecking } = checkout;
+  const buyerName = buyer?.name ?? '';
+  switch (sale.at) {
+    case 'picking-cashier':
+    case 'recording':
+      return (
+        <CashierPickerView checkout={checkout} onClose={stop} onSignIn={onSignIn} posId={posId} />
+      );
+    case 'checking':
+      return (
+        <CheckingNotice
+          buyer={buyerName}
+          needsSignIn={sale.signIn}
+          onSignIn={onSignIn}
+          onStop={stopChecking}
+          totalCents={cartTotalCents(order.lines)}
+        />
+      );
+    case 'refused':
+      return sale.reason === 'not-cashier' ? (
+        <CashierPickerView checkout={checkout} onClose={close} onSignIn={onSignIn} posId={posId} />
+      ) : (
+        <RefusedNotice
+          buyer={buyerName}
+          hasOrder={order.lines.length > 0}
+          onClose={close}
+          onSignIn={onSignIn}
+          reason={sale.reason}
+          removed={removed}
+        />
+      );
+    default:
+      return null;
+  }
+}
 
 export function TillWorkspace(props: TillWorkspaceProps) {
   const { id: posId, useAuthentication: selfService } = props.pointOfSale;
@@ -13,26 +58,35 @@ export function TillWorkspace(props: TillWorkspaceProps) {
   const [isPicking, setIsPicking] = useState(false);
   if (isCovered && isPicking) setIsPicking(false);
   const closePicker = () => setIsPicking(false);
+  const pickBuyer = () => {
+    checkout.stop();
+    setIsPicking(true);
+  };
+
+  const screenOnTop = (): CheckoutViewProps['screen'] => {
+    if (isPicking) {
+      const onPick: BuyerPickerProps['onPick'] = (buyer) => {
+        checkout.pickBuyer(buyer);
+        closePicker();
+      };
+      const content = <BuyerPickerView onClose={closePicker} onPick={onPick} posId={posId} />;
+      return { key: 'buyers', content };
+    }
+    const content = selfService ? null : staffedSaleScreen(checkout, posId, props.requestSignIn);
+    return content && { key: checkout.sale, content };
+  };
+  const mayPickBuyer = !selfService && !checkout.isSaleRunning;
+  const staffedCheckout = checkout.buyer ? checkout.checkout : pickBuyer;
 
   return (
     <>
       {isCovered ? null : <CardGuard />}
       <CheckoutView
         {...props}
-        buyerPicker={
-          isPicking ? (
-            <BuyerPickerView
-              onClose={closePicker}
-              onPick={(buyer) => {
-                checkout.pickBuyer(buyer);
-                closePicker();
-              }}
-              posId={posId}
-            />
-          ) : null
-        }
         checkout={checkout}
-        onPickBuyer={selfService ? undefined : () => setIsPicking(true)}
+        onCheckout={selfService ? undefined : staffedCheckout}
+        onPickBuyer={mayPickBuyer ? pickBuyer : undefined}
+        screen={screenOnTop()}
       />
     </>
   );
