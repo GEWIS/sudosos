@@ -453,6 +453,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
           params: new UserGotInactiveAdministrativeCostOptions(
             cost.amount,
             dinero({ amount: balance.amount.amount }),
+            cost.from.active,
           ),
         });
       } catch (error) {
@@ -487,7 +488,7 @@ export default class InactiveAdministrativeCostService extends WithManager {
           type: NotificationTypes.InactiveAdministrativeCostNotification,
           userId,
           params: new InactiveAdministrativeCostNotificationOptions(
-            dinero({ amount: eligible.deduction }), eligible.balance,
+            dinero({ amount: eligible.deduction }), eligible.balance, eligible.user.active,
           ),
         });
       } catch (error) {

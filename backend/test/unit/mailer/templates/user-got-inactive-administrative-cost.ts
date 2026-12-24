@@ -27,9 +27,10 @@ import User from '../../../../src/entity/user/user';
 
 describe('UserGotInactiveAdministrativeCostTemplate', () => {
   const user = { firstName: 'Samuel', email: 'samuel@example.test' } as User;
-  const moneyLeftOpts = new UserGotInactiveAdministrativeCostOptions(dinero({ amount: 1000 }), dinero({ amount: 1500 }));
+  const moneyLeftOpts = new UserGotInactiveAdministrativeCostOptions(dinero({ amount: 1000 }), dinero({ amount: 1500 }), true);
   // The balance was lower than the cost, so everything was deducted.
-  const emptyOpts = new UserGotInactiveAdministrativeCostOptions(dinero({ amount: 500 }), dinero({ amount: 0 }));
+  const emptyOpts = new UserGotInactiveAdministrativeCostOptions(dinero({ amount: 500 }), dinero({ amount: 0 }), true);
+  const inactiveOpts = new UserGotInactiveAdministrativeCostOptions(dinero({ amount: 1000 }), dinero({ amount: 1500 }), false);
 
   const build = (opts: UserGotInactiveAdministrativeCostOptions, language: Language) => {
     const { html, text } = new UserGotInactiveAdministrativeCost(opts).getOptions(user, language);
@@ -70,8 +71,26 @@ describe('UserGotInactiveAdministrativeCostTemplate', () => {
     });
   });
 
+  [
+    {
+      language: Language.ENGLISH,
+      topUp: 'Make a transaction or top up your balance in SudoSOS.',
+      payout: 'Ask the Treasurer of the BAr Committee',
+    },
+    {
+      language: Language.DUTCH,
+      topUp: 'Doe dan een transactie of waardeer je saldo op in SudoSOS.',
+      payout: 'Vraag aan de penningmeester van de BAr Commissie',
+    },
+  ].forEach(({ language, topUp, payout }) => {
+    it(`tells only an inactive account to ask for a payout in the ${language} email`, () => {
+      for (const body of build(moneyLeftOpts, language)) expect(body).to.include(topUp).and.not.include(payout);
+      for (const body of build(inactiveOpts, language)) expect(body).to.include(payout).and.not.include(topUp);
+    });
+  });
+
   it('never prints a raw boolean into the email', () => {
-    for (const opts of [moneyLeftOpts, emptyOpts]) {
+    for (const opts of [moneyLeftOpts, emptyOpts, inactiveOpts]) {
       for (const language of [Language.ENGLISH, Language.DUTCH]) {
         for (const body of build(opts, language)) {
           expect(body).to.not.match(/\b(true|false)\b/);

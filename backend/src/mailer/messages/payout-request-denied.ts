@@ -25,43 +25,32 @@
 import MailMessage, { Language, MailLanguageMap } from '../mail-message';
 import MailContentBuilder from './mail-content-builder';
 import { PayoutRequestDeniedOptions } from '../../notifications/notification-options';
-import { escapeHtml } from '../../html/escape';
-import getFinancialResponsible from '../financial-contact';
-
-const contactHtml = (preposition: string) => {
-  const address = getFinancialResponsible();
-  return address ? ` ${preposition} <a href="mailto:${escapeHtml(address)}">${escapeHtml(address)}</a>` : '';
-};
-
-const contactText = (preposition: string) => {
-  const address = getFinancialResponsible();
-  return address ? ` ${preposition} ${address}` : '';
-};
+import { financialContactHtml, financialContactText } from '../financial-contact';
 
 const payoutRequestDeniedDutch = new MailContentBuilder<PayoutRequestDeniedOptions>({
   getHTML: () => `
 <p>Je uitbetalingsverzoek is afgewezen. Je SudoSOS-saldo is niet veranderd.</p>
 
-<p>Heb je vragen? Neem dan contact op met de penningmeester van de BAr Commissie${contactHtml('via')}.</p>`,
+<p>Heb je vragen? Neem dan contact op met de penningmeester van de BAr Commissie${financialContactHtml('via')}.</p>`,
   getSubject: 'Je uitbetalingsverzoek is afgewezen',
   getTitle: 'Uitbetaling afgewezen',
   getText: () => `
 Je uitbetalingsverzoek is afgewezen. Je SudoSOS-saldo is niet veranderd.
 
-Heb je vragen? Neem dan contact op met de penningmeester van de BAr Commissie${contactText('via')}.`,
+Heb je vragen? Neem dan contact op met de penningmeester van de BAr Commissie${financialContactText('via')}.`,
 });
 
 const payoutRequestDeniedEnglish = new MailContentBuilder<PayoutRequestDeniedOptions>({
   getHTML: () => `
 <p>Your payout request was denied. Your SudoSOS balance has not changed.</p>
 
-<p>Do you have questions? Contact the Treasurer of the BAr Committee${contactHtml('at')}.</p>`,
+<p>Do you have questions? Contact the Treasurer of the BAr Committee${financialContactHtml('at')}.</p>`,
   getSubject: 'Your payout request was denied',
   getTitle: 'Payout denied',
   getText: () => `
 Your payout request was denied. Your SudoSOS balance has not changed.
 
-Do you have questions? Contact the Treasurer of the BAr Committee${contactText('at')}.`,
+Do you have questions? Contact the Treasurer of the BAr Committee${financialContactText('at')}.`,
 });
 
 const mailContents: MailLanguageMap<PayoutRequestDeniedOptions> = {

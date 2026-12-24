@@ -23,6 +23,7 @@
  */
 
 import Config from '../config';
+import { escapeHtml } from '../html/escape';
 
 /**
  * The address that mails give for questions about money.
@@ -30,4 +31,22 @@ import Config from '../config';
  */
 export default function getFinancialResponsible(): string | undefined {
   return Config.get().mail.financialResponsible?.trim() || undefined;
+}
+
+/**
+ * The address as a link, to put right after the name of the treasurer in the HTML of a mail.
+ * @param preposition - The word before the address, such as "via".
+ * @returns An empty string if no address is configured.
+ */
+export function financialContactHtml(preposition: string): string {
+  const address = getFinancialResponsible();
+  return address ? ` ${preposition} <a href="mailto:${escapeHtml(address)}">${escapeHtml(address)}</a>` : '';
+}
+
+/**
+ * The same as {@link financialContactHtml}, for the plain text of a mail.
+ */
+export function financialContactText(preposition: string): string {
+  const address = getFinancialResponsible();
+  return address ? ` ${preposition} ${address}` : '';
 }
