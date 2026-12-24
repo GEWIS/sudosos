@@ -58,6 +58,7 @@
     "accept": "Accept and continue",
     "accepting": "Accepting...",
     "versionChanged": "A new version of the Terms of Service was published. Please read it and accept again.",
+    "payoutRequestOpen": "You asked to close your account. Cancel that payout request before you accept the terms.",
     "loadFailed": "The Terms of Service could not be loaded."
   },
   "qr": {

@@ -6,9 +6,9 @@
   "saveFailed": "That did not save. Check your connection and try again.",
   "close": "Close",
   "inactive": {
-    "member": "Your account is inactive. You can still top up and see your history, but you cannot buy at the till. If this is wrong, email <mail>{{email}}</mail>.",
-    "since": "Your account is inactive since {{date}}. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email <mail>{{email}}</mail>.",
-    "other": "Your account is inactive. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email <mail>{{email}}</mail>."
+    "member": "Your account is inactive. You can see your history and pay off a debt, but you cannot buy at the till or add money. If this is wrong, email <mail>{{email}}</mail>.",
+    "since": "Your account is inactive since {{date}}. You can see your history and pay off a debt, but you cannot buy at the till or add money. To reactivate it, email <mail>{{email}}</mail>.",
+    "other": "Your account is inactive. You can see your history and pay off a debt, but you cannot buy at the till or add money. To reactivate it, email <mail>{{email}}</mail>."
   },
   "details": {
     "title": "Your details",
@@ -84,6 +84,7 @@
     "exportDownloaded": "Your data has been downloaded.",
     "exportFailed": "Your data could not be downloaded. Check your connection and try again.",
     "closeAccount": "Want to close your account? Email <mail>{{email}}</mail>. An account can only be closed when its balance is €0.00.",
+    "requestPayout": "Request a payout",
     "yourData": "Your data",
     "statement": "Privacy statement"
   },

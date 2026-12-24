@@ -104,6 +104,7 @@ function settingsFor(sections: ProfileSections, state: 'loading' | 'ready'): Set
           ? { state, pending: false, failed: false, downloaded: false, onDownload: fn() }
           : { state }
         : null,
+      payouts: sections.isMember || sections.showPassword,
       terms: sections.showTosRow ? (state === 'ready' ? { state, acceptance } : { state }) : null,
       onRetryTerms: fn(),
     },
@@ -171,8 +172,9 @@ function Routed({ children }: { children: ReactNode }) {
     const root = createRootRoute({ component: Outlet });
     const home = createRoute({ getParentRoute: () => root, path: '/', component: () => children });
     const terms = createRoute({ getParentRoute: () => root, path: '/terms', component: () => null });
+    const payouts = createRoute({ getParentRoute: () => root, path: '/payouts', component: () => null });
     return createRouter({
-      routeTree: root.addChildren([home, terms]),
+      routeTree: root.addChildren([home, terms, payouts]),
       history: createMemoryHistory({ initialEntries: ['/'] }),
     });
   });
@@ -376,7 +378,7 @@ export const Failed: Story = {
     till: null,
     settings: {
       receipts: null,
-      dataUse: { consent: null, dataExport: null, terms: null, onRetryTerms: fn() },
+      dataUse: { consent: null, dataExport: null, payouts: true, terms: null, onRetryTerms: fn() },
       password: null,
       theme: {
         state: 'ready',

@@ -36,7 +36,7 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **After a `409`,** `GET /users/:id/tos` decides: already accepted (a retry) refreshes, and a newer version asks again (`domains/auth.ts`).
 - **The version** comes from the loaded terms, never from input (`schemas.ts`).
 - **The consent box** starts at the user's stored choice, so accepting a new version never silently withdraws earlier consent (`TermsOfServiceGate.tsx`).
-- **The pre-ToS layout** renders only `/tos` and nothing that reads data a pre-ToS token may not read. Both wallet and backoffice wait for the first `GET /ping` (`!maintenance.isPending`) and omit `<Outlet />` (`TermsOfServiceGate`) while `maintenance.active`, because accepting the terms (`POST /users/accept-tos`) is not allowed during maintenance (`apps/wallet/src/layouts/PreTosLayout.tsx`, `apps/backoffice/src/layouts/PreTosLayout.tsx`).
+- **The pre-ToS layout** renders only `/tos` and nothing that reads data a pre-ToS token may not read. Own payout requests and the own balance are open to it, for refusing the terms. Both wallet and backoffice wait for the first `GET /ping` (`!maintenance.isPending`) and omit `<Outlet />` (`TermsOfServiceGate`) while `maintenance.active`, because accepting the terms (`POST /users/accept-tos`) is not allowed during maintenance (`apps/wallet/src/layouts/PreTosLayout.tsx`, `apps/backoffice/src/layouts/PreTosLayout.tsx`).
 
 ## Maintenance (`packages/api`, `apps/wallet`)
 
@@ -238,6 +238,23 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A posted receipt** can arrive one render before the refreshed balance includes its transfer (`Payments.tsx`).
 - **The recipient** is part of the cache key, never of the API path or query string (`domains/stripe.ts`).
 - **The return view** owns one 60-second deadline; focus and refetches cannot extend it. The receipt it just fetched is authoritative, so it refreshes the other reads, not itself (`domains/stripe.ts`).
+- **An inactive account reopens its unpaid payment.** The server refuses a second payment while the first is open, for up to an hour. Closing the payment window and pressing "Top up" again therefore shows the same payment. Active accounts still start a new one (`Checkout.tsx`).
+- **The amount of an inactive account is read-only, not disabled,** so it stays readable and the form still submits it (`Checkout.tsx`).
+- **`active` is read in `Checkout`, not in the view,** so accounts without top-up rights, and anyone during maintenance, never request it. It comes from the API, because the token keeps the old value until it is refreshed (`Checkout.tsx`).
+
+## Payouts (`apps/wallet`, `apps/backoffice`, `packages/api`)
+
+- **Only the profile links to `/payouts`.** A payout is meant for people who stop using SudoSOS, so the app menu does not offer it (`DataUsePanel.tsx`).
+- **The request list has no loading state on its first page.** Most people who open the page have no requests, so a skeleton would appear and vanish. The list is the last card, so nothing moves when it appears (`PayoutsView.tsx`).
+- **`/payouts` redirects from the view, not from a route guard.** Guards read the stored token, which has no permissions until the session is hydrated (`PayoutsView.tsx`).
+- **Cancelling too late shows no message on `/payouts`,** because the new state is already on screen. `/tos` does show one, because the request disappears there (`PayoutDetailDialog.tsx`, `TosGateView.tsx`).
+- **A create whose answer is lost is never sent again.** After a network error or a `5xx` the lists are refreshed. If a waiting request is there, the first attempt arrived and the form closes (`createPayoutRequestOptions` in `payout-requests.ts`, `usePayoutRequest.ts`).
+- **The waiting request has its own query,** because it may not be on the current page of the list. It decides what the card and `/tos` show (`useOwnOpenPayoutRequest` in `payout-requests.ts`).
+- **The wallet compares `requestedBy` with the session user itself.** The API gives anyone's request to someone with `get:all:PayoutRequest`, such as a treasurer (`PayoutDetailDialog.tsx`).
+- **`/tos` reads `active` from the token,** because a pre-ToS token may not read the user. A sign-in just before makes it fresh enough for a warning (`TosGateView.tsx`).
+- **`/tos` shows the terms only once the waiting request is known,** so terms that cannot be accepted yet never flash (`useTermsPayout.ts`, `TosGateView.tsx`).
+- **The approve dialog remembers the amount it opened with.** A refetch can change the amount while the dialog is open, so any difference shows the "balance changed" warning. The treasurer never confirms an amount that changed unnoticed (`MemberPayoutDetailContent.tsx`).
+- **The Backoffice detail shows no separate balance.** The amount of a waiting request is the requester's current balance, so a second figure could only repeat or contradict it (`MemberPayoutDetailContent.tsx`).
 
 ## Ledger (`packages/ledger`, `packages/api`)
 
@@ -335,9 +352,13 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 
 ## Payment requests (`apps/backoffice`)
 
-- **The debt prefill runs from a ref callback** on the "Pay off debt" button, once per picked beneficiary, and only from a balance fetched since the pick. A cached balance could prefill an old debt, and raw `useEffect` is not allowed (`features/payment-requests/components/CreatePaymentRequestDialog.tsx`).
+- **The debt prefill runs from a ref callback** on the "Pay off debt" button, once per picked beneficiary, and only from a balance fetched since the pick. A cached balance could prefill an old debt, and raw `useEffect` is not allowed (`features/payment-requests/components/CreatePaymentRequestDialog.tsx`). For an inactive beneficiary it runs again whenever the debt changes, because that amount is fixed to the exact debt. After `USER_INACTIVE` the balance is fetched again.
 - **An unknown outcome outlives its dialog.** Closing and reopening keeps the warning and, for a create, the typed values, so a resubmit always needs the "I checked" box. For a create, the box stays disabled until the unfiltered first page of the list has been fetched successfully after the failure, since a filtered or later page may not show the new request (`features/payment-requests/views/`).
 - **Expiry refetches.** The list and detail queries refetch when the earliest pending request expires, because timers are not allowed in `apps/` (`packages/api/src/domains/payment-requests.ts`).
+
+## Users (`apps/backoffice`)
+
+- **The reopen dialog stays mounted when the account is no longer deleted.** The page updates before the dialog closes, and `USER_NOT_DELETED` must stay readable after the reload. Focus then moves to the notice, because the button that opened the dialog is gone (`UserOverviewTab.tsx`).
 
 ## Access control (`apps/backoffice`)
 

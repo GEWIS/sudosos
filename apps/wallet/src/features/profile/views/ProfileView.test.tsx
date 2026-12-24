@@ -417,10 +417,10 @@ it('keeps a failed terms read inside the Data use row, and retries only the term
 });
 
 it.each([
-  [member, 'Your account is inactive. You can still top up and see your history, but you cannot buy at the till. If this is wrong, email bacpm@gewis.nl.'],
+  [member, 'Your account is inactive. You can see your history and pay off a debt, but you cannot buy at the till or add money. If this is wrong, email bacpm@gewis.nl.'],
   [
     { ...local, expiryDate: '2026-11-30T12:00:00Z' },
-    'Your account is inactive since November 30, 2026. You can still top up and see your history, but you cannot buy at the till. To reactivate it, email bacpm@gewis.nl.',
+    'Your account is inactive since November 30, 2026. You can see your history and pay off a debt, but you cannot buy at the till or add money. To reactivate it, email bacpm@gewis.nl.',
   ],
 ])('S10: explains an inactive %s account under the heading', (user, notice) => {
   loaded({ ...user, active: false });
@@ -428,6 +428,34 @@ it.each([
   const status = [...host.querySelectorAll('[role=status]')].find((item) => item.textContent?.includes('inactive'));
   expect(status?.textContent).toBe(notice);
   expect(text()).toContain('Your details');
+});
+
+const payoutGrants: PermissionEntry[] = [
+  { action: 'get', relation: 'own', resource: 'PayoutRequest', attributes: ['*'] },
+  { action: 'get', relation: 'own', resource: 'Balance', attributes: ['*'] },
+];
+const withoutExport = buyer.filter((entry) => entry.resource !== 'UserDataExport');
+
+it.each([
+  ['with the data export', buyer],
+  ['without the data export', withoutExport],
+])('links to payouts beside the €0.00 rule for closing an account, %s', (_name, grants) => {
+  loaded(member, [...grants, ...payoutGrants]);
+  render();
+  const link = openRow('Privacy')?.querySelector('a[href="/payouts"]');
+  expect(link?.textContent).toBe('Request a payout');
+  expect(link?.closest('p')?.textContent).toMatch(/only be closed when its balance is €0\.00\. Request a payout$/);
+});
+
+it.each([
+  ['a member without the payout grant', member, buyer],
+  ['an invoice account', { ...local, type: 'INVOICE' }, [...buyer, ...payoutGrants]],
+])('shows no payout link to %s', (_name, user, grants) => {
+  loaded(user, grants);
+  render();
+  const panel = openRow('Privacy');
+  expect(panel?.textContent).toContain('An account can only be closed when its balance is €0.00.');
+  expect(panel?.querySelector('a[href="/payouts"]')).toBeNull();
 });
 
 it('offers another try when the profile cannot be loaded, and keeps only the rows that do not depend on it', async () => {

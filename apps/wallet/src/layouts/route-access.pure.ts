@@ -1,4 +1,9 @@
-import { decodeSudososToken, type SessionContextValue, type SessionStatus } from '@sudosos/api';
+import {
+  decodeSudososToken,
+  isEligiblePayoutRequesterType,
+  type SessionContextValue,
+  type SessionStatus,
+} from '@sudosos/api';
 import { sanitizeNextPath } from '@sudosos/auth';
 
 export type RouteTree = 'public' | 'guest' | 'pre-tos' | 'authenticated';
@@ -110,5 +115,16 @@ export function canOpenActivity({ user, token, can }: Pick<SessionContextValue, 
     isWalletSession(user, token) &&
     can('get', 'own', 'Transfer', '*') &&
     can('get', 'own', 'Transaction', '*')
+  );
+}
+
+export function canOpenPayouts({ user, token, can }: Pick<SessionContextValue, 'can' | 'user' | 'token'>): boolean {
+  return (
+    !!user &&
+    isEligiblePayoutRequesterType(user.type) &&
+    !!token &&
+    isWalletSession(user, token) &&
+    can('get', 'own', 'PayoutRequest', '*') &&
+    can('get', 'own', 'Balance', '*')
   );
 }

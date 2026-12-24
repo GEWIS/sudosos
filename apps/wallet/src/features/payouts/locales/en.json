@@ -1,0 +1,101 @@
+{
+  "title": "Payouts",
+  "close": "Close",
+  "retry": "Try again",
+  "states": {
+    "CREATED": "Waiting",
+    "APPROVED": "Approved",
+    "DENIED": "Denied",
+    "CANCELLED": "Cancelled"
+  },
+  "explanations": {
+    "CREATED": "The treasurer still has to look at this. Your account is inactive while you wait.",
+    "APPROVED": "Your balance was taken off your account. The treasurer transfers it to your bank account by hand, so it can take a few days.",
+    "DENIED": "Your balance has not changed. Questions? Email <mail>{{email}}</mail>.",
+    "CANCELLED": "Your balance has not changed."
+  },
+  "card": {
+    "title": "Your balance",
+    "loading": "Loading your balance",
+    "failed": "Your balance could not be loaded.",
+    "available": "You can have your full balance paid out to your bank account. This is meant for when you plan to stop using SudoSOS.",
+    "nothing": "There is nothing to pay out.",
+    "request": "Request payout",
+    "view": "View request"
+  },
+  "list": {
+    "title": "Your requests",
+    "loading": "Loading your requests",
+    "failed": "Your requests could not be loaded.",
+    "pastEnd": "There is nothing on this page",
+    "firstPage": "Go to the first page",
+    "previous": "Newer",
+    "next": "Older",
+    "pagination": "Pages",
+    "pageOf": "Page {{page}} of {{pages}}"
+  },
+  "detail": {
+    "title": "Payout request",
+    "loading": "Loading payout request",
+    "failed": "This payout request could not be loaded.",
+    "notFound": "Payout request not found",
+    "notFoundHint": "It does not exist, or it is not yours.",
+    "byTreasurer": "Requested for you by the treasurer",
+    "closesAccount": "Your account closes once the treasurer approves this request.",
+    "name": "Account holder",
+    "iban": "IBAN",
+    "history": "What happened",
+    "pdf": "Download PDF"
+  },
+  "form": {
+    "titles": {
+      "payout": "Request payout",
+      "declineTerms": "Disagree and request a payout",
+      "closeAccount": "Disagree, request a payout and close my account"
+    },
+    "amount": "Your full balance",
+    "name": "Name on the bank account",
+    "iban": "IBAN",
+    "submit": "Send request",
+    "back": "Back",
+    "consequences": {
+      "inactiveNow": "Your account becomes inactive right away. You cannot buy or top up while you wait.",
+      "fullBalance": "The amount paid out will be equal to your account balance when the treasurer approves the request.",
+      "byHand": "The treasurer transfers the money by hand, so it can take a few days.",
+      "staysInactive": "Your account stays inactive after the payout, until an administrator makes it active.",
+      "keepsAccount": "You keep your account, but you cannot use it until you agree with the terms.",
+      "closesAccount": "Your account closes once the treasurer approves. You cannot sign in after that."
+    },
+    "validation": {
+      "accountNameRequired": "Enter the name on the bank account.",
+      "accountNameTooLong": "Use at most 255 characters.",
+      "ibanRequired": "Enter your IBAN.",
+      "ibanInvalid": "This IBAN is not valid. Check it for typing mistakes."
+    }
+  },
+  "cancel": {
+    "action": "Cancel request",
+    "title": "Cancel this payout request?",
+    "description": "Your balance stays on your account. To ask for it again, you make a new request.",
+    "keep": "Keep request",
+    "confirm": "Yes, cancel request"
+  },
+  "terms": {
+    "declineTitle": "Do you not agree with the terms?",
+    "choices": "You can have your balance paid out to your bank account.",
+    "contact": "To close your account, email <mail>{{email}}</mail>.",
+    "debt": "Pay off your debt first. Email <mail>{{email}}</mail> for a payment link.",
+    "waitingTitle": "Your payout request",
+    "waiting": "You can still agree with the terms. Your account stays inactive until the treasurer has handled this request.",
+    "closing": "Your account closes once the treasurer approves this request. To agree with the terms after all, cancel it first."
+  },
+  "errors": {
+    "openRequestExists": "You already have a waiting payout request.",
+    "insufficientBalance": "There is nothing to pay out. Your balance has changed.",
+    "depositPending": "A top-up is still being processed. Try again later.",
+    "invalidStateTransition": "This request was already handled.",
+    "maintenance": "SudoSOS is in maintenance. Try again later.",
+    "pdfFailed": "The PDF could not be made. Try again later.",
+    "generic": "Something went wrong. Check your connection and try again."
+  }
+}

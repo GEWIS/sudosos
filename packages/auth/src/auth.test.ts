@@ -121,6 +121,16 @@ describe('@sudosos/auth error mapping', () => {
     expect(acceptTermsErrorKey(new ApiError(400, 'x'))).toBe('common.unexpected');
   });
 
+  it('only blames a waiting payout request when the server names it', () => {
+    const conflict = (details: unknown) => acceptTermsErrorKey(new ApiError(409, 'Conflict', details));
+    expect(conflict({ code: 'PAYOUT_REQUEST_OPEN' })).toBe('tos.payoutRequestOpen');
+    expect(conflict({ code: 'ALREADY_ACCEPTED' })).toBe('common.unexpected');
+    expect(conflict({ message: 'Conflict' })).toBe('common.unexpected');
+    expect(conflict('Conflict')).toBe('common.unexpected');
+    expect(conflict(null)).toBe('common.unexpected');
+    expect(acceptTermsErrorKey(new TypeError('fetch failed'))).toBe('common.unexpected');
+  });
+
   it('maps QR failures that have no view of their own', () => {
     expect(qrErrorKey(new ApiError(503, 'Maintenance'))).toBe('maintenance.body');
     expect(qrErrorKey(new ApiError(0, 'fetch failed'))).toBe('common.network');

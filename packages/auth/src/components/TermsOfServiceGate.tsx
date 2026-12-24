@@ -13,6 +13,7 @@ import type { AcceptTermsInput } from '../schemas';
 
 export interface TermsOfServiceGateProps {
   onAccepted?: (session: SessionState) => void;
+  declineOptions?: ReactNode;
 }
 
 class TermsErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
@@ -27,7 +28,7 @@ class TermsErrorBoundary extends Component<{ children: ReactNode; fallback: Reac
   }
 }
 
-export function TermsOfServiceGate({ onAccepted }: TermsOfServiceGateProps) {
+export function TermsOfServiceGate({ onAccepted, declineOptions }: TermsOfServiceGateProps) {
   const t = useAuthTranslation();
   const terms = useLatestTermsOfService();
   const accept = useAcceptTermsOfService();
@@ -95,6 +96,7 @@ export function TermsOfServiceGate({ onAccepted }: TermsOfServiceGateProps) {
             </Button>
           </div>
         </form>
+        {declineOptions}
       </Suspense>
     </TermsErrorBoundary>
   );

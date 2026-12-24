@@ -15,20 +15,20 @@
 
 **Who it is for.** Someone who stops using SudoSOS and wants their money back on their bank account: people who leave GEWIS (ToS 3.5), and people who do not agree with new terms (ToS 6.3). A payout is always the full balance. The account is inactive from the request on, so after the approval the balance is €0.00. The treasurer makes the bank transfer by hand, outside SudoSOS.
 
-- [ ] A member asks for their full balance to be paid out to their bank account (`S1`)
-- [ ] A member is stopped before sending when the name or IBAN is wrong (`S2`)
-- [ ] A member knows that the request makes their account inactive, and cannot buy or top up while it waits (`S3`)
-- [ ] A member sees their requests with what happened to each, also a request the treasurer made for them (`S4`, `S5`)
-- [ ] A member cancels a waiting request and can use their account again (`S6`)
-- [ ] A member who cancels too late sees that the payout was approved (`S7`)
-- [ ] A member gets exactly the balance they have when the treasurer approves (`S8`)
-- [ ] A member downloads the PDF of an approved payout (`S9`)
-- [ ] Accounts that cannot get a payout do not see the page (`S10`), and nobody can read or cancel someone else's request (`S11`)
-- [ ] During maintenance the member sees the maintenance notice (`S12`)
-- [ ] A member has at most one waiting request at a time (`S13`)
-- [ ] Signing in through GEWIS does not reopen the account while a request waits (`S14`)
-- [ ] A top-up that is still being processed is not lost (`S15`)
-- [ ] Someone who does not agree with new terms asks for a payout from the terms page, with or without closing their account, and can still change their mind (`S16` to `S19`)
+- [x] A member asks for their full balance to be paid out to their bank account (`S1`)
+- [x] A member is stopped before sending when the name or IBAN is wrong (`S2`)
+- [x] A member knows that the request makes their account inactive, and cannot buy or top up while it waits (`S3`)
+- [x] A member sees their requests with what happened to each, also a request the treasurer made for them (`S4`, `S5`)
+- [x] A member cancels a waiting request and can use their account again (`S6`)
+- [x] A member who cancels too late sees that the payout was approved (`S7`)
+- [x] A member gets exactly the balance they have when the treasurer approves (`S8`)
+- [x] A member downloads the PDF of an approved payout (`S9`)
+- [x] Accounts that cannot get a payout cannot open the page (`S10`), and nobody can read or cancel someone else's request (`S11`)
+- [x] During maintenance the member sees the maintenance notice (`S12`)
+- [x] A member has at most one waiting request at a time (`S13`)
+- [x] Signing in through GEWIS does not reopen the account while a request waits (`S14`)
+- [x] A top-up that is still being processed is not lost (`S15`)
+- [x] Someone who does not agree with new terms asks for a payout from the terms page, with or without closing their account, and can still change their mind (`S16` to `S19`)
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -85,7 +85,7 @@ Someone who has to accept new terms can refuse them on `/tos`, in two ways: "Dis
 
 ## 3. Scope & Non-Goals
 
-- **In scope:** the page `/payouts` with the balance, the request form, the list of own requests, the detail of one request, cancelling, and the PDF of an approved request. A "Payouts" item in the app menu, and a link to `/payouts` beside the sentence in the profile that an account can only be closed at €0.00. The two payout choices on `/tos`.
+- **In scope:** the page `/payouts` with the balance, the request form, the list of own requests, the detail of one request, cancelling, and the PDF of an approved request. A link to `/payouts` beside the sentence in the profile that an account can only be closed at €0.00. That link is the only way to the page: a payout is meant for people who stop using SudoSOS, so the app menu does not offer it. The two payout choices on `/tos`.
 - **Out of scope:**
   - Approving, denying, and requests for someone else (`backoffice/member-payouts`).
   - Payouts of organ sales (`backoffice/seller-settlements`).
@@ -96,9 +96,9 @@ Someone who has to accept new terms can refuse them on `/tos`, in two ways: "Dis
 
 ### The page
 
-- **Balance.** One card shows the balance and the "Request payout" button. While a request is waiting, the card shows that request instead of the button. At €0.00 or less the card says there is nothing to pay out and has no button. Never show €0.00 for a balance that is still loading or failed to load. Show the button only once both the balance and the waiting request are known.
+- **Balance.** One card shows the balance and the "Request payout" button, and says that a payout is meant for people who plan to stop using SudoSOS. While a request is waiting, the card shows that request instead of the button. At €0.00 or less the card says there is nothing to pay out and has no button. Never show €0.00 for a balance that is still loading or failed to load. Show the button only once both the balance and the waiting request are known.
 - **Request form.** "Request payout" opens a dialog with the full balance as plain text, the account holder name (filled with the member's own name) and the IBAN. Above the button it says what happens: the account becomes inactive right away, so the member cannot buy or top up; the payout is the balance at the moment of approval; the treasurer makes the transfer by hand. Someone whose account is already inactive does not read the first part. An active local user also reads that the account stays inactive after the payout.
-- **List.** Newest change first, 20 per page, with the reference (`SDS-PR-0012`), the amount, the state and the date of the last change (`updatedAt`). The backend sorts it by that date.
+- **List.** Hidden for someone who never had a request, also while it is still loading. Newest change first, 20 per page, with the reference (`SDS-PR-0012`), the amount, the state and the date of the last change (`updatedAt`). The backend sorts it by that date.
 - **Detail.** Opens in a dialog and has its id in the URL, like an activity entry. It shows the state and its explanation, the amount, the name and the IBAN in groups of four, and the dates of each step in order. An approved request has a PDF button.
 - **Names stay out.** The response tells who approved, denied or created a request. The wallet writes "the treasurer" instead. A request someone else made for the member says "Requested for you by the treasurer": the `CREATED` status has a `changedBy` other than the member. Older requests have no `changedBy` and say nothing.
 - **Not found.** A request that does not exist, that the API refuses, or that belongs to someone else shows the same "not found". For a member the API answers `403` for all of these, because an unknown id counts as someone else's (`payout-request-controller.ts:119-124`).
@@ -122,8 +122,8 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 ### S1: An inactive member asks for their balance back
 - **Actor:** Bram, a member who left GEWIS (`active: false`).
 - **Precondition (Scenario CLI):** a balance of €42.50 and no requests.
-- **Action:** opens Payouts from the menu, chooses "Request payout", types the IBAN in lower case with spaces, and sends it with a double tap.
-- **Visible outcome:** the form shows €42.50 and has no amount field. The request appears at the top of the list as Waiting without a reload, and in the card in place of the button. The home page still shows €42.50.
+- **Action:** opens "Request a payout" under "Data use" in the profile, chooses "Request payout", types the IBAN in lower case with spaces, and sends it with a double tap.
+- **Visible outcome:** the app menu has no Payouts item, and the page has no list yet. The form shows €42.50 and has no amount field. The request appears at the top of the list as Waiting without a reload, and in the card in place of the button. The home page still shows €42.50.
 - **Backend side effect:** one `POST /v1/payout-requests` answers `201`. One request with one `CREATED` status by Bram, and the IBAN stored in capitals without spaces. No transfer.
 
 ### S2: A wrong name or IBAN is stopped before it is sent
@@ -163,7 +163,7 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 - **Actor:** Anna, with her waiting request open and a balance of €30.00.
 - **Precondition (Scenario CLI):** the treasurer approves the request while Anna looks at it.
 - **Action:** confirms Cancel.
-- **Visible outcome:** a message says the request was already handled. The detail shows Approved with €30.00, and the balance shows €0.00.
+- **Visible outcome:** the detail shows Approved with €30.00, without a warning, and the balance shows €0.00.
 - **Backend side effect:** `409 INVALID_STATE_TRANSITION`. One transfer of 3000 cents from Anna. Her account stays inactive.
 
 ### S8: The payout is the balance at the moment of approval
@@ -180,10 +180,10 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 - **Visible outcome:** the browser saves `payout-request-<id>.pdf`. The button shows progress while the PDF is made. The waiting request has no PDF button.
 - **Backend side effect:** `200 application/pdf`. A direct request for the waiting one answers `409 PAYOUT_REQUEST_NOT_APPROVED`.
 
-### S10: Accounts that cannot get a payout do not see the page
+### S10: Accounts that cannot get a payout cannot open the page
 - **Actor:** an `INVOICE` account and a `LOCAL_ADMIN`, each with a positive balance.
-- **Action:** each opens the menu, then `/payouts` directly.
-- **Visible outcome:** no Payouts item, and a not-available message on the page.
+- **Action:** each opens the row about their data in the profile, then `/payouts` directly.
+- **Visible outcome:** no link to payouts in the profile, and `/payouts` goes to the home page.
 - **Backend side effect:** the page sends no payout request. A direct `POST` with a valid body answers `400 INVALID_USER_TYPE`, and both accounts stay active.
 
 ### S11: Nobody can read or cancel someone else's request
@@ -278,22 +278,22 @@ One Playwright test per ID in `e2e/specs/wallet/payouts.spec.ts`, named `<ID>: <
 - **The form** is used by `/payouts` and `/tos`, which are different features, so it lives in `apps/wallet/src/components/payouts/`, like `components/activity/`. `TermsOfServiceGate` in `packages/auth` gets an optional slot for the payout choices. The Backoffice does not fill it.
 - **Form schema (Zod):** name trimmed, 1 to 255 characters; IBAN with a valid length and check digits. The backend also checks the format per country, so on `400 VALIDATION_ERROR` keep the form open and show the error at the IBAN. It stores the IBAN as it is sent, so send it in capitals without spaces. `forId` is always the session user.
 - **Client state:** the page number and the open request in typed search params.
-- **Access:** `canOpenPayouts` in `apps/wallet/src/layouts/route-access.pure.ts`, next to `canOpenActivity`: `MEMBER` or `LOCAL_USER`, a full wallet session, and the grants of section 2. It decides the menu item, the profile link and the page. Without `create:own` the page stays readable and has no request button; without `update:own` it has no cancel button.
+- **Access:** `canOpenPayouts` in `apps/wallet/src/layouts/route-access.pure.ts`, next to `canOpenActivity`: `MEMBER` or `LOCAL_USER`, a full wallet session, and the grants of section 2. It decides the profile link and the page, which sends anyone else to `/`. Without `create:own` the page stays readable and has no request button; without `update:own` it has no cancel button.
 - **New `@sudosos/ui` primitives:** none.
 
 ## 7. Verification Checklist (Stage B Definition of Done)
 
 - [x] All `N*` questions resolved.
-- [ ] Every blocker of section 8 is merged on `develop`, synced to `next`, and `@sudosos/api` is regenerated.
+- [x] Every blocker of section 8 is merged on `develop`, synced to `next`, and `@sudosos/api` is regenerated.
 - [ ] The treasurer handles every waiting request in production before the new rules are deployed. An old request can be for part of a balance, and approving it afterwards would pay out everything.
-- [ ] The `develop` PR that removes `amount` also changes the current dashboard, which still sends it.
-- [ ] `backend/docs/content/general/2-key-workflows.md` and the module JSDoc of `payout-request.ts` and `user.ts` describe the new rules.
-- [ ] The changes to other slices in section 3 are made, with their specs and tests.
-- [ ] Playwright specs `S1` to `S19` in `e2e/specs/wallet/payouts.spec.ts`, with a driver in `e2e/drivers/`.
-- [ ] Unit tests cover the card states, access, the state texts and the moved helpers.
-- [ ] Stories for loading, empty, failed and loaded, and a test that loading and loaded have the same size.
+- [x] The `develop` PR that removes `amount` also changes the current dashboard, which still sends it.
+- [x] `backend/docs/content/general/2-key-workflows.md` and the module JSDoc of `payout-request.ts` and `user.ts` describe the new rules.
+- [x] The changes to other slices in section 3 are made, with their specs and tests.
+- [x] Playwright specs `S1` to `S19` in `e2e/specs/wallet/payouts.spec.ts`, with a driver in `e2e/drivers/`.
+- [x] Unit tests cover the card states, access, the state texts and the moved helpers.
+- [x] Stories for loading, empty, failed and loaded, and a test that loading and loaded have the same size.
 - [ ] `pnpm check` passes.
-- [ ] `pnpm verify` passes for `wallet/payouts`, `wallet/session`, `wallet/balance-and-topup`, `wallet/profile` and `backoffice/member-payouts`.
+- [x] `pnpm verify` passes for `wallet/payouts`, `wallet/session`, `wallet/balance-and-topup`, `wallet/profile` and `backoffice/member-payouts`.
 - [ ] Draft card moved to `In Review`.
 
 ## 8. Backend Defects Observed (Perfect-World Policy)
