@@ -5,6 +5,7 @@ on:
     branches: [next]
     paths:
       - 'apps/backoffice/**'
+      - 'apps/pos/**'
       - 'apps/wallet/**'
       - 'packages/api/**'
       - 'packages/auth/**'
@@ -61,7 +62,7 @@ jobs:
           const privacy = read('VITE_APP_PRIVACY_EMAIL');
           appendFileSync(process.env.GITHUB_OUTPUT, `email=${email}\nsecretary=${secretary}\nprivacy=${privacy}\n`);
           JS
-      - name: Tag the wallet build inputs independently of the merge commit
+      - name: Tag the build inputs independently of the merge commit
         id: tag
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
@@ -74,9 +75,9 @@ jobs:
       id-token: write
     uses: GEWIS/actions/.github/workflows/docker-release-trusted.yml@v1
     with:
-      projects: '["."]'
-      docker-paths: '["pos/sudosos/wallet"]'
-      dockerfile: apps/wallet/Dockerfile
+      projects: '[".", "."]'
+      docker-paths: '["pos/sudosos/wallet", "pos/sudosos/pos"]'
+      dockerfiles: '["apps/wallet/Dockerfile", "apps/pos/Dockerfile"]'
       tag: ${{ needs.config.outputs.tag }}
       build-args: |
         VITE_APP_TREASURER_EMAIL=${{ needs.config.outputs.email }}
@@ -91,7 +92,7 @@ jobs:
     uses: GEWIS/actions/.github/workflows/deployment-update.yml@v1
     with:
       overlay: 'sudosos/overlays/test'
-      images: '["registry.net.gewis.nl/sudosos/wallet"]'
+      images: '["registry.net.gewis.nl/sudosos/wallet", "registry.net.gewis.nl/sudosos/pos"]'
       tag: ${{ needs.config.outputs.tag }}
       digests: ${{ needs.publish.outputs.digests }}
     secrets:

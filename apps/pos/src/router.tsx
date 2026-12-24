@@ -32,4 +32,4 @@ const featureRoutes = Object.values(featureRouteModules).flatMap((mod) =>
 
 const routeTree = rootRoute.addChildren(featureRoutes);
 
-export const router = createRouter({ routeTree });
+export const router = createRouter({ routeTree, basepath: import.meta.env.BASE_URL });
