@@ -29,6 +29,8 @@ import { StoredPdfService } from './pdf-service';
 import User from '../../entity/user/user';
 import { WRITE_OFF_PDF_LOCATION } from '../../files/storage';
 import { createWriteOffPdf, IWriteOffPdf } from '../../html/write-off.html';
+import { splitVat } from '../../helpers/vat';
+import DineroTransformer from '../../entity/transformer/dinero-transformer';
 
 export default class WriteOffPdfService extends StoredPdfService<WriteOff, WriteOffPdf, IWriteOffPdf> {
   readonly location = WRITE_OFF_PDF_LOCATION;
@@ -47,13 +49,23 @@ export default class WriteOffPdfService extends StoredPdfService<WriteOff, Write
     return true;
   }
 
+  /**
+   * @param entity - The write-off, with its account and the VAT group of its transfer loaded.
+   */
   async getParameters(entity: WriteOff): Promise<IWriteOffPdf> {
+    const { percentage } = entity.transfer.vat;
+    const { exclVat, vat } = splitVat(entity.amount.getAmount(), percentage);
     return {
       reference: `SDS-WR-${String(entity.id).padStart(4, '0')}`,
       account: [entity.to.firstName, entity.to.lastName].filter(Boolean).join(' '),
       accountId: String(entity.to.id),
       date: entity.createdAt.toLocaleDateString('nl-NL'),
       amount: entity.amount.toFormat(),
+      vat: {
+        percentage,
+        exclVat: DineroTransformer.Instance.from(exclVat).toFormat(),
+        vat: DineroTransformer.Instance.from(vat).toFormat(),
+      },
     };
   }
 }

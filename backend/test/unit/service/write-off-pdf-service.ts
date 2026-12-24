@@ -29,12 +29,13 @@ import WriteOffPdfService from '../../../src/service/pdf/write-off-pdf-service';
 import { PdfCompiler } from '../../../src/service/pdf/pdf-service';
 import { PdfError } from '../../../src/errors';
 import { expect } from 'chai';
+import dinero from 'dinero.js';
 import WriteOffPdf from '../../../src/entity/file/write-off-pdf';
 import { WRITE_OFF_PDF_LOCATION } from '../../../src/files/storage';
 
 const getWriteOff = (id: number) => WriteOff.findOne({
   where: { id },
-  relations: { to: true, pdfs: true },
+  relations: { to: true, pdfs: true, transfer: { vat: true } },
 });
 
 async function removeWriteOffPdfFiles(writeOffId: number): Promise<void> {
@@ -126,12 +127,18 @@ describe('WriteOffPdfService', () => {
 
   describe('getParameters and html', () => {
     it('should render the write-off details into the HTML', async () => {
-      const writeOff = await WriteOff.findOne({ where: { id: 1 }, relations: { to: true } });
+      const writeOff = await getWriteOff(1);
+      writeOff.amount = dinero({ amount: 750 });
       const params = await pdfService.getParameters(writeOff);
 
       expect(params.reference).to.eq('SDS-WR-0001');
       expect(params.accountId).to.eq(String(writeOff.to.id));
       expect(params.amount).to.eq(writeOff.amount.toFormat());
+      expect(params.vat).to.deep.equal({
+        percentage: 21,
+        exclVat: dinero({ amount: 620 }).toFormat(),
+        vat: dinero({ amount: 130 }).toFormat(),
+      });
 
       const html = (await pdfService.html(writeOff)).toString('utf-8');
       expect(html).to.include('SDS-WR-0001');
