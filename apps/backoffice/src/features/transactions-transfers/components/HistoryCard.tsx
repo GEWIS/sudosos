@@ -1,7 +1,7 @@
 import type { AuditLogEntryResponse } from '@sudosos/api';
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Skeleton } from '@sudosos/ui';
 import { useTranslation } from 'react-i18next';
-import { formatDateTime, formatEurosFromCents } from '../hooks/format.pure';
+import { formatDateTime, formatEurosFromCents } from '../../../lib/format.pure';
 import {
   historyLines,
   isUserField,

@@ -2,7 +2,7 @@ import type { TransferResponse } from '@sudosos/api';
 import { Alert, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@sudosos/ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatEurosFromCents, userFullName } from '../hooks/format.pure';
+import { formatEurosFromCents, userFullName } from '../../../lib/format.pure';
 import { apiErrorCode, mapTransferError } from '../hooks/transferForm.pure';
 
 const DELETE_ERROR_CODES = ['TRANSFER_REFERENCED', 'TRANSFER_NOT_FOUND', 'TRANSFER_ALREADY_REVERSED', 'USER_DELETED'];

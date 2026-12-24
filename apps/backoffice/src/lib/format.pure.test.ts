@@ -8,9 +8,10 @@ import {
   userFullName,
 } from './format.pure';
 
-describe('transactions-transfers formatting', () => {
+describe('backoffice formatting', () => {
   it('formats dates, money, names, and search records with fallbacks', () => {
     expect(formatDateTime('2026-12-22T10:00:00.000Z', 'en')).not.toBe('');
+    expect(formatDateTime('2025-03-31T22:30:00.000Z', 'en', 'Europe/Amsterdam')).toContain('Apr 1, 2025');
     expect(formatDateTime(undefined, 'en')).toBe('');
     expect(formatDateTime('not-a-date', 'en')).toBe('');
     expect(formatDateOnly('2026-12-22T10:00:00.000Z', 'en')).not.toBe('');

@@ -24,13 +24,13 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { breadcrumbLinkState } from '../../../layouts/breadcrumb.pure';
 import { DateRangeFields } from '../../../lib/DateRangeFields';
-import { formatDateTime, searchRecord, userFullName } from '../hooks/format.pure';
+import { formatDateTime, searchRecord, userFullName } from '../../../lib/format.pure';
 import {
   hasActiveTransactionFilters,
   toTransactionsTransfersSearchParams,
   type TransactionsTransfersSearch,
 } from '../hooks/searchParams.pure';
-import { AccountPicker } from './AccountPicker';
+import { AccountPicker } from '../../../lib/AccountPicker';
 import { BUYER_ACCOUNT_TYPES, TRANSFER_ACCOUNT_TYPES } from '../hooks/transferForm.pure';
 
 export type TransactionsListState = 'loading' | 'error' | 'loaded';
@@ -261,6 +261,7 @@ export function TransactionsTabContent({
 
             {canListUsers ? (
               <AccountPicker
+                keyPrefix="transactions-transfers"
                 allowedTypes={BUYER_ACCOUNT_TYPES}
                 className="min-w-0"
                 enabled={canListUsers}
@@ -295,6 +296,7 @@ export function TransactionsTabContent({
               </div>
             ) : canListUsers ? (
               <AccountPicker
+                keyPrefix="transactions-transfers"
                 allowedTypes={TRANSFER_ACCOUNT_TYPES}
                 className="min-w-0"
                 enabled={canListUsers}
@@ -308,6 +310,7 @@ export function TransactionsTabContent({
 
             {canListUsers ? (
               <AccountPicker
+                keyPrefix="transactions-transfers"
                 allowedTypes={TRANSFER_ACCOUNT_TYPES}
                 className="min-w-0"
                 enabled={canListUsers}

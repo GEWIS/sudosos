@@ -1,8 +1,12 @@
-export function formatDateTime(iso: string | undefined, locale: string): string {
+export function formatDateTime(
+  iso: string | undefined,
+  locale: string,
+  timeZone?: string,
+): string {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  return date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone });
 }
 
 export function formatExactTime(iso: string, locale: string): string {
