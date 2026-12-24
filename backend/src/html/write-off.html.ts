@@ -23,7 +23,7 @@
  * Compiled to a PDF by `pdf-compiler`.
  */
 
-import { balanceNoticeHtml, createBasePdf, singleAmountHtml } from './base.html';
+import { balanceNoticeHtml, createBasePdf, IVatAmounts, singleAmountHtml } from './base.html';
 import { escapeHtml } from './escape';
 
 export interface IWriteOffPdf {
@@ -34,7 +34,9 @@ export interface IWriteOffPdf {
   /** The user's User.id. */
   accountId: string;
   date: string;
+  /** The amount written off, including VAT. */
   amount: string;
+  vat: IVatAmounts;
 }
 
 export function createWriteOffPdf(options: IWriteOffPdf): string {
@@ -53,7 +55,8 @@ export function createWriteOffPdf(options: IWriteOffPdf): string {
   const details = balanceNoticeHtml(
     'Write-off',
     'This document records that the negative balance of the account shown above has been written off, bringing the balance back to zero.',
-  ) + singleAmountHtml('Write-off of negative balance', options.amount);
+    'The amount written off includes VAT, as shown below.',
+  ) + singleAmountHtml('Write-off of negative balance', options.amount, options.vat);
 
   return createBasePdf({
     pageTitle: 'Write-off PDF',
