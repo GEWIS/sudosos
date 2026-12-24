@@ -21,7 +21,7 @@ const WRONG_CODE = 'That code is wrong. Check the code on the till.';
 const CODE_ENDED = 'This code no longer works. Use the new code on the till.';
 
 function approved(till: string): string {
-  return `${till} is approved. Check that the till shows it.`;
+  return `${till} is approved. Now sign in on the till to open it.`;
 }
 
 async function arrangeTill(story: string, till = 'Borrel', committee = 'Borrelcommissie') {
@@ -106,10 +106,9 @@ test.describe('pos/till-pairing', () => {
     await phone.saveProof(`till-pairing-s1-phone-${testInfo.project.name}`);
     const confirm = await phone.submitCode(displayedAs(pairing.code).toLowerCase());
     expect(confirm.status()).toBe(204);
-    await expect(screen.heading(till.name)).toBeVisible({ timeout: 3_000 });
+    await expect(screen.text(till.name)).toBeVisible({ timeout: 3_000 });
+    await expect(page.getByTestId('number-field')).toBeVisible();
     await expect(phone.message(approved(till.name))).toBeVisible();
-    await expect(screen.text(till.owner)).toBeVisible();
-    await expect(screen.text('A cashier rings up')).toBeVisible();
     expect(screen.pageLoads()).toBe(1);
     await screen.saveProof(`till-pairing-s1-paired-${testInfo.project.name}`);
     await phone.saveProof(`till-pairing-s1-phone-approved-${testInfo.project.name}`);
@@ -263,7 +262,7 @@ test.describe('pos/till-pairing', () => {
 
     expect((await phone.submitCode(second.code)).status()).toBe(204);
     await expect(phone.message(approved(till.name))).toBeVisible();
-    await expect(screen.heading(till.name)).toBeVisible();
+    await expect(screen.text(till.name)).toBeVisible();
     await context.close();
   });
 
@@ -274,8 +273,8 @@ test.describe('pos/till-pairing', () => {
     expect(decodeJwt(token).exp).toBeLessThan(nowSeconds() + 2 * DAY_SECONDS + 60);
 
     await driver.open();
-    await expect(driver.heading(till.name)).toBeVisible();
-    await expect(driver.text(till.owner)).toBeVisible();
+    await expect(driver.text(till.name)).toBeVisible();
+    await expect(page.getByTestId('number-field')).toBeVisible();
     await expect
       .poll(async () => Number((await driver.storedToken())?.expires))
       .toBeGreaterThan(nowSeconds() + 14 * DAY_SECONDS - 300);
@@ -298,7 +297,7 @@ test.describe('pos/till-pairing', () => {
     await driver.saveProof(`till-pairing-s6-offline-${testInfo.project.name}`);
 
     await page.unroute('**/api/**');
-    await expect(driver.heading(till.name)).toBeVisible(RECOVERY);
+    await expect(driver.text(till.name)).toBeVisible(RECOVERY);
     expect(driver.pageLoads()).toBe(1);
     expect(tokenUserType((await driver.storedToken())?.token ?? '')).toBe('POINT_OF_SALE');
   });
@@ -323,7 +322,7 @@ test.describe('pos/till-pairing', () => {
       await scenario.setMaintenance(false);
     }
 
-    await expect(paired.heading(till.name)).toBeVisible(RECOVERY);
+    await expect(paired.text(till.name)).toBeVisible(RECOVERY);
     await expect(unpaired.heading('Pair this till')).toBeVisible(RECOVERY);
     await expect(unpaired.code()).toHaveText(/^\w{3}-\w{3}$/, RECOVERY);
     await expect(unpaired.lostPairing()).toHaveCount(0);
@@ -339,7 +338,7 @@ test.describe('pos/till-pairing', () => {
     const traffic = recordTraffic(page);
     await page.clock.install();
     await driver.open();
-    await expect(driver.heading(till.name)).toBeVisible();
+    await expect(driver.text(till.name)).toBeVisible();
 
     await scenario.deletePos(till.id);
     const [refusal, pairing] = await Promise.all([
@@ -398,7 +397,7 @@ test.describe('pos/till-pairing', () => {
     expect(await confirmViaApi(confirm, token)).toBe(204);
     expect(await claimViaApi(pairing.sessionId, 'not-the-secret-of-this-till')).toBe(403);
 
-    await expect(screen.heading(till.name)).toBeVisible(RECOVERY);
+    await expect(screen.text(till.name)).toBeVisible(RECOVERY);
     expect(answers).toEqual(['lost', 'delivered']);
     expect(screen.pageLoads()).toBe(1);
     expect((await scenario.inspectTillPairing(pairing.sessionId)).session).toMatchObject({
