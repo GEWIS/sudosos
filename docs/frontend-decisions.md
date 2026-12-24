@@ -168,6 +168,15 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **A staffed workspace is keyed by till, a self-service one also by visit.** The next cashier goes on with the order, and the next member never sees it (`TillHomeView.tsx`).
 - **Settings and "Link card" close when the workspace is covered.** They would otherwise open again for the next person (`TillHomeView.tsx`).
 - **`layouts/workspace.tsx` finds the checkout with a glob,** because features cannot import each other. Until a feature has a `workspace.tsx`, the till shows the temporary signed-in and open screens (`TillHomeView.tsx`).
+- **While the till is checking, `sign-in`, `terms` and `maintenance` are not refusals.** The server gives them before it looks up the key, so the first attempt may still be saved. The attempt and its key stay. On the first send they are real refusals (`sale-state.pure.ts`).
+- **Every other refusal ends the check.** The server looks up the key first, so it would have found a saved sale. A broken request is refused before that, but then the same first request was refused too (`sale-state.pure.ts`).
+- **An answer carries the key of its attempt.** A late answer to another attempt changes nothing, whatever it says (`sale-state.pure.ts`).
+- **`since` is set once, when the till starts checking.** A new answer would otherwise restart the 15 seconds of a self-service till (`sale-state.pure.ts`).
+- **A sale can only be sent from the cashier picker or the last second of the countdown.** A second tap on a name therefore sends nothing (`sale-state.pure.ts`).
+- **`attemptFor` compares the same fields as `requestFingerprint` in the backend.** The order of the lines does not count there either. An unchanged order keeps its key after a refusal. Change both together (`sale-request.pure.ts`).
+- **A new order must start without a previous attempt.** The same products for the same buyer would otherwise reuse the key, and the server would return the first sale and record nothing (`sale-request.pure.ts`).
+- **`removeGone` also takes the gone products out of the revision of the order.** The grid shows that revision, so they could be added again. The prices and revisions of the rest stay (`order.pure.ts`).
+- **Tiles and cashiers are always sorted with Dutch rules.** The language of the screen must not move them (`products.pure.ts`, `cashier-slots.pure.ts`).
 
 ## Sign-in (`packages/auth`)
 

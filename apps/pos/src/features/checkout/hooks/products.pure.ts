@@ -1,0 +1,45 @@
+import type { PointOfSaleWithContainersResponse } from '@sudosos/api';
+
+export interface Tile {
+  containerId: number;
+  productId: number;
+  name: string;
+  priceCents: number;
+  image: string | null;
+  featured: boolean;
+}
+
+const byName = new Intl.Collator('nl', { sensitivity: 'base', numeric: true });
+
+function searchable(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+}
+
+export function visibleProducts(
+  pos: PointOfSaleWithContainersResponse,
+  filter: { categoryId: number | null; search: string },
+): Tile[] {
+  const search = searchable(filter.search);
+  return pos.containers
+    .flatMap((container) => container.products.map((product) => ({ container, product })))
+    .filter(
+      ({ product }) =>
+        (filter.categoryId === null || product.category.id === filter.categoryId) &&
+        searchable(product.name).includes(search),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.product.preferred) - Number(a.product.preferred) ||
+        byName.compare(a.product.name, b.product.name) ||
+        a.product.id - b.product.id ||
+        a.container.id - b.container.id,
+    )
+    .map(({ container, product }) => ({
+      containerId: container.id,
+      productId: product.id,
+      name: product.name,
+      priceCents: product.priceInclVat.amount,
+      image: product.image,
+      featured: product.featured,
+    }));
+}

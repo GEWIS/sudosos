@@ -89,7 +89,7 @@ Following `deslop-repo`, enforce rules as high on the ladder as possible before 
 - **Explicit client-state hooks:**
   - `useSession()` (`@sudosos/api`): JWT, decoded user/organs, `can(action, relation, resource, attr)`, login/logout.
   - `usePosSession()` (`@sudosos/pos`): till `POINT_OF_SALE` JWT (`pos_jwt_token`), switch/clear till.
-  - `useCart()` (`@sudosos/pos`): pure cart line items, buyer ID, locked-in operator (`cart.pure.ts` for dinero/debt/alcohol math); buyer profile and balance come from TanStack Query.
+  - `useCart()` (`@sudosos/pos`): pure cart line items, buyer ID, locked-in operator (`cart.pure.ts` for amounts and totals); buyer profile and balance come from TanStack Query.
   - `useTerminalPayment()` (`@sudosos/pos`): explicit finite state machine (idle, created, processing, succeeded, failed, cancelled).
   - Table filters, sorting, and pagination live in TanStack Router typed URL search params.
 
