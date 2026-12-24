@@ -53,6 +53,7 @@ import AuthenticationEanRequest from '../../../src/controller/request/authentica
 import PinAuthenticator from '../../../src/entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../../../src/entity/authenticator/nfc-authenticator';
 import EanAuthenticator from '../../../src/entity/authenticator/ean-authenticator';
+import { resetAuthenticationLimits } from '../../../src/helpers/authentication-limits';
 
 describe('AuthenticationSecureController', () => {
   let ctx: {
@@ -72,6 +73,10 @@ describe('AuthenticationSecureController', () => {
     pointsOfSale: PointOfSale[],
     qrAuthenticators: QRAuthenticator[],
   };
+
+  beforeEach(() => {
+    resetAuthenticationLimits();
+  });
 
   beforeAll(async () => {
     const connection = await Database.initialize();

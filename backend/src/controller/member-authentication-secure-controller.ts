@@ -23,7 +23,6 @@
  */
 
 import { Response } from 'express';
-import log4js, { Logger } from 'log4js';
 import BaseController, { BaseControllerOptions } from './base-controller';
 import Policy from './policy';
 import { RequestWithToken } from '../middleware/token-middleware';
@@ -34,6 +33,7 @@ import AuthenticationService from '../service/authentication-service';
 import PointOfSaleService from '../service/point-of-sale-service';
 import MemberAuthenticationPinRequest from './request/member-authentication-pin-request';
 import UserService from '../service/user-service';
+import { getConfiguredLogger } from '../helpers/logging';
 import {
   AuthErrorResponse,
   InternalServerErrorResponse,
@@ -47,13 +47,12 @@ import {
  * @promote
  */
 export default class MemberAuthenticationSecureController extends BaseController {
-  private logger: Logger = log4js.getLogger('MemberAuthenticationSecureController');
+  private logger = getConfiguredLogger('MemberAuthenticationSecureController');
 
   protected tokenHandler: TokenHandler;
 
   public constructor(options: BaseControllerOptions, tokenHandler: TokenHandler) {
     super(options);
-    this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
   }
 
@@ -83,6 +82,7 @@ export default class MemberAuthenticationSecureController extends BaseController
    * @return {ValidationResponse} 400 - Validation error
    * @return {AuthErrorResponse} 401 - Authentication error (`USER_NOT_FOUND`, `INVALID_CREDENTIALS`)
    * @return {AuthErrorResponse} 403 - Authentication error (`NOT_POINT_OF_SALE`, `POS_MISMATCH`)
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`)
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`)
    */
   private async memberPINLogin(req: RequestWithToken, res: Response): Promise<void> {

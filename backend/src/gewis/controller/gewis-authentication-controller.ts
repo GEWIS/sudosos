@@ -24,7 +24,6 @@
 
 import { Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
-import log4js, { Logger } from 'log4js';
 import * as util from 'util';
 import BaseController, { BaseControllerOptions } from '../../controller/base-controller';
 import Policy from '../../controller/policy';
@@ -34,7 +33,12 @@ import GewiswebAuthenticationRequest from './request/gewisweb-authentication-req
 import AuthenticationService from '../../service/authentication-service';
 import Gewis from '../gewis';
 import Config from '../../config';
+import { getConfiguredLogger } from '../../helpers/logging';
 import AuthenticationLDAPRequest from '../../controller/request/authentication-ldap-request';
+import {
+  clearCredentialAttempt,
+  enforceCredentialAttempt,
+} from '../../helpers/authentication-limits';
 import {
   AuthErrorResponse,
   InternalServerErrorResponse,
@@ -42,7 +46,7 @@ import {
 } from '../../controller/response/error-response';
 
 export default class GewisAuthenticationController extends BaseController {
-  private logger: Logger = log4js.getLogger('GewisAuthenticationController');
+  private logger = getConfiguredLogger('GewisAuthenticationController');
 
   private tokenHandler: TokenHandler;
 
@@ -57,7 +61,6 @@ export default class GewisAuthenticationController extends BaseController {
     gewiswebSecret: string,
   ) {
     super(options);
-    this.configureLogger(this.logger);
     this.tokenHandler = tokenHandler;
     this.gewiswebSecret = gewiswebSecret;
   }
@@ -167,6 +170,7 @@ export default class GewisAuthenticationController extends BaseController {
    * @return {AuthenticationResponse} 200 - The created json web token.
    * @return {ValidationResponse} 400 - Validation error.
    * @return {AuthErrorResponse} 401 - Authentication error (`INVALID_CREDENTIALS`).
+   * @return {AuthErrorResponse} 429 - Too many attempts (`TOO_MANY_REQUESTS`).
    * @return {InternalServerErrorResponse} 500 - Internal server error (`INTERNAL_SERVER_ERROR`).
    * @return {AuthErrorResponse} 503 - LDAP authentication is disabled (`LDAP_DISABLED`).
    */
@@ -180,6 +184,10 @@ export default class GewisAuthenticationController extends BaseController {
 
     try {
       const body = req.body as AuthenticationLDAPRequest;
+      if (!enforceCredentialAttempt(
+        req, res, this.logger, 'authentication.gewis_ldap_login.limited', 'ldap', body.accountName,
+      )) return;
+
       const result = await new AuthenticationService().ldapLogin(
         body.accountName,
         body.password,
@@ -190,6 +198,7 @@ export default class GewisAuthenticationController extends BaseController {
         sendError<AuthErrorResponse>(res, 401, 'INVALID_CREDENTIALS', 'Invalid credentials.');
         return;
       }
+      clearCredentialAttempt(req, 'ldap', body.accountName);
       res.json(AuthenticationService.asAuthenticationResponse(result));
     } catch (error) {
       this.logger.error('authentication.gewis_ldap_login.failed', error);
