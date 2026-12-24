@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
-import { useCreateDeposit, useStripeConfig, type StripePublicKeyResponse } from '@sudosos/api';
+import { useCreateDeposit, useStripeConfig, useUser, type StripePublicKeyResponse } from '@sudosos/api';
 import {
   Alert,
   Button,
@@ -32,6 +32,7 @@ import {
   depositError,
   limitError,
   topupRoom,
+  topupRule,
   validConfig,
   type TopupLimits,
 } from '../hooks/wallet.pure';
@@ -151,7 +152,10 @@ function EuroInput(props: InputProps) {
       >
         &euro;
       </span>
-      <Input className="h-13 rounded-xl border-muted-foreground/75 pl-9 text-xl font-medium tabular-nums" {...props} />
+      <Input
+        className="h-13 rounded-xl border-muted-foreground/75 pl-9 text-xl font-medium tabular-nums [&[readonly]]:bg-muted"
+        {...props}
+      />
     </div>
   );
 }
@@ -164,12 +168,13 @@ export interface TopupVerification {
 
 interface AmountProps {
   verification?: TopupVerification;
+  debtOnly?: boolean;
   balance: number;
   limits?: TopupLimits;
   start?: (amount: number) => Promise<Payment>;
   refresh: () => Promise<void>;
 }
-export function AmountForm({ balance, limits, start, refresh, verification }: AmountProps) {
+export function AmountForm({ balance, limits, start, refresh, verification, debtOnly = false }: AmountProps) {
   const { t, i18n } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const [payment, setPayment] = useState<Payment>();
   const [problem, setProblem] = useState<ReturnType<typeof depositError>>();
@@ -178,6 +183,7 @@ export function AmountForm({ balance, limits, start, refresh, verification }: Am
   const [checked, setChecked] = useState(false);
   const submit = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
+  const unpaid = useRef<Payment>(undefined);
   const debt = Math.max(0, -balance);
   const capped = !verification && !!limits && !canTopup(balance, limits);
   const initial = verification ? verification.amount : defaultAmount(balance, limits);
@@ -191,7 +197,7 @@ export function AmountForm({ balance, limits, start, refresh, verification }: Am
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
-    values: { amount: failedAmount ?? (initial === undefined ? '' : asInput(initial)) },
+    values: { amount: (debtOnly ? undefined : failedAmount) ?? (initial === undefined ? '' : asInput(initial)) },
     resetOptions: { keepDirtyValues: true },
   });
   const raw = useWatch({ control, name: 'amount' });
@@ -200,13 +206,21 @@ export function AmountForm({ balance, limits, start, refresh, verification }: Am
   const liveLimit = !verification && limits && amount !== undefined ? limitError(balance, amount, limits) : undefined;
   const send = async ({ amount: submitted }: { amount: string }) => {
     const value = cents(submitted);
-    if (!start || verification || !value || (limits && limitError(balance, value, limits)) || submitting.current || payment || problem)
+    if (
+      !start || verification || !value || (limits && limitError(balance, value, limits)) ||
+      submitting.current || payment || (problem && !debtOnly)
+    )
       return;
+    if (debtOnly && unpaid.current?.amount === value) {
+      setPayment(unpaid.current);
+      return;
+    }
     submitting.current = true;
     setProblem(undefined);
     setFailedAmount(undefined);
     try {
-      setPayment(await start(value));
+      unpaid.current = await start(value);
+      setPayment(unpaid.current);
     } catch (error) {
       setFailedAmount(submitted);
       setProblem(depositError(error));
@@ -267,7 +281,7 @@ export function AmountForm({ balance, limits, start, refresh, verification }: Am
           className="gap-2"
           error={error}
           description={!error && (
-            capMessage ? (
+            debtOnly ? t('debtOnly') : capMessage ? (
               <span className="block pt-1 text-sm" aria-live="polite">{capMessage}</span>
             ) : (
               <span className="flex flex-wrap justify-between gap-1 pt-1 text-sm" aria-live="polite">
@@ -289,6 +303,7 @@ export function AmountForm({ balance, limits, start, refresh, verification }: Am
           <EuroInput
             inputMode="decimal"
             disabled={!!verification || capped}
+            readOnly={debtOnly}
             placeholder={verification ? '—' : asInput(0)}
             autoComplete="off"
             onFocus={(event) => event.currentTarget.select()}
@@ -318,7 +333,7 @@ export function AmountForm({ balance, limits, start, refresh, verification }: Am
             ref={submit}
             type="submit"
             size="lg"
-            disabled={!!verification || capped || !amount || !!liveLimit || isSubmitting || !!problem}
+            disabled={!!verification || capped || !amount || !!liveLimit || isSubmitting || (!!problem && !debtOnly)}
             className={verification ? 'disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100' : undefined}
             aria-busy={isSubmitting || !!verification}
           >
@@ -361,18 +376,34 @@ export function AmountFormSkeleton() {
   );
 }
 
+export function TopupBlocked() {
+  const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
+  return <p className="text-sm text-muted-foreground">{t('noTopup')}</p>;
+}
+
 export function Checkout({ id, balance, refresh, verification }: Pick<AmountProps, 'balance' | 'refresh' | 'verification'> & { id: number }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'balance-and-topup' });
   const mode = useColorMode();
   const config = useStripeConfig();
+  const account = useUser(id);
   const deposit = useCreateDeposit(id);
   if (verification) {
     return <AmountForm key="receipt" balance={balance} verification={verification} refresh={refresh} />;
   }
-  if (config.isPending) return <AmountFormSkeleton />;
-  if (config.isError || !validConfig(config.data, window.location.origin))
+  const rule = account.isSuccess ? topupRule(account.data.active, balance) : undefined;
+  if (rule === 'none') return <TopupBlocked />;
+  if (account.isPending || config.isPending) return <AmountFormSkeleton />;
+  if (account.isError || config.isError || !validConfig(config.data, window.location.origin))
     return (
-      <BalanceRecovery title={t('unavailable')} action={t('retry')} busy={config.isFetching} onCheck={() => config.refetch()} />
+      <BalanceRecovery
+        title={t('unavailable')}
+        action={t('retry')}
+        busy={account.isFetching || config.isFetching}
+        onCheck={() => {
+          void account.refetch();
+          void config.refetch();
+        }}
+      />
     );
   async function start(amount: number, { publicKey, returnUrl }: StripePublicKeyResponse) {
     try {
@@ -392,12 +423,17 @@ export function Checkout({ id, balance, refresh, verification }: Pick<AmountProp
         amount,
         returnUrl: url.href,
       };
+    } catch (error) {
+      if (depositError(error) === 'inactive') void account.refetch();
+      throw error;
     } finally {
       deposit.reset();
     }
   }
   return (
     <AmountForm
+      key={rule}
+      debtOnly={rule === 'debt'}
       balance={balance}
       limits={{
         minTopupAmount: config.data.minTopupAmount,

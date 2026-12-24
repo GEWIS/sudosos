@@ -99,23 +99,35 @@ test('S2: a double tap near the cap pays only once', async ({ wallet: w }) => {
   await deliver(a);
   await w.settle(id, a, 15000, 1000, [2, 3]);
 });
-test('S3: an inactive member clears a small debt with a Dutch amount', async ({ wallet: w }) => {
+test('S3: an inactive member clears a small debt and cannot change the amount', async ({ wallet: w, page }) => {
   const id = await w.login(-833, 'LOCAL_USER', '--inactive', '--with-fine');
   expect(await ledger(id, -833)).toMatchObject({ active: false, warned: true, fined: true });
   await expect(w.amount()).toHaveValue('8.33');
+  await expect(w.amount()).not.toBeEditable();
+  await expect(w.amount()).toHaveAccessibleDescription(
+    'Your account is inactive, so you can only pay off your exact debt.',
+  );
   await expect(w.button('Clear debt')).toHaveCount(0);
-  await w.custom('20');
-  await w.button('Clear debt').click();
-  await expect(w.amount()).toHaveValue('8.33');
-  await w.custom('8,33');
-  await expect(w.button('Clear debt')).toHaveCount(0);
-  const a = await w.start('custom');
+  const refused = await page.request.post(`${backendUrl}/stripe/deposits`, {
+    headers: { Authorization: `Bearer ${await w.storedToken()}` },
+    data: body(1000),
+  });
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: 'USER_INACTIVE' });
+  const a = await w.create('prefilled');
+  await page.keyboard.press('Escape');
+  await expect(w.button('Confirm payment')).toHaveCount(0);
+  await w.button('Top up').click();
+  await expect(w.button('Confirm payment')).toBeEnabled();
+  await w.confirm(a);
   await deliver(a);
   expect(await w.settle(id, a, 0, 833, [3])).toMatchObject({
     active: false,
     warned: false,
     fined: false,
   });
+  await expect(page.getByText('Your account is inactive, so you cannot add money.')).toBeVisible();
+  await expect(w.button('Top up')).toHaveCount(0);
 });
 test('S4a: invalid amounts show an error and keep what the user typed', async ({ wallet: w }) => {
   const id = await w.login(-833);
@@ -303,7 +315,7 @@ test('S8a: coming back from Stripe signed out leads through login and terms and 
   expect(
     w.requests
       .slice(0, refresh)
-      .filter((r) => /balances|stripe|deposits|financial-mutations/.test(r)),
+      .filter((r) => /balances\/|stripe|deposits|financial-mutations/.test(r)),
   ).toEqual([]);
   await expect(w.status(/contact support/)).toBeVisible();
   await expect(w.status(/Top-up confirmed/)).toHaveCount(0);
@@ -488,6 +500,21 @@ test('S12e: the home page keeps every card in place while the balance and activi
   await expect(topUp).toBeEnabled();
   await expect(page.getByTestId('balance-skeleton')).toHaveCount(0);
   expect(await placement()).toEqual(loading);
+});
+
+test('S13: an inactive account without a debt cannot add money', async ({ wallet: w, page }) => {
+  const id = await w.login(2500, 'LOCAL_USER', '--inactive');
+  await expect(page.getByText('Your account is inactive, so you cannot add money.')).toBeVisible();
+  await expect(w.amount()).toHaveCount(0);
+  await expect(w.button('Top up')).toHaveCount(0);
+  const refused = await page.request.post(`${backendUrl}/stripe/deposits`, {
+    headers: { Authorization: `Bearer ${await w.storedToken()}` },
+    data: body(2000),
+  });
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: 'USER_INACTIVE' });
+  await w.balance(2500);
+  await ledger(id, 2500);
 });
 
 test('Read failures keep the last confirmed balance and an interrupted POST is never replayed', async ({

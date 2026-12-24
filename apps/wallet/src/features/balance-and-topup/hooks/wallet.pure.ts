@@ -51,6 +51,11 @@ export function defaultAmount(balance: number, limits?: TopupLimits) {
   return Math.min(Math.max(2000, limits.minTopupAmount), room);
 }
 
+export function topupRule(active: boolean, balance: number) {
+  if (active) return 'free' as const;
+  return balance < 0 ? ('debt' as const) : ('none' as const);
+}
+
 export function limitError(balance: number, amount: number, limits: TopupLimits) {
   if (amount < limits.minTopupAmount && amount !== -balance) return 'low' as const;
   const after = balance + amount;
@@ -60,18 +65,14 @@ export function limitError(balance: number, amount: number, limits: TopupLimits)
 
 export function depositError(error: unknown) {
   if (error instanceof ApiError) {
-    if (
-      error.status === 400 &&
-      typeof error.details === 'object' &&
-      error.details &&
-      'code' in error.details
-    ) {
-      if (error.details.code === 'AMOUNT_TOO_LOW') return 'low';
-      if (error.details.code === 'AMOUNT_TOO_HIGH') return 'high';
-    }
-    if (error.status === 400) return 'invalid';
-    if (error.status === 403) return 'denied';
-    if (error.status === 503) return 'unavailable';
+    const { status, details } = error;
+    const code = typeof details === 'object' && details && 'code' in details ? details.code : undefined;
+    if (status === 400 && code === 'AMOUNT_TOO_LOW') return 'low';
+    if (status === 400 && code === 'AMOUNT_TOO_HIGH') return 'high';
+    if (status === 409 && code === 'USER_INACTIVE') return 'inactive';
+    if (status === 400) return 'invalid';
+    if (status === 403) return 'denied';
+    if (status === 503) return 'unavailable';
   }
   return 'unknown';
 }

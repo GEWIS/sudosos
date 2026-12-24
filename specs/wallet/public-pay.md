@@ -27,7 +27,7 @@
 | **Auth surface** | `Public (no JWT)`. The routes are mounted before the token middleware and only when `config.stripe.enabled`. The share link is the credential. The page lives in the wallet's `public` route tree. | `backend/src/index.ts:288-292`; `apps/wallet/src/route-trees.tsx` |
 | **RBAC permissions** | None. Every policy is `async () => true`. | `backend/src/controller/payment-request-public-controller.ts` (`getPolicy`) |
 | **Allowed `UserType`s** | **Payer:** anyone. **Beneficiary:** `MEMBER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`. | `backend/src/service/payment-request-service.ts:80-85` |
-| **`active: false` behavior** | Allowed, on purpose: the main use is paying off the debt of accounts that can no longer sign in. | `backend/src/service/payment-request-service.ts:176-188` |
+| **`active: false` behavior** | Allowed, on purpose: the main use is paying off the debt of accounts that can no longer sign in. A link for an inactive account can only be for its exact debt (`N8` of `wallet/payouts`). The backend checks this when the link is created and again when a payment starts: `409 USER_INACTIVE` when the debt has changed, another payment for the account is open, or a payout request waits. | `backend/src/service/payment-start-service.ts` (`assertMayStart`); `backend/src/controller/payment-request-public-controller.ts` |
 | **`acceptedToS: NOT_ACCEPTED`** | Allowed. No terms gate. | No token is read |
 | **`deleted: true` behavior** | The request still loads and reads as `PENDING`. Starting a payment answers `400 INVALID_BENEFICIARY`. | `payment-request-service.ts:180-182,341-347`; `payment-request-checkout-service.ts` (`startPayment`) |
 | **Maintenance mode (`503`)** | Both payment-request routes answer `503 MAINTENANCE_MODE`. `GET /v1/stripe/public` stays available. The public layout already replaces the page with the maintenance notice. The Stripe webhook also answers `503`, so a payment made just before maintenance is credited when Stripe retries. | `backend/src/middleware/restriction-middleware.ts:96-126`; `stripe-webhook-controller.ts` (`availableDuringMaintenance`); `apps/wallet/src/layouts/PublicLayout.tsx` |
@@ -42,7 +42,7 @@
   - Invoices paid through a payment link (Draft card "Design invoices paid through payment requests").
   - Partial payments. The amount is fixed at creation.
   - Receipts. Nothing is emailed; the page is the only confirmation.
-  - Balance checks. A request stays payable after the debt is gone, and paying it then leaves a positive balance. The top-up cap does not apply (`payment-request-checkout-service.ts`, `startPayment`).
+  - Balance checks by the page. For an active account a request stays payable after the debt is gone, and paying it then leaves a positive balance. For an inactive account the backend refuses the payment once the amount is no longer the exact debt; the page cannot know this before Pay is pressed. The top-up cap does not apply (`payment-request-checkout-service.ts`, `startPayment`).
 
 ## 4. Acceptance Scenarios
 
@@ -99,10 +99,10 @@ Every scenario runs signed out unless it says otherwise.
 
 ### Story S8: Accounts that cannot sign in normally can still be paid for
 - **Actor:** unauthenticated payer for an inactive member and for an invoice account; a signed-in member who has not accepted the terms
-- **Precondition (Scenario CLI):** A pending request for each of the three.
-- **Action:** Opens each link.
-- **Visible outcome:** The same page as `S1`. The signed-in member is not sent to the terms screen.
-- **Backend side effect:** None beyond the reads.
+- **Precondition (Scenario CLI):** A pending request for each of the three. The inactive member owes €25, and their request is for exactly €25.
+- **Action:** Opens each link. In a second run the debt of the inactive member changes to €20 after the page loads, and the payer presses Pay.
+- **Visible outcome:** The same page as `S1`. The signed-in member is not sent to the terms screen. In the second run the page says that this link cannot be paid now and shows the treasurer's email address.
+- **Backend side effect:** None beyond the reads. In the second run `POST .../start` answers `409 USER_INACTIVE` and creates no payment intent.
 
 ### Story S9: Maintenance mode blocks paying
 - **Actor:** unauthenticated payer
@@ -133,7 +133,7 @@ Every scenario runs signed out unless it says otherwise.
 - **Generated operations:** `getPublicPaymentRequest`, `startPaymentRequestPublic`, `getStripePublicKey`.
 - **Domain wrapper (`packages/api/src/domains/payment-requests.ts`):** `usePublicPaymentRequest(id)` with `staleTime: 0` and `retry: false`; `useStartPublicPayment(id)` with `retry: false`, which invalidates the public request key when it settles.
 - **Public response:** `uuid`, `forDisplayName`, `amount`, `expiresAt`, `description` (nullable), `status` (`PENDING`, `PAID`, `EXPIRED`, `CANCELLED`). The server derives the status; do not recompute it from the clock.
-- **Start errors:** `404 PAYMENT_REQUEST_NOT_FOUND`, `409 INVALID_STATE_TRANSITION` (refetch), `409 PAYMENT_IN_PROGRESS` (say a payment is already being processed; added by `N2`), `400 INVALID_BENEFICIARY` (say it cannot be paid online), `503`, and `500`. Without Stripe: `401 MISSING_TOKEN` or a non-JSON 404 (`N4`). Starting again after an unknown outcome is safe: an intent whose secret never arrived cannot be paid.
+- **Start errors:** `404 PAYMENT_REQUEST_NOT_FOUND`, `409 INVALID_STATE_TRANSITION` (refetch), `409 PAYMENT_IN_PROGRESS` (say a payment is already being processed; added by `N2`), `409 USER_INACTIVE` (say the link cannot be paid now, with the treasurer's email address; the page does not say why, because the payer may be someone else), `400 INVALID_BENEFICIARY` (say it cannot be paid online), `503`, and `500`. Without Stripe: `401 MISSING_TOKEN` or a non-JSON 404 (`N4`). Starting again after an unknown outcome is safe: an intent whose secret never arrived cannot be paid.
 - **Stripe:**
   - Load Stripe.js with `publicKey` from `GET /v1/stripe/public` when Pay is pressed.
   - Use `<origin>/pay/<uuid>` as the confirm `return_url`. The configured `returnUrl` points at the top-up flow and is not used here, so `validConfig` from `wallet/balance-and-topup` does not apply.

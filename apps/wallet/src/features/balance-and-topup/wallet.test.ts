@@ -9,6 +9,7 @@ import {
   limitError,
   supported,
   topupRoom,
+  topupRule,
   validConfig,
 } from './hooks/wallet.pure';
 
@@ -24,6 +25,22 @@ it('keeps positive decimal units exact without embedding configured bounds', () 
   expect(depositError(new ApiError(400, '', { code: 'AMOUNT_TOO_HIGH' }))).toBe('high');
   expect(depositError(new ApiError(500, ''))).toBe('unknown');
   expect(supported({ amount: 1000, currency: 'EUR', precision: 3 })).toBe(false);
+});
+
+it('lets an inactive account pay off a debt and nothing else', () => {
+  expect(topupRule(true, -833)).toBe('free');
+  expect(topupRule(true, 0)).toBe('free');
+  expect(topupRule(false, -833)).toBe('debt');
+  expect(topupRule(false, -1)).toBe('debt');
+  expect(topupRule(false, 0)).toBe('none');
+  expect(topupRule(false, 2500)).toBe('none');
+});
+
+it('treats a refusal for an inactive account as definite, and any other conflict as unknown', () => {
+  expect(depositError(new ApiError(409, '', { code: 'USER_INACTIVE' }))).toBe('inactive');
+  expect(depositError(new ApiError(409, '', { code: 'IDEMPOTENCY_KEY_REUSED' }))).toBe('unknown');
+  expect(depositError(new ApiError(409, ''))).toBe('unknown');
+  expect(depositError(new ApiError(500, '', { code: 'USER_INACTIVE' }))).toBe('unknown');
 });
 
 it('validates live top-up limits from server config across debt, cap, and custom bounds', () => {
