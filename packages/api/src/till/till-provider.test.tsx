@@ -1,0 +1,549 @@
+// @vitest-environment happy-dom
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { act, StrictMode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getSinglePointOfSaleQueryKey } from '../generated/@tanstack/react-query.gen';
+import type { AuthenticationResponse } from '../generated/types.gen';
+import {
+  createSudososQueryClient,
+  getTokenFromStorage,
+  SudososApiProvider,
+  tillPersonFrom,
+  TillProvider,
+  tillUserKey,
+  useOwnTills,
+  useSession,
+  useTill,
+  useTillPerson,
+  type SessionContextValue,
+  type TillContextValue,
+  type TillPerson,
+} from '../index';
+
+const MINUTE = 60_000;
+const HOUR_SECONDS = 60 * 60;
+const NOW = new Date('2026-12-24T12:00:00Z');
+
+function base64Url(value: string): string {
+  return btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function jwt(payload: object): string {
+  return `${base64Url('{"alg":"none"}')}.${base64Url(JSON.stringify(payload))}.sig`;
+}
+
+function tillToken(posId = 5): string {
+  const iat = NOW.getTime() / 1000;
+  return jwt({
+    iat,
+    exp: iat + 24 * HOUR_SECONDS,
+    user: { id: 50 + posId, type: 'POINT_OF_SALE', pointOfSale: { id: posId } },
+    acceptedToS: 'NOT_REQUIRED',
+  });
+}
+
+function login(token: string, userId: number, active = true): AuthenticationResponse {
+  return {
+    token,
+    user: { id: userId, firstName: 'Anna', lastName: 'Test', type: 'MEMBER', active },
+    organs: [{ id: 3 }],
+    organBranding: [],
+    acceptedToS: 'ACCEPTED',
+    rolesWithPermissions: [],
+  } as unknown as AuthenticationResponse;
+}
+
+let issued = 0;
+
+function personLogin({ userId = 9, active = true, lifetime = HOUR_SECONDS } = {}) {
+  issued += 1;
+  const iat = Math.floor(Date.now() / 1000);
+  return login(jwt({ iat, exp: iat + lifetime, user: { id: userId }, issued }), userId, active);
+}
+
+function newPerson(input?: Parameters<typeof personLogin>[0]): TillPerson {
+  return tillPersonFrom(personLogin(input), Date.now());
+}
+
+type Reply = (request: Request) => Response | Promise<Response>;
+
+const RENEWAL = '/authentication/refresh-token';
+const invalidToken: Reply = () => Response.json({ code: 'INVALID_TOKEN' }, { status: 401 });
+const noNetwork: Reply = () => Promise.reject(new TypeError('Failed to fetch'));
+
+function pointOfSale(id: number, useAuthentication: boolean): Reply {
+  return () => Response.json({ id, name: `Till ${id}`, useAuthentication });
+}
+
+describe('the person at a till', () => {
+  let host: HTMLElement;
+  let root: Root;
+  let client: QueryClient;
+  let replies: Record<string, Reply>;
+  let requests: Request[];
+  let till: TillContextValue;
+  let settings: ReturnType<typeof useTillPerson>;
+  let session: SessionContextValue;
+
+  function Tills({ person }: { person: TillPerson }) {
+    useOwnTills(person);
+    return null;
+  }
+
+  function Probe() {
+    client = useQueryClient();
+    session = useSession();
+    till = useTill();
+    settings = useTillPerson({ lifetime: 'idle' });
+    return till.person && <Tills person={till.person} />;
+  }
+
+  async function advance(milliseconds: number): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+  }
+
+  async function start(kind: 'self-service' | 'staffed'): Promise<void> {
+    replies['/points-of-sale/5'] = pointOfSale(5, kind === 'self-service');
+    act(() => {
+      root.render(
+        <StrictMode>
+          <SudososApiProvider
+            baseUrl="http://api.test"
+            initialSession={login(tillToken(), 55)}
+            queryClient={createSudososQueryClient()}
+            tokenKey="pos_jwt_token"
+          >
+            <TillProvider>
+              <Probe />
+            </TillProvider>
+          </SudososApiProvider>
+        </StrictMode>,
+      );
+    });
+    await advance(100);
+    expect(till.posSession.state).toBe('paired');
+  }
+
+  async function enter(person = newPerson()): Promise<TillPerson> {
+    act(() => till.enter(person));
+    await advance(0);
+    expect(till.person).toEqual(person);
+    return person;
+  }
+
+  function holdRenewal(): (response: Response) => void {
+    let answer!: (response: Response) => void;
+    replies[RENEWAL] = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    return (response) => answer(response);
+  }
+
+  const cachedFor = (userId: number) =>
+    client.getQueryCache().findAll({ queryKey: tillUserKey(userId) });
+  const requestsTo = (path: string) =>
+    requests.filter((request) => new URL(request.url).pathname === path);
+  const isFromTill = (request: Request) =>
+    request.headers.get('Authorization') === `Bearer ${tillToken()}`;
+  const renewalTokens = () =>
+    requestsTo(RENEWAL)
+      .filter((request) => !isFromTill(request))
+      .map((request) => request.headers.get('Authorization'));
+  const storedTillToken = () => getTokenFromStorage('pos_jwt_token')?.token;
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers({ now: NOW });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    localStorage.clear();
+    localStorage.setItem(
+      'pos_jwt_token',
+      JSON.stringify({
+        token: tillToken(),
+        expires: String(NOW.getTime() / 1000 + 24 * HOUR_SECONDS),
+      }),
+    );
+    requests = [];
+    replies = {
+      '/ping': () => Response.json({ maintenanceMode: false }),
+      '/points-of-sale/7': pointOfSale(7, true),
+      '/users/9/points-of-sale': () => Response.json({ _pagination: { count: 0 }, records: [] }),
+      [RENEWAL]: () => Response.json(personLogin()),
+    };
+    vi.stubGlobal('fetch', async (request: Request) => {
+      requests.push(request);
+      const { pathname } = new URL(request.url);
+      if (pathname === RENEWAL && isFromTill(request)) return Response.json(login(tillToken(), 55));
+      const reply = replies[pathname];
+      return reply ? reply(request) : Response.json({}, { status: 404 });
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    localStorage.clear();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('is forgotten by a self-service till after 30 seconds', async () => {
+    await start('self-service');
+    replies['/users/9/points-of-sale'] = () => new Promise(() => undefined);
+    await enter();
+    const open = requestsTo('/users/9/points-of-sale').at(-1);
+    await advance(29_900);
+    expect(till.person).not.toBeNull();
+    expect(open!.signal.aborted).toBe(false);
+    await advance(100);
+    expect(till.person).toBeNull();
+    expect(cachedFor(9)).toEqual([]);
+    expect(open!.signal.aborted).toBe(true);
+    expect(renewalTokens()).toEqual([]);
+  });
+
+  it('is forgotten when their token ends, also while they are active', async () => {
+    await start('self-service');
+    await enter(newPerson({ lifetime: 10 }));
+    await advance(9_000);
+    act(() => {
+      window.dispatchEvent(new Event('pointerdown'));
+    });
+    await advance(1_000);
+    expect(till.person).toBeNull();
+  });
+
+  it('gets a fresh 30 seconds when they sign in right after someone else', async () => {
+    await start('self-service');
+    await enter();
+    await advance(20_000);
+    const next = newPerson({ userId: 10 });
+    act(() => {
+      till.leave();
+      till.enter(next);
+    });
+    await advance(29_900);
+    expect(till.person).toEqual(next);
+    expect(cachedFor(9)).toEqual([]);
+    await advance(100);
+    expect(till.person).toBeNull();
+  });
+
+  it('gets a fresh 30 seconds when the touch that ended one visit starts the next', async () => {
+    await start('self-service');
+    await enter();
+    vi.setSystemTime(Date.now() + 40_000);
+    const next = newPerson({ userId: 10 });
+    act(() => {
+      window.dispatchEvent(new Event('pointerdown'));
+      till.enter(next);
+    });
+    await advance(29_900);
+    expect(till.person).toEqual(next);
+    await advance(100);
+    expect(till.person).toBeNull();
+  });
+
+  it('is not signed out by the timer of whoever they replace', async () => {
+    await start('self-service');
+    await enter();
+    await advance(29_900);
+    const next = newPerson({ userId: 10 });
+    act(() => {
+      till.enter(next);
+      vi.advanceTimersByTime(100);
+    });
+    expect(till.person).toEqual(next);
+    await advance(29_800);
+    expect(till.person).toEqual(next);
+    await advance(200);
+    expect(till.person).toBeNull();
+  });
+
+  it('keeps a staffed till open with the newest token', async () => {
+    await start('staffed');
+    const opener = await enter();
+    const sent = [`Bearer ${opener.token}`];
+    for (let half = 0; half < 4; half += 1) {
+      await advance(30 * MINUTE);
+      await advance(1_000);
+      expect(renewalTokens()).toEqual(sent);
+      expect(till.person?.token).not.toBe(sent.at(-1)!.slice('Bearer '.length));
+      sent.push(`Bearer ${till.person!.token}`);
+    }
+    expect(storedTillToken()).toBe(tillToken());
+    const cache = JSON.stringify(
+      client.getQueryCache().getAll().map(({ queryKey, state }) => [queryKey, state.data]),
+    );
+    for (const header of sent) expect(cache).not.toContain(header.slice('Bearer '.length));
+  });
+
+  it('tries a failed renewal again every minute', async () => {
+    await start('staffed');
+    const opener = await enter();
+    replies[RENEWAL] = () => Response.json({}, { status: 500 });
+    await advance(30 * MINUTE + 1_000);
+    expect(renewalTokens()).toHaveLength(1);
+    await advance(MINUTE);
+    expect(renewalTokens()).toHaveLength(2);
+    expect(till.person).toEqual(opener);
+    replies[RENEWAL] = () => Response.json(personLogin());
+    await advance(MINUTE);
+    expect(renewalTokens()).toHaveLength(3);
+    expect(till.person?.token).not.toBe(opener.token);
+    await advance(29 * MINUTE);
+    expect(renewalTokens()).toHaveLength(3);
+  });
+
+  describe.each([
+    ['the window gets focus', () => window.dispatchEvent(new Event('focus'))],
+    [
+      'the page becomes visible',
+      () => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    ],
+    [
+      'the connection returns',
+      () => {
+        window.dispatchEvent(new Event('offline'));
+        window.dispatchEvent(new Event('online'));
+      },
+    ],
+  ])('at a staffed till that slept, when %s', (_, wakeUp) => {
+    it.each([
+      ['keeps a token of 29 minutes', 29, 0],
+      ['renews a token of 31 minutes once', 31, 1],
+    ])('%s', async (_title, minutes, renewals) => {
+      await start('staffed');
+      const opener = await enter();
+      vi.setSystemTime(Date.now() + minutes * MINUTE);
+      act(() => {
+        wakeUp();
+        wakeUp();
+      });
+      await advance(100);
+      expect(renewalTokens()).toEqual(Array(renewals).fill(`Bearer ${opener.token}`));
+      expect(till.person?.token === opener.token).toBe(renewals === 0);
+    });
+  });
+
+  it('sends no renewal for a self-service till that wakes up', async () => {
+    await start('self-service');
+    await enter(newPerson({ lifetime: 2 * HOUR_SECONDS }));
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await advance(100);
+    expect(renewalTokens()).toEqual([]);
+  });
+
+  it('is signed out by a rejected renewal, and the till stays paired', async () => {
+    await start('staffed');
+    await enter();
+    replies[RENEWAL] = invalidToken;
+    await advance(30 * MINUTE + 100);
+    expect(till.person).toBeNull();
+    expect(storedTillToken()).toBe(tillToken());
+    expect(till.posSession.state).toBe('paired');
+  });
+
+  it('is signed out when any request with their token is rejected, and the till stays paired', async () => {
+    await start('self-service');
+    replies['/users/9/points-of-sale'] = invalidToken;
+    act(() => till.enter(newPerson()));
+    await advance(100);
+    expect(requestsTo('/users/9/points-of-sale')).not.toEqual([]);
+    expect(till.person).toBeNull();
+    expect(storedTillToken()).toBe(tillToken());
+    expect(till.posSession.state).toBe('paired');
+  });
+
+  it('closes a staffed till when the account is no longer active', async () => {
+    await start('staffed');
+    await enter();
+    replies[RENEWAL] = () => Response.json(personLogin({ active: false }));
+    await advance(30 * MINUTE + 100);
+    expect(till.person).toBeNull();
+  });
+
+  it('is not brought back by a late renewal', async () => {
+    await start('staffed');
+    await enter();
+    const answer = holdRenewal();
+    await advance(30 * MINUTE);
+    expect(renewalTokens()).toHaveLength(1);
+    act(() => till.leave());
+    answer(Response.json(personLogin()));
+    await advance(100);
+    expect(till.person).toBeNull();
+    expect(requestsTo(RENEWAL)[0]!.signal.aborted).toBe(true);
+    expect(cachedFor(9)).toEqual([]);
+  });
+
+  it('keeps their own token when the renewal of an earlier visit answers late', async () => {
+    await start('staffed');
+    await enter();
+    const answer = holdRenewal();
+    await advance(30 * MINUTE);
+    const again = newPerson();
+    act(() => {
+      till.leave();
+      till.enter(again);
+    });
+    answer(Response.json(personLogin()));
+    await advance(100);
+    expect(till.person).toEqual(again);
+    replies[RENEWAL] = () => Response.json(personLogin());
+    await advance(30 * MINUTE);
+    expect(renewalTokens().at(-1)).toBe(`Bearer ${again.token}`);
+    expect(renewalTokens()).toHaveLength(2);
+  });
+
+  it('sends no renewal after leaving during an outage', async () => {
+    await start('staffed');
+    await enter();
+    replies[RENEWAL] = noNetwork;
+    replies['/ping'] = noNetwork;
+    await advance(31 * MINUTE + 1_000);
+    expect(till.posSession.state).toBe('offline');
+    expect(till.person).not.toBeNull();
+    const before = renewalTokens().length;
+    expect(before).toBeGreaterThan(0);
+    act(() => till.leave());
+    await advance(5 * MINUTE);
+    expect(till.person).toBeNull();
+    expect(renewalTokens()).toHaveLength(before);
+    expect(cachedFor(9)).toEqual([]);
+  });
+
+  it.each(['self-service', 'staffed'] as const)(
+    'is signed out when a %s till becomes the other kind',
+    async (kind) => {
+      await start(kind);
+      await enter();
+      replies['/points-of-sale/5'] = pointOfSale(5, kind === 'staffed');
+      act(() => {
+        void client.invalidateQueries({ queryKey: getSinglePointOfSaleQueryKey({ path: { id: 5 } }) });
+      });
+      await advance(100);
+      expect(till.person).toBeNull();
+      expect(till.posSession.state).toBe('paired');
+    },
+  );
+
+  it('is signed out at once when the till becomes another till, also during a renewal', async () => {
+    await start('staffed');
+    await enter();
+    const answer = holdRenewal();
+    await advance(30 * MINUTE);
+    replies['/points-of-sale/7'] = () => new Promise(() => undefined);
+    act(() => {
+      session.setSession(login(tillToken(7), 57));
+    });
+    expect(till.person).toBeNull();
+    answer(Response.json(personLogin()));
+    await advance(100);
+    expect(till.person).toBeNull();
+    expect(storedTillToken()).toBe(tillToken(7));
+  });
+
+  it.each(['online', 'offline'])('is signed out when the till loses its pairing while %s', async (network) => {
+    await start('staffed');
+    await enter();
+    if (network === 'offline') replies['/ping'] = noNetwork;
+    replies['/points-of-sale/5'] = invalidToken;
+    await advance(61_000);
+    if (network === 'offline') expect(till.posSession.state).toBe('offline');
+    else expect(till.posSession).toEqual({ state: 'unpaired', lostPairing: true });
+    expect(till.person).toBeNull();
+    expect(storedTillToken()).toBeUndefined();
+  });
+
+  it.each([
+    ['self-service', false],
+    ['staffed', true],
+  ] as const)('offline, someone at a %s till is still there after 30 seconds: %s', async (kind, stays) => {
+    await start(kind);
+    await enter();
+    replies['/ping'] = noNetwork;
+    await advance(20_000);
+    expect(till.posSession.state).toBe('offline');
+    expect(till.person).not.toBeNull();
+    await advance(10_000);
+    expect(till.person !== null).toBe(stays);
+  });
+
+  it('is signed out when the till is unpaired on purpose, which is not a lost pairing', async () => {
+    await start('self-service');
+    await enter();
+    act(() => till.unpair());
+    expect(till.posSession).toEqual({ state: 'unpaired', lostPairing: false });
+    expect(till.person).toBeNull();
+    expect(storedTillToken()).toBeUndefined();
+  });
+
+  it('keeps a staffed till open while the same person comes and goes in Settings', async () => {
+    await start('staffed');
+    await enter();
+    const answer = holdRenewal();
+    await advance(30 * MINUTE);
+    const inSettings = newPerson();
+    act(() => settings.enter(inSettings));
+    await advance(29_900);
+    expect(settings.person).toEqual(inSettings);
+    await advance(100);
+    expect(settings.person).toBeNull();
+    const renewed = personLogin();
+    answer(Response.json(renewed));
+    await advance(100);
+    expect(till.person?.token).toBe(renewed.token);
+    replies[RENEWAL] = () => Response.json(personLogin());
+    await advance(30 * MINUTE);
+    expect(renewalTokens().at(-1)).toBe(`Bearer ${renewed.token}`);
+    expect(renewalTokens()).toHaveLength(2);
+  });
+
+  it('keeps Settings open when the token of whoever opened the till is rejected', async () => {
+    await start('staffed');
+    await enter();
+    await advance(29 * MINUTE + 50_000);
+    const inSettings = newPerson();
+    act(() => settings.enter(inSettings));
+    replies[RENEWAL] = invalidToken;
+    await advance(11_000);
+    expect(till.person).toBeNull();
+    expect(settings.person).toEqual(inSettings);
+  });
+
+  it('leaves nothing behind when the till is unmounted', async () => {
+    await start('staffed');
+    await enter();
+    const answer = holdRenewal();
+    await advance(30 * MINUTE);
+    act(() => root.render(null));
+    answer(Response.json(personLogin()));
+    await advance(100);
+    expect(cachedFor(9)).toEqual([]);
+    expect(requestsTo(RENEWAL)[0]!.signal.aborted).toBe(true);
+    await advance(60 * MINUTE);
+    expect(renewalTokens()).toHaveLength(1);
+  });
+});
+
+it('needs a TillProvider', () => {
+  const host = document.createElement('div');
+  const root = createRoot(host, { onUncaughtError: () => undefined });
+  function Lost() {
+    useTill();
+    return null;
+  }
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  expect(() => act(() => root.render(<Lost />))).toThrow('TillProvider');
+  vi.unstubAllGlobals();
+});

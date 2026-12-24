@@ -19,7 +19,7 @@ function UnpairedTill({ posSession }: { posSession: PosSession }) {
 
 export function TillView() {
   const { token } = useSession();
-  const posSession = usePosSession();
+  const { posSession } = usePosSession();
   if (token === null || posSession.state === 'unpaired') {
     return <UnpairedTill posSession={posSession} />;
   }

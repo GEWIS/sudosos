@@ -103,6 +103,11 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Nothing about a sign-in stays in the mutation cache.** It would keep the PIN, the card code and the person's token for five minutes, so these calls use `gcTime: 0` and a sign-in is reset when it ends. They use `networkMode: 'always'`, so a sign-in made offline fails instead of running after the person left (`till-user.ts`).
 - **A sign-in ends after the lifetime of its token, counted from when it arrived.** A till with a wrong clock would otherwise lock at once or far too late (`till-user.ts`).
 - **A till admin is recognised by `authenticate:all:User:pointOfSale`.** `create:all:Transaction` does not work, because every authorized buyer has it (`till-user.ts`).
+- **Every sign-in at a till is a visit with its own id.** The idle timer restarts for a new visit, also when one person leaves and the next enters in the same render. Leaving removes the cached answers of that person, but not the renewal of another visit, because the same person can have the till and Settings open at once (`use-till-person.ts`).
+- **The renewal query caches `null`.** The new token goes to memory only, and only if the visit still holds the token that was sent (`use-till-person.ts`).
+- **The idle timer locks when either the wall clock or `performance.now()` passes the limit.** A clock correction backwards would otherwise postpone the lock, and `performance.now()` can stand still while the device sleeps (`use-idle-timer.ts`).
+- **A till that wakes up renews a token older than 30 minutes at once.** Timers stand still during sleep. TanStack Query only watches `visibilitychange`, so the hook listens to window focus itself (`use-till-person.ts`).
+- **The till id comes from the till's token, not from the loaded point of sale.** The person is signed out as soon as the till switches or loses its pairing, also while the screen says "No connection" (`till-provider.tsx`).
 
 ## Sign-in (`packages/auth`)
 

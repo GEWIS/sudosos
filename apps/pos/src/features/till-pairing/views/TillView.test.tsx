@@ -46,7 +46,7 @@ let root: Root;
 
 function show(token: string | null, posSession: PosSession, pairing: TillPairingState = ready): string {
   hooks.token.mockReturnValue(token);
-  hooks.posSession.mockReturnValue(posSession);
+  hooks.posSession.mockReturnValue({ posSession, unpair: () => undefined });
   hooks.pairing.mockReturnValue(pairing);
   act(() => {
     root.render(

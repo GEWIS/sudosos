@@ -132,6 +132,7 @@ describe('a running till', () => {
   let replies: Record<string, Reply>;
   let calls: { path: string; authorization: string | null }[];
   let shown: PosSession;
+  let unpair: () => void;
   let pairing: TillPairingState | undefined;
 
   function Unpaired() {
@@ -141,7 +142,7 @@ describe('a running till', () => {
 
   function Probe() {
     const { token } = useSession();
-    shown = usePosSession();
+    ({ posSession: shown, unpair } = usePosSession());
     return token === null ? <Unpaired /> : null;
   }
 
@@ -253,6 +254,30 @@ describe('a running till', () => {
     await advance(100);
     expect(pairing).toMatchObject({ state: 'ready', code: 'K7M4P2' });
     expect(callsTo('/authentication/till-pairing/sessions')).toHaveLength(1);
+  });
+
+  it('does not call it a lost pairing when it is unpaired on purpose', async () => {
+    storeTillToken(tillToken(2 * DAY_SECONDS));
+    await start();
+    act(() => unpair());
+    await advance(100);
+    expect(shown).toEqual({ state: 'unpaired', lostPairing: false });
+    expect(getTokenFromStorage('pos_jwt_token')).toBeNull();
+    expect(pairing).toMatchObject({ state: 'ready', code: 'K7M4P2' });
+  });
+
+  it('still notices a lost pairing after it was unpaired on purpose and paired again', async () => {
+    storeTillToken(tillToken(2 * DAY_SECONDS));
+    await start();
+    act(() => unpair());
+    await advance(100);
+    replies['/authentication/till-pairing/sessions/s1/claim'] = () =>
+      Response.json(tillLogin(tillToken(14 * DAY_SECONDS)));
+    await advance(3_000);
+    expect(shown.state).toBe('paired');
+    replies['/points-of-sale/5'] = invalidToken;
+    await advance(60_500);
+    expect(shown).toEqual({ state: 'unpaired', lostPairing: true });
   });
 
   it('removes an expired token without sending it', async () => {

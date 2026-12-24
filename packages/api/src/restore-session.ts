@@ -12,8 +12,8 @@ import {
   type TokenKey,
 } from './token';
 
-export function refreshSessionToken(token: string) {
-  return refreshToken({ headers: { Authorization: `Bearer ${token}` } });
+export function refreshSessionToken(token: string, signal?: AbortSignal) {
+  return refreshToken({ headers: { Authorization: `Bearer ${token}` }, signal });
 }
 
 export interface RestoreSessionOptions {
