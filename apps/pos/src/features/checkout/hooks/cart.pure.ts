@@ -1,9 +1,11 @@
 export interface CartLine {
   containerId: number;
+  containerRevision: number;
+  sellerId: number;
   productId: number;
   productRevision: number;
+  name: string;
   unitPriceInclVatCents: number;
-  alcoholPercentage: number;
   count: number;
 }
 
@@ -56,17 +58,4 @@ export function cartTotalCents(lines: readonly CartLine[]): number {
 
 export function cartItemCount(lines: readonly CartLine[]): number {
   return lines.reduce((sum, line) => sum + line.count, 0);
-}
-
-export function hasAlcoholicItem(lines: readonly CartLine[]): boolean {
-  return lines.some((line) => line.alcoholPercentage > 0 && line.count > 0);
-}
-
-export function violatesDebtLimit(
-  lines: readonly CartLine[],
-  buyerBalanceCents: number | null,
-  canGoIntoDebt: boolean,
-): boolean {
-  if (canGoIntoDebt || buyerBalanceCents === null) return false;
-  return buyerBalanceCents - cartTotalCents(lines) < 0;
 }
