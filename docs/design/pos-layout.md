@@ -96,8 +96,8 @@ tile   = 257 x 80
 
 ## Tests
 
-- `e2e/specs/pos/layout.spec.ts` checks every box above with `boundingBox()` in the `pos-screen` project only. Each slice adds the controls it builds.
+- `e2e/specs/pos/layout.spec.ts` checks every box above (Unlock, Checkout, Buyer picker, and Cashier picker) with `boundingBox()` in the `pos-screen` project only, in both English and Dutch.
 - It checks the order header with no buyer, a short name, a 40-character name and a visible lock button.
 - It checks the cashier picker with 15 members on indexes 0 to 16 without 4 and 9, with slot 0 empty, with two members, and with 30 members.
-- The slot formula lives in a `*.pure.ts` file with its own unit test.
+- The slot formula lives in `apps/pos/src/features/checkout/hooks/cashier-slots.pure.ts` with its own unit test (`cashier-slots.pure.test.ts`).
 - Before cutover, regular bartenders ring up member, guest and cashier sales on a real till. Count wrong taps and time per sale against the old POS.

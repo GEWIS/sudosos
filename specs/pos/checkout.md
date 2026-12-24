@@ -30,18 +30,18 @@ What shaped the rest:
 
 ## 1. User Stories (Parity Checklist)
 
-- [ ] A member buys products on a self-service till, with a countdown they can stop (`S1`, `S2`).
-- [ ] A cashier charges a member and the sale is recorded the moment they tap their own name (`S3`).
-- [ ] Two tills on one point of sale show each other's sales within a second (`S4`), also after a lost connection (`S5`), and follow corrections (`S6`).
-- [ ] A cashier finds the right buyer quickly and sees what that person last bought here (`S7`, `S8`).
-- [ ] The order panel shows the till's sales, then the buyer's, then the order (`S9`).
-- [ ] A lost answer never charges someone twice (`S10`).
-- [ ] A cashier sees that a buyer is under 18, and can still sell to them (`S11`).
-- [ ] A sale the buyer cannot pay is refused (`S12`).
-- [ ] Someone who may not go into debt cannot add what they cannot pay (`S16`).
+- [x] A member buys products on a self-service till, with a countdown they can stop (`S1`, `S2`).
+- [x] A cashier charges a member and the sale is recorded the moment they tap their own name (`S3`).
+- [x] Two tills on one point of sale show each other's sales within a second (`S4`), also after a lost connection (`S5`), and follow corrections (`S6`).
+- [x] A cashier finds the right buyer quickly and sees what that person last bought here (`S7`, `S8`).
+- [x] The order panel shows the till's sales, then the buyer's, then the order (`S9`).
+- [x] A lost answer never charges someone twice (`S10`).
+- [x] A cashier sees that a buyer is under 18, and can still sell to them (`S11`).
+- [x] A sale the buyer cannot pay is refused (`S12`).
+- [x] Someone who may not go into debt cannot add what they cannot pay (`S16`).
 - [ ] A member charges someone else from a self-service till (`S13`).
 - [ ] A guest without an account pays by card on a staffed till (`S14`).
-- [ ] A sale is heard: one sound when it is recorded, another when it fails (`S15`).
+- [x] A sale is heard: one sound when it is recorded, another when it fails (`S15`).
 
 ## 2. Auth Surface & Account-State Eligibility
 
@@ -185,7 +185,7 @@ The cashier picker lists `GET /points-of-sale/:id/associates`. It leaves out `ow
 **No answer.** The till cannot know whether the sale was saved. It says "Checking whether the sale was saved" and sends the same request with the same order key every 3 seconds until it gets an answer. The server then returns the first sale or records it once. Nobody can start a new order on that till meanwhile.
 
 - **Staffed:** a `401` while checking asks for a sign-in and goes on with the same key, whoever signs in. "Stop checking" says to look in the history first and clears the order.
-- **Self-service:** after 15 seconds the till locks and says "We could not confirm your purchase. Look in the wallet before you try again." (`N7`)
+- **Self-service:** after 15 seconds the till locks and says "We could not confirm your purchase. Look on the website before you try again." (`N7`)
 - **After a reload** the order and its key are gone. The history shows whether the sale was saved.
 
 **The order key** is made when an order gets its first product. It belongs to exactly one request: any change to the products, the buyer or the cashier makes a new key, but never while the till is checking.
@@ -389,13 +389,14 @@ These go to `develop` before the Stage B PR that needs them (section 3, Delivery
 
 ### Frontend
 
-- **`packages/api/src/live/`:** one WebSocket client for all apps, with `useLiveRoom(room, handlers)`. It owns connecting, joining, reconnecting and the token. Rooms and events are typed. No app imports `socket.io-client`.
-- **`packages/api/src/domains/pos-sales.ts`:** `usePosSales()`, `useRecordSale()`, `useBuyerSearch()`. Everything has `staleTime: 0`. Queries for a person sit under `['till-user', userId]`, so locking removes them. Events are merged into the cache by a pure function `applySaleEvent(list, event)`.
-- **`apps/pos/src/features/checkout/`:** extends `cart.pure.ts`. New pure logic: `order-panel.pure.ts` (which of the three views), `sale-request.pure.ts` (order to request, one sub-transaction per container), `cashier-slots.pure.ts` (the layout formula), `sale-state.pure.ts` (ordering, counting down, picking a cashier, recording, checking, failed), `terminal-payment.pure.ts`.
+- **`packages/api/src/live/`:** `live-client.ts` and `live-provider.tsx` own one WebSocket client for all apps, with `useLiveRoom(room, handlers)`. Rooms and events are typed; no app imports `socket.io-client`.
+- **`packages/api/src/domains/pos-sales.ts`, `pos-sales.pure.ts`, `record-sale.ts`:** `usePosSales()`, `useBuyerSales()`, `useBuyerSearch()`, `useTillBuyer()`, `useCashiers()`, and `useRecordSale()`. Everything has `staleTime: 0`. Queries for a person sit under `['till-user', userId]`, so locking removes them. Events are merged into the cache by `applySaleEvent(list, event)` and `mergeLoadedSales(list, loaded)`.
+- **`packages/api/src/till/till-provider.tsx`:** keeps `work`, a mode-locked `pointOfSale`, and `parting` (`TillParting`) so an order survives outages/sign-in changes and the locked screen explains why a self-service sale ended.
+- **`packages/ui/src/lib/`:** `use-countdown.ts` (`useCountdown`, `useRepeat`, `useLatest`), `use-sound.ts` (`useSound`), `use-flight.tsx` (`useFlight`), because `apps/` may not use `setTimeout` or `useEffect`.
+- **`apps/pos/src/features/checkout/`:** `workspace.tsx`, `views/` (`CheckoutView.tsx`, `BuyerPickerView.tsx`, `CashierPickerView.tsx`), `components/` (`ProductGrid.tsx`, `ProductSearch.tsx`, `OrderRail.tsx`, `OrderHeader.tsx`, `OrderLines.tsx`, `OrderTotal.tsx`, `SalesHistory.tsx`, `BuyerPicker.tsx`, `CashierPicker.tsx`, `CheckoutButton.tsx`, `SaleNotice.tsx`, `TillMessage.tsx`), and `hooks/` (`useCheckout.ts`, `useDraft.ts`, `useSale.ts`, `cart.pure.ts`, `order.pure.ts`, `order-panel.pure.ts`, `products.pure.ts`, `buyers.pure.ts`, `sales-history.pure.ts`, `cashier-slots.pure.ts`, `sale-request.pure.ts`, `sale-state.pure.ts`, `draft.pure.ts`, `second-tap.pure.ts`). `terminal-payment.pure.ts` follows in PR 3.
 - **Money** is counted in whole cents. The total sent is computed from the revision of the order.
-- **Timers, sound and the flight** live in hooks in `packages/ui`, because `apps/` may not use `setTimeout` or `useEffect`.
 - **`useRecordSale()`** has no automatic retry of its own. Only the "no answer" state sends again, always with the same key.
-- **Scenario CLI:** `backend/cli/scenario/pos-checkout.ts`, for a point of sale with cashiers and products, buyers in each state, sales with a chosen age, and a simulated reader.
+- **Scenario CLI:** `backend/cli/scenario/pos-checkout.ts`, for a point of sale with cashiers and products, buyers in each state, sales with a chosen age, and member slot fixtures.
 
 ## 7. Maintainer Nuance Questions (Stage A Sign-Off)
 
@@ -417,12 +418,12 @@ These go to `develop` before the Stage B PR that needs them (section 3, Delivery
 - [x] Fresh-context Nuance Auditor ran on this spec (2026-12-24).
 - [x] All `N*` questions are resolved (2026-12-24).
 - [x] This spec is merged on `next` (PR #731).
-- [ ] The backend changes of section 6 shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated, each before the Stage B PR that needs it.
-- [ ] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S16` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`).
-- [ ] `e2e/specs/pos/layout.spec.ts` checks the checkout, buyer picker and cashier picker boxes in every state.
-- [ ] Unit tests cover the pure functions of section 6, including events that arrive twice, late or in the wrong order.
-- [ ] Stories cover every state: products loading and failed, the three order panel views, "Not live", an empty search, each refused sale, and each card payment state.
-- [ ] `pnpm check` and `pnpm verify pos/checkout` pass, with proof screenshots.
+- [x] The backend changes of section 6 shipped on `develop`, synced to `next`, and `@sudosos/api` regenerated (#752, #767).
+- [ ] `e2e/specs/pos/checkout.spec.ts` covers `S1` to `S16` under `pos-screen` and `pos-tablet`, with production roles (`NODE_ENV=test`) (PR 1 covers `S1` to `S12`, `S15`, `S16`; `S13` and `S14` follow in PR 2 and PR 3).
+- [x] `e2e/specs/pos/layout.spec.ts` checks the checkout, buyer picker and cashier picker boxes in every state.
+- [x] Unit tests cover the pure functions of section 6, including events that arrive twice, late or in the wrong order.
+- [ ] Stories cover every state: products loading and failed, the three order panel views, "Not live", an empty search, each refused sale, and each card payment state (PR 1 covers all balance-sale states; card payment states follow in PR 3).
+- [x] `pnpm check` and `pnpm verify pos/checkout` pass, with proof screenshots.
 - [ ] GitHub Project Draft card moved to `In Review`.
 
 **Before the new POS goes live:** two real tills ring up a trial evening side by side, and one card payment runs on a real reader.

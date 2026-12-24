@@ -205,6 +205,10 @@ The code in `apps/`, `packages/` and `e2e/` has no comments (`sudosos/no-comment
 - **Loaded cashier names stay when loading them again fails.** A cashier can still sell; the server checks the name (`CashierPickerView.tsx`).
 - **`useSound` loads the file early and does not stop a sound on unmount.** A till that locks right after the sale would otherwise cut it off (`use-sound.ts`).
 - **The text about the terms is also in `operator-unlock`.** Features cannot import each other. Change both together (`locales/`).
+- **A self-service till keeps a parting message on `TillProvider` when it locks during a sale.** After 15 seconds without an answer, when the member's token is rejected during a sale, or on `terms`, `sign-in`, or `maintenance`, the workspace unmounts and `LockedView` shows why it locked so the member does not buy twice (`till-provider.tsx`, `use-till-person.ts`, `LockedView.tsx`).
+- **Self-service confirmation shows the new balance only after `reloadBalance` settles.** `useTillBuyer.reload` accepts a callback with the freshly loaded balance so the confirmation never displays the stale pre-sale balance, and the till locks 2 seconds after confirmation (`pos-sales.ts`, `useSale.ts`, `useCheckout.ts`, `SaleNotice.tsx`).
+- **Product flight runs on a non-interactive layer and never delays the total.** `useFlight` animates on `pointer-events-none` within 280 ms, skips when reduced motion is preferred, and runs only on self-service tills (`use-flight.tsx`, `CheckoutView.tsx`).
+- **E2E tests record, correct, and delete live sales over the HTTP API (`SalesApi`).** The Scenario CLI runs in a separate process, so its database writes do not broadcast through the live backend's WebSocket rooms (`e2e/drivers/checkout-driver.ts`).
 
 ## Sign-in (`packages/auth`)
 
