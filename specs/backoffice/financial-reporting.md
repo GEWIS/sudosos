@@ -235,7 +235,7 @@ One Playwright test per scenario in `e2e/specs/backoffice/financial-reporting.sp
 ### S8: Only permitted people see the overview
 - **Actor:** (a) a member with only `get:all:Transfer`; (b) a member with only `update:all:VatGroup`; (c) a committee seller; (d) the BAC PM during maintenance.
 - **Precondition (Scenario CLI):** `arrange-custom-role`, `arrange-organ-member`; `set-maintenance --on` for (d).
-- **Action:** Each opens the back office and then `/backoffice/financial-reporting`.
+- **Action:** Each opens the backoffice and then `/backoffice/financial-reporting`.
 - **Visible outcome:** (a) and (c) have no entry and get the no-access state. (b) sees only VAT groups, without `"New VAT group"` and without a product count. (d) sees the maintenance notice and stays signed in.
 - **Backend side effect:** The UI causes no `403`. With (c)'s token, `GET /balances/summary` and `GET /transfers/summary` answer `403`. `503` for (d).
 

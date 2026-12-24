@@ -18,7 +18,7 @@
 - Money is integer cents; only EUR with precision 2 is readable. Anything else becomes an `unreadable` entry.
 - All money queries use `staleTime: 0`. No raw `useEffect`, `setTimeout`, module state or raw `useQuery` in `packages/ledger` or `apps/` (ESLint enforces).
 - Admin-written `description` text renders as plain text. A payment request's transfer `description` is never shown (it can contain an admin id).
-- The wallet is for `MEMBER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`, `VOUCHER`. `sale`, `sellerPayout` and `writeOff` exist in `describeEntry` for the back office but get no wallet scenario.
+- The wallet is for `MEMBER`, `LOCAL_USER`, `LOCAL_ADMIN`, `INVOICE`, `VOUCHER`. `sale`, `sellerPayout` and `writeOff` exist in `describeEntry` for the backoffice but get no wallet scenario.
 - Page size 20; home preview 5. `tillDate` is exclusive. Dates in the URL are ISO with offset.
 - Semantic commits ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Fold review fixes into the commit they belong to.
 
@@ -84,7 +84,7 @@ Branch `feat/ledger-package` from `next` after Task A3.
 - Modify: `vitest.config.mts:6,12` (add `ledger` to both globs)
 - Modify: `apps/wallet/src/main.tsx:27` (`createSudososI18n(authLocales, ledgerLocales, ...)`)
 - Modify: `packages/ui/.storybook/main.ts:5` (add `'../../ledger/src/**/*.stories.tsx'` so ledger stories run in the Storybook test project)
-- Modify: `docs/frontend-architecture.md` (package list: `packages/ledger`: account history logic and components, shared by wallet and back office)
+- Modify: `docs/frontend-architecture.md` (package list: `packages/ledger`: account history logic and components, shared by wallet and backoffice)
 
 **Interfaces:**
 - Produces: `ledgerLocales: FeatureLocaleBundles` (namespace key `ledger`), `useLedgerTranslation(): TFunction` with `keyPrefix: 'ledger'`, `type LedgerMessageKey`.

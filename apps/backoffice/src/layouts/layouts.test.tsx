@@ -88,12 +88,12 @@ const shellTestLocale = {
     },
     tos: { title: 'Terms of Service' },
     states: {
-      loading: 'Loading back office',
+      loading: 'Loading backoffice',
       accessUnknownTitle: 'Access unknown',
       accessUnknownBody:
         'We could not check your permissions. Check your connection and try again.',
       noAccessTitle: 'No backoffice access',
-      noAccessBody: 'Your account does not have permission to open the SudoSOS back office.',
+      noAccessBody: 'Your account does not have permission to open the SudoSOS backoffice.',
     },
     notFound: {
       title: 'Page not found',
@@ -426,7 +426,7 @@ describe('BackofficeSidebar and AccessStates', () => {
     const onSignOut = vi.fn();
 
     render(<BackofficeHydratingState />);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading back office');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading backoffice');
 
     render(<BackofficeAccessUnknownState onRetry={onRetry} onSignOut={onSignOut} />);
     expect(host.querySelector('h1')?.textContent).toBe('Access unknown');
@@ -455,7 +455,7 @@ describe('BackofficeLayout, PublicLayout, PreTosLayout, and BackofficeNotFound',
 
     setSessionState({ hydrated: false, hydrationStatus: 'pending' });
     render(<BackofficeLayout />);
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading back office');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading backoffice');
     expect(host.querySelector('button[aria-label="Open navigation"]')).toBeNull();
 
     setSessionState({ hydrated: false, hydrationStatus: 'error', retryHydration });

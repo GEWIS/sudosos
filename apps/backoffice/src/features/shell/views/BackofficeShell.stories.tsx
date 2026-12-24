@@ -341,7 +341,7 @@ function StabilitySwapHarness() {
 
 async function assertLayoutStability(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
-  await expect(await canvas.findByRole('status')).toHaveTextContent('Loading back office');
+  await expect(await canvas.findByRole('status')).toHaveTextContent('Loading backoffice');
 
   const mainLoading = canvas.getByRole('main').getBoundingClientRect();
   const headingLoading = canvas
@@ -397,7 +397,7 @@ export const Loading: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('heading', { name: 'Backoffice', level: 1 })).toBeVisible();
-    await expect(canvas.getByRole('status')).toHaveTextContent('Loading back office');
+    await expect(canvas.getByRole('status')).toHaveTextContent('Loading backoffice');
     await expect(canvas.getByTestId('backoffice-loading-skeleton')).toBeVisible();
   },
 };
@@ -426,7 +426,7 @@ export const NoAccess: Story = {
       await canvas.findByRole('heading', { name: 'No backoffice access', level: 1 }),
     ).toBeVisible();
     await expect(
-      canvas.getByText('Your account does not have permission to open the SudoSOS back office.'),
+      canvas.getByText('Your account does not have permission to open the SudoSOS backoffice.'),
     ).toBeVisible();
     await expect(canvas.queryByRole('navigation', { name: 'Backoffice navigation' })).toBeNull();
     await expect(canvas.getByRole('link', { name: 'Go to Wallet' })).toHaveAttribute('href', '/');
