@@ -400,9 +400,7 @@ test.describe('backoffice/invoices', () => {
     });
     await driver.field('Attention (optional)').blur();
 
-    await driver.saveProofScreenshot('backoffice-invoices-s2-create.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-invoices-s2-create.png');
 
     await driver.itemsToggleButton().click();
     await expect(driver.itemsToggleButton()).toHaveAttribute('aria-expanded', 'true');

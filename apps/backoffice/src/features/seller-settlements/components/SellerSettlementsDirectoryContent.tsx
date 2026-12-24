@@ -166,7 +166,7 @@ export function SellerSettlementsDirectoryContent({
       id: 'period',
       header: t('table.period'),
       cell: ({ row }) => (
-        <span className="whitespace-nowrap text-muted-foreground">
+        <span className="whitespace-nowrap text-muted-foreground" data-proof-mask="fixed">
           {formatSettlementPeriod(row.original.startDate, row.original.endDate, locale)}
         </span>
       ),

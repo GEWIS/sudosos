@@ -228,24 +228,16 @@ test.describe('backoffice/transactions-transfers', () => {
     await expect(driver.tableRow('€0.80')).toHaveCount(0);
     expect(driver.searchParam('buyer')).toBe(String(actors.anna.user.id));
 
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-light.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-light.png');
     await driver.setColorMode('dark');
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-dark.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-dark.png');
     await driver.setColorMode('light');
     await page.setViewportSize({ width: 768, height: 900 });
     expect(await driver.hasHorizontalOverflow()).toBe(false);
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-tablet.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-tablet.png');
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await driver.hasHorizontalOverflow()).toBe(false);
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-phone.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s1-phone.png');
     await page.setViewportSize({ width: 1280, height: 800 });
 
     await driver.clearFiltersButton().click();
@@ -708,9 +700,7 @@ test.describe('backoffice/transactions-transfers', () => {
     await driver.transferCheckbox(arranged.lastMonth.fineTransferId).click();
     await expect(driver.summaryLine()).toContainText('2 transfers');
     await expect(driver.summaryLine()).toContainText('€25.00');
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-transfers.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-transfers.png');
     await driver.clearSelectionButton().click();
     await expect(driver.summaryLine()).toContainText('Total volume');
     await expect(driver.summaryLine()).toContainText('5 transfers');
@@ -734,9 +724,7 @@ test.describe('backoffice/transactions-transfers', () => {
     await expect(driver.summaryLine()).toContainText('Total volume');
     await expect(driver.summaryLine()).toContainText('1 transfer');
     await expect(driver.summaryLine()).toContainText('€20.00');
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-category.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s7-category.png');
     await driver.transferLink(arranged.lastMonth.depositTransferId).click();
     await expect(driver.heading(`Transfer #${arranged.lastMonth.depositTransferId}`, { level: 1 })).toBeVisible();
     await expect(driver.main().getByTestId('transfer-source-card')).toContainText('Deposit');
@@ -930,9 +918,7 @@ test.describe('backoffice/transactions-transfers', () => {
     await driver.selectDateRange(MONDAY, MONDAY);
     await expect(driver.transactionLink(annaMonday.transactionId)).toBeVisible();
     await expect(driver.tableRow('€1.00')).toBeVisible();
-    await driver.saveProofScreenshot('backoffice-transactions-transfers-s10-committee.png', {
-      maskTimestamps: true,
-    });
+    await driver.saveProofScreenshot('backoffice-transactions-transfers-s10-committee.png');
     await driver.transactionLink(annaMonday.transactionId).click();
     await expect(driver.heading(`Transaction #${annaMonday.transactionId}`, { level: 1 })).toBeVisible();
     await expect(driver.sellerCard('Drinks')).toContainText('Cola');

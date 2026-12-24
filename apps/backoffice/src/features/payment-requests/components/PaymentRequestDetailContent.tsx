@@ -238,17 +238,25 @@ export function PaymentRequestDetailContent(props: PaymentRequestDetailContentPr
               </Field>
               <Field label={t('detail.creator')}>{formatUserName(request.createdBy)}</Field>
               <Field label={t('detail.createdAt')}>
-                {formatDateTime(request.createdAt, i18n.language)}
+                <time dateTime={request.createdAt}>
+                  {formatDateTime(request.createdAt, i18n.language)}
+                </time>
               </Field>
               <Field label={t('detail.expiresAt')}>
-                {formatDateTime(request.expiresAt, i18n.language)}
+                <time dateTime={request.expiresAt}>
+                  {formatDateTime(request.expiresAt, i18n.language)}
+                </time>
               </Field>
               <Field label={t('detail.updatedAt')}>
-                {formatDateTime(request.updatedAt, i18n.language)}
+                <time dateTime={request.updatedAt}>
+                  {formatDateTime(request.updatedAt, i18n.language)}
+                </time>
               </Field>
               <Field label={t('detail.version')}>{request.version ?? '-'}</Field>
               <Field label={t('detail.reference')}>
-                <span className="break-all font-mono">{request.uuid}</span>
+                <span className="break-all font-mono" data-proof-mask="">
+                  {request.uuid}
+                </span>
               </Field>
             </dl>
 
@@ -264,7 +272,9 @@ export function PaymentRequestDetailContent(props: PaymentRequestDetailContentPr
                         : t('detail.cancelled')}
                 </p>
                 <p className="tabular-nums text-muted-foreground">
-                  {formatDateTime(request.paidAt ?? request.cancelledAt, i18n.language)}
+                  <time dateTime={request.paidAt ?? request.cancelledAt ?? undefined}>
+                    {formatDateTime(request.paidAt ?? request.cancelledAt, i18n.language)}
+                  </time>
                 </p>
               </div>
             ) : null}

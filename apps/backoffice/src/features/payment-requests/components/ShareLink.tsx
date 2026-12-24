@@ -20,6 +20,7 @@ export function ShareLink({ uuid }: { uuid: string }) {
         mono
         onCopy={() => setResult('copied')}
         onCopyError={() => setResult('failed')}
+        proofMask
         value={shareLink(window.location.origin, uuid)}
       />
       {result === 'failed' ? (

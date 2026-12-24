@@ -372,7 +372,9 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                       {t('detail.createdAt')}
                     </div>
                     <div className="mt-0.5 text-sm tabular-nums text-foreground">
-                      {formatDateTime(payout.createdAt, i18n.language)}
+                      <time dateTime={payout.createdAt}>
+                        {formatDateTime(payout.createdAt, i18n.language)}
+                      </time>
                     </div>
                   </div>
                   <div>
@@ -380,7 +382,9 @@ export function MemberPayoutDetailContent(props: MemberPayoutDetailContentProps)
                       {t('detail.updatedAt')}
                     </div>
                     <div className="mt-0.5 text-sm tabular-nums text-foreground">
-                      {formatDateTime(payout.updatedAt, i18n.language)}
+                      <time dateTime={payout.updatedAt}>
+                        {formatDateTime(payout.updatedAt, i18n.language)}
+                      </time>
                     </div>
                   </div>
                   {payout.approvedBy ? (

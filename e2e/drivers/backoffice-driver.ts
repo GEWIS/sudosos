@@ -308,6 +308,6 @@ export class BackofficeDriver {
   }
 
   public saveProofScreenshot(filename: string, options: ProofOptions = {}): Promise<string> {
-    return saveProof(this.page, filename, { expandViewport: true, ...options });
+    return saveProof(this.page, filename, { expandViewport: true, maskTimestamps: true, ...options });
   }
 }

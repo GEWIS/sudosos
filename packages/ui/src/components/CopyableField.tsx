@@ -15,6 +15,7 @@ export interface CopyableFieldProps {
   onCopy: () => void;
   onCopyError?: () => void;
   mono?: boolean;
+  proofMask?: boolean;
 }
 
 export function CopyableField({
@@ -25,6 +26,7 @@ export function CopyableField({
   onCopy,
   onCopyError,
   mono = false,
+  proofMask = false,
 }: CopyableFieldProps) {
   async function handleCopy() {
     try {
@@ -46,6 +48,7 @@ export function CopyableField({
               ? 'mt-0.5 break-all font-mono text-sm font-medium text-foreground'
               : 'mt-0.5 break-words text-sm font-medium text-foreground'
           }
+          data-proof-mask={proofMask ? '' : undefined}
         >
           {value}
         </div>
