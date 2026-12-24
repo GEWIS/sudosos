@@ -41,6 +41,7 @@ import {
   findUserByEmail,
   getUserBalanceCents,
   parseIntOption,
+  patchUser,
   withBackend,
 } from './core';
 
@@ -84,10 +85,10 @@ async function findOrCreateOrgan(manager: EntityManager, organName: string): Pro
     if (!created) {
       throw new Error(`Failed to create organ "${organName}".`);
     }
-    organ = (await new UserService().updateUser(created.id, { active: true }, actor)) ?? created;
+    organ = await patchUser(manager, created.id, { active: true }, actor);
   } else if (!organ.active) {
     const actor = await findScenarioActor(manager);
-    organ = (await new UserService().updateUser(organ.id, { active: true }, actor)) ?? organ;
+    organ = await patchUser(manager, organ.id, { active: true }, actor);
   }
   return organ;
 }
@@ -256,7 +257,7 @@ export function register(program: Command): void {
         }
         const actor = await findScenarioActor(manager);
         if (!buyer.active) {
-          buyer = (await new UserService().updateUser(buyer.id, { active: true }, actor)) ?? buyer;
+          buyer = await patchUser(manager, buyer.id, { active: true }, actor);
         }
         if (buyer.tosRequired) {
           const accepted = await new TermsOfServiceService(manager).haveUsersAcceptedCurrent([buyer]);
@@ -282,7 +283,7 @@ export function register(program: Command): void {
         } else {
           const buyerBalanceCents = await getUserBalanceCents(manager, buyer.id);
           if (buyerBalanceCents < priceCents && !buyer.canGoIntoDebt) {
-            buyer = (await new UserService().updateUser(buyer.id, { canGoIntoDebt: true }, actor)) ?? buyer;
+            buyer = await patchUser(manager, buyer.id, { canGoIntoDebt: true }, actor);
           }
         }
 

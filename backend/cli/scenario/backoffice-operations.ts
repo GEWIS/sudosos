@@ -26,7 +26,7 @@ import path from 'node:path';
 import Sharp from 'sharp';
 import User, { UserType } from '../../src/entity/user/user';
 import UserService from '../../src/service/user-service';
-import { emitJson, findScenarioActor, findUserByEmail, withBackend } from './core';
+import { emitJson, findScenarioActor, findUserByEmail, patchUser, withBackend } from './core';
 import Banner from '../../src/entity/banner';
 import { BANNER_IMAGE_LOCATION } from '../../src/files/storage';
 import BannerService from '../../src/service/banner-service';
@@ -51,7 +51,7 @@ async function findOrCreateAdmin(manager: EntityManager, email: string): Promise
     canGoIntoDebt: true,
   }, actor);
   if (!created) throw new Error(`Failed to create scenario admin "${email}".`);
-  return new UserService().updateUser(created.id, { active: true }, actor) ?? created;
+  return patchUser(manager, created.id, { active: true }, actor);
 }
 
 function toBannerSummary(banner: Banner) {

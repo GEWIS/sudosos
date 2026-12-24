@@ -27,12 +27,11 @@ import PinAuthenticator from '../../src/entity/authenticator/pin-authenticator';
 import NfcAuthenticator from '../../src/entity/authenticator/nfc-authenticator';
 import UserNotificationPreference, { NotificationChannels } from '../../src/entity/notifications/user-notification-preference';
 import AuthenticationService from '../../src/service/authentication-service';
-import UserService from '../../src/service/user-service';
 import UserNotificationPreferenceService from '../../src/service/user-notification-preference-service';
 import OrganSettingsStore from '../../src/organ-settings/organ-settings-store';
 import { THEME_TIERS, type ThemeTier } from '../../src/entity/organ-setting';
 import { NotificationTypes } from '../../src/notifications/notification-types';
-import { emitJson, parseIntOption, withBackend, findScenarioActor, findUserByEmail } from './core';
+import { emitJson, parseIntOption, patchUser, withBackend, findScenarioActor, findUserByEmail } from './core';
 
 function requireTest(): void {
   if (!Config.get().app.isTest) throw new Error('Wallet fixtures require NODE_ENV=test');
@@ -62,7 +61,7 @@ export function register(program: Command): void {
         const row = existing ?? Object.assign(new MemberUser(), { user, userId: user.id });
         row.memberId = memberId;
         await manager.save(row);
-        if (opts.nickname !== undefined) await new UserService().updateUser(user.id, { nickname: opts.nickname }, user);
+        if (opts.nickname !== undefined) await patchUser(manager, user.id, { nickname: opts.nickname }, user);
         const updated = await requireUser(manager, opts.email);
         return {
           ok: true,

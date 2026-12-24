@@ -57,6 +57,7 @@ import {
   findUserByEmail,
   getUserBalanceCents,
   parseIntOption,
+  patchUser,
   setCreatedAt,
   withBackend,
 } from './core';
@@ -120,7 +121,7 @@ async function findAdmin(manager: EntityManager): Promise<User> {
 async function ensureActiveWithTos(manager: EntityManager, user: User): Promise<User> {
   let current = user;
   if (!current.active) {
-    current = (await new UserService(manager).updateUser(current.id, { active: true }, await findAdmin(manager))) ?? current;
+    current = await patchUser(manager, current.id, { active: true }, await findAdmin(manager));
   }
   if (current.tosRequired) {
     const accepted = await new TermsOfServiceService(manager).haveUsersAcceptedCurrent([current]);
@@ -154,9 +155,9 @@ async function findOrCreateOrgan(manager: EntityManager, name: string): Promise<
       canGoIntoDebt: false,
     }, admin);
     if (!created) throw new Error(`Failed to create organ "${name}".`);
-    organ = (await new UserService(manager).updateUser(created.id, { active: true }, admin)) ?? created;
+    organ = await patchUser(manager, created.id, { active: true }, admin);
   } else if (!organ.active) {
-    organ = (await new UserService(manager).updateUser(organ.id, { active: true }, await findAdmin(manager))) ?? organ;
+    organ = await patchUser(manager, organ.id, { active: true }, await findAdmin(manager));
   }
   return organ;
 }
@@ -417,29 +418,14 @@ async function createDeposit(
   return loaded.transfer;
 }
 
-async function arrangePendingPayoutRequest(
-  manager: EntityManager,
-  user: User,
-  cents: number,
-  admin: User,
-): Promise<Transfer> {
-  const balance = await balanceOf(manager, user.id);
-  if (balance < cents) {
-    throw new Error(
-      `User ${user.id} needs at least ${cents} cents for a payout request, has ${balance}.`,
-    );
-  }
-  const request = await new PayoutRequestService(manager).createPayoutRequest({
-    amount: dinero({ amount: cents }).toObject(),
-    bankAccountNumber: 'NL00TEST0000000000',
+async function arrangeApprovedPayoutRequest(manager: EntityManager, user: User, admin: User): Promise<Transfer> {
+  const service = new PayoutRequestService(manager);
+  const request = await service.createPayoutRequest({
+    bankAccountNumber: 'NL22ABNA0528195913',
     bankAccountName: User.fullName(user),
     forId: user.id,
   }, user);
-  await new PayoutRequestService(manager).updateStatus(
-    request.id,
-    PayoutRequestState.APPROVED,
-    admin,
-  );
+  await service.updateStatus(request.id, PayoutRequestState.APPROVED, admin, request.amount.toObject());
   const loaded = await manager.findOneOrFail(PayoutRequest, {
     where: { id: request.id },
     relations: { transfer: true },
@@ -781,7 +767,7 @@ export function register(program: Command): void {
         if (!waiverTransfer) throw new Error('Waiver transfer not found.');
         await setCreatedAt(manager, Transfer, waiverTransfer.id, new Date(lastMonthPin.getTime() + 120_000));
 
-        const payoutTransfer = await arrangePendingPayoutRequest(manager, carla, 1000, admin);
+        const payoutTransfer = await arrangeApprovedPayoutRequest(manager, carla, admin);
         await setCreatedAt(manager, Transfer, payoutTransfer.id, new Date(lastMonthPin.getTime() + 180_000));
 
         const manual = await transferService.postTransfer({

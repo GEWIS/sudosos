@@ -23,7 +23,7 @@ import LDAPAuthenticator from '../../src/entity/authenticator/ldap-authenticator
 import MemberUser from '../../src/entity/user/member-user';
 import User, { UserType } from '../../src/entity/user/user';
 import UserService from '../../src/service/user-service';
-import { emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, withBackend } from './core';
+import { emitJson, findScenarioActor, findUserByEmail, getUserBalanceCents, patchUser, withBackend } from './core';
 
 const LDAP_TARGET_TYPES: UserType[] = [UserType.MEMBER, UserType.ORGAN, UserType.INTEGRATION];
 
@@ -70,7 +70,7 @@ export function register(program: Command): void {
           if (!created) {
             throw new Error(`Failed to create user for "${opts.email}".`);
           }
-          user = (await new UserService().updateUser(created.id, { active: true }, actor)) ?? created;
+          user = await patchUser(manager, created.id, { active: true }, actor);
         }
         if (!LDAP_TARGET_TYPES.includes(user.type)) {
           throw new Error(`User "${opts.email}" has type ${user.type}, expected one of ${LDAP_TARGET_TYPES.join(', ')}.`);

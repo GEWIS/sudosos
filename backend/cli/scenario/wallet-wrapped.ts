@@ -37,7 +37,7 @@ import ProductService from '../../src/service/product-service';
 import TransactionService from '../../src/service/transaction-service';
 import UserService from '../../src/service/user-service';
 import WrappedService from '../../src/service/wrapped-service';
-import { emitJson, findScenarioActor, findUserByEmail, parseIntOption, setCreatedAt, withBackend } from './core';
+import { emitJson, findScenarioActor, findUserByEmail, parseIntOption, patchUser, setCreatedAt, withBackend } from './core';
 
 const PRODUCTS = [
   { name: 'Beer', cents: 100, alcoholPercentage: 5 },
@@ -73,7 +73,7 @@ async function requireOrgan(manager: EntityManager, name: string, actor: User): 
   const created = await service.createUser({
     firstName: name, lastName: '', email: `${name.toLowerCase()}@organ.test`, type: UserType.ORGAN, ofAge: true, canGoIntoDebt: false,
   }, actor);
-  return service.updateUser(created.id, { active: true }, actor);
+  return patchUser(manager, created.id, { active: true }, actor);
 }
 
 function loadBar(manager: EntityManager, name: string): Promise<PointOfSaleRevision | null> {
@@ -194,7 +194,7 @@ export function register(program: Command): void {
       requireTest();
       emitJson(await withBackend(async ({ manager }) => {
         const user = await requireUser(manager, opts.email);
-        const updated = await new UserService(manager).updateUser(user.id, {
+        const updated = await patchUser(manager, user.id, {
           ...(opts.active !== undefined ? { active: opts.active } : {}),
           ...(opts.dataUse !== undefined ? { extensiveDataProcessing: opts.dataUse } : {}),
         }, await findScenarioActor(manager));
